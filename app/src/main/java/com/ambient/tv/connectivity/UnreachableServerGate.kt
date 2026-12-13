@@ -108,17 +108,20 @@ class UnreachableServerGate @Inject constructor(
                 refresh()
                 // A machine that just came up may still be starting its services (503, refused):
                 // retry briefly instead of leaving them unreachable until the next 30 s round.
-                val startGraceMs = com.ambient.tv.server.CONNECT_RETRY_GRACE_MS
+                // A machine that just came back (e.g. after a wake) gets longer: TVHeadend needed about
+                // 14 s after the machine answered (log 2026-12-13), longer than the usual retry.
+                fun graceFor(system: String) = if (hosts.machine(system) in restored) RESTORED_SERVICE_START_MS
+                    else com.ambient.tv.server.CONNECT_RETRY_GRACE_MS
                 // Refresh actual service identities silently; never manufacture an authenticated state.
                 coroutineScope {
                     if (hosts.health("plex") == HostHealth.ONLINE && (plex.state.value !is ServerConnectionState.Online || hosts.machine("plex") in restored))
-                        launch { plex.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { plex.checkInBackground(force = true, retryForMs = graceFor("plex")) }
                     if (hosts.health("jellyfin") == HostHealth.ONLINE && (jellyfin.state.value !is ServerConnectionState.Online || hosts.machine("jellyfin") in restored))
-                        launch { jellyfin.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { jellyfin.checkInBackground(force = true, retryForMs = graceFor("jellyfin")) }
                     if (hosts.health("emby") == HostHealth.ONLINE && (emby.state.value !is ServerConnectionState.Online || hosts.machine("emby") in restored))
-                        launch { emby.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { emby.checkInBackground(force = true, retryForMs = graceFor("emby")) }
                     if (hosts.health("tvheadend") == HostHealth.ONLINE && (tvheadend.state.value !is ServerConnectionState.Online || hosts.machine("tvheadend") in restored))
-                        launch { tvheadend.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { tvheadend.checkInBackground(force = true, retryForMs = graceFor("tvheadend")) }
                 }
             }
         }
@@ -489,3 +492,6 @@ class UnreachableServerGate @Inject constructor(
         else -> system
     }
 }
+
+/** Background re-check of services on a machine that just came back: retry this long (ms). */
+internal const val RESTORED_SERVICE_START_MS = 30_000L

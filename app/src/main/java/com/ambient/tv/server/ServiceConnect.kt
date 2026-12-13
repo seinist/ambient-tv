@@ -24,6 +24,14 @@ internal const val CONNECT_RETRY_GRACE_MS = 10_000L
 /** A wake that ended this long ago still explains a service that is not up yet. */
 internal const val RECENT_WAKE_MS = 5 * 60_000L
 
+/**
+ * How long a service that may not wake its machine itself waits for a sibling's wake to start.
+ * On a cold start all services connect at once; the one with the MAC starts the shared wake only
+ * after its own probes failed (log 2026-12-13: TVHeadend reported "unreachable" 2 s after start
+ * while Plex's wake brought the machine up 50 s later).
+ */
+internal const val SIBLING_WAKE_GRACE_MS = 6_000L
+
 internal fun connectBackoffMs(attempt: Int): Long =
     CONNECT_RETRY_BACKOFF_MS[attempt.coerceIn(0, CONNECT_RETRY_BACKOFF_MS.lastIndex)]
 
@@ -180,10 +188,12 @@ internal suspend fun waitForService(
      */
     machine: String? = null,
     sessions: com.ambient.tv.wol.MachineWakeRegistry? = null,
+    /** See [SIBLING_WAKE_GRACE_MS]; 0 = do not wait for a sibling's wake. */
+    siblingWakeGraceMs: Long = SIBLING_WAKE_GRACE_MS,
 ): ServiceWaitResult {
     val bundled = machine != null && sessions != null
     // Another service or a button is already waking this machine: wait for it like the others.
-    val joinable = bundled && sessions.isWaking(machine)
+    var joinable = bundled && sessions.isWaking(machine)
     // "Home network only" is a guess from this device's routes; a machine that answered a probe
     // (e.g. through a VPN app) is reachable, so the service is asked after all (log 2026-12-04).
     if (unreachableFromHere && !canWake && !joinable &&
@@ -192,7 +202,17 @@ internal suspend fun waitForService(
     val hostWasOffline = hostHealth() == com.ambient.tv.connectivity.HostHealth.OFFLINE
     if (serviceReady()) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
     val machineUp = machineAwake()
-    if (!machineUp && !canWake && !(bundled && sessions.isWaking(machine)))
+    if (!machineUp && !canWake && bundled && !sessions.isWaking(machine) && siblingWakeGraceMs > 0) {
+        // A sibling service with the MAC may be about to start the machine's wake: join it
+        // instead of reporting this service unreachable a few seconds into the start.
+        val until = nowMs() + siblingWakeGraceMs
+        while (!sessions.isWaking(machine) && nowMs() < until) kotlinx.coroutines.delay(minOf(pollMs, 250L))
+        if (sessions.isWaking(machine)) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("connect", "joins the wake of $machine started by another service")
+        }
+    }
+    joinable = bundled && sessions.isWaking(machine)
+    if (!machineUp && !canWake && !joinable)
         return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     // Only a machine this device can wake (MAC set) gets the wake countdown. Without a MAC
     // an awake machine is connected to at once; a slow service start is covered by the
