@@ -664,6 +664,13 @@ private fun MpvSmoothingRow(controller: MpvPlaybackController) {
     }
 }
 
+/** The active renderer and output can run SVP at all (direct MPV output and Media3 cannot). */
+internal fun svpOutputCapable(handle: Any?): Boolean = when (handle) {
+    is MpvPlaybackController -> handle.supportsGpuFilters
+    is VlcPlaybackController -> com.ambient.tv.BuildConfig.VLC_SVP
+    else -> false
+}
+
 /** "SVP-Bewegungsglättung" row under Motion with the live summary of the current engine. */
 @Composable
 private fun SvpPanelEntry(handle: Any?, onOpen: () -> Unit) {
