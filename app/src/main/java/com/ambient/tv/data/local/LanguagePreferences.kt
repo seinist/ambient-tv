@@ -10,7 +10,9 @@ object LanguagePreferences {
     const val ORIGINAL = "original"
     // Only fully released UI languages belong here. The localization CI gate
     // verifies new entries against the complete default Android resource catalogue.
-    val UI_LANGUAGE_TAGS: List<String> = listOf("de", "en")
+    val UI_LANGUAGE_TAGS: List<String> = listOf(
+        "de", "en", "es", "fr", "pt-BR", "it", "pl", "nl", "ru", "tr", "zh-Hans", "zh-Hant", "ja", "ko", "ar", "hi", "id",
+    )
     val SETTINGS_LANGUAGE_KEYS = setOf(AUTO) + UI_LANGUAGE_TAGS
     val METADATA_LANGUAGE_TAGS: List<String> = listOf("de", "en")
 

@@ -17,6 +17,15 @@ class LanguagePreferencesTest {
         assertEquals("fr", LanguagePreferences.resolvePlayback("fr", "de", "en-US"))
     }
 
+    @Test fun releasedUiLanguagesHaveNativeNames() {
+        assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("es", "fr", "pt-BR", "zh-Hans", "zh-Hant", "ar", "id")))
+        LanguagePreferences.UI_LANGUAGE_TAGS.forEach { tag ->
+            val label = LanguagePreferences.uiLanguageLabel(tag)
+            assertFalse(tag, label.equals(tag, ignoreCase = true))
+        }
+        assertEquals("zh", LanguagePreferences.resolvePlayback(LanguagePreferences.AUTO, "zh-Hant", "en-US"))
+    }
+
     @Test fun playbackAutoFollowsUiAndExplicitPreferenceWins() {
         assertEquals("de", LanguagePreferences.resolvePlayback("auto", "de", "en-US"))
         assertEquals("de", LanguagePreferences.resolvePlayback("ger", "en", "en-US"))
