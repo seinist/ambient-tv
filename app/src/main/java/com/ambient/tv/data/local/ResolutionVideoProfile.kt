@@ -127,3 +127,12 @@ internal fun withLiveResolutionProfile(
     val key = "live:$exact"
     return if (profile == null) profiles - key else profiles + (key to profile)
 }
+
+/** [profiles] with the library/web width profile of [resolution] set to [profile] (null removes it). */
+internal fun withResolutionProfile(
+    profiles: Map<String, ResolutionVideoProfile>, resolution: String, profile: ResolutionVideoProfile?,
+): Map<String, ResolutionVideoProfile> {
+    val key = VideoResolutionClass.normalizeKey(resolution)
+    require(key != null)
+    return if (profile == null) profiles - key else profiles + (key to profile)
+}

@@ -172,6 +172,14 @@ class SettingsViewModel @Inject constructor(
     internal fun saveLiveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
         appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withLiveResolutionProfile(
             appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
+    }
+
+    /** Library/web width profile edited in Settings (null removes it); an open player panel re-reads it. */
+    internal fun saveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
+        appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withResolutionProfile(
+            appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
     }
 
     private fun beginFeedback(key: String): OperationFeedbackReporter.Ticket {

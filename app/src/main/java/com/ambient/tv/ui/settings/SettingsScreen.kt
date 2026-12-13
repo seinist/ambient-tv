@@ -180,6 +180,7 @@ fun SettingsScreen(
     var showDiagnosticViewer by remember { mutableStateOf(false) }
     val openSettingsPage = LocalOpenSettingsPage.current
     var savedProfiles by remember { mutableStateOf<List<SavedProfileEntry>?>(null) }
+    var widthProfiles by remember { mutableStateOf<Pair<PlaybackOverviewSnapshot, String?>?>(null) }
     var liveProfiles by remember { mutableStateOf<PlaybackOverviewSnapshot?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -1864,13 +1865,25 @@ fun SettingsScreen(
         SavedProfilesDialog(entries, onDelete = { entry ->
             viewModel.deleteSavedProfile(entry)
             savedProfiles = viewModel.savedProfileEntries()
-        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditDefaults = {
+        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditWidth = { key ->
+            widthProfiles = viewModel.savedPlaybackOverview() to key
+        }, onEditDefaults = {
             savedProfiles = null
             openSettingsPage(SettingsCategory.PLAYBACK, "player-playback-defaults")
         }, onForgetRememberTarget = { entry ->
             viewModel.forgetRememberTarget(entry)
             savedProfiles = viewModel.savedProfileEntries()
         }, onDismiss = { savedProfiles = null })
+    }
+    widthProfiles?.let { (snapshot, key) ->
+        val live = key?.startsWith("live:") == true
+        WidthProfileDialog(snapshot, live = live,
+            startResolution = key?.removePrefix("live:") ?: snapshot.profiles.keys.firstOrNull { it.startsWith("width:") } ?: "width:1920",
+            save = if (live) viewModel::saveLiveResolutionProfile else viewModel::saveResolutionProfile,
+            onDismiss = {
+                widthProfiles = null
+                if (savedProfiles != null) savedProfiles = viewModel.savedProfileEntries()
+            })
     }
     liveProfiles?.let { snapshot ->
         LiveTvProfileDialog(snapshot, save = viewModel::saveLiveResolutionProfile, onDismiss = {
