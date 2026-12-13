@@ -152,6 +152,14 @@ class SvpPolicyTest {
         val filter = mpvSvpFilter("balanced", 24.0, 60.0, resident, 1920, 1080, hardwareResident = true, frameModeSupported = true)!!
         assertTrue(filter.endsWith(":hwresident=1"))
         assertFalse(filter.contains("frames="))
+        // Experimental switch: the resident route takes frames= (no scene blend), before ":hwresident=1".
+        val switched = mpvSvpFilter("balanced", 24.0, 60.0, resident.copy(frameModeResident = true), 1920, 1080,
+            hardwareResident = true, frameModeSupported = true, frameModeResidentSupported = true)!!
+        assertTrue(switched.endsWith(":frames=2:hwresident=1"))
+        assertFalse(switched.contains("sceneblend"))
+        // Switch on, but a filter without resident timing: nothing is sent.
+        assertFalse(mpvSvpFilter("balanced", 24.0, 60.0, resident.copy(frameModeResident = true), 1920, 1080,
+            hardwareResident = true, frameModeSupported = true)!!.contains("frames="))
         assertEquals(0, com.ambient.tv.data.local.SvpOptions(frameMode = 7).normalized().frameMode)
         assertEquals(2, svpProbeOptions(o).frameMode)
     }

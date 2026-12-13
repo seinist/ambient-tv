@@ -49,6 +49,7 @@ typedef struct {
     uint64_t tick;
     bool bypass;
     unsigned mode; /* 0 SDR8, 4/6 BT2020 P010 */
+    int frame_mode; /* svp_frame_mode.h; 0 keeps the uniform phases exactly as before */
 } SvpAndroid;
 static void svp_android_source_release(void *context,int fd)
 {
@@ -189,6 +190,7 @@ static unsigned svp_android_phases(SvpAndroid *s,vlc_tick_t end,
         if (count==SVP_ANDROID_PHASES) return 0;
         double phase=(double)(time-s->previous->date)/duration;
         if (phase< -0.25 || phase>1.0) return 0;
+        if (s->frame_mode) phase=svp_frame_mode_phase(phase,s->source,s->target,s->frame_mode);
         dates[count]=time;phases[count++]=(float)fmax(0.0,phase);tick++;
     }
     *next=tick;return count;
@@ -334,6 +336,7 @@ static int svp_android_open(filter_t *f)
     s->target=var_InheritFloat(f,"ambientsvp-fps");
     if (!(s->target>s->source && s->target/s->source<=SVP_ANDROID_PHASES) || !svp_load(&s->api))
         return VLC_EGENERIC;
+    s->frame_mode=svp_frame_mode_effective((int)var_InheritInteger(f,"ambientsvp-frames"),s->source,s->target);
 #define LOAD(member) s->member=dlsym(s->api.lib,"ambient_svp_android_stream_" #member);if(!s->member) goto fail
     LOAD(create);LOAD(push);LOAD(drain);LOAD(reset);LOAD(destroy);
 #undef LOAD

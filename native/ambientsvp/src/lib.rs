@@ -2403,6 +2403,29 @@ mod pipelining_tests {
         assert_eq!(super::scene_frame_mode(&Config { target_num: 48, ..two }), (2, true));
     }
 
+    /// Reference table for adapters/svp_frame_mode.h (tests/svp_frame_mode_test.c):
+    /// `cargo test --lib -- --ignored frame_mode_reference_table --nocapture`.
+    #[test]
+    #[ignore = "prints the C reference table"]
+    fn frame_mode_reference_table() {
+        use svpflow_core::smooth_engine::Rates;
+        use svpflow_core::smooth_options::{Options, SourceInfo};
+        for (src_num, src_den, dst) in [(24000u32, 1001u32, 60u32), (24, 1, 60), (25, 1, 50), (30, 1, 60), (24, 1, 120), (24000, 1001, 30), (25, 1, 60), (50, 1, 60)] {
+            for mode in [1i32, 2] {
+                let json = format!("{{rate:{{abs:true,num:{dst},den:1}},scene:{{mode:{mode}}}}}");
+                let value = svpflow_core::params::parse(json.as_bytes()).unwrap();
+                let params = Options::from_value(&value, 0).reference();
+                let source = SourceInfo { fps_num: i64::from(src_num), fps_den: i64::from(src_den), width: 64, height: 64 };
+                let rates = Rates::new(&params, &source);
+                let phases: Vec<String> = (0..12).map(|f| {
+                    let step = rates.step(&params, f);
+                    format!("{{{},{}}}", step.raw, step.phase)
+                }).collect();
+                println!("{{{src_num},{src_den},{dst},{mode},{{{}}}}},", phases.join(","));
+            }
+        }
+    }
+
     #[test]
     fn frame_modes_keep_the_output_cadence() {
         // Every mode emits the same target ticks; only how many are synthesized differs.

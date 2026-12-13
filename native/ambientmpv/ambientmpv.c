@@ -251,6 +251,8 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (!frames) frames = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_frame_mode");
     if (frames && *frames >= 1 && svp_lib && dlsym(svp_lib, "ambient_svp_scene_modes"))
         strncat(features, "mpv-svp-frame-mode,", sizeof(features) - strlen(features) - 1);
+    if (frames && *frames >= 2)
+        strncat(features, "mpv-svp-frame-mode-resident,", sizeof(features) - strlen(features) - 1);
     const int *half = mpv ? dlsym(mpv, "ambient_mpv_svp_half_resident") : NULL;
     if (!half) half = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_half_resident");
     if (half && *half == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_half_output"))
