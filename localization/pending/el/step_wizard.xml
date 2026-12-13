@@ -39,4 +39,7 @@
     <string name="sync_summary_included">Περιλαμβάνεται</string>
     <string name="sync_summary_not_included">Δεν περιλαμβάνεται</string>
     <string name="sync_summary_source">Πηγή</string>
+    <string name="wizard_change">Αλλαγή</string>
+    <string name="wizard_next">Επόμενο</string>
+    <string name="wizard_step_of">Βήμα %1$d από %2$d · %3$s</string>
 </resources>

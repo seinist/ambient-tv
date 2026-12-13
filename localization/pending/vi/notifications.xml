@@ -72,4 +72,5 @@
     <string name="notice_waking">Đang đánh thức máy chủ bằng Wake-on-LAN…</string>
     <string name="notice_watched">Đã đánh dấu đã xem</string>
     <string name="notice_watched_not_saved">Không thể đánh dấu đã xem trên máy chủ</string>
+    <string name="wg_test_ok">Kiểm tra WireGuard thành công: máy chủ đã phản hồi handshake</string>
 </resources>

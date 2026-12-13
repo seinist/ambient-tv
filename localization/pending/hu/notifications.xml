@@ -72,4 +72,5 @@
     <string name="notice_waking">Szerver ébresztése Wake-on-LAN-nal…</string>
     <string name="notice_watched">Látottnak jelölve</string>
     <string name="notice_watched_not_saved">Nem sikerült látottnak jelölni a szerveren</string>
+    <string name="wg_test_ok">Sikeres WireGuard-teszt: a szerver válaszolt a handshake-re</string>
 </resources>

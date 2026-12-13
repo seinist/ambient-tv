@@ -39,4 +39,7 @@
     <string name="sync_summary_included">Inclus</string>
     <string name="sync_summary_not_included">Neinclus</string>
     <string name="sync_summary_source">Sursă</string>
+    <string name="wizard_change">Schimbă</string>
+    <string name="wizard_next">Următorul</string>
+    <string name="wizard_step_of">Pasul %1$d din %2$d · %3$s</string>
 </resources>

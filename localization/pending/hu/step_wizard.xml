@@ -39,4 +39,7 @@
     <string name="sync_summary_included">Benne van</string>
     <string name="sync_summary_not_included">Nincs benne</string>
     <string name="sync_summary_source">Forrás</string>
+    <string name="wizard_change">Módosítás</string>
+    <string name="wizard_next">Tovább</string>
+    <string name="wizard_step_of">%1$d./%2$d. lépés · %3$s</string>
 </resources>

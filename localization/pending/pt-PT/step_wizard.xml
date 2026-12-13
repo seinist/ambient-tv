@@ -39,4 +39,7 @@
     <string name="sync_summary_included">Incluído</string>
     <string name="sync_summary_not_included">Não incluído</string>
     <string name="sync_summary_source">Origem</string>
+    <string name="wizard_change">Alterar</string>
+    <string name="wizard_next">Seguinte</string>
+    <string name="wizard_step_of">Passo %1$d de %2$d · %3$s</string>
 </resources>

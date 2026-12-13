@@ -39,4 +39,7 @@
     <string name="sync_summary_included">รวมอยู่</string>
     <string name="sync_summary_not_included">ไม่รวม</string>
     <string name="sync_summary_source">แหล่ง</string>
+    <string name="wizard_change">เปลี่ยน</string>
+    <string name="wizard_next">ถัดไป</string>
+    <string name="wizard_step_of">ขั้นที่ %1$d จาก %2$d · %3$s</string>
 </resources>
