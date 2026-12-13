@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">소스와 화면 주사율 대기 중</string>
     <string name="smoothing_state_svp">SVP 선택 중에는 꺼짐</string>
     <string name="smoothing_svp_exclusive_hint">SVP가 켜져 있습니다. 스무딩과 SVP는 함께 실행되지 않습니다: 여기서 방식을 선택하면 SVP가 꺼집니다.</string>
+    <string name="svp_source_rate">원본에 맞춤</string>
+    <string name="svp_source_rate_hint">계산할 화면이 가장 적은, 원본 프레임 속도의 가장 깔끔한 배수로 화면을 전환합니다. 예: 25fps → 50Hz, 23.976fps → 59.94Hz(지원 시 47.95Hz). 현재 주사율이나 60Hz를 넘지 않습니다. 그래픽 부담이 줄고 리듬이 고르게 됩니다. 시작할 때 전환에 잠시 걸릴 수 있습니다.</string>
+    <string name="svp_source_rate_unavailable">화면을 원본에 맞추는 것은 MPV뿐입니다. 이 플레이어는 화면 주사율을 사용합니다.</string>
 </resources>

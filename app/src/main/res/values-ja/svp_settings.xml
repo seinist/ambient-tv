@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">ソースと画面のレートを待っています</string>
     <string name="smoothing_state_svp">SVP選択中はオフ</string>
     <string name="smoothing_svp_exclusive_hint">SVPがオンです。スムージングとSVPは同時に動作しません：ここで方式を選ぶとSVPがオフになります。</string>
+    <string name="svp_source_rate">ソースに合わせる</string>
+    <string name="svp_source_rate_hint">計算する画像が最も少なく、ソースのフレームレートのきれいな倍数になるリフレッシュレートに画面を切り替えます。例：25 fps → 50 Hz、23.976 fps → 59.94 Hz（対応していれば 47.95 Hz）。現在のレートまたは 60 Hz を超えることはありません。グラフィックの負荷が減り、リズムが均一になります。開始時の切り替えに少し時間がかかることがあります。</string>
+    <string name="svp_source_rate_unavailable">画面をソースに合わせるのは MPV だけです。このプレーヤーは画面のリフレッシュレートを使います。</string>
 </resources>

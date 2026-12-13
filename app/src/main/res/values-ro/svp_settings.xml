@@ -150,4 +150,7 @@
     <string name="smoothing_state_starting">Se așteaptă rata sursei și a ecranului</string>
     <string name="smoothing_state_svp">Oprit cât SVP este selectat</string>
     <string name="smoothing_svp_exclusive_hint">SVP este activ. Netezirea și SVP nu rulează împreună: alegerea unei metode aici oprește SVP.</string>
+    <string name="svp_source_rate">După sursă</string>
+    <string name="svp_source_rate_hint">Ecranul trece la cel mai curat multiplu al ratei sursei, cu cele mai puține imagini calculate, de ex. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (sau 47,95 Hz, dacă este disponibil). Niciodată peste rata actuală sau 60 Hz. Mai puțină încărcare grafică și un ritm uniform; comutarea poate dura o clipă la început.</string>
+    <string name="svp_source_rate_unavailable">Doar MPV potrivește ecranul cu sursa; acest player folosește frecvența ecranului.</string>
 </resources>
