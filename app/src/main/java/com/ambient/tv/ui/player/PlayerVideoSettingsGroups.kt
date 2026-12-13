@@ -90,7 +90,7 @@ internal fun PlayerVideoSettingsGroups(
     playbackControls: @Composable () -> Unit = {},
     hasOutputExtras: Boolean = false,
     outputExtras: @Composable () -> Unit = {},
-    /** "svp" or "svp_advanced": the SVP sub-levels below Motion, each its own panel level. */
+    /** "svp", "svp_advanced" or "svp_experimental": the SVP sub-levels below Motion, each its own panel level. */
     subPage: String? = null,
     onOpenSubPage: ((String) -> Unit)? = null,
 ) {
@@ -217,9 +217,10 @@ internal fun PlayerVideoSettingsGroups(
             backend?.let { PlayerVideoOutputControls(it) }
         }
         val openSvpAdvanced = { onOpenSubPage?.invoke("svp_advanced"); Unit }
+        val openSvpExperimental = { onOpenSubPage?.invoke("svp_experimental"); Unit }
         if (engineRows) when (handle) {
-            is MpvPlaybackController -> if (activeSection != "renderer") MpvVideoGroups(handle, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced)
-            is VlcPlaybackController -> if (activeSection != "renderer") VlcVideoGroups(handle, isLive, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced)
+            is MpvPlaybackController -> if (activeSection != "renderer") MpvVideoGroups(handle, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced, openSvpExperimental)
+            is VlcPlaybackController -> if (activeSection != "renderer") VlcVideoGroups(handle, isLive, onDeinterlaceChanged, activeSection, scale, openSvpAdvanced, openSvpExperimental)
             is Media3PlaybackHandle -> if (activeSection != "renderer") Media3VideoGroups(handle.player, activeSection)
         }
         // Media3 and other engines: the SVP level only explains why it is not available.
@@ -331,6 +332,7 @@ private fun MpvVideoGroups(
     section: String,
     scale: VideoScaleRelation,
     onOpenSvpAdvanced: () -> Unit = {},
+    onOpenSvpExperimental: () -> Unit = {},
 ) {
     val visibility = playerPanelVideoVisibility(
         engine = "mpv",
@@ -416,10 +418,10 @@ private fun MpvVideoGroups(
             }
         }
     }
-    if (section == "svp" || section == "svp_advanced") {
+    if (section == "svp" || section == "svp_advanced" || section == "svp_experimental") {
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
-        if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
+        if (section != "svp_advanced") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
             controller::svpState, options.frameTransport, autoResident = true,
             seamlessAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_SEAMLESS in
@@ -433,7 +435,8 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             gpuMotionAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_GPU_MOTION in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
-            onOpenAdvanced = onOpenSvpAdvanced)
+            onOpenAdvanced = onOpenSvpAdvanced,
+            experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -538,6 +541,7 @@ private fun VlcVideoGroups(
     section: String,
     scale: VideoScaleRelation,
     onOpenSvpAdvanced: () -> Unit = {},
+    onOpenSvpExperimental: () -> Unit = {},
 ) {
     val options = controller.imageOptions
     val visibility = playerPanelVideoVisibility(
@@ -593,15 +597,16 @@ private fun VlcVideoGroups(
             ImageChoice(R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
         }
     }
-    if (section == "svp" || section == "svp_advanced") {
+    if (section == "svp" || section == "svp_advanced" || section == "svp_experimental") {
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
-        if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
+        if (section != "svp_advanced") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, LocalPerformanceProfile.current.allowSvpInterpolation),
             controller::svpState, options.frameTransport,
             // The app's own VLC build carries the filter with these engine modes (an older filter
             // ignores them). Priority there concerns VLC's CPU extras.
             priorityAvailable = true, parallelAvailable = true, gpuMotionAvailable = true, vlcPriority = true,
-            onOpenAdvanced = onOpenSvpAdvanced)
+            onOpenAdvanced = onOpenSvpAdvanced,
+            experimentalPage = section == "svp_experimental", onOpenExperimental = onOpenSvpExperimental)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {

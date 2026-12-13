@@ -122,4 +122,8 @@
     <string name="mpv_smoothing_target_double_hint">The display switches to twice the source rate (24 → 48 Hz) where it offers it, otherwise keeps its rate.</string>
     <string name="mpv_smoothing_always">Also at nearly equal rates</string>
     <string name="mpv_smoothing_always_hint">Blends even when source and display nearly match (23.976 fps on 24 Hz) and evens out the small offset. By default mpv leaves such sources unchanged.</string>
+    <string name="svp_experimental_title">Experimental</string>
+    <string name="svp_experimental_active">%1$d on</string>
+    <string name="svp_experimental_hint">New SVP engine features, not yet proven on every device. If playback stutters or stops, switch these off first.</string>
+    <string name="svp_experimental_off">These options only take effect while SVP is on.</string>
 </resources>

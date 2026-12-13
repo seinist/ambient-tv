@@ -122,4 +122,8 @@
     <string name="mpv_smoothing_target_double_hint">Der Bildschirm wechselt auf die doppelte Quellrate (24 → 48 Hz), wo er sie anbietet, sonst behält er seine Rate.</string>
     <string name="mpv_smoothing_always">Auch bei fast gleicher Rate</string>
     <string name="mpv_smoothing_always_hint">Glättet auch, wenn Quelle und Bildschirm fast gleich sind (23,976 fps auf 24 Hz), und gleicht den kleinen Versatz aus. Standardmäßig lässt mpv solche Quellen unverändert.</string>
+    <string name="svp_experimental_title">Experimentell</string>
+    <string name="svp_experimental_active">%1$d an</string>
+    <string name="svp_experimental_hint">Neue Funktionen der SVP-Engine, noch nicht auf jedem Gerät erprobt. Wenn die Wiedergabe ruckelt oder stockt, diese zuerst ausschalten.</string>
+    <string name="svp_experimental_off">Diese Optionen wirken nur, solange SVP eingeschaltet ist.</string>
 </resources>
