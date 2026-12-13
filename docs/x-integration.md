@@ -58,3 +58,9 @@ PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIG
 HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
 CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
 OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Logo
+
+The system mark (`system_x.xml`) is the X logo from X Corp.'s brand toolkit, used only to
+identify the service, like the other providers' marks. X is a trademark of X Corp.;
+Ambient TV is not affiliated with or endorsed by X Corp.

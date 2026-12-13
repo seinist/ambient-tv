@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A plain letter X (two equal strokes), the system glyph for the X media library. -->
+<!-- X logo (X Corp. brand toolkit), monochrome system mark like the other providers' marks. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
+    android:viewportWidth="1200" android:viewportHeight="1227">
     <path android:fillColor="#FFFFFFFF"
-        android:pathData="M5.1,3.7L3.7,5.1L10.6,12L3.7,18.9L5.1,20.3L12,13.4L18.9,20.3L20.3,18.9L13.4,12L20.3,5.1L18.9,3.7L12,10.6Z" />
+        android:pathData="M714.163,519.284L1160.89,0H1055.03L667.137,450.887L357.328,0H0L468.492,681.821L0,1226.37H105.866L515.491,750.218L842.672,1226.37H1200L714.137,519.284H714.163ZM569.165,687.828L521.697,619.934L144.011,79.694H306.615L611.412,515.685L658.88,583.579L1055.08,1150.3H892.476L569.165,687.854V687.828Z" />
 </vector>
