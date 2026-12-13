@@ -529,6 +529,12 @@ private fun HandheldSources(
                 SourceEntry(entry.key, stringResource(entry.title), Destinations.telegramSection(entry.key))
             },
         ))
+        if (sidebarState.xEnabled && sidebarState.xSignedIn) add(withSettings(
+            MediaSystem.X,
+            com.ambient.tv.ui.x.xMenuEntries().map { entry ->
+                SourceEntry(entry.key, stringResource(entry.title), Destinations.xSection(entry.key))
+            },
+        ))
         if (radio) add(withSettings(
             MediaSystem.RADIO,
             handheldRadioSubmenuKeys(sidebarState.radioSubmenuKeys).map { key ->

@@ -39,6 +39,10 @@ object Destinations {
     const val YOUTUBE = "youtube"
     const val TELEGRAM = "telegram"
     const val TELEGRAM_SECTION = "telegram_section/{sectionKey}"
+    /** X: "following" is the system's start page; other sections and accounts are "x_section/<key>". */
+    const val X = "x"
+    const val X_SECTION = "x_section/{sectionKey}"
+    fun xSection(key: String) = if (key == "following") X else "x_section/${Uri.encode(key)}"
     const val TELEGRAM_PLAYER = "telegram_player/{chatId}/{messageId}?queue={queue}"
     const val TELEGRAM_DETAIL = "telegram_detail/{chatId}/{messageId}?queue={queue}"
     const val TRAILERS = "trailers"

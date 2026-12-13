@@ -180,7 +180,8 @@ fun mediaProvider(id: String): String = when {
     com.ambient.tv.data.emby.EmbyBackend.owns(id) -> "emby"
     com.ambient.tv.data.files.FileKeys.owns(id) -> "files"
     com.ambient.tv.data.dlna.DlnaKeys.owns(id) -> "dlna"
-    com.ambient.tv.data.shared.SharedMediaRepository.owns(id) -> "shared"
+    // X clips are web streams like shared links: no server, no reachability check.
+    com.ambient.tv.data.shared.SharedMediaRepository.owns(id) || com.ambient.tv.x.XKeys.owns(id) -> "shared"
     else -> "plex"
 }
 

@@ -896,6 +896,7 @@ fun SettingsScreen(
                         SettingsCategory.SPOTIFY,
                         SettingsCategory.RADIO,
                         SettingsCategory.YOUTUBE,
+                        SettingsCategory.X,
                         SettingsCategory.TELEGRAM -> {
                             // A source page shows its sections as tabs (connection, content, playback).
                             sourcePageTabs(sourceTab, { sourceTab = it }, itemIndex) {

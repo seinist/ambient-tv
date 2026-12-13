@@ -34,6 +34,8 @@ data class SettingsBackup(
     val youtubeEnabled: Boolean = false,
     val spotifyEnabled: Boolean = false,
     val radioEnabled: Boolean = false,
+    /** The X session itself stays on the device (like other sign-ins); only the switch travels. */
+    val xEnabled: Boolean = false,
     /** Absent in older backups: preserve the receiving device's weather configuration. */
     val weather: com.ambient.tv.data.weather.WeatherSettings? = null,
     /** Portable Telegram system settings; native MTProto authorization/session stays device-local. */
@@ -399,6 +401,7 @@ class SettingsBackupManager @Inject constructor(
             ),
             spotifyEnabled = preferences.spotifyEnabled,
             radioEnabled = preferences.radioEnabled,
+            xEnabled = preferences.xEnabled,
             weather = preferences.weatherSettings,
             telegramEnabled = preferences.telegramEnabled,
             telegramSubmenuKeys = preferences.telegramSubmenuKeys,
@@ -942,6 +945,7 @@ class SettingsBackupManager @Inject constructor(
         preferences.youtubeEnabled = backup.youtubeEnabled
         preferences.spotifyEnabled = backup.spotifyEnabled
         preferences.radioEnabled = backup.radioEnabled
+        preferences.xEnabled = backup.xEnabled
         backup.weather?.let { preferences.weatherSettings = it.normalized() }
         preferences.telegramEnabled = backup.telegramEnabled
         preferences.telegramSubmenuKeys = backup.telegramSubmenuKeys

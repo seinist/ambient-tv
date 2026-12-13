@@ -721,6 +721,20 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             }
         }
 
+        SettingsCategory.X -> {
+            item {
+                TvSettingRow(
+                    systemString(MediaSystem.X, R.string.settings_x_enable),
+                    systemString(MediaSystem.X, R.string.settings_x_enable_hint),
+                    uiState.xEnabled,
+                    viewModel::onXEnabledChanged,
+                )
+            }
+            item(key = "x-account-section") { SettingsSubheader(stringResource(R.string.settings_system_account_setup)) }
+            item(key = "x-account") { XAccountSettings() }
+            if (uiState.xEnabled) item { SystemNameField(MediaSystem.X, uiState, viewModel) }
+        }
+
         SettingsCategory.RADIO -> {
             item {
                 TvSettingRow(

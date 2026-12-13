@@ -354,6 +354,12 @@ internal fun SidebarContent(
                 MenuDestination("telegram:${entry.key}", stringResource(entry.title), telegramMenuIcon(entry.key), Destinations.telegramSection(entry.key))
             },
         ))
+        if (sidebarState.xEnabled && sidebarState.xSignedIn) add(MenuSystem(
+            "x", menuSystemName(MediaSystem.X), Icons.Filled.Subscriptions, system = MediaSystem.X,
+            entries = com.ambient.tv.ui.x.xMenuEntries().map { entry ->
+                MenuDestination("x:${entry.key}", stringResource(entry.title), entry.icon, Destinations.xSection(entry.key))
+            },
+        ))
         if (radioEnabled) add(MenuSystem(
             "radio", menuSystemName(MediaSystem.RADIO), Icons.Filled.Headphones, system = MediaSystem.RADIO,
             entries = listOf(

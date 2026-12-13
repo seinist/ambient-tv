@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Following</string>
+    <string name="x_section_for_you">For you</string>
+    <string name="x_section_bookmarks">Bookmarks</string>
+    <string name="x_section_likes">Likes</string>
+    <string name="x_section_accounts">Accounts</string>
+    <string name="x_unofficial_notice">Unofficial client. Ambient TV reads X like x.com\'s own website does, with your account\'s session. X does not allow this; the account used here can be restricted or suspended. A second account is recommended. Ambient TV only reads: it never posts, likes or follows.</string>
+    <string name="settings_x_enable">Show X</string>
+    <string name="settings_x_enable_hint">Videos and GIFs from the accounts you follow, your bookmarks and likes</string>
+    <string name="settings_page_x_hint">Videos from X as a media library</string>
+    <string name="x_account">X account</string>
+    <string name="x_signed_in_as">Signed in as %1$s</string>
+    <string name="x_signed_out">Not signed in</string>
+    <string name="x_sign_in_hint">Sign in on x.com\'s own page. Ambient TV keeps only the session, never the password.</string>
+    <string name="x_token_title">Session token (auth_token)</string>
+    <string name="x_token_hint">Alternative for the TV: copy the auth_token cookie from a browser signed in to x.com.</string>
+    <string name="x_token_save">Use token</string>
+    <string name="x_sign_in_failed">X did not accept the sign-in. Try again or use a new token.</string>
+    <string name="x_error">X could not be loaded</string>
+    <string name="x_rate_limited">X asks to slow down. Try again in a few minutes.</string>
+    <string name="x_session_expired">The X session has expired. Sign in again in Settings.</string>
+    <string name="x_section_unavailable">X currently does not offer this list here.</string>
+    <string name="x_empty">No videos here yet</string>
+    <string name="x_load_more">Load more</string>
+    <string name="setup_desc_x">Videos and GIFs from X: following, bookmarks, likes and accounts. Unofficial, read-only.</string>
+</resources>

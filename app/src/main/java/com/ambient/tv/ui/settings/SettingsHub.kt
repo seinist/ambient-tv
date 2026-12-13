@@ -1703,6 +1703,7 @@ internal fun settingsSystem(category: SettingsCategory): com.ambient.tv.ui.commo
     SettingsCategory.IPTV -> com.ambient.tv.ui.common.MediaSystem.IPTV
     SettingsCategory.YOUTUBE -> com.ambient.tv.ui.common.MediaSystem.YOUTUBE
     SettingsCategory.TELEGRAM -> com.ambient.tv.ui.common.MediaSystem.TELEGRAM
+    SettingsCategory.X -> com.ambient.tv.ui.common.MediaSystem.X
     SettingsCategory.TRAILERS -> com.ambient.tv.ui.common.MediaSystem.TRAILERS
     SettingsCategory.SPOTIFY -> com.ambient.tv.ui.common.MediaSystem.SPOTIFY
     SettingsCategory.RADIO -> com.ambient.tv.ui.common.MediaSystem.RADIO
@@ -1748,6 +1749,7 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.TRAILERS -> state.trailersConfigured
     SettingsCategory.SPOTIFY -> state.spotifyEnabled && state.spotifyWebAuthorized
     SettingsCategory.RADIO -> state.radioEnabled
+    SettingsCategory.X -> state.xEnabled
     SettingsCategory.FILES -> state.filesEnabled && state.fileSourceCount > 0
     SettingsCategory.DLNA -> state.dlnaServerCount > 0
     SettingsCategory.ROMM -> state.rommEnabled && state.rommConfigured
@@ -1816,6 +1818,7 @@ private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiSta
             SettingsCategory.TELEGRAM -> state.telegramEnabled
             SettingsCategory.SPOTIFY -> state.spotifyEnabled
             SettingsCategory.RADIO -> state.radioEnabled
+            SettingsCategory.X -> state.xEnabled
             SettingsCategory.ROMM -> state.rommEnabled
             SettingsCategory.DLNA -> true
             SettingsCategory.FILES -> state.filesEnabled
@@ -1828,6 +1831,7 @@ private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiSta
             SettingsCategory.YOUTUBE -> state.youtubeSignedIn
             SettingsCategory.SPOTIFY -> state.spotifyWebAuthorized
             SettingsCategory.ROMM -> state.rommConfigured
+            SettingsCategory.X -> state.xSignedIn
             else -> false
         }
         return stringResource(when {
@@ -1913,6 +1917,7 @@ internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.Med
             com.ambient.tv.ui.common.MediaSystem.JELLYFIN, com.ambient.tv.ui.common.MediaSystem.EMBY, com.ambient.tv.ui.common.MediaSystem.DLNA),
         R.string.settings_add_group_tv to of(com.ambient.tv.ui.common.MediaSystem.TVHEADEND, com.ambient.tv.ui.common.MediaSystem.IPTV),
         R.string.settings_add_group_streaming to of(com.ambient.tv.ui.common.MediaSystem.YOUTUBE, com.ambient.tv.ui.common.MediaSystem.TELEGRAM,
+            com.ambient.tv.ui.common.MediaSystem.X,
             com.ambient.tv.ui.common.MediaSystem.SPOTIFY, com.ambient.tv.ui.common.MediaSystem.RADIO, com.ambient.tv.ui.common.MediaSystem.TRAILERS),
         R.string.settings_add_group_games_files to of(com.ambient.tv.ui.common.MediaSystem.ROMM, com.ambient.tv.ui.common.MediaSystem.MOONLIGHT,
             com.ambient.tv.ui.common.MediaSystem.FILES),

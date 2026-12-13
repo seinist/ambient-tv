@@ -1,0 +1,177 @@
+package com.ambient.tv.ui.x
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.ambient.tv.R
+import com.ambient.tv.ui.common.BrowseStatusKind
+import com.ambient.tv.ui.common.BrowseStatusPanel
+import com.ambient.tv.ui.common.MediaSystem
+import com.ambient.tv.ui.common.MediaTile
+import com.ambient.tv.ui.common.MediaTileStyle
+import com.ambient.tv.ui.common.PageChipRow
+import com.ambient.tv.ui.common.PageHeader
+import com.ambient.tv.ui.common.SystemPageTitle
+import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.ui.common.TvChip
+import com.ambient.tv.ui.common.TvLazyVerticalGrid
+import com.ambient.tv.ui.common.landscapeGridColumns
+import com.ambient.tv.ui.common.pageContentUp
+import com.ambient.tv.ui.common.pageHeaderTop
+import com.ambient.tv.ui.common.rememberPageFocusChain
+import com.ambient.tv.ui.mobile.deviceDensityGridCells
+import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.x.XSection
+
+/**
+ * The X media library: one section (following, for you, bookmarks, likes, followed accounts)
+ * or one account's media as a grid of video cards. Selecting a card plays it in the shared player.
+ */
+@Composable
+fun XScreen(
+    sectionKey: String,
+    onSelectSection: (String) -> Unit,
+    onOpenAccount: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onPlay: (String) -> Unit,
+    onBack: () -> Unit,
+    viewModel: XViewModel = hiltViewModel(key = "x:$sectionKey"),
+) {
+    val state by viewModel.state.collectAsState()
+    LaunchedEffect(sectionKey) { viewModel.open(sectionKey) }
+    ReportSidebarContentReady(!state.loading)
+    BackHandler { onBack() }
+    val chain = rememberPageFocusChain()
+    val accountsSection = state.section == XSection.ACCOUNTS
+    Column(
+        Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(),
+            top = pageHeaderTop(screenGutter())),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        PageHeader(
+            focusChain = chain,
+            actions = {
+                if (state.account != null) TvChip(
+                    text = stringResource(R.string.x_section_accounts),
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    iconOnly = true,
+                    onClick = { onSelectSection(XSection.ACCOUNTS.key) },
+                )
+                TvChip(
+                    text = stringResource(R.string.action_reload),
+                    icon = Icons.Filled.Refresh,
+                    iconOnly = true,
+                    loading = state.loading || state.loadingMore,
+                    onClick = { viewModel.open(sectionKey, refresh = true) },
+                )
+                TvChip(
+                    text = stringResource(R.string.nav_settings),
+                    icon = Icons.Filled.Settings,
+                    iconOnly = true,
+                    onClick = onOpenSettings,
+                )
+            },
+        ) {
+            SystemPageTitle(MediaSystem.X)
+            Text(
+                state.account?.let { "@$it" } ?: stringResource(xSectionTitle(state.section ?: XSection.FOLLOWING)),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!state.signedOut) {
+            PageChipRow(chain, selectedIndex = state.section?.let { state.sections.indexOf(it) }?.takeIf { it >= 0 }) {
+                items(state.sections, key = { it.key }) { section ->
+                    TvChip(
+                        text = stringResource(xSectionTitle(section)),
+                        selected = state.section == section,
+                        icon = xSectionIcon(section),
+                        modifier = if (state.section == section) Modifier.focusRequester(chain.selectedChip) else Modifier,
+                        onClick = { onSelectSection(section.key) },
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                state.problem != null && state.items.isEmpty() -> BrowseStatusPanel(
+                    title = stringResource(when (state.problem) {
+                        XProblem.SIGNED_OUT -> R.string.x_signed_out
+                        XProblem.UNAVAILABLE -> R.string.x_section_unavailable
+                        else -> R.string.x_error
+                    }),
+                    body = when (state.problem) {
+                        XProblem.SIGNED_OUT -> stringResource(R.string.x_session_expired)
+                        XProblem.RATE_LIMITED -> stringResource(R.string.x_rate_limited)
+                        else -> null
+                    },
+                    kind = if (state.problem == XProblem.FAILED || state.problem == XProblem.RATE_LIMITED) BrowseStatusKind.ERROR
+                        else BrowseStatusKind.INFO,
+                    actionLabel = stringResource(if (state.signedOut) R.string.nav_settings else R.string.action_reload),
+                    onAction = if (state.signedOut) onOpenSettings else ({ viewModel.open(sectionKey, refresh = true) }),
+                    modifier = Modifier.fillMaxSize(),
+                )
+                !state.loading && state.items.isEmpty() -> BrowseStatusPanel(
+                    title = stringResource(R.string.x_empty),
+                    kind = BrowseStatusKind.EMPTY,
+                    actionLabel = stringResource(R.string.action_reload),
+                    onAction = { viewModel.open(sectionKey, refresh = true) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> TvLazyVerticalGrid(
+                    columns = if (accountsSection) deviceDensityGridCells(8, 150.dp, 8)
+                        else deviceDensityGridCells(landscapeGridColumns(8), 260.dp, 4),
+                    modifier = Modifier.fillMaxSize().pageContentUp(chain).focusGroup(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    itemsIndexed(state.items, key = { _, item -> item.ratingKey }) { index, item ->
+                        MediaTile(
+                            item = item,
+                            style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE,
+                            fillCell = true,
+                            onFocused = { if (index >= state.items.size - 10) viewModel.loadMore() },
+                            onClick = {
+                                if (accountsSection) onOpenAccount(item.ratingKey.substringAfter("user:"))
+                                else onPlay(item.ratingKey)
+                            },
+                        )
+                    }
+                    if (state.pageFailed) item(key = "x-page-retry", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            TvActionButton(text = stringResource(R.string.x_load_more), onClick = viewModel::loadMore)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Gefolgt</string>
+    <string name="x_section_for_you">Für dich</string>
+    <string name="x_section_bookmarks">Lesezeichen</string>
+    <string name="x_section_likes">Gefällt mir</string>
+    <string name="x_section_accounts">Konten</string>
+    <string name="x_unofficial_notice">Inoffizieller Client. Ambient TV liest X so wie die Webseite x.com, mit der Sitzung deines Kontos. X erlaubt das nicht; das hier verwendete Konto kann eingeschränkt oder gesperrt werden. Ein Zweitkonto wird empfohlen. Ambient TV liest nur: es postet, liked und folgt nie.</string>
+    <string name="settings_x_enable">X anzeigen</string>
+    <string name="settings_x_enable_hint">Videos und GIFs der Konten, denen du folgst, deiner Lesezeichen und „Gefällt mir“</string>
+    <string name="settings_page_x_hint">Videos von X als Mediathek</string>
+    <string name="x_account">X-Konto</string>
+    <string name="x_signed_in_as">Angemeldet als %1$s</string>
+    <string name="x_signed_out">Nicht angemeldet</string>
+    <string name="x_sign_in_hint">Anmeldung auf der Seite von x.com selbst. Ambient TV behält nur die Sitzung, nie das Passwort.</string>
+    <string name="x_token_title">Sitzungs-Token (auth_token)</string>
+    <string name="x_token_hint">Alternative für den TV: das Cookie auth_token aus einem bei x.com angemeldeten Browser kopieren.</string>
+    <string name="x_token_save">Token verwenden</string>
+    <string name="x_sign_in_failed">X hat die Anmeldung nicht bestätigt. Erneut versuchen oder ein neues Token verwenden.</string>
+    <string name="x_error">X konnte nicht geladen werden</string>
+    <string name="x_rate_limited">X bittet um eine Pause. In ein paar Minuten erneut versuchen.</string>
+    <string name="x_session_expired">Die X-Sitzung ist abgelaufen. In den Einstellungen neu anmelden.</string>
+    <string name="x_section_unavailable">Diese Liste bietet X hier derzeit nicht an.</string>
+    <string name="x_empty">Hier gibt es noch keine Videos</string>
+    <string name="x_load_more">Mehr laden</string>
+    <string name="setup_desc_x">Videos und GIFs von X: Gefolgt, Lesezeichen, „Gefällt mir“ und Konten. Inoffiziell, nur lesend.</string>
+</resources>

@@ -231,6 +231,11 @@
             android:theme="@style/Theme.AmbientTv" />
 
         <activity
+            android:name=".x.XLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AmbientTv" />
+
+        <activity
             android:name=".spotify.SpotifyAuthCallbackActivity"
             android:exported="true"
             android:launchMode="singleTask"
