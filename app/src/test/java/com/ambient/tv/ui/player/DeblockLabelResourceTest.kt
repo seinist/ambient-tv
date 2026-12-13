@@ -20,7 +20,8 @@ class DeblockLabelResourceTest {
         for ((locale, expected) in listOf(
             "de" to "Blockartefakte",
             "en" to "Block artefacts",
-            "fr" to "Block artefacts", // Default resources are the English fallback.
+            "fr" to "Réduction des blocs",
+            "sv" to "Block artefacts", // Default resources are the English fallback.
         )) {
             val config = Configuration(context.resources.configuration).apply {
                 setLocale(Locale.forLanguageTag(locale))
