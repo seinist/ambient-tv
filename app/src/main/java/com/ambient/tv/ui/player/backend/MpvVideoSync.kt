@@ -55,6 +55,23 @@ internal fun mpvSmoothingDisplayRateMultiplier(o: com.ambient.tv.data.local.MpvI
     if (o.smoothing && o.smoothingTarget == "double" && !liveStream && !audioOnly) 2f else 1f
 
 /**
+ * `hwdec-extra-frames` for the pooled Vulkan decoder with mpv smoothing configured. Its surface
+ * pool is sized when the decoder opens, while smoothing is switched on later by its watch; mpv
+ * warns that the pool may then be too small for gpu-next's mixing window. This mirrors mpv's own
+ * automatic value with interpolation already on: 2·(2 + 2·ceil(radius)) − 1 referenced frames
+ * plus 3 in flight (libplacebo counts the kernel radius before blur, so Sphinx counts as 2).
+ * Null leaves mpv's automatic value: no smoothing, another output, or a MediaCodec decoder
+ * (also its copy variants), which keeps no such pool.
+ */
+internal fun mpvSmoothingExtraFrames(hwdec: String, vulkanOutput: Boolean, o: com.ambient.tv.data.local.MpvImageOptions): Int? {
+    val options = o.normalized()
+    if (!options.smoothing || !vulkanOutput) return null
+    if (hwdec.split(',').firstOrNull()?.trim() != "vulkan") return null
+    val radius = if (options.smoothingFilter in setOf("oversample", "linear")) 1 else 2
+    return 2 * (2 + 2 * radius) - 1 + 3
+}
+
+/**
  * `tscale-blur` for the smoothing filter: Sphinx runs narrowed to 0.65 (it then mixes only the two
  * nearest pictures, crisp edges for animation); every other filter keeps its own default (0).
  */
