@@ -192,7 +192,7 @@ class XClient @Inject constructor(
     /** Reads x.com's page and modules (at most every [SOURCES_MAX_AGE_MS], or when forced). */
     private suspend fun refreshSources(force: Boolean): Sources? = sourceLock.withLock {
         val now = System.currentTimeMillis()
-        sources?.takeIf { !force && now - it.atMs < SOURCES_MAX_AGE_MS }?.let { return it }
+        sources?.takeIf { now - it.atMs < if (force) SOURCES_FORCE_MIN_AGE_MS else SOURCES_MAX_AGE_MS }?.let { return it }
         // A failed read is remembered briefly too, so a broken page does not cost a fetch per call.
         val fresh = withContext(Dispatchers.IO) { runCatching { readSources() }.onFailure {
             Timber.tag(TAG).w("Reading x.com web sources failed: %s", it.message)
@@ -213,6 +213,8 @@ class XClient @Inject constructor(
             collect(entryText)
             val imports = STATIC_IMPORT_REGEX.findAll(entryText).map { resolve(entry, it.groupValues[1]) }.distinct().take(MAX_MODULES).toList()
             for (module in imports) {
+                // Enough once the sign module and every operation the sections use are known.
+                if (signText != null && WANTED_OPERATIONS.all { it in operations }) break
                 val text = runCatching { fetchText(module) }.getOrNull() ?: continue
                 collect(text)
                 if (signText == null) SIGN_IMPORT_REGEX.find(text)?.groupValues?.get(1)?.let { sign ->
@@ -258,6 +260,9 @@ class XClient @Inject constructor(
         private const val TAG = "X"
         private const val SOURCES_MAX_AGE_MS = 6 * 60 * 60 * 1000L
         private const val SOURCES_RETRY_MS = 5 * 60 * 1000L
+        /** A rejected request reads x.com again, but not more than once a minute. */
+        private const val SOURCES_FORCE_MIN_AGE_MS = 60 * 1000L
+        private val WANTED_OPERATIONS = listOf("HomeLatestTimeline", "HomeTimeline", "Bookmarks", "Likes")
         private const val MAX_MODULES = 60
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
