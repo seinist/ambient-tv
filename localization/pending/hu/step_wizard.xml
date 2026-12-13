@@ -30,4 +30,13 @@
     <string name="media_step_done">Csatlakozva</string>
     <string name="media_step_login">Bejelentkezés</string>
     <string name="media_step_server">Szerver</string>
+    <string name="sync_step_accounts">Fiókok &amp; biztonság</string>
+    <string name="sync_step_content">Tartalom</string>
+    <string name="sync_step_review">Áttekintés &amp; átvitel</string>
+    <string name="sync_step_target">Céleszköz</string>
+    <string name="sync_summary_accounts">Fiókok</string>
+    <string name="sync_summary_count">%1$d / %2$d</string>
+    <string name="sync_summary_included">Benne van</string>
+    <string name="sync_summary_not_included">Nincs benne</string>
+    <string name="sync_summary_source">Forrás</string>
 </resources>

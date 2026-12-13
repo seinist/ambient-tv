@@ -30,4 +30,13 @@
     <string name="media_step_done">Συνδέθηκε</string>
     <string name="media_step_login">Σύνδεση</string>
     <string name="media_step_server">Διακομιστής</string>
+    <string name="sync_step_accounts">Λογαριασμοί &amp; ασφάλεια</string>
+    <string name="sync_step_content">Περιεχόμενο</string>
+    <string name="sync_step_review">Έλεγχος &amp; μεταφορά</string>
+    <string name="sync_step_target">Συσκευή προορισμού</string>
+    <string name="sync_summary_accounts">Λογαριασμοί</string>
+    <string name="sync_summary_count">%1$d από %2$d</string>
+    <string name="sync_summary_included">Περιλαμβάνεται</string>
+    <string name="sync_summary_not_included">Δεν περιλαμβάνεται</string>
+    <string name="sync_summary_source">Πηγή</string>
 </resources>

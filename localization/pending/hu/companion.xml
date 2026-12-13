@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Utána az eszközt újra párosítani kell.</string>
     <string name="companion_unpair_confirm_title">Megszünteted a párosítást: %1$s?</string>
     <string name="companion_unreachable_notice">%1$s nem érhető el. Kapcsold be és nyisd meg az Ambient TV-t, vagy állítsd be a Wake-on-LAN/VPN-t a kapcsolatbeállításokban.</string>
+    <string name="sync_direction_from_tv">TV → Telefon</string>
+    <string name="sync_no_connectable">Nem érhető el tévé. Kapcsold be a tévét, nyisd meg az Ambient TV-t, és engedélyezd a „Kapcsolatok engedélyezése ezen a tévén” opciót – vagy állíts be Wake-on-LAN/VPN-t a kapcsolati beállításokban.</string>
+    <string name="sync_reason_connecting">Várakozás a kapcsolatra…</string>
+    <string name="sync_reason_no_accounts">Válassz legalább egy fiókot</string>
+    <string name="sync_reason_no_accounts_found">Ezen a telefonon nincs beállítva fiók vagy hálózati forrás. A beállítások küldéséhez válaszd a „Csak beállítások” lehetőséget.</string>
+    <string name="sync_reason_pick">Előbb válassz eszközt</string>
+    <string name="sync_tv_no_phone">Nincs csatlakoztatott telefon. Nyisd meg a „Távirányító” részt a telefonon, és válaszd ezt a tévét.</string>
 </resources>

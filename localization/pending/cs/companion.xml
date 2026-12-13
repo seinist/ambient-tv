@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Poté bude nutné zařízení znovu spárovat.</string>
     <string name="companion_unpair_confirm_title">Zrušit spárování %1$s?</string>
     <string name="companion_unreachable_notice">%1$s není dostupné. Zapněte ji a otevřete Ambient TV, nebo nastavte Wake-on-LAN/VPN v nastavení připojení.</string>
+    <string name="sync_direction_from_tv">TV → Telefon</string>
+    <string name="sync_no_connectable">Žádná dostupná TV. Zapněte TV, otevřete Ambient TV a zapněte „Povolit připojení k této TV“ – nebo nastavte Wake-on-LAN/VPN v nastavení připojení.</string>
+    <string name="sync_reason_connecting">Čekání na připojení…</string>
+    <string name="sync_reason_no_accounts">Vyberte alespoň jeden účet</string>
+    <string name="sync_reason_no_accounts_found">V tomto telefonu nejsou nastaveny žádné účty ani síťové zdroje. Pro odeslání nastavení zvolte „Jen nastavení“.</string>
+    <string name="sync_reason_pick">Nejprve vyberte zařízení</string>
+    <string name="sync_tv_no_phone">Není připojen žádný telefon. Otevřete v telefonu „Ovladač“ a vyberte tuto TV.</string>
 </resources>

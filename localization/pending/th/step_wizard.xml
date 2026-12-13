@@ -30,4 +30,13 @@
     <string name="media_step_done">เชื่อมต่อแล้ว</string>
     <string name="media_step_login">ลงชื่อเข้าใช้</string>
     <string name="media_step_server">เซิร์ฟเวอร์</string>
+    <string name="sync_step_accounts">บัญชี &amp; ความปลอดภัย</string>
+    <string name="sync_step_content">เนื้อหา</string>
+    <string name="sync_step_review">ตรวจทาน &amp; ถ่ายโอน</string>
+    <string name="sync_step_target">อุปกรณ์ปลายทาง</string>
+    <string name="sync_summary_accounts">บัญชี</string>
+    <string name="sync_summary_count">%1$d จาก %2$d</string>
+    <string name="sync_summary_included">รวมอยู่</string>
+    <string name="sync_summary_not_included">ไม่รวม</string>
+    <string name="sync_summary_source">แหล่ง</string>
 </resources>

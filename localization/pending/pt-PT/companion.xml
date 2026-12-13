@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Depois disso, o dispositivo terá de ser emparelhado novamente.</string>
     <string name="companion_unpair_confirm_title">Desemparelhar %1$s?</string>
     <string name="companion_unreachable_notice">%1$s não está acessível. Liga-a e abre o Ambient TV, ou configura Wake-on-LAN/VPN nas definições de ligação.</string>
+    <string name="sync_direction_from_tv">TV → Telemóvel</string>
+    <string name="sync_no_connectable">Nenhuma TV acessível. Liga a TV, abre o Ambient TV e ativa “Permitir ligações nesta TV” – ou configura Wake-on-LAN/VPN nas definições de ligação.</string>
+    <string name="sync_reason_connecting">A aguardar a ligação…</string>
+    <string name="sync_reason_no_accounts">Seleciona pelo menos uma conta</string>
+    <string name="sync_reason_no_accounts_found">Não há contas nem fontes de rede configuradas neste telemóvel. Para enviar definições, escolhe “Só definições”.</string>
+    <string name="sync_reason_pick">Escolhe primeiro um dispositivo</string>
+    <string name="sync_tv_no_phone">Nenhum telemóvel ligado. Abre “Comando” no telemóvel e escolhe esta TV.</string>
 </resources>

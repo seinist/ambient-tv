@@ -30,4 +30,13 @@
     <string name="media_step_done">Conectat</string>
     <string name="media_step_login">Autentificare</string>
     <string name="media_step_server">Server</string>
+    <string name="sync_step_accounts">Conturi &amp; securitate</string>
+    <string name="sync_step_content">Conținut</string>
+    <string name="sync_step_review">Verificare &amp; transfer</string>
+    <string name="sync_step_target">Dispozitiv țintă</string>
+    <string name="sync_summary_accounts">Conturi</string>
+    <string name="sync_summary_count">%1$d din %2$d</string>
+    <string name="sync_summary_included">Inclus</string>
+    <string name="sync_summary_not_included">Neinclus</string>
+    <string name="sync_summary_source">Sursă</string>
 </resources>

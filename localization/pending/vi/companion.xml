@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Sau đó thiết bị phải được ghép nối lại.</string>
     <string name="companion_unpair_confirm_title">Hủy ghép nối %1$s?</string>
     <string name="companion_unreachable_notice">Không kết nối được %1$s. Hãy bật và mở Ambient TV, hoặc thiết lập Wake-on-LAN/VPN trong cài đặt kết nối.</string>
+    <string name="sync_direction_from_tv">TV → Điện thoại</string>
+    <string name="sync_no_connectable">Không có TV nào truy cập được. Bật TV, mở Ambient TV và bật “Cho phép kết nối trên TV này” – hoặc thiết lập Wake-on-LAN/VPN trong cài đặt kết nối.</string>
+    <string name="sync_reason_connecting">Đang chờ kết nối…</string>
+    <string name="sync_reason_no_accounts">Chọn ít nhất một tài khoản</string>
+    <string name="sync_reason_no_accounts_found">Điện thoại này chưa thiết lập tài khoản hay nguồn mạng nào. Để gửi cài đặt, chọn “Chỉ cài đặt”.</string>
+    <string name="sync_reason_pick">Chọn thiết bị trước</string>
+    <string name="sync_tv_no_phone">Chưa kết nối điện thoại. Mở “Điều khiển” trên điện thoại và chọn TV này.</string>
 </resources>

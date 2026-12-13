@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Apoi dispozitivul va trebui asociat din nou.</string>
     <string name="companion_unpair_confirm_title">Anulezi asocierea cu %1$s?</string>
     <string name="companion_unreachable_notice">%1$s nu este accesibil. Pornește-l și deschide Ambient TV sau configurează Wake-on-LAN/VPN în setările de conexiune.</string>
+    <string name="sync_direction_from_tv">TV → Telefon</string>
+    <string name="sync_no_connectable">Niciun TV accesibil. Pornește TV-ul, deschide Ambient TV și activează „Permite conexiuni pe acest TV” – sau configurează Wake-on-LAN/VPN în setările de conexiune.</string>
+    <string name="sync_reason_connecting">Se așteaptă conexiunea…</string>
+    <string name="sync_reason_no_accounts">Selectează cel puțin un cont</string>
+    <string name="sync_reason_no_accounts_found">Nu sunt configurate conturi sau surse de rețea pe acest telefon. Pentru a trimite setările, alege „Doar setări”.</string>
+    <string name="sync_reason_pick">Alege mai întâi un dispozitiv</string>
+    <string name="sync_tv_no_phone">Niciun telefon conectat. Deschide „Telecomandă” pe telefon și alege acest TV.</string>
 </resources>

@@ -30,4 +30,13 @@
     <string name="media_step_done">Đã kết nối</string>
     <string name="media_step_login">Đăng nhập</string>
     <string name="media_step_server">Máy chủ</string>
+    <string name="sync_step_accounts">Tài khoản &amp; bảo mật</string>
+    <string name="sync_step_content">Nội dung</string>
+    <string name="sync_step_review">Xem lại &amp; chuyển</string>
+    <string name="sync_step_target">Thiết bị đích</string>
+    <string name="sync_summary_accounts">Tài khoản</string>
+    <string name="sync_summary_count">%1$d/%2$d</string>
+    <string name="sync_summary_included">Có kèm</string>
+    <string name="sync_summary_not_included">Không kèm</string>
+    <string name="sync_summary_source">Nguồn</string>
 </resources>

@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">หลังจากนั้นต้องจับคู่อุปกรณ์อีกครั้ง</string>
     <string name="companion_unpair_confirm_title">ยกเลิกการจับคู่ %1$s ไหม</string>
     <string name="companion_unreachable_notice">เข้าถึง %1$s ไม่ได้ เปิดเครื่องและเปิด Ambient TV หรือตั้งค่า Wake-on-LAN/VPN ในการตั้งค่าการเชื่อมต่อ</string>
+    <string name="sync_direction_from_tv">ทีวี → โทรศัพท์</string>
+    <string name="sync_no_connectable">ไม่มีทีวีที่เข้าถึงได้ เปิดทีวี เปิด Ambient TV และเปิด “อนุญาตการเชื่อมต่อบนทีวีนี้” – หรือตั้งค่า Wake-on-LAN/VPN ในการตั้งค่าการเชื่อมต่อ</string>
+    <string name="sync_reason_connecting">กำลังรอการเชื่อมต่อ…</string>
+    <string name="sync_reason_no_accounts">เลือกอย่างน้อยหนึ่งบัญชี</string>
+    <string name="sync_reason_no_accounts_found">โทรศัพท์นี้ยังไม่ได้ตั้งค่าบัญชีหรือแหล่งเครือข่าย หากจะส่งการตั้งค่า ให้เลือก “การตั้งค่าเท่านั้น”</string>
+    <string name="sync_reason_pick">เลือกอุปกรณ์ก่อน</string>
+    <string name="sync_tv_no_phone">ยังไม่มีโทรศัพท์เชื่อมต่อ เปิด “รีโมต” บนโทรศัพท์แล้วเลือกทีวีนี้</string>
 </resources>

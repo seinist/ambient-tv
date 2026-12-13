@@ -79,4 +79,11 @@
     <string name="companion_unpair_confirm_body">Μετά θα πρέπει να γίνει ξανά σύζευξη της συσκευής.</string>
     <string name="companion_unpair_confirm_title">Κατάργηση σύζευξης με %1$s;</string>
     <string name="companion_unreachable_notice">Το %1$s δεν είναι προσβάσιμο. Ενεργοποιήστε το και ανοίξτε το Ambient TV ή ρυθμίστε Wake-on-LAN/VPN στις ρυθμίσεις σύνδεσης.</string>
+    <string name="sync_direction_from_tv">TV → Τηλέφωνο</string>
+    <string name="sync_no_connectable">Καμία προσβάσιμη TV. Ανοίξτε την TV, ανοίξτε το Ambient TV και ενεργοποιήστε «Να επιτρέπονται συνδέσεις σε αυτή την TV» – ή ρυθμίστε Wake-on-LAN/VPN στις ρυθμίσεις σύνδεσης.</string>
+    <string name="sync_reason_connecting">Αναμονή για σύνδεση…</string>
+    <string name="sync_reason_no_accounts">Επιλέξτε τουλάχιστον έναν λογαριασμό</string>
+    <string name="sync_reason_no_accounts_found">Δεν έχουν ρυθμιστεί λογαριασμοί ή πηγές δικτύου σε αυτό το τηλέφωνο. Για αποστολή ρυθμίσεων, επιλέξτε «Μόνο ρυθμίσεις».</string>
+    <string name="sync_reason_pick">Επιλέξτε πρώτα συσκευή</string>
+    <string name="sync_tv_no_phone">Δεν έχει συνδεθεί τηλέφωνο. Ανοίξτε το «Τηλεχειριστήριο» στο τηλέφωνο και επιλέξτε αυτή την TV.</string>
 </resources>

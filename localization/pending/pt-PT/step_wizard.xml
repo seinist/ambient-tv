@@ -30,4 +30,13 @@
     <string name="media_step_done">Ligado</string>
     <string name="media_step_login">Início de sessão</string>
     <string name="media_step_server">Servidor</string>
+    <string name="sync_step_accounts">Contas &amp; segurança</string>
+    <string name="sync_step_content">Conteúdo</string>
+    <string name="sync_step_review">Rever &amp; transferir</string>
+    <string name="sync_step_target">Dispositivo de destino</string>
+    <string name="sync_summary_accounts">Contas</string>
+    <string name="sync_summary_count">%1$d de %2$d</string>
+    <string name="sync_summary_included">Incluído</string>
+    <string name="sync_summary_not_included">Não incluído</string>
+    <string name="sync_summary_source">Origem</string>
 </resources>
