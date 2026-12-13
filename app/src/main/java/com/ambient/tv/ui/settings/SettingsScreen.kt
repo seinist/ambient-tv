@@ -255,11 +255,11 @@ fun SettingsScreen(
         )
     }
     val diagnosticShareUrl by viewModel.diagnosticShareUrl.collectAsState()
-    diagnosticShareUrl?.let { url ->
+    diagnosticShareUrl?.let { share ->
         com.ambient.tv.ui.common.QrCodeDialog(
-            title = stringResource(R.string.diagnostics_share_title),
-            hint = stringResource(R.string.diagnostics_share_hint),
-            payload = url,
+            title = stringResource(if (share.crash) R.string.diagnostics_crash_share_title else R.string.diagnostics_share_title),
+            hint = stringResource(if (share.crash) R.string.diagnostics_crash_share_hint else R.string.diagnostics_share_hint),
+            payload = share.url,
             onDismiss = viewModel::stopDiagnosticShare,
         ) {
             TvActionButton(stringResource(R.string.diagnostics_share_stop), viewModel::stopDiagnosticShare)
@@ -1793,6 +1793,11 @@ fun SettingsScreen(
                                                 }
                                             },
                                         )
+                                        // TV: no share target or reachable folder; offer it on the home network instead.
+                                        TvActionButton(
+                                            text = stringResource(R.string.diagnostics_share_network),
+                                            onClick = viewModel::shareCrashReportOnNetwork,
+                                        )
                                     }
                                 }
                             }
@@ -1855,6 +1860,7 @@ fun SettingsScreen(
                 val launched = runCatching { diagnosticExportLauncher.launch(viewModel.diagnosticZipName()) }.isSuccess
                 if (!launched) viewModel.exportDiagnosticLog(null)
             },
+            onShareNetwork = viewModel::shareDiagnosticLogOnNetwork,
             onDismiss = { showDiagnosticViewer = false },
         )
     }

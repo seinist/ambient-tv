@@ -16,4 +16,8 @@
     <string name="diagnostics_share_stop">Teilen beenden</string>
     <string name="diagnostics_share_ready">Das Log kann im Heimnetz heruntergeladen werden.</string>
     <string name="diagnostics_share_no_network">Kein WLAN/Ethernet: das Log kann nicht geteilt werden.</string>
+    <string name="diagnostics_crash_share_title">Absturzbericht herunterladen</string>
+    <string name="diagnostics_crash_share_hint">Öffne diese Adresse auf einem Handy oder PC im selben Netzwerk (oder scanne den Code), um den Absturzbericht herunterzuladen. Sie gilt 10 Minuten oder bis du dieses Fenster schließt.</string>
+    <string name="diagnostics_crash_share_ready">Der Absturzbericht kann im Heimnetz heruntergeladen werden.</string>
+    <string name="diagnostics_crash_share_no_network">Kein WLAN/Ethernet: der Absturzbericht kann nicht geteilt werden.</string>
 </resources>
