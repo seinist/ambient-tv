@@ -1006,6 +1006,7 @@ internal class MpvPlaybackEngine(
     private fun setMpvBlend(on: Boolean) {
         mpvBlendApplied = on
         if (on) trySetProperty("tscale", imageOptions.normalized().smoothingFilter)
+        if (on) trySetProperty("tscale-blur", mpvSmoothingBlur(imageOptions.normalized().smoothingFilter))
         if (on) trySetProperty("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         trySetProperty("interpolation", if (on) "yes" else "no")
         currentVideoSync().let { if (getPropertyString("video-sync") != it) trySetProperty("video-sync", it) }
@@ -1959,6 +1960,7 @@ internal class MpvPlaybackEngine(
         property("dither-depth", o.ditherDepth, "auto")
         // mpv's own smoothing stays as its watch last decided (see ensureMpvBlendWatch).
         if (mpvBlendApplied) property("tscale", imageOptions.normalized().smoothingFilter)
+        if (mpvBlendApplied) property("tscale-blur", mpvSmoothingBlur(imageOptions.normalized().smoothingFilter))
         if (mpvBlendApplied) property("interpolation-threshold", mpvSmoothingThreshold(imageOptions.normalized()))
         property("interpolation", if (mpvBlendApplied) "yes" else "no")
         property("video-sync", currentVideoSync())

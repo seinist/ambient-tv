@@ -54,6 +54,12 @@ internal fun mpvSmoothingKeepsDisplayRate(o: com.ambient.tv.data.local.MpvImageO
 internal fun mpvSmoothingDisplayRateMultiplier(o: com.ambient.tv.data.local.MpvImageOptions, liveStream: Boolean, audioOnly: Boolean): Float =
     if (o.smoothing && o.smoothingTarget == "double" && !liveStream && !audioOnly) 2f else 1f
 
+/**
+ * `tscale-blur` for the smoothing filter: Sphinx runs narrowed to 0.65 (it then mixes only the two
+ * nearest pictures, crisp edges for animation); every other filter keeps its own default (0).
+ */
+internal fun mpvSmoothingBlur(filter: String): String = if (filter == "sphinx") "0.65" else "0"
+
 /** `interpolation-threshold`: mpv's default 1 % leaves nearly matching rates alone; -1 always blends. */
 internal fun mpvSmoothingThreshold(o: com.ambient.tv.data.local.MpvImageOptions): String =
     if (o.smoothingAlways) "-1" else "0.01"
