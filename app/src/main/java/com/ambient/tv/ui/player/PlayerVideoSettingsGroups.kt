@@ -449,6 +449,7 @@ private fun MpvVideoGroups(
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             frameModeAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
+            sourceTargetAvailable = true,
             frameModeResidentAvailable = com.ambient.tv.ui.player.backend.MpvNativeFeatures.SVP_FRAME_MODE_RESIDENT in
                 com.ambient.tv.ui.player.backend.MpvNativeFeatures.current,
             onOpenAdvanced = onOpenSvpAdvanced,

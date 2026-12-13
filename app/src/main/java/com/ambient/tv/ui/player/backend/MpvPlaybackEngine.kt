@@ -662,6 +662,9 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
+    /** SVP target "to the source": the display matcher picks a clean multiple of the source rate. */
+    override val interpolationFollowsSource: Boolean
+        get() = gpuQualityMode && svpSelected && imageOptions.normalized().svp.rateDivisor == 5 && !liveStream && !audioOnly
     /** The smoothing target "max60" keeps the display at most at 60 Hz (not while SVP interpolates). */
     override val displayRateCap: Float?
         get() = if (gpuQualityMode && !svpInterpolationIntended)
@@ -1319,8 +1322,9 @@ internal class MpvPlaybackEngine(
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
             invalidateRenderMeasurements()
-            // SVP chosen while the display ran at the source rate: decide again at the new rate.
-            if (svpWaitingForDisplayRate && fileReady) updateImageOptions(imageOptions)
+            // SVP chosen while the display ran at the source rate, or SVP "to the source" whose
+            // display just moved to its cadence: decide again at the new rate.
+            if ((svpWaitingForDisplayRate || interpolationFollowsSource) && fileReady) updateImageOptions(imageOptions)
         }
     }
 

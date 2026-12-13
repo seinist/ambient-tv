@@ -235,6 +235,8 @@ internal fun SvpMainPage(
     vlcPriority: Boolean = false,
     /** The native filter knows [SvpOptions.frameMode] / [SvpOptions.sceneBlend] on the copying route. */
     frameModeAvailable: Boolean = false,
+    /** The player moves the display to the source's cadence for target 5 ("to the source"). */
+    sourceTargetAvailable: Boolean = false,
     /** It can also time the GPU-resident route ([SvpOptions.frameModeResident], experimental). */
     frameModeResidentAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
@@ -303,12 +305,18 @@ internal fun SvpMainPage(
                 change(mode, o.copy(priority = it == "on"))
             }
         }
-        SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
-            1 to stringResource(R.string.svp_display_rate),
-            2 to stringResource(R.string.svp_half_rate),
-            3 to stringResource(R.string.svp_max_60),
-            4 to stringResource(R.string.svp_max_30),
-        ), if (o.rateDivisor == 4) stringResource(R.string.svp_max_30_hint) else null) { change(mode, o.copy(rateDivisor = it)) }
+        SvpChoice(R.string.svp_target, o.rateDivisor, buildList {
+            add(1 to stringResource(R.string.svp_display_rate))
+            // Listed while chosen, so a saved value is never shown as something else.
+            if (sourceTargetAvailable || o.rateDivisor == 5) add(5 to stringResource(R.string.svp_source_rate))
+            add(2 to stringResource(R.string.svp_half_rate))
+            add(3 to stringResource(R.string.svp_max_60))
+            add(4 to stringResource(R.string.svp_max_30))
+        }, when (o.rateDivisor) {
+            4 -> stringResource(R.string.svp_max_30_hint)
+            5 -> stringResource(if (sourceTargetAvailable) R.string.svp_source_rate_hint else R.string.svp_source_rate_unavailable)
+            else -> null
+        }) { change(mode, o.copy(rateDivisor = it)) }
         SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K")) {
             change(mode, o.copy(maxHeight = it))
         }
