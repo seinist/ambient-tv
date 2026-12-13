@@ -429,7 +429,7 @@ abstract class MediaBrowserRepository(
         sessions[ratingKey] = Session(sourceId, null)
     }
 
-    override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit> = cache.withGeneration {
+    override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit> = cache.withServerWrite {
         suspendResult {
             val rawId = raw(ratingKey)
             val session = sessions.getOrPut(ratingKey) {
@@ -457,7 +457,7 @@ abstract class MediaBrowserRepository(
     }
 
     private suspend fun <T> mutate(block: suspend kotlinx.coroutines.CoroutineScope.() -> Result<T>): Result<T> =
-        browseReconnects.get().withMutation(provider) { cache.withGeneration(block = block) }
+        browseReconnects.get().withMutation(provider) { cache.withServerWrite(block) }
 
     override suspend fun markWatched(ratingKey: String): Result<Unit> = mutate {
         suspendResult { api.markPlayed(::userId, raw(ratingKey)); cache.patchWatched(setOf(ratingKey)); cache.setOnDeck(null) }

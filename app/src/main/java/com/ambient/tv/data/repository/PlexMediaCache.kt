@@ -189,6 +189,19 @@ open class PlexMediaCache @Inject constructor() {
         }
     }
 
+    /**
+     * For writes to the server (resume point, watched mark): the result is the server's answer.
+     * A refresh that expires the cache meanwhile (returning from the player refreshes the view
+     * at the very moment the final position is sent) must neither stop the request from being
+     * sent nor turn its success into a failure, unlike a load whose late response is dropped.
+     */
+    suspend fun <T> withServerWrite(block: suspend CoroutineScope.() -> Result<T>): Result<T> {
+        withContext(Dispatchers.IO) { restoreInternal() }
+        return withContext(Dispatchers.IO + requestGeneration.asContextElement(null)) {
+            suspendResult { block().getOrThrow() }
+        }
+    }
+
     private fun checkRequestGeneration() {
         syncScope()
         val expected = requestGeneration.get()
