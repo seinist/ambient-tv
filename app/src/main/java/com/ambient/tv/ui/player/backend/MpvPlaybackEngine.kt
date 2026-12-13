@@ -789,7 +789,7 @@ internal class MpvPlaybackEngine(
             }
             setOption("hwdec", acceleration.hwdec)
             // Smoothing starts later: room for its mixing window in the Vulkan decoder's pool.
-            mpvSmoothingExtraFrames(acceleration.hwdec, true, initialImageOptions)?.let {
+            mpvSmoothingExtraFrames(acceleration.hwdec, acceleration.vo == "gpu-next", initialImageOptions)?.let {
                 setOption("hwdec-extra-frames", it.toString())
                 Timber.i("MPV hwdec-extra-frames=%d for picture smoothing on the Vulkan decoder", it)
             }

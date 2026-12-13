@@ -195,15 +195,15 @@ data class SvpOptions(
     /**
      * How many output pictures are synthesized: 0 uniform (every output picture at its exact
      * time, the most fluid; former behaviour), 1 fewer artifacts ("1m"), 2 fewest ("2m", needs
-     * twice the source rate, otherwise it runs as 1). Snapped pictures are copies of originals:
-     * no extra load, rather less.
+     * twice the source rate, otherwise it runs as 1). On the copying route snapped pictures are
+     * copies of originals: no extra load, rather less. The GPU-resident route still renders them.
      */
     val frameMode: Int = 0,
     /** At a scene cut, blend the two pictures instead of repeating one. */
     val sceneBlend: Boolean = false,
     /**
-     * Experimental: [frameMode] and [sceneBlend] also on the GPU-resident route (zero-copy). Off,
-     * that route keeps its former uniform timing.
+     * Experimental: [frameMode] also on the GPU-resident route (zero-copy); [sceneBlend] stays a
+     * copying-route option. Off, that route keeps its former uniform timing.
      */
     val frameModeResident: Boolean = false,
     /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
