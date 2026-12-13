@@ -133,7 +133,7 @@
     <string name="svp_frame_mode_1m">Fewer artifacts</string>
     <string name="svp_frame_mode_2m">Fewest artifacts</string>
     <string name="svp_frame_mode_uniform_hint">Every picture at its exact time: the most fluid motion, but also the most distortions at edges and fine patterns.</string>
-    <string name="svp_frame_mode_fewer_hint">More original pictures, fewer computed ones: a calmer image with fewer distortions, some film judder remains. No extra load. \"Fewest artifacts\" needs at least twice the source rate (e.g. 24 → 60), otherwise \"Fewer artifacts\" applies.</string>
+    <string name="svp_frame_mode_fewer_hint">More original pictures, fewer computed ones: a calmer image with fewer distortions, some film judder remains. No extra load. \"Fewest artifacts\" needs clearly more than twice the source rate (e.g. 24 → 60); at 25 → 50 or 30 → 60 \"Fewer artifacts\" applies.</string>
     <string name="svp_scene_cut">At scene cuts</string>
     <string name="svp_scene_cut_repeat">Repeat picture</string>
     <string name="svp_scene_cut_blend">Cross-fade</string>

@@ -133,7 +133,7 @@
     <string name="svp_frame_mode_1m">Weniger Artefakte</string>
     <string name="svp_frame_mode_2m">Wenigste Artefakte</string>
     <string name="svp_frame_mode_uniform_hint">Jedes Bild zu seinem genauen Zeitpunkt: die flüssigste Bewegung, aber auch die meisten Verzerrungen an Kanten und feinen Mustern.</string>
-    <string name="svp_frame_mode_fewer_hint">Mehr Originalbilder, weniger berechnete: ruhigeres Bild mit weniger Verzerrungen, etwas Film-Ruckeln bleibt. Keine Mehrlast. „Wenigste Artefakte“ braucht mindestens die doppelte Bildrate der Quelle (z. B. 24 → 60), sonst gilt „Weniger Artefakte“.</string>
+    <string name="svp_frame_mode_fewer_hint">Mehr Originalbilder, weniger berechnete: ruhigeres Bild mit weniger Verzerrungen, etwas Film-Ruckeln bleibt. Keine Mehrlast. „Wenigste Artefakte“ braucht deutlich mehr als die doppelte Bildrate der Quelle (z. B. 24 → 60); bei 25 → 50 oder 30 → 60 gilt „Weniger Artefakte“.</string>
     <string name="svp_scene_cut">Bei Szenenwechseln</string>
     <string name="svp_scene_cut_repeat">Bild wiederholen</string>
     <string name="svp_scene_cut_blend">Überblenden</string>

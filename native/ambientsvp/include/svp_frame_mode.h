@@ -8,11 +8,13 @@
 #include <math.h>
 #include <stdlib.h>
 
-/* "2m" needs at least twice the source rate (upstream rejects it below): it then runs as "1m". */
+/* "2m" needs clearly more than twice the source rate: upstream rejects it below 2×, and up to
+ * about 2.1× it synthesizes no or almost no picture (25 → 50, 30 → 60: none). Below 2.2× it runs
+ * as "1m" (same rule as the engine's scene_frame_mode). */
 static inline int svp_frame_mode_effective(int mode, double source_rate, double target_rate)
 {
     if (mode < 1 || mode > 2 || !(source_rate > 0) || !(target_rate > source_rate)) return 0;
-    return mode == 2 && target_rate < 2.0 * source_rate ? 1 : mode;
+    return mode == 2 && target_rate < 2.2 * source_rate ? 1 : mode;
 }
 
 /* Fixed phase 0..256 for a raw phase 0..256 (256·(time − previous)/duration) and a scene
