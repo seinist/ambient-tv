@@ -51,7 +51,7 @@ internal const val SVP_PROFILE_CHOICE = "profile:"
 
 /**
  * Applies a preset choice. A preset clears analysis overrides; "custom" keeps them (and
- * turns SVP on with the balanced base when it was off). Returns the new mode and options.
+ * turns SVP on with the lightest base when it was off). Returns the new mode and options.
  */
 internal fun svpApplyPresetChoice(
     choice: String, mode: String, options: SvpOptions, profiles: List<SvpProfile> = emptyList(),
@@ -60,7 +60,7 @@ internal fun svpApplyPresetChoice(
         profiles.firstOrNull { it.id == choice.removePrefix(SVP_PROFILE_CHOICE) }?.applied() ?: (mode to options)
     // A fixed preset (or off / custom) ends the link to an own profile.
     choice == "off" -> "off" to options.copy(profileId = null)
-    choice == "custom" -> (if (mode == "off") "balanced" else mode) to options.copy(profileId = null)
+    choice == "custom" -> (if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode) to options.copy(profileId = null)
     else -> choice to options.withoutAnalysisOverrides().copy(profileId = null)
 }
 
@@ -176,7 +176,7 @@ private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, d
 /** SVP mode options: presets, "custom" and the saved profiles (SVP page and quick area). */
 @Composable
 internal fun svpModeChoices(mode: String, o: SvpOptions, profiles: List<SvpProfile>): List<Pair<String, String>> {
-    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
+    val base = stringResource(svpModeLabelRes(if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
     val modifiedLabel = linked?.let { stringResource(R.string.svp_profile_modified, it.name) }
@@ -267,7 +267,7 @@ internal fun SvpMainPage(
     val context = androidx.compose.ui.platform.LocalContext.current
     var profileRevision by remember { mutableStateOf(0) }
     val profiles = remember(profileRevision) { videoImagePreferences(context).svpProfiles }
-    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
+    val base = stringResource(svpModeLabelRes(if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
     // One live sample for the mode row and the status line below: both show the same state.
@@ -485,8 +485,8 @@ private fun SvpExperimentalRows(mode: String, o: SvpOptions, change: (String, Sv
 @Composable
 internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String, SvpOptions) -> Unit) {
     val o = options.normalized()
-    // Editing details of an SVP that is off turns it on with the balanced base.
-    val activeMode = if (mode == "off") "balanced" else mode
+    // Editing details of an SVP that is off turns it on with the lightest base.
+    val activeMode = if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode
     val preset = 0 to stringResource(R.string.svp_preset_value)
     val automatic = stringResource(R.string.player_automatic)
     SvpChoice(R.string.svp_algorithm, o.algorithm, listOf(preset,
@@ -564,9 +564,9 @@ private fun SvpProfileActions(
             name = linked.name; editing = "rename"
         })
         PlayerPanelAction(Icons.Filled.Delete, stringResource(R.string.svp_profile_delete, linked.name), onClick = {
-            // Every place linked to it falls back to the balanced preset, this player included.
+            // Every place linked to it falls back to the default preset, this player included.
             store(profiles.filterNot { it.id == linked.id }, relink = linked.id)
-            change("balanced", SvpOptions())
+            change(com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode, SvpOptions())
         })
     }
     if (full) ImageHint(stringResource(R.string.svp_profile_limit, SvpProfile.MAX_PROFILES))

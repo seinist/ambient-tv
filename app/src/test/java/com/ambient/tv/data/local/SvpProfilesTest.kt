@@ -37,7 +37,7 @@ class SvpProfilesTest {
         val relinked = stored.relinkedSvp(listOf(updated), "a")
         assertEquals("light", relinked.svpMode); assertEquals(8, relinked.svp.threads); assertEquals("a", relinked.svp.profileId)
         val deleted = stored.relinkedSvp(emptyList(), "a")
-        assertEquals("balanced", deleted.svpMode); assertEquals(SvpOptions(), deleted.svp)
+        assertEquals("light", deleted.svpMode); assertEquals(SvpOptions(), deleted.svp)
         val other = MpvImageOptions(svpMode = "light")
         assertEquals(other, other.relinkedSvp(emptyList(), "a"))
     }

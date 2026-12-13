@@ -44,11 +44,11 @@ internal fun svpProfileMatches(mode: String, options: SvpOptions, profile: SvpPr
 
 /**
  * Values of a stored place after its linked profile changed: the profile's values, or (deleted
- * profile) the balanced preset with default values. Unlinked places stay untouched.
+ * profile) the default (lightest) preset with default values. Unlinked places stay untouched.
  */
 internal fun svpRelinked(mode: String, options: SvpOptions, profiles: List<SvpProfile>, id: String): Pair<String, SvpOptions>? {
     if (options.profileId != id) return null
-    return profiles.firstOrNull { it.id == id }?.applied() ?: ("balanced" to SvpOptions())
+    return profiles.firstOrNull { it.id == id }?.applied() ?: (VideoImageCatalog.svpDefaultMode to SvpOptions())
 }
 
 internal fun MpvImageOptions.relinkedSvp(profiles: List<SvpProfile>, id: String): MpvImageOptions =

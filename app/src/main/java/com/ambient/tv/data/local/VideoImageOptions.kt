@@ -114,6 +114,11 @@ object VideoImageCatalog {
     val media3Deband = strengths
     val toneMapping = setOf("auto", "bt.2390", "reinhard", "hable", "mobius", "clip")
     val svpModes = setOf("off", "light", "balanced", "quality", "adaptive")
+    /**
+     * Preset SVP starts from when it is off and gets switched on indirectly (custom details,
+     * a deleted profile): the lightest one, which runs smoothly on the most devices (ARM TVs, Shield).
+     */
+    const val svpDefaultMode = "light"
     val colorMatrix = setOf("auto", "601_to_709", "709_to_601")
 }
 

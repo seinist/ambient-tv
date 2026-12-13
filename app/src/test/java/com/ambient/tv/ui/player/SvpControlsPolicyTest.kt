@@ -24,7 +24,7 @@ class SvpControlsPolicyTest {
         assertEquals(SvpOptions(artifacts = 2, rateDivisor = 3, backend = 2), options)
         assertEquals("off" to custom, svpApplyPresetChoice("off", "balanced", custom))
         // "Custom" keeps the values and turns an off SVP on with the balanced base.
-        assertEquals("balanced" to custom, svpApplyPresetChoice("custom", "off", custom))
+        assertEquals("light" to custom, svpApplyPresetChoice("custom", "off", custom))
         assertEquals("light" to custom, svpApplyPresetChoice("custom", "light", custom))
     }
 
