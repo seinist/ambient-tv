@@ -174,6 +174,7 @@ private fun episodeCode(season: Int?, episode: Int?): String? = when {
 }
 
 private fun mediaSystemForDetail(ratingKey: String): MediaSystem? =
+    if (com.ambient.tv.x.XKeys.owns(ratingKey)) MediaSystem.X else
     com.ambient.tv.connectivity.PlaybackServerUnreachable.mediaSystemForRatingKey(ratingKey)
         ?.takeIf { it == MediaSystem.PLEX || it == MediaSystem.JELLYFIN || it == MediaSystem.EMBY }
 

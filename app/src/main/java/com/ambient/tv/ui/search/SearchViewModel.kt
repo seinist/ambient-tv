@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 enum class SearchViewMode { ROWS, LIST }
 enum class SearchSourceState { IDLE, DISABLED, LOADING, READY, PARTIAL, ERROR }
-enum class SearchSource { PLEX, JELLYFIN, EMBY, LIVE_TV, ROMM, MOONLIGHT, TRAILERS, TELEGRAM, YOUTUBE, SPOTIFY, RADIO }
+enum class SearchSource { PLEX, JELLYFIN, EMBY, LIVE_TV, ROMM, MOONLIGHT, TRAILERS, TELEGRAM, X, YOUTUBE, SPOTIFY, RADIO }
 
 private val LOCAL_SEARCH_SOURCES = setOf(SearchSource.PLEX, SearchSource.JELLYFIN, SearchSource.EMBY, SearchSource.LIVE_TV, SearchSource.ROMM, SearchSource.MOONLIGHT)
 internal fun defaultSearchSources(available: Set<SearchSource>): Set<SearchSource> =
@@ -101,6 +101,9 @@ data class SearchUiState(
     val moonlightResults: List<com.ambient.tv.ui.moonlight.MoonlightBrowseGame> = emptyList(),
     /** Playable Telegram posts, already mapped; opened through the Telegram post detail. */
     val telegramResults: List<MediaItem> = emptyList(),
+    /** X cards (videos, GIFs, photos) of posts matching the query; [xCursor] continues the result list. */
+    val xResults: List<MediaItem> = emptyList(),
+    val xCursor: String? = null,
     val youtubeResults: List<YouTubeItem> = emptyList(),
     val spotifyResults: List<SpotifyBrowseItem> = emptyList(),
     val radioResults: List<RadioStation> = emptyList(),
@@ -118,6 +121,7 @@ data class SearchUiState(
     val telegramState: SearchSourceState = SearchSourceState.IDLE,
     /** Seconds Telegram asked to wait (FLOOD_WAIT) before the next search, if it did. */
     val telegramRetryAfterSeconds: Int? = null,
+    val xState: SearchSourceState = SearchSourceState.IDLE,
     val youtubeState: SearchSourceState = SearchSourceState.IDLE,
     val spotifyState: SearchSourceState = SearchSourceState.IDLE,
     val radioState: SearchSourceState = SearchSourceState.IDLE,
@@ -130,12 +134,13 @@ data class SearchUiState(
     /** Account that supplied the displayed Spotify results, not the current login. */
     val spotifyResultAccountGeneration: Long? = null,
 ) {
-    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
+    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + xResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
     val hasResults: Boolean get() = resultCount > 0
     val isSearching: Boolean get() =
         plexState == SearchSourceState.LOADING || jellyfinState == SearchSourceState.LOADING ||
             embyState == SearchSourceState.LOADING || rommState == SearchSourceState.LOADING ||
             moonlightState == SearchSourceState.LOADING || trailerState == SearchSourceState.LOADING || telegramState == SearchSourceState.LOADING ||
+            xState == SearchSourceState.LOADING ||
             youtubeState == SearchSourceState.LOADING || spotifyState == SearchSourceState.LOADING ||
             radioState == SearchSourceState.LOADING || tvheadendState == SearchSourceState.LOADING
 }
@@ -160,6 +165,7 @@ class SearchViewModel @Inject constructor(
     private val liveTvRegistry: com.ambient.tv.livetv.LiveTvRegistry,
     private val unreachableServers: UnreachableServerGate,
     private val telegramRepository: com.ambient.tv.data.telegram.TelegramRepository,
+    private val xRepository: com.ambient.tv.x.XRepository,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
     private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
@@ -194,6 +200,7 @@ class SearchViewModel @Inject constructor(
             if (preferences.trailersEnabled && trailerRepository.configured) add(SearchSource.TRAILERS)
             if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
                     preferences.telegramEnabled, telegramRepository.available)) add(SearchSource.TELEGRAM)
+            if (preferences.xEnabled && xRepository.signedIn) add(SearchSource.X)
             if (preferences.youtubeEnabled && smartTubeEngine.available && youtubeSignedIn) add(SearchSource.YOUTUBE)
             if (preferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyRepository.webAuthorized) add(SearchSource.SPOTIFY)
             if (preferences.radioEnabled) add(SearchSource.RADIO)
@@ -416,6 +423,8 @@ class SearchViewModel @Inject constructor(
 
     /** Query whose Telegram results are on screen; see performSearch. */
     private var telegramAnsweredQuery: String? = null
+    /** Query (and account) whose X results are on screen: re-entering the page does not ask X again. */
+    private var xAnsweredQuery: Pair<String, String?>? = null
 
     fun onQueryChanged(query: String) {
         spotifySearchJob?.cancel()
@@ -431,6 +440,7 @@ class SearchViewModel @Inject constructor(
             results = emptyList(), jellyfinResults = emptyList(), embyResults = emptyList(),
             trailerResults = emptyList(), rommResults = emptyList(), moonlightResults = emptyList(),
             telegramResults = emptyList(), youtubeResults = emptyList(), spotifyResults = emptyList(), radioResults = emptyList(),
+            xResults = emptyList(), xCursor = null, xState = SearchSourceState.IDLE,
             spotifyResultAccountGeneration = null,
             tvheadendResults = TvhSearchResults(), hasSearched = false,
             plexState = SearchSourceState.IDLE, jellyfinState = SearchSourceState.IDLE,
@@ -513,6 +523,10 @@ class SearchViewModel @Inject constructor(
         val rommEnabled = SearchSource.ROMM in enabled
         val moonlightEnabled = SearchSource.MOONLIGHT in enabled
         val telegramEnabled = SearchSource.TELEGRAM in enabled
+        val xEnabled = SearchSource.X in enabled
+        val xAccount = xRepository.accountId
+        val reuseX = preserveResults && xEnabled && xAnsweredQuery == (query to xAccount) &&
+            _uiState.value.xState == SearchSourceState.READY
         // Returning to the page re-runs the search (entry/reconnect refresh). Telegram rate-limits
         // searches (FLOOD_WAIT): keep its answer to this exact query instead of asking again.
         val reuseTelegram = preserveResults && telegramEnabled && telegramAnsweredQuery == query &&
@@ -540,6 +554,9 @@ class SearchViewModel @Inject constructor(
                 moonlightResults = if (preserveResults && moonlightEnabled) it.moonlightResults else emptyList(),
                 telegramResults = if (preserveResults && telegramEnabled) it.telegramResults else emptyList(),
                 telegramRetryAfterSeconds = null,
+                // Another account's cards never stay on screen.
+                xResults = if (preserveResults && xEnabled && xAnsweredQuery?.second == xAccount) it.xResults else emptyList(),
+                xCursor = if (preserveResults && xEnabled && xAnsweredQuery?.second == xAccount) it.xCursor else null,
                 youtubeResults = if (preserveResults && youtubeEnabled) it.youtubeResults else emptyList(),
                 spotifyResults = if (preserveResults && retainSpotify) it.spotifyResults else emptyList(),
                 spotifyResultAccountGeneration = if (preserveResults && retainSpotify) it.spotifyResultAccountGeneration else null,
@@ -554,6 +571,8 @@ class SearchViewModel @Inject constructor(
                 moonlightState = if (moonlightEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 telegramState = if (reuseTelegram) SearchSourceState.READY
                     else if (telegramEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
+                xState = if (reuseX) SearchSourceState.READY
+                    else if (xEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 youtubeState = if (youtubeEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 spotifyState = if (spotifyEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 radioState = if (radioEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
@@ -670,6 +689,19 @@ class SearchViewModel @Inject constructor(
                         },
                         onFailure = { failure -> state.copy(telegramState = SearchSourceState.ERROR,
                             telegramRetryAfterSeconds = (failure as? com.ambient.tv.data.telegram.TelegramFloodWaitException)?.seconds) },
+                    )
+                }
+            }
+            // X: one search per submitted query; videos, GIFs and photos like the X page's cards.
+            if (xEnabled && !reuseX) launch {
+                val result = xRepository.mediaPage(com.ambient.tv.x.XRepository.SEARCH_PREFIX + query, null)
+                updateForQuery(query, revision) { state ->
+                    result.fold(
+                        onSuccess = { page ->
+                            xAnsweredQuery = query to xAccount
+                            state.copy(xResults = page.items, xCursor = page.cursor, xState = SearchSourceState.READY)
+                        },
+                        onFailure = { state.copy(xState = SearchSourceState.ERROR) },
                     )
                 }
             }

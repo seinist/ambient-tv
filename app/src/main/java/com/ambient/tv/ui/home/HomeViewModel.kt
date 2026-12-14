@@ -118,6 +118,7 @@ internal fun MediaItem.toHomeHeroContent() = HomeHeroContent(
         ratingKey.startsWith("trailer-video:") -> "trailers"
         ratingKey.startsWith(RADIO_HOME_ITEM_PREFIX) -> "radio"
         ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX) -> "telegram"
+        com.ambient.tv.x.XKeys.owns(ratingKey) -> "x"
         ratingKey.startsWith(HOME_PROGRAMME_REMINDER_PREFIX) -> "reminders"
         ratingKey.startsWith(HOME_YOUTUBE_ITEM_PREFIX) -> "youtube"
         EmbyBackend.owns(ratingKey) -> "emby"
@@ -134,6 +135,7 @@ internal fun MediaItem.toHomeHeroContent() = HomeHeroContent(
         ratingKey.startsWith("trailer-video:") -> "trailers"
         ratingKey.startsWith(RADIO_HOME_ITEM_PREFIX) -> MediaSystem.RADIO.customName ?: "Radio Browser"
         ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX) -> MediaSystem.TELEGRAM.customName ?: "Monogram"
+        com.ambient.tv.x.XKeys.owns(ratingKey) -> MediaSystem.X.customName ?: "X"
         ratingKey.startsWith(HOME_PROGRAMME_REMINDER_PREFIX) -> studio
         ratingKey.startsWith(HOME_YOUTUBE_ITEM_PREFIX) -> "SmartTube"
         EmbyBackend.owns(ratingKey) -> "Emby"
@@ -215,6 +217,8 @@ class HomeViewModel @Inject constructor(
     private val spotifyProvider: javax.inject.Provider<SpotifyRepository>,
     private val radioRepository: RadioBrowserRepository,
     private val telegramProvider: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>,
+    private val xProvider: dagger.Lazy<com.ambient.tv.x.XRepository>,
+    private val xAccounts: com.ambient.tv.x.XAccountStore,
     private val homeRowSnapshots: HomeRowSnapshots,
     private val displaySnapshots: com.ambient.tv.data.browse.DisplaySnapshots,
     private val playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
@@ -235,6 +239,7 @@ class HomeViewModel @Inject constructor(
 
     private val smartTubeEngine get() = smartTubeProvider.get()
     private val telegramRepository get() = telegramProvider.get()
+    private val xRepository get() = xProvider.get()
     private val programmeReminderStore = com.ambient.tv.livetv.LiveTvReminderStore(context)
 
     val homeHeroStyleKey: String get() = appPreferences.homeHeroStyleKey
@@ -321,6 +326,13 @@ class HomeViewModel @Inject constructor(
 
     private var youtubeRows: List<ContentRowData> = emptyList()
     private var telegramRows: List<ContentRowData> = emptyList()
+    /** X rows (sections' media); [xCursors] continues each row for the player's queue. */
+    private var xRows: List<ContentRowData> = emptyList()
+    private val xCursors = HashMap<String, String?>()
+    private var xJob: Job? = null
+    private var xRowsPending = false
+    private var xRowsGeneration = 0
+    private var xLoadedAtMs = 0L
     /** The exact upstream SmartTube group per configured feed, for bounded next/previous. */
     private val youtubeSourceRows = mutableMapOf<String, YouTubeRow>()
     /** YouTube rows shown from the cache on this visit of Home; refreshes leave them still. */
@@ -356,6 +368,7 @@ class HomeViewModel @Inject constructor(
         if (appPreferences.isConfigured || appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured ||
             appPreferences.isTvheadendConfigured || appPreferences.radioEnabled ||
             (appPreferences.telegramEnabled && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_TELEGRAM }) ||
+            (appPreferences.xEnabled && xAccounts.current() != null && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_X }) ||
             (appPreferences.youtubeEnabled && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE }))
             HomeUiState.LoadingLibrary else HomeUiState.NotConfigured,
     )
@@ -599,6 +612,130 @@ class HomeViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    init {
+        // X on/off or another account: the X rows follow (a sign-out removes them).
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                appPreferences.changes().onStart { emit(Unit) }.map { appPreferences.xEnabled },
+                xAccounts.session.map { it?.authToken },
+            ) { enabled, token -> token?.takeIf { enabled } }
+                .distinctUntilChanged().drop(1).collect { activeToken ->
+                    // Keyed by the session: switching accounts reloads, not only signing in or out.
+                    if (activeToken == null) clearXRows()
+                    else {
+                        clearXRowsQuietly()
+                        if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+                    }
+                }
+        }
+    }
+
+    private fun clearXRows() {
+        xRowsGeneration++
+        xJob?.cancel()
+        xRowsPending = false
+        xRows = emptyList()
+        xCursors.clear()
+        xLoadedAtMs = 0L
+        if (hasEntered && _uiState.value is HomeUiState.Loaded)
+            publishRows((_uiState.value as HomeUiState.Loaded).retainedRows)
+    }
+
+    private fun xReady(): Boolean = appPreferences.xEnabled && xRepository.signedIn
+
+    /**
+     * The cards of an X row with where it continues, for the player's queue and the photo viewer;
+     * null for any other row.
+     */
+    internal fun xRowContext(rowId: String): Triple<List<MediaItem>, String, String?>? {
+        val row = xRows.firstOrNull { it.id == rowId } ?: return null
+        return Triple(row.items, rowId.removePrefix("${HomeRowDefinition.SYSTEM_X}."), xCursors[rowId])
+    }
+
+    /**
+     * X rows read the sections' first pages. Entering Home again within [X_ROWS_FRESH_MS] keeps
+     * them (X limits requests); a refresh, a new account or a changed row list reads them again.
+     */
+    private fun loadXRows(force: Boolean = false) {
+        if (plexOnly || jellyfinOnly || embyOnly || !xReady()) {
+            clearXRowsQuietly()
+            return
+        }
+        val definitions = appPreferences.homeRows.filter {
+            it.enabled && it.system == HomeRowDefinition.SYSTEM_X && it.contentKey in HomeRowDefinition.X_ROW_KEYS
+        }
+        if (definitions.isEmpty()) {
+            clearXRowsQuietly()
+            return
+        }
+        val wantedIds = definitions.map { "${HomeRowDefinition.SYSTEM_X}.${it.contentKey}" }
+        val fresh = System.currentTimeMillis() - xLoadedAtMs < X_ROWS_FRESH_MS &&
+            xRows.map(ContentRowData::id).all { it in wantedIds } && wantedIds.all { id -> xRows.any { it.id == id } || id in xCursors }
+        if (!force && fresh && xJob?.isActive != true) return
+        val generation = ++xRowsGeneration
+        xJob?.cancel()
+        xRowsPending = true
+        xJob = viewModelScope.launch {
+            try {
+                val previous = xRows.associateBy(ContentRowData::id)
+                val live = HashMap<String, ContentRowData?>()
+                var anySuccess = false
+                fun publishLive() {
+                    if (generation != xRowsGeneration) return
+                    xRows = definitions.mapNotNull { definition ->
+                        val id = "${HomeRowDefinition.SYSTEM_X}.${definition.contentKey}"
+                        if (id in live) live[id] else previous[id]
+                    }
+                    if (!_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
+                }
+                coroutineScope {
+                    definitions.map { definition ->
+                        async {
+                            val id = "${HomeRowDefinition.SYSTEM_X}.${definition.contentKey}"
+                            // Keyed by account: a request of the previous account is never joined.
+                            val page = limitedHomeFetch("x", "home:${definition.contentKey}:${xAccounts.current()?.userId}") {
+                                xRepository.mediaPage(definition.contentKey, null)
+                            }.getOrNull()
+                            if (generation != xRowsGeneration) return@async
+                            // A failed section keeps its previous cards; an empty one disappears.
+                            if (page != null) {
+                                anySuccess = true
+                                xCursors[id] = page.cursor
+                                live[id] = page.items.take(HOME_ROW_LIMIT).takeIf { it.isNotEmpty() }?.let { items ->
+                                    ContentRowData(
+                                        id = id,
+                                        title = definition.displayTitle(context),
+                                        style = definition.tileStyle(MediaTileStyle.LANDSCAPE),
+                                        items = items,
+                                    )
+                                }
+                            }
+                            publishLive()
+                        }
+                    }.awaitAll()
+                }
+                if (anySuccess && generation == xRowsGeneration) xLoadedAtMs = System.currentTimeMillis()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the previous rows on a transient failure.
+            } finally {
+                if (generation == xRowsGeneration) {
+                    xRowsPending = false
+                    if (!_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
+                }
+            }
+        }
+    }
+
+    private fun clearXRowsQuietly() {
+        xRowsGeneration++
+        xJob?.cancel()
+        xRowsPending = false
+        xRows = emptyList()
+        xCursors.clear()
     }
 
     private fun clearTelegramRows() {
@@ -886,6 +1023,7 @@ class HomeViewModel @Inject constructor(
             if (appPreferences.isTvheadendConfigured || trailerJob?.isActive == true ||
                 radioJob?.isActive == true || radioRows.isNotEmpty() ||
                 telegramJob?.isActive == true || telegramRows.isNotEmpty() ||
+                xJob?.isActive == true || xRows.isNotEmpty() ||
                 youtubeJob?.isActive == true || youtubeRows.isNotEmpty() ||
                 (appPreferences.youtubeEnabled && appPreferences.homeRows.any {
                     it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE
@@ -1070,6 +1208,7 @@ class HomeViewModel @Inject constructor(
         }
         if (wanted("youtube")) loadYouTubeRows(youtubeMode, youtubeAdoptFreshOrder)
         if (wanted("telegram")) loadTelegramRows()
+        if (wanted("x")) loadXRows(force = refreshing)
     }
 
     /**
@@ -1177,6 +1316,7 @@ class HomeViewModel @Inject constructor(
             if (appPreferences.trailersEnabled && trailerRepository.configured) add("trailers")
             if (appPreferences.radioEnabled) add("radio")
             if (appPreferences.telegramEnabled) add("telegram")
+            if (appPreferences.xEnabled) add("x")
             if (appPreferences.isRommConfigured) add("romm")
         }
     }
@@ -2733,7 +2873,7 @@ class HomeViewModel @Inject constructor(
         val failure = this is HomeUiState.Offline || this is HomeUiState.Error || this is HomeUiState.WakeTimedOut
         // A cached independent feed can recover Home from a media-server error page,
         // without making that server appear online or hiding its wake/reconnect entry.
-        return failure && radioRows.isEmpty() && youtubeRows.isEmpty() && telegramRows.isEmpty() && trailerRows.isEmpty() && photoRow == null
+        return failure && radioRows.isEmpty() && youtubeRows.isEmpty() && telegramRows.isEmpty() && xRows.isEmpty() && trailerRows.isEmpty() && photoRow == null
     }
 
     private fun com.ambient.tv.data.photos.PhotoEntry.toHomeItem() = MediaItem(
@@ -2751,7 +2891,7 @@ class HomeViewModel @Inject constructor(
         val offlineSystems = homeUnavailableSystems()
         publishRowsInternal(
             withAllContinueRow(applyOverviewStyle(rows), homeHiddenSystems(offlineSystems)),
-            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty(),
+            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty() || xRows.isNotEmpty(),
             offlineSystems = offlineSystems,
             immediate = immediate,
         )
@@ -2932,9 +3072,9 @@ class HomeViewModel @Inject constructor(
         @Suppress("NAME_SHADOWING")
         val combinedRows = visibleMediaRows.filterNot {
             it.id == PHOTO_ROW_ID || it.id.startsWith("trailers.") || it.id.startsWith("radio.") ||
-                it.id.startsWith("youtube.") || it.id.startsWith("telegram.") || it.id.startsWith("games.") ||
+                it.id.startsWith("youtube.") || it.id.startsWith("telegram.") || it.id.startsWith("x.") || it.id.startsWith("games.") ||
                 it.id.startsWith("romm.") || it.id.startsWith("moonlight.") || it.id == HOME_PROGRAMME_REMINDER_ROW
-        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + youtubeRows + telegramRows +
+        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + youtubeRows + telegramRows + xRows +
             listOfNotNull(if (!plexOnly && !jellyfinOnly && !embyOnly && programmeReminderStore.homeVisible.value)
                 programmeReminderHomeRow(context, programmeReminderStore.reminders.value) else null)
         val playedRow = trailerPlaybackReturn.source?.takeIf {
@@ -2972,6 +3112,7 @@ class HomeViewModel @Inject constructor(
                     !youtubeRowsPending && youtubeRows.none { it.id == "youtube.${row.contentKey}" }
                 HomeRowDefinition.SYSTEM_SPOTIFY -> true
                 HomeRowDefinition.SYSTEM_TELEGRAM -> false
+                HomeRowDefinition.SYSTEM_X -> false
                 HomeRowDefinition.SYSTEM_RADIO -> false
                 HomeRowDefinition.SYSTEM_TVHEADEND -> row.contentKey !in setOf("live", "recent_channels")
                 else -> false
@@ -3104,7 +3245,7 @@ class HomeViewModel @Inject constructor(
                 photoPending = photoRowPending,
                 trailerPending = trailerRowsPending,
                 youtubePending = youtubeRowsPending,
-                telegramPending = telegramRowsPending,
+                telegramPending = telegramRowsPending || xRowsPending,
             ),
         )
         // Artwork is decoded only by visible cards. Speculation warms metadata, never bitmaps.
@@ -3275,6 +3416,7 @@ class HomeViewModel @Inject constructor(
         rommReady = appPreferences.isRommConfigured,
         moonlightReady = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         telegramReady = appPreferences.telegramEnabled && telegramRepository.available,
+        xReady = xReady(),
         embyReady = embyOnly || appPreferences.isEmbyConfigured,
         photosReady = photoRepository.hasAnyPhotoSource(),
         trailersReady = appPreferences.trailersEnabled && trailerRepository.configured,
@@ -3331,6 +3473,8 @@ class HomeViewModel @Inject constructor(
         const val HOME_FOCUS_STATE_KEY = "home"
         private const val HOME_FOCUS_PERSIST_DEBOUNCE_MS = 320L
         const val HOME_ROW_LIMIT = 24
+        /** X rows are read again on Home entry only after this long (X rate-limits requests). */
+        const val X_ROWS_FRESH_MS = 5 * 60 * 1000L
         const val HOME_SOURCE_PREVIEW_LIMIT = 72
         const val HOME_RELEASE_PREVIEW_LIMIT = 32
         const val HOME_EPISODE_PREVIEW_LIMIT = 96

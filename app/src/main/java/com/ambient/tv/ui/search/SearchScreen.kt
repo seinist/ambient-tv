@@ -142,6 +142,8 @@ fun SearchScreen(
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
     onTvheadendRecordingClick: (TvhDvrEntry) -> Unit,
     onRadioStarted: () -> Unit = {},
+    /** An X clip with the X results in order and where they continue (page key, cursor) for the player's queue. */
+    onXClip: (String, List<MediaItem>, String, String?) -> Unit = { key, _, _, _ -> onItemClick(key) },
     /** Root Back: focus sidebar like Home/Files/YT. */
     onBack: (() -> Unit)? = null,
     viewModel: SearchViewModel = hiltViewModel(),
@@ -310,10 +312,10 @@ fun SearchScreen(
                         uiState.hasSearched && !uiState.hasResults && !uiState.isSearching ->
                             com.ambient.tv.ui.common.BrowseStatusPanel(
                                 title = stringResource(if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState,
-                                    uiState.trailerState, uiState.telegramState, uiState.youtubeState, uiState.spotifyState,
+                                    uiState.trailerState, uiState.telegramState, uiState.xState, uiState.youtubeState, uiState.spotifyState,
                                     uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL })
                                     R.string.offline_browse_search_unavailable else R.string.search_no_results),
-                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState, uiState.trailerState, uiState.telegramState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
+                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState, uiState.trailerState, uiState.telegramState, uiState.xState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
                                     stringResource(R.string.search_no_results_partial_error)
                                 } else stringResource(R.string.search_no_results_body),
                             )
@@ -331,6 +333,8 @@ fun SearchScreen(
                                 onTvheadendProgramClick,
                                 onTvheadendRecordingClick,
                                 viewModel::onItemFocused,
+                                onXClipClick = { key -> onXClip(key, uiState.xResults,
+                                    com.ambient.tv.x.XRepository.SEARCH_PREFIX + uiState.query, uiState.xCursor) },
                             ) else SearchList(
                                 uiState,
                                 resultFocus,
@@ -344,6 +348,8 @@ fun SearchScreen(
                                 onTvheadendProgramClick,
                                 onTvheadendRecordingClick,
                                 viewModel::onItemFocused,
+                                onXClipClick = { key -> onXClip(key, uiState.xResults,
+                                    com.ambient.tv.x.XRepository.SEARCH_PREFIX + uiState.query, uiState.xCursor) },
                             )
                         }
                     }
@@ -384,6 +390,7 @@ private fun searchSourceLabel(source: SearchSource): String = when (source) {
     SearchSource.MOONLIGHT -> searchSystemName(MediaSystem.MOONLIGHT)
     SearchSource.TRAILERS -> searchSystemName(MediaSystem.TRAILERS)
     SearchSource.TELEGRAM -> searchSystemName(MediaSystem.TELEGRAM)
+    SearchSource.X -> searchSystemName(MediaSystem.X)
     SearchSource.YOUTUBE -> searchSystemName(MediaSystem.YOUTUBE)
     SearchSource.SPOTIFY -> searchSystemName(MediaSystem.SPOTIFY)
     SearchSource.RADIO -> searchSystemName(MediaSystem.RADIO)
@@ -440,6 +447,7 @@ private fun SearchRows(
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
     onTvheadendRecordingClick: (TvhDvrEntry) -> Unit,
     onFocused: (MediaItem) -> Unit,
+    onXClipClick: (String) -> Unit,
 ) {
     val plexGroups = remember(state.results) { searchMediaGroups(state.results) }
     val jellyfinGroups = remember(state.jellyfinResults) { searchMediaGroups(state.jellyfinResults) }
@@ -447,6 +455,7 @@ private fun SearchRows(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
+    val xGroups = remember(state.xResults) { xSearchGroups(state.xResults) }
     val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
@@ -458,6 +467,7 @@ private fun SearchRows(
         ?: rommGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: trailerGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
+        ?: xGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
     val firstExternalGroup = when {
         firstMediaKey != null -> null
         state.moonlightResults.isNotEmpty() -> "moonlight"
@@ -472,10 +482,10 @@ private fun SearchRows(
     // The outer list spans all provider rows. It can locate the first remaining result even
     // when the row holding focus disappears and its nested LazyRow is no longer composed.
     val focusSlots = remember(
-        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, spotifyGroups,
+        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
         channelsBySource, programsBySource, recordingsBySource, state.liveTvSources,
         state.youtubeResults, state.radioResults,
-        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState,
+        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState, state.xState,
         state.tvheadendState, state.youtubeState, state.spotifyState, state.radioState,
     ) { buildList {
         var index = 1 // Result count.
@@ -504,6 +514,7 @@ private fun SearchRows(
         }
         status(state.trailerState); mediaGroups(trailerGroups, "trailers")
         status(state.telegramState); mediaGroups(telegramGroups, "telegram")
+        status(state.xState); mediaGroups(xGroups, "x")
         status(state.tvheadendState)
         state.liveTvSources.values.forEach { source ->
             val channels = channelsBySource[source.id].orEmpty()
@@ -731,6 +742,31 @@ private fun SearchRows(
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         // Telegram previews are video frames and covers, not posters.
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = MediaTileStyle.LANDSCAPE, showDescription = false, onClick = { onItemClick(item.ratingKey) },
+                            onFocused = { onFocused(item) },
+                            requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
+                                (requestInitialResultFocus && item.ratingKey == firstMediaKey))
+                    }
+                }
+                }
+                }
+            }
+        }
+        sourceStatusItem("x-status", MediaSystem.X, state.xState)
+        itemsIndexed(xGroups, key = { _, group -> "x-${group.first}" }) { _, (titleRes, groupItems) ->
+            Column(modifier = Modifier.bringFocusedContextIntoView(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SearchGroupTitle(MediaSystem.X, titleRes)
+                val rowKey = "search:x:$titleRes"
+                val keys = remember(groupItems) { groupItems.map { it.ratingKey } }
+                val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
+                RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
+                BrowseFocusRow(rowKey) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
+                    itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
+                        // X previews are video frames, not posters.
+                        MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = MediaTileStyle.LANDSCAPE, showDescription = false, onClick = { onXClipClick(item.ratingKey) },
                             onFocused = { onFocused(item) },
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && item.ratingKey == firstMediaKey))
@@ -1261,6 +1297,7 @@ private fun SearchList(
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
     onTvheadendRecordingClick: (TvhDvrEntry) -> Unit,
     onFocused: (MediaItem) -> Unit,
+    onXClipClick: (String) -> Unit,
 ) {
     val plexGroups = remember(state.results) { searchMediaGroups(state.results) }
     val jellyfinGroups = remember(state.jellyfinResults) { searchMediaGroups(state.jellyfinResults) }
@@ -1268,6 +1305,7 @@ private fun SearchList(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
+    val xGroups = remember(state.xResults) { xSearchGroups(state.xResults) }
     val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
@@ -1278,6 +1316,7 @@ private fun SearchList(
         ?: rommGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: trailerGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
+        ?: xGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
     val firstExternalGroup = when {
         firstMediaKey != null -> null
         state.moonlightResults.isNotEmpty() -> "moonlight"
@@ -1292,10 +1331,10 @@ private fun SearchList(
 
     // Include non-focusable headers/status rows in physical lazy indices.
     val focusSlots = remember(
-        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, spotifyGroups,
+        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
         channelsBySource, programsBySource, recordingsBySource, state.liveTvSources,
         state.youtubeResults, state.radioResults,
-        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState,
+        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState, state.xState,
         state.tvheadendState, state.youtubeState, state.spotifyState, state.radioState,
     ) { buildList {
         var index = 0
@@ -1321,6 +1360,7 @@ private fun SearchList(
         }
         status(state.trailerState); mediaGroups(trailerGroups)
         status(state.telegramState); mediaGroups(telegramGroups)
+        status(state.xState); mediaGroups(xGroups)
         status(state.tvheadendState)
         state.liveTvSources.values.forEach { source ->
             channelsBySource[source.id].orEmpty().takeIf { it.isNotEmpty() }?.let { items ->
@@ -1466,6 +1506,19 @@ private fun SearchList(
                 SearchMediaListItem(
                     item = item,
                     onClick = { onItemClick(item.ratingKey) },
+                    onFocused = { onFocused(item) },
+                    requestInitialFocus = item.ratingKey == requestedMediaKey,
+                )
+            }
+        }
+
+        sourceListStatusItem("x-list-status", MediaSystem.X, state.xState)
+        xGroups.forEach { (groupRes, groupItems) ->
+            item(key = "x-list-header:$groupRes") { SearchListGroupHeader(MediaSystem.X, groupRes) }
+            items(groupItems, key = { "x-media:${it.ratingKey}" }) { item ->
+                SearchMediaListItem(
+                    item = item,
+                    onClick = { onXClipClick(item.ratingKey) },
                     onFocused = { onFocused(item) },
                     requestInitialFocus = item.ratingKey == requestedMediaKey,
                 )

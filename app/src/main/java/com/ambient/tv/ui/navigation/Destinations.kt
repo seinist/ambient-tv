@@ -39,6 +39,13 @@ object Destinations {
     const val YOUTUBE = "youtube"
     const val TELEGRAM = "telegram"
     const val TELEGRAM_SECTION = "telegram_section/{sectionKey}"
+    /** X: "following" is the system's start page; other sections and accounts are "x_section/<key>". */
+    const val X = "x"
+    const val X_SECTION = "x_section/{sectionKey}"
+    fun xSection(key: String) = if (key == "following") X else "x_section/${Uri.encode(key)}"
+    const val X_DETAIL = "x_detail/{postId}?index={index}&queue={queue}"
+    fun xDetail(postId: String, index: Int, queue: String?) =
+        "x_detail/${Uri.encode(postId)}?index=$index" + queue?.let { "&queue=${Uri.encode(it)}" }.orEmpty()
     const val TELEGRAM_PLAYER = "telegram_player/{chatId}/{messageId}?queue={queue}"
     const val TELEGRAM_DETAIL = "telegram_detail/{chatId}/{messageId}?queue={queue}"
     const val TRAILERS = "trailers"
@@ -83,7 +90,7 @@ object Destinations {
 
     /** NavDestination route patterns, not the concrete URLs passed to navigate(). */
     fun isDetailRoute(route: String?): Boolean =
-        route == GAME_DETAIL || route == ROMM_DETAIL || route == DETAIL || route == YOUTUBE_DETAIL || route == SPOTIFY_DETAIL || route == TELEGRAM_DETAIL || route == RADIO_DETAIL
+        route == GAME_DETAIL || route == ROMM_DETAIL || route == DETAIL || route == YOUTUBE_DETAIL || route == SPOTIFY_DETAIL || route == TELEGRAM_DETAIL || route == X_DETAIL || route == RADIO_DETAIL
 
     fun setupSettings(category: String) = "setup_settings/${Uri.encode(category)}"
     fun detail(ratingKey: String, collectionId: String? = null, collectionSort: String? = null) = buildString {

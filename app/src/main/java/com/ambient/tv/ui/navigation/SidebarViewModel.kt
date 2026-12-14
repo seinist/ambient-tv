@@ -54,6 +54,9 @@ data class SidebarUiState(
     val youtubeEnabled: Boolean = false,
     val spotifyEnabled: Boolean = false,
     val radioEnabled: Boolean = false,
+    /** X switched on in Settings; [xSignedIn] once an account session is stored. */
+    val xEnabled: Boolean = false,
+    val xSignedIn: Boolean = false,
     /** RomM signed in and switched on; its platforms come from the device's catalog copy. */
     val rommEnabled: Boolean = false,
     val moonlightEnabled: Boolean = false,
@@ -65,6 +68,8 @@ data class SidebarUiState(
     val telegramEnabled: Boolean = false,
     val telegramAuthorized: Boolean = false,
     val telegramHomeEnabled: Boolean = false,
+    /** An enabled X row on Home. */
+    val xHomeEnabled: Boolean = false,
     val telegramSubmenuKeys: List<String> = AppPreferences.DEFAULT_TELEGRAM_SUBMENU_KEYS,
     val radioHomeEnabled: Boolean = false,
     /** Address entered; TVHeadend stays in the menu even when its login was rejected. */
@@ -118,6 +123,7 @@ class SidebarViewModel @Inject constructor(
     private val loadCoordinator: BrowseLoadCoordinator,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
     private val rommAccounts: com.ambient.tv.romm.RommAccountStore,
+    private val xAccounts: com.ambient.tv.x.XAccountStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -139,6 +145,7 @@ class SidebarViewModel @Inject constructor(
                 youtubeStartFeedKey = appPreferences.youtubeStartFeedKey,
                 spotifyEnabled = appPreferences.spotifyEnabled,
                 radioEnabled = appPreferences.radioEnabled,
+                xEnabled = appPreferences.xEnabled,
                 moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
                     moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
                     moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
@@ -148,6 +155,7 @@ class SidebarViewModel @Inject constructor(
                 telegramEnabled = appPreferences.telegramEnabled,
                 telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
                 telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
+                xHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
                 telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
                     appPreferences.youtubeEnabled && smartTube.get().available),
                 radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
@@ -247,6 +255,9 @@ class SidebarViewModel @Inject constructor(
                 .collect { refreshRomm() }
         }
         viewModelScope.launch {
+            xAccounts.session.collect { session -> _uiState.update { it.copy(xSignedIn = session != null) } }
+        }
+        viewModelScope.launch {
             appPreferences.changes().onStart { emit(Unit) }.map { appPreferences.telegramEnabled }
                 .distinctUntilChanged().collectLatest { enabled ->
                     if (enabled) telegram.get().authorized.collect { allowed ->
@@ -309,6 +320,7 @@ class SidebarViewModel @Inject constructor(
         appPreferences.youtubeEnabled,
         appPreferences.spotifyEnabled,
         appPreferences.radioEnabled,
+        appPreferences.xEnabled,
         appPreferences.moonlightEnabled,
         appPreferences.moonlightHosts,
         appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
@@ -316,6 +328,7 @@ class SidebarViewModel @Inject constructor(
         appPreferences.telegramEnabled,
         appPreferences.telegramSubmenuKeys,
         appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
+        appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
         appPreferences.filesEnabled,
         gameLibrary.folders(),
         appPreferences.trailersEnabled && !tokens.tmdbApiKey.isNullOrBlank(),
@@ -532,6 +545,7 @@ class SidebarViewModel @Inject constructor(
                 youtubeStartFeedKey = appPreferences.youtubeStartFeedKey,
                 spotifyEnabled = appPreferences.spotifyEnabled,
                 radioEnabled = appPreferences.radioEnabled,
+                xEnabled = appPreferences.xEnabled,
                 moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
                 moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
                 moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
@@ -541,6 +555,7 @@ class SidebarViewModel @Inject constructor(
             telegramEnabled = appPreferences.telegramEnabled,
             telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
             telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
+            xHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
             telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
                 appPreferences.youtubeEnabled && smartTube.get().available),
                 radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },

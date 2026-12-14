@@ -83,6 +83,7 @@ internal fun sidebarConcreteRoute(
     Destinations.SPOTIFY_SECTION -> spotifySectionKey?.let(Destinations::spotifySection)
     Destinations.RADIO_SECTION -> radioSectionKey?.let(Destinations::radioSection)
     Destinations.TELEGRAM_SECTION -> telegramSectionKey?.let(Destinations::telegramSection)
+    Destinations.X_SECTION -> sectionKey?.let(Destinations::xSection)
     Destinations.LIVE_TV_SECTION -> tvheadendTab?.let { Destinations.liveTvSection(it, liveTvSourceId) }
     Destinations.FILE_SOURCE -> fileSourceId?.let(Destinations::fileSource)
     Destinations.DLNA_SERVER -> dlnaServerId?.let(Destinations::dlnaServer)
@@ -99,6 +100,7 @@ internal fun isParameterizedSidebarRoute(route: String): Boolean =
         route.startsWith("spotify_section/") ||
         route.startsWith("radio_section/") ||
         route.startsWith("telegram_section/") ||
+        route.startsWith("x_section/") ||
         route.startsWith("live_tv/") ||
         route.startsWith("files_source/") ||
         route.startsWith("dlna/")

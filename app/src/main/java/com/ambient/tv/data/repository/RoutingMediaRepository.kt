@@ -28,9 +28,11 @@ class RoutingMediaRepository @Inject constructor(
     val emby: EmbyRepository,
     val dlna: DlnaRepository,
     val shared: com.ambient.tv.data.shared.SharedMediaRepository,
+    val x: com.ambient.tv.x.XMediaRepository,
 ) : MediaRepository {
     private fun forId(id: String): MediaRepository = when {
         com.ambient.tv.data.shared.SharedMediaRepository.owns(id) -> shared
+        com.ambient.tv.x.XKeys.owns(id) -> x
         DlnaKeys.owns(id) -> dlna
         com.ambient.tv.data.files.FileKeys.owns(id) -> files
         EmbyBackend.owns(id) -> emby

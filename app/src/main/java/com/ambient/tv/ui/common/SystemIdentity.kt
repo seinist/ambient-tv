@@ -62,6 +62,8 @@ enum class MediaSystem(
     RADIO("radio", R.string.radio_title, R.drawable.system_radio, coloredLogo = R.drawable.logo_radio_browser_official, brandColor = Color(0xFF5A4A8A), brand = "Radio Browser"),
     TELEGRAM("telegram", R.string.telegram_title, R.drawable.system_monogram,
         coloredLogo = R.drawable.logo_monogram, brandColor = Color(0xFF3E6F87), brand = "Monogram"),
+    /** Read-only X media library (unofficial web client); the X logo as its mark. No [brand]: a bare "X" would match every capital X in texts. */
+    X("x", R.string.x_title, R.drawable.system_x, coloredLogo = R.drawable.system_x, brandColor = Color(0xFFE7E9EA)),
     DLNA("dlna", R.string.dlna_title, R.drawable.system_dlna, R.drawable.wordmark_dlna),
     TRAILERS("trailers", R.string.trailers_title, R.drawable.system_tmdb, R.drawable.wordmark_tmdb),
     IPTV("iptv", R.string.iptv_title, R.drawable.system_iptv),
@@ -97,7 +99,7 @@ enum class MediaSystem(
          * offered by builds that contain its optional native MTProto core.
          */
         val addOrder: List<MediaSystem> = listOf(
-            PLEX, JELLYFIN, EMBY, DLNA, ROMM, MOONLIGHT, TVHEADEND, IPTV, YOUTUBE, TELEGRAM, SPOTIFY, RADIO, TRAILERS, FILES,
+            PLEX, JELLYFIN, EMBY, DLNA, ROMM, MOONLIGHT, TVHEADEND, IPTV, YOUTUBE, TELEGRAM, X, SPOTIFY, RADIO, TRAILERS, FILES,
         ).filter { it != TELEGRAM || com.ambient.tv.BuildConfig.MONOGRAM_NATIVE }
             .filter { it != SPOTIFY || com.ambient.tv.BuildConfig.SPOTIFY_ENABLED }
             .filter { it != MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }

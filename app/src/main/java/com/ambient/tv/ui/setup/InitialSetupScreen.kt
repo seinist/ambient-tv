@@ -49,6 +49,7 @@ fun InitialSetupScreen(
     /** Signed in from the Monogram step of this screen (like SmartTube's sign-in step). */
     onTelegramSignedIn: () -> Unit = onSetupTelegram,
     onUseRadio: () -> Unit,
+    onSetupX: () -> Unit = {},
     onSetupTrailers: () -> Unit,
     /** RomM game server: its settings page (address and sign-in). */
     onSetupRomm: () -> Unit = {},
@@ -144,6 +145,7 @@ fun InitialSetupScreen(
                                         MediaSystem.SPOTIFY -> onSetupSpotify()
                                         MediaSystem.TELEGRAM -> telegramStep = true
                                         MediaSystem.RADIO -> onUseRadio()
+                                        MediaSystem.X -> onSetupX()
                                         MediaSystem.TRAILERS -> onSetupTrailers()
                                         MediaSystem.ROMM -> onSetupRomm()
                                         MediaSystem.MOONLIGHT -> onSetupMoonlight()
@@ -205,6 +207,7 @@ internal fun setupSystemDescriptionRes(system: MediaSystem): Int = when (system)
     MediaSystem.SPOTIFY -> R.string.setup_desc_spotify
     MediaSystem.TELEGRAM -> R.string.settings_page_telegram_hint
     MediaSystem.RADIO -> R.string.setup_desc_radio
+    MediaSystem.X -> R.string.setup_desc_x
     MediaSystem.DLNA -> R.string.dlna_explanation
     MediaSystem.ROMM -> R.string.romm_setup_hint
     MediaSystem.MOONLIGHT -> R.string.moonlight_settings_hint

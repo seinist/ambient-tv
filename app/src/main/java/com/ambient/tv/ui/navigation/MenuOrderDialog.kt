@@ -116,7 +116,7 @@ internal fun menuSystemIcon(system: MediaSystem): ImageVector = when (system) {
     MediaSystem.FILES -> Icons.Filled.Folder
     MediaSystem.TRAILERS -> Icons.Filled.Movie
     MediaSystem.YOUTUBE -> Icons.Filled.SmartDisplay
-    MediaSystem.TELEGRAM -> Icons.Filled.Subscriptions
+    MediaSystem.TELEGRAM, MediaSystem.X -> Icons.Filled.Subscriptions
     MediaSystem.SPOTIFY, MediaSystem.RADIO -> Icons.Filled.Headphones
     MediaSystem.TVHEADEND -> Icons.Filled.Tv
     MediaSystem.IPTV -> Icons.Filled.LiveTv
@@ -173,6 +173,7 @@ internal fun menuOrderSystems(state: SidebarUiState): List<MediaSystem> =
         if (state.spotifyEnabled && state.spotifyAuthorized) add(MediaSystem.SPOTIFY)
         if (state.telegramEnabled && state.telegramAuthorized) add(MediaSystem.TELEGRAM)
         if (state.radioEnabled) add(MediaSystem.RADIO)
+        if (state.xEnabled && state.xSignedIn) add(MediaSystem.X)
         if (state.rommEnabled) add(MediaSystem.ROMM)
         if (state.moonlightEnabled) add(MediaSystem.MOONLIGHT)
         if (state.tvheadendEnabled) add(MediaSystem.TVHEADEND)

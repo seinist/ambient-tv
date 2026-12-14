@@ -27,6 +27,9 @@ data class PortableSettingsExtras(
     val launcherIntegrationEnabled: Boolean? = null,
     val settingsLevelKey: String? = null,
     val autoPictureInPicture: Boolean? = null,
+    /** The X switch and card selection; the X session itself never leaves the device. */
+    val xEnabled: Boolean? = null,
+    val xMediaSelectionBehaviorKey: String? = null,
     val projectmShowPresetName: Boolean? = null,
     val projectmPresetShuffle: Boolean? = null,
     val gaplessMusicEnabled: Boolean? = null,

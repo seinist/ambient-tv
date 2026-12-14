@@ -87,7 +87,8 @@ fun HandheldNavigationHost(
         youtubeEnabled = sidebarState.youtubeEnabled,
         spotifyEnabled = sidebarState.spotifyEnabled && sidebarState.spotifyAuthorized,
         radioHomeEnabled = sidebarState.radioHomeEnabled,
-        telegramHomeEnabled = sidebarState.telegramHomeEnabled && sidebarState.telegramEnabled && sidebarState.telegramAuthorized,
+        telegramHomeEnabled = (sidebarState.telegramHomeEnabled && sidebarState.telegramEnabled && sidebarState.telegramAuthorized) ||
+            (sidebarState.xHomeEnabled && sidebarState.xEnabled && sidebarState.xSignedIn),
         moonlightConfigured = sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled,
     )
     val showSearch = sidebarShowsGlobalSearch(
@@ -99,7 +100,8 @@ fun HandheldNavigationHost(
         spotifyCanSearch = sidebarState.spotifyEnabled && sidebarState.spotifyAuthorized && sidebarState.spotifyNativeAvailable,
         radioEnabled = sidebarState.radioEnabled,
         telegramCanSearch = com.ambient.tv.data.telegram.telegramSearchAvailable(
-            com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, sidebarState.telegramEnabled, sidebarState.telegramAuthorized),
+            com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, sidebarState.telegramEnabled, sidebarState.telegramAuthorized) ||
+            (sidebarState.xEnabled && sidebarState.xSignedIn),
         moonlightConfigured = sidebarState.moonlightEnabled,
     )
     val companion: com.ambient.tv.companion.CompanionViewModel = hiltViewModel()
@@ -527,6 +529,12 @@ private fun HandheldSources(
             MediaSystem.TELEGRAM,
             com.ambient.tv.ui.navigation.telegramMenuEntries(sidebarState.telegramSubmenuKeys).map { entry ->
                 SourceEntry(entry.key, stringResource(entry.title), Destinations.telegramSection(entry.key))
+            },
+        ))
+        if (sidebarState.xEnabled && sidebarState.xSignedIn) add(withSettings(
+            MediaSystem.X,
+            com.ambient.tv.ui.x.xMenuEntries().map { entry ->
+                SourceEntry(entry.key, stringResource(entry.title), Destinations.xSection(entry.key))
             },
         ))
         if (radio) add(withSettings(

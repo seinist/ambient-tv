@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">正在跟隨</string>
+    <string name="x_section_for_you">為你推薦</string>
+    <string name="x_section_bookmarks">書籤</string>
+    <string name="x_section_likes">喜歡</string>
+    <string name="x_section_accounts">帳號</string>
+    <string name="x_unofficial_notice">非官方用戶端。Ambient TV 像 x.com 網站一樣，使用你帳號的工作階段讀取 X。X 不允許這樣做；所用帳號可能遭限制或停權。建議使用第二個帳號。Ambient TV 只讀取：從不發文、按讚或跟隨。</string>
+    <string name="settings_x_enable">顯示 X</string>
+    <string name="settings_x_enable_hint">你跟隨的帳號、書籤和喜歡中的影片與 GIF</string>
+    <string name="settings_page_x_hint">將 X 影片作為媒體庫</string>
+    <string name="x_account">X 帳號</string>
+    <string name="x_signed_in_as">已登入為 %1$s</string>
+    <string name="x_signed_out">未登入</string>
+    <string name="x_sign_in_hint">在 x.com 自己的頁面上登入。Ambient TV 只保存工作階段，從不保存密碼。</string>
+    <string name="x_token_title">工作階段權杖（auth_token）</string>
+    <string name="x_token_hint">電視的替代方式：從已登入 x.com 的瀏覽器複製 auth_token Cookie。</string>
+    <string name="x_token_save">使用權杖</string>
+    <string name="x_sign_in_failed">X 未接受登入。請重試或使用新權杖。</string>
+    <string name="x_error">無法載入 X</string>
+    <string name="x_rate_limited">X 要求暫停一下。請幾分鐘後再試。</string>
+    <string name="x_session_expired">X 工作階段已過期。請在設定中重新登入。</string>
+    <string name="x_section_unavailable">X 目前不在此處提供此清單。</string>
+    <string name="x_empty">這裡還沒有影片</string>
+    <string name="x_load_more">載入更多</string>
+    <string name="setup_desc_x">來自 X 的影片和 GIF：正在跟隨、書籤、喜歡和帳號。非官方，唯讀。</string>
+    <string name="x_post_text">貼文</string>
+    <string name="x_qr_sign_in">用手機登入</string>
+    <string name="x_sign_in_on_device">在電視上登入</string>
+    <string name="x_qr_title">用手機登入 X</string>
+    <string name="x_qr_steps">用手機掃描此碼。手機上的 Ambient TV 應用程式會開啟，登入 x.com（或使用現有工作階段），並在你確認後將工作階段傳送到這台電視。手機和電視必須在同一網路中。</string>
+    <string name="x_qr_no_network">找不到用於手機登入的區域網路。</string>
+    <string name="x_qr_invalid">此登入碼無效。</string>
+    <string name="x_qr_send_title">將 X 工作階段傳送到電視？</string>
+    <string name="x_qr_send_message">%1$s 上的 Ambient TV 將使用此手機的 X 工作階段。</string>
+    <string name="x_qr_send">傳送</string>
+    <string name="x_qr_sent">已在電視上登入</string>
+    <string name="x_media_selection_hint">僅適用於 X。</string>
+    <string name="x_search_videos">X 貼文中的影片和相片</string>
+</resources>

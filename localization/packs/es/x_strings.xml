@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Siguiendo</string>
+    <string name="x_section_for_you">Para ti</string>
+    <string name="x_section_bookmarks">Guardados</string>
+    <string name="x_section_likes">Me gusta</string>
+    <string name="x_section_accounts">Cuentas</string>
+    <string name="x_unofficial_notice">Cliente no oficial. Ambient TV lee X como lo hace la web x.com, con la sesión de tu cuenta. X no lo permite; la cuenta usada puede ser restringida o suspendida. Se recomienda una segunda cuenta. Ambient TV solo lee: nunca publica, da me gusta ni sigue.</string>
+    <string name="settings_x_enable">Mostrar X</string>
+    <string name="settings_x_enable_hint">Vídeos y GIF de las cuentas que sigues, tus guardados y tus me gusta</string>
+    <string name="settings_page_x_hint">Vídeos de X como mediateca</string>
+    <string name="x_account">Cuenta de X</string>
+    <string name="x_signed_in_as">Sesión iniciada como %1$s</string>
+    <string name="x_signed_out">Sin sesión iniciada</string>
+    <string name="x_sign_in_hint">Inicia sesión en la propia página de x.com. Ambient TV solo guarda la sesión, nunca la contraseña.</string>
+    <string name="x_token_title">Token de sesión (auth_token)</string>
+    <string name="x_token_hint">Alternativa para la TV: copia la cookie auth_token de un navegador con sesión iniciada en x.com.</string>
+    <string name="x_token_save">Usar token</string>
+    <string name="x_sign_in_failed">X no aceptó el inicio de sesión. Inténtalo de nuevo o usa un token nuevo.</string>
+    <string name="x_error">No se pudo cargar X</string>
+    <string name="x_rate_limited">X pide una pausa. Inténtalo de nuevo en unos minutos.</string>
+    <string name="x_session_expired">La sesión de X ha caducado. Vuelve a iniciar sesión en Ajustes.</string>
+    <string name="x_section_unavailable">X no ofrece esta lista aquí por ahora.</string>
+    <string name="x_empty">Todavía no hay vídeos aquí</string>
+    <string name="x_load_more">Cargar más</string>
+    <string name="setup_desc_x">Vídeos y GIF de X: siguiendo, guardados, me gusta y cuentas. No oficial, solo lectura.</string>
+    <string name="x_post_text">Publicación</string>
+    <string name="x_qr_sign_in">Iniciar sesión con el móvil</string>
+    <string name="x_sign_in_on_device">Iniciar sesión en la TV</string>
+    <string name="x_qr_title">Iniciar sesión en X con el móvil</string>
+    <string name="x_qr_steps">Escanea el código con el móvil. Se abre la app Ambient TV del móvil, inicia sesión en x.com (o usa su sesión actual) y envía la sesión a esta TV tras tu confirmación. El móvil y la TV deben estar en la misma red.</string>
+    <string name="x_qr_no_network">No se encontró una red local para iniciar sesión con el móvil.</string>
+    <string name="x_qr_invalid">Este código de inicio de sesión no es válido.</string>
+    <string name="x_qr_send_title">¿Enviar la sesión de X a la TV?</string>
+    <string name="x_qr_send_message">Ambient TV en %1$s usará la sesión de X de este móvil.</string>
+    <string name="x_qr_send">Enviar</string>
+    <string name="x_qr_sent">Sesión iniciada en la TV</string>
+    <string name="x_media_selection_hint">Solo se aplica a X.</string>
+    <string name="x_search_videos">Vídeos y fotos de publicaciones en X</string>
+</resources>
