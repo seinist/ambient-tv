@@ -115,6 +115,10 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class MoonlightStreamActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrap(newBase))
+    }
+
     @Inject lateinit var engine: MoonlightStreamEngine
     @Inject lateinit var preferences: AppPreferences
     @Inject lateinit var companion: MoonlightCompanionLink

@@ -39,6 +39,11 @@ import timber.log.Timber
 /** Keeps user-started native Connect playback eligible for Android 17 background audio. */
 @AndroidEntryPoint
 class SpotifyPlaybackService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var engine: SpotifyPlaybackEngine
     @Inject lateinit var repository: SpotifyRepository
     @Inject lateinit var preferences: com.ambient.tv.data.local.AppPreferences

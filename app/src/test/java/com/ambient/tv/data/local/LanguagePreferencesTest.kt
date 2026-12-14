@@ -18,6 +18,22 @@ class LanguagePreferencesTest {
         assertEquals("fr", LanguagePreferences.resolvePlayback("fr", "de", "en-US"))
     }
 
+    @Test fun deviceLocalesMapToTheUiLanguageAndroidWouldChoose() {
+        fun tag(value: String) = LanguagePreferences.uiLanguageTag(java.util.Locale.forLanguageTag(value))
+        assertEquals("fr", tag("fr-CA"))
+        assertEquals("de", tag("de-AT"))
+        assertEquals("zh-Hans", tag("zh-CN"))
+        assertEquals("zh-Hant", tag("zh-TW"))
+        assertEquals("zh-Hant", tag("zh-Hant-HK"))
+        assertEquals("pt-BR", tag("pt"))
+        assertEquals("pt-PT", tag("pt-AO"))
+        assertEquals("id", tag("in-ID"))
+        assertEquals(null, tag("fi-FI"))
+        // German and English are the only UI languages inside the APK.
+        assertEquals(listOf("de", "en"), LanguagePreferences.BUILTIN_UI_LANGUAGE_TAGS)
+        assertEquals(LanguagePreferences.UI_LANGUAGE_TAGS - setOf("de", "en"), com.ambient.tv.data.l10n.LanguagePackStore.PACK_TAGS)
+    }
+
     @Test fun releasedUiLanguagesHaveNativeNames() {
         assertTrue(LanguagePreferences.UI_LANGUAGE_TAGS.containsAll(listOf("es", "fr", "pt-BR", "pt-PT", "zh-Hans", "zh-Hant", "ar", "id", "cs", "el", "th")))
         assertNotEquals(LanguagePreferences.uiLanguageLabel("pt-BR"), LanguagePreferences.uiLanguageLabel("pt-PT"))

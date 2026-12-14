@@ -134,7 +134,7 @@ Offline servers are not polled: their pages reload when the machine answers agai
 
 | Setting | Options / values | Default | Description |
 | --- | --- | --- | --- |
-| App language | Automatic · English · Deutsch | Automatic | Automatic follows the Android locale. Changing it reloads the UI. |
+| App language | Automatic · Deutsch · English · 22 more languages | Automatic | Automatic follows the Android locale. Changing it reloads the UI. German and English are built in; other languages are downloaded from GitHub as a language pack when chosen (or *Install language pack from file*). |
 | Metadata language | Automatic + language list | Automatic | Titles and descriptions from Plex, Jellyfin and SmartTube. |
 
 The preferred **audio language** is on *Playback › Audio profiles*; subtitle languages are on *Playback › Subtitles*.

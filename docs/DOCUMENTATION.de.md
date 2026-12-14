@@ -134,7 +134,7 @@ Offline-Server werden nicht ständig abgefragt: Ihre Seiten laden neu, sobald de
 
 | Einstellung | Optionen / Werte | Standard | Beschreibung |
 | --- | --- | --- | --- |
-| App-Sprache | Automatisch · English · Deutsch | Automatisch | Automatisch folgt der Android-Sprache. Ein Wechsel lädt die Oberfläche neu. |
+| App-Sprache | Automatisch · Deutsch · English · 22 weitere Sprachen | Automatisch | Automatisch folgt der Android-Sprache. Ein Wechsel lädt die Oberfläche neu. Deutsch und Englisch sind eingebaut; andere Sprachen lädt die App bei Auswahl als Sprachpaket von GitHub (oder *Sprachpaket aus Datei installieren*). |
 | Metadatensprache | Automatisch + Sprachliste | Automatisch | Titel und Beschreibungen von Plex, Jellyfin und SmartTube. |
 
 Die **bevorzugte Audiosprache** liegt unter *Wiedergabe › Audioprofile*, die Untertitelsprachen unter *Wiedergabe › Untertitel*.

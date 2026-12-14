@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (letöltés)</string>
+    <string name="settings_language_downloading">%1$s (letöltés folyamatban…)</string>
+    <string name="settings_language_pack_outdated">Néhány szöveg újabb a nyelvi csomagnál, ezért annak frissítéséig angolul jelenik meg.</string>
+    <string name="settings_language_pack_file">Nyelvi csomag telepítése fájlból</string>
+    <string name="settings_language_pack_file_hint">Nyelvi csomagot (ambient-tv-lang-….zip) telepít erről az eszközről, USB-tárhelyről vagy egy Fájlok-forrásból, letöltés nélkül.</string>
+    <string name="settings_language_pack_file_title">Nyelvi csomag kiválasztása</string>
+    <string name="settings_language_pack_file_empty">Itt nincsenek mappák vagy nyelvi csomagok (.zip).</string>
+    <string name="feedback_language_pack_installed">A(z) %1$s nyelvi csomag telepítve</string>
+    <string name="feedback_language_pack_unavailable">A(z) %1$s nyelvhez még nincs nyelvi csomag</string>
+    <string name="feedback_language_pack_invalid">Ez nem ennek az alkalmazásnak a nyelvi csomagja</string>
+</resources>

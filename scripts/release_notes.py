@@ -13,10 +13,12 @@ CHANNELS = {
     "optimized": r"core-experiments-optimized--[0-9]{8}-[0-9]+-[0-9]+",
     "optimized-a57": r"core-experiments-optimized-a57--[0-9]{8}-[0-9]+-[0-9]+",
     "shaders": r"shader-packs-(?:[0-9]{8}-[0-9]+-[0-9]+|[0-9a-f]{40})",
+    "languages": r"lang-packs-[0-9a-f]{12}",
 }
 PATHS = {
     "baseline": ["cores/", "scripts/core*", "scripts/check_elf_pages.py", "scripts/check_core_policy.sh", "scripts/native_core_candidates/", ".github/workflows/cores*.yml", "libretrodroid_wrapper/"],
     "shaders": ["shader_packs/", "third_party_assets/game_shaders/", "app/src/main/assets/games/slang/", "scripts/*shader*", "scripts/import_game_upscalers.py", "cores/signing-public.pem", ".github/workflows/game-shaders.yml"],
+    "languages": ["localization/", "app/src/main/res/values/", "scripts/lang_packs.py", ".github/workflows/lang-packs.yml"],
 }
 PATHS["optimized"] = PATHS["baseline"]
 PATHS["optimized-a57"] = PATHS["baseline"]

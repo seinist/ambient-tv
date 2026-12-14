@@ -76,6 +76,10 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class SpotifyWebAuthActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrap(newBase))
+    }
+
     @Inject lateinit var authManager: SpotifyAuthManager
     @Inject lateinit var preferences: AppPreferences
     private var completing = false

@@ -32,6 +32,11 @@ import kotlin.concurrent.thread
 
 @AndroidEntryPoint
 class WireGuardVpnService : VpnService() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var preferences: AppPreferences
     @Inject lateinit var tokenStore: TokenStore
     @Inject lateinit var route: WireGuardRouteController

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (λήψη)</string>
+    <string name="settings_language_downloading">%1$s (γίνεται λήψη…)</string>
+    <string name="settings_language_pack_outdated">Ορισμένα κείμενα είναι νεότερα από το πακέτο γλώσσας και εμφανίζονται στα αγγλικά μέχρι να ενημερωθεί.</string>
+    <string name="settings_language_pack_file">Εγκατάσταση πακέτου γλώσσας από αρχείο</string>
+    <string name="settings_language_pack_file_hint">Εγκαθιστά ένα πακέτο γλώσσας (ambient-tv-lang-….zip) από αυτή τη συσκευή, από αποθήκευση USB ή από μια πηγή Αρχείων, χωρίς λήψη.</string>
+    <string name="settings_language_pack_file_title">Επιλογή πακέτου γλώσσας</string>
+    <string name="settings_language_pack_file_empty">Δεν υπάρχουν φάκελοι ή πακέτα γλώσσας (.zip) εδώ.</string>
+    <string name="feedback_language_pack_installed">Το πακέτο γλώσσας %1$s εγκαταστάθηκε</string>
+    <string name="feedback_language_pack_unavailable">Δεν υπάρχει ακόμη πακέτο γλώσσας για %1$s</string>
+    <string name="feedback_language_pack_invalid">Δεν είναι πακέτο γλώσσας για αυτή την εφαρμογή</string>
+</resources>

@@ -14,6 +14,9 @@ object LanguagePreferences {
         "de", "en", "es", "fr", "pt-BR", "it", "pl", "nl", "ru", "tr", "zh-Hans", "zh-Hant", "ja", "ko", "ar", "hi", "id",
         "pt-PT", "cs", "ro", "hu", "el", "vi", "th",
     )
+    // Built into the APK. Every other UI language is a downloadable language pack
+    // (localization/packs, scripts/lang_packs.py, data/l10n).
+    val BUILTIN_UI_LANGUAGE_TAGS: List<String> = listOf("de", "en")
     val SETTINGS_LANGUAGE_KEYS = setOf(AUTO) + UI_LANGUAGE_TAGS
     val METADATA_LANGUAGE_TAGS: List<String> = listOf("de", "en")
 
@@ -46,6 +49,8 @@ object LanguagePreferences {
         val locale = if (android.os.Build.VERSION.SDK_INT >= 24) configuration.locales[0] else @Suppress("DEPRECATION") configuration.locale
         return locale.toLanguageTag().takeIf(String::isNotBlank) ?: Locale.getDefault().toLanguageTag()
     }
+
+    fun systemLocale(): Locale = Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
 
     fun resolve(key: String?): String = normalizeKey(key).let { if (it == AUTO) systemLanguageTag() else it }
 
@@ -93,6 +98,26 @@ object LanguagePreferences {
         isoAliases[lower.substringBefore('-')]?.let { return it }
         val localeLanguage = runCatching { Locale.forLanguageTag(lower).language }.getOrNull()?.takeIf(String::isNotBlank)
         return aliases[localeLanguage] ?: localeLanguage ?: lower.substringBefore('-')
+    }
+
+    /**
+     * UI language whose texts Android would choose for [locale] (same fallbacks as resource
+     * qualifiers): Chinese by script, Portuguese by region (European outside Brazil), else language.
+     */
+    fun uiLanguageTag(locale: Locale): String? {
+        val language = when (val raw = locale.language) { "in" -> "id"; "iw" -> "he"; else -> raw }
+        val tag = when (language) {
+            "zh" -> {
+                val script = locale.script.ifEmpty {
+                    if (locale.country in setOf("TW", "HK", "MO")) "Hant" else "Hans"
+                }
+                if (script == "Hant") "zh-Hant" else "zh-Hans"
+            }
+            // Android's parent locale of pt-AO, pt-MZ, … is pt-PT.
+            "pt" -> if (locale.country.isEmpty() || locale.country == "BR") "pt-BR" else "pt-PT"
+            else -> language
+        }
+        return tag.takeIf { it in UI_LANGUAGE_TAGS }
     }
 
     fun matches(candidate: String?, preferred: String?): Boolean {

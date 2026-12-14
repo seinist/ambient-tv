@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (downloaden)</string>
+    <string name="settings_language_downloading">%1$s (wordt gedownload…)</string>
+    <string name="settings_language_pack_outdated">Sommige teksten zijn nieuwer dan het taalpakket en verschijnen in het Engels tot het is bijgewerkt.</string>
+    <string name="settings_language_pack_file">Taalpakket uit bestand installeren</string>
+    <string name="settings_language_pack_file_hint">Installeert een taalpakket (ambient-tv-lang-….zip) van dit apparaat, een USB-opslag of een Bestanden-bron, zonder download.</string>
+    <string name="settings_language_pack_file_title">Taalpakket kiezen</string>
+    <string name="settings_language_pack_file_empty">Geen mappen of taalpakketten (.zip) hier.</string>
+    <string name="feedback_language_pack_installed">Taalpakket %1$s geïnstalleerd</string>
+    <string name="feedback_language_pack_unavailable">Er is nog geen taalpakket beschikbaar voor %1$s</string>
+    <string name="feedback_language_pack_invalid">Geen taalpakket voor deze app</string>
+</resources>

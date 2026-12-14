@@ -16,6 +16,11 @@ internal class CompanionLaunchException(val reason: String) : IllegalStateExcept
 /** TV-only idle receiver, explicitly enabled locally. It never creates a player at boot. */
 @AndroidEntryPoint
 class CompanionReceiverService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var manager: CompanionManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     override fun onCreate() {

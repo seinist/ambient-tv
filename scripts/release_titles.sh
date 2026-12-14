@@ -11,6 +11,10 @@ elif [[ "$tag" =~ ^shader-packs-[a-zA-Z0-9._-]{1,70}$ ]]; then
     stamp="${2:?shader release UTC date required}"
     [[ "$stamp" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$ ]] || exit 2
     printf 'Optional game shaders – %s\n' "${BASH_REMATCH[1]}"
+elif [[ "$tag" =~ ^lang-packs-([0-9a-f]{12})$ ]]; then
+    stamp="${2:?language pack release UTC date required}"
+    [[ "$stamp" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?$ ]] || exit 2
+    printf 'Language packs – %s\n' "${BASH_REMATCH[1]}"
 else
     # Ignore unrelated releases, e.g. Android APKs.
     exit 1

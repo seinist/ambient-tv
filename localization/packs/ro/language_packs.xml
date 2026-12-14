@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (descarcă)</string>
+    <string name="settings_language_downloading">%1$s (se descarcă…)</string>
+    <string name="settings_language_pack_outdated">Unele texte sunt mai noi decât pachetul de limbă și apar în engleză până la actualizarea lui.</string>
+    <string name="settings_language_pack_file">Instalează pachet de limbă din fișier</string>
+    <string name="settings_language_pack_file_hint">Instalează un pachet de limbă (ambient-tv-lang-….zip) de pe acest dispozitiv, de pe o memorie USB sau dintr-o sursă Fișiere, fără descărcare.</string>
+    <string name="settings_language_pack_file_title">Alege pachetul de limbă</string>
+    <string name="settings_language_pack_file_empty">Niciun dosar sau pachet de limbă (.zip) aici.</string>
+    <string name="feedback_language_pack_installed">Pachetul de limbă %1$s a fost instalat</string>
+    <string name="feedback_language_pack_unavailable">Încă nu există un pachet de limbă pentru %1$s</string>
+    <string name="feedback_language_pack_invalid">Nu este un pachet de limbă pentru această aplicație</string>
+</resources>

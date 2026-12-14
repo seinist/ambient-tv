@@ -1,0 +1,96 @@
+name: Publish language packs
+# Only for a published app release (or by hand): never on push. The packs are built from the
+# release tag's texts and published as "lang-packs-<catalog>", the release the app of that
+# version downloads (docs/github-releases.md, scripts/lang_packs.py).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'App release tag whose texts the packs are built from, e.g. v1.0.123'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lang-packs-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # Releases of cores, shaders or language packs are no app releases.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve app tag
+        id: app
+        env:
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9][0-9A-Za-z._+-]{0,63}$ ]] || { echo "::error::Not an app release tag: $TAG"; exit 1; }
+          printf 'tag=%s\nversion=%s\n' "$TAG" "${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ steps.app.outputs.tag }}
+          persist-credentials: false
+          # Release notes list the text changes since the previous language pack release.
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check translations
+        run: |
+          python3 scripts/check_ui_localization.py > /dev/null
+          python3 -m unittest discover -s scripts/tests -p 'test_lang_packs.py'
+      - name: Check signing configuration
+        env:
+          KEYSTORE: ${{ secrets.AMBIENT_TV_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AMBIENT_TV_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AMBIENT_TV_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AMBIENT_TV_KEY_PASSWORD }}
+        run: |
+          for key in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing signing secret: $key (see docs/github-releases.md)"
+              exit 1
+            fi
+          done
+      - name: Build and sign with the APK key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AMBIENT_TV_KEYSTORE_BASE64 }}
+          AMBIENT_TV_KEYSTORE_PASSWORD: ${{ secrets.AMBIENT_TV_KEYSTORE_PASSWORD }}
+          AMBIENT_TV_KEY_ALIAS: ${{ secrets.AMBIENT_TV_KEY_ALIAS }}
+          AMBIENT_TV_KEY_PASSWORD: ${{ secrets.AMBIENT_TV_KEY_PASSWORD }}
+          VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          umask 077
+          keystore="$RUNNER_TEMP/ambient-tv-release.jks"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          python3 scripts/lang_packs.py build all --out dist/lang-packs --keystore "$keystore" \
+            --alias "$AMBIENT_TV_KEY_ALIAS" --app-version "$VERSION"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APP_TAG: ${{ steps.app.outputs.tag }}
+        run: |
+          release="$(jq -er '.release | select(test("^lang-packs-[0-9a-f]{12}$"))' dist/lang-packs/lang-packs.json)"
+          assets=(dist/lang-packs/*.zip dist/lang-packs/lang-packs.json)
+          if gh release view "$release" > /dev/null 2>&1; then
+            # Same English texts as an earlier app release: refresh the translations in place.
+            gh release upload "$release" "${assets[@]}" --clobber
+          else
+            head="$(git rev-parse HEAD)"
+            title="$(bash scripts/release_titles.sh "$release" "$(date -u +%Y-%m-%d)")"
+            summary="Language packs for the texts of Ambient TV ${APP_TAG#v} and every later version with the same texts. The app downloads them itself; they can also be installed from a file under Settings → Language."
+            python3 scripts/release_notes.py --repo "$GH_REPO" --channel languages --tag "$release" \
+              --head "$head" --summary "$summary" --output "$RUNNER_TEMP/release-notes.md"
+            # The tag marks the commit whose texts the packs hold, not the current main.
+            gh release create "$release" "${assets[@]}" --target "$head" --title "$title" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" --latest=false
+          fi

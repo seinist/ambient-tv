@@ -16,6 +16,10 @@ import kotlinx.coroutines.ensureActive
 
 @AndroidEntryPoint
 class SpotifyAuthCallbackActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrap(newBase))
+    }
+
     @Inject lateinit var authManager: SpotifyAuthManager
 
     private var handlingRedirect = false
