@@ -50,6 +50,8 @@ object LanguagePreferences {
         return locale.toLanguageTag().takeIf(String::isNotBlank) ?: Locale.getDefault().toLanguageTag()
     }
 
+    fun systemLocale(): Locale = Resources.getSystem().configuration.locales[0] ?: Locale.getDefault()
+
     fun resolve(key: String?): String = normalizeKey(key).let { if (it == AUTO) systemLanguageTag() else it }
 
     /** Playback Auto follows the app UI; only an automatic UI falls back to the device. */
@@ -96,6 +98,26 @@ object LanguagePreferences {
         isoAliases[lower.substringBefore('-')]?.let { return it }
         val localeLanguage = runCatching { Locale.forLanguageTag(lower).language }.getOrNull()?.takeIf(String::isNotBlank)
         return aliases[localeLanguage] ?: localeLanguage ?: lower.substringBefore('-')
+    }
+
+    /**
+     * UI language whose texts Android would choose for [locale] (same fallbacks as resource
+     * qualifiers): Chinese by script, Portuguese by region (European outside Brazil), else language.
+     */
+    fun uiLanguageTag(locale: Locale): String? {
+        val language = when (val raw = locale.language) { "in" -> "id"; "iw" -> "he"; else -> raw }
+        val tag = when (language) {
+            "zh" -> {
+                val script = locale.script.ifEmpty {
+                    if (locale.country in setOf("TW", "HK", "MO")) "Hant" else "Hans"
+                }
+                if (script == "Hant") "zh-Hant" else "zh-Hans"
+            }
+            // Android's parent locale of pt-AO, pt-MZ, … is pt-PT.
+            "pt" -> if (locale.country.isEmpty() || locale.country == "BR") "pt-BR" else "pt-PT"
+            else -> language
+        }
+        return tag.takeIf { it in UI_LANGUAGE_TAGS }
     }
 
     fun matches(candidate: String?, preferred: String?): Boolean {

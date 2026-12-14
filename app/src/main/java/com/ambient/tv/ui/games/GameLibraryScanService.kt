@@ -29,6 +29,11 @@ import kotlinx.coroutines.launch
 /** Keeps an explicit user scan alive outside the Activity. Durable requests are owned by Work. */
 @AndroidEntryPoint
 class GameLibraryScanService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var work: GameLibraryWork
     @Inject lateinit var preferences: AppPreferences
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (डाउनलोड करें)</string>
+    <string name="settings_language_downloading">%1$s (डाउनलोड हो रहा है…)</string>
+    <string name="settings_language_pack_outdated">कुछ टेक्स्ट भाषा पैक से नए हैं और उसके अपडेट होने तक अंग्रेज़ी में दिखते हैं।</string>
+    <string name="settings_language_pack_file">फ़ाइल से भाषा पैक इंस्टॉल करें</string>
+    <string name="settings_language_pack_file_hint">इस डिवाइस, USB स्टोरेज या फ़ाइलें स्रोत से बिना डाउनलोड के भाषा पैक (ambient-tv-lang-….zip) इंस्टॉल करता है।</string>
+    <string name="settings_language_pack_file_title">भाषा पैक चुनें</string>
+    <string name="settings_language_pack_file_empty">यहां कोई फ़ोल्डर या भाषा पैक (.zip) नहीं है।</string>
+    <string name="feedback_language_pack_installed">भाषा पैक %1$s इंस्टॉल हो गया</string>
+    <string name="feedback_language_pack_unavailable">%1$s के लिए अभी कोई भाषा पैक उपलब्ध नहीं है</string>
+    <string name="feedback_language_pack_invalid">यह इस ऐप का भाषा पैक नहीं है</string>
+</resources>

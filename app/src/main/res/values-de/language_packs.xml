@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (Download)</string>
+    <string name="settings_language_downloading">%1$s (wird geladen …)</string>
+    <string name="settings_language_pack_outdated">Einige Texte sind neuer als das Sprachpaket und erscheinen bis zu seiner Aktualisierung auf Englisch.</string>
+    <string name="settings_language_pack_file">Sprachpaket aus Datei installieren</string>
+    <string name="settings_language_pack_file_hint">Installiert ein Sprachpaket (ambient-tv-lang-….zip) von diesem Gerät, einem USB-Speicher oder einer Dateien-Quelle, ohne Download.</string>
+    <string name="settings_language_pack_file_title">Sprachpaket wählen</string>
+    <string name="settings_language_pack_file_empty">Keine Ordner oder Sprachpakete (.zip) hier.</string>
+    <string name="feedback_language_pack_installed">Sprachpaket %1$s installiert</string>
+    <string name="feedback_language_pack_unavailable">Für %1$s ist noch kein Sprachpaket verfügbar</string>
+    <string name="feedback_language_pack_invalid">Kein Sprachpaket für diese App</string>
+</resources>

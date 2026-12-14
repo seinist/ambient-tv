@@ -166,6 +166,11 @@ class FileAccess @Inject constructor(
             readBoundedText(maxBytes, { open(source, path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
         }
     }
+    /** Reads a small binary file such as a language pack; larger files are rejected instead of truncated. */
+    suspend fun readBytes(source: FileSource, path: String, maxBytes: Int): ByteArray {
+        prepare(source)
+        return observedIO(source) { readBoundedBytes(maxBytes) { open(source, path) } }
+    }
     /** Brings up the WireGuard route (if this source uses it), then wakes the NAS when configured. */
     suspend fun prepare(source: FileSource) {
         wireGuardRoute.ensureForFileSource(source).getOrElse { throw WireGuardUnavailableException(it.message) }

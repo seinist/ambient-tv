@@ -28,6 +28,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @AndroidEntryPoint
 class CompanionDirectShareService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var manager: CompanionManager
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (indir)</string>
+    <string name="settings_language_downloading">%1$s (indiriliyor…)</string>
+    <string name="settings_language_pack_outdated">Bazı metinler dil paketinden daha yeni ve paket güncellenene kadar İngilizce görünür.</string>
+    <string name="settings_language_pack_file">Dosyadan dil paketi yükle</string>
+    <string name="settings_language_pack_file_hint">Bu cihazdan, USB depolamadan veya bir Dosyalar kaynağından indirmeden bir dil paketi (ambient-tv-lang-….zip) yükler.</string>
+    <string name="settings_language_pack_file_title">Dil paketi seç</string>
+    <string name="settings_language_pack_file_empty">Burada klasör veya dil paketi (.zip) yok.</string>
+    <string name="feedback_language_pack_installed">%1$s dil paketi yüklendi</string>
+    <string name="feedback_language_pack_unavailable">%1$s için henüz dil paketi yok</string>
+    <string name="feedback_language_pack_invalid">Bu uygulama için bir dil paketi değil</string>
+</resources>

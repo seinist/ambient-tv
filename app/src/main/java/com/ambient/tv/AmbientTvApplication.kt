@@ -40,9 +40,17 @@ fun backdropImageLoader(context: Context): coil3.ImageLoader =
         ?: coil3.SingletonImageLoader.get(context)
 
 @HiltAndroidApp
-class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
+class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
+    com.ambient.tv.data.l10n.LanguagePackHost {
+    override val languagePackOverlay = com.ambient.tv.data.l10n.LanguagePackOverlay()
+    override val baseResources: android.content.res.Resources get() = super.getResources()
+    // Not a wrapped base context: ActivityThread casts the Application's base to ContextImpl.
+    override fun getResources(): android.content.res.Resources = languagePackOverlay.resources(super.getResources())
+
     override fun attachBaseContext(base: Context) = StartupTrace.section("startup: application attach") {
-        super.attachBaseContext(UiLocaleContext.wrap(base))
+        val (configured, pack) = UiLocaleContext.configure(base)
+        languagePackOverlay.setPack(pack)
+        super.attachBaseContext(configured)
         // Providers and Hilt can construct storage clients before Application.onCreate.
         StartupTrace.section("startup: app storage") { com.ambient.tv.data.local.AppStorage.init(base) }
     }

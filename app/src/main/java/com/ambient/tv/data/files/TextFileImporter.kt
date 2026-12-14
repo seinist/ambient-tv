@@ -75,13 +75,23 @@ class TextFileImporter @Inject constructor(
         }
     }
 
-    suspend fun readDevice(path: String, maxBytes: Int): String = withContext(Dispatchers.IO) {
+    // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
+    suspend fun readDevice(path: String, maxBytes: Int): String =
+        com.ambient.tv.vpn.decodeWireGuardBytes(readDeviceBytes(path, maxBytes))
+
+    suspend fun readUri(uri: Uri, maxBytes: Int): String =
+        com.ambient.tv.vpn.decodeWireGuardBytes(readUriBytes(uri, maxBytes))
+
+    /** Binary variants for small packages (language packs) from the same sources. */
+    suspend fun readRemoteBytes(source: FileSource, path: String, maxBytes: Int): ByteArray = access.readBytes(source, path, maxBytes)
+
+    suspend fun readDeviceBytes(path: String, maxBytes: Int): ByteArray = withContext(Dispatchers.IO) {
         val file = java.io.File(path)
         if (file.length() > maxBytes) throw java.io.IOException("File too large")
-        com.ambient.tv.vpn.decodeWireGuardBytes(file.readBytes())
+        file.readBytes().also { if (it.size > maxBytes) throw java.io.IOException("File too large") }
     }
 
-    suspend fun readUri(uri: Uri, maxBytes: Int): String = withContext(Dispatchers.IO) {
+    suspend fun readUriBytes(uri: Uri, maxBytes: Int): ByteArray = withContext(Dispatchers.IO) {
         val input = context.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException()
         input.use {
             val out = java.io.ByteArrayOutputStream(); val chunk = ByteArray(8 * 1024)
@@ -91,8 +101,7 @@ class TextFileImporter @Inject constructor(
                 out.write(chunk, 0, read)
                 if (out.size() > maxBytes) throw java.io.IOException("File too large")
             }
-            // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
-            com.ambient.tv.vpn.decodeWireGuardBytes(out.toByteArray())
+            out.toByteArray()
         }
     }
 

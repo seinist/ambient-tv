@@ -20,6 +20,10 @@ import com.ambient.tv.ui.mobile.isTelevision
  * permissions or background-service restrictions prevent the send.
  */
 class ShareToTvActivity : Activity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
