@@ -1,5 +1,6 @@
 package com.ambient.tv.spotify
 
+import com.ambient.tv.util.boundedString
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -399,7 +400,7 @@ class SpotifyAuthManager @Inject constructor(
             .build()
         val request = Request.Builder().url("https://accounts.spotify.com/api/token").post(body).build()
         return client.newCall(request).execute().use { response ->
-            val raw = response.body.string().orEmpty()
+            val raw = response.body.boundedString(4L * 1024 * 1024, "Spotify response")
             if (!response.isSuccessful) error(appContext.getString(
                 com.ambient.tv.R.string.spotify_auth_exchange_failed,
                 response.code,
@@ -433,7 +434,7 @@ class SpotifyAuthManager @Inject constructor(
             .build()
         val request = Request.Builder().url("https://accounts.spotify.com/api/token").post(body).build()
         client.newCall(request).execute().use { response ->
-            val raw = response.body.string().orEmpty()
+            val raw = response.body.boundedString(4L * 1024 * 1024, "Spotify response")
             currentCoroutineContext().ensureActive()
             if (!response.isSuccessful) inSession(generation) {
                 if (spotifyRefreshFailureEndsSession(response.code, oauthErrorCode(raw))) logout()

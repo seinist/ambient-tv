@@ -1,5 +1,6 @@
 package com.ambient.tv.spotify
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.emby.EmbyRepository
 import com.ambient.tv.data.jellyfin.JellyfinRepository
@@ -114,7 +115,7 @@ class ArtistBackdrops @Inject constructor(
         val request = Request.Builder().url(url)
             .header("User-Agent", "AmbientTV/${BuildConfig.VERSION_NAME} (https://github.com/seinist/ambient-tv)")
             .build()
-        return client.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.string() else null }
+        return client.newCall(request).execute().use { response -> if (response.isSuccessful) response.body.boundedString(4L * 1024 * 1024, "Artist page") else null }
     }
 
     private companion object {

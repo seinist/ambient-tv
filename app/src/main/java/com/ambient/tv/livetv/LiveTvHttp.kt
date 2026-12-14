@@ -1,5 +1,6 @@
 package com.ambient.tv.livetv
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.network.LocalNetworkPolicy
 import java.io.IOException
 import java.time.Instant
@@ -52,7 +53,7 @@ internal class LiveTvHttp(
                         continuation.resumeWith(runCatching {
                             response.use {
                                 if (!it.isSuccessful) throw LiveTvHttpException(it.code)
-                                val text = it.body.string().orEmpty()
+                                val text = it.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TV server response")
                                 if (text.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(text).jsonObject
                             }
                         }.onFailure { if (!call.isCanceled()) failed() })

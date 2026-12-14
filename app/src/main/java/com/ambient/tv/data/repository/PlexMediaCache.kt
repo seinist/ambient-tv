@@ -265,6 +265,7 @@ open class PlexMediaCache @Inject constructor() {
     fun setSectionItems(sectionKey: String, value: List<MediaItem>) {
         checkRequestGeneration()
         putBounded(sectionItems, sectionKey, value, 32)
+        evictLibrariesOverBudget(sectionKey)
         persist("section:$sectionKey", BrowseSnapshot(items = value))
     }
 
@@ -464,6 +465,22 @@ open class PlexMediaCache @Inject constructor() {
         val timed = map[key] ?: return null
         return timed.fresh(maxAgeMs)
     }
+
+    /**
+     * Whole libraries are the largest objects on the heap. Beyond the heap's budget the libraries
+     * stored longest ago leave memory (the disk snapshot and the server still have them); the
+     * one just stored always stays.
+     */
+    private fun evictLibrariesOverBudget(keep: String, budget: Int = libraryItemBudget) {
+        var total = sectionItems.values.sumOf { it.value.size }
+        while (total > budget) {
+            val oldest = sectionItems.entries.filter { it.key != keep }.minByOrNull { it.value.storedAtMs } ?: break
+            if (sectionItems.remove(oldest.key, oldest.value)) total -= oldest.value.value.size
+        }
+    }
+
+    /** Overridable for tests; see [com.ambient.tv.util.HeapBudget.cachedLibraryItemBudget]. */
+    internal open val libraryItemBudget: Int get() = com.ambient.tv.util.HeapBudget.cachedLibraryItemBudget()
 
     private fun <K, T> putBounded(map: ConcurrentHashMap<K, TimedValue<T>>, key: K, value: T, maxEntries: Int) {
         map[key] = TimedValue(value)

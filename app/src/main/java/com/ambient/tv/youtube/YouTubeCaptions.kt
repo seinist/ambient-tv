@@ -1,5 +1,6 @@
 package com.ambient.tv.youtube
 
+import com.ambient.tv.util.boundedString
 import android.content.Context
 import com.ambient.tv.domain.model.MediaTrack
 import com.ambient.tv.domain.model.MediaTrackType
@@ -153,7 +154,7 @@ object YouTubeCaptionFiles {
         }.build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return false
-            val body = response.body.string()
+            val body = response.body.boundedString(16L * 1024 * 1024, "Captions")
             if (!body.trimStart('\uFEFF').startsWith("WEBVTT")) return false
             val temp = File(target.parentFile, target.name + ".part")
             temp.writeText(normalizeYouTubeVtt(body))

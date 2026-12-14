@@ -133,18 +133,29 @@ class IptvLiveTvRepository(
         }
         val cache = File(cacheDir, "${cacheKey(config.playlistUrl)}.m3u")
         var fromFallback = false
-        fun parse(text: String): IptvPlaylist = M3uParser.parse(text).also { parsed ->
+        // Parsed from the file line by line: the playlist is never one string on the heap.
+        fun parse(file: File): IptvPlaylist {
+            val parsed = file.bufferedReader(Charsets.UTF_8).useLines { M3uParser.parse(it) }
             // A provider's HTML/login error must not replace the playlist that scopes a good guide.
-            if (parsed.channels.isEmpty() && !text.removePrefix("\uFEFF").trimStart().startsWith("#EXTM3U", ignoreCase = true))
-                throw IOException("Not an M3U playlist")
+            if (parsed.channels.isEmpty()) {
+                val first = file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.map { it.removePrefix("\uFEFF").trim() }.firstOrNull(String::isNotEmpty).orEmpty()
+                }
+                if (!first.startsWith("#EXTM3U", ignoreCase = true)) throw IOException("Not an M3U playlist")
+            }
+            return parsed
         }
         val parsed = com.ambient.tv.util.suspendResult {
-            val text = download(config.playlistUrl, MAX_PLAYLIST_BYTES).toString(Charsets.UTF_8)
-            val loaded = parse(text)
-            currentCoroutineContext().ensureActive()
-            check(isCurrent()) { "IPTV source changed" }
-            runBestEffort { cacheDir.mkdirs(); cache.writeText(text) }
-            loaded
+            cacheDir.mkdirs()
+            val temp = File.createTempFile("playlist-", ".part", cacheDir)
+            try {
+                downloadTo(config.playlistUrl, MAX_PLAYLIST_BYTES, temp)
+                val loaded = parse(temp)
+                currentCoroutineContext().ensureActive()
+                check(isCurrent()) { "IPTV source changed" }
+                runBestEffort { if (!temp.renameTo(cache)) { cache.delete(); temp.renameTo(cache) } }
+                loaded
+            } finally { temp.delete() }
         }
             // Offline or provider hiccup: the last good playlist keeps the channel list usable.
             .getOrElse { error ->
@@ -152,7 +163,7 @@ class IptvLiveTvRepository(
                 synchronized(cacheGuard) { if (revision == refreshPolicy.revision) playlistFromFallback = true }
                 if (!allowFallback || !cache.isFile) throw error
                 fromFallback = true
-                parse(cache.readText())
+                parse(cache)
             }
         parsed.also {
             currentCoroutineContext().ensureActive()
@@ -318,16 +329,18 @@ class IptvLiveTvRepository(
         return java.io.InputStreamReader(limited, Charsets.UTF_8)
     }
 
-    private suspend fun download(url: String, limit: Long): ByteArray = withContext(Dispatchers.IO) {
+    /** Streams the (possibly gzip-compressed) response into [target], at most [limit] bytes expanded. */
+    private suspend fun downloadTo(url: String, limit: Long, target: File) = withContext(Dispatchers.IO) {
         readResponse(url) { response ->
             if (response.code == 401 || response.code == 403) throw SecurityException("HTTP ${response.code}")
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val out = java.io.ByteArrayOutputStream()
-            response.body.byteStream().use { copyLimited(it, out, limit) }
-            val bytes = out.toByteArray()
-            if (bytes.size > 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())
-                java.util.zip.GZIPInputStream(bytes.inputStream()).use { gz -> java.io.ByteArrayOutputStream().also { copyLimited(gz, it, limit) }.toByteArray() }
-            else bytes
+            java.io.BufferedInputStream(response.body.byteStream(), 64 * 1024).use { input ->
+                input.mark(2)
+                val gzip = input.read() == 0x1f && input.read() == 0x8b
+                input.reset()
+                val stream = if (gzip) java.util.zip.GZIPInputStream(input, 64 * 1024) else input
+                target.outputStream().buffered(64 * 1024).use { out -> copyLimited(stream, out, limit) }
+            }
         }
     }
 

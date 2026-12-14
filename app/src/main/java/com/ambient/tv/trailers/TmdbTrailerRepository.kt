@@ -1,5 +1,6 @@
 package com.ambient.tv.trailers
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.data.browse.OnlineServiceAvailability
 import kotlinx.coroutines.CancellationException
@@ -136,7 +137,7 @@ class TmdbTrailerRepository internal constructor(private val tokens: TokenStore,
                         in 500..599 -> TrailerServiceUnavailable(response.code)
                         else -> TrailerRequestFailed(response.code)
                     }
-                    val body = response.body.string().orEmpty()
+                    val body = response.body.boundedString(4L * 1024 * 1024, "TMDB response")
                     val result = runCatching { json.parseToJsonElement(body).jsonObject }
                         .getOrElse { throw TrailerServiceUnavailable(502) }
                     if (cacheable) synchronized(cache) {

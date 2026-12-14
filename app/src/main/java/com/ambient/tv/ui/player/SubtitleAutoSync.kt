@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.util.boundedString
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -90,7 +91,7 @@ internal object SubtitleAutoSync {
 
     private fun download(url: String): String? =
         http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) null else response.body.string()
+            if (!response.isSuccessful) null else response.body.boundedString(16L * 1024 * 1024, "Subtitles")
         }
 
     private fun notice(message: Int, phase: NoticePhase, args: List<String> = emptyList()) = AppNotifications.post(AppNotice(
