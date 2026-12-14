@@ -176,6 +176,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     FILES(SettingsArea.SYSTEMS, R.string.files_title, R.string.settings_page_files_hint),
     YOUTUBE(SettingsArea.SYSTEMS, R.string.settings_youtube_group, R.string.settings_page_youtube_hint),
     TELEGRAM(SettingsArea.SYSTEMS, R.string.telegram_title, R.string.settings_page_telegram_hint),
+    /** Read-only X media library (unofficial web client). */
+    X(SettingsArea.SYSTEMS, R.string.x_title, R.string.settings_page_x_hint),
     SPOTIFY(SettingsArea.SYSTEMS, R.string.settings_spotify_title, R.string.settings_page_spotify_hint),
     RADIO(SettingsArea.SYSTEMS, R.string.radio_title, R.string.settings_page_radio_hint),
     TRAILERS(SettingsArea.SYSTEMS, R.string.trailers_title, R.string.trailers_setup_hint),
@@ -227,6 +229,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "tvh", "tvheadend" -> TVHEADEND
             "iptv", "m3u" -> IPTV
             "monogram", "telegram", "mtproto" -> TELEGRAM.takeIf { com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
+            "x", "twitter" -> X
             "live_tv", "livetv", "timeshift", "reminders" -> LIVE_TV
             "locale", "language" -> LANGUAGE
             "nav", "navigation", "media_selection", "mediaselection" -> MEDIA_SELECTION

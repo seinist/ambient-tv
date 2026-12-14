@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Urmăriți</string>
+    <string name="x_section_for_you">Pentru tine</string>
+    <string name="x_section_bookmarks">Marcaje</string>
+    <string name="x_section_likes">Aprecieri</string>
+    <string name="x_section_accounts">Conturi</string>
+    <string name="x_unofficial_notice">Client neoficial. Ambient TV citește X ca site-ul x.com, cu sesiunea contului tău. X nu permite acest lucru; contul folosit poate fi restricționat sau suspendat. Se recomandă un al doilea cont. Ambient TV doar citește: nu publică, nu apreciază și nu urmărește niciodată.</string>
+    <string name="settings_x_enable">Afișează X</string>
+    <string name="settings_x_enable_hint">Videoclipuri și GIF-uri din conturile urmărite, marcaje și aprecieri</string>
+    <string name="settings_page_x_hint">Videoclipuri X ca bibliotecă media</string>
+    <string name="x_account">Cont X</string>
+    <string name="x_signed_in_as">Conectat ca %1$s</string>
+    <string name="x_signed_out">Neconectat</string>
+    <string name="x_sign_in_hint">Conectează-te pe pagina x.com. Ambient TV păstrează doar sesiunea, niciodată parola.</string>
+    <string name="x_token_title">Token de sesiune (auth_token)</string>
+    <string name="x_token_hint">Alternativă pentru TV: copiază cookie-ul auth_token dintr-un browser conectat la x.com.</string>
+    <string name="x_token_save">Folosește tokenul</string>
+    <string name="x_sign_in_failed">X nu a acceptat conectarea. Încearcă din nou sau folosește un token nou.</string>
+    <string name="x_error">X nu a putut fi încărcat</string>
+    <string name="x_rate_limited">X cere o pauză. Încearcă din nou peste câteva minute.</string>
+    <string name="x_session_expired">Sesiunea X a expirat. Conectează-te din nou în Setări.</string>
+    <string name="x_section_unavailable">X nu oferă momentan această listă aici.</string>
+    <string name="x_empty">Încă nu există videoclipuri aici</string>
+    <string name="x_load_more">Încarcă mai multe</string>
+    <string name="setup_desc_x">Videoclipuri și GIF-uri din X: urmăriți, marcaje, aprecieri și conturi. Neoficial, doar citire.</string>
+    <string name="x_post_text">Postare</string>
+    <string name="x_qr_sign_in">Conectare cu telefonul</string>
+    <string name="x_sign_in_on_device">Conectare pe TV</string>
+    <string name="x_qr_title">Conectează-te la X cu telefonul</string>
+    <string name="x_qr_steps">Scanează codul cu telefonul. Se deschide aplicația Ambient TV de pe telefon, se conectează la x.com (sau folosește sesiunea existentă) și trimite sesiunea către acest TV după confirmarea ta. Telefonul și TV-ul trebuie să fie în aceeași rețea.</string>
+    <string name="x_qr_no_network">Nu s-a găsit nicio rețea locală pentru conectarea cu telefonul.</string>
+    <string name="x_qr_invalid">Acest cod de conectare nu este valid.</string>
+    <string name="x_qr_send_title">Trimiți sesiunea X către TV?</string>
+    <string name="x_qr_send_message">Ambient TV de pe %1$s va folosi sesiunea X a acestui telefon.</string>
+    <string name="x_qr_send">Trimite</string>
+    <string name="x_qr_sent">Conectat pe TV</string>
+    <string name="x_media_selection_hint">Se aplică doar pentru X.</string>
+    <string name="x_search_videos">Videoclipuri și fotografii din postările de pe X</string>
+</resources>

@@ -651,6 +651,8 @@ class SettingsBackupManager @Inject constructor(
                     launcherIntegrationEnabled = preferences.launcherIntegrationEnabled,
                     settingsLevelKey = preferences.settingsLevelKey,
                     autoPictureInPicture = preferences.autoPictureInPicture,
+                    xEnabled = preferences.xEnabled,
+                    xMediaSelectionBehaviorKey = preferences.xMediaSelectionBehaviorKey,
                     projectmShowPresetName = preferences.projectmShowPresetName,
                     projectmPresetShuffle = preferences.projectmPresetShuffle,
                     gaplessMusicEnabled = preferences.gaplessMusicEnabled,
@@ -1266,6 +1268,8 @@ class SettingsBackupManager @Inject constructor(
                 com.ambient.tv.ui.common.SettingsLevels.refresh(preferences)
             }
             settings.autoPictureInPicture?.let { preferences.autoPictureInPicture = it }
+            settings.xEnabled?.let { preferences.xEnabled = it }
+            settings.xMediaSelectionBehaviorKey?.let { preferences.xMediaSelectionBehaviorKey = it }
             settings.projectmShowPresetName?.let { preferences.projectmShowPresetName = it }
             settings.projectmPresetShuffle?.let { preferences.projectmPresetShuffle = it }
             settings.gaplessMusicEnabled?.let { preferences.gaplessMusicEnabled = it }

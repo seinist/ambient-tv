@@ -232,6 +232,19 @@
             android:exported="false"
             android:theme="@style/Theme.AmbientTv" />
 
+        <!-- Exported for the TV's QR sign-in link (ambienttv://x-login); it only sends after the user confirms. -->
+        <activity
+            android:name=".x.XLoginActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AmbientTv">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ambienttv" android:host="x-login" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".spotify.SpotifyAuthCallbackActivity"
             android:exported="true"

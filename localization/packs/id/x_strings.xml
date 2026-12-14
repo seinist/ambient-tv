@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Mengikuti</string>
+    <string name="x_section_for_you">Untuk Anda</string>
+    <string name="x_section_bookmarks">Markah</string>
+    <string name="x_section_likes">Suka</string>
+    <string name="x_section_accounts">Akun</string>
+    <string name="x_unofficial_notice">Klien tidak resmi. Ambient TV membaca X seperti situs x.com, dengan sesi akun Anda. X tidak mengizinkan ini; akun yang digunakan dapat dibatasi atau ditangguhkan. Disarankan menggunakan akun kedua. Ambient TV hanya membaca: tidak pernah memposting, menyukai, atau mengikuti.</string>
+    <string name="settings_x_enable">Tampilkan X</string>
+    <string name="settings_x_enable_hint">Video dan GIF dari akun yang Anda ikuti, markah, dan suka</string>
+    <string name="settings_page_x_hint">Video dari X sebagai pustaka media</string>
+    <string name="x_account">Akun X</string>
+    <string name="x_signed_in_as">Masuk sebagai %1$s</string>
+    <string name="x_signed_out">Belum masuk</string>
+    <string name="x_sign_in_hint">Masuk di halaman x.com sendiri. Ambient TV hanya menyimpan sesi, tidak pernah kata sandi.</string>
+    <string name="x_token_title">Token sesi (auth_token)</string>
+    <string name="x_token_hint">Alternatif untuk TV: salin cookie auth_token dari browser yang sudah masuk ke x.com.</string>
+    <string name="x_token_save">Gunakan token</string>
+    <string name="x_sign_in_failed">X tidak menerima proses masuk. Coba lagi atau gunakan token baru.</string>
+    <string name="x_error">X tidak dapat dimuat</string>
+    <string name="x_rate_limited">X meminta jeda. Coba lagi dalam beberapa menit.</string>
+    <string name="x_session_expired">Sesi X telah kedaluwarsa. Masuk lagi di Setelan.</string>
+    <string name="x_section_unavailable">X saat ini tidak menyediakan daftar ini di sini.</string>
+    <string name="x_empty">Belum ada video di sini</string>
+    <string name="x_load_more">Muat lainnya</string>
+    <string name="setup_desc_x">Video dan GIF dari X: mengikuti, markah, suka, dan akun. Tidak resmi, hanya baca.</string>
+    <string name="x_post_text">Postingan</string>
+    <string name="x_qr_sign_in">Masuk dengan ponsel</string>
+    <string name="x_sign_in_on_device">Masuk di TV</string>
+    <string name="x_qr_title">Masuk ke X dengan ponsel</string>
+    <string name="x_qr_steps">Pindai kode dengan ponsel. Aplikasi Ambient TV di ponsel terbuka, masuk ke x.com (atau memakai sesi yang ada) dan mengirim sesi ke TV ini setelah Anda konfirmasi. Ponsel dan TV harus berada di jaringan yang sama.</string>
+    <string name="x_qr_no_network">Tidak ditemukan jaringan lokal untuk masuk dengan ponsel.</string>
+    <string name="x_qr_invalid">Kode masuk ini tidak valid.</string>
+    <string name="x_qr_send_title">Kirim sesi X ke TV?</string>
+    <string name="x_qr_send_message">Ambient TV di %1$s akan memakai sesi X dari ponsel ini.</string>
+    <string name="x_qr_send">Kirim</string>
+    <string name="x_qr_sent">Sudah masuk di TV</string>
+    <string name="x_media_selection_hint">Hanya berlaku untuk X.</string>
+    <string name="x_search_videos">Video dan foto dari postingan di X</string>
+</resources>

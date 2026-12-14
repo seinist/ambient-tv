@@ -129,6 +129,7 @@ class SettingsViewModel @Inject constructor(
     private val iptvStore: com.ambient.tv.data.iptv.IptvStore,
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
+    private val xAccounts: com.ambient.tv.x.XAccountStore,
     private val languagePackChannel: com.ambient.tv.data.l10n.LanguagePackChannel,
 ) : ViewModel() {
     val feedback = OperationFeedbackReporter()
@@ -400,6 +401,9 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            xAccounts.session.collect { session -> _uiState.update { it.copy(xSignedIn = session != null) } }
+        }
+        viewModelScope.launch {
             // collectLatest + delay debounces typing; toggles and choices land within ~0.4 s.
             _uiState.collectLatest {
                 kotlinx.coroutines.delay(AUTOSAVE_DEBOUNCE_MS)
@@ -504,6 +508,7 @@ class SettingsViewModel @Inject constructor(
         youtubeAvailable = smartTubeEngine.available,
         spotifyEnabled = appPreferences.spotifyRequestedEnabled,
         radioEnabled = appPreferences.radioEnabled,
+        xEnabled = appPreferences.xEnabled,
         rommEnabled = appPreferences.rommEnabled,
         rommConfigured = appPreferences.rommServerUrl.isNotBlank() && appPreferences.rommAuthMode.isNotBlank(),
         moonlightConfigured = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
@@ -2041,6 +2046,11 @@ class SettingsViewModel @Inject constructor(
         state.copy(mediaSubmenus = state.mediaSubmenus.copy(telegram = keys))
     }
 
+    fun onXEnabledChanged(value: Boolean) {
+        appPreferences.xEnabled = value
+        _uiState.update { it.copy(xEnabled = value) }
+    }
+
     fun onRadioEnabledChanged(value: Boolean) {
         appPreferences.radioEnabled = value
         _uiState.update { it.copy(radioEnabled = value) }
@@ -2423,7 +2433,7 @@ class SettingsViewModel @Inject constructor(
             state.homeRows + HomeRowDefinition(
                 system = system, contentKey = contentKey,
                 // SmartTube supplies landscape thumbnails; never initialize them as portrait posters.
-                displayMode = if (system in setOf(HomeRowDefinition.SYSTEM_YOUTUBE, HomeRowDefinition.SYSTEM_TELEGRAM)) HomeRowDefinition.DISPLAY_LANDSCAPE
+                displayMode = if (system in setOf(HomeRowDefinition.SYSTEM_YOUTUBE, HomeRowDefinition.SYSTEM_TELEGRAM, HomeRowDefinition.SYSTEM_X)) HomeRowDefinition.DISPLAY_LANDSCAPE
                     else HomeRowDefinition.DISPLAY_POSTER,
             ),
         )
@@ -3244,6 +3254,7 @@ class SettingsViewModel @Inject constructor(
         if (com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered)
             appPreferences.spotifyEnabled = state.spotifyEnabled
         appPreferences.radioEnabled = state.radioEnabled
+        appPreferences.xEnabled = state.xEnabled
         appPreferences.telegramEnabled = state.telegramEnabled
         appPreferences.telegramSubmenuKeys = state.telegramSubmenuKeys
         if (state.spotifyClientId != appPreferences.spotifyClientId) {

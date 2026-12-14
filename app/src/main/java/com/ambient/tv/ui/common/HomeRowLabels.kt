@@ -26,6 +26,11 @@ fun HomeRowDefinition.displayTitle(context: Context): String {
         return context.getString(R.string.telegram_home_row, context.getString(key))
             .replaceFirst(context.getString(R.string.telegram_title), name)
     }
+    if (system == HomeRowDefinition.SYSTEM_X) {
+        val section = com.ambient.tv.x.XSection.fromKey(contentKey) ?: com.ambient.tv.x.XSection.FOLLOWING
+        val name = MediaSystem.X.customName ?: context.getString(R.string.x_title)
+        return name + " · " + context.getString(com.ambient.tv.ui.x.xSectionTitle(section))
+    }
     if (system == HomeRowDefinition.SYSTEM_GAMES) {
         val suffix = when (contentKey) {
             HomeRowDefinition.GAMES_FAVORITES -> R.string.game_library_home_favorites

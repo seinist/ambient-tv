@@ -128,6 +128,9 @@ data class SettingsUiState(
     val youtubeAuthErrorRes: Int? = null,
     val spotifyEnabled: Boolean = false,
     val radioEnabled: Boolean = false,
+    val xEnabled: Boolean = false,
+    /** Read from the X account store; not a setting and not part of the draft. */
+    val xSignedIn: Boolean = false,
     /** RomM switched on (Settings › RomM keeps its own page state; these drive the system lists). */
     val rommEnabled: Boolean = false,
     /** RomM has an address and a stored sign-in. */
@@ -381,6 +384,7 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     youtubeEnabled,
     spotifyEnabled,
     radioEnabled,
+    xEnabled,
     telegramEnabled,
     telegramSubmenuKeys,
     spotifyClientId,
@@ -573,6 +577,7 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     youtubeEnabled = if (draft.youtubeEnabled != baseline.youtubeEnabled) draft.youtubeEnabled else stored.youtubeEnabled,
     spotifyEnabled = if (draft.spotifyEnabled != baseline.spotifyEnabled) draft.spotifyEnabled else stored.spotifyEnabled,
     radioEnabled = if (draft.radioEnabled != baseline.radioEnabled) draft.radioEnabled else stored.radioEnabled,
+    xEnabled = if (draft.xEnabled != baseline.xEnabled) draft.xEnabled else stored.xEnabled,
     spotifyClientId = if (draft.spotifyClientId != baseline.spotifyClientId) draft.spotifyClientId else stored.spotifyClientId,
     spotifyDeviceName = if (draft.spotifyDeviceName != baseline.spotifyDeviceName) draft.spotifyDeviceName else stored.spotifyDeviceName,
     spotifyBitrateKbps = if (draft.spotifyBitrateKbps != baseline.spotifyBitrateKbps) draft.spotifyBitrateKbps else stored.spotifyBitrateKbps,

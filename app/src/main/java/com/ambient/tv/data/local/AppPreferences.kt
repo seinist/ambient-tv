@@ -493,6 +493,9 @@ class AppPreferences @Inject constructor(
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
 
+    /** The X media library (read-only; signs in with the account's x.com session). */
+    var xEnabled: Boolean by booleanPref(KEY_X_ENABLED, false)
+
     /** Serialize host replacement with pairing admission/commit. Never hold across network I/O. */
     internal val moonlightHostLock = Any()
 
@@ -822,7 +825,7 @@ class AppPreferences @Inject constructor(
     }
 
     val needsInitialSetup: Boolean
-        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
+        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !xEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
             !(com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && hasMoonlightHosts)
 
     var host: String
@@ -2008,6 +2011,16 @@ class AppPreferences @Inject constructor(
             )
         }
 
+    /** X's own choice, like Monogram's; the post page stays the default. */
+    var xMediaSelectionBehaviorKey: String
+        get() = MediaSelectionPreferences.normalize(
+            prefs.getString(KEY_X_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.DETAILS),
+            MediaSelectionPreferences.DETAILS,
+        )
+        set(value) = prefs.edit {
+            putString(KEY_X_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.normalize(value, MediaSelectionPreferences.DETAILS))
+        }
+
     /** Independent of [mediaSelectionBehaviorKey]. Play immediately is the YouTube default. */
     var youtubeMediaSelectionBehaviorKey: String
         get() = MediaSelectionPreferences.normalize(
@@ -3069,6 +3082,7 @@ class AppPreferences @Inject constructor(
             HomeRowDefinition.SYSTEM_TVHEADEND,
             HomeRowDefinition.SYSTEM_YOUTUBE,
             HomeRowDefinition.SYSTEM_TELEGRAM,
+            HomeRowDefinition.SYSTEM_X,
             HomeRowDefinition.SYSTEM_SPOTIFY,
             HomeRowDefinition.SYSTEM_PHOTOS,
             HomeRowDefinition.SYSTEM_RADIO,
@@ -3083,6 +3097,8 @@ class AppPreferences @Inject constructor(
         val TELEGRAM_SUBMENU_KEYS = setOf("recent", "channels", "videos", "youtube", "audio")
         val DEFAULT_TELEGRAM_SUBMENU_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
         const val KEY_RADIO_ENABLED = "radio_enabled"
+        const val KEY_X_ENABLED = "x_enabled"
+        const val KEY_X_MEDIA_SELECTION_BEHAVIOR = "x_media_selection_behavior"
         const val KEY_RADIO_SUBMENU_KEYS = "radio_submenu_keys"
         val RADIO_SUBMENU_KEYS = setOf("popular", "favorites", "recent", "genres", "countries", "languages")
         val DEFAULT_RADIO_SUBMENU_KEYS = listOf("popular", "favorites", "recent", "genres", "countries", "languages")

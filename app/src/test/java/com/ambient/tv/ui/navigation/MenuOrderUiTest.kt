@@ -63,6 +63,8 @@ class MenuOrderUiTest {
         telegramEnabled = true,
         telegramAuthorized = true,
         radioEnabled = true,
+        xEnabled = true,
+        xSignedIn = true,
         rommEnabled = true,
         weatherEnabled = true,
         tvheadendEnabled = true,

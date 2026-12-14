@@ -232,6 +232,7 @@ open class MainActivity : ComponentActivity() {
     private val gameLibraryRepository get() = gameLibraryRepositoryLazy.get()
     @Inject lateinit var gameLibraryWork: javax.inject.Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>
+    @Inject lateinit var xRepository: dagger.Lazy<com.ambient.tv.x.XRepository>
     @Inject lateinit var radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>
     @Inject lateinit var radioPlaybackQueue: com.ambient.tv.ui.radio.RadioPlaybackQueue
     @Inject lateinit var playbackAvailabilityLazy: dagger.Lazy<com.ambient.tv.data.browse.PlaybackAvailability>
@@ -1247,6 +1248,7 @@ open class MainActivity : ComponentActivity() {
                         radioBrowserRepository = radioBrowserRepository,
                         gameLibraryRepository = gameLibraryRepository,
                         telegramRepository = telegramRepository,
+                        xRepository = xRepository,
                         radioPlaybackLauncher = radioPlaybackLauncher,
                         playbackAvailability = playbackAvailability,
                         lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
@@ -1429,13 +1431,13 @@ internal fun radioSectionTransitionIsInstant(fromRoute: String?, toRoute: String
     return isRadioBrowse(fromRoute) && isRadioBrowse(toRoute)
 }
 
-internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
-internal val FULLSCREEN_ROUTES = setOf(Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL, Destinations.ITEM_TRAILERS, Destinations.TMDB_TRAILERS, Destinations.PHOTO_VIEWER, Destinations.GAME_PLAYER, Destinations.SETUP_COMPLETE, Destinations.INITIAL_SETUP, Destinations.SETUP_SETTINGS, Destinations.WEATHER_PLAYER, Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_PLAYER, Destinations.RADIO_PLAYER, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL, Destinations.SERVER_SELECT, Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE)
+internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.X, Destinations.X_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
+internal val FULLSCREEN_ROUTES = setOf(Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL, Destinations.ITEM_TRAILERS, Destinations.TMDB_TRAILERS, Destinations.PHOTO_VIEWER, Destinations.GAME_PLAYER, Destinations.SETUP_COMPLETE, Destinations.INITIAL_SETUP, Destinations.SETUP_SETTINGS, Destinations.WEATHER_PLAYER, Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER, Destinations.TELEGRAM_DETAIL, Destinations.X_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_PLAYER, Destinations.RADIO_PLAYER, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL, Destinations.SERVER_SELECT, Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE)
 // Details are ordinary page navigation (even though they hide the sidebar).
 // Exclude only player/video, setup and system-only destinations from page motion.
 internal val NO_VIEW_TRANSITION_ROUTES = FULLSCREEN_ROUTES - setOf(
     Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL,
-    Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL,
+    Destinations.TELEGRAM_DETAIL, Destinations.X_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL,
     Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
 )
 /**
@@ -1444,7 +1446,7 @@ internal val NO_VIEW_TRANSITION_ROUTES = FULLSCREEN_ROUTES - setOf(
  */
 internal val SIDEBAR_DETAIL_ROUTES = setOf(
     Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL,
-    Destinations.MOONLIGHT_DETAIL, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL,
+    Destinations.MOONLIGHT_DETAIL, Destinations.TELEGRAM_DETAIL, Destinations.X_DETAIL, Destinations.YOUTUBE_DETAIL,
     Destinations.YOUTUBE_CHANNEL, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
 )
 /** Routes without the TV sidebar: players, setup and viewers. */
@@ -1497,6 +1499,7 @@ private fun AmbientTvApp(
     radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>,
     gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository,
     telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>,
+    xRepository: dagger.Lazy<com.ambient.tv.x.XRepository>,
     radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>,
     playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
     lastInteractionElapsedMs: Long,
@@ -1560,6 +1563,8 @@ private fun AmbientTvApp(
     var radioSelectionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pendingYouTubeVideoId by remember { mutableStateOf<String?>(null) }
     var pendingTelegramPost by remember { mutableStateOf<Triple<Long, Int, Long?>?>(null) }
+    /** An X clip waiting for the play-or-post choice: (clip key, queue collection id). */
+    var pendingXClip by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingYouTubeBrowseSession by remember { mutableStateOf<Long?>(null) }
 
     fun cancelPlaybackStart() {
@@ -1889,6 +1894,50 @@ private fun AmbientTvApp(
         }
     }
 
+    /** The photo viewer on the photos of the card's page (or its post), like Monogram's photos. */
+    fun openXPhoto(key: String, post: com.ambient.tv.x.XPost?) {
+        val (entries, start) = com.ambient.tv.x.XPhotoGallery.open(key, post)
+        if (entries.isEmpty()) return
+        com.ambient.tv.ui.photos.PhotoLaunch.deps(photoContext).photoSession().request = com.ambient.tv.data.photos.PhotoViewerSession.Request(
+            title = post?.author?.name ?: com.ambient.tv.ui.common.MediaSystem.X.customName ?: "X",
+            entries = entries, startIndex = start, startSlideshow = false, albumKey = null)
+        navController.navigate(Destinations.PHOTO_VIEWER)
+    }
+
+    /**
+     * The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's.
+     * A photo opens the photo viewer on the page's photos instead.
+     */
+    fun playXClip(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        val post = xRepository.get().cachedPost(postId)
+        if (post?.media?.getOrNull(index)?.viewable == true) {
+            openXPhoto(key, post)
+            return
+        }
+        playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
+    }
+
+    fun openXPost(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        navController.navigate(Destinations.xDetail(postId, index, queue))
+    }
+
+    /**
+     * Selecting an X card: the post page, playback or the choice between them (Monogram's options).
+     * The player's queue continues where the card's page continues ([pageKey], [cursor]).
+     */
+    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>, pageKey: String? = null, cursor: String? = null) {
+        beginMediaSelection()
+        com.ambient.tv.x.XPhotoGallery.offer(items)
+        val queue = com.ambient.tv.x.XPlaybackQueue.register(items, pageKey, cursor)
+        when (appPreferences.xMediaSelectionBehaviorKey) {
+            com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
+            com.ambient.tv.data.local.MediaSelectionPreferences.ASK -> pendingXClip = key to queue
+            else -> openXPost(key, queue)
+        }
+    }
+
     fun handleMediaSelection(
         ratingKey: String,
         collectionId: String? = null,
@@ -1908,6 +1957,16 @@ private fun AmbientTvApp(
             // A private post has a detail page with full text and every linked YouTube video.
             beginMediaSelection()
             navController.navigate(Destinations.telegramDetail(chatId, messageId))
+            return
+        }
+        // X: a clip follows X's own selection setting; an account card opens its media.
+        if (ratingKey.startsWith(com.ambient.tv.x.XKeys.PREFIX + com.ambient.tv.x.XRepository.USER_PREFIX)) {
+            beginMediaSelection()
+            navController.navigate(Destinations.xSection(ratingKey.removePrefix(com.ambient.tv.x.XKeys.PREFIX)))
+            return
+        }
+        if (com.ambient.tv.x.parseXClipKey(ratingKey) != null) {
+            openXClip(ratingKey, emptyList())
             return
         }
         com.ambient.tv.ui.home.parseMoonlightHomeKey(ratingKey)?.let { (hostId, appId) ->
@@ -2072,6 +2131,7 @@ private fun AmbientTvApp(
     ) ?: Destinations.GAME_LIBRARY.takeIf { gameLibraryRepository.hasConfiguredFolders() }
         ?: Destinations.ROMM.takeIf { appPreferences.isRommConfigured }
         ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && appPreferences.hasMoonlightHosts }
+        ?: Destinations.X.takeIf { appPreferences.xEnabled }
     val rootRoute = if (appPreferences.needsInitialSetup) Destinations.INITIAL_SETUP
         else configuredStartDestination() ?: Destinations.INITIAL_SETUP
     val startDestination = if (appPreferences.isConfigured && startupState.shouldChooseAtStartup)
@@ -2234,6 +2294,8 @@ private fun AmbientTvApp(
         currentRoute == Destinations.RADIO_SECTION ||
         currentRoute == Destinations.TELEGRAM ||
         currentRoute == Destinations.TELEGRAM_SECTION ||
+        currentRoute == Destinations.X ||
+        currentRoute == Destinations.X_SECTION ||
         currentRoute == Destinations.LIVE_TV ||
         currentRoute == Destinations.LIVE_TV_SECTION
     val sidebarDestinationKey = sidebarConcreteRoute(
@@ -2733,6 +2795,7 @@ private fun AmbientTvApp(
                 Destinations.ROMM_SECTION -> currentSectionKey?.let(Destinations::rommSection) ?: Destinations.ROMM
                 Destinations.MOONLIGHT_SECTION -> currentSectionKey?.let(Destinations::moonlightSection) ?: Destinations.MOONLIGHT
                 Destinations.TELEGRAM_SECTION -> currentTelegramSectionKey?.let(Destinations::telegramSection) ?: Destinations.TELEGRAM
+                Destinations.X_SECTION -> currentSectionKey?.let(Destinations::xSection) ?: Destinations.X
                 Destinations.LIVE_TV_SECTION -> currentTvheadendTab?.let { Destinations.liveTvSection(it, currentLiveTvSourceId) } ?: Destinations.LIVE_TV
                 Destinations.FILE_SOURCE -> currentFileSourceId?.let(Destinations::fileSource) ?: Destinations.FILES
                 Destinations.DLNA_SERVER -> currentDlnaServerId?.let(Destinations::dlnaServer) ?: Destinations.DLNA
@@ -3382,6 +3445,7 @@ private fun AmbientTvApp(
                                 navController.navigate(Destinations.setupComplete(Destinations.RADIO))
                             },
                             onSetupTrailers = { setupSource("trailers") },
+                            onSetupX = { setupSource("x") },
                             onSetupRomm = { setupSource("romm") },
                             onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },
@@ -3489,6 +3553,7 @@ private fun AmbientTvApp(
                                     } ?: handleMediaSelection(key)
                                 },
                                 onRadioHomeStationClick = ::handleHomeRadioSelection,
+                                onXClipClick = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onWatchLiveChannel = { channel ->
                                     beginMediaSelection()
                                     playOnSelectedTarget(Destinations.tvhPlayer("channel", channel.uuid, channel.sourceId))
@@ -3503,6 +3568,7 @@ private fun AmbientTvApp(
                                             if (route == Destinations.TELEGRAM) navigateTopLevel(route)
                                             else navigateToSection(route)
                                         }
+                                        HomeRowDefinition.SYSTEM_X -> navigateSidebar(Destinations.xSection(row.contentKey))
                                         HomeRowDefinition.SYSTEM_RADIO -> {
                                             val section = when {
                                                 row.contentKey == "home" -> "popular"
@@ -3610,6 +3676,7 @@ private fun AmbientTvApp(
                                 },
                                 onTvheadendRecordingClick = { recording -> playOnSelectedTarget(Destinations.tvhPlayer("recording", recording.uuid, recording.sourceId)) },
                                 onRadioStarted = { navController.navigate(Destinations.RADIO_PLAYER) { launchSingleTop = true } },
+                                onXClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onBack = ::focusSidebar,
                             )
                         }
@@ -3633,6 +3700,48 @@ private fun AmbientTvApp(
                                 onSelectFeed = { feed -> navigateSidebar(youtubeFeedRoute(feed.key)) },
                             )
                         }
+                    }
+                    composable(Destinations.X) {
+                        RestorableSidebarContent {
+                            com.ambient.tv.ui.x.XScreen(
+                                sectionKey = "following",
+                                onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
+                                onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
+                                onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
+                                onOpenClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
+                                onBack = ::focusSidebar,
+                            )
+                        }
+                    }
+                    composable(Destinations.X_SECTION,
+                        arguments = listOf(navArgument("sectionKey") { type = NavType.StringType })) { entry ->
+                        RestorableSidebarContent {
+                            com.ambient.tv.ui.x.XScreen(
+                                sectionKey = entry.arguments?.getString("sectionKey") ?: "following",
+                                onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
+                                onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
+                                onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
+                                onOpenClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
+                                onBack = ::focusSidebar,
+                            )
+                        }
+                    }
+                    composable(Destinations.X_DETAIL,
+                        arguments = listOf(
+                            navArgument("postId") { type = NavType.StringType },
+                            navArgument("index") { type = NavType.IntType; defaultValue = 0 },
+                            navArgument("queue") { type = NavType.StringType; nullable = true; defaultValue = null },
+                        )) { entry ->
+                        val queue = entry.arguments?.getString("queue")
+                        com.ambient.tv.ui.x.XPostDetailScreen(
+                            postId = entry.arguments?.getString("postId").orEmpty(),
+                            mediaIndex = entry.arguments?.getInt("index") ?: 0,
+                            onBack = { navController.popBackStack() },
+                            onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
+                            onOpenAccount = { handle -> navController.navigate(Destinations.xSection("user:$handle")) },
+                            onPlay = { key -> playXClip(key, queue) },
+                            onOpenPhoto = { key, post -> openXPhoto(key, post) },
+                        )
                     }
                     composable(Destinations.TELEGRAM) {
                         RestorableSidebarContent {
@@ -4513,6 +4622,13 @@ private fun AmbientTvApp(
                     )
                 }
 
+                pendingXClip?.let { (key, queue) ->
+                    YouTubeSelectionDialog(
+                        onDismiss = { pendingXClip = null },
+                        onPlay = { pendingXClip = null; playXClip(key, queue) },
+                        onDetails = { pendingXClip = null; openXPost(key, queue) },
+                    )
+                }
                 pendingTelegramPost?.let { (chatId, messageId, queue) ->
                     // Same choice dialog as SmartTube: play or open the post page.
                     YouTubeSelectionDialog(

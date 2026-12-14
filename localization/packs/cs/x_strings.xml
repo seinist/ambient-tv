@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="x_title">X</string>
+    <string name="x_section_following">Sledované</string>
+    <string name="x_section_for_you">Pro vás</string>
+    <string name="x_section_bookmarks">Záložky</string>
+    <string name="x_section_likes">To se mi líbí</string>
+    <string name="x_section_accounts">Účty</string>
+    <string name="x_unofficial_notice">Neoficiální klient. Ambient TV čte X stejně jako web x.com, s relací vašeho účtu. X to nepovoluje; použitý účet může být omezen nebo pozastaven. Doporučujeme druhý účet. Ambient TV pouze čte: nikdy nepublikuje, nedává To se mi líbí ani nesleduje.</string>
+    <string name="settings_x_enable">Zobrazit X</string>
+    <string name="settings_x_enable_hint">Videa a GIFy ze sledovaných účtů, záložek a označení To se mi líbí</string>
+    <string name="settings_page_x_hint">Videa z X jako knihovna médií</string>
+    <string name="x_account">Účet X</string>
+    <string name="x_signed_in_as">Přihlášeno jako %1$s</string>
+    <string name="x_signed_out">Nepřihlášeno</string>
+    <string name="x_sign_in_hint">Přihlaste se přímo na stránce x.com. Ambient TV uchovává jen relaci, nikdy heslo.</string>
+    <string name="x_token_title">Token relace (auth_token)</string>
+    <string name="x_token_hint">Alternativa pro TV: zkopírujte cookie auth_token z prohlížeče přihlášeného k x.com.</string>
+    <string name="x_token_save">Použít token</string>
+    <string name="x_sign_in_failed">X přihlášení nepřijal. Zkuste to znovu nebo použijte nový token.</string>
+    <string name="x_error">X se nepodařilo načíst</string>
+    <string name="x_rate_limited">X žádá o pauzu. Zkuste to znovu za několik minut.</string>
+    <string name="x_session_expired">Relace X vypršela. Přihlaste se znovu v Nastavení.</string>
+    <string name="x_section_unavailable">X tento seznam zde momentálně nenabízí.</string>
+    <string name="x_empty">Zatím tu nejsou žádná videa</string>
+    <string name="x_load_more">Načíst další</string>
+    <string name="setup_desc_x">Videa a GIFy z X: sledované, záložky, To se mi líbí a účty. Neoficiální, jen pro čtení.</string>
+    <string name="x_post_text">Příspěvek</string>
+    <string name="x_qr_sign_in">Přihlásit telefonem</string>
+    <string name="x_sign_in_on_device">Přihlásit na TV</string>
+    <string name="x_qr_title">Přihlášení k X telefonem</string>
+    <string name="x_qr_steps">Naskenujte kód telefonem. Otevře se aplikace Ambient TV v telefonu, přihlásí se k x.com (nebo použije stávající relaci) a po vašem potvrzení odešle relaci do této TV. Telefon a TV musí být ve stejné síti.</string>
+    <string name="x_qr_no_network">Nebyla nalezena místní síť pro přihlášení telefonem.</string>
+    <string name="x_qr_invalid">Tento přihlašovací kód není platný.</string>
+    <string name="x_qr_send_title">Odeslat relaci X do TV?</string>
+    <string name="x_qr_send_message">Ambient TV na %1$s použije relaci X z tohoto telefonu.</string>
+    <string name="x_qr_send">Odeslat</string>
+    <string name="x_qr_sent">Přihlášeno na TV</string>
+    <string name="x_media_selection_hint">Platí pouze pro X.</string>
+    <string name="x_search_videos">Videa a fotky z příspěvků na X</string>
+</resources>

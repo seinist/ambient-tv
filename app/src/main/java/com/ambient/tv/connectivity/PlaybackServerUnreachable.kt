@@ -23,7 +23,7 @@ import java.util.concurrent.TimeoutException
  */
 object PlaybackServerUnreachable {
     fun mediaSystemForRatingKey(ratingKey: String): MediaSystem? = when {
-        com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) -> null
+        com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) || com.ambient.tv.x.XKeys.owns(ratingKey) -> null
         FileKeys.owns(ratingKey) -> MediaSystem.FILES
         DlnaKeys.owns(ratingKey) -> MediaSystem.DLNA
         EmbyBackend.owns(ratingKey) -> MediaSystem.EMBY

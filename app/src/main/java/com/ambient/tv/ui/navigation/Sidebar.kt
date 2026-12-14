@@ -354,6 +354,12 @@ internal fun SidebarContent(
                 MenuDestination("telegram:${entry.key}", stringResource(entry.title), telegramMenuIcon(entry.key), Destinations.telegramSection(entry.key))
             },
         ))
+        if (sidebarState.xEnabled && sidebarState.xSignedIn) add(MenuSystem(
+            "x", menuSystemName(MediaSystem.X), Icons.Filled.Subscriptions, system = MediaSystem.X,
+            entries = com.ambient.tv.ui.x.xMenuEntries().map { entry ->
+                MenuDestination("x:${entry.key}", stringResource(entry.title), entry.icon, Destinations.xSection(entry.key))
+            },
+        ))
         if (radioEnabled) add(MenuSystem(
             "radio", menuSystemName(MediaSystem.RADIO), Icons.Filled.Headphones, system = MediaSystem.RADIO,
             entries = listOf(
@@ -425,7 +431,8 @@ internal fun SidebarContent(
         ?: systems.firstOrNull { it.id == sidebarGameSystemId(currentRoute) }
     // Home: systems that contribute home-like rows (media servers, Live TV, YT, Spotify). Files-only has no Home.
     // Search: only backends SearchViewModel can query — FilesRepository.search is a stub, so Files is excluded.
-    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, sidebarState.telegramHomeEnabled && telegramEnabled, sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled)
+    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, (sidebarState.telegramHomeEnabled && telegramEnabled) ||
+        (sidebarState.xHomeEnabled && sidebarState.xEnabled && sidebarState.xSignedIn), sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled)
     val showSearch = sidebarShowsGlobalSearch(
         plexConfigured = plexShown,
         jellyfinConfigured = jellyfinShown,
@@ -435,7 +442,8 @@ internal fun SidebarContent(
         spotifyCanSearch = spotifyEnabled && spotifyAuthorized && spotifyNativeAvailable,
         radioEnabled = radioEnabled,
         telegramCanSearch = com.ambient.tv.data.telegram.telegramSearchAvailable(
-            com.ambient.tv.modules.SystemModuleAvailability.monogramOffered, sidebarState.telegramEnabled, sidebarState.telegramAuthorized),
+            com.ambient.tv.modules.SystemModuleAvailability.monogramOffered, sidebarState.telegramEnabled, sidebarState.telegramAuthorized) ||
+            (sidebarState.xEnabled && sidebarState.xSignedIn),
         moonlightConfigured = sidebarState.moonlightEnabled,
     )
     val globals = buildList {

@@ -278,7 +278,8 @@ class CompanionSettingsCompletenessTest {
                 gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList(),
                 moonlightStreamProfile = target.moonlightStreamProfile, moonlightLibraryView = target.moonlightLibraryView,
                 moonlightGridColumns = target.moonlightGridColumns, moonlightListRows = target.moonlightListRows,
-                moonlightSortKey = target.moonlightSortKey, moonlightSortDescending = target.moonlightSortDescending), restored.extras?.portable)
+                moonlightSortKey = target.moonlightSortKey, moonlightSortDescending = target.moonlightSortDescending,
+                xEnabled = target.xEnabled, xMediaSelectionBehaviorKey = target.xMediaSelectionBehaviorKey), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)
