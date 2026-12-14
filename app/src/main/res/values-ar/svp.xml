@@ -3,5 +3,5 @@
     <string name="settings_performance_maximum">أقصى أداء</string>
     <string name="image_svp_locked">متوقف في وضع الطاقة المنخفضة. يبقى اختيارك محفوظًا.</string>
     <string name="settings_svp_available">تنعيم الحركة (SVP) متاح</string>
-    <string name="settings_svp_available_hint">عند إيقافه يُخفى من المشغل. عند تشغيله يظل بحاجة إلى مفتاح المشغل وأداء كافٍ.</string>
+    <string name="settings_svp_available_hint">على مسؤوليتك: أجهزة ARM مثل أجهزة التلفاز وShield لا تشغّل SVP بسلاسة غالبًا. أما «التنعيم» في المشغل فيعمل في كل مكان تقريبًا.</string>
 </resources>
