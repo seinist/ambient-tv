@@ -161,6 +161,34 @@ def verify_candidate(candidate, legacy, abi):
             "needed": sorted(needed), "matchesLegacy": sha(candidate) == sha(legacy)}
 
 
+GLIBCXX = re.compile(rb"GLIBCXX_3\.4\.(\d+)")
+SYSTEM_LIBSTDCXX = (Path("/usr/lib/x86_64-linux-gnu/libstdc++.so.6"), Path("/lib/x86_64-linux-gnu/libstdc++.so.6"))
+
+
+def glibcxx_level(library):
+    """Highest GLIBCXX_3.4.N symbol version a libstdc++ provides (-1 if unreadable)."""
+    try:
+        return max((int(match) for match in GLIBCXX.findall(library.read_bytes())), default=-1)
+    except OSError:
+        return -1
+
+
+def prefer_newer_host_libstdcxx(llvm_build, system_candidates=SYSTEM_LIBSTDCXX):
+    """Host build tools only: the pinned Chromium clang/lld ship a libstdc++ through
+    their RPATH that is older than the runner's own. lld also loads the system
+    libxml2/ICU, which then need the newer GLIBCXX symbols. libstdc++ is backward
+    compatible, so the bundled copy is set aside in favour of a newer system one.
+    Target code is unaffected (Android links libc++ from the NDK)."""
+    bundled = llvm_build / "lib/libstdc++.so.6"
+    system = next((path for path in system_candidates if path.is_file()), None)
+    if not bundled.is_file() or system is None:
+        return "bundled" if bundled.is_file() else "system"
+    if glibcxx_level(system.resolve()) <= glibcxx_level(bundled.resolve()):
+        return "bundled"
+    bundled.rename(bundled.with_name("libstdc++.so.6.chromium-bundled"))
+    return "system"
+
+
 def build(work, output, shared, abi, jobs):
     if sys.version_info[:2] != (3, 9):
         raise ValueError("Use isolated Python 3.9 for the pinned V8 9.3 source build")
@@ -187,6 +215,7 @@ def build(work, output, shared, abi, jobs):
          "v8@" + SOURCE_PINS["v8"][1]], cwd=work, env=env)
     if run(["git", "-C", v8, "rev-parse", "HEAD"], capture=True).strip() != SOURCE_PINS["v8"][1]:
         raise ValueError("V8 sync changed the pinned revision")
+    host_libstdcxx = prefer_newer_host_libstdcxx(v8 / "third_party/llvm-build/Release+Asserts")
     actual_deps = run([depot / "gclient", "revinfo", "--actual"], cwd=work, env=env, capture=True)
     if not actual_deps or SOURCE_PINS["v8"][1] not in actual_deps:
         raise ValueError("Missing resolved V8 dependency inventory")
@@ -240,6 +269,7 @@ def build(work, output, shared, abi, jobs):
         "androidConfigSha256": sha(output / "android-config.gn"),
         "linkLibsSha256": sha(output / "link-libs.txt"),
         "linkFlagsSha256": sha(output / "link-flags.txt"),
+        "hostLibstdcxx": host_libstdcxx,
         "native": row, "deviceValidated": False, "publicationApproved": False,
     }, indent=2, sort_keys=True) + "\n")
 

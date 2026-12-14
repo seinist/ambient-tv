@@ -140,5 +140,24 @@ class SourceBuildTest(unittest.TestCase):
             self.assertEqual(evidence["sha256"], build.sha(candidate))
 
 
+    def test_host_tools_prefer_newer_system_libstdcxx(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            llvm = root / "llvm-build"
+            (llvm / "lib").mkdir(parents=True)
+            bundled = llvm / "lib/libstdc++.so.6"
+            bundled.write_bytes(b"\0GLIBCXX_3.4.28\0GLIBCXX_3.4.9\0")
+            older = root / "older.so.6"
+            older.write_bytes(b"GLIBCXX_3.4.21")
+            newer = root / "newer.so.6"
+            newer.write_bytes(b"GLIBCXX_3.4.29\0GLIBCXX_3.4.30\0")
+            self.assertEqual(build.glibcxx_level(bundled), 28)
+            self.assertEqual(build.prefer_newer_host_libstdcxx(llvm, (root / "missing", older)), "bundled")
+            self.assertTrue(bundled.is_file())
+            self.assertEqual(build.prefer_newer_host_libstdcxx(llvm, (newer,)), "system")
+            self.assertFalse(bundled.exists())
+            self.assertTrue((llvm / "lib/libstdc++.so.6.chromium-bundled").is_file())
+            self.assertEqual(build.prefer_newer_host_libstdcxx(llvm, (newer,)), "system")
+
 if __name__ == "__main__":
     unittest.main()
