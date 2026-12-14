@@ -15,6 +15,52 @@ class YouTubeCaptionsTest {
         assertEquals("WEBVTT\nKind: captions\n\n00:00:00.160 --> 00:00:02.869\nhi<00:00:00.500><c> there</c>\n", normalizeYouTubeVtt(vtt))
     }
 
+    /** The streaming normalizer writes exactly what the former whole-text version returned. */
+    @Test
+    fun streamingMatchesFormerWholeTextVersion() {
+        val cues = "00:00:00.160 --> 00:00:02.869 align:start position:0%\nhi<00:00:00.500><c> there</c>"
+        val inputs = listOf(
+            "", "\n", "\r", "\r\n", "\n\n", "WEBVTT", "WEBVTT\n",
+            "WEBVTT\nKind: captions\n\n$cues\n",
+            "WEBVTT\r\n\r\n${cues.replace("\n", "\r\n")}\r\n",
+            "WEBVTT\r\r$cues\r",
+            "WEBVTT\n\n$cues\r\n\r\n00:01.000 --> 00:02.000 align:left position:3% size:100% line:10%\n♪ “Text” — ü\n",
+            "a\r\r\nb\n\rc",
+        )
+        inputs.forEach { input -> assertEquals(input, formerNormalize(input), normalizeYouTubeVtt(input)) }
+        // Line breaks across read buffers (8 KB) and long lines behave the same.
+        val long = buildString {
+            append("WEBVTT\r\n\r\n")
+            repeat(3_000) { append(cues.replace("\n", if (it % 2 == 0) "\r\n" else "\n")).append("\r\n\r\n") }
+            append("x".repeat(20_000))
+        }
+        assertEquals(formerNormalize(long), normalizeYouTubeVtt(long))
+    }
+
+    @Test
+    fun smallHeapsLoadOneCaptionAtATime() {
+        assertEquals(1, youtubeCaptionDownloads(192L * 1024 * 1024))
+        assertEquals(YOUTUBE_CAPTION_DOWNLOADS, youtubeCaptionDownloads(512L * 1024 * 1024))
+    }
+
+    /** normalizeYouTubeVtt before it streamed (#884), kept as the reference. */
+    private fun formerNormalize(text: String): String = text.lineSequence().joinToString("\n") { line ->
+        val arrow = line.indexOf("-->")
+        if (arrow < 0) return@joinToString line
+        val afterArrow = line.substring(arrow + 3).trimStart()
+        val endTime = afterArrow.substringBefore(' ').substringBefore('\t')
+        val settings = afterArrow.substring(endTime.length).trim().split(Regex("[ \t]+")).filter(String::isNotBlank)
+        if (settings.isEmpty()) return@joinToString line
+        val values = settings.associate { it.substringBefore(':') to it.substringAfter(':', "") }
+        val align = values["align"]?.lowercase() ?: return@joinToString line
+        if (align !in setOf("start", "left")) return@joinToString line
+        val position = values["position"]?.substringBefore(',')?.removeSuffix("%")?.trim()
+        val positionValue = if (position == null) 0f else position.toFloatOrNull() ?: return@joinToString line
+        if (positionValue > YouTubeCueNormalizer.LEFT_EDGE_POSITION * 100f) return@joinToString line
+        val kept = settings.filterNot { it.substringBefore(':') in setOf("align", "position", "size") }
+        line.substring(0, arrow) + "--> " + endTime + kept.joinToString("") { " $it" }
+    }
+
     @Test
     fun otherSettingsStay() {
         assertEquals("00:01.000 --> 00:02.000 line:10%", normalizeYouTubeVtt("00:01.000 --> 00:02.000 align:left position:3% size:100% line:10%"))
