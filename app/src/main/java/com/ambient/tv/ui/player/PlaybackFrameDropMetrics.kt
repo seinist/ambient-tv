@@ -18,7 +18,10 @@ internal data class FrameDropReading(
     val rendered: Long? = null,
     val positionMs: Long = 0,
     val playing: Boolean = false,
-    /** Expected pictures per media second, after rate-changing filters; never display Hz. */
+    /**
+     * Expected pictures per media second, after rate-changing filters; never display Hz,
+     * except while [smoothing] presents a picture per vsync (then per real second).
+     */
     val fps: Double? = null,
     val estimated: Boolean = false,
     val realtimeMs: Long = 0,
@@ -26,10 +29,13 @@ internal data class FrameDropReading(
     val generation: Int = 0,
     /** Raw source cadence, separate from the applied output target (VLC). */
     val sourceFps: Double? = null,
+    /** MPV smoothing runs: [fps] is the display rate and [dropped] counts missed vsyncs. */
+    val smoothing: Boolean = false,
 ) {
+    // Smoothing renders every vsync whatever the playback speed.
     val targetFps: Double?
         get() = fps?.takeIf { it.isFinite() && it > 0 && speed.isFinite() && speed > 0 }
-            ?.times(speed)?.takeIf { it.isFinite() && it > 0 }
+            ?.times(if (smoothing) 1.0 else speed)?.takeIf { it.isFinite() && it > 0 }
 }
 
 internal data class FrameDropSample(
@@ -38,6 +44,8 @@ internal data class FrameDropSample(
     val estimated: Boolean = false,
     /** Reported drops per real second; these do not define the nominal output cadence. */
     val droppedFps: Double? = null,
+    /** The target is the display rate of running smoothing. */
+    val smoothing: Boolean = false,
 ) {
     val deviationFps: Double? get() = targetFps?.let { actualFps - it }
 
@@ -68,7 +76,8 @@ private fun sameFrameTarget(first: Double?, second: Double?): Boolean =
  */
 internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropReading, maxElapsedMs: Long = 2500L): FrameDropSample? {
     if (previous == null || !previous.playing || !current.playing ||
-        previous.estimated != current.estimated || previous.generation != current.generation) return null
+        previous.estimated != current.estimated || previous.generation != current.generation ||
+        previous.smoothing != current.smoothing) return null
     if (!previous.speed.isFinite() || previous.speed <= 0.0 ||
         !current.speed.isFinite() || current.speed <= 0.0 || abs(previous.speed - current.speed) > 0.001) return null
     val target = current.targetFps
@@ -94,13 +103,14 @@ internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropRead
         if (oldRendered < 0 || rendered < oldRendered) return null
         (rendered - oldRendered) / seconds
     }
-    return FrameDropSample(actual, target, current.estimated, droppedFps)
+    return FrameDropSample(actual, target, current.estimated, droppedFps, current.smoothing)
 }
 
 /** A missing/invalid sample clears the display instead of preserving stale green or red. */
 internal fun smoothFrameDrop(previous: FrameDropSample?, sample: FrameDropSample?): FrameDropSample? = when {
     sample == null -> null
-    previous == null || previous.estimated != sample.estimated || !sameFrameTarget(previous.targetFps, sample.targetFps) ||
+    previous == null || previous.estimated != sample.estimated || previous.smoothing != sample.smoothing ||
+        !sameFrameTarget(previous.targetFps, sample.targetFps) ||
         (previous.droppedFps == null) != (sample.droppedFps == null) -> sample
     else -> sample.copy(
         actualFps = previous.actualFps + 0.35 * (sample.actualFps - previous.actualFps),
@@ -208,6 +218,10 @@ internal fun formatFrameTargetFps(value: Double?, locale: Locale = Locale.getDef
     value?.takeIf { it.isFinite() && it > 0 }?.let {
         NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 3; isGroupingUsed = false }.format(it)
     } ?: "—"
+
+/** Target with its origin when running smoothing set it ("60 · Smoothing"). */
+internal fun frameTargetLabel(target: String, smoothing: Boolean, smoothingLabel: String): String =
+    if (smoothing) "$target · $smoothingLabel" else target
 
 /** Preserve the bar's visual scale: half full/red at 10% below target, empty at 20%. */
 internal const val FRAME_DROP_WATCHDOG_PERCENT = 10.0

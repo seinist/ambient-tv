@@ -56,14 +56,19 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
     val status = handle?.status() ?: return FrameDropReading()
     val playing = status.playing && !status.ended && status.error == null
     val reading = when (handle) {
-        is MpvPlaybackController -> FrameDropReading(
-            dropped = handle.frameDropCount(),
-            positionMs = status.positionMs,
-            playing = playing && handle.frameDropSampleReady(),
-            fps = handle.targetVideoFps(),
-            estimated = true,
-            speed = handle.currentSpeed().toDouble(),
-        )
+        is MpvPlaybackController -> {
+            // Read the unit first: target and drops both follow running smoothing.
+            val smoothing = handle.smoothingCountsVsyncs()
+            FrameDropReading(
+                dropped = handle.outputDropCount(),
+                positionMs = status.positionMs,
+                playing = playing && handle.frameDropSampleReady(),
+                fps = handle.targetVideoFps(),
+                estimated = true,
+                speed = handle.currentSpeed().toDouble(),
+                smoothing = smoothing,
+            )
+        }
         else -> FrameDropReading()
     }
     return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = handle.reopenGeneration())
@@ -190,6 +195,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0; frameSource.overlayBounds = null }
     }
     var targetFps by remember(handle, playback.generation) { mutableStateOf<Double?>(null) }
+    var targetBySmoothing by remember(handle, playback.generation) { mutableStateOf(false) }
     var lastReading by remember(handle, playback.generation) { mutableStateOf<FrameDropReading?>(null) }
     var smoothed by remember(handle, playback.generation) { mutableStateOf<FrameDropSample?>(null) }
     val interval = prefs.statisticsCardInterval("drops", 1000L)
@@ -214,6 +220,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     smoothed = smoothFrameDrop(smoothed, history.record(current))
                     historyVersion++
                     targetFps = current.targetFps
+                    targetBySmoothing = current.smoothing
                 }
                 delay(interval)
             }
@@ -294,7 +301,8 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     )
                 }
                 if (selection.shows("output")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.performance_media_output_fps), formatFrameOutputFps(smoothed?.actualFps, locale))
-                if (selection.shows("target")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(targetFps, locale))
+                if (selection.shows("target")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.performance_media_target_fps),
+                    frameTargetLabel(formatFrameTargetFps(targetFps, locale), targetBySmoothing && targetFps != null, stringResource(R.string.mpv_smoothing)))
                 if (selection.shows("deficit")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_frame_deficit), formatFramePercent(smoothed?.deficitPercent, locale))
                 if (selection.shows("counter")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_counter_drops), formatFramePercent(smoothed?.counterDropPercent, locale))
                 if (selection.shows("droppedRate")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_dropped_rate), formatFrameOutputFps(smoothed?.droppedFps, locale))

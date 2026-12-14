@@ -2,5 +2,5 @@
     <string name="settings_performance_maximum">Maximum performance</string>
     <string name="image_svp_locked">Off in low-power mode. Your choice stays saved.</string>
     <string name="settings_svp_available">Motion smoothing (SVP) available</string>
-    <string name="settings_svp_available_hint">Off hides it in the player. On still needs the player switch and enough performance.</string>
+    <string name="settings_svp_available_hint">At your own risk: ARM devices such as TVs and the Shield usually can’t run SVP smoothly. The player’s “Smoothing” works almost everywhere.</string>
 </resources>

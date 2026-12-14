@@ -3,5 +3,5 @@
     <string name="settings_performance_maximum">Maximális teljesítmény</string>
     <string name="image_svp_locked">Alacsony fogyasztású módban kikapcsolva. A választásod mentve marad.</string>
     <string name="settings_svp_available">Mozgássimítás (SVP) elérhető</string>
-    <string name="settings_svp_available_hint">Kikapcsolva elrejti a beállítást a lejátszóban. Bekapcsolva továbbra is szükséges a lejátszó kapcsolója és elegendő teljesítmény.</string>
+    <string name="settings_svp_available_hint">Saját felelősségre: az ARM-eszközök, például a tévék és a Shield, többnyire nem bírják folyamatosan az SVP-t. A lejátszó „Simítás” funkciója szinte mindenhol működik.</string>
 </resources>

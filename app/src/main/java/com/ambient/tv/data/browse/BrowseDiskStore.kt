@@ -33,6 +33,8 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     private val maintenance = BrowseDiskMaintenance()
     /** Set by [flush]: write queued snapshots now instead of waiting for an idle foreground. */
     private val flushing = MutableStateFlow(false)
+    /** Snapshots above this are neither written nor read back (see [browsePayloadCharLimit]). */
+    private val payloadCharLimit = browsePayloadCharLimit()
 
     init {
         scope.launch {
@@ -70,7 +72,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                     try {
                         checkBrowseWriteBudget()
                         val payload = next.encode()
-                        if (payload.length > 16 * 1024 * 1024 || !next.valid()) continue
+                        if (payload.length > payloadCharLimit || !next.valid()) continue
                         checkBrowseWriteBudget()
                         val db = database.writableDatabase
                         db.beginTransaction()
@@ -108,6 +110,8 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                         throw cancelled
                     } catch (_: Exception) {
                         // A disposable cache failure must not break foreground loading.
+                    } catch (_: OutOfMemoryError) {
+                        // Encoding a huge snapshot on a small heap: skip it, it is only a cache.
                     }
                     // Yield between entries; encoding and SQLite never execute on the main thread.
                     delay(25)
@@ -153,7 +157,7 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         prefixes: List<String> = emptyList(),
     ): Map<String, String> = withContext(dispatcher) {
         try {
-            val parts = linkedMapOf<String, StringBuilder>()
+            val parts = BrowsePayloadParts(payloadCharLimit)
             val batches = keys?.chunked(128)?.ifEmpty { listOf(emptyList()) } ?: listOf(null)
             batches.forEachIndexed { index, batch ->
                 currentCoroutineContext().ensureActive()
@@ -184,11 +188,11 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
                     while (cursor.moveToNext()) {
                         currentCoroutineContext().ensureActive()
                         val key = cursor.getString(0)
-                        if (key !in complete) parts.getOrPut(key) { StringBuilder() }.append(cursor.getString(1))
+                        if (key !in complete) parts.add(key, cursor.getString(1))
                     }
                 }
             }
-            parts.mapValues { it.value.toString() }.also {
+            parts.assemble().also {
                 // A previous process may have died after committing but before pruning.
                 // Repair on idle after the first actual read, never open the DB eagerly
                 // or hold up a successful cached response with maintenance.
@@ -197,6 +201,10 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            emptyMap()
+        } catch (_: OutOfMemoryError) {
+            // Disposable display data: a snapshot too large for the heap right now is a cache
+            // miss. The failed allocation never happened and the collected parts become garbage.
             emptyMap()
         }
     }
