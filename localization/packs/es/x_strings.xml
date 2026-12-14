@@ -37,4 +37,5 @@
     <string name="x_qr_send">Enviar</string>
     <string name="x_qr_sent">Sesión iniciada en la TV</string>
     <string name="x_media_selection_hint">Solo se aplica a X.</string>
+    <string name="x_search_videos">Vídeos y fotos de publicaciones en X</string>
 </resources>

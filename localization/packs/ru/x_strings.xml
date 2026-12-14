@@ -37,4 +37,5 @@
     <string name="x_qr_send">Отправить</string>
     <string name="x_qr_sent">Вход на ТВ выполнен</string>
     <string name="x_media_selection_hint">Действует только для X.</string>
+    <string name="x_search_videos">Видео и фото из постов в X</string>
 </resources>

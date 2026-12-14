@@ -431,7 +431,8 @@ internal fun SidebarContent(
         ?: systems.firstOrNull { it.id == sidebarGameSystemId(currentRoute) }
     // Home: systems that contribute home-like rows (media servers, Live TV, YT, Spotify). Files-only has no Home.
     // Search: only backends SearchViewModel can query — FilesRepository.search is a stub, so Files is excluded.
-    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, sidebarState.telegramHomeEnabled && telegramEnabled, sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled)
+    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, (sidebarState.telegramHomeEnabled && telegramEnabled) ||
+        (sidebarState.xHomeEnabled && sidebarState.xEnabled && sidebarState.xSignedIn), sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled)
     val showSearch = sidebarShowsGlobalSearch(
         plexConfigured = plexShown,
         jellyfinConfigured = jellyfinShown,
@@ -441,7 +442,8 @@ internal fun SidebarContent(
         spotifyCanSearch = spotifyEnabled && spotifyAuthorized && spotifyNativeAvailable,
         radioEnabled = radioEnabled,
         telegramCanSearch = com.ambient.tv.data.telegram.telegramSearchAvailable(
-            com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, sidebarState.telegramEnabled, sidebarState.telegramAuthorized),
+            com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, sidebarState.telegramEnabled, sidebarState.telegramAuthorized) ||
+            (sidebarState.xEnabled && sidebarState.xSignedIn),
         moonlightConfigured = sidebarState.moonlightEnabled,
     )
     val globals = buildList {

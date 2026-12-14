@@ -174,6 +174,8 @@ fun HomeScreen(
     onTrailerVideoClick: (String, Long?) -> Unit = { videoId, _ -> onItemClick(HOME_TRAILER_ITEM_PREFIX + videoId) },
     /** A Telegram post of a Home row with the player queue token of that row (null: no queue). */
     onTelegramPostClick: (String, Long?) -> Unit = { key, _ -> onItemClick(key) },
+    /** An X card of a Home row with the row's cards and where the row continues (page key, cursor). */
+    onXClipClick: (String, List<MediaItem>, String, String?) -> Unit = { key, _, _, _ -> onItemClick(key) },
     /** Radio Home rows keep their own queue, instead of playing with a singleton station. */
     onRadioHomeStationClick: (HomeRadioPlaybackSelection) -> Unit = { selection ->
         onItemClick(com.ambient.tv.data.radio.RADIO_HOME_ITEM_PREFIX + selection.stationId)
@@ -448,9 +450,14 @@ fun HomeScreen(
                         startupFocus = startupFocus,
                         onItemClick = openItem,
                         onGameInfo = openGameInfo,
+                        // Monogram and X cards carry their row: Monogram as a player queue token,
+                        // X as the row's cards and continuation.
                         onTelegramRowItemClick = { rowId, key ->
                             viewModel.captureFocusForReturn()
-                            onTelegramPostClick(key, viewModel.telegramPlaybackToken(rowId, key))
+                            val xRow = if (com.ambient.tv.x.XKeys.owns(key)) viewModel.xRowContext(rowId) else null
+                            if (xRow != null) onXClipClick(key, xRow.first, xRow.second, xRow.third)
+                            else if (com.ambient.tv.x.XKeys.owns(key)) onItemClick(key)
+                            else onTelegramPostClick(key, viewModel.telegramPlaybackToken(rowId, key))
                         },
                         onYouTubeHomeVideoClick = { videoId, rowId ->
                             viewModel.captureFocusForReturn()
@@ -845,7 +852,8 @@ internal fun LibraryContent(
                                     onRadioHomeStationClick(radioId, row.id,
                                         row.items.mapNotNull { homeRadioStationId(it.ratingKey) })
                                 } else {
-                                    if (item.ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX))
+                                    if (item.ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX) ||
+                                        com.ambient.tv.x.XKeys.owns(item.ratingKey))
                                         onTelegramRowItemClick(row.id, item.ratingKey)
                                     else onItemClick(item.ratingKey)
                                 }
@@ -1341,7 +1349,8 @@ internal fun LibraryContent(
                                                 onRadioHomeStationClick(radioId, row.id,
                                                     row.items.mapNotNull { homeRadioStationId(it.ratingKey) })
                                             } else {
-                                                if (item.ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX))
+                                                if (item.ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX) ||
+                                        com.ambient.tv.x.XKeys.owns(item.ratingKey))
                                                     onTelegramRowItemClick(row.id, item.ratingKey)
                                                 else onItemClick(item.ratingKey)
                                             }

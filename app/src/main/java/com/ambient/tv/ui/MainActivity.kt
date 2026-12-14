@@ -232,6 +232,7 @@ open class MainActivity : ComponentActivity() {
     private val gameLibraryRepository get() = gameLibraryRepositoryLazy.get()
     @Inject lateinit var gameLibraryWork: javax.inject.Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>
+    @Inject lateinit var xRepository: dagger.Lazy<com.ambient.tv.x.XRepository>
     @Inject lateinit var radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>
     @Inject lateinit var radioPlaybackQueue: com.ambient.tv.ui.radio.RadioPlaybackQueue
     @Inject lateinit var playbackAvailabilityLazy: dagger.Lazy<com.ambient.tv.data.browse.PlaybackAvailability>
@@ -1247,6 +1248,7 @@ open class MainActivity : ComponentActivity() {
                         radioBrowserRepository = radioBrowserRepository,
                         gameLibraryRepository = gameLibraryRepository,
                         telegramRepository = telegramRepository,
+                        xRepository = xRepository,
                         radioPlaybackLauncher = radioPlaybackLauncher,
                         playbackAvailability = playbackAvailability,
                         lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
@@ -1497,6 +1499,7 @@ private fun AmbientTvApp(
     radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>,
     gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository,
     telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>,
+    xRepository: dagger.Lazy<com.ambient.tv.x.XRepository>,
     radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>,
     playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
     lastInteractionElapsedMs: Long,
@@ -1910,6 +1913,16 @@ private fun AmbientTvApp(
             navController.navigate(Destinations.telegramDetail(chatId, messageId))
             return
         }
+        // X: a clip follows X's own selection setting; an account card opens its media.
+        if (ratingKey.startsWith(com.ambient.tv.x.XKeys.PREFIX + com.ambient.tv.x.XRepository.USER_PREFIX)) {
+            beginMediaSelection()
+            navController.navigate(Destinations.xSection(ratingKey.removePrefix(com.ambient.tv.x.XKeys.PREFIX)))
+            return
+        }
+        if (com.ambient.tv.x.parseXClipKey(ratingKey) != null) {
+            openXClip(ratingKey, emptyList())
+            return
+        }
         com.ambient.tv.ui.home.parseMoonlightHomeKey(ratingKey)?.let { (hostId, appId) ->
             // Direct selection uses the same pinned playback gate as details.
             selectMoonlight(hostId, appId)
@@ -2018,9 +2031,28 @@ private fun AmbientTvApp(
         )
     }
 
-    /** The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's. */
+    /**
+     * The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's.
+     * A photo opens the photo viewer on the page's photos instead.
+     */
     fun playXClip(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        val post = xRepository.get().cachedPost(postId)
+        if (post?.media?.getOrNull(index)?.viewable == true) {
+            openXPhoto(key, post)
+            return
+        }
         playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
+    }
+
+    /** The photo viewer on the photos of the card's page (or its post), like Monogram's photos. */
+    fun openXPhoto(key: String, post: com.ambient.tv.x.XPost?) {
+        val (entries, start) = com.ambient.tv.x.XPhotoGallery.open(key, post)
+        if (entries.isEmpty()) return
+        com.ambient.tv.ui.photos.PhotoLaunch.deps(photoContext).photoSession().request = com.ambient.tv.data.photos.PhotoViewerSession.Request(
+            title = post?.author?.name ?: com.ambient.tv.ui.common.MediaSystem.X.customName ?: "X",
+            entries = entries, startIndex = start, startSlideshow = false, albumKey = null)
+        navController.navigate(Destinations.PHOTO_VIEWER)
     }
 
     fun openXPost(key: String, queue: String?) {
@@ -2034,6 +2066,7 @@ private fun AmbientTvApp(
      */
     fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>, pageKey: String? = null, cursor: String? = null) {
         beginMediaSelection()
+        com.ambient.tv.x.XPhotoGallery.offer(items)
         val queue = com.ambient.tv.x.XPlaybackQueue.register(items, pageKey, cursor)
         when (appPreferences.xMediaSelectionBehaviorKey) {
             com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
@@ -3517,6 +3550,7 @@ private fun AmbientTvApp(
                                     } ?: handleMediaSelection(key)
                                 },
                                 onRadioHomeStationClick = ::handleHomeRadioSelection,
+                                onXClipClick = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onWatchLiveChannel = { channel ->
                                     beginMediaSelection()
                                     playOnSelectedTarget(Destinations.tvhPlayer("channel", channel.uuid, channel.sourceId))
@@ -3531,6 +3565,7 @@ private fun AmbientTvApp(
                                             if (route == Destinations.TELEGRAM) navigateTopLevel(route)
                                             else navigateToSection(route)
                                         }
+                                        HomeRowDefinition.SYSTEM_X -> navigateSidebar(Destinations.xSection(row.contentKey))
                                         HomeRowDefinition.SYSTEM_RADIO -> {
                                             val section = when {
                                                 row.contentKey == "home" -> "popular"
@@ -3638,6 +3673,7 @@ private fun AmbientTvApp(
                                 },
                                 onTvheadendRecordingClick = { recording -> playOnSelectedTarget(Destinations.tvhPlayer("recording", recording.uuid, recording.sourceId)) },
                                 onRadioStarted = { navController.navigate(Destinations.RADIO_PLAYER) { launchSingleTop = true } },
+                                onXClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onBack = ::focusSidebar,
                             )
                         }
@@ -3701,6 +3737,7 @@ private fun AmbientTvApp(
                             onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
                             onOpenAccount = { handle -> navController.navigate(Destinations.xSection("user:$handle")) },
                             onPlay = { key -> playXClip(key, queue) },
+                            onOpenPhoto = { key, post -> openXPhoto(key, post) },
                         )
                     }
                     composable(Destinations.TELEGRAM) {

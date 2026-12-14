@@ -37,4 +37,5 @@
     <string name="x_qr_send">Trimite</string>
     <string name="x_qr_sent">Conectat pe TV</string>
     <string name="x_media_selection_hint">Se aplică doar pentru X.</string>
+    <string name="x_search_videos">Videoclipuri și fotografii din postările de pe X</string>
 </resources>

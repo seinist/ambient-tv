@@ -37,4 +37,5 @@
     <string name="x_qr_send">Odeslat</string>
     <string name="x_qr_sent">Přihlášeno na TV</string>
     <string name="x_media_selection_hint">Platí pouze pro X.</string>
+    <string name="x_search_videos">Videa a fotky z příspěvků na X</string>
 </resources>

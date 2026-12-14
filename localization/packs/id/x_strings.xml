@@ -37,4 +37,5 @@
     <string name="x_qr_send">Kirim</string>
     <string name="x_qr_sent">Sudah masuk di TV</string>
     <string name="x_media_selection_hint">Hanya berlaku untuk X.</string>
+    <string name="x_search_videos">Video dan foto dari postingan di X</string>
 </resources>

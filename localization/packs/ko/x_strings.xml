@@ -37,4 +37,5 @@
     <string name="x_qr_send">보내기</string>
     <string name="x_qr_sent">TV에 로그인됨</string>
     <string name="x_media_selection_hint">X에만 적용됩니다.</string>
+    <string name="x_search_videos">X 게시물의 동영상 및 사진</string>
 </resources>

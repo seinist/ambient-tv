@@ -37,4 +37,5 @@
     <string name="x_qr_send">ส่ง</string>
     <string name="x_qr_sent">ลงชื่อเข้าใช้บนทีวีแล้ว</string>
     <string name="x_media_selection_hint">ใช้กับ X เท่านั้น</string>
+    <string name="x_search_videos">วิดีโอและรูปภาพจากโพสต์บน X</string>
 </resources>

@@ -3079,6 +3079,7 @@ class AppPreferences @Inject constructor(
             HomeRowDefinition.SYSTEM_TVHEADEND,
             HomeRowDefinition.SYSTEM_YOUTUBE,
             HomeRowDefinition.SYSTEM_TELEGRAM,
+            HomeRowDefinition.SYSTEM_X,
             HomeRowDefinition.SYSTEM_SPOTIFY,
             HomeRowDefinition.SYSTEM_PHOTOS,
             HomeRowDefinition.SYSTEM_RADIO,

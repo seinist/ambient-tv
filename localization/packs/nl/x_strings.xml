@@ -37,4 +37,5 @@
     <string name="x_qr_send">Versturen</string>
     <string name="x_qr_sent">Ingelogd op de tv</string>
     <string name="x_media_selection_hint">Geldt alleen voor X.</string>
+    <string name="x_search_videos">Video\'s en foto\'s uit posts op X</string>
 </resources>

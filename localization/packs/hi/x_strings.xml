@@ -37,4 +37,5 @@
     <string name="x_qr_send">भेजें</string>
     <string name="x_qr_sent">टीवी पर साइन इन हो गया</string>
     <string name="x_media_selection_hint">केवल X पर लागू होता है।</string>
+    <string name="x_search_videos">X पर पोस्ट के वीडियो और फ़ोटो</string>
 </resources>

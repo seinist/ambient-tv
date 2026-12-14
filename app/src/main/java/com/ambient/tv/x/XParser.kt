@@ -110,10 +110,11 @@ object XParser {
             ?: legacy.string("full_text") ?: ""
         var media = media(legacy)
         var sensitive = legacy.boolean("possibly_sensitive") == true
-        // A quote without media of its own plays the quoted post's video (and takes its sensitivity).
+        // A quote without a video of its own plays the quoted post's video; one without any media
+        // shows the quoted post's photos (and takes the quoted post's sensitivity either way).
         if (media.none { it.playable }) {
             result.obj("quoted_status_result")?.obj("result")?.let(::unwrap)?.let(::tweet)
-                ?.takeIf { quoted -> quoted.media.any { it.playable } }
+                ?.takeIf { quoted -> quoted.media.any { it.playable } || (media.none { it.shown } && quoted.media.any { it.shown }) }
                 ?.let { quoted -> media = quoted.media; sensitive = sensitive || quoted.sensitive }
         }
         val mediaLinks = (legacy.obj("extended_entities")?.array("media") ?: JsonArray(emptyList()))

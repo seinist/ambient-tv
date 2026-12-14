@@ -68,6 +68,8 @@ data class SidebarUiState(
     val telegramEnabled: Boolean = false,
     val telegramAuthorized: Boolean = false,
     val telegramHomeEnabled: Boolean = false,
+    /** An enabled X row on Home. */
+    val xHomeEnabled: Boolean = false,
     val telegramSubmenuKeys: List<String> = AppPreferences.DEFAULT_TELEGRAM_SUBMENU_KEYS,
     val radioHomeEnabled: Boolean = false,
     /** Address entered; TVHeadend stays in the menu even when its login was rejected. */
@@ -153,6 +155,7 @@ class SidebarViewModel @Inject constructor(
                 telegramEnabled = appPreferences.telegramEnabled,
                 telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
                 telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
+                xHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
                 telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
                     appPreferences.youtubeEnabled && smartTube.get().available),
                 radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
@@ -325,6 +328,7 @@ class SidebarViewModel @Inject constructor(
         appPreferences.telegramEnabled,
         appPreferences.telegramSubmenuKeys,
         appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
+        appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
         appPreferences.filesEnabled,
         gameLibrary.folders(),
         appPreferences.trailersEnabled && !tokens.tmdbApiKey.isNullOrBlank(),
@@ -551,6 +555,7 @@ class SidebarViewModel @Inject constructor(
             telegramEnabled = appPreferences.telegramEnabled,
             telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
             telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
+            xHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_X },
             telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
                 appPreferences.youtubeEnabled && smartTube.get().available),
                 radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },

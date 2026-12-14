@@ -37,4 +37,5 @@
     <string name="x_qr_send">Wyślij</string>
     <string name="x_qr_sent">Zalogowano na TV</string>
     <string name="x_media_selection_hint">Dotyczy tylko X.</string>
+    <string name="x_search_videos">Filmy i zdjęcia z postów na X</string>
 </resources>

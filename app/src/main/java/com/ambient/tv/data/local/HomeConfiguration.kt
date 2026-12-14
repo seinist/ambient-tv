@@ -22,6 +22,9 @@ data class HomeRowDefinition(
         const val SYSTEM_YOUTUBE = "youtube"
         const val SYSTEM_TELEGRAM = "telegram"
         val TELEGRAM_ROW_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
+        /** X: the media of a section (following, for you, bookmarks, likes). */
+        const val SYSTEM_X = "x"
+        val X_ROW_KEYS = listOf("following", "for_you", "bookmarks", "likes")
         const val SYSTEM_TRAILERS = "trailers"
         const val SYSTEM_SPOTIFY = "spotify"
         const val SYSTEM_RADIO = "radio"
@@ -122,6 +125,7 @@ fun homeSystemReady(
     embyReady: Boolean = false,
     photosReady: Boolean = false,
     trailersReady: Boolean = false,
+    xReady: Boolean = false,
 ): Boolean = when (system) {
     HomeRowDefinition.SYSTEM_ALL -> plexReady || jellyfinReady || embyReady
     HomeRowDefinition.SYSTEM_PHOTOS -> photosReady
@@ -132,6 +136,7 @@ fun homeSystemReady(
     HomeRowDefinition.SYSTEM_TVHEADEND -> tvheadendReady
     HomeRowDefinition.SYSTEM_YOUTUBE -> youtubeReady
     HomeRowDefinition.SYSTEM_TELEGRAM -> telegramReady
+    HomeRowDefinition.SYSTEM_X -> xReady
     HomeRowDefinition.SYSTEM_SPOTIFY -> spotifyReady
     HomeRowDefinition.SYSTEM_RADIO -> radioReady
     HomeRowDefinition.SYSTEM_GAMES -> gamesReady

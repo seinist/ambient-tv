@@ -18,7 +18,7 @@ object XPlaybackQueue {
         val sectionKey: String?,
         cursor: String?,
     ) {
-        @Volatile var items: List<MediaItem> = items.filter { parseXClipKey(it.ratingKey) != null }
+        @Volatile var items: List<MediaItem> = items.filter(::playableCard)
             private set
         @Volatile var cursor: String? = cursor.takeIf { sectionKey != null }
             private set
@@ -28,7 +28,7 @@ object XPlaybackQueue {
 
         @Synchronized internal fun append(more: List<MediaItem>, next: String?) {
             val known = items.mapTo(HashSet()) { it.ratingKey }
-            items = items + more.filter { parseXClipKey(it.ratingKey) != null && known.add(it.ratingKey) }
+            items = items + more.filter { playableCard(it) && known.add(it.ratingKey) }
             cursor = next
         }
 
@@ -39,6 +39,9 @@ object XPlaybackQueue {
             return cursor != null && position >= 0 && position >= items.size - margin
         }
     }
+
+    /** Videos and GIFs only: photos open the photo viewer, the player skips them. */
+    private fun playableCard(item: MediaItem) = parseXClipKey(item.ratingKey) != null && !item.isXPhoto()
 
     private val queues = LinkedHashMap<String, Queue>()
     private var counter = 0L

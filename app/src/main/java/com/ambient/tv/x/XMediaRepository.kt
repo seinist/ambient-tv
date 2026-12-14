@@ -22,8 +22,16 @@ class XMediaRepository @Inject constructor(
         return post.media.getOrNull(index)?.takeIf { it.playable }?.let { XClip(post, index).toMediaItem() }
     }
 
+    /** The player opening [ratingKey]: its queue learns the current clip (see [getItemsByCollection]). */
     override suspend fun getMetadata(ratingKey: String): Result<MediaItem?> {
         XPlaybackQueue.opened(ratingKey)
+        return metadata(ratingKey)
+    }
+
+    /** Prefetch on focus: no queue bookkeeping. */
+    override suspend fun getMetadataFast(ratingKey: String) = metadata(ratingKey)
+
+    private suspend fun metadata(ratingKey: String): Result<MediaItem?> {
         cachedMediaItem(ratingKey)?.let { return Result.success(it) }
         val (id, index) = parseXClipKey(ratingKey) ?: return Result.success(null)
         return repository.post(id).map { post ->
@@ -31,7 +39,6 @@ class XMediaRepository @Inject constructor(
         }
     }
 
-    override suspend fun getMetadataFast(ratingKey: String) = getMetadata(ratingKey)
     override fun cachedLibrarySections(): List<LibrarySection>? = null
     override fun cachedOnDeck(): List<MediaItem>? = null
     override fun cachedSectionItems(sectionKey: String): List<MediaItem>? = null

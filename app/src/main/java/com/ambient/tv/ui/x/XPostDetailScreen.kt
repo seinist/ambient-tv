@@ -90,6 +90,8 @@ fun XPostDetailScreen(
     onOpenSettings: () -> Unit,
     onOpenAccount: (String) -> Unit,
     onPlay: (String) -> Unit,
+    /** A photo of the post: the photo viewer on the post's (or its page's) photos. */
+    onOpenPhoto: (String, XPost) -> Unit = { key, _ -> onPlay(key) },
     viewModel: XPostDetailViewModel = hiltViewModel(key = "x-detail:$postId"),
 ) {
     LaunchedEffect(postId) { viewModel.load(postId) }
@@ -118,9 +120,11 @@ fun XPostDetailScreen(
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
-                val clip = selected.media.indices.firstOrNull { it == mediaIndex && selected.media[it].playable }
+                // The card's own medium first; otherwise the post's first video, then its first photo.
+                val clip = selected.media.indices.firstOrNull { it == mediaIndex && selected.media[it].shown }
                     ?.let { XClip(selected, it) }
                     ?: selected.media.indices.firstOrNull { selected.media[it].playable }?.let { XClip(selected, it) }
+                    ?: selected.media.indices.firstOrNull { selected.media[it].viewable }?.let { XClip(selected, it) }
                 Column(
                     Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).verticalScroll(rememberScrollState())
                         .padding(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 36.dp),
@@ -143,12 +147,14 @@ fun XPostDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     (clip?.media?.thumbnailUrl ?: selected.media.firstOrNull()?.thumbnailUrl)?.let { image ->
-                        ArtworkImage(image, xCardTitle(selected),
+                        ArtworkImage(com.ambient.tv.x.xPhotoUrl(image, 1200), xCardTitle(selected),
                             Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(12.dp)),
                             contentScale = ContentScale.Fit)
                     }
                     if (clip != null) {
-                        TvActionButton(stringResource(R.string.common_play), onClick = { onPlay(clip.key) },
+                        val photo = clip.media.kind == com.ambient.tv.x.XMediaKind.PHOTO
+                        TvActionButton(stringResource(if (photo) R.string.monogram_open_photo else R.string.common_play),
+                            onClick = { if (photo) onOpenPhoto(clip.key, selected) else onPlay(clip.key) },
                             modifier = Modifier.focusRequester(primaryFocus))
                     }
                     selected.text.takeIf(String::isNotBlank)?.let { fullText ->

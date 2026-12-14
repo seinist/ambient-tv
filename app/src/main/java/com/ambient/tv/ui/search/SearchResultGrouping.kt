@@ -43,6 +43,13 @@ internal fun searchMediaGroups(items: List<MediaItem>): List<Pair<Int, List<Medi
 internal fun rommSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> =
     if (items.isEmpty()) emptyList() else listOf(R.string.game_library_title to items)
 
+/** X results are one group: videos and GIFs of matching posts. */
+internal fun xSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> =
+    if (items.isEmpty()) emptyList() else listOf(R.string.x_search_videos to items)
+
+internal fun xSearchFocusCategory(items: List<MediaItem>, key: String): Int? =
+    if (items.any { it.ratingKey == key }) R.string.x_search_videos else null
+
 internal fun telegramSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> =
     stableSearchGroups(items, telegramCategories) { telegramCategory(it.type) }
 

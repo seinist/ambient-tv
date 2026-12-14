@@ -10,7 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 
 /** What the X page offers. [operation] is the web client's call; a section whose call is unknown is not shown. */
 enum class XSection(val key: String, val operation: String) {
-    /** The accounts the user follows, newest first; falls back to a search when the timeline call is unknown. */
+    /** Posts of the accounts the user follows, newest first; falls back to a search when the timeline call is unknown. */
     FOLLOWING("following", "HomeLatestTimeline"),
     FOR_YOU("for_you", "HomeTimeline"),
     BOOKMARKS("bookmarks", "Bookmarks"),
@@ -23,7 +23,7 @@ enum class XSection(val key: String, val operation: String) {
 }
 
 /**
- * The X media library: timelines reduced to their videos and GIFs. Read-only; nothing here likes,
+ * The X media library: timelines reduced to their videos, GIFs and photos. Read-only; nothing here likes,
  * follows, posts or marks anything on X. Posts seen in this session are kept in memory so the
  * player can open a card without another request.
  */
@@ -70,7 +70,7 @@ class XRepository @Inject constructor(
     }
 
     suspend fun search(query: String, cursor: String?): Result<XPage<XClip>> = suspendResult {
-        collectClips(cursor) { next -> searchPosts("${query.trim()} filter:videos", next, product = "Top") }
+        collectClips(cursor) { next -> searchPosts("${query.trim()} filter:media", next, product = "Top") }
     }
 
     /** The accounts the signed-in user follows. */
@@ -105,7 +105,7 @@ class XRepository @Inject constructor(
 
     private suspend fun timeline(section: XSection, cursor: String?): XPage<XPost> {
         if (section == XSection.FOLLOWING && !client.hasOperation(section.operation)) {
-            return searchPosts("filter:follows filter:videos", cursor, product = "Latest")
+            return searchPosts("filter:follows filter:media", cursor, product = "Latest")
         }
         val variables: JsonObject = buildJsonObject {
             put("count", PAGE_SIZE)

@@ -37,4 +37,5 @@
     <string name="x_qr_send">Senden</string>
     <string name="x_qr_sent">Am TV angemeldet</string>
     <string name="x_media_selection_hint">Gilt nur für X.</string>
+    <string name="x_search_videos">Videos und Fotos aus Beiträgen auf X</string>
 </resources>

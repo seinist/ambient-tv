@@ -37,4 +37,5 @@
     <string name="x_qr_send">إرسال</string>
     <string name="x_qr_sent">تم تسجيل الدخول على التلفاز</string>
     <string name="x_media_selection_hint">ينطبق على X فقط.</string>
+    <string name="x_search_videos">مقاطع فيديو وصور من منشورات على X</string>
 </resources>

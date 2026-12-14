@@ -9,7 +9,7 @@ internal data class PreparedSearchPlaybackReturn(val state: SearchUiState, val t
 
 /** Player IDs and the UI's provider-qualified focus IDs intentionally have separate formats. */
 internal fun searchPlaybackReturnItemKey(state: SearchUiState, itemId: String): String? {
-    sequenceOf(state.results, state.jellyfinResults, state.embyResults, state.rommResults, state.trailerResults, state.telegramResults)
+    sequenceOf(state.results, state.jellyfinResults, state.embyResults, state.rommResults, state.trailerResults, state.telegramResults, state.xResults)
         .flatten().firstOrNull { itemId == it.ratingKey || itemId in it.linkedRatingKeys }?.let { return it.ratingKey }
     state.youtubeResults.firstOrNull { itemId == "youtube:${it.videoId}" }
         ?.let { return "search:youtube:${it.videoId}" }
@@ -39,6 +39,7 @@ internal fun searchResultFocusAddress(state: SearchUiState, itemKey: String?): B
         return address("search:romm:${com.ambient.tv.R.string.game_library_title}")
     media("trailers", state.trailerResults)?.let { return it }
     telegramSearchFocusCategory(state.telegramResults, itemKey)?.let { return address("search:telegram:$it") }
+    xSearchFocusCategory(state.xResults, itemKey)?.let { return address("search:x:$it") }
     state.youtubeResults.firstOrNull { itemKey == "search:youtube:${it.videoId}" }?.let { return address("search:youtube") }
     state.spotifyResults.firstOrNull { itemKey == "search:spotify:${it.type}:${it.id}" }
         ?.let { return address("search:spotify:${it.type}") }
@@ -69,6 +70,7 @@ internal fun prepareSearchPlaybackReturn(state: SearchUiState, returned: Navigat
             trailerState = state.trailerState.completed(state.trailerResults.isNotEmpty()),
             rommState = state.rommState.completed(state.rommResults.isNotEmpty()),
             telegramState = state.telegramState.completed(state.telegramResults.isNotEmpty()),
+            xState = state.xState.completed(state.xResults.isNotEmpty()),
             youtubeState = state.youtubeState.completed(state.youtubeResults.isNotEmpty()),
             spotifyState = state.spotifyState.completed(state.spotifyResults.isNotEmpty()),
             radioState = state.radioState.completed(state.radioResults.isNotEmpty()),

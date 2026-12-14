@@ -31,6 +31,29 @@ data class XMedia(
             ?: variants.firstOrNull { it.contentType.contains("mpegurl", ignoreCase = true) }?.url
 
     val playable: Boolean get() = kind != XMediaKind.PHOTO && streamUrl != null
+
+    /** A photo with an image: shown in the photo viewer. */
+    val viewable: Boolean get() = kind == XMediaKind.PHOTO && thumbnailUrl != null
+
+    /** Playable or viewable: what becomes a card. */
+    val shown: Boolean get() = playable || viewable
+}
+
+/**
+ * The photo at a size x.com serves (`small` 680, `medium` 1200, `large` 2048, `orig`), so a
+ * thumbnail grid never downloads originals. Other URLs are returned as they are.
+ */
+fun xPhotoUrl(url: String, maxWidth: Int): String {
+    val base = url.substringBefore('?')
+    if (!base.startsWith("https://pbs.twimg.com/media/")) return url
+    val format = base.substringAfterLast('.', "").takeIf { it.length in 3..4 && it.all(Char::isLetter) }
+    val name = when {
+        maxWidth <= 680 -> "small"
+        maxWidth <= 1200 -> "medium"
+        maxWidth <= 2048 -> "large"
+        else -> "orig"
+    }
+    return if (format != null) "${base.removeSuffix(".$format")}?format=$format&name=$name" else "$base?name=$name"
 }
 
 data class XPost(
@@ -68,10 +91,13 @@ fun parseXClipKey(key: String): Pair<String, Int>? {
     return id to index
 }
 
-/** Every playable medium of the posts, in timeline order; a post with two videos gives two clips. */
+/** Every playable or viewable medium of the posts, in timeline order; a post with two videos gives two clips. */
 fun List<XPost>.clips(): List<XClip> = flatMap { post ->
-    post.media.indices.filter { post.media[it].playable }.map { XClip(post, it) }
+    post.media.indices.filter { post.media[it].shown }.map { XClip(post, it) }
 }
+
+/** A card of a photo (not a video): opens the photo viewer, never the player. */
+fun MediaItem.isXPhoto(): Boolean = type == "photo" && parseXClipKey(ratingKey) != null
 
 /** The post text without links, collapsed to one line, as a card title. */
 internal fun xCardTitle(post: XPost): String {
@@ -82,10 +108,10 @@ internal fun xCardTitle(post: XPost): String {
 fun XClip.toMediaItem(): MediaItem = MediaItem(
     ratingKey = key,
     title = xCardTitle(post),
-    type = "movie",
+    type = if (media.kind == XMediaKind.PHOTO) "photo" else "movie",
     index = null,
-    thumbUrl = media.thumbnailUrl,
-    artUrl = media.thumbnailUrl,
+    thumbUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 680) },
+    artUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 1200) },
     year = null,
     summary = post.text.takeIf { it.isNotBlank() },
     tagline = post.repostedBy?.let { "↻ ${it.name}" },

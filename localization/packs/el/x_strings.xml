@@ -37,4 +37,5 @@
     <string name="x_qr_send">Αποστολή</string>
     <string name="x_qr_sent">Συνδέθηκε στην τηλεόραση</string>
     <string name="x_media_selection_hint">Ισχύει μόνο για το X.</string>
+    <string name="x_search_videos">Βίντεο και φωτογραφίες από αναρτήσεις στο X</string>
 </resources>

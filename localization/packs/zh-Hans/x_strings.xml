@@ -37,4 +37,5 @@
     <string name="x_qr_send">发送</string>
     <string name="x_qr_sent">已在电视上登录</string>
     <string name="x_media_selection_hint">仅适用于 X。</string>
+    <string name="x_search_videos">X 帖子中的视频和照片</string>
 </resources>

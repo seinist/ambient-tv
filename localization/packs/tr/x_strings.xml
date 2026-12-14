@@ -37,4 +37,5 @@
     <string name="x_qr_send">Gönder</string>
     <string name="x_qr_sent">TV’de oturum açıldı</string>
     <string name="x_media_selection_hint">Yalnızca X için geçerlidir.</string>
+    <string name="x_search_videos">X\'teki gönderilerden videolar ve fotoğraflar</string>
 </resources>

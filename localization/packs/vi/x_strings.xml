@@ -37,4 +37,5 @@
     <string name="x_qr_send">Gửi</string>
     <string name="x_qr_sent">Đã đăng nhập trên TV</string>
     <string name="x_media_selection_hint">Chỉ áp dụng cho X.</string>
+    <string name="x_search_videos">Video và ảnh từ bài đăng trên X</string>
 </resources>

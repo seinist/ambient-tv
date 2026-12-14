@@ -37,4 +37,5 @@
     <string name="x_qr_send">Invia</string>
     <string name="x_qr_sent">Accesso eseguito sulla TV</string>
     <string name="x_media_selection_hint">Vale solo per X.</string>
+    <string name="x_search_videos">Video e foto dai post su X</string>
 </resources>

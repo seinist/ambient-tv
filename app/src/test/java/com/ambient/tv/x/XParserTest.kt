@@ -113,4 +113,30 @@ class XParserTest {
         assertEquals(listOf(353), XParser.errorCodes(answer))
         assertEquals(emptyList<Int>(), XParser.errorCodes(Json.parseToJsonElement("""{"data":{}}""")))
     }
+
+    @Test fun photosBecomeViewerCardsNotPlayerClips() {
+        val photoPost = """
+            {"__typename":"Tweet","rest_id":"8","core":{"user_results":{"result":${user("80", "gina", "Gina")}}},
+             "legacy":{"created_at":"Wed Oct 10 20:19:24 +0000 2018","full_text":"Sunset",
+               "extended_entities":{"media":[{"type":"photo","media_url_https":"https://pbs.twimg.com/media/AbC.jpg"}]}}}
+        """
+        val post = XParser.posts(Json.parseToJsonElement(photoPost)).items.single()
+        val clip = listOf(post).clips().single()
+        assertFalse(clip.media.playable)
+        assertTrue(clip.media.viewable)
+        val card = clip.toMediaItem()
+        assertEquals("photo", card.type)
+        assertTrue(card.isXPhoto())
+        assertEquals("https://pbs.twimg.com/media/AbC?format=jpg&name=small", card.thumbUrl)
+        assertTrue(card.mediaVersions.isEmpty())
+    }
+
+    @Test fun photoSizesFollowTheRequestedWidth() {
+        val url = "https://pbs.twimg.com/media/AbC.png"
+        assertEquals("https://pbs.twimg.com/media/AbC?format=png&name=small", xPhotoUrl(url, 480))
+        assertEquals("https://pbs.twimg.com/media/AbC?format=png&name=medium", xPhotoUrl(url, 1200))
+        assertEquals("https://pbs.twimg.com/media/AbC?format=png&name=large", xPhotoUrl(url, 1920))
+        assertEquals("https://pbs.twimg.com/media/AbC?format=png&name=orig", xPhotoUrl(url, 3840))
+        assertEquals("https://pbs.twimg.com/ext_tw_video_thumb/1.jpg", xPhotoUrl("https://pbs.twimg.com/ext_tw_video_thumb/1.jpg", 480))
+    }
 }
