@@ -3,5 +3,5 @@
     <string name="settings_performance_maximum">最高效能</string>
     <string name="image_svp_locked">低耗電模式下關閉。你的選擇仍會儲存。</string>
     <string name="settings_svp_available">動態平滑（SVP）可用</string>
-    <string name="settings_svp_available_hint">關閉時在播放器中隱藏。開啟後仍需啟用播放器內的開關並具備足夠效能。</string>
+    <string name="settings_svp_available_hint">風險自負：電視和 Shield 等 ARM 裝置通常無法流暢執行 SVP。播放器中的「平滑」幾乎在所有裝置上都能執行。</string>
 </resources>

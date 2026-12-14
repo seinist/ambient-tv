@@ -1950,7 +1950,7 @@
     <string name="settings_display_change_notifications_hint">Shows a brief notification when the display resolution or refresh rate changes.</string>
     <string name="notification_display_changed">Display: %1$s</string>
     <string name="settings_svp_available">Motion smoothing (SVP) available</string>
-    <string name="settings_svp_available_hint">Off hides it in the player. On still needs the player switch and enough performance.</string>
+    <string name="settings_svp_available_hint">At your own risk: ARM devices such as TVs and the Shield usually can’t run SVP smoothly. The player’s “Smoothing” works almost everywhere.</string>
     <string name="youtube_account">Account</string>
     <string name="files_webdav_address">Server name, IP or WebDAV address (https://…)</string>
     <string name="files_webdav_path">Base path (e.g. /remote.php/dav/files/user), empty = server root</string>
