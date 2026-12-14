@@ -1892,6 +1892,50 @@ private fun AmbientTvApp(
         }
     }
 
+    /** The photo viewer on the photos of the card's page (or its post), like Monogram's photos. */
+    fun openXPhoto(key: String, post: com.ambient.tv.x.XPost?) {
+        val (entries, start) = com.ambient.tv.x.XPhotoGallery.open(key, post)
+        if (entries.isEmpty()) return
+        com.ambient.tv.ui.photos.PhotoLaunch.deps(photoContext).photoSession().request = com.ambient.tv.data.photos.PhotoViewerSession.Request(
+            title = post?.author?.name ?: com.ambient.tv.ui.common.MediaSystem.X.customName ?: "X",
+            entries = entries, startIndex = start, startSlideshow = false, albumKey = null)
+        navController.navigate(Destinations.PHOTO_VIEWER)
+    }
+
+    /**
+     * The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's.
+     * A photo opens the photo viewer on the page's photos instead.
+     */
+    fun playXClip(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        val post = xRepository.get().cachedPost(postId)
+        if (post?.media?.getOrNull(index)?.viewable == true) {
+            openXPhoto(key, post)
+            return
+        }
+        playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
+    }
+
+    fun openXPost(key: String, queue: String?) {
+        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
+        navController.navigate(Destinations.xDetail(postId, index, queue))
+    }
+
+    /**
+     * Selecting an X card: the post page, playback or the choice between them (Monogram's options).
+     * The player's queue continues where the card's page continues ([pageKey], [cursor]).
+     */
+    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>, pageKey: String? = null, cursor: String? = null) {
+        beginMediaSelection()
+        com.ambient.tv.x.XPhotoGallery.offer(items)
+        val queue = com.ambient.tv.x.XPlaybackQueue.register(items, pageKey, cursor)
+        when (appPreferences.xMediaSelectionBehaviorKey) {
+            com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
+            com.ambient.tv.data.local.MediaSelectionPreferences.ASK -> pendingXClip = key to queue
+            else -> openXPost(key, queue)
+        }
+    }
+
     fun handleMediaSelection(
         ratingKey: String,
         collectionId: String? = null,
@@ -2029,50 +2073,6 @@ private fun AmbientTvApp(
             Destinations.youtubePlayer(videoId, browseSession),
             navigate = { route -> navController.navigateToYouTubeBrowsePlayer(route, closeDetails = browseSession != null) },
         )
-    }
-
-    /**
-     * The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's.
-     * A photo opens the photo viewer on the page's photos instead.
-     */
-    fun playXClip(key: String, queue: String?) {
-        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
-        val post = xRepository.get().cachedPost(postId)
-        if (post?.media?.getOrNull(index)?.viewable == true) {
-            openXPhoto(key, post)
-            return
-        }
-        playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
-    }
-
-    /** The photo viewer on the photos of the card's page (or its post), like Monogram's photos. */
-    fun openXPhoto(key: String, post: com.ambient.tv.x.XPost?) {
-        val (entries, start) = com.ambient.tv.x.XPhotoGallery.open(key, post)
-        if (entries.isEmpty()) return
-        com.ambient.tv.ui.photos.PhotoLaunch.deps(photoContext).photoSession().request = com.ambient.tv.data.photos.PhotoViewerSession.Request(
-            title = post?.author?.name ?: com.ambient.tv.ui.common.MediaSystem.X.customName ?: "X",
-            entries = entries, startIndex = start, startSlideshow = false, albumKey = null)
-        navController.navigate(Destinations.PHOTO_VIEWER)
-    }
-
-    fun openXPost(key: String, queue: String?) {
-        val (postId, index) = com.ambient.tv.x.parseXClipKey(key) ?: return
-        navController.navigate(Destinations.xDetail(postId, index, queue))
-    }
-
-    /**
-     * Selecting an X card: the post page, playback or the choice between them (Monogram's options).
-     * The player's queue continues where the card's page continues ([pageKey], [cursor]).
-     */
-    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>, pageKey: String? = null, cursor: String? = null) {
-        beginMediaSelection()
-        com.ambient.tv.x.XPhotoGallery.offer(items)
-        val queue = com.ambient.tv.x.XPlaybackQueue.register(items, pageKey, cursor)
-        when (appPreferences.xMediaSelectionBehaviorKey) {
-            com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
-            com.ambient.tv.data.local.MediaSelectionPreferences.ASK -> pendingXClip = key to queue
-            else -> openXPost(key, queue)
-        }
     }
 
     /**
