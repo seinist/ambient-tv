@@ -33,6 +33,7 @@ internal object SystemModuleHost {
         ),
         SystemModule.SHADERS to SystemModuleRuntime.Contract(
             nativeRoots = setOf("liblibrashader_capi.so"),
+            hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("liblibrashader_capi.so"),
             hostBindingSha256 = BuildConfig.SHADER_MODULE_BINDING_SHA256,
             requireSoname = true,

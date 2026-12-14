@@ -358,7 +358,7 @@ fun SettingsScreen(
                         com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
                     SettingsCategory.PLAYBACK, SettingsCategory.TVHEADEND, SettingsCategory.IMAGE ->
                         com.ambient.tv.ui.player.backend.MpvBackendAvailability.probe()
-                    else -> false
+                    else -> Unit
                 }
             }
         }

@@ -7,8 +7,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 /**
- * A module bundle from `./build.sh modular-local` (ambient-tv-modules-<abi>-<label>.zip):
- * the signed local catalog (manifest.json, manifest.json.sig) plus one ABI's packages.
+ * A module bundle from `./build.sh modular-local` (ambient-tv-modules-<module>-<abi>-<label>.zip):
+ * the module's signed local catalog (manifest.json, manifest.json.sig) plus its packages for one ABI.
  * Nothing in it is trusted before [SystemModuleTrust] authenticated the catalog; every
  * package is then checked against its signed size and SHA-256 while it is staged.
  */

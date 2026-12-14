@@ -2543,7 +2543,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update { it.copy(uiLanguageKey = key, languagePackDownload = null) }
             if (!needsPack) return
         }
-        if (tag == null || _uiState.value.languagePackDownload == tag) return
+        if (_uiState.value.languagePackDownload == tag) return
         languagePackJob?.cancel()
         _uiState.update { it.copy(languagePackDownload = tag) }
         val ticket = beginFeedback("settings:language-pack")

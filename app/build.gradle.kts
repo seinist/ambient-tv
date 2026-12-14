@@ -12,6 +12,7 @@ import org.gradle.api.file.Directory
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
@@ -796,7 +797,7 @@ android {
             // Preview only: omit native roots already routed through the module host.
             // Retain FFmpeg and other APK-owned dependencies for local audio and MPV modules.
             if (modularPreview) excludes += setOf(
-                "**/libprojectM-4.so", "**/libambientprojectm.so",
+                "**/libprojectM-4.so", "**/libprojectM-4-playlist.so", "**/libambientprojectm.so",
                 "**/libmpv.so", "**/libambientmpv.so", "**/libj2v8.so", "**/libambientsvp.so",
             )
             // An earlier build may have left the Spotify core in jniLibs: never ship it when disabled.
@@ -845,6 +846,12 @@ if (modularPreview) {
 
 
 /** Read-only view of the variant's complete pre-R8 class graph. */
+// Use the same D8 version as AGP so the adapters and APK accept the same Kotlin metadata.
+val adapterD8Jar = File(com.android.tools.r8.D8::class.java.protectionDomain.codeSource.location.toURI())
+val adapterJava = File(System.getProperty("java.home"), "bin").resolve(
+    if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java",
+)
+
 abstract class ExportMonogramDex @Inject constructor(
     private val execOperations: ExecOperations,
 ) : DefaultTask() {
@@ -853,7 +860,8 @@ abstract class ExportMonogramDex @Inject constructor(
     @get:InputFiles abstract val androidLibraries: ListProperty<RegularFile>
     @get:InputFile abstract val exporter: org.gradle.api.file.RegularFileProperty
     @get:InputFile abstract val dexVerifier: org.gradle.api.file.RegularFileProperty
-    @get:InputFile abstract val d8: org.gradle.api.file.RegularFileProperty
+    @get:Classpath abstract val d8Jar: org.gradle.api.file.RegularFileProperty
+    @get:InputFile abstract val javaExecutable: org.gradle.api.file.RegularFileProperty
     @get:Input abstract val binding: Property<String>
     @get:Input abstract val module: Property<String>
     @get:OutputDirectory abstract val destination: org.gradle.api.file.DirectoryProperty
@@ -862,7 +870,8 @@ abstract class ExportMonogramDex @Inject constructor(
         val output = destination.get().asFile
         check(!output.exists() || output.deleteRecursively()) { "Cannot clean Monogram adapter output" }
         val command = mutableListOf("python3", exporter.get().asFile.absolutePath,
-            "--d8", d8.get().asFile.absolutePath, "--binding", binding.get(), "--module", module.get(),
+            "--java", javaExecutable.get().asFile.absolutePath, "--d8-jar", d8Jar.get().asFile.absolutePath,
+            "--binding", binding.get(), "--module", module.get(),
             "--output", output.absolutePath)
         for (input in allJars.get().map { it.asFile } + allDirectories.get().map { it.asFile }) {
             command.addAll(listOf("--input", input.absolutePath))
@@ -880,7 +889,8 @@ if (monogramEnabled) {
             binding.set(monogramAdapterSha)
             module.set("monogram")
             androidLibraries.set(androidComponents.sdkComponents.bootClasspath)
-            d8.set(androidComponents.sdkComponents.sdkDirectory.map { it.file("build-tools/37.0.0/d8") })
+            d8Jar.set(adapterD8Jar)
+            javaExecutable.set(adapterJava)
             destination.set(layout.buildDirectory.dir("outputs/system-modules/monogram-dex"))
         }
         variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task).toGet(
@@ -941,7 +951,8 @@ if (smartTubeBundled) {
             binding.set(smartTubeAdapterSha)
             module.set("smarttube")
             androidLibraries.set(androidComponents.sdkComponents.bootClasspath)
-            d8.set(androidComponents.sdkComponents.sdkDirectory.map { it.file("build-tools/37.0.0/d8") })
+            d8Jar.set(adapterD8Jar)
+            javaExecutable.set(adapterJava)
             destination.set(layout.buildDirectory.dir("outputs/system-modules/smarttube-dex"))
         }
         variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task).toGet(
@@ -958,7 +969,8 @@ if (libretroDexEnabled && !modularPreview) {
             binding.set(libretroDexBinding)
             module.set("libretrodroid")
             androidLibraries.set(androidComponents.sdkComponents.bootClasspath)
-            d8.set(androidComponents.sdkComponents.sdkDirectory.map { it.file("build-tools/37.0.0/d8") })
+            d8Jar.set(adapterD8Jar)
+            javaExecutable.set(adapterJava)
             destination.set(layout.buildDirectory.dir("outputs/system-modules/libretrodroid-dex"))
         }
         variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task).toGet(

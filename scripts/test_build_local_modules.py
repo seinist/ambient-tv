@@ -57,11 +57,12 @@ class BuildLocalModulesTest(unittest.TestCase):
         finally:
             signer.close()
 
-    def test_signed_bundle_per_abi(self):
+    def test_signed_bundle_per_module_and_abi(self):
         apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
         bundles = self.build(self.args(apks))
         self.assertEqual([bundle.name for bundle in bundles], [
-            "ambient-tv-modules-arm64-v8a-1.2.3.45-local.zip", "ambient-tv-modules-armeabi-v7a-1.2.3.45-local.zip"])
+            "ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
+            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"])
         manifests = set()
         for bundle, abi in zip(bundles, ("arm64-v8a", "armeabi-v7a")):
             with zipfile.ZipFile(bundle) as archive:
@@ -84,14 +85,16 @@ class BuildLocalModulesTest(unittest.TestCase):
             self.assertIn("lib/liblibrashader_capi.so", contents)
             self.assertIn("licenses/notices.zip", contents)
             self.assertTrue(any(name.endswith(".slangp") for name in contents))
-        # One catalog for all ABIs: every bundle carries the same signed manifest.
+        # One catalog per module for all ABIs: every bundle of a module carries the same signed manifest.
         self.assertEqual(len(manifests), 1)
         catalog = json.loads(manifests.pop())
-        self.assertEqual(catalog["tag"], "modules-local-v7")
+        self.assertEqual(catalog["tag"], "modules-local-shaders-v7")
         self.assertEqual({(entry["module"], entry["abi"], entry["version"]) for entry in catalog["modules"]},
                          {("shaders", "arm64-v8a", 7), ("shaders", "armeabi-v7a", 7)})
         summary = json.loads((self.root / "out/ambient-tv-modules-1.2.3.45-local.json").read_text())
-        self.assertEqual(summary["modules"], ["shaders"])
+        self.assertEqual(summary["modules"], [{"module": "shaders", "tag": "modules-local-shaders-v7", "bundles": [
+            "ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
+            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"]}])
 
     def test_rebuild_removes_stale_bundles(self):
         apks = [self.apk("arm64.apk", ["arm64-v8a"])]
@@ -151,7 +154,7 @@ class BuildLocalModulesTest(unittest.TestCase):
         self.assertNotEqual(0, no_pem.returncode)
         release = self.run_cli(*common, "--keystore", str(self.keystore("release.p12", "CN=Ambient TV, O=seinist")))
         self.assertEqual(0, release.returncode, release.stderr)
-        self.assertTrue((self.root / "cli/ambient-tv-modules-arm64-v8a-test.zip").is_file())
+        self.assertTrue((self.root / "cli/ambient-tv-modules-shaders-arm64-v8a-test.zip").is_file())
 
 if __name__ == "__main__":
     unittest.main()

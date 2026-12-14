@@ -33,7 +33,7 @@ HOST_LIBRARIES = {
     "svp": set(),
     "libretrodroid": {"libc++_shared.so", "libadrenotools.so", "liboboe.so"},
     "moonlight": set(),
-    "shaders": set(),
+    "shaders": {"libc++_shared.so"},
     "mpv": {"libc++_shared.so", "libavcodec.so", "libavdevice.so", "libavfilter.so",
             "libavformat.so", "libavutil.so", "libswresample.so", "libswscale.so",
             "libpostproc.so", "libass.so", "libplacebo.so", "libfreetype.so",
@@ -121,7 +121,7 @@ def shaders(out, version):
     return [write_package(out, "shaders", "any", version, shader_assets())]
 
 
-def native_dependencies(data, name):
+def native_dependencies(data, name, *, alternate_soname=None):
     import tempfile
     with tempfile.NamedTemporaryFile() as f:
         f.write(data)
@@ -129,7 +129,7 @@ def native_dependencies(data, name):
         dynamic = subprocess.check_output(["readelf", "-d", f.name], text=True)
     needed = set(re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic))
     sonames = re.findall(r"\(SONAME\).*?\[(.*?)\]", dynamic)
-    if sonames and sonames != [name]:
+    if sonames and sonames not in ([name], [alternate_soname]):
         raise ValueError(f"unexpected SONAME: {name}: {sonames}")
     return needed
 
@@ -211,13 +211,13 @@ def native_module(out, module, version, apks, licenses, binding=None, abis=ABIS)
     return entries
 
 
-def vlc_binding(aar):
+def vlc_binding(aar, abis=ABIS):
     with zipfile.ZipFile(aar) as archive:
         classes = archive.read("classes.jar")
         with zipfile.ZipFile(io.BytesIO(classes)) as jar:
             if "org/videolan/libvlc/AmbientNativeLibraryLoader.class" not in jar.namelist():
                 raise ValueError("VLC AAR lacks the verified module loader")
-        for abi in ABIS:
+        for abi in abis:
             for name in NATIVE_ROOTS["vlc"]:
                 if f"jni/{abi}/{name}" not in archive.namelist():
                     raise ValueError(f"VLC AAR lacks {abi}/{name}")
@@ -289,8 +289,12 @@ def adapter_dex(out, module, version, dex_dir, apks, licenses, abis=ABIS):
                         raise ValueError(f"unapproved adapter native dependency: {name}")
                     data = archive.read(prefix + name)
                     files["lib/" + name] = data
-                    for needed in sorted(native_dependencies(data, name)):
-                        visit(needed)
+                    if module == "smarttube" and name == "libj2v8.so":
+                        needed = native_dependencies(data, name, alternate_soname=f"libj2v8-android-{abi}.so")
+                    else:
+                        needed = native_dependencies(data, name)
+                    for dependency in sorted(needed):
+                        visit(dependency)
                 for name in sorted(roots):
                     visit(name)
                 for license in licenses:
@@ -315,12 +319,12 @@ class UsageError(ValueError):
 MODULES = ("shaders", "projectm", "mpv", "spotify", "monogram", "smarttube", "vlc", "svp", "libretrodroid", "moonlight")
 
 
-def host_binding(module, vlc_aar=None):
+def host_binding(module, vlc_aar=None, *, abis=ABIS):
     """The exact host fingerprint the APK embeds for a native module (app/build.gradle.kts)."""
     if module == "vlc":
         if not vlc_aar:
             raise UsageError("VLC requires the matching patched AAR")
-        return vlc_binding(vlc_aar)
+        return vlc_binding(vlc_aar, abis)
     if module == "moonlight":
         from patch_moonlight_module_loader import binding as moonlight_binding
         return moonlight_binding(ROOT / "third_party/moonlight-android")
@@ -365,7 +369,7 @@ def build_entries(module, output, version, apks, licenses, *, vlc_aar=None, mono
         return adapter_dex(output, "smarttube", version, smarttube_dex_dir, apks, licenses, abis)
     if not apks or not licenses:
         raise UsageError("Native modules require verified Full APKs and corresponding license notices")
-    return native_module(output, module, version, apks, licenses, host_binding(module, vlc_aar), abis)
+    return native_module(output, module, version, apks, licenses, host_binding(module, vlc_aar, abis=abis), abis)
 
 
 def write_manifest(output, tag, entries):

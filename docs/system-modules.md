@@ -928,10 +928,11 @@ source state and one reserved local version:
    (`scripts/build_local_modules.py`): every engine that the Full APKs contain for
    all selected ABIs is packaged exactly like a GitHub module release
    (`package_system_modules.build_entries`, same host bindings and license
-   notices). One catalog with tag `modules-local-v<unix time>` is signed with the
-   APK signing key; each ABI gets one bundle
-   `ambient-tv-modules-<abi>-<version>.zip` (catalog, signature and that ABI's
-   packages, stored uncompressed). `MODULE_BUNDLE_ONLY=mpv,svp` limits the set.
+   notices). Like the GitHub channel (one release per module), every module gets
+   its own catalog with tag `modules-local-<module>-v<unix time>`, signed with the
+   APK signing key, and one bundle per ABI
+   `ambient-tv-modules-<module>-<abi>-<version>.zip` (that module's catalog,
+   signature and packages for the ABI, stored uncompressed). `MODULE_BUNDLE_ONLY=mpv,svp` limits the set.
 3. Modular APKs (`MODULE_PACKAGING=modular-preview`, `MONOGRAM_NATIVE=0`) into
    `dist/modular-local/modular`.
 

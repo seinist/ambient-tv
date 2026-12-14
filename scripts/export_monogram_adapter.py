@@ -225,7 +225,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, action="append", required=True)
     parser.add_argument("--android-lib", type=Path, action="append", required=True)
-    parser.add_argument("--d8", type=Path, required=True)
+    parser.add_argument("--java", type=Path, required=True)
+    parser.add_argument("--d8-jar", type=Path, required=True)
     parser.add_argument("--binding", required=True)
     parser.add_argument("--module", choices=("monogram", "smarttube", "libretrodroid"), default="monogram")
     parser.add_argument("--output", type=Path, required=True)
@@ -239,7 +240,8 @@ def main():
         program = Path(temp) / "program.jar"
         host = Path(temp) / "host.jar"
         split(args.input, program, host, args.module)
-        cmd = [str(args.d8), "--release", "--min-api", "29", "--classpath", str(host),
+        cmd = [str(args.java), "-cp", str(args.d8_jar), "com.android.tools.r8.D8",
+               "--release", "--min-api", "29", "--classpath", str(host),
                "--output", str(args.output)]
         for lib in args.android_lib:
             cmd += ["--lib", str(lib)]

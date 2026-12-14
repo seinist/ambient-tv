@@ -75,9 +75,9 @@ im vorhandenen Release. Nachträglich für ein bereits veröffentlichtes Release
 
 `./build.sh modular-local` (bzw. `modular-local arm`) baut ohne GitHub die Full-APKs,
 daraus die Modulpakete und die Modular-APKs desselben Stands nach
-`dist/modular-local`. Die Module liegen je ABI als
-`modules/ambient-tv-modules-<abi>-<version>.zip` vor und sind mit dem APK-Schlüssel
-signiert; die App akzeptiert nur Pakete mit ihrem eigenen Signaturzertifikat.
+`dist/modular-local`. Wie bei den GitHub-Releases (ein Release je Modul) liegt jedes
+Modul einzeln je ABI als `modules/ambient-tv-modules-<modul>-<abi>-<version>.zip` vor,
+mit eigenem Katalog (`modules-local-<modul>-v…`), signiert mit dem APK-Schlüssel; die App akzeptiert nur Pakete mit ihrem eigenen Signaturzertifikat.
 `./build.sh modules-push [adb-ip]` kopiert sie nach `/sdcard/Download`; installiert
 werden sie unter Einstellungen → Über → Systembibliotheken → Aus Datei installieren
 (Gerätespeicher, Dateiquelle oder Systemauswahl). Details: `docs/system-modules.md`.

@@ -105,7 +105,6 @@ internal class BundledRetroView(context: Context, config: RetroViewConfig) : Ret
         when (event) {
             GLRetroView.GLRetroEvents.SurfaceCreated -> RetroRenderEvent.SurfaceCreated
             GLRetroView.GLRetroEvents.FrameRendered -> RetroRenderEvent.FrameRendered
-            else -> RetroRenderEvent.Other
         }
     }
     override fun getGLRetroErrors() = raw.getGLRetroErrors().map {

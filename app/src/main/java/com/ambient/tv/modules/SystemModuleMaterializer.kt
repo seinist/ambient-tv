@@ -97,7 +97,9 @@ internal object SystemModuleMaterializer {
                             if (parts.size != 2 || !target.name.endsWith(".so"))
                                 throw SystemModuleTrustException("Invalid native file")
                             val info = SystemModuleBinary.elf(target, pkg.build.abi, pageSize)
-                            if (info.soname != null && info.soname != target.name)
+                            val j2v8Soname = pkg.build.module == SystemModule.SMARTTUBE.id &&
+                                target.name == "libj2v8.so" && info.soname == "libj2v8-android-${pkg.build.abi}.so"
+                            if (info.soname != null && info.soname != target.name && !j2v8Soname)
                                 throw SystemModuleTrustException("ELF SONAME does not match package file")
                             native[target.name] = info
                         }

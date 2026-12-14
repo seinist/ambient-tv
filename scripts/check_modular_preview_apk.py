@@ -8,7 +8,7 @@ import re
 from export_monogram_adapter import owns, owns_smarttube, owns_libretrodroid
 
 ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
-EXTERNAL = {"libprojectM-4.so", "libambientprojectm.so",
+EXTERNAL = {"libprojectM-4.so", "libprojectM-4-playlist.so", "libambientprojectm.so",
             "libmpv.so", "libambientmpv.so", "libspotify_receiver_core.so", "libmonogram_mtproto.so", "libjnidispatch.so", "libj2v8.so", "libambientsvp.so", "liblibrashader_capi.so", "liblibretrodroid.so", "libmoonlight-core.so"}
 VLC_EXTERNAL = {"libvlc.so", "libvlcjni.so"}
 SHARED = {"libc++_shared.so", "libavcodec.so", "libavutil.so", "libswresample.so"}
@@ -95,17 +95,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expect-vlc-external", action="store_true")
     parser.add_argument("--expect-libretro-dex", action="store_true")
+    parser.add_argument("--expected-abis", default=",".join(sorted(ABIS)))
     parser.add_argument("apks", nargs="+", type=Path)
     args = parser.parse_args()
+    expected = args.expected_abis.split(",")
+    if len(set(expected)) != len(expected) or not set(expected) <= ABIS:
+        parser.error(f"invalid expected ABI set: {args.expected_abis}")
     seen = set()
     for apk in args.apks:
         abis = verify(apk, args.expect_vlc_external, args.expect_libretro_dex)
         if seen & abis:
             raise ValueError("duplicate ABI across preview APKs")
         seen.update(abis)
-    if seen != ABIS:
-        raise ValueError(f"preview release ABI set mismatch: {sorted(seen)}")
-    print("Verified preview APK payloads for all four ABIs")
+    if seen != set(expected):
+        raise ValueError(f"preview release ABIs {sorted(seen)} differ from expected {sorted(expected)}")
+    print(f"Verified preview APK payloads for {', '.join(sorted(seen))}")
 
 
 if __name__ == "__main__":

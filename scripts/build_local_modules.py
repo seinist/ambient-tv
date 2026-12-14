@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package every engine of a local Full build as signed system-module bundles.
+"""Package every engine of a local Full build as signed per-module bundles.
 
 Input: the Full APKs of one `./build.sh` invocation (one APK per ABI) plus the
 adapter DEX exports of the same build. The packages are made exactly like the
@@ -8,9 +8,11 @@ signed with the APK signing key instead of the core channel key. The app trusts
 such a "modules-local-*" catalog only when it verifies against its own signing
 certificate, so a bundle installs exactly on the APKs built with the same key.
 
-Output: one bundle per ABI, ambient-tv-modules-<abi>-<label>.zip, holding the
-signed catalog (manifest.json, manifest.json.sig) and that ABI's packages. The
-app installs a bundle from a file (Settings, About, System libraries).
+Output: one bundle per module and ABI, ambient-tv-modules-<module>-<abi>-<label>.zip
+(like the per-module GitHub releases), holding that module's own signed catalog
+(manifest.json, manifest.json.sig, tag modules-local-<module>-v<version>) and its
+packages for that ABI. The app installs a bundle from a file (Settings, About,
+System libraries).
 """
 from __future__ import annotations
 
@@ -165,43 +167,50 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
         modules = [module for module in modules if module in wanted]
     if not modules:
         raise ValueError("this build contains no module engine")
-    tag = f"{LOCAL_TAG_PREFIX}v{args.version}"
     args.output.mkdir(parents=True, exist_ok=True)
     stale = [path for path in args.output.glob(BUNDLE_PREFIX + "*.zip")]
+    stale += [path for path in args.output.glob(BUNDLE_PREFIX + "*.json")]
     for path in stale:
         path.unlink()
-    entries = []
+    bundles = []
+    summary = []
     with tempfile.TemporaryDirectory(prefix="ambient-modules-") as temp:
-        staging = Path(temp, "packages")
-        staging.mkdir()
         for module in modules:
+            # One signed catalog per module, like the GitHub releases (modules-<module>-v<run>).
+            tag = f"{LOCAL_TAG_PREFIX}{module}-v{args.version}"
+            staging = Path(temp, "packages", module)
+            staging.mkdir(parents=True)
             notices = Path(temp, "notices", module)
             notices.mkdir(parents=True)
             licenses = [collect_notices(module, notices)]
-            module_entries = packages.build_entries(
+            entries = packages.build_entries(
                 module, staging, args.version, args.apk, licenses,
                 vlc_aar=args.vlc_aar, monogram_dex_dir=args.monogram_dex_dir,
                 smarttube_dex_dir=args.smarttube_dex_dir,
                 libretrodroid_dex_dir=args.libretrodroid_dex_dir, abis=abis)
-            entries.extend(module_entries)
-            sizes = sum(entry["size"] for entry in module_entries)
-            print(f"{module}: {len(module_entries)} package(s), {sizes / 1024**2:.1f} MiB")
-        manifest = packages.write_manifest(staging, tag, entries)
-        signature = signer.sign(manifest)
-        if not 0 < len(signature) <= MAX_SIGNATURE_BYTES:
-            raise ValueError("unsupported signing key: signature exceeds the app's bound")
-        if signer.certificate is not None and not verify_signature(manifest, signature, signer.certificate):
-            raise ValueError("signature does not verify against the signing certificate")
-        bundles = []
-        for abi in abis:
-            assets = [staging / entry["asset"] for entry in entries if entry["abi"] in (abi, "any")]
-            bundle = args.output / f"{BUNDLE_PREFIX}{abi}-{args.label}.zip"
-            write_bundle(bundle, manifest, signature, assets)
-            bundles.append(bundle)
-            print(f"Bundle {bundle.name}: {bundle.stat().st_size / 1024**2:.1f} MiB")
+            sizes = sum(entry["size"] for entry in entries)
+            print(f"{module}: {len(entries)} package(s), {sizes / 1024**2:.1f} MiB")
+            manifest = packages.write_manifest(staging, tag, entries)
+            signature = signer.sign(manifest)
+            if not 0 < len(signature) <= MAX_SIGNATURE_BYTES:
+                raise ValueError("unsupported signing key: signature exceeds the app's bound")
+            if signer.certificate is not None and not verify_signature(manifest, signature, signer.certificate):
+                raise ValueError("signature does not verify against the signing certificate")
+            # A module with ABI-independent packages only (e.g. a DEX adapter) gets one "any" bundle.
+            targets = abis if any(entry["abi"] != "any" for entry in entries) else ["any"]
+            module_bundles = []
+            for abi in targets:
+                assets = [staging / entry["asset"] for entry in entries if entry["abi"] in (abi, "any")]
+                if not assets:
+                    continue
+                bundle = args.output / f"{BUNDLE_PREFIX}{module}-{abi}-{args.label}.zip"
+                write_bundle(bundle, manifest, signature, assets)
+                module_bundles.append(bundle)
+                print(f"Bundle {bundle.name}: {bundle.stat().st_size / 1024**2:.1f} MiB")
+            bundles.extend(module_bundles)
+            summary.append({"module": module, "tag": tag, "bundles": [bundle.name for bundle in module_bundles]})
     (args.output / f"{BUNDLE_PREFIX}{args.label}.json").write_text(json.dumps({
-        "tag": tag, "version": args.version, "modules": modules, "abis": abis,
-        "bundles": [bundle.name for bundle in bundles],
+        "version": args.version, "abis": abis, "modules": summary,
     }, indent=2, sort_keys=True) + "\n")
     return bundles
 
