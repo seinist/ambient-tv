@@ -3711,9 +3711,14 @@ internal class MpvPlaybackEngine(
             smoothingFps = smoothingOutputFps(svp),
         )
     }
-    /** Display rate while mpv smoothing presents a picture per vsync; null otherwise (or with SVP). */
+    /**
+     * Display rate while mpv smoothing presents a picture per vsync; null otherwise (or with SVP).
+     * Interpolation only works in display-sync mode, so mpv falling back to free-running timing
+     * (it reports display-sync-active=no) also falls back to the source cadence here.
+     */
     private fun smoothingOutputFps(svp: SvpState? = svpState()): Double? =
-        if (smoothingState != MpvSmoothingState.RUNNING || svp?.active == true) null
+        if (smoothingState != MpvSmoothingState.RUNNING || svp?.active == true ||
+            getPropertyString("display-sync-active") == "no") null
         else displayFps() ?: smoothingRates?.second
     /** True while [targetVideoFps] and [outputDropCount] count vsyncs of running smoothing. */
     fun smoothingCountsVsyncs(): Boolean = !released && fileReady && !audioOnly && smoothingOutputFps() != null
