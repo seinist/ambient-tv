@@ -1350,7 +1350,7 @@ internal fun LibraryContent(
                                                     row.items.mapNotNull { homeRadioStationId(it.ratingKey) })
                                             } else {
                                                 if (item.ratingKey.startsWith(com.ambient.tv.data.telegram.TELEGRAM_MEDIA_PREFIX) ||
-                                        com.ambient.tv.x.XKeys.owns(item.ratingKey))
+                                                    com.ambient.tv.x.XKeys.owns(item.ratingKey))
                                                     onTelegramRowItemClick(row.id, item.ratingKey)
                                                 else onItemClick(item.ratingKey)
                                             }

@@ -49,4 +49,12 @@ class XPlaybackQueueTest {
         val queue = XPlaybackQueue.queue(XPlaybackQueue.register(listOf(clip("1")), null, "C1"))!!
         assertNull(queue.cursor)
     }
+
+    @Test fun photosNeverEnterThePlayersQueue() {
+        val photo = clip("9").copy(type = "photo")
+        val queue = XPlaybackQueue.queue(XPlaybackQueue.register(listOf(clip("1"), photo), "following", "C1"))!!
+        assertEquals(listOf(xClipKey("1", 0)), queue.items.map { it.ratingKey })
+        queue.append(listOf(clip("9").copy(ratingKey = xClipKey("10", 0), type = "photo"), clip("11")), "C2")
+        assertEquals(listOf(xClipKey("1", 0), xClipKey("11", 0)), queue.items.map { it.ratingKey })
+    }
 }

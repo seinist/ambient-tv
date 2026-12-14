@@ -620,10 +620,14 @@ class HomeViewModel @Inject constructor(
             kotlinx.coroutines.flow.combine(
                 appPreferences.changes().onStart { emit(Unit) }.map { appPreferences.xEnabled },
                 xAccounts.session.map { it?.authToken },
-            ) { enabled, token -> enabled && token != null }
-                .distinctUntilChanged().drop(1).collect { ready ->
-                    if (!ready) clearXRows()
-                    else if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+            ) { enabled, token -> token?.takeIf { enabled } }
+                .distinctUntilChanged().drop(1).collect { activeToken ->
+                    // Keyed by the session: switching accounts reloads, not only signing in or out.
+                    if (activeToken == null) clearXRows()
+                    else {
+                        clearXRowsQuietly()
+                        if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+                    }
                 }
         }
     }
