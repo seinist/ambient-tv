@@ -8,6 +8,7 @@ import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.youtube.SmartTubeEngine
 import com.ambient.tv.youtube.YouTubeContentCache
 import com.ambient.tv.youtube.YouTubeRow
+import com.ambient.tv.youtube.YouTubeTopRowPrefill
 import com.ambient.tv.youtube.smartTubeFeedNeedsAccount
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -142,8 +143,10 @@ class YouTubeStartWarmup @Inject constructor(
     }
 
     // Home priority: not idle-only, so going to YouTube does not cancel the load it will join.
+    // The top rows are filled before anything is handed over, so the first visit shows them complete.
     private suspend fun load(key: String, revision: Long, flight: YouTubeWarmFeeds.Flight, attempt: Int) =
         loadCoordinator.request("youtube", "warm-feed:$key:$revision:$attempt", BrowseLoadPriority.HOME) {
-            engine.feed(key) { partial -> flight.partial.value = partial }
+            val prefill = YouTubeTopRowPrefill { rowId -> engine.continueRow("feed:$key", rowId) }
+            prefill.filled(engine.feed(key) { partial -> flight.partial.value = prefill.filled(partial) })
         }
 }

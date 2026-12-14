@@ -24,6 +24,7 @@ import com.ambient.tv.youtube.smartTubeEmptyFeedNeedsAttention
 import com.ambient.tv.youtube.smartTubePrivateFeedForbidden
 import com.ambient.tv.notifications.sanitizeFailureDetail
 import com.ambient.tv.youtube.YouTubeVisitPin
+import com.ambient.tv.youtube.YouTubeTopRowPrefill
 import com.ambient.tv.youtube.youtubeRowsAfterContinuation
 import com.ambient.tv.youtube.youtubeRowsAfterRefresh
 import com.ambient.tv.youtube.youtubeRowsAfterPartialRefresh
@@ -1027,6 +1028,11 @@ class YouTubeViewModel @Inject constructor(
                 visitPin.begin(cacheKey, cacheRevision, refreshRows, explicit || firstSinceStart)
                 val preferIncomingOrder = !pinned(cacheKey)
                 val fullHomeRefresh = manual && selectedFeed == YouTubeFeed.HOME
+                // A feed shown fresh (nothing of it on screen) gets its top rows filled before
+                // the first publication, so they do not appear short and grow a moment later.
+                // A refresh of rows on screen restores their extent below instead.
+                val topRows = if (refreshRows.isEmpty()) YouTubeTopRowPrefill { rowId -> engine.continueRow(cacheKey, rowId) } else null
+                suspend fun withTopRows(rows: List<YouTubeRow>) = topRows?.filled(rows) ?: rows
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
                     val signed = engine.isSignedIn()
@@ -1050,12 +1056,13 @@ class YouTubeViewModel @Inject constructor(
                             }
                         }
                     } else loadCoordinator.request("youtube", "view-feed:${selectedFeed.key}:$cacheRevision:$generation", BrowseLoadPriority.VISIBLE) {
-                        youtubeColdFeed(warmFlight.takeIf { cacheKey == requestedKey }, cacheRevision, onRows = { partial ->
+                        withTopRows(youtubeColdFeed(warmFlight.takeIf { cacheKey == requestedKey }, cacheRevision, onRows = { incoming ->
+                            val partial = withTopRows(incoming)
                             partialRows = partial
                             if ((refreshRows.isEmpty() && !(selectedFeed == YouTubeFeed.HOME && coldStale != null)) || streamingFeed) {
                                 showRows(cacheKey, partial, cacheRevision, generation, preferIncomingOrder)
                             }
-                        }) { onRows -> engine.feed(selectedFeed.key, onRows) }
+                        }) { onRows -> engine.feed(selectedFeed.key, onRows) })
                     }
                     // MediaServiceCore can report an empty Home feed while its services are still
                     // warming up on the first app start. A manual refresh then works immediately,
@@ -1064,10 +1071,11 @@ class YouTubeViewModel @Inject constructor(
                         for (attempt in 0..2) {
                             delay(400L * (attempt + 1))
                             rows = loadCoordinator.request("youtube", "view-retry:${selectedFeed.key}:$cacheRevision:$generation:$attempt", BrowseLoadPriority.VISIBLE) {
-                                engine.feed(selectedFeed.key) { rows ->
+                                withTopRows(engine.feed(selectedFeed.key) { incoming ->
+                                    val rows = withTopRows(incoming)
                                     partialRows = rows
                                     if (coldStale == null) showRows(cacheKey, rows, cacheRevision, generation)
-                                }
+                                })
                             }
                             if (rows.isNotEmpty()) break
                         }
