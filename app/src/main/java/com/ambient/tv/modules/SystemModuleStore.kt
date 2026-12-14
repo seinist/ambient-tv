@@ -19,15 +19,21 @@ import kotlinx.serialization.json.Json
 /**
  * Private, versioned package store. Publishing an archive does not activate
  * native code. A runtime loader must separately validate and materialize it.
- * The caller supplies a private no-backup directory and a pinned trust key.
+ * The caller supplies a private no-backup directory and the trust boundary.
+ * A local catalog (signed with the APK key) is a deliberate user installation:
+ * it neither needs nor raises the automatic update floor of the channel.
  */
 internal class SystemModuleStore(
     private val root: File,
-    private val publicKey: String,
+    private val trust: SystemModuleTrust,
     private val processAbi: String,
     private val hostApi: Int,
     private val sdk: Int,
 ) {
+    /** Channel-only store, as before local catalogs existed. */
+    constructor(root: File, publicKey: String, processAbi: String, hostApi: Int, sdk: Int) :
+        this(root, SystemModuleTrust(publicKey), processAbi, hostApi, sdk)
+
     @Serializable
     private data class Pointer(val id: String, val tag: String, val build: SystemModuleBuild)
     @Serializable
@@ -56,7 +62,7 @@ internal class SystemModuleStore(
         var winner: SignedCatalog? = null
         var newest: SystemModuleBuild? = null
         for (catalog in catalogs) {
-            val manifest = SystemModuleChannel.authenticate(catalog.manifest, catalog.signature, publicKey, catalog.tag)
+            val manifest = trust.authenticate(catalog.manifest, catalog.signature, catalog.tag)
             for (build in manifest.modules.filter { it.module == module.id }) {
                 val key = Triple(build.version, build.abi, build.profile)
                 val prior = seen.putIfAbsent(key, build)
@@ -100,14 +106,15 @@ internal class SystemModuleStore(
         openArchive: (SystemModuleBuild) -> InputStream,
     ): Package? = locked(module) { directory ->
         val state = readState(directory)
-        val manifest = SystemModuleChannel.authenticate(manifestBytes, signature, publicKey, tag)
+        val manifest = trust.authenticate(manifestBytes, signature, tag)
+        val local = SystemModuleChannel.isLocalTag(tag)
         val build = SystemModuleChannel.select(
-            manifest, module, processAbi, hostApi, sdk, profile, maxOf(1, state.highWater), compatible,
+            manifest, module, processAbi, hostApi, sdk, profile, if (local) 1 else maxOf(1, state.highWater), compatible,
         ) ?: return@locked null
         val identity = "${build.abi}/${build.profile}"
         val remembered = state.highWaterBuilds + listOfNotNull(state.current, state.previous)
             .filter { it.build.version == state.highWater }.associate { "${it.build.abi}/${it.build.profile}" to it.build }
-        if (build.version == state.highWater && remembered[identity]?.let { it != build } == true)
+        if (!local && build.version == state.highWater && remembered[identity]?.let { it != build } == true)
             throw SystemModuleTrustException("Conflicting module payload at existing version")
         // A signed archive can still belong to an older host binding.
         // Never displace a compatible rollback with an incompatible selection.
@@ -143,9 +150,14 @@ internal class SystemModuleStore(
             // sync fails after rename. Never delete a possibly referenced package.
             beforePublish()
             publicationStarted = true
-            val floorBuilds = if (build.version == state.highWater) remembered + (identity to build)
-                else mapOf(identity to build)
-            writeState(directory, State(pointer, rollback, maxOf(state.highWater, build.version), floorBuilds))
+            // A local installation keeps the channel's floor: a later channel update
+            // can replace it, and it never blocks one by its own version number.
+            if (local) writeState(directory, State(pointer, rollback, state.highWater, remembered))
+            else {
+                val floorBuilds = if (build.version == state.highWater) remembered + (identity to build)
+                    else mapOf(identity to build)
+                writeState(directory, State(pointer, rollback, maxOf(state.highWater, build.version), floorBuilds))
+            }
             result
         } finally {
             if (!publicationStarted) packageDir.deleteRecursively()
@@ -155,6 +167,11 @@ internal class SystemModuleStore(
     /** Selection metadata only, for recovery actions; never use as executable trust evidence. */
     fun selectedMetadata(module: SystemModule): SystemModuleBuild? = locked(module) { directory ->
         readState(directory).current?.build
+    }
+
+    /** Tag of the selected catalog, for display only (never trust evidence). */
+    fun selectedTag(module: SystemModule): String? = locked(module) { directory ->
+        readState(directory).current?.tag
     }
 
     /** Re-authenticate the stored manifest and archive before exposing it. */
@@ -212,9 +229,9 @@ internal class SystemModuleStore(
         val dir = File(directory, pointer.id)
         if (!Files.isDirectory(dir.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw SystemModuleTrustException("Invalid stored module directory")
-        val manifest = SystemModuleChannel.authenticate(
+        val manifest = trust.authenticate(
             readBounded(File(dir, "manifest.json"), SystemModuleChannel.MAX_MANIFEST_BYTES),
-            readBounded(File(dir, "manifest.sig"), 256), publicKey, pointer.tag,
+            readBounded(File(dir, "manifest.sig"), trust.maxSignatureBytes(pointer.tag)), pointer.tag,
         )
         val build = pointer.build
         if (build.module != module.id || build !in manifest.modules)

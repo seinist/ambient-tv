@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="module_settings_title">Systembibliotheken</string>
-    <string name="module_settings_description">Optionale Komponenten herunterladen. Änderungen werden nach einem Neustart von Ambient TV wirksam.</string>
+    <string name="module_settings_description">Optionale Komponenten herunterladen oder aus einer Datei installieren. Änderungen werden nach einem Neustart von Ambient TV wirksam.</string>
     <string name="module_settings_shaders">Vulkan-Shader-Voreinstellungen</string>
     <string name="module_settings_installed">Heruntergeladene Version: %1$d</string>
     <string name="module_settings_no_override">Keine heruntergeladene Bibliotheksversion</string>
     <string name="module_settings_no_key">Downloads nicht verfügbar: Der Prüfschlüssel fehlt.</string>
     <string name="module_settings_install">Herunterladen / aktualisieren</string>
     <string name="module_settings_rollback">Vorherige Version</string>
-    <string name="module_settings_remove">Download entfernen</string>
+    <string name="module_settings_remove">Installierte Version entfernen</string>
     <string name="module_settings_restart">Auswahl gespeichert. App neu starten, um sie anzuwenden.</string>
     <string name="module_settings_no_candidate">Kein kompatibles Paket oder keine vorherige Version verfügbar.</string>
     <string name="module_settings_error">Modulvorgang fehlgeschlagen. Die bestehende Auswahl wurde nicht absichtlich ersetzt.</string>
@@ -32,4 +32,12 @@
     <string name="update_variant_preview">Die Vorschau verwendet keine stabilen App-Updates.</string>
     <string name="module_settings_incompatible_selection">Die heruntergeladene Version passt nicht zur installierten App. Aktualisiere das Modul. Eine integrierte Bibliothek wird verwendet, falls vorhanden.</string>
     <string name="module_settings_unchanged">Die Auswahl ist bereits aktuell. Kein Neustart erforderlich.</string>
+    <string name="module_settings_install_file">Aus Datei installieren</string>
+    <string name="module_settings_file_title">Systembibliotheken-Paket wählen</string>
+    <string name="module_settings_file_empty">Hier liegen keine Systembibliotheken-Pakete (ambient-tv-modules-….zip).</string>
+    <string name="module_settings_file_reading">Wird aus der Datei installiert …</string>
+    <string name="module_settings_file_installed">Aus Datei installiert: %1$s</string>
+    <string name="module_settings_file_failed">Nicht installiert (inkompatibel oder beschädigt): %1$s</string>
+    <string name="module_settings_file_invalid">Diese Datei ist kein für diese App signiertes Systembibliotheken-Paket.</string>
+    <string name="module_settings_installed_local">Aus Datei installiert: Version %1$d</string>
 </resources>

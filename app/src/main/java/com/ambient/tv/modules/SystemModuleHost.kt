@@ -151,7 +151,7 @@ internal object SystemModuleHost {
         if (!root.mkdirs() && !Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw IOException("Cannot open module host storage")
         val processAbi = processAbi() ?: throw IOException("Unsupported process ABI")
-        val store = SystemModuleStore(File(root, "packages"), BuildConfig.CORES_PUBLIC_KEY,
+        val store = SystemModuleStore(File(root, "packages"), trust(context),
             processAbi, HOST_API, Build.VERSION.SDK_INT)
         val runtimeRoot = File(root, "runtime")
         val file = RandomAccessFile(File(root, "process.lease"), "rw")
@@ -181,6 +181,12 @@ internal object SystemModuleHost {
         }
     }
 
+    @Volatile private var trustInstance: SystemModuleTrust? = null
+    private fun trust(context: Context): SystemModuleTrust =
+        trustInstance ?: synchronized(this) {
+            trustInstance ?: SystemModuleTrust.forApp(context, BuildConfig.CORES_PUBLIC_KEY).also { trustInstance = it }
+        }
+
     private fun processAbi(): String? {
         val abis = if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
         return abis.firstOrNull { it in setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
@@ -191,8 +197,8 @@ internal object SystemModuleHost {
 
     private fun selectedPackage(module: SystemModule): SystemModuleStore.Package? {
         return try {
-            val pkg = if (app == null || BuildConfig.CORES_PUBLIC_KEY.isBlank()) null
-                else session.store.currentForSelection(module)
+            // Channel and local packages authenticate per tag; neither needs the other's key.
+            val pkg = if (app == null) null else session.store.currentForSelection(module)
             SystemModuleAvailability.observeSelection(module, pkg?.build?.version)
             pkg
         } catch (e: Exception) {
@@ -235,19 +241,55 @@ internal object SystemModuleHost {
     }
 
     fun remove(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {
-        require(module in supported && downloadsEnabled)
+        require(module in supported)
         val old = session.store.selectedMetadata(module)
         session.store.remove(module)
         if (old != null) markChanged(module, old, null)
     }
 
     fun rollback(module: SystemModule): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
-        require(module in supported && downloadsEnabled)
+        require(module in supported)
         val old = session.store.selectedMetadata(module)
         val result = session.store.rollback(module) { session.runtime.validateCandidate(module, it) }?.build
         if (result != null && result != old) markChanged(module, old, result)
         result
     }
+
+    /**
+     * Installs every module of a local bundle (./build.sh modular-local) that this app
+     * uses. The catalog must be signed with this APK's own key. Each module is staged,
+     * verified and validated exactly like a download; one failure leaves the others.
+     */
+    fun installLocalBundle(file: File, check: () -> Unit = {}): List<SystemModuleLocalResult> {
+        val context = checkNotNull(app) { "System module host not initialized" }
+        return SystemModuleLocalBundle.open(file, trust(context)).use { bundle ->
+            val modules = bundle.modules(supported)
+            if (modules.isEmpty()) throw SystemModuleTrustException("Bundle contains no module of this app")
+            modules.map { module ->
+                check()
+                synchronized(moduleLocks.getValue(module)) {
+                    runCatching {
+                        val old = session.store.selectedMetadata(module)
+                        val result = session.store.install(module, bundle.tag, bundle.manifestBytes, bundle.signature,
+                            validateCandidate = { session.runtime.validateCandidate(module, it) },
+                            compatible = { session.runtime.matchesHost(module, it) },
+                        ) { build -> bundle.open(build) }?.build
+                        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
+                            markChanged(module, old, result)
+                        SystemModuleLocalResult(module, result, failed = false)
+                    }.getOrElse { error ->
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        timber.log.Timber.w(error, "Local module %s not installed", module.id)
+                        SystemModuleLocalResult(module, null, failed = true)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whether the selected package of [module] came from a local bundle. */
+    fun selectedIsLocal(module: SystemModule): Boolean =
+        runCatching { session.store.selectedTag(module)?.let(SystemModuleChannel::isLocalTag) == true }.getOrDefault(false)
 
     private fun markChanged(module: SystemModule, old: SystemModuleBuild?, new: SystemModuleBuild?) {
         // If the previous selection has not been loaded, never activate the
