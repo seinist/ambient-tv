@@ -154,7 +154,8 @@ build_abi() {
     -DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE="$PROJECTM_LTO" \
     -DCMAKE_C_FLAGS_RELEASE="${optimize[*]} -DNDEBUG $profile_flag" \
     -DCMAKE_CXX_FLAGS_RELEASE="${optimize[*]} -DNDEBUG $shader_cache_flag $profile_flag" \
-    -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="$profile_link" \
+    -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+    -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="-Wl,-z,max-page-size=16384 $profile_link" \
     -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DBUILD_TESTING=OFF \
     -DENABLE_PLAYLIST=OFF \
@@ -176,10 +177,13 @@ build_abi() {
     -I"$prefix/include" \
     "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" \
     -L"$dest" -lprojectM-4 -llog -landroid -lGLESv3 -lEGL \
-    -Wl,-z,defs -Wl,-soname,libambientprojectm.so \
+    -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-soname,libambientprojectm.so \
     -o "$dest/libambientprojectm.so"
 
   [[ -s "$dest/libprojectM-4.so" && -s "$dest/libambientprojectm.so" ]] || { echo "projectM install verification failed for $abi" >&2; exit 1; }
+  # Every ABI ships 16 KiB-aligned segments: the system module loader requires them on all devices.
+  python3 "$ROOT_DIR/scripts/check_elf_pages.py" "$dest/libprojectM-4.so" "$dest/libambientprojectm.so" ||
+    { echo "projectM libraries for $abi are not 16 KiB aligned" >&2; exit 1; }
   echo "projectM ready for $abi"
 }
 

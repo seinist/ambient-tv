@@ -891,7 +891,51 @@ run_gradle() {
     else
         options+=(--no-configuration-cache)
     fi
-    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "$@"
+    local -a j2v8=()
+    if j2v8_source_active; then j2v8=("-PJ2V8_SOURCE_DIR=$J2V8_SOURCE_DIR_PATH"); fi
+    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "${j2v8[@]}" "$@"
+}
+
+# J2V8 from source (CI workflow j2v8-source-build.yml), staged by ./build.sh j2v8-source.
+# Once staged, every build links it instead of the legacy 4 KiB prebuilt; J2V8_SOURCE=0 opts out.
+J2V8_SOURCE_DIR_PATH="$ROOT_DIR/third_party/j2v8-source"
+j2v8_source_active() {
+    [[ "${J2V8_SOURCE:-1}" != 0 && -f "$J2V8_SOURCE_DIR_PATH/source-run.txt" ]]
+}
+
+fetch_j2v8_source() {
+    local run="${1:-}"
+    command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) is required"
+    [[ -d "$ROOT_DIR/third_party/smarttube/SharedModules/j2v8" ]] || fail "SmartTube sources missing; run ./build.sh youtube-engine first."
+    if [[ -z "$run" ]]; then
+        # Newest run whose four source builds AND the Android JNI/JavaScript test passed.
+        run="$(gh run list --repo seinist/ambient-tv --workflow j2v8-source-build.yml --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId')"
+        [[ -n "$run" && "$run" != null ]] || fail "No successful J2V8 source build run found"
+    fi
+    [[ "$run" =~ ^[0-9]+$ ]] || fail "Usage: $0 j2v8-source [workflow-run-id]"
+    gh run view "$run" --repo seinist/ambient-tv --json jobs \
+        --jq '.jobs[] | select(.name == "android-runtime") | .conclusion' | grep -qx success ||
+        fail "Run $run has no passed android-runtime (JNI/JavaScript) test"
+    local work
+    work="$(mktemp -d)"
+    gh run download "$run" --repo seinist/ambient-tv --pattern 'experimental-j2v8-source-*' --dir "$work/artifacts" ||
+        { rm -rf "$work"; fail "Downloading J2V8 artifacts of run $run failed"; }
+    # Re-verifies identity, evidence hashes, JNI exports and ELF of every ABI before use.
+    python3 "$ROOT_DIR/scripts/build_j2v8_from_source.py" --stage "$work/artifacts" \
+        --shared "$ROOT_DIR/third_party/smarttube/SharedModules" --output "$work/staged" ||
+        { rm -rf "$work"; fail "J2V8 source artifacts of run $run failed verification"; }
+    python3 "$ROOT_DIR/scripts/check_elf_pages.py" "$work"/staged/*/libj2v8.so ||
+        { rm -rf "$work"; fail "J2V8 source libraries are not 16 KiB aligned"; }
+    local abi
+    for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+        cp "$work/artifacts/experimental-j2v8-source-$abi/source-build.json" "$work/staged/$abi/"
+    done
+    printf '%s\n' "$run" > "$work/staged/source-run.txt"
+    rm -rf "$J2V8_SOURCE_DIR_PATH"
+    mv "$work/staged" "$J2V8_SOURCE_DIR_PATH"
+    rm -rf "$work"
+    log "J2V8 source build of run $run staged in ${J2V8_SOURCE_DIR_PATH#$ROOT_DIR/}; builds use it from now on (J2V8_SOURCE=0 opts out)."
 }
 
 run_release_gradle() {
@@ -1348,6 +1392,11 @@ build_modular_local() {
     [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
     alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
     rm -rf "$MODULAR_LOCAL_DIR"
+    if j2v8_source_active; then
+        log "SmartTube J2V8: source build of CI run $(cat "$J2V8_SOURCE_DIR_PATH/source-run.txt") (16 KiB)"
+    else
+        warn "SmartTube J2V8: legacy prebuilt (4 KiB); its armv7/x86 module bundles are left out. ./build.sh j2v8-source stages the source build."
+    fi
 
     # 1) Full: every engine bundled; the module packages are taken from exactly these APKs.
     # Plain subshells (never "( … ) || fail"): errexit must stay active inside the builds.
@@ -1698,6 +1747,8 @@ Modular with modules (local, no GitHub):
                                    (MODULE_BUNDLE_ONLY=mpv,svp limits the bundles)
   modules-push [adb-ip[:port]]     Copy the module bundles to /sdcard/Download; install them in the app:
                                    Settings → About → System libraries → Install from file
+  j2v8-source [run-id]             Stage the verified J2V8 source build (16 KiB, CI j2v8-source-build.yml)
+                                   in third_party/j2v8-source; later builds use it (J2V8_SOURCE=0 opts out)
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1778,6 +1829,11 @@ case "$MODE" in
     lang-packs-publish)
         [[ $# -eq 2 ]] || fail "Usage: $0 lang-packs-publish <app-release-tag>"
         publish_lang_packs "$2"
+        exit 0
+        ;;
+    j2v8-source)
+        [[ $# -le 2 ]] || fail "Usage: $0 j2v8-source [workflow-run-id]"
+        fetch_j2v8_source "${2:-}"
         exit 0
         ;;
     modules-push)

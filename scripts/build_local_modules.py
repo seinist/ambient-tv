@@ -172,8 +172,10 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
     stale += [path for path in args.output.glob(BUNDLE_PREFIX + "*.json")]
     for path in stale:
         path.unlink()
+    apk_for = {abi: apk for apk in args.apk for abi in apk_libraries(apk)}
     bundles = []
     summary = []
+    skipped = []
     with tempfile.TemporaryDirectory(prefix="ambient-modules-") as temp:
         for module in modules:
             # One signed catalog per module, like the GitHub releases (modules-<module>-v<run>).
@@ -183,11 +185,21 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
             notices = Path(temp, "notices", module)
             notices.mkdir(parents=True)
             licenses = [collect_notices(module, notices)]
-            entries = packages.build_entries(
-                module, staging, args.version, args.apk, licenses,
-                vlc_aar=args.vlc_aar, monogram_dex_dir=args.monogram_dex_dir,
-                smarttube_dex_dir=args.smarttube_dex_dir,
-                libretrodroid_dex_dir=args.libretrodroid_dex_dir, abis=abis)
+            # Package ABI by ABI: a library the app would refuse (below 16 KiB alignment)
+            # leaves out that ABI's bundle only, with a warning, never the whole build.
+            entries = []
+            for abi in abis:
+                try:
+                    entries += packages.build_entries(
+                        module, staging, args.version, [apk_for[abi]], licenses,
+                        vlc_aar=args.vlc_aar, monogram_dex_dir=args.monogram_dex_dir,
+                        smarttube_dex_dir=args.smarttube_dex_dir,
+                        libretrodroid_dex_dir=args.libretrodroid_dex_dir, abis=[abi])
+                except packages.UnalignedLibraryError as error:
+                    print(f"Skipping {module} for {abi}: {error}", file=sys.stderr)
+                    skipped.append({"module": module, "abi": abi, "reason": str(error)})
+            if not entries:
+                continue
             sizes = sum(entry["size"] for entry in entries)
             print(f"{module}: {len(entries)} package(s), {sizes / 1024**2:.1f} MiB")
             manifest = packages.write_manifest(staging, tag, entries)
@@ -210,7 +222,7 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
             bundles.extend(module_bundles)
             summary.append({"module": module, "tag": tag, "bundles": [bundle.name for bundle in module_bundles]})
     (args.output / f"{BUNDLE_PREFIX}{args.label}.json").write_text(json.dumps({
-        "version": args.version, "abis": abis, "modules": summary,
+        "version": args.version, "abis": abis, "modules": summary, "skipped": skipped,
     }, indent=2, sort_keys=True) + "\n")
     return bundles
 

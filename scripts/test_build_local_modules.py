@@ -12,11 +12,12 @@ import build_local_modules as local  # noqa: E402
 from lang_packs import Signer  # noqa: E402
 
 
-def shared_library(directory: Path, soname: str) -> bytes:
+def shared_library(directory: Path, soname: str, page_size: int = 16384) -> bytes:
     source = directory / "empty.c"
     source.write_text("int ambient_module_probe(void) { return 1; }\n")
     output = directory / soname
-    subprocess.run(["gcc", "-shared", "-fPIC", "-nostdlib", f"-Wl,-soname,{soname}", "-o", str(output), str(source)],
+    subprocess.run(["gcc", "-shared", "-fPIC", "-nostdlib", f"-Wl,-z,max-page-size={page_size}",
+                    f"-Wl,-soname,{soname}", "-o", str(output), str(source)],
                    check=True, capture_output=True)
     return output.read_bytes()
 
@@ -95,6 +96,19 @@ class BuildLocalModulesTest(unittest.TestCase):
         self.assertEqual(summary["modules"], [{"module": "shaders", "tag": "modules-local-shaders-v7", "bundles": [
             "ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
             "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"]}])
+
+    def test_unaligned_abi_is_left_out(self):
+        apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
+        with zipfile.ZipFile(apks[1], "w") as archive:
+            archive.writestr("lib/armeabi-v7a/liblibrashader_capi.so",
+                             shared_library(self.root, "liblibrashader_capi.so", page_size=4096))
+        bundles = self.build(self.args(apks))
+        self.assertEqual([bundle.name for bundle in bundles], ["ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip"])
+        with zipfile.ZipFile(bundles[0]) as archive:
+            catalog = json.loads(archive.read("manifest.json"))
+        self.assertEqual([entry["abi"] for entry in catalog["modules"]], ["arm64-v8a"])
+        summary = json.loads((self.root / "out/ambient-tv-modules-1.2.3.45-local.json").read_text())
+        self.assertEqual([(item["module"], item["abi"]) for item in summary["skipped"]], [("shaders", "armeabi-v7a")])
 
     def test_rebuild_removes_stale_bundles(self):
         apks = [self.apk("arm64.apk", ["arm64-v8a"])]

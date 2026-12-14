@@ -933,6 +933,18 @@ source state and one reserved local version:
    APK signing key, and one bundle per ABI
    `ambient-tv-modules-<module>-<abi>-<version>.zip` (that module's catalog,
    signature and packages for the ABI, stored uncompressed). `MODULE_BUNDLE_ONLY=mpv,svp` limits the set.
+   Every packaged library must have 16 KiB-aligned PT_LOAD segments, the same rule
+   the app enforces on every ABI (`SystemModuleBinary`);
+   `package_system_modules.write_package` refuses anything else. Locally such an ABI
+   is left out with a warning (listed under `skipped` in the summary JSON), e.g.
+   SmartTube on armeabi-v7a/x86/x86_64 with the legacy prebuilt `libj2v8.so`
+   (4 KiB). `./build.sh j2v8-source [run-id]` stages the J2V8 source build instead:
+   the four ABIs of the newest (or given) `j2v8-source-build.yml` run whose Android
+   JNI/JavaScript test passed, re-verified by `build_j2v8_from_source.py --stage`
+   and 16 KiB-checked, in `third_party/j2v8-source`. While staged, every build links
+   it (Gradle property `J2V8_SOURCE_DIR`, also for release; `J2V8_SOURCE=0` opts
+   out), so SmartTube bundles exist for all ABIs. Channel publication of SmartTube
+   stays blocked until that runtime is reviewed for release.
 3. Modular APKs (`MODULE_PACKAGING=modular-preview`, `MONOGRAM_NATIVE=0`) into
    `dist/modular-local/modular`.
 

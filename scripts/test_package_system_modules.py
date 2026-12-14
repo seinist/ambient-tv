@@ -1,6 +1,8 @@
 import hashlib
 import io
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -9,7 +11,39 @@ import zipfile
 import package_system_modules as packages
 
 
+def shared_library(directory, page_size):
+    source = Path(directory) / "probe.c"
+    source.write_text("int ambient_probe(void) { return 1; }\n")
+    output = Path(directory) / f"libprobe-{page_size}.so"
+    subprocess.run(["gcc", "-shared", "-fPIC", "-nostdlib", f"-Wl,-z,max-page-size={page_size}",
+                    "-o", str(output), str(source)], check=True, capture_output=True)
+    return output.read_bytes()
+
+
+@unittest.skipUnless(shutil.which("gcc"), "gcc required")
+class PageAlignmentTest(unittest.TestCase):
+    def test_refuses_libraries_below_16_kib(self):
+        with tempfile.TemporaryDirectory() as root:
+            aligned, small = shared_library(root, 16384), shared_library(root, 4096)
+            packages.check_page_alignment("projectm", "x86_64", {"lib/libgood.so": aligned, "licenses/NOTICE": b"n"})
+            with self.assertRaisesRegex(packages.UnalignedLibraryError, "projectm/x86_64: libsmall.so is not 16 KiB"):
+                packages.check_page_alignment("projectm", "x86_64", {"lib/libgood.so": aligned, "lib/libsmall.so": small})
+            out = Path(root) / "out"
+            out.mkdir()
+            with self.assertRaises(packages.UnalignedLibraryError):
+                packages.write_package(out, "projectm", "x86_64", 1, {"lib/libsmall.so": small})
+            self.assertEqual(list(out.iterdir()), [])
+            with self.assertRaises(ValueError):
+                packages.check_page_alignment("projectm", "x86_64", {"lib/libbroken.so": b"not an elf"})
+
+
 class SystemModulePackageTest(unittest.TestCase):
+    def setUp(self):
+        # Payloads here are placeholders; PageAlignmentTest covers real ELF files.
+        patcher = mock.patch.object(packages, "check_page_alignment")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_deterministic_regular_file_zip_and_digest(self):
         with tempfile.TemporaryDirectory() as root:
             a = Path(root) / "a"

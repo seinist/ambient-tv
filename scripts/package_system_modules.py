@@ -13,6 +13,8 @@ import re
 import subprocess
 import zipfile
 
+from check_elf_pages import MIN_ALIGN, stream_load_alignments
+
 ROOT = Path(__file__).resolve().parents[1]
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 SEGMENT = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]{0,127}\Z")
@@ -51,10 +53,29 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class UnalignedLibraryError(ValueError):
+    """A packaged library the app would refuse: PT_LOAD segments below 16 KiB."""
+
+
+def check_page_alignment(module, abi, files):
+    """The app loads module libraries only with 16 KiB-aligned segments, on every ABI
+    (SystemModuleBinary); refuse such a package here instead of on the device."""
+    for name, data in sorted(files.items()):
+        if not (name.startswith("lib/") and name.endswith(".so")):
+            continue
+        aligns = stream_load_alignments(io.BytesIO(data), name)
+        low = sorted({align for align in aligns if align < MIN_ALIGN})
+        if not aligns or low:
+            raise UnalignedLibraryError(
+                f"{module}/{abi}: {name[4:]} is not 16 KiB aligned (PT_LOAD align {[hex(a) for a in low]}); "
+                "rebuild it with -Wl,-z,max-page-size=16384")
+
+
 def write_package(out, module, abi, version, files, shared=None, binding=None):
     if not files or len(files) > 4096 or sum(map(len, files.values())) > 512 * 1024**2:
         raise ValueError("package expansion exceeds limits")
     validate_package_paths(files, abi)
+    check_page_alignment(module, abi, files)
     asset = f"{module}--{abi}--baseline.zip"
     path = out / asset
     with zipfile.ZipFile(path, "x", compression=zipfile.ZIP_DEFLATED, allowZip64=False) as archive:
