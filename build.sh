@@ -1112,8 +1112,9 @@ package_release_variant_output() {
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
-    local prefix=ambient-tv
-    [[ "${MODULE_PACKAGING:-full}" != modular ]] || prefix=ambient-tv-modular
+    # APK_NAME_PREFIX: modular-local names its Full and Modular APKs apart (ambient-tv-full/-modular).
+    local prefix="${APK_NAME_PREFIX:-ambient-tv}"
+    [[ -n "${APK_NAME_PREFIX:-}" || "${MODULE_PACKAGING:-full}" != modular ]] || prefix=ambient-tv-modular
     local signed_dest="$DIST_DIR/${prefix}-${suffix}-${label}.apk"
     local unsigned_dest="$DIST_DIR/${prefix}-${suffix}-unsigned-${label}.apk"
 
@@ -1402,7 +1403,7 @@ build_modular_local() {
     # Plain subshells (never "( … ) || fail"): errexit must stay active inside the builds.
     local -a full_apks full_abis
     (
-        export MODULE_PACKAGING=full
+        export MODULE_PACKAGING=full APK_NAME_PREFIX=ambient-tv-full
         DIST_DIR="$MODULAR_LOCAL_DIR/full"
         build_release "$abi_mode"
         # Isolated adapter DEX of the same class graph (Monogram, SmartTube, LibretroDroid).
@@ -1433,7 +1434,8 @@ build_modular_local() {
     # 2) Module bundles: one per module and ABI (like the per-module GitHub releases), version = build time (never blocks a GitHub update).
     local label
     label="$(basename "${full_apks[0]}" .apk)"
-    label="${label#ambient-tv-*-}"
+    label="${label#ambient-tv-full-}"
+    label="${label#*-}"  # the ABI (arm64, armv7, x86, x86_64)
     label="${label//[^A-Za-z0-9._-]/_}"
     label="${label:0:40}"
     local -a bundle_args=()
@@ -1456,7 +1458,7 @@ build_modular_local() {
     # 3) Modular: the same app without the packaged engines.
     (
         # Preview packaging: a local build has no reviewed stable Modular update channel.
-        export MODULE_PACKAGING=modular-preview MONOGRAM_NATIVE=0
+        export MODULE_PACKAGING=modular-preview MONOGRAM_NATIVE=0 APK_NAME_PREFIX=ambient-tv-modular
         DIST_DIR="$MODULAR_LOCAL_DIR/modular"
         build_release "$abi_mode"
     )

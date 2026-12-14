@@ -77,6 +77,8 @@ DIST_DIR="$ROOT_DIR/dist"
 log() { :; }
 fail() { echo "FAIL: $*"; exit 1; }
 signing_available() { return 0; }
+warn() { :; }
+j2v8_source_active() { return 1; }
 openssl() { :; }
 keytool() { :; }
 readelf() { :; }
@@ -85,7 +87,8 @@ build_release() {
     mkdir -p "$DIST_DIR"
     echo "release:$1:$MODULE_PACKAGING:${MONOGRAM_NATIVE-unset}:${DIST_DIR#$ROOT_DIR/}"
     [[ "$MODULE_PACKAGING" == full ]] && export MONOGRAM_NATIVE=1
-    UPDATE_APKS=("$DIST_DIR/ambient-tv-arm64-1.2.3+local.apk" "$DIST_DIR/ambient-tv-armv7-1.2.3+local.apk")
+    UPDATE_APKS=("$DIST_DIR/${APK_NAME_PREFIX:-ambient-tv}-arm64-1.2.3+local.apk" "$DIST_DIR/${APK_NAME_PREFIX:-ambient-tv}-armv7-1.2.3+local.apk")
+    echo "name:${APK_NAME_PREFIX:-unset}"
     UPDATE_ABIS=(arm64-v8a armeabi-v7a)
 }
 run_release_gradle() { echo "gradle:$*"; mkdir -p "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex"; touch "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex/classes.dex"; }
@@ -97,9 +100,10 @@ python3() { echo "bundle:$* pw=$AMBIENT_TV_KEYSTORE_PASSWORD/$AMBIENT_TV_KEY_PAS
                 check=True, capture_output=True, text=True, env=dict(os.environ, MODULE_PACKAGING="outer"),
             ).stdout.splitlines()
         self.assertEqual(result[0], "release:arm-only:full:unset:dist/modular-local/full")
+        self.assertEqual(result.pop(1), "name:ambient-tv-full")
         self.assertEqual(result[1], "gradle::app:exportMonogramAdapterDex -PAPK_ABI=arm-only -PMONOGRAM_NATIVE=1")
         bundle = result[2]
-        self.assertIn("--apk " + directory + "/dist/modular-local/full/ambient-tv-arm64-1.2.3+local.apk", bundle)
+        self.assertIn("--apk " + directory + "/dist/modular-local/full/ambient-tv-full-arm64-1.2.3+local.apk", bundle)
         self.assertIn("--abis arm64-v8a armeabi-v7a", bundle)
         self.assertIn("--monogram-dex-dir " + directory + "/app/build/outputs/system-modules/monogram-dex", bundle)
         self.assertIn("--label 1.2.3_local", bundle)
@@ -107,6 +111,7 @@ python3() { echo "bundle:$* pw=$AMBIENT_TV_KEYSTORE_PASSWORD/$AMBIENT_TV_KEY_PAS
         self.assertIn("--output " + directory + "/dist/modular-local/modules", bundle)
         self.assertTrue(bundle.endswith("pw=sp/kp"))
         self.assertEqual(result[3], "release:arm-only:modular-preview:0:dist/modular-local/modular")
+        self.assertEqual(result[4], "name:ambient-tv-modular")
         # Stages run in subshells: the caller's packaging and DIST_DIR stay untouched.
         self.assertEqual(result[-1], "done:outer")
 

@@ -920,7 +920,8 @@ runtime compatibility have been checked. Do not merge it early.
 `./build.sh modular-local [arm]` builds everything without GitHub, from one
 source state and one reserved local version:
 
-1. Full APKs (every engine bundled) into `dist/modular-local/full`, plus the
+1. Full APKs (every engine bundled) into `dist/modular-local/full`
+   (`ambient-tv-full-<abi>-<version>.apk`), plus the
    isolated adapter DEX exports of the same class graph (Monogram when
    `MONOGRAM_NATIVE=1`, SmartTube when its sources are present, LibretroDroid
    with `LIBRETRO_DEX_MODULE=1`).
@@ -946,7 +947,7 @@ source state and one reserved local version:
    out), so SmartTube bundles exist for all ABIs. Channel publication of SmartTube
    stays blocked until that runtime is reviewed for release.
 3. Modular APKs (`MODULE_PACKAGING=modular-preview`, `MONOGRAM_NATIVE=0`) into
-   `dist/modular-local/modular`.
+   `dist/modular-local/modular` (`ambient-tv-modular-<abi>-<version>.apk`).
 
 Only the release signing key (keystore.properties or `AMBIENT_TV_KEYSTORE_*`)
 signs bundles; there is no debug or free-standing local key, and
