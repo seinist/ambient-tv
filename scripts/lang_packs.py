@@ -206,16 +206,24 @@ class Signer:
             raise ValueError("signing needs a PEM key or a keystore")
         p12 = Path(self._dir, "key.p12")
         transfer = "transfer-" + os.urandom(12).hex()
-        subprocess.run(["keytool", "-importkeystore", "-noprompt", "-srckeystore", str(keystore),
-                        "-srcstorepass", store_password, "-srcalias", alias, "-srckeypass", key_password or store_password,
-                        "-destkeystore", str(p12), "-deststoretype", "PKCS12", "-deststorepass", transfer,
-                        "-destkeypass", transfer], check=True, capture_output=True)
+        # Passwords go through the environment, never the process list.
+        env = dict(os.environ, LANG_PACK_STORE_PASS=store_password, LANG_PACK_KEY_PASS=key_password or store_password,
+                   LANG_PACK_TRANSFER=transfer)
+        result = subprocess.run(["keytool", "-importkeystore", "-noprompt", "-srckeystore", str(keystore),
+                                 "-srcstorepass:env", "LANG_PACK_STORE_PASS", "-srcalias", alias,
+                                 "-srckeypass:env", "LANG_PACK_KEY_PASS", "-destkeystore", str(p12),
+                                 "-deststoretype", "PKCS12", "-deststorepass:env", "LANG_PACK_TRANSFER",
+                                 "-destkeypass:env", "LANG_PACK_TRANSFER"], env=env, capture_output=True, text=True)
+        if result.returncode:
+            self.close()
+            reason = [line for line in (result.stdout + result.stderr).splitlines() if "error" in line.lower()]
+            raise ValueError("cannot read the signing key (alias or passwords wrong?): " + (reason[-1] if reason else keystore.name))
         self.key = Path(self._dir, "key.pem")
-        subprocess.run(["openssl", "pkcs12", "-in", str(p12), "-nocerts", "-nodes", "-passin", "pass:" + transfer,
-                        "-out", str(self.key)], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkcs12", "-in", str(p12), "-nocerts", "-nodes", "-passin", "env:LANG_PACK_TRANSFER",
+                        "-out", str(self.key)], env=env, check=True, capture_output=True)
         self.certificate = Path(self._dir, "cert.pem")
-        subprocess.run(["openssl", "pkcs12", "-in", str(p12), "-clcerts", "-nokeys", "-passin", "pass:" + transfer,
-                        "-out", str(self.certificate)], check=True, capture_output=True)
+        subprocess.run(["openssl", "pkcs12", "-in", str(p12), "-clcerts", "-nokeys", "-passin", "env:LANG_PACK_TRANSFER",
+                        "-out", str(self.certificate)], env=env, check=True, capture_output=True)
         p12.unlink()
 
     def sign(self, payload: bytes) -> bytes:

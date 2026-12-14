@@ -23,8 +23,12 @@ object LanguagePackStore {
     const val ORIGIN_GITHUB = "github"
     const val ORIGIN_FILE = "file"
 
-    /** UI languages delivered as packs: everything selectable except German and English. */
-    val PACK_TAGS: List<String> = LanguagePreferences.UI_LANGUAGE_TAGS - LanguagePreferences.BUILTIN_UI_LANGUAGE_TAGS.toSet()
+    /**
+     * UI languages delivered as packs: everything selectable except German and English
+     * (none in a LANG_BUILTIN=all build, whose APK carries every language).
+     */
+    val PACK_TAGS: List<String> = if (com.ambient.tv.BuildConfig.LANGUAGES_BUILT_IN) emptyList()
+        else LanguagePreferences.UI_LANGUAGE_TAGS - LanguagePreferences.BUILTIN_UI_LANGUAGE_TAGS.toSet()
 
     fun isPackLanguage(tag: String?): Boolean = tag != null && tag in PACK_TAGS
 
@@ -64,10 +68,6 @@ object LanguagePackStore {
     }
 
     fun isInstalled(context: Context, tag: String): Boolean = isPackLanguage(tag) && file(context, tag, "json").isFile
-
-    /** True when [tag] has text: built in, or its pack is installed. */
-    fun hasText(context: Context, tag: String?): Boolean =
-        tag != null && (tag in LanguagePreferences.BUILTIN_UI_LANGUAGE_TAGS || isInstalled(context, tag))
 
     fun installed(context: Context): List<Installed> {
         val catalog = runCatching { indexCatalog(context) }.getOrNull()

@@ -27,6 +27,9 @@
 #   ./build.sh nnedi3-shaders # pre-bundle additional NNEDI3 win8x4/win8x6 assets
 #   ./build.sh clean-mpv      # rebuild native MPV libraries from scratch
 #   ./build.sh gen-keystore   # create keystore/release.jks
+#   ./build.sh lang-packs [tag,...|all]       # signed language packs into dist/lang-packs (DEBUG=1: debug key)
+#   ./build.sh lang-packs-push [tag,...|all]  # build + adb push to /sdcard/Download for "install from file"
+#   ./build.sh lang-packs-publish <v-tag>     # GitHub workflow: publish packs for a released app version
 #   ./build.sh deps-check [key]  # check Gradle Maven catalog pins (stable by default)
 #   ./build.sh build-deps [key]  # update Maven pins, compile/test, rollback on failure
 #   ./build.sh deps-update [key] # alias for validated Maven update
@@ -61,6 +64,7 @@
 #   REFRESH_YOUTUBE_ENGINE=1  Developer-only: test independent upstream heads instead of pinned pair.
 #   SKIP_NNEDI3_VENDOR=1     Do not pre-bundle additional NNEDI3 shader assets.
 #   ADB_DEVICE=<ip[:port]>     Wireless ADB target for *-adb modes (default port 5555).
+#   LANG_BUILTIN=all          Build every UI language into the APK instead of language packs.
 #   PRIVATE_KEYS=1            Private release: build the account keys from private-keys.env
 #                             (git-ignored; template: private-keys.env.example) into the APK.
 #                             Settings then hide those inputs. PRIVATE_KEYS=<file> uses another
@@ -1477,6 +1481,72 @@ run_cores_command() {
     esac
 }
 
+# UI language packs (every language except German and English; scripts/lang_packs.py).
+# Built from the working tree and signed with the APK key, so the app built from the same tree
+# accepts them: the release keystore by default, the debug keystore with DEBUG=1.
+LANG_PACK_DIR="$DIST_DIR/lang-packs"
+
+lang_pack_tags() {
+    local -a tags=()
+    local arg
+    for arg in "$@"; do
+        IFS=',' read -r -a parts <<< "$arg"
+        tags+=("${parts[@]}")
+    done
+    [[ ${#tags[@]} -gt 0 ]] || tags=(all)
+    printf '%s\n' "${tags[@]}"
+}
+
+build_lang_packs() {
+    command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+    command -v openssl >/dev/null 2>&1 || fail "openssl is required to sign language packs"
+    command -v keytool >/dev/null 2>&1 || fail "keytool (JDK) is required to read the signing key"
+    local -a tags
+    mapfile -t tags < <(lang_pack_tags "$@")
+    local keystore alias store_password key_password
+    if [[ "${DEBUG:-0}" == 1 ]]; then
+        keystore="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+        [[ -f "$keystore" ]] || fail "Debug keystore not found: $keystore (it appears after the first ./build.sh debug)"
+        alias=androiddebugkey store_password=android key_password=android
+    else
+        signing_available || fail "No release signing configuration (keystore.properties or AMBIENT_TV_KEYSTORE_*). DEBUG=1 signs for debug APKs."
+        keystore="$(prop_value storeFile)"
+        [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+        alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
+    fi
+    rm -rf "$LANG_PACK_DIR"
+    log "Building language packs (${tags[*]}) signed with $(basename "$keystore")"
+    AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
+        python3 "$ROOT_DIR/scripts/lang_packs.py" build "${tags[@]}" --out "$LANG_PACK_DIR" \
+        --keystore "$keystore" --alias "$alias" --app-version "local" || fail "Language packs could not be built"
+}
+
+push_lang_packs() {
+    local adb target
+    adb="$(find_adb_binary || true)"
+    [[ -n "$adb" ]] || fail "adb was not found in PATH or Android SDK platform-tools"
+    local -a device=()
+    if [[ -n "${ADB_DEVICE:-}" ]]; then
+        target="$(normalize_adb_target "$ADB_DEVICE")"
+        "$adb" connect "$target" >/dev/null 2>&1 || true
+        device=(-s "$target")
+    fi
+    local zip
+    for zip in "$LANG_PACK_DIR"/*.zip; do
+        "$adb" "${device[@]}" push "$zip" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$zip")"
+    done
+    log "Copied to /sdcard/Download. Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
+}
+
+publish_lang_packs() {
+    local app_tag="${1:-}"
+    [[ "$app_tag" =~ ^v[0-9][0-9A-Za-z._+-]*$ ]] || fail "Usage: $0 lang-packs-publish <app-release-tag, e.g. v1.0.123>"
+    command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) is required"
+    # Signed on GitHub with the release keystore secrets, from the tag's texts.
+    gh workflow run lang-packs.yml --repo seinist/ambient-tv --ref main -f tag="$app_tag"
+    log "Started. Watch: gh run list --repo seinist/ambient-tv --workflow lang-packs.yml"
+}
+
 print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
@@ -1486,6 +1556,11 @@ Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
 Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC and Monogram caches)
+Language packs (all UI languages except German/English; published by GitHub only for a released app):
+  lang-packs [tag[,tag...]|all]       Build signed packs into dist/lang-packs (DEBUG=1: for debug APKs)
+  lang-packs-push [tag[,tag...]|all]  Build and copy them to /sdcard/Download via adb (ADB_DEVICE)
+  lang-packs-publish <v-tag>          Run the GitHub workflow for an already published app release
+  LANG_BUILTIN=all ./build.sh ...     APK with every language built in (no packs needed)
 Maven: deps-check [key], deps-update [key], build-deps [key]
        check-deps / update-deps remain legacy aliases
        build-deps validates changes and restores the previous catalog on failure.
@@ -1543,6 +1618,20 @@ case "$MODE" in
         ;;
     cores|cores-key|cores-release|cores-status|cores-rename-releases)
         run_cores_command "$@"
+        exit 0
+        ;;
+    lang-packs)
+        build_lang_packs "${@:2}"
+        exit 0
+        ;;
+    lang-packs-push)
+        build_lang_packs "${@:2}"
+        push_lang_packs
+        exit 0
+        ;;
+    lang-packs-publish)
+        [[ $# -eq 2 ]] || fail "Usage: $0 lang-packs-publish <app-release-tag>"
+        publish_lang_packs "$2"
         exit 0
         ;;
 esac

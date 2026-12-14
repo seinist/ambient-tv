@@ -3,15 +3,16 @@
   const repository = "seinist/ambient-tv";
   const github = "https://github.com/" + repository;
   const labels = {
-    en: {title:"Releases",intro:"Application, emulator cores and optional shader packs. Choose a category to see published releases, changes and downloads.",loading:"Loading releases…",retry:"Try again",github:"All releases on GitHub",app:"Application",cores:"Libretro cores",shaders:"Shader packs",baseline:"Standard",optimized:"Optimized",a57:"Optimized Cortex-A57",latest:"Latest",beta:"Pre-release",empty:"No published releases.",open:"Release and all downloads on GitHub",error:"Release history could not be loaded. GitHub may be temporarily rate-limiting requests.",partial:"Only part of the history could be loaded. Retry or open GitHub.",noNotes:"No release notes available.",changes:"Changes",download:"Download"},
-    de: {title:"Veröffentlichungen",intro:"App, Emulator-Cores und optionale Shader-Pakete. Kategorie auswählen, um Versionen, Änderungen und Downloads zu sehen.",loading:"Releases werden geladen…",retry:"Erneut versuchen",github:"Alle Releases auf GitHub",app:"App",cores:"Libretro-Cores",shaders:"Shader-Pakete",baseline:"Standard",optimized:"Optimized",a57:"Optimized Cortex-A57",latest:"Neueste Version",beta:"Vorabversion",empty:"Keine veröffentlichten Releases.",open:"Release und alle Downloads auf GitHub",error:"Die Release-Historie konnte nicht geladen werden. GitHub begrenzt möglicherweise vorübergehend die Anfragen.",partial:"Nur ein Teil der Historie konnte geladen werden. Erneut versuchen oder GitHub öffnen.",noNotes:"Keine Release-Notes verfügbar.",changes:"Änderungen",download:"Download"}
+    en: {title:"Releases",intro:"Application, emulator cores, optional shader packs and language packs. Choose a category to see published releases, changes and downloads.",loading:"Loading releases…",retry:"Try again",github:"All releases on GitHub",app:"Application",cores:"Libretro cores",shaders:"Shader packs",languages:"Language packs",baseline:"Standard",optimized:"Optimized",a57:"Optimized Cortex-A57",latest:"Latest",beta:"Pre-release",empty:"No published releases.",open:"Release and all downloads on GitHub",error:"Release history could not be loaded. GitHub may be temporarily rate-limiting requests.",partial:"Only part of the history could be loaded. Retry or open GitHub.",noNotes:"No release notes available.",changes:"Changes",download:"Download"},
+    de: {title:"Veröffentlichungen",intro:"App, Emulator-Cores, optionale Shader-Pakete und Sprachpakete. Kategorie auswählen, um Versionen, Änderungen und Downloads zu sehen.",loading:"Releases werden geladen…",retry:"Erneut versuchen",github:"Alle Releases auf GitHub",app:"App",cores:"Libretro-Cores",shaders:"Shader-Pakete",languages:"Sprachpakete",baseline:"Standard",optimized:"Optimized",a57:"Optimized Cortex-A57",latest:"Neueste Version",beta:"Vorabversion",empty:"Keine veröffentlichten Releases.",open:"Release und alle Downloads auf GitHub",error:"Die Release-Historie konnte nicht geladen werden. GitHub begrenzt möglicherweise vorübergehend die Anfragen.",partial:"Nur ein Teil der Historie konnte geladen werden. Erneut versuchen oder GitHub öffnen.",noNotes:"Keine Release-Notes verfügbar.",changes:"Änderungen",download:"Download"}
   };
   const patterns = [
     ["app", /^v[0-9][0-9A-Za-z._+-]*$/],
     ["baseline", /^cores-\d{8}-\d+(?:-\d+)?$/],
     ["optimized", /^core-experiments-optimized--\d{8}-\d+-\d+$/],
     ["a57", /^core-experiments-optimized-a57--\d{8}-\d+-\d+$/],
-    ["shaders", /^shader-packs-(?:\d{8}-\d+-\d+|[0-9a-f]{40})$/]
+    ["shaders", /^shader-packs-(?:\d{8}-\d+-\d+|[0-9a-f]{40})$/],
+    ["languages", /^lang-packs-[0-9a-f]{12}$/]
   ];
   let lang = navigator.language.startsWith("de") ? "de" : "en";
   let releases = [], status = "loading", loading = false;
@@ -58,7 +59,7 @@
     // The full asset list can be very large for cores; the canonical release
     // link always exposes it, even when the API's embedded list is truncated.
     for (const asset of r.assets || []) {
-      if (!/(\.apk$|^shader-pack\.zip$|^manifest\.json$|^update\.json$)/.test(asset.name)) continue;
+      if (!/(\.apk$|^shader-pack\.zip$|^manifest\.json$|^update\.json$|^ambient-tv-lang-[A-Za-z-]+\.zip$|^lang-packs\.json$)/.test(asset.name)) continue;
       if (typeof asset.browser_download_url !== "string" || !asset.browser_download_url.startsWith(github + "/releases/download/")) continue;
       links.append(link(t("download") + ": " + asset.name, asset.browser_download_url));
     }
@@ -92,7 +93,7 @@
     const open = new Set([...root.querySelectorAll("details[open]")].map(node=>node.dataset.key));
     root.replaceChildren();
     if (releases.length || !status) {
-      root.append(group("app", ["app"]), group("cores", ["baseline","optimized","a57"]), group("shaders", ["shaders"]));
+      root.append(group("app", ["app"]), group("cores", ["baseline","optimized","a57"]), group("shaders", ["shaders"]), group("languages", ["languages"]));
       root.querySelectorAll("details").forEach(node => { node.open = open.has(node.dataset.key); });
     }
   }

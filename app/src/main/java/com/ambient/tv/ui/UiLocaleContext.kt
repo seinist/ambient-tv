@@ -32,8 +32,9 @@ object UiLocaleContext {
     private fun packFor(context: Context, tag: String?): LanguagePack? =
         tag?.takeIf(LanguagePackStore::isPackLanguage)?.let { LanguagePackStore.load(context, it) }
 
+    /** A UI language has text when it is built into the APK or its pack is installed. */
     private fun hasText(tag: String?, pack: LanguagePack?): Boolean =
-        tag != null && (tag in LanguagePreferences.BUILTIN_UI_LANGUAGE_TAGS || pack != null)
+        tag != null && (!LanguagePackStore.isPackLanguage(tag) || pack != null)
 
     /** Base context for Activities and Services: UI locale plus the language pack overlay. */
     fun wrap(base: Context): Context {
