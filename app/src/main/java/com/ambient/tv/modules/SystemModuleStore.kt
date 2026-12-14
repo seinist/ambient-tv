@@ -113,7 +113,8 @@ internal class SystemModuleStore(
         ) ?: return@locked null
         val identity = "${build.abi}/${build.profile}"
         val remembered = state.highWaterBuilds + listOfNotNull(state.current, state.previous)
-            .filter { it.build.version == state.highWater }.associate { "${it.build.abi}/${it.build.profile}" to it.build }
+            .filter { it.build.version == state.highWater && !SystemModuleChannel.isLocalTag(it.tag) }
+            .associate { "${it.build.abi}/${it.build.profile}" to it.build }
         if (!local && build.version == state.highWater && remembered[identity]?.let { it != build } == true)
             throw SystemModuleTrustException("Conflicting module payload at existing version")
         // A signed archive can still belong to an older host binding.
@@ -207,7 +208,8 @@ internal class SystemModuleStore(
     fun remove(module: SystemModule) = locked(module) { directory ->
         val state = readState(directory)
         val remembered = state.highWaterBuilds + listOfNotNull(state.current, state.previous)
-            .filter { it.build.version == state.highWater }.associate { "${it.build.abi}/${it.build.profile}" to it.build }
+            .filter { it.build.version == state.highWater && !SystemModuleChannel.isLocalTag(it.tag) }
+            .associate { "${it.build.abi}/${it.build.profile}" to it.build }
         writeState(directory, State(highWater = state.highWater, highWaterBuilds = remembered))
     }
 
@@ -253,8 +255,10 @@ internal class SystemModuleStore(
         }
         if (state.highWater < 0 || state.highWaterBuilds.size > 15 ||
             state.highWaterBuilds.any { (key, build) -> key != "${build.abi}/${build.profile}" || build.version != state.highWater } ||
+            // Local catalogs (APK key) live outside the channel's version floor.
             listOfNotNull(state.current, state.previous).any {
-                !idPattern.matches(it.id) || it.build.version !in 1..state.highWater
+                !idPattern.matches(it.id) || it.build.version < 1 ||
+                    (it.build.version > state.highWater && !SystemModuleChannel.isLocalTag(it.tag))
             } || (state.current != null && state.current.id == state.previous?.id)) {
             throw SystemModuleTrustException("Invalid module state pointers")
         }

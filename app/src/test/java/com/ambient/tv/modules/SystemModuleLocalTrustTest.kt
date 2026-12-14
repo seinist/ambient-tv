@@ -107,6 +107,15 @@ class SystemModuleLocalTrustTest {
         assertEquals(101L, install(store, catalog("modules-channel-2", 101))?.build?.version)
         // The channel floor itself still prevents channel downgrades.
         assertNull(install(store, catalog("modules-channel-3", 99)))
+        // A local version above the floor (build time) is a valid selection and rollback
+        // target, and it does not lift the floor for the next channel release.
+        assertEquals(5000L, install(store, catalog("modules-local-v5000", 5000))?.build?.version)
+        assertEquals(102L, install(store, catalog("modules-channel-4", 102))?.build?.version)
+        assertEquals(5000L, store.rollback(module)?.build?.version)
+        assertEquals(5000L, store.current(module)?.build?.version)
+        store.remove(module)
+        assertNull(store.selectedMetadata(module))
+        assertNull(install(store, catalog("modules-channel-5", 101)))
     }
 
     @Test fun localReinstallReplacesTheSameVersion() {
