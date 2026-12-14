@@ -1,5 +1,6 @@
 package com.ambient.tv.tvheadend.data
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.notifications.*
 
 import com.ambient.tv.util.runBestEffort
@@ -568,7 +569,7 @@ class TvheadendRepository @Inject constructor(
                 val call = optionalMetadataClient.newCall(request)
                 withBlockingHttpCancellation(call::cancel) {
                     call.execute().use { response ->
-                        if (!response.isSuccessful) emptyList() else entries(json.parseToJsonElement(response.body.string().orEmpty()))
+                        if (!response.isSuccessful) emptyList() else entries(json.parseToJsonElement(response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TVHeadend response")))
                     }
                 }
             }.getOrDefault(emptyList())
@@ -596,7 +597,7 @@ class TvheadendRepository @Inject constructor(
                 BrowseWorkBudget.interruptOnIdleLoss(call::cancel, epoch, sourceChanges, shouldContinue) {
                     call.execute().use { response ->
                         check(response.isSuccessful) { "TVHeadend raw metadata HTTP ${response.code}" }
-                        val raw = json.parseToJsonElement(response.body.string()) as? JsonArray
+                        val raw = json.parseToJsonElement(response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TVHeadend response")) as? JsonArray
                             ?: error("Invalid TVHeadend raw metadata")
                         raw.mapIndexedNotNull { index, element ->
                             if (index % 128 == 0) check(shouldContinue()) { "HbbTV source changed" }
@@ -1107,7 +1108,7 @@ class TvheadendRepository @Inject constructor(
         withBlockingHttpCancellation(call::cancel) {
             call.execute().use { response ->
                 if (!response.isSuccessful) error("TVHeadend logo playlist HTTP ${response.code}")
-                parseChannelLogoPlaylist(response.body.string().orEmpty(), url)
+                parseChannelLogoPlaylist(response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TVHeadend response"), url)
             }
         }
     }
@@ -1332,7 +1333,7 @@ class TvheadendRepository @Inject constructor(
                     preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.VERIFIED
                     lastReachableAtMs = System.currentTimeMillis()
                 }
-                val body = response.body.string().orEmpty()
+                val body = response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TVHeadend response")
                 requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 val decoded = if (body.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(body)

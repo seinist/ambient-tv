@@ -1,5 +1,6 @@
 package com.ambient.tv.x
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.util.suspendResult
 import java.io.IOException
 import java.net.URI
@@ -83,7 +84,7 @@ class XClient @Inject constructor(
             .build()
         val response = execute(apiRequest(url, path, session))
         response.use { reply ->
-            val body = reply.body?.string().orEmpty()
+            val body = reply.body.boundedString(16L * 1024 * 1024, "X response")
             val parsed = runCatching { json.parseToJsonElement(body) }.getOrNull()
             when {
                 reply.code == 429 -> throw XRateLimited()
@@ -177,7 +178,7 @@ class XClient @Inject constructor(
         execute(apiRequest("https://x.com/i/api$path".toHttpUrl(), "/i/api$path", session)).use { reply ->
             if (reply.code == 401 || reply.code == 403) throw XSignedOut()
             if (!reply.isSuccessful) return@withContext null
-            runCatching { json.parseToJsonElement(reply.body?.string().orEmpty()) }.getOrNull() as? JsonObject
+            runCatching { json.parseToJsonElement(reply.body.boundedString(16L * 1024 * 1024, "X response")) }.getOrNull() as? JsonObject
         }
     }
 
@@ -267,7 +268,7 @@ class XClient @Inject constructor(
             .build()
         return execute(request).use { reply ->
             if (!reply.isSuccessful) throw IOException("HTTP ${reply.code} for ${reply.request.url.encodedPath}")
-            reply.body?.string().orEmpty()
+            reply.body.boundedString(16L * 1024 * 1024, "X response")
         }
     }
 

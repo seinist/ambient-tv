@@ -1,5 +1,6 @@
 package com.ambient.tv.data.lyrics
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.domain.repository.MediaRepository
@@ -71,7 +72,7 @@ class LyricsRepository @Inject constructor(
         val call = Request.Builder().url(url).header("User-Agent", "AmbientTV/${BuildConfig.VERSION_NAME}").build()
         http.newCall(call).execute().use { response ->
             if (!response.isSuccessful) return@withContext null
-            val body = json.parseToJsonElement(response.body.string()) as? JsonObject ?: return@withContext null
+            val body = json.parseToJsonElement(response.body.boundedString(4L * 1024 * 1024, "Lyrics")) as? JsonObject ?: return@withContext null
             lrclibLyrics(body)
         }
     }

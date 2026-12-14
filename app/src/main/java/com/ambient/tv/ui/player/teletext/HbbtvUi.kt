@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.player.teletext
 
+import com.ambient.tv.util.boundedBytes
 import com.ambient.tv.ui.display.findUiRenderWindow
 import com.ambient.tv.ui.common.dialogFooterStart
 
@@ -513,7 +514,7 @@ private class HbbtvWebView(
                     return@use errorResponse(document, 415)
                 }
                 val charsetName = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1) ?: "utf-8"
-                val body = response.body.bytes().toString(runCatching { charset(charsetName) }.getOrDefault(Charsets.UTF_8))
+                val body = response.body.boundedBytes(4L * 1024 * 1024, "HbbTV page").toString(runCatching { charset(charsetName) }.getOrDefault(Charsets.UTF_8))
                 val injected = injectHbbtvShim(body, hbbtvShim(channelName, language, document.id))
                 WebResourceResponse("text/html", "utf-8", injected.byteInputStream(Charsets.UTF_8))
             }

@@ -1,5 +1,6 @@
 package com.ambient.tv.spotify
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.CancellationException
@@ -257,7 +258,7 @@ class SpotifyWebApi @Inject constructor(
             .build()
         exchange(request) { response ->
             if (response.code == 204) return@exchange null
-            val raw = response.body.string().orEmpty()
+            val raw = response.body.boundedString(16L * 1024 * 1024, "Spotify response")
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
             val root = json.parseToJsonElement(raw).jsonObject
             val device = root["device"] as? JsonObject
@@ -282,7 +283,7 @@ class SpotifyWebApi @Inject constructor(
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
             .post("".toRequestBody("application/json".toMediaType())).build()
         exchange(request) { response ->
-            if (!response.isSuccessful) throw apiException(response.code, response.message, response.body.string().orEmpty(), response.header("Retry-After"))
+            if (!response.isSuccessful) throw apiException(response.code, response.message, response.body.boundedString(16L * 1024 * 1024, "Spotify response"), response.header("Retry-After"))
         }
     }
 
@@ -297,7 +298,7 @@ class SpotifyWebApi @Inject constructor(
         val body = jsonBody.toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("https://api.spotify.com/v1$path").header("Authorization", "Bearer $token").put(body).build()
         exchange(request) { response ->
-            val raw = response.body.string().orEmpty()
+            val raw = response.body.boundedString(16L * 1024 * 1024, "Spotify response")
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
         }
     }
@@ -309,7 +310,7 @@ class SpotifyWebApi @Inject constructor(
         require(url.toHttpUrlOrNull()?.let { it.isHttps && it.host == "api.spotify.com" } == true) { "Unexpected Spotify API URL" }
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
         return exchange(request) { response ->
-            val raw = response.body.string().orEmpty()
+            val raw = response.body.boundedString(16L * 1024 * 1024, "Spotify response")
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
             json.parseToJsonElement(raw).jsonObject
         }

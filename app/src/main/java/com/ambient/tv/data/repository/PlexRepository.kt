@@ -208,15 +208,18 @@ class PlexRepository @Inject constructor(
         mutexFor("section:$sectionKey").withLock {
             cache.freshSectionItems(sectionKey, SECTION_ITEMS_TTL_MS)?.let { return@withLock Result.success(it) }
             suspendResult {
+                // Pages become domain items right away: holding every server DTO until the end
+                // doubled the peak of a large library on small heaps.
                 val all = fetchAllMediaPages(
-                    SECTION_PAGE_SIZE, key = { it.ratingKey }, maxItems = MAX_SECTION_ITEMS, truncateAtLimit = true,
-                    onPage = { onPage(mergeAndRegister(it.map { item -> item.toDomain(urlBuilder) })) },
+                    SECTION_PAGE_SIZE, key = { it.ratingKey }, maxItems = com.ambient.tv.util.HeapBudget.libraryItemLimit(),
+                    truncateAtLimit = true,
+                    onPage = { onPage(mergeAndRegister(it)) },
                 ) { start, size ->
                     val container = api.getSectionItems(sectionKey, start = start,
                         size = if (start == 0) SECTION_FIRST_PAGE_SIZE else size).container
-                    MediaItemsPage(container.metadata, container.totalSize)
+                    MediaItemsPage(container.metadata.map { it.toDomain(urlBuilder) }, container.totalSize)
                 }
-                mergeAndRegister(all.map { it.toDomain(urlBuilder) })
+                mergeAndRegister(all)
             }.onSuccess { cache.setSectionItems(sectionKey, it) }
         }
     }
@@ -699,7 +702,6 @@ class PlexRepository @Inject constructor(
     private companion object {
         const val SECTION_FIRST_PAGE_SIZE = 100
         const val SECTION_PAGE_SIZE = 500
-        const val MAX_SECTION_ITEMS = 50_000
         const val KEYED_MUTEX_COUNT = 64
         const val HOME_PREVIEW_MAX = 300
         const val PLEX_TYPE_EPISODE = 4

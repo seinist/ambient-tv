@@ -279,6 +279,24 @@ class PlexMediaCacheTest {
         MediaVersion("http://local/$key", "1080p", "h264", "aac", "mkv", sourceRatingKey = key, fileName = "$key.mkv"),
     ))
 
+    @Test fun librariesBeyondTheHeapBudgetLeaveMemoryOldestFirst() {
+        val cache = object : PlexMediaCache() { override val libraryItemBudget = 5 }
+        cache.setSectionItems("old", listOf(item("1"), item("2"), item("3")))
+        Thread.sleep(3)
+        cache.setSectionItems("mid", listOf(item("4"), item("5")))
+        Thread.sleep(3)
+        cache.setSectionItems("new", listOf(item("6"), item("7")))
+
+        assertNull(cache.sectionItems("old"))
+        assertEquals(2, cache.sectionItems("mid")!!.size)
+        assertEquals(2, cache.sectionItems("new")!!.size)
+        // A single library above the budget stays: it is what the user opened.
+        cache.setSectionItems("huge", (10..17).map { item(it.toString()) })
+        assertEquals(8, cache.sectionItems("huge")!!.size)
+        assertNull(cache.sectionItems("mid"))
+        assertNull(cache.sectionItems("new"))
+    }
+
     private fun item(ratingKey: String, linked: List<String> = emptyList()) = MediaItem(
         ratingKey = ratingKey,
         title = "Example",

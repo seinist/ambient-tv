@@ -41,9 +41,9 @@ class FileImageFetcher(
     }
 
     private suspend fun original(): FetchResult {
-        val bytes = originals.withPermit { reader().read(ref) }
+        val buffer = originals.withPermit { reader().readBuffer(ref) }
         return SourceFetchResult(
-            source = ImageSource(Buffer().write(bytes), options.fileSystem),
+            source = ImageSource(buffer, options.fileSystem),
             mimeType = com.ambient.tv.data.files.FilePaths.mime(ref.path).takeIf { it.startsWith("image/") },
             dataSource = DataSource.NETWORK,
         )
@@ -61,9 +61,12 @@ class FileImageFetcher(
                 )
             }
         }
-        val original = originals.withPermit { reader().read(ref) }
-        val thumb = withContext(Dispatchers.Default) { makeThumbnail(original) }
-            ?: return SourceFetchResult(ImageSource(Buffer().write(original), options.fileSystem), null, DataSource.NETWORK)
+        // The permit covers the original until its thumbnail exists, so a small heap holds one.
+        var undecodable: Buffer? = null
+        val thumb = originals.withPermit {
+            val original = reader().read(ref)
+            withContext(Dispatchers.Default) { makeThumbnail(original) } ?: run { undecodable = Buffer().write(original); null }
+        } ?: return SourceFetchResult(ImageSource(checkNotNull(undecodable), options.fileSystem), null, DataSource.NETWORK)
         if (diskCache != null && options.diskCachePolicy.writeEnabled) {
             diskCache.openEditor(key)?.let { editor ->
                 runCatching {
@@ -118,8 +121,8 @@ class FileImageFetcher(
     private companion object {
         const val THUMB_MAX = 720
         const val THUMB_EDGE = 640
-        /** Concurrent original reads from local/SMB/NFS storage. */
-        val originals = Semaphore(3)
+        /** Concurrent original reads from local/SMB/NFS storage; one on small heaps. */
+        val originals = Semaphore(com.ambient.tv.util.HeapBudget.parallelImageReads())
     }
 }
 

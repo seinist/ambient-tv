@@ -33,8 +33,15 @@ object M3uParser {
     private val attribute = Regex("""([A-Za-z0-9_-]+)="([^"]*)"""")
     private val schemes = setOf("http", "https", "rtsp", "rtmp", "rtp", "udp")
 
-    fun parse(text: String): IptvPlaylist {
-        val lines = text.removePrefix("\uFEFF").lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    fun parse(text: String): IptvPlaylist = parse(text.lineSequence())
+
+    /**
+     * Streams the lines: provider playlists reach 20 MB, and holding the text plus every line
+     * at once did not fit a small heap. Stops after [MAX_CHANNELS] channels.
+     */
+    fun parse(rawLines: Sequence<String>): IptvPlaylist {
+        val lines = rawLines.mapIndexed { index, line -> if (index == 0) line.removePrefix("\uFEFF") else line }
+            .map(String::trim).filter(String::isNotEmpty)
         val epg = mutableListOf<String>()
         val channels = mutableListOf<IptvChannel>()
         var info: String? = null
@@ -66,6 +73,7 @@ object M3uParser {
                     info = null; group = null; options.clear()
                 }
             }
+            if (channels.size >= MAX_CHANNELS) break
         }
         return IptvPlaylist(channels, epg.distinct())
     }
