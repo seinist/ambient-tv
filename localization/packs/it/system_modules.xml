@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Librerie di sistema</string>
+    <string name="module_settings_description">Scarica componenti opzionali o installali da un file. Le modifiche hanno effetto dopo il riavvio di Ambient TV.</string>
+    <string name="module_settings_shaders">Preimpostazioni shader Vulkan</string>
+    <string name="module_settings_installed">Versione scaricata: %1$d</string>
+    <string name="module_settings_no_override">Nessuna versione scaricata</string>
+    <string name="module_settings_no_key">Download non disponibili: manca la chiave di verifica delle versioni.</string>
+    <string name="module_settings_install">Scarica / aggiorna</string>
+    <string name="module_settings_rollback">Versione precedente</string>
+    <string name="module_settings_remove">Rimuovi versione installata</string>
+    <string name="module_settings_restart">Selezione salvata. Riavvia l\'app per applicarla.</string>
+    <string name="module_settings_no_candidate">Nessun pacchetto compatibile o versione precedente disponibile.</string>
+    <string name="module_settings_error">Operazione sul modulo non riuscita. La selezione esistente non è stata sostituita intenzionalmente.</string>
+    <string name="module_state_missing">Non installato</string>
+    <string name="module_state_bundled">Integrato – non inizializzato</string>
+    <string name="module_state_external">Scaricato – non inizializzato</string>
+    <string name="module_state_active_bundled">Attivo (integrato)</string>
+    <string name="module_state_active_external">Attivo (scaricato)</string>
+    <string name="module_state_failed">Modulo non disponibile o incompatibile</string>
+    <string name="module_settings_spotify_experimental">Sperimentale: Spotify al momento rifiuta le chiavi audio usate da questo ricevitore. Caricare il modulo non garantisce la riproduzione.</string>
+    <string name="module_settings_searching">Ricerca di una versione compatibile…</string>
+    <string name="module_settings_verifying">Verifica del pacchetto…</string>
+    <string name="module_settings_committing">Salvataggio della selezione…</string>
+    <string name="module_settings_cancelling">Annullamento del download…</string>
+    <string name="module_settings_progress">Scaricamento: %1$d%%</string>
+    <string name="module_settings_cancel">Annulla download</string>
+    <string name="module_settings_cancelled">Download annullato. La selezione precedente resta invariata.</string>
+    <string name="update_variant_installed">Variante installata: %1$s</string>
+    <string name="update_variant_hint">Full include le librerie. Modular scarica separatamente le librerie opzionali. Il cambio richiede di confermare l\'installazione dell\'APK.</string>
+    <string name="update_variant_choice">Canale di aggiornamento: %1$s</string>
+    <string name="update_variant_preview">Le versioni di anteprima non usano gli aggiornamenti stabili dell\'app.</string>
+    <string name="module_settings_incompatible_selection">La versione scaricata non corrisponde a questa app. Aggiorna il modulo. Se disponibile, viene usata una libreria integrata.</string>
+    <string name="module_settings_unchanged">La selezione è già aggiornata. Nessun riavvio necessario.</string>
+    <string name="module_settings_install_file">Installa da file</string>
+    <string name="module_settings_file_title">Scegli un pacchetto di librerie di sistema</string>
+    <string name="module_settings_file_empty">Nessun pacchetto di librerie di sistema (ambient-tv-modules-….zip) qui.</string>
+    <string name="module_settings_file_reading">Installazione dal file…</string>
+    <string name="module_settings_file_installed">Installato da file: %1$s</string>
+    <string name="module_settings_file_failed">Non installato (incompatibile o danneggiato): %1$s</string>
+    <string name="module_settings_file_invalid">Questo file non è un pacchetto di librerie di sistema firmato per questa app.</string>
+    <string name="module_settings_installed_local">Installato da file: versione %1$d</string>
+</resources>

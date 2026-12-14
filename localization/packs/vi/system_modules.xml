@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Thư viện hệ thống</string>
+    <string name="module_settings_description">Tải xuống các thành phần tùy chọn hoặc cài đặt chúng từ tệp. Thay đổi có hiệu lực sau khi khởi động lại Ambient TV.</string>
+    <string name="module_settings_shaders">Cài đặt sẵn shader Vulkan</string>
+    <string name="module_settings_installed">Phiên bản đã tải xuống: %1$d</string>
+    <string name="module_settings_no_override">Không có phiên bản đã tải xuống</string>
+    <string name="module_settings_no_key">Không thể tải xuống: thiếu khóa xác minh bản phát hành.</string>
+    <string name="module_settings_install">Tải xuống / cập nhật</string>
+    <string name="module_settings_rollback">Phiên bản trước</string>
+    <string name="module_settings_remove">Gỡ phiên bản đã cài đặt</string>
+    <string name="module_settings_restart">Đã lưu lựa chọn. Khởi động lại ứng dụng để áp dụng.</string>
+    <string name="module_settings_no_candidate">Không có gói tương thích hoặc phiên bản trước.</string>
+    <string name="module_settings_error">Thao tác mô-đun thất bại. Lựa chọn hiện tại không bị cố ý thay thế.</string>
+    <string name="module_state_missing">Chưa cài đặt</string>
+    <string name="module_state_bundled">Tích hợp – chưa khởi tạo</string>
+    <string name="module_state_external">Đã tải xuống – chưa khởi tạo</string>
+    <string name="module_state_active_bundled">Đang hoạt động (tích hợp)</string>
+    <string name="module_state_active_external">Đang hoạt động (đã tải xuống)</string>
+    <string name="module_state_failed">Mô-đun không khả dụng hoặc không tương thích</string>
+    <string name="module_settings_spotify_experimental">Thử nghiệm: Spotify hiện từ chối các khóa âm thanh mà bộ thu này sử dụng. Tải mô-đun không đảm bảo phát được.</string>
+    <string name="module_settings_searching">Đang tìm bản phát hành tương thích…</string>
+    <string name="module_settings_verifying">Đang xác minh gói…</string>
+    <string name="module_settings_committing">Đang lưu lựa chọn…</string>
+    <string name="module_settings_cancelling">Đang hủy tải xuống…</string>
+    <string name="module_settings_progress">Tải xuống: %1$d%%</string>
+    <string name="module_settings_cancel">Hủy tải xuống</string>
+    <string name="module_settings_cancelled">Đã hủy tải xuống. Lựa chọn trước đó được giữ nguyên.</string>
+    <string name="update_variant_installed">Biến thể đã cài đặt: %1$s</string>
+    <string name="update_variant_hint">Full bao gồm các thư viện. Modular tải các thư viện tùy chọn riêng. Việc chuyển đổi cần xác nhận cài đặt APK.</string>
+    <string name="update_variant_choice">Kênh cập nhật: %1$s</string>
+    <string name="update_variant_preview">Bản xem trước không dùng các bản cập nhật ứng dụng ổn định.</string>
+    <string name="module_settings_incompatible_selection">Phiên bản đã tải xuống không khớp với ứng dụng này. Hãy cập nhật mô-đun. Thư viện tích hợp được dùng nếu có.</string>
+    <string name="module_settings_unchanged">Lựa chọn đã là mới nhất. Không cần khởi động lại.</string>
+    <string name="module_settings_install_file">Cài đặt từ tệp</string>
+    <string name="module_settings_file_title">Chọn gói thư viện hệ thống</string>
+    <string name="module_settings_file_empty">Không có gói thư viện hệ thống nào (ambient-tv-modules-….zip) ở đây.</string>
+    <string name="module_settings_file_reading">Đang cài đặt từ tệp…</string>
+    <string name="module_settings_file_installed">Đã cài đặt từ tệp: %1$s</string>
+    <string name="module_settings_file_failed">Chưa cài đặt (không tương thích hoặc bị hỏng): %1$s</string>
+    <string name="module_settings_file_invalid">Tệp này không phải gói thư viện hệ thống được ký cho ứng dụng này.</string>
+    <string name="module_settings_installed_local">Đã cài đặt từ tệp: phiên bản %1$d</string>
+</resources>

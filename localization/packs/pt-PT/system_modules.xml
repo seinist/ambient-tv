@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Bibliotecas do sistema</string>
+    <string name="module_settings_description">Transfira componentes opcionais ou instale-os a partir de um ficheiro. As alterações entram em vigor após reiniciar o Ambient TV.</string>
+    <string name="module_settings_shaders">Predefinições de shaders Vulkan</string>
+    <string name="module_settings_installed">Versão transferida: %1$d</string>
+    <string name="module_settings_no_override">Nenhuma versão transferida</string>
+    <string name="module_settings_no_key">Transferências indisponíveis: falta a chave de verificação de versões.</string>
+    <string name="module_settings_install">Transferir / atualizar</string>
+    <string name="module_settings_rollback">Versão anterior</string>
+    <string name="module_settings_remove">Remover versão instalada</string>
+    <string name="module_settings_restart">Seleção guardada. Reinicie a app para aplicar.</string>
+    <string name="module_settings_no_candidate">Nenhum pacote compatível ou versão anterior disponível.</string>
+    <string name="module_settings_error">A operação do módulo falhou. A seleção existente não foi substituída intencionalmente.</string>
+    <string name="module_state_missing">Não instalado</string>
+    <string name="module_state_bundled">Integrado – não inicializado</string>
+    <string name="module_state_external">Transferido – não inicializado</string>
+    <string name="module_state_active_bundled">Ativo (integrado)</string>
+    <string name="module_state_active_external">Ativo (transferido)</string>
+    <string name="module_state_failed">Módulo indisponível ou incompatível</string>
+    <string name="module_settings_spotify_experimental">Experimental: o Spotify rejeita atualmente as chaves de áudio usadas por este recetor. Carregar o módulo não garante a reprodução.</string>
+    <string name="module_settings_searching">A procurar versão compatível…</string>
+    <string name="module_settings_verifying">A verificar o pacote…</string>
+    <string name="module_settings_committing">A guardar a seleção…</string>
+    <string name="module_settings_cancelling">A cancelar a transferência…</string>
+    <string name="module_settings_progress">Transferência: %1$d %%</string>
+    <string name="module_settings_cancel">Cancelar transferência</string>
+    <string name="module_settings_cancelled">Transferência cancelada. A seleção anterior foi mantida.</string>
+    <string name="update_variant_installed">Variante instalada: %1$s</string>
+    <string name="update_variant_hint">Full inclui as bibliotecas. Modular transfere as bibliotecas opcionais em separado. A mudança exige confirmar a instalação do APK.</string>
+    <string name="update_variant_choice">Canal de atualização: %1$s</string>
+    <string name="update_variant_preview">As versões de pré-visualização não usam atualizações estáveis da app.</string>
+    <string name="module_settings_incompatible_selection">A versão transferida não corresponde a esta app. Atualize o módulo. É usada uma biblioteca integrada, se existir.</string>
+    <string name="module_settings_unchanged">A seleção já está atualizada. Não é necessário reiniciar.</string>
+    <string name="module_settings_install_file">Instalar a partir de ficheiro</string>
+    <string name="module_settings_file_title">Escolher um pacote de bibliotecas do sistema</string>
+    <string name="module_settings_file_empty">Não há pacotes de bibliotecas do sistema (ambient-tv-modules-….zip) aqui.</string>
+    <string name="module_settings_file_reading">A instalar a partir do ficheiro…</string>
+    <string name="module_settings_file_installed">Instalado a partir de ficheiro: %1$s</string>
+    <string name="module_settings_file_failed">Não instalado (incompatível ou danificado): %1$s</string>
+    <string name="module_settings_file_invalid">Este ficheiro não é um pacote de bibliotecas do sistema assinado para esta app.</string>
+    <string name="module_settings_installed_local">Instalado a partir de ficheiro: versão %1$d</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">ไลบรารีระบบ</string>
+    <string name="module_settings_description">ดาวน์โหลดคอมโพเนนต์เสริมหรือติดตั้งจากไฟล์ การเปลี่ยนแปลงจะมีผลหลังจากรีสตาร์ท Ambient TV</string>
+    <string name="module_settings_shaders">พรีเซ็ตเชดเดอร์ Vulkan</string>
+    <string name="module_settings_installed">เวอร์ชันที่ดาวน์โหลด: %1$d</string>
+    <string name="module_settings_no_override">ไม่มีเวอร์ชันที่ดาวน์โหลด</string>
+    <string name="module_settings_no_key">ดาวน์โหลดไม่ได้: ไม่มีคีย์ตรวจสอบรุ่น</string>
+    <string name="module_settings_install">ดาวน์โหลด / อัปเดต</string>
+    <string name="module_settings_rollback">เวอร์ชันก่อนหน้า</string>
+    <string name="module_settings_remove">ลบเวอร์ชันที่ติดตั้ง</string>
+    <string name="module_settings_restart">บันทึกการเลือกแล้ว รีสตาร์ทแอปเพื่อใช้งาน</string>
+    <string name="module_settings_no_candidate">ไม่มีแพ็กเกจที่เข้ากันได้หรือเวอร์ชันก่อนหน้า</string>
+    <string name="module_settings_error">การดำเนินการกับโมดูลล้มเหลว การเลือกเดิมไม่ได้ถูกแทนที่โดยตั้งใจ</string>
+    <string name="module_state_missing">ไม่ได้ติดตั้ง</string>
+    <string name="module_state_bundled">ในตัว – ยังไม่เริ่มต้น</string>
+    <string name="module_state_external">ดาวน์โหลดแล้ว – ยังไม่เริ่มต้น</string>
+    <string name="module_state_active_bundled">ใช้งานอยู่ (ในตัว)</string>
+    <string name="module_state_active_external">ใช้งานอยู่ (ดาวน์โหลดแล้ว)</string>
+    <string name="module_state_failed">โมดูลใช้งานไม่ได้หรือเข้ากันไม่ได้</string>
+    <string name="module_settings_spotify_experimental">ทดลอง: ขณะนี้ Spotify ปฏิเสธคีย์เสียงที่ตัวรับนี้ใช้ การโหลดโมดูลไม่รับประกันการเล่น</string>
+    <string name="module_settings_searching">กำลังค้นหารุ่นที่เข้ากันได้…</string>
+    <string name="module_settings_verifying">กำลังตรวจสอบแพ็กเกจ…</string>
+    <string name="module_settings_committing">กำลังบันทึกการเลือก…</string>
+    <string name="module_settings_cancelling">กำลังยกเลิกการดาวน์โหลด…</string>
+    <string name="module_settings_progress">ดาวน์โหลด: %1$d%%</string>
+    <string name="module_settings_cancel">ยกเลิกการดาวน์โหลด</string>
+    <string name="module_settings_cancelled">ยกเลิกการดาวน์โหลดแล้ว ยังคงใช้การเลือกเดิม</string>
+    <string name="update_variant_installed">รุ่นที่ติดตั้ง: %1$s</string>
+    <string name="update_variant_hint">Full มีไลบรารีรวมอยู่ Modular ดาวน์โหลดไลบรารีเสริมแยกต่างหาก การสลับต้องยืนยันการติดตั้ง APK</string>
+    <string name="update_variant_choice">ช่องทางอัปเดต: %1$s</string>
+    <string name="update_variant_preview">รุ่นทดสอบไม่ใช้การอัปเดตแอปแบบเสถียร</string>
+    <string name="module_settings_incompatible_selection">เวอร์ชันที่ดาวน์โหลดไม่ตรงกับแอปนี้ โปรดอัปเดตโมดูล จะใช้ไลบรารีในตัวหากมี</string>
+    <string name="module_settings_unchanged">การเลือกเป็นปัจจุบันแล้ว ไม่ต้องรีสตาร์ท</string>
+    <string name="module_settings_install_file">ติดตั้งจากไฟล์</string>
+    <string name="module_settings_file_title">เลือกแพ็กเกจไลบรารีระบบ</string>
+    <string name="module_settings_file_empty">ไม่มีแพ็กเกจไลบรารีระบบ (ambient-tv-modules-….zip) ที่นี่</string>
+    <string name="module_settings_file_reading">กำลังติดตั้งจากไฟล์…</string>
+    <string name="module_settings_file_installed">ติดตั้งจากไฟล์แล้ว: %1$s</string>
+    <string name="module_settings_file_failed">ไม่ได้ติดตั้ง (เข้ากันไม่ได้หรือเสียหาย): %1$s</string>
+    <string name="module_settings_file_invalid">ไฟล์นี้ไม่ใช่แพ็กเกจไลบรารีระบบที่ลงนามสำหรับแอปนี้</string>
+    <string name="module_settings_installed_local">ติดตั้งจากไฟล์แล้ว: เวอร์ชัน %1$d</string>
+</resources>

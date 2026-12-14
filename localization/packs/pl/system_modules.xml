@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Biblioteki systemowe</string>
+    <string name="module_settings_description">Pobierz opcjonalne składniki lub zainstaluj je z pliku. Zmiany zaczną działać po ponownym uruchomieniu Ambient TV.</string>
+    <string name="module_settings_shaders">Ustawienia wstępne shaderów Vulkan</string>
+    <string name="module_settings_installed">Pobrana wersja: %1$d</string>
+    <string name="module_settings_no_override">Brak pobranej wersji</string>
+    <string name="module_settings_no_key">Pobieranie niedostępne: brakuje klucza weryfikacji wydań.</string>
+    <string name="module_settings_install">Pobierz / zaktualizuj</string>
+    <string name="module_settings_rollback">Poprzednia wersja</string>
+    <string name="module_settings_remove">Usuń zainstalowaną wersję</string>
+    <string name="module_settings_restart">Wybór zapisany. Uruchom aplikację ponownie, aby go zastosować.</string>
+    <string name="module_settings_no_candidate">Brak zgodnego pakietu lub poprzedniej wersji.</string>
+    <string name="module_settings_error">Operacja na module nie powiodła się. Dotychczasowy wybór nie został celowo zastąpiony.</string>
+    <string name="module_state_missing">Nie zainstalowano</string>
+    <string name="module_state_bundled">Wbudowany – niezainicjowany</string>
+    <string name="module_state_external">Pobrany – niezainicjowany</string>
+    <string name="module_state_active_bundled">Aktywny (wbudowany)</string>
+    <string name="module_state_active_external">Aktywny (pobrany)</string>
+    <string name="module_state_failed">Moduł niedostępny lub niezgodny</string>
+    <string name="module_settings_spotify_experimental">Eksperymentalne: Spotify obecnie odrzuca klucze audio używane przez ten odbiornik. Wczytanie modułu nie gwarantuje odtwarzania.</string>
+    <string name="module_settings_searching">Szukanie zgodnego wydania…</string>
+    <string name="module_settings_verifying">Sprawdzanie pakietu…</string>
+    <string name="module_settings_committing">Zapisywanie wyboru…</string>
+    <string name="module_settings_cancelling">Anulowanie pobierania…</string>
+    <string name="module_settings_progress">Pobieranie: %1$d%%</string>
+    <string name="module_settings_cancel">Anuluj pobieranie</string>
+    <string name="module_settings_cancelled">Pobieranie anulowane. Poprzedni wybór został zachowany.</string>
+    <string name="update_variant_installed">Zainstalowany wariant: %1$s</string>
+    <string name="update_variant_hint">Full zawiera biblioteki. Modular pobiera opcjonalne biblioteki osobno. Zmiana wymaga potwierdzenia instalacji APK.</string>
+    <string name="update_variant_choice">Kanał aktualizacji: %1$s</string>
+    <string name="update_variant_preview">Wersje zapoznawcze nie korzystają ze stabilnych aktualizacji aplikacji.</string>
+    <string name="module_settings_incompatible_selection">Pobrana wersja nie pasuje do tej aplikacji. Zaktualizuj moduł. Jeśli jest dostępna, używana jest biblioteka wbudowana.</string>
+    <string name="module_settings_unchanged">Wybór jest już aktualny. Ponowne uruchomienie nie jest potrzebne.</string>
+    <string name="module_settings_install_file">Zainstaluj z pliku</string>
+    <string name="module_settings_file_title">Wybierz pakiet bibliotek systemowych</string>
+    <string name="module_settings_file_empty">Brak tu pakietów bibliotek systemowych (ambient-tv-modules-….zip).</string>
+    <string name="module_settings_file_reading">Instalowanie z pliku…</string>
+    <string name="module_settings_file_installed">Zainstalowano z pliku: %1$s</string>
+    <string name="module_settings_file_failed">Nie zainstalowano (niezgodne lub uszkodzone): %1$s</string>
+    <string name="module_settings_file_invalid">Ten plik nie jest pakietem bibliotek systemowych podpisanym dla tej aplikacji.</string>
+    <string name="module_settings_installed_local">Zainstalowano z pliku: wersja %1$d</string>
+</resources>

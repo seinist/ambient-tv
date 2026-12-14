@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Pustaka sistem</string>
+    <string name="module_settings_description">Unduh komponen opsional atau pasang dari file. Perubahan berlaku setelah Ambient TV dimulai ulang.</string>
+    <string name="module_settings_shaders">Preset shader Vulkan</string>
+    <string name="module_settings_installed">Versi yang diunduh: %1$d</string>
+    <string name="module_settings_no_override">Tidak ada versi yang diunduh</string>
+    <string name="module_settings_no_key">Unduhan tidak tersedia: kunci verifikasi rilis tidak ada.</string>
+    <string name="module_settings_install">Unduh / perbarui</string>
+    <string name="module_settings_rollback">Versi sebelumnya</string>
+    <string name="module_settings_remove">Hapus versi terpasang</string>
+    <string name="module_settings_restart">Pilihan disimpan. Mulai ulang aplikasi untuk menerapkannya.</string>
+    <string name="module_settings_no_candidate">Tidak ada paket yang kompatibel atau versi sebelumnya.</string>
+    <string name="module_settings_error">Operasi modul gagal. Pilihan yang ada tidak diganti dengan sengaja.</string>
+    <string name="module_state_missing">Tidak terpasang</string>
+    <string name="module_state_bundled">Bawaan — belum diinisialisasi</string>
+    <string name="module_state_external">Diunduh — belum diinisialisasi</string>
+    <string name="module_state_active_bundled">Aktif (bawaan)</string>
+    <string name="module_state_active_external">Aktif (diunduh)</string>
+    <string name="module_state_failed">Modul tidak tersedia atau tidak kompatibel</string>
+    <string name="module_settings_spotify_experimental">Eksperimental: Spotify saat ini menolak kunci audio yang digunakan penerima ini. Memuat modul tidak menjamin pemutaran.</string>
+    <string name="module_settings_searching">Mencari rilis yang kompatibel…</string>
+    <string name="module_settings_verifying">Memverifikasi paket…</string>
+    <string name="module_settings_committing">Menyimpan pilihan…</string>
+    <string name="module_settings_cancelling">Membatalkan unduhan…</string>
+    <string name="module_settings_progress">Unduhan: %1$d%%</string>
+    <string name="module_settings_cancel">Batalkan unduhan</string>
+    <string name="module_settings_cancelled">Unduhan dibatalkan. Pilihan sebelumnya dipertahankan.</string>
+    <string name="update_variant_installed">Varian terpasang: %1$s</string>
+    <string name="update_variant_hint">Full menyertakan pustaka. Modular mengunduh pustaka opsional secara terpisah. Peralihan memerlukan konfirmasi pemasangan APK.</string>
+    <string name="update_variant_choice">Saluran pembaruan: %1$s</string>
+    <string name="update_variant_preview">Build pratinjau tidak menggunakan pembaruan aplikasi stabil.</string>
+    <string name="module_settings_incompatible_selection">Versi yang diunduh tidak cocok dengan aplikasi ini. Perbarui modul. Pustaka bawaan digunakan jika tersedia.</string>
+    <string name="module_settings_unchanged">Pilihan sudah terbaru. Tidak perlu memulai ulang.</string>
+    <string name="module_settings_install_file">Pasang dari file</string>
+    <string name="module_settings_file_title">Pilih paket pustaka sistem</string>
+    <string name="module_settings_file_empty">Tidak ada paket pustaka sistem (ambient-tv-modules-….zip) di sini.</string>
+    <string name="module_settings_file_reading">Memasang dari file…</string>
+    <string name="module_settings_file_installed">Dipasang dari file: %1$s</string>
+    <string name="module_settings_file_failed">Tidak dipasang (tidak kompatibel atau rusak): %1$s</string>
+    <string name="module_settings_file_invalid">File ini bukan paket pustaka sistem yang ditandatangani untuk aplikasi ini.</string>
+    <string name="module_settings_installed_local">Dipasang dari file: versi %1$d</string>
+</resources>

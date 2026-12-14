@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Rendszerkönyvtárak</string>
+    <string name="module_settings_description">Tölts le opcionális összetevőket, vagy telepítsd őket fájlból. A módosítások az Ambient TV újraindítása után lépnek életbe.</string>
+    <string name="module_settings_shaders">Vulkan árnyaló-előbeállítások</string>
+    <string name="module_settings_installed">Letöltött verzió: %1$d</string>
+    <string name="module_settings_no_override">Nincs letöltött verzió</string>
+    <string name="module_settings_no_key">A letöltések nem érhetők el: hiányzik a kiadás-ellenőrző kulcs.</string>
+    <string name="module_settings_install">Letöltés / frissítés</string>
+    <string name="module_settings_rollback">Előző verzió</string>
+    <string name="module_settings_remove">Telepített verzió eltávolítása</string>
+    <string name="module_settings_restart">A kiválasztás mentve. Az alkalmazáshoz indítsd újra az appot.</string>
+    <string name="module_settings_no_candidate">Nincs elérhető kompatibilis csomag vagy előző verzió.</string>
+    <string name="module_settings_error">A modulművelet sikertelen. A meglévő kiválasztás nem lett szándékosan lecserélve.</string>
+    <string name="module_state_missing">Nincs telepítve</string>
+    <string name="module_state_bundled">Beépített – nincs inicializálva</string>
+    <string name="module_state_external">Letöltött – nincs inicializálva</string>
+    <string name="module_state_active_bundled">Aktív (beépített)</string>
+    <string name="module_state_active_external">Aktív (letöltött)</string>
+    <string name="module_state_failed">A modul nem érhető el vagy nem kompatibilis</string>
+    <string name="module_settings_spotify_experimental">Kísérleti: a Spotify jelenleg elutasítja a vevő által használt hangkulcsokat. A modul betöltése nem garantálja a lejátszást.</string>
+    <string name="module_settings_searching">Kompatibilis kiadás keresése…</string>
+    <string name="module_settings_verifying">Csomag ellenőrzése…</string>
+    <string name="module_settings_committing">Kiválasztás mentése…</string>
+    <string name="module_settings_cancelling">Letöltés megszakítása…</string>
+    <string name="module_settings_progress">Letöltés: %1$d%%</string>
+    <string name="module_settings_cancel">Letöltés megszakítása</string>
+    <string name="module_settings_cancelled">A letöltés megszakítva. Az előző kiválasztás megmarad.</string>
+    <string name="update_variant_installed">Telepített változat: %1$s</string>
+    <string name="update_variant_hint">A Full tartalmazza a könyvtárakat. A Modular külön tölti le az opcionális könyvtárakat. A váltáshoz meg kell erősíteni az APK telepítését.</string>
+    <string name="update_variant_choice">Frissítési csatorna: %1$s</string>
+    <string name="update_variant_preview">Az előzetes verziók nem használnak stabil alkalmazásfrissítéseket.</string>
+    <string name="module_settings_incompatible_selection">A letöltött verzió nem illik ehhez az alkalmazáshoz. Frissítsd a modult. Ha van beépített könyvtár, az lesz használva.</string>
+    <string name="module_settings_unchanged">A kiválasztás már naprakész. Nincs szükség újraindításra.</string>
+    <string name="module_settings_install_file">Telepítés fájlból</string>
+    <string name="module_settings_file_title">Válassz rendszerkönyvtár-csomagot</string>
+    <string name="module_settings_file_empty">Itt nincsenek rendszerkönyvtár-csomagok (ambient-tv-modules-….zip).</string>
+    <string name="module_settings_file_reading">Telepítés fájlból…</string>
+    <string name="module_settings_file_installed">Fájlból telepítve: %1$s</string>
+    <string name="module_settings_file_failed">Nincs telepítve (nem kompatibilis vagy sérült): %1$s</string>
+    <string name="module_settings_file_invalid">Ez a fájl nem ehhez az alkalmazáshoz aláírt rendszerkönyvtár-csomag.</string>
+    <string name="module_settings_installed_local">Fájlból telepítve: %1$d. verzió</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Системные библиотеки</string>
+    <string name="module_settings_description">Загрузите дополнительные компоненты или установите их из файла. Изменения вступят в силу после перезапуска Ambient TV.</string>
+    <string name="module_settings_shaders">Пресеты шейдеров Vulkan</string>
+    <string name="module_settings_installed">Загруженная версия: %1$d</string>
+    <string name="module_settings_no_override">Нет загруженной версии</string>
+    <string name="module_settings_no_key">Загрузки недоступны: отсутствует ключ проверки выпусков.</string>
+    <string name="module_settings_install">Загрузить / обновить</string>
+    <string name="module_settings_rollback">Предыдущая версия</string>
+    <string name="module_settings_remove">Удалить установленную версию</string>
+    <string name="module_settings_restart">Выбор сохранён. Перезапустите приложение, чтобы применить его.</string>
+    <string name="module_settings_no_candidate">Нет совместимого пакета или предыдущей версии.</string>
+    <string name="module_settings_error">Операция с модулем не удалась. Текущий выбор не был намеренно заменён.</string>
+    <string name="module_state_missing">Не установлено</string>
+    <string name="module_state_bundled">Встроено — не инициализировано</string>
+    <string name="module_state_external">Загружено — не инициализировано</string>
+    <string name="module_state_active_bundled">Активно (встроено)</string>
+    <string name="module_state_active_external">Активно (загружено)</string>
+    <string name="module_state_failed">Модуль недоступен или несовместим</string>
+    <string name="module_settings_spotify_experimental">Экспериментально: Spotify сейчас отклоняет аудиоключи, которые использует этот приёмник. Загрузка модуля не гарантирует воспроизведение.</string>
+    <string name="module_settings_searching">Поиск совместимого выпуска…</string>
+    <string name="module_settings_verifying">Проверка пакета…</string>
+    <string name="module_settings_committing">Сохранение выбора…</string>
+    <string name="module_settings_cancelling">Отмена загрузки…</string>
+    <string name="module_settings_progress">Загрузка: %1$d%%</string>
+    <string name="module_settings_cancel">Отменить загрузку</string>
+    <string name="module_settings_cancelled">Загрузка отменена. Предыдущий выбор сохранён.</string>
+    <string name="update_variant_installed">Установленный вариант: %1$s</string>
+    <string name="update_variant_hint">Full содержит библиотеки. Modular загружает дополнительные библиотеки отдельно. Для смены нужно подтвердить установку APK.</string>
+    <string name="update_variant_choice">Канал обновлений: %1$s</string>
+    <string name="update_variant_preview">Предварительные сборки не используют стабильные обновления приложения.</string>
+    <string name="module_settings_incompatible_selection">Загруженная версия не подходит к этому приложению. Обновите модуль. Если есть встроенная библиотека, используется она.</string>
+    <string name="module_settings_unchanged">Выбор уже актуален. Перезапуск не требуется.</string>
+    <string name="module_settings_install_file">Установить из файла</string>
+    <string name="module_settings_file_title">Выберите пакет системных библиотек</string>
+    <string name="module_settings_file_empty">Здесь нет пакетов системных библиотек (ambient-tv-modules-….zip).</string>
+    <string name="module_settings_file_reading">Установка из файла…</string>
+    <string name="module_settings_file_installed">Установлено из файла: %1$s</string>
+    <string name="module_settings_file_failed">Не установлено (несовместимо или повреждено): %1$s</string>
+    <string name="module_settings_file_invalid">Этот файл не является пакетом системных библиотек, подписанным для этого приложения.</string>
+    <string name="module_settings_installed_local">Установлено из файла: версия %1$d</string>
+</resources>

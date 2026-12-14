@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_settings_title">Βιβλιοθήκες συστήματος</string>
+    <string name="module_settings_description">Κατεβάστε προαιρετικά στοιχεία ή εγκαταστήστε τα από αρχείο. Οι αλλαγές ισχύουν μετά την επανεκκίνηση του Ambient TV.</string>
+    <string name="module_settings_shaders">Προεπιλογές shader Vulkan</string>
+    <string name="module_settings_installed">Έκδοση που λήφθηκε: %1$d</string>
+    <string name="module_settings_no_override">Καμία έκδοση που λήφθηκε</string>
+    <string name="module_settings_no_key">Οι λήψεις δεν είναι διαθέσιμες: λείπει το κλειδί επαλήθευσης εκδόσεων.</string>
+    <string name="module_settings_install">Λήψη / ενημέρωση</string>
+    <string name="module_settings_rollback">Προηγούμενη έκδοση</string>
+    <string name="module_settings_remove">Κατάργηση εγκατεστημένης έκδοσης</string>
+    <string name="module_settings_restart">Η επιλογή αποθηκεύτηκε. Κάντε επανεκκίνηση της εφαρμογής για να εφαρμοστεί.</string>
+    <string name="module_settings_no_candidate">Δεν υπάρχει συμβατό πακέτο ή προηγούμενη έκδοση.</string>
+    <string name="module_settings_error">Η λειτουργία της μονάδας απέτυχε. Η υπάρχουσα επιλογή δεν αντικαταστάθηκε σκόπιμα.</string>
+    <string name="module_state_missing">Δεν έχει εγκατασταθεί</string>
+    <string name="module_state_bundled">Ενσωματωμένη – χωρίς αρχικοποίηση</string>
+    <string name="module_state_external">Ληφθείσα – χωρίς αρχικοποίηση</string>
+    <string name="module_state_active_bundled">Ενεργή (ενσωματωμένη)</string>
+    <string name="module_state_active_external">Ενεργή (ληφθείσα)</string>
+    <string name="module_state_failed">Η μονάδα δεν είναι διαθέσιμη ή δεν είναι συμβατή</string>
+    <string name="module_settings_spotify_experimental">Πειραματικό: το Spotify απορρίπτει προς το παρόν τα κλειδιά ήχου που χρησιμοποιεί αυτός ο δέκτης. Η φόρτωση της μονάδας δεν εγγυάται αναπαραγωγή.</string>
+    <string name="module_settings_searching">Αναζήτηση συμβατής έκδοσης…</string>
+    <string name="module_settings_verifying">Επαλήθευση πακέτου…</string>
+    <string name="module_settings_committing">Αποθήκευση επιλογής…</string>
+    <string name="module_settings_cancelling">Ακύρωση λήψης…</string>
+    <string name="module_settings_progress">Λήψη: %1$d%%</string>
+    <string name="module_settings_cancel">Ακύρωση λήψης</string>
+    <string name="module_settings_cancelled">Η λήψη ακυρώθηκε. Η προηγούμενη επιλογή διατηρείται.</string>
+    <string name="update_variant_installed">Εγκατεστημένη παραλλαγή: %1$s</string>
+    <string name="update_variant_hint">Η Full περιλαμβάνει τις βιβλιοθήκες. Η Modular κατεβάζει τις προαιρετικές βιβλιοθήκες ξεχωριστά. Η αλλαγή απαιτεί επιβεβαίωση της εγκατάστασης APK.</string>
+    <string name="update_variant_choice">Κανάλι ενημερώσεων: %1$s</string>
+    <string name="update_variant_preview">Οι δοκιμαστικές εκδόσεις δεν χρησιμοποιούν σταθερές ενημερώσεις εφαρμογής.</string>
+    <string name="module_settings_incompatible_selection">Η έκδοση που λήφθηκε δεν ταιριάζει με αυτήν την εφαρμογή. Ενημερώστε τη μονάδα. Χρησιμοποιείται ενσωματωμένη βιβλιοθήκη αν υπάρχει.</string>
+    <string name="module_settings_unchanged">Η επιλογή είναι ήδη ενημερωμένη. Δεν χρειάζεται επανεκκίνηση.</string>
+    <string name="module_settings_install_file">Εγκατάσταση από αρχείο</string>
+    <string name="module_settings_file_title">Επιλέξτε πακέτο βιβλιοθηκών συστήματος</string>
+    <string name="module_settings_file_empty">Δεν υπάρχουν εδώ πακέτα βιβλιοθηκών συστήματος (ambient-tv-modules-….zip).</string>
+    <string name="module_settings_file_reading">Εγκατάσταση από το αρχείο…</string>
+    <string name="module_settings_file_installed">Εγκαταστάθηκε από αρχείο: %1$s</string>
+    <string name="module_settings_file_failed">Δεν εγκαταστάθηκε (μη συμβατό ή κατεστραμμένο): %1$s</string>
+    <string name="module_settings_file_invalid">Αυτό το αρχείο δεν είναι πακέτο βιβλιοθηκών συστήματος υπογεγραμμένο για αυτήν την εφαρμογή.</string>
+    <string name="module_settings_installed_local">Εγκαταστάθηκε από αρχείο: έκδοση %1$d</string>
+</resources>
