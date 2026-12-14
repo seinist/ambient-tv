@@ -3720,6 +3720,13 @@ internal class MpvPlaybackEngine(
         if (smoothingState != MpvSmoothingState.RUNNING || svp?.active == true ||
             getPropertyString("display-sync-active") == "no") null
         else displayFps() ?: smoothingRates?.second
+    /** OSD chip while smoothing runs: (source, presented) rates, like SVP's "23.976 → 60". */
+    fun smoothingChipRates(): Pair<Double, Double>? {
+        if (released || !fileReady || audioOnly) return null
+        val output = smoothingOutputFps() ?: return null
+        val source = pipelineFps()?.takeIf { it.isFinite() && it > 0.0 } ?: smoothingRates?.first ?: return null
+        return source to output
+    }
     /** True while [targetVideoFps] and [outputDropCount] count vsyncs of running smoothing. */
     fun smoothingCountsVsyncs(): Boolean = !released && fileReady && !audioOnly && smoothingOutputFps() != null
     fun decoder(): String? = getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }

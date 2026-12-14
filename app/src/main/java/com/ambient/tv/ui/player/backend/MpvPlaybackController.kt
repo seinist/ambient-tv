@@ -709,6 +709,7 @@ class MpvPlaybackController(
     fun frameDropCount(): Long? = read("frameDropCount", null, 750L) { frameDropCount() }
     fun outputDropCount(): Long? = read("outputDropCount", null, 750L) { outputDropCount() }
     fun smoothingCountsVsyncs(): Boolean = read("smoothingCountsVsyncs", false, 750L) { smoothingCountsVsyncs() }
+    fun smoothingChipRates(): Pair<Double, Double>? = read("smoothingChipRates", null, 750L) { smoothingChipRates() }
     internal fun isMuted(): Boolean? = read("isMuted", null, 100L) { isMuted() }
     fun decoderFrameDropCount(): Long? = read("decoderFrameDropCount", null, 750L) { decoderFrameDropCount() }
     fun displayFps(): Double? = read("displayFps", null, 750L) { displayFps() }
