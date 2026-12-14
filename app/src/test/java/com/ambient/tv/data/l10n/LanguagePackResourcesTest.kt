@@ -58,7 +58,8 @@ class LanguagePackResourcesTest {
 
     /** lang_packs.py emulates aapt2's string compilation; the packs must hold the same texts. */
     @Test fun pythonDecoderMatchesCompiledEnglishTexts() {
-        val path = System.getProperty("ambient.l10n.decodedEnglish") ?: return
+        // Set by app/build.gradle.kts (generateLanguageSourceIndex); missing means the reference is not wired.
+        val path = requireNotNull(System.getProperty("ambient.l10n.decodedEnglish")) { "ambient.l10n.decodedEnglish not set" }
         val decoded = Json.parseToJsonElement(File(path).readText()).jsonObject
         var compared = 0
         for ((name, value) in decoded) {
