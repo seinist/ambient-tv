@@ -32,5 +32,6 @@ while IFS=$'\t' read -r id tag; do
         [[ "$status" == completed ]] || { echo "Keeping draft $tag (run $owner: $status)"; continue; }
     fi
     echo "Removing unpublished draft $tag"
-    gh api -X DELETE "repos/$repo/releases/$id" >/dev/null
+    # Cleanup must never block a publication.
+    gh api -X DELETE "repos/$repo/releases/$id" >/dev/null || echo "::warning::Could not remove draft $tag"
 done <<< "$drafts"
