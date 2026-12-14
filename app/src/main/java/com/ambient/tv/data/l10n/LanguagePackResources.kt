@@ -39,8 +39,9 @@ internal class LanguagePackResources(
         if (current == syncedFrom) return
         synchronized(this) {
             if (current == syncedFrom) return
-            super.updateConfiguration(current, base.displayMetrics)
+            // Marked first: a read during the update must not start another one.
             syncedFrom = Configuration(current)
+            super.updateConfiguration(current, base.displayMetrics)
         }
     }
 
