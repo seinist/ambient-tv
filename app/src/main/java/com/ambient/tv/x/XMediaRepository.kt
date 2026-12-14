@@ -6,6 +6,7 @@ import com.ambient.tv.domain.model.PlexServerIdentity
 import com.ambient.tv.domain.repository.MediaRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.withLock
 
 /**
  * X clips (`x:<post>:<index>`) for the shared player: direct play of the clip's MP4/HLS stream,
@@ -22,6 +23,7 @@ class XMediaRepository @Inject constructor(
     }
 
     override suspend fun getMetadata(ratingKey: String): Result<MediaItem?> {
+        XPlaybackQueue.opened(ratingKey)
         cachedMediaItem(ratingKey)?.let { return Result.success(it) }
         val (id, index) = parseXClipKey(ratingKey) ?: return Result.success(null)
         return repository.post(id).map { post ->
@@ -47,8 +49,22 @@ class XMediaRepository @Inject constructor(
     override suspend fun getNextUnwatchedEpisode(ratingKey: String) = Result.success<MediaItem?>(null)
     override suspend fun search(sectionKeys: List<String>, query: String) = Result.success(emptyList<MediaItem>())
     override suspend fun getItemsByActor(actorId: String) = Result.success(emptyList<MediaItem>())
-    /** The page a clip was started from, in its order: the player's next clip. */
-    override suspend fun getItemsByCollection(collectionId: String) = Result.success(XPlaybackQueue.items(collectionId))
+    /**
+     * The page a clip was started from, in its order: the player's next clip. Near the end of the
+     * loaded cards the page's next part is read first, so playback carries on like on x.com.
+     */
+    override suspend fun getItemsByCollection(collectionId: String): Result<List<MediaItem>> {
+        val queue = XPlaybackQueue.queue(collectionId) ?: return Result.success(emptyList())
+        if (queue.nearEnd()) queue.loading.withLock {
+            val section = queue.sectionKey
+            val cursor = queue.cursor
+            if (section != null && cursor != null && queue.nearEnd()) {
+                // A failed page keeps the queue as it is; the next clip asks again.
+                repository.mediaPage(section, cursor).onSuccess { page -> queue.append(page.items, page.cursor) }
+            }
+        }
+        return Result.success(queue.items)
+    }
     override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String) = Result.success(Unit)
     override suspend fun markWatched(ratingKey: String) = Result.success(Unit)
     override suspend fun markUnwatched(ratingKey: String) = Result.success(Unit)

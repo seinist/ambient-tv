@@ -2028,10 +2028,13 @@ private fun AmbientTvApp(
         navController.navigate(Destinations.xDetail(postId, index, queue))
     }
 
-    /** Selecting an X card: the post page, playback or the choice between them (Monogram's options). */
-    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>) {
+    /**
+     * Selecting an X card: the post page, playback or the choice between them (Monogram's options).
+     * The player's queue continues where the card's page continues ([pageKey], [cursor]).
+     */
+    fun openXClip(key: String, items: List<com.ambient.tv.domain.model.MediaItem>, pageKey: String? = null, cursor: String? = null) {
         beginMediaSelection()
-        val queue = com.ambient.tv.x.XPlaybackQueue.register(items)
+        val queue = com.ambient.tv.x.XPlaybackQueue.register(items, pageKey, cursor)
         when (appPreferences.xMediaSelectionBehaviorKey) {
             com.ambient.tv.data.local.MediaSelectionPreferences.PLAY -> playXClip(key, queue)
             com.ambient.tv.data.local.MediaSelectionPreferences.ASK -> pendingXClip = key to queue
@@ -3666,7 +3669,7 @@ private fun AmbientTvApp(
                                 onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
                                 onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
                                 onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
-                                onOpenClip = ::openXClip,
+                                onOpenClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onBack = ::focusSidebar,
                             )
                         }
@@ -3679,7 +3682,7 @@ private fun AmbientTvApp(
                                 onSelectSection = { key -> navigateSidebar(Destinations.xSection(key)) },
                                 onOpenAccount = { handle -> navigateToSection(Destinations.xSection("user:$handle")) },
                                 onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.X.key) },
-                                onOpenClip = ::openXClip,
+                                onOpenClip = { key, items, pageKey, cursor -> openXClip(key, items, pageKey, cursor) },
                                 onBack = ::focusSidebar,
                             )
                         }

@@ -10,7 +10,6 @@ import com.ambient.tv.x.XRateLimited
 import com.ambient.tv.x.XRepository
 import com.ambient.tv.x.XSection
 import com.ambient.tv.x.XSignedOut
-import com.ambient.tv.x.toMediaItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -114,11 +113,7 @@ class XViewModel @Inject constructor(
     private suspend fun load(cursor: String?, replace: Boolean) {
         val state = mutableState.value
         mutableState.update { it.copy(loading = replace && it.items.isEmpty(), loadingMore = !replace, pageFailed = false) }
-        val result: Result<XPage<MediaItem>> = when {
-            state.account != null -> repository.userClips(state.account!!, cursor).map { page -> XPage(page.items.map { it.toMediaItem() }, page.cursor) }
-            state.section == XSection.ACCOUNTS -> repository.followedAccounts(cursor).map { page -> XPage(page.items.map { it.toMediaItem() }, page.cursor) }
-            else -> repository.clips(state.section ?: XSection.FOLLOWING, cursor).map { page -> XPage(page.items.map { it.toMediaItem() }, page.cursor) }
-        }
+        val result: Result<XPage<MediaItem>> = repository.mediaPage(state.sectionKey, cursor)
         if (mutableState.value.sectionKey != state.sectionKey) return
         result.onSuccess { page ->
             mutableState.update {

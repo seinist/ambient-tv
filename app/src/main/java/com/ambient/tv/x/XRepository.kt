@@ -82,6 +82,19 @@ class XRepository @Inject constructor(
         }))
     }
 
+    /**
+     * One page of cards for a page key: a section (`following`, …), `user:<handle>` (one account's
+     * media) or `search:<query>`. Shared by the X page, Home, search and the player's queue.
+     */
+    suspend fun mediaPage(pageKey: String, cursor: String?): Result<XPage<com.ambient.tv.domain.model.MediaItem>> = when {
+        pageKey.startsWith(USER_PREFIX) -> userClips(pageKey.removePrefix(USER_PREFIX), cursor).map { it.cards() }
+        pageKey.startsWith(SEARCH_PREFIX) -> search(pageKey.removePrefix(SEARCH_PREFIX), cursor).map { it.cards() }
+        XSection.fromKey(pageKey) == XSection.ACCOUNTS -> followedAccounts(cursor).map { page -> XPage(page.items.map { it.toMediaItem() }, page.cursor) }
+        else -> clips(XSection.fromKey(pageKey) ?: XSection.FOLLOWING, cursor).map { it.cards() }
+    }
+
+    private fun XPage<XClip>.cards() = XPage(items.map { it.toMediaItem() }, cursor)
+
     fun cachedPost(id: String): XPost? = synchronized(posts) { posts[id] }
 
     suspend fun post(id: String): Result<XPost> = suspendResult {
@@ -167,10 +180,12 @@ class XRepository @Inject constructor(
         sensitiveSetting = null
     }
 
-    private companion object {
-        const val PAGE_SIZE = 40
-        const val MIN_CLIPS_PER_LOAD = 12
-        const val MAX_PAGES_PER_LOAD = 3
-        const val MAX_CACHED_POSTS = 2000
+    companion object {
+        const val USER_PREFIX = "user:"
+        const val SEARCH_PREFIX = "search:"
+        private const val PAGE_SIZE = 40
+        private const val MIN_CLIPS_PER_LOAD = 12
+        private const val MAX_PAGES_PER_LOAD = 3
+        private const val MAX_CACHED_POSTS = 2000
     }
 }

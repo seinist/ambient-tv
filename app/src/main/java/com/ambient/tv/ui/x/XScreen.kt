@@ -73,8 +73,11 @@ fun XScreen(
     onSelectSection: (String) -> Unit,
     onOpenAccount: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    /** A clip card with the page's cards in order: post page, playback or the choice, per [XViewModel.mediaSelectionBehavior]. */
-    onOpenClip: (String, List<com.ambient.tv.domain.model.MediaItem>) -> Unit,
+    /**
+     * A clip card with the page's cards in order and where the page continues (page key, cursor):
+     * post page, playback or the choice, per [XViewModel.mediaSelectionBehavior].
+     */
+    onOpenClip: (String, List<com.ambient.tv.domain.model.MediaItem>, String, String?) -> Unit,
     onBack: () -> Unit,
     viewModel: XViewModel = hiltViewModel(key = "x:$sectionKey"),
 ) {
@@ -196,7 +199,7 @@ fun XScreen(
                             onFocused = { if (index >= state.items.size - 10) viewModel.loadMore() },
                             onClick = {
                                 if (accountsSection) onOpenAccount(item.ratingKey.substringAfter("user:"))
-                                else onOpenClip(item.ratingKey, state.items)
+                                else onOpenClip(item.ratingKey, state.items, state.sectionKey, state.cursor)
                             },
                         )
                     }
