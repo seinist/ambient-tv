@@ -1,6 +1,6 @@
 # X (read-only media library)
 
-Ambient TV can show videos and GIFs from X as a media system ("X"). It is an
+Ambient TV can show videos, GIFs and photos from X as a media system ("X"). It is an
 **unofficial client**: it reads the same GraphQL endpoints as x.com's own web
 client, with the signed-in account's session cookies. X does not permit this; the
 account used can be restricted or suspended. Settings shows that notice before any
@@ -9,13 +9,19 @@ sign-in step and recommends a second account.
 ## What it does
 
 - Read-only. No code path posts, likes, follows, bookmarks or marks anything as seen.
-- Sections: Following (chronological; a `filter:follows filter:videos` search when the
+- Sections: Following (chronological; a `filter:follows filter:media` search when the
   timeline call is unknown), For you, Bookmarks, Likes, followed accounts and an
   account's media. Sections whose web call is not found are not offered.
-- Cards are the playable media of posts (videos and GIFs); a repost is shown as the
-  original post. Playback goes through the shared player as a direct-play stream
-  (`x:<post>:<index>` keys, `XMediaRepository`): the highest-bitrate MP4, HLS otherwise.
-  No progress is reported to X.
+- Cards are the media of posts; a repost is shown as the original post. Media marked
+  sensitive only shows when the account's own X setting allows it.
+- Videos and GIFs play in the shared player as direct-play streams (`x:<post>:<index>`
+  keys, `XMediaRepository`): the highest-bitrate MP4, HLS otherwise. No progress is
+  reported to X. The player's queue is the page the card came from and reads the page's
+  next part when playback nears the end of the loaded cards.
+- Photos open the photo viewer on the photos of their page (or post), like Monogram's.
+- Home rows (Following, For you, Bookmarks, Likes) in the Home row editor; read again on
+  refresh, account or row changes and otherwise at most every five minutes.
+- Global search: the X source searches posts with media (`<query> filter:media`).
 
 ## Sign-in
 

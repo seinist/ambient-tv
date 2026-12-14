@@ -423,6 +423,8 @@ class SearchViewModel @Inject constructor(
 
     /** Query whose Telegram results are on screen; see performSearch. */
     private var telegramAnsweredQuery: String? = null
+    /** Query (and account) whose X results are on screen: re-entering the page does not ask X again. */
+    private var xAnsweredQuery: Pair<String, String?>? = null
 
     fun onQueryChanged(query: String) {
         spotifySearchJob?.cancel()
@@ -522,6 +524,9 @@ class SearchViewModel @Inject constructor(
         val moonlightEnabled = SearchSource.MOONLIGHT in enabled
         val telegramEnabled = SearchSource.TELEGRAM in enabled
         val xEnabled = SearchSource.X in enabled
+        val xAccount = xRepository.accountId
+        val reuseX = preserveResults && xEnabled && xAnsweredQuery == (query to xAccount) &&
+            _uiState.value.xState == SearchSourceState.READY
         // Returning to the page re-runs the search (entry/reconnect refresh). Telegram rate-limits
         // searches (FLOOD_WAIT): keep its answer to this exact query instead of asking again.
         val reuseTelegram = preserveResults && telegramEnabled && telegramAnsweredQuery == query &&
@@ -549,8 +554,9 @@ class SearchViewModel @Inject constructor(
                 moonlightResults = if (preserveResults && moonlightEnabled) it.moonlightResults else emptyList(),
                 telegramResults = if (preserveResults && telegramEnabled) it.telegramResults else emptyList(),
                 telegramRetryAfterSeconds = null,
-                xResults = if (preserveResults && xEnabled) it.xResults else emptyList(),
-                xCursor = if (preserveResults && xEnabled) it.xCursor else null,
+                // Another account's cards never stay on screen.
+                xResults = if (preserveResults && xEnabled && xAnsweredQuery?.second == xAccount) it.xResults else emptyList(),
+                xCursor = if (preserveResults && xEnabled && xAnsweredQuery?.second == xAccount) it.xCursor else null,
                 youtubeResults = if (preserveResults && youtubeEnabled) it.youtubeResults else emptyList(),
                 spotifyResults = if (preserveResults && retainSpotify) it.spotifyResults else emptyList(),
                 spotifyResultAccountGeneration = if (preserveResults && retainSpotify) it.spotifyResultAccountGeneration else null,
@@ -565,7 +571,8 @@ class SearchViewModel @Inject constructor(
                 moonlightState = if (moonlightEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 telegramState = if (reuseTelegram) SearchSourceState.READY
                     else if (telegramEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
-                xState = if (xEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
+                xState = if (reuseX) SearchSourceState.READY
+                    else if (xEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 youtubeState = if (youtubeEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 spotifyState = if (spotifyEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 radioState = if (radioEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
@@ -686,11 +693,14 @@ class SearchViewModel @Inject constructor(
                 }
             }
             // X: one search per submitted query; videos, GIFs and photos like the X page's cards.
-            if (xEnabled) launch {
+            if (xEnabled && !reuseX) launch {
                 val result = xRepository.mediaPage(com.ambient.tv.x.XRepository.SEARCH_PREFIX + query, null)
                 updateForQuery(query, revision) { state ->
                     result.fold(
-                        onSuccess = { page -> state.copy(xResults = page.items, xCursor = page.cursor, xState = SearchSourceState.READY) },
+                        onSuccess = { page ->
+                            xAnsweredQuery = query to xAccount
+                            state.copy(xResults = page.items, xCursor = page.cursor, xState = SearchSourceState.READY)
+                        },
                         onFailure = { state.copy(xState = SearchSourceState.ERROR) },
                     )
                 }

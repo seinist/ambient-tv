@@ -40,6 +40,8 @@ class XRepository @Inject constructor(
     @Volatile private var sensitiveSetting: Pair<String, Boolean>? = null
 
     val signedIn: Boolean get() = accounts.current() != null
+    /** The signed-in account's id (null when unknown or signed out); keys caches per account. */
+    val accountId: String? get() = accounts.current()?.userId
 
     /** Sections this session can load, in display order. */
     suspend fun sections(): List<XSection> = XSection.entries.filter { section ->

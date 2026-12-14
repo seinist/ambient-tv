@@ -690,7 +690,8 @@ class HomeViewModel @Inject constructor(
                     definitions.map { definition ->
                         async {
                             val id = "${HomeRowDefinition.SYSTEM_X}.${definition.contentKey}"
-                            val page = limitedHomeFetch("x", "home:${definition.contentKey}") {
+                            // Keyed by account: a request of the previous account is never joined.
+                            val page = limitedHomeFetch("x", "home:${definition.contentKey}:${xAccounts.current()?.userId}") {
                                 xRepository.mediaPage(definition.contentKey, null)
                             }.getOrNull()
                             if (generation != xRowsGeneration) return@async
