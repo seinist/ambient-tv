@@ -935,7 +935,9 @@ source state and one reserved local version:
 3. Modular APKs (`MODULE_PACKAGING=modular-preview`, `MONOGRAM_NATIVE=0`) into
    `dist/modular-local/modular`.
 
-The release signing key (keystore.properties or `AMBIENT_TV_KEYSTORE_*`) is
+Only the release signing key (keystore.properties or `AMBIENT_TV_KEYSTORE_*`)
+signs bundles; there is no debug or free-standing local key, and
+`build_local_modules.py` refuses the Android debug certificate. The release key is
 required: the app trusts a `modules-local-*` catalog only when its signature
 verifies against the app's own signing certificate(s), the same check as for
 language packs. The channel key never authenticates a local tag and the APK key

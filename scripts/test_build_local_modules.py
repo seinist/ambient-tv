@@ -127,5 +127,31 @@ class BuildLocalModulesTest(unittest.TestCase):
             self.build(self.args([path], abis="arm64-v8a"))
 
 
+    def keystore(self, name, dname):
+        path = self.root / name
+        subprocess.run(["keytool", "-genkeypair", "-noprompt", "-keystore", str(path), "-storetype", "PKCS12",
+                        "-storepass", "secret1", "-keypass", "secret1", "-alias", "key", "-keyalg", "EC",
+                        "-groupname", "secp256r1", "-validity", "1", "-dname", dname], check=True, capture_output=True)
+        return path
+
+    def run_cli(self, *args):
+        env = dict(__import__("os").environ, AMBIENT_TV_KEYSTORE_PASSWORD="secret1", AMBIENT_TV_KEY_PASSWORD="secret1")
+        return subprocess.run([sys.executable, str(Path(local.__file__)), *args], capture_output=True, text=True, env=env)
+
+    @unittest.skipUnless(__import__("shutil").which("keytool"), "keytool required")
+    def test_cli_signs_only_with_a_release_keystore(self):
+        apk = self.apk("arm64.apk", ["arm64-v8a"])
+        common = ["--apk", str(apk), "--abis", "arm64-v8a", "--output", str(self.root / "cli"),
+                  "--version", "3", "--label", "test", "--alias", "key"]
+        debug = self.run_cli(*common, "--keystore", str(self.keystore("debug.p12", "CN=Android Debug, O=Android, C=US")))
+        self.assertNotEqual(0, debug.returncode)
+        self.assertIn("Android debug key", debug.stderr)
+        self.assertFalse((self.root / "cli").exists())
+        no_pem = self.run_cli(*common, "--key-pem", str(self.key))
+        self.assertNotEqual(0, no_pem.returncode)
+        release = self.run_cli(*common, "--keystore", str(self.keystore("release.p12", "CN=Ambient TV, O=seinist")))
+        self.assertEqual(0, release.returncode, release.stderr)
+        self.assertTrue((self.root / "cli/ambient-tv-modules-arm64-v8a-test.zip").is_file())
+
 if __name__ == "__main__":
     unittest.main()

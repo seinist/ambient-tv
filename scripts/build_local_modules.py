@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -39,6 +40,14 @@ MAX_NOTICE_FILE = 4 * 1024**2
 MAX_NOTICES_BYTES = 32 * 1024**2
 # Module order: dependencies first, then alphabetical (the catalog order is irrelevant to the app).
 MODULE_ORDER = ("shaders", "svp", "mpv", "vlc", "projectm", "libretrodroid", "moonlight", "spotify", "monogram", "smarttube")
+
+
+def is_debug_certificate(certificate: Path) -> bool:
+    """The SDK debug keystore (CN=Android Debug, O=Android, C=US): its key is effectively public."""
+    subject = subprocess.run(["openssl", "x509", "-in", str(certificate), "-noout", "-subject", "-nameopt", "RFC2253"],
+                             check=True, capture_output=True, text=True).stdout.strip().removeprefix("subject=").strip()
+    fields = dict(part.split("=", 1) for part in subject.split(",") if "=" in part)
+    return fields == {"CN": "Android Debug", "O": "Android", "C": "US"}
 
 
 def apk_libraries(apk: Path) -> dict[str, set[str]]:
@@ -210,19 +219,20 @@ def main() -> None:
     parser.add_argument("--libretrodroid-dex-dir", type=Path,
                         help="LibretroDroid adapter DEX (only for a LIBRETRO_DEX_MODULE=1 build)")
     parser.add_argument("--only", help="comma-separated module ids (default: every engine of the build)")
-    signing = parser.add_mutually_exclusive_group(required=True)
-    signing.add_argument("--keystore", type=Path, help="APK keystore; passwords from AMBIENT_TV_KEYSTORE_PASSWORD/AMBIENT_TV_KEY_PASSWORD")
-    signing.add_argument("--key-pem", type=Path, help="PEM private key (tests)")
-    parser.add_argument("--alias", default="")
+    # Release keystore only: no free-standing local keys, and the Android debug key is refused.
+    parser.add_argument("--keystore", type=Path, required=True,
+                        help="release keystore; passwords from AMBIENT_TV_KEYSTORE_PASSWORD/AMBIENT_TV_KEY_PASSWORD")
+    parser.add_argument("--alias", required=True)
     args = parser.parse_args()
-    if args.keystore is not None:
-        if not args.alias:
-            parser.error("--keystore requires --alias")
+    try:
         signer = Signer(keystore=args.keystore, alias=args.alias,
                         store_password=os.environ.get("AMBIENT_TV_KEYSTORE_PASSWORD", ""),
                         key_password=os.environ.get("AMBIENT_TV_KEY_PASSWORD", ""))
-    else:
-        signer = Signer(key_pem=args.key_pem)
+    except ValueError as error:
+        sys.exit(f"Module bundles not built: {error}")
+    if signer.certificate is None or is_debug_certificate(signer.certificate):
+        signer.close()
+        sys.exit("Module bundles not built: refusing the Android debug key; bundles are signed with the release key only")
     try:
         build(args, signer)
     except ValueError as error:
