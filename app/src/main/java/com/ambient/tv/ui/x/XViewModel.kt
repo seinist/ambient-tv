@@ -62,14 +62,24 @@ class XViewModel @Inject constructor(
     private var job: Job? = null
 
     init {
-        // Signed in again (e.g. after an expired session): the page reloads by itself.
+        // Signed in again, signed out or another account: the page follows by itself and never
+        // keeps showing the previous account's cards.
         viewModelScope.launch {
-            var previous = accounts.current()
+            var previous = accounts.current()?.authToken
             accounts.session.collect { session ->
+                val token = session?.authToken
                 val current = mutableState.value
-                if (session != null && session.authToken != previous?.authToken && current.sectionKey.isNotEmpty() &&
-                    current.problem == XProblem.SIGNED_OUT) open(current.sectionKey, refresh = true)
-                previous = session
+                if (token != previous && current.sectionKey.isNotEmpty()) {
+                    if (token == null) {
+                        job?.cancel()
+                        mutableState.value = XBrowseState(sectionKey = current.sectionKey, sections = current.sections,
+                            loading = false, problem = XProblem.SIGNED_OUT)
+                    } else {
+                        mutableState.value = current.copy(items = emptyList(), cursor = null)
+                        open(current.sectionKey, refresh = true)
+                    }
+                }
+                previous = token
             }
         }
     }

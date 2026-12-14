@@ -36,6 +36,8 @@ class XRepository @Inject constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, XPost>?) = size > MAX_CACHED_POSTS
     }
     private val userIds = HashMap<String, String>()
+    /** The account's sensitive-media setting, read once per session (auth token). */
+    @Volatile private var sensitiveSetting: Pair<String, Boolean>? = null
 
     val signedIn: Boolean get() = accounts.current() != null
 
@@ -119,14 +121,26 @@ class XRepository @Inject constructor(
             put("withGrokTranslatedBio", false)
         }))
 
+    /** Whether the account shows sensitive media on X; read lazily, false when unknown. */
+    private suspend fun showsSensitiveMedia(): Boolean {
+        val token = accounts.current()?.authToken ?: return false
+        sensitiveSetting?.takeIf { it.first == token }?.let { return it.second }
+        // Unreadable now (network, rate limit): hidden for this page, asked again on the next one.
+        val shows = client.displaysSensitiveMedia() ?: return false
+        sensitiveSetting = token to shows
+        return shows
+    }
+
     private suspend fun collectClips(cursor: String?, load: suspend (String?) -> XPage<XPost>): XPage<XClip> {
+        // Like x.com: media marked sensitive only shows when the account allows it.
+        val showSensitive = showsSensitiveMedia()
         val clips = ArrayList<XClip>()
         var next = cursor
         var pages = 0
         do {
             val page = load(next)
             page.items.forEach(::remember)
-            clips += page.items.clips()
+            clips += page.items.filter { showSensitive || !it.sensitive }.clips()
             // A cursor that does not move would loop on the same page.
             next = page.cursor?.takeIf { it != next && page.items.isNotEmpty() }
             pages++
@@ -150,6 +164,7 @@ class XRepository @Inject constructor(
         accounts.clear()
         synchronized(posts) { posts.clear() }
         synchronized(userIds) { userIds.clear() }
+        sensitiveSetting = null
     }
 
     private companion object {

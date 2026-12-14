@@ -82,6 +82,10 @@ object XParser {
     fun error(root: JsonElement): String? =
         ((root as? JsonObject)?.get("errors") as? JsonArray)?.firstOrNull()?.let { (it as? JsonObject)?.string("message") }
 
+    /** Numeric codes of the answer's errors (REST and GraphQL use the same list). */
+    fun errorCodes(root: JsonElement): List<Int> =
+        ((root as? JsonObject)?.get("errors") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.int("code") }
+
     /** Feature flags a GraphQL call reported as missing ("The following features cannot be null: a, b"). */
     fun missingFeatures(message: String?): List<String> {
         val list = message?.substringAfter("cannot be null:", "")?.trim().orEmpty()
@@ -105,11 +109,12 @@ object XParser {
         val text = result.obj("note_tweet")?.obj("note_tweet_results")?.obj("result")?.string("text")
             ?: legacy.string("full_text") ?: ""
         var media = media(legacy)
-        // A quote without media of its own plays the quoted post's video.
+        var sensitive = legacy.boolean("possibly_sensitive") == true
+        // A quote without media of its own plays the quoted post's video (and takes its sensitivity).
         if (media.none { it.playable }) {
-            result.obj("quoted_status_result")?.obj("result")?.let(::unwrap)?.let { quoted ->
-                tweet(quoted)?.media?.takeIf { list -> list.any { it.playable } }?.let { media = it }
-            }
+            result.obj("quoted_status_result")?.obj("result")?.let(::unwrap)?.let(::tweet)
+                ?.takeIf { quoted -> quoted.media.any { it.playable } }
+                ?.let { quoted -> media = quoted.media; sensitive = sensitive || quoted.sensitive }
         }
         val mediaLinks = (legacy.obj("extended_entities")?.array("media") ?: JsonArray(emptyList()))
             .mapNotNull { (it as? JsonObject)?.string("url") }
@@ -120,7 +125,7 @@ object XParser {
             text = cleanText,
             createdAtMs = legacy.string("created_at")?.let(::parseDate) ?: 0L,
             media = media,
-            sensitive = legacy.boolean("possibly_sensitive") == true,
+            sensitive = sensitive,
         )
     }
 

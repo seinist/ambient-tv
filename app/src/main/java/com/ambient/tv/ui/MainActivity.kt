@@ -2018,11 +2018,6 @@ private fun AmbientTvApp(
         )
     }
 
-    /**
-     * A Monogram post selected on a browse page or Home. Like SmartTube, its own setting decides:
-     * post page, play, or ask. Only posts with a playback queue ([queue], i.e. Telegram's own
-     * video/audio) can play directly; YouTube link posts and photos keep the post page.
-     */
     /** The shared player with the page's cards as its queue (OSD next and Next up), like Monogram's. */
     fun playXClip(key: String, queue: String?) {
         playOnSelectedTarget(Destinations.player(key, collectionId = queue, collectionSort = queue?.let { "QUEUE" }))
@@ -2044,6 +2039,11 @@ private fun AmbientTvApp(
         }
     }
 
+    /**
+     * A Monogram post selected on a browse page or Home. Like SmartTube, its own setting decides:
+     * post page, play, or ask. Only posts with a playback queue ([queue], i.e. Telegram's own
+     * video/audio) can play directly; YouTube link posts and photos keep the post page.
+     */
     fun openTelegramPost(chatId: Long, messageId: Int, queue: Long?) {
         beginMediaSelection()
         val behavior = appPreferences.telegramMediaSelectionBehaviorKey

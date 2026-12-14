@@ -93,13 +93,16 @@ class XClient @Inject constructor(
                     XParser.missingFeatures(XParser.error(parsed)).forEach { extraFeatures[it] = false }
                     return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
                 }
+                // 403 is both "session invalid" and "request not accepted" (signing, client changes).
+                reply.code == 403 && parsed != null && XParser.errorCodes(parsed).any { it in AUTH_ERROR_CODES } ->
+                    throw XSignedOut("X refused the session (403)")
                 (reply.code == 404 || reply.code == 403) && !retried -> {
                     // A stale operation id or sign key: read x.com again once, then retry.
                     Timber.tag(TAG).i("X %s answered %d; refreshing web sources", operation, reply.code)
                     refreshSources(force = true)
                     return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
                 }
-                reply.code == 403 -> throw XSignedOut("X refused the request (403)")
+                reply.code == 403 -> throw IOException("X refused the request (403)")
                 !reply.isSuccessful -> throw IOException("X answered HTTP ${reply.code}")
                 parsed == null -> throw IOException("X sent an unreadable answer")
             }
@@ -154,13 +157,27 @@ class XClient @Inject constructor(
     }
 
     /** The signed-in account's handle from the web client's settings call (when no twid cookie came). */
-    private suspend fun accountScreenName(session: XSession): String? = withContext(Dispatchers.IO) {
+    private suspend fun accountScreenName(session: XSession): String? =
+        accountSettings(session)?.get("screen_name")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+
+    /**
+     * The account's own "Display media that may contain sensitive content" setting on X; null
+     * when it cannot be read (the caller then hides such media, as x.com does by default).
+     */
+    suspend fun displaysSensitiveMedia(): Boolean? {
+        val session = accounts.current() ?: return null
+        val settings = try { accountSettings(session) } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) { null } ?: return null
+        return (settings["display_sensitive_media"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
+    }
+
+    private suspend fun accountSettings(session: XSession): JsonObject? = withContext(Dispatchers.IO) {
         val path = "/1.1/account/settings.json"
         execute(apiRequest("https://x.com/i/api$path".toHttpUrl(), "/i/api$path", session)).use { reply ->
             if (reply.code == 401 || reply.code == 403) throw XSignedOut()
             if (!reply.isSuccessful) return@withContext null
-            runCatching { json.parseToJsonElement(reply.body?.string().orEmpty()) }.getOrNull()
-                ?.let { it as? JsonObject }?.get("screen_name")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            runCatching { json.parseToJsonElement(reply.body?.string().orEmpty()) }.getOrNull() as? JsonObject
         }
     }
 
@@ -212,7 +229,7 @@ class XClient @Inject constructor(
             collect(entryText)
             val imports = STATIC_IMPORT_REGEX.findAll(entryText).map { resolve(entry, it.groupValues[1]) }.distinct().take(MAX_MODULES).toList()
             // Modules in small parallel batches; stop once the sign module and the wanted operations are known.
-            for (batch in imports.chunked(MODULE_BATCH)) {
+            for (batch in imports.chunked(moduleBatch)) {
                 if (signText != null && WANTED_OPERATIONS.all { it in operations }) break
                 val texts = coroutineScope {
                     batch.map { module -> async(Dispatchers.IO) { module to runCatching { fetchText(module) }.getOrNull() } }
@@ -269,7 +286,10 @@ class XClient @Inject constructor(
         private const val SOURCES_FORCE_MIN_AGE_MS = 60 * 1000L
         private val WANTED_OPERATIONS = listOf("HomeLatestTimeline", "HomeTimeline", "Bookmarks", "Likes")
         private const val MAX_MODULES = 60
-        private const val MODULE_BATCH = 6
+        /** Modules are up to a few MB of text each; small heaps (32-bit TVs) read fewer at once. */
+        private val moduleBatch = if (Runtime.getRuntime().maxMemory() <= 256L * 1024 * 1024) 2 else 6
+        /** X error codes that mean the session itself is not accepted (bad token, CSRF, locked, suspended). */
+        private val AUTH_ERROR_CODES = setOf(32, 64, 89, 215, 326, 353)
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
         /** The public token x.com's own web client sends; not an account credential. */

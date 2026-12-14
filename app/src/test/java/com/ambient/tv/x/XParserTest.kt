@@ -94,4 +94,23 @@ class XParserTest {
         assertEquals(listOf("a_b", "c"), XParser.missingFeatures("The following features cannot be null: a_b, c"))
         assertEquals(emptyList<String>(), XParser.missingFeatures("Something else"))
     }
+
+    @Test fun aQuoteWithoutOwnVideoTakesTheQuotedVideoAndItsSensitivity() {
+        val quoted = videoTweet("7", user("70", "erin", "Erin"), "Quoted").replace("\"possibly_sensitive\":false", "\"possibly_sensitive\":true")
+        val quote = """
+            {"__typename":"Tweet","rest_id":"6","core":{"user_results":{"result":${user("60", "fred", "Fred")}}},
+             "quoted_status_result":{"result":$quoted},
+             "legacy":{"created_at":"Wed Oct 10 20:19:24 +0000 2018","full_text":"Look","possibly_sensitive":false}}
+        """
+        val post = XParser.posts(Json.parseToJsonElement(quote)).items.single()
+        assertEquals("6", post.id)
+        assertTrue(post.media.single().playable)
+        assertTrue(post.sensitive)
+    }
+
+    @Test fun readsErrorCodes() {
+        val answer = Json.parseToJsonElement("""{"errors":[{"code":353,"message":"This request requires a matching csrf cookie and header."},{"message":"x"}]}""")
+        assertEquals(listOf(353), XParser.errorCodes(answer))
+        assertEquals(emptyList<Int>(), XParser.errorCodes(Json.parseToJsonElement("""{"data":{}}""")))
+    }
 }
