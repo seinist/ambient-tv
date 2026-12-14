@@ -1,6 +1,6 @@
 package com.ambient.tv.youtube
 
-import com.ambient.tv.util.boundedString
+import com.ambient.tv.util.TooLargeException
 import android.content.Context
 import com.ambient.tv.domain.model.MediaTrack
 import com.ambient.tv.domain.model.MediaTrackType
@@ -53,25 +53,75 @@ private val vttLeftAlign = setOf("start", "left")
  * Removes the left-edge placement of YouTube's automatic captions (`align:start position:0%`) from
  * every cue timing line, so MPV and VLC center them like manual captions. Other placements stay.
  */
-internal fun normalizeYouTubeVtt(text: String): String = text.lineSequence().joinToString("\n") { line ->
+internal fun normalizeYouTubeVtt(text: String): String =
+    java.io.StringWriter(text.length).also { normalizeYouTubeVtt(java.io.StringReader(text), it) }.toString()
+
+/**
+ * Streaming form of [normalizeYouTubeVtt]: same lines, same "\n" separators (CR, LF and CRLF
+ * all end a line, a final line break stays), but only one line is in memory at a time. The
+ * automatic captions of a long video reach millions of characters; holding them as text plus
+ * a joined copy cost tens of MB per track on a 192 MB heap.
+ */
+internal fun normalizeYouTubeVtt(input: java.io.Reader, output: java.io.Writer) {
+    val line = StringBuilder()
+    var first = true
+    var afterCr = false
+    fun emit() {
+        if (!first) output.write("\n")
+        first = false
+        output.write(normalizeYouTubeVttLine(line.toString()))
+        line.setLength(0)
+    }
+    val buffer = CharArray(8 * 1024)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        for (index in 0 until count) {
+            val char = buffer[index]
+            if (afterCr) {
+                afterCr = false
+                if (char == '\n') continue
+            }
+            when (char) {
+                '\n' -> emit()
+                '\r' -> { emit(); afterCr = true }
+                else -> line.append(char)
+            }
+        }
+    }
+    // Like splitting the text: the part after the last line break is a line, even when empty.
+    emit()
+}
+
+private fun normalizeYouTubeVttLine(line: String): String {
     val arrow = line.indexOf("-->")
-    if (arrow < 0) return@joinToString line
+    if (arrow < 0) return line
     val afterArrow = line.substring(arrow + 3).trimStart()
     val endTime = afterArrow.substringBefore(' ').substringBefore('\t')
-    val settings = afterArrow.substring(endTime.length).trim().split(Regex("[ \t]+")).filter(String::isNotBlank)
-    if (settings.isEmpty()) return@joinToString line
+    val settings = afterArrow.substring(endTime.length).trim().split(vttSettingSeparator).filter(String::isNotBlank)
+    if (settings.isEmpty()) return line
     val values = settings.associate { it.substringBefore(':') to it.substringAfter(':', "") }
-    val align = values["align"]?.lowercase() ?: return@joinToString line
-    if (align !in vttLeftAlign) return@joinToString line
+    val align = values["align"]?.lowercase() ?: return line
+    if (align !in vttLeftAlign) return line
     val position = values["position"]?.substringBefore(',')?.removeSuffix("%")?.trim()
-    val positionValue = if (position == null) 0f else position.toFloatOrNull() ?: return@joinToString line
-    if (positionValue > YouTubeCueNormalizer.LEFT_EDGE_POSITION * 100f) return@joinToString line
-    val kept = settings.filterNot { it.substringBefore(':') in setOf("align", "position", "size") }
-    line.substring(0, arrow) + "--> " + endTime + kept.joinToString("") { " $it" }
+    val positionValue = if (position == null) 0f else position.toFloatOrNull() ?: return line
+    if (positionValue > YouTubeCueNormalizer.LEFT_EDGE_POSITION * 100f) return line
+    val kept = settings.filterNot { it.substringBefore(':') in vttLeftEdgeSettings }
+    return line.substring(0, arrow) + "--> " + endTime + kept.joinToString("") { " $it" }
 }
+
+private val vttSettingSeparator = Regex("[ \t]+")
+private val vttLeftEdgeSettings = setOf("align", "position", "size")
 
 /** Parallel caption downloads per video; enough to be quick without flooding YouTube. */
 internal const val YOUTUBE_CAPTION_DOWNLOADS = 3
+
+/** Largest caption file accepted from YouTube (as before: 16 MB). */
+internal const val YOUTUBE_CAPTION_MAX_BYTES = 16L * 1024 * 1024
+
+/** Small heaps (32-bit Google TV) load one caption at a time; the others keep [YOUTUBE_CAPTION_DOWNLOADS]. */
+internal fun youtubeCaptionDownloads(maxHeap: Long = com.ambient.tv.util.HeapBudget.maxHeapBytes): Int =
+    if (com.ambient.tv.util.HeapBudget.small(maxHeap)) 1 else YOUTUBE_CAPTION_DOWNLOADS
 
 /** Caption copies older than this are removed from the app cache. */
 internal const val YOUTUBE_CAPTION_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
@@ -101,7 +151,7 @@ object YouTubeCaptionFiles {
 
     /**
      * Downloads each caption once per video (cached under the app cache), at most
-     * [YOUTUBE_CAPTION_DOWNLOADS] at a time, and reports caption URL to file:// URL through
+     * [youtubeCaptionDownloads] at a time, and reports caption URL to file:// URL through
      * [onReady] as soon as the next tracks in load order are done. Failures are skipped. The
      * first call per app start removes copies older than 7 days.
      */
@@ -123,7 +173,7 @@ object YouTubeCaptionFiles {
         val results = MutableList<String?>(ordered.size) { null }
         val lock = Mutex()
         var published = emptyMap<String, String>()
-        val limit = Semaphore(YOUTUBE_CAPTION_DOWNLOADS)
+        val limit = Semaphore(youtubeCaptionDownloads())
         coroutineScope {
             ordered.forEachIndexed { index, caption ->
                 launch {
@@ -154,11 +204,53 @@ object YouTubeCaptionFiles {
         }.build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return false
-            val body = response.body.boundedString(16L * 1024 * 1024, "Captions")
-            if (!body.trimStart('\uFEFF').startsWith("WEBVTT")) return false
+            val body = response.body
+            if (body.contentLength() > YOUTUBE_CAPTION_MAX_BYTES) throw TooLargeException("Captions", YOUTUBE_CAPTION_MAX_BYTES)
+            val source = body.source()
+            // Charset as before (OkHttp's string(): BOM, then the declared charset, then UTF-8).
+            val charset = when {
+                source.rangeEquals(0, UTF8_BOM) -> { source.skip(UTF8_BOM.size.toLong()); Charsets.UTF_8 }
+                source.rangeEquals(0, UTF16BE_BOM) -> { source.skip(UTF16BE_BOM.size.toLong()); Charsets.UTF_16BE }
+                source.rangeEquals(0, UTF16LE_BOM) -> { source.skip(UTF16LE_BOM.size.toLong()); Charsets.UTF_16LE }
+                else -> runCatching { body.contentType()?.charset() }.getOrNull() ?: Charsets.UTF_8
+            }
+            val reader = CappedInputStream(source.inputStream(), YOUTUBE_CAPTION_MAX_BYTES).reader(charset).buffered()
+            reader.mark(VTT_SIGNATURE_PEEK)
+            val head = CharArray(VTT_SIGNATURE_PEEK)
+            var headLength = 0
+            while (headLength < head.size) {
+                val count = reader.read(head, headLength, head.size - headLength)
+                if (count < 0) break
+                headLength += count
+            }
+            if (!String(head, 0, headLength).trimStart('\uFEFF').startsWith("WEBVTT")) return false
+            reader.reset()
             val temp = File(target.parentFile, target.name + ".part")
-            temp.writeText(normalizeYouTubeVtt(body))
+            try {
+                temp.bufferedWriter(Charsets.UTF_8).use { normalizeYouTubeVtt(reader, it) }
+            } catch (error: Throwable) {
+                temp.delete()
+                throw error
+            }
             return temp.renameTo(target)
         }
+    }
+
+    private const val VTT_SIGNATURE_PEEK = 64
+    private val UTF8_BOM = okio.ByteString.of(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    private val UTF16BE_BOM = okio.ByteString.of(0xFE.toByte(), 0xFF.toByte())
+    private val UTF16LE_BOM = okio.ByteString.of(0xFF.toByte(), 0xFE.toByte())
+
+    /** Fails with [TooLargeException] once more than [limit] bytes were read. */
+    private class CappedInputStream(input: java.io.InputStream, private val limit: Long) : java.io.FilterInputStream(input) {
+        private var total = 0L
+        private fun count(read: Long) {
+            if (read > 0) total += read
+            if (total > limit) throw TooLargeException("Captions", limit)
+        }
+        override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { count(it.toLong()) }
+        override fun skip(n: Long): Long = super.skip(n).also { count(it) }
+        override fun markSupported(): Boolean = false
     }
 }
