@@ -191,8 +191,21 @@ def zip_pack(payload: bytes, signature: bytes) -> bytes:
     return buffer.getvalue()
 
 
+# Subject of the SDK-generated debug keystore (~/.android/debug.keystore). Its key is
+# effectively public, so nothing published or installed may be signed with it.
+DEBUG_CERTIFICATE_SUBJECT = {"CN": "Android Debug", "O": "Android", "C": "US"}
+
+
+def is_debug_certificate(certificate: Path) -> bool:
+    subject = subprocess.run(["openssl", "x509", "-in", str(certificate), "-noout", "-subject", "-nameopt", "RFC2253"],
+                             check=True, capture_output=True, text=True).stdout.strip().removeprefix("subject=").strip()
+    fields = dict(part.split("=", 1) for part in subject.split(",") if "=" in part)
+    return fields == DEBUG_CERTIFICATE_SUBJECT
+
+
 class Signer:
-    """Signs with a PEM key, or a key extracted from the APK keystore (keytool + openssl)."""
+    """Signs with the release key extracted from the APK keystore (keytool + openssl).
+    A bare PEM key is accepted only by the Python API, for unit tests."""
 
     def __init__(self, key_pem: Path | None = None, keystore: Path | None = None, store_password: str = "",
                  alias: str = "", key_password: str = ""):
@@ -225,6 +238,9 @@ class Signer:
         subprocess.run(["openssl", "pkcs12", "-in", str(p12), "-clcerts", "-nokeys", "-passin", "env:LANG_PACK_TRANSFER",
                         "-out", str(self.certificate)], env=env, check=True, capture_output=True)
         p12.unlink()
+        if is_debug_certificate(self.certificate):
+            self.close()
+            raise ValueError("refusing the Android debug key: packs are signed with the release key only")
 
     def sign(self, payload: bytes) -> bytes:
         data = Path(self._dir, "payload")
@@ -300,8 +316,8 @@ def main() -> int:
     bld.add_argument("tags", nargs="*", default=["all"])
     bld.add_argument("--out", type=Path, required=True)
     bld.add_argument("--app-version", default="")
-    bld.add_argument("--key-pem", type=Path)
-    bld.add_argument("--keystore", type=Path)
+    # Release keystore only (no free-standing local keys); the Android debug key is refused.
+    bld.add_argument("--keystore", type=Path, required=True)
     bld.add_argument("--alias", default=os.environ.get("AMBIENT_TV_KEY_ALIAS", ""))
     args = parser.parse_args()
     root = args.root.resolve()
@@ -313,7 +329,7 @@ def main() -> int:
         elif args.command == "list":
             print(" ".join(row["tag"] for row in pack_locales(root)))
         else:
-            signer = Signer(key_pem=args.key_pem, keystore=args.keystore,
+            signer = Signer(keystore=args.keystore,
                             store_password=os.environ.get("AMBIENT_TV_KEYSTORE_PASSWORD", ""),
                             alias=args.alias, key_password=os.environ.get("AMBIENT_TV_KEY_PASSWORD", ""))
             try:

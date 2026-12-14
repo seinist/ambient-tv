@@ -27,7 +27,7 @@
 #   ./build.sh nnedi3-shaders # pre-bundle additional NNEDI3 win8x4/win8x6 assets
 #   ./build.sh clean-mpv      # rebuild native MPV libraries from scratch
 #   ./build.sh gen-keystore   # create keystore/release.jks
-#   ./build.sh lang-packs [tag,...|all]       # signed language packs into dist/lang-packs (DEBUG=1: debug key)
+#   ./build.sh lang-packs [tag,...|all]       # language packs signed with the release key into dist/lang-packs
 #   ./build.sh lang-packs-push [tag,...|all]  # build + adb push to /sdcard/Download for "install from file"
 #   ./build.sh lang-packs-publish <v-tag>     # GitHub workflow: publish packs for a released app version
 #   ./build.sh deps-check [key]  # check Gradle Maven catalog pins (stable by default)
@@ -1482,8 +1482,8 @@ run_cores_command() {
 }
 
 # UI language packs (every language except German and English; scripts/lang_packs.py).
-# Built from the working tree and signed with the APK key, so the app built from the same tree
-# accepts them: the release keystore by default, the debug keystore with DEBUG=1.
+# Built from the working tree and always signed with the release key, like the published packs:
+# release APKs accept them, debug APKs do not (use LANG_BUILTIN=all for a debug build).
 LANG_PACK_DIR="$DIST_DIR/lang-packs"
 
 lang_pack_tags() {
@@ -1503,17 +1503,14 @@ build_lang_packs() {
     command -v keytool >/dev/null 2>&1 || fail "keytool (JDK) is required to read the signing key"
     local -a tags
     mapfile -t tags < <(lang_pack_tags "$@")
+    # Only the release key signs packs, locally as on GitHub: a pack must never be trusted by
+    # an APK signed with another (e.g. the shared, public debug) key.
+    [[ "${DEBUG:-0}" != 1 ]] || fail "Language packs are signed with the release key only; DEBUG=1 is no longer supported. Debug APKs: LANG_BUILTIN=all ./build.sh debug."
+    signing_available || fail "Language packs need the release signing key (keystore.properties or AMBIENT_TV_KEYSTORE_*)."
     local keystore alias store_password key_password
-    if [[ "${DEBUG:-0}" == 1 ]]; then
-        keystore="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
-        [[ -f "$keystore" ]] || fail "Debug keystore not found: $keystore (it appears after the first ./build.sh debug)"
-        alias=androiddebugkey store_password=android key_password=android
-    else
-        signing_available || fail "No release signing configuration (keystore.properties or AMBIENT_TV_KEYSTORE_*). DEBUG=1 signs for debug APKs."
-        keystore="$(prop_value storeFile)"
-        [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
-        alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
-    fi
+    keystore="$(prop_value storeFile)"
+    [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+    alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
     rm -rf "$LANG_PACK_DIR"
     log "Building language packs (${tags[*]}) signed with $(basename "$keystore")"
     AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
@@ -1557,7 +1554,7 @@ Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
 Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC and Monogram caches)
 Language packs (all UI languages except German/English; published by GitHub only for a released app):
-  lang-packs [tag[,tag...]|all]       Build signed packs into dist/lang-packs (DEBUG=1: for debug APKs)
+  lang-packs [tag[,tag...]|all]       Build packs signed with the release key into dist/lang-packs
   lang-packs-push [tag[,tag...]|all]  Build and copy them to /sdcard/Download via adb (ADB_DEVICE)
   lang-packs-publish <v-tag>          Run the GitHub workflow for an already published app release
   LANG_BUILTIN=all ./build.sh ...     APK with every language built in (no packs needed)

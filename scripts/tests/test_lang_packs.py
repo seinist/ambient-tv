@@ -145,5 +145,37 @@ class BuildTests(Fixture):
             signer.close()
 
 
+@unittest.skipUnless(shutil.which("openssl") and shutil.which("keytool"), "openssl and keytool required")
+class KeystoreSignerTests(unittest.TestCase):
+    """Only the release key may sign; the SDK debug key (public in practice) is refused."""
+
+    def keystore(self, root, name, dname):
+        path = root / name
+        subprocess.run(["keytool", "-genkeypair", "-noprompt", "-keystore", str(path), "-storetype", "PKCS12",
+                        "-storepass", "secret1", "-keypass", "secret1", "-alias", "key", "-keyalg", "EC",
+                        "-groupname", "secp256r1", "-validity", "1", "-dname", dname],
+                       check=True, capture_output=True)
+        return path
+
+    def test_release_key_signs_and_debug_key_is_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            release = self.keystore(root, "release.p12", "CN=Ambient TV, O=seinist")
+            signer = lang_packs.Signer(keystore=release, store_password="secret1", alias="key", key_password="secret1")
+            try:
+                self.assertFalse(lang_packs.is_debug_certificate(signer.certificate))
+                self.assertTrue(lang_packs.verify(b"payload", signer.sign(b"payload"), signer.certificate))
+            finally:
+                signer.close()
+            debug = self.keystore(root, "debug.p12", "CN=Android Debug, O=Android, C=US")
+            with self.assertRaisesRegex(ValueError, "Android debug key"):
+                lang_packs.Signer(keystore=debug, store_password="secret1", alias="key", key_password="secret1")
+
+    def test_cli_has_no_free_pem_key(self):
+        result = subprocess.run([sys.executable, str(Path(lang_packs.__file__)), "build", "fr", "--out", "x",
+                                 "--keystore", "release.p12", "--key-pem", "key.pem"], capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("--key-pem", result.stderr)
+
 if __name__ == "__main__":
     unittest.main()

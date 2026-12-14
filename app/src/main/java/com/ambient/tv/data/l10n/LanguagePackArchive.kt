@@ -68,10 +68,13 @@ class LanguagePackArchive(val payload: ByteArray, val signature: ByteArray) {
 
 /**
  * Packs are signed with the APK signing key (scripts/lang_packs.py), so the app trusts exactly
- * what its own signer published: release builds the GitHub packs, debug builds packs built
- * locally with the debug key (`DEBUG=1 ./build.sh lang-packs`).
+ * what its own signer published. Packs are only ever signed with the release key (GitHub and
+ * `./build.sh lang-packs`), so debug builds accept none; they bundle languages via LANG_BUILTIN.
  */
 class LanguagePackSignature(private val keys: List<PublicKey>) {
+    /** Number of trusted signing keys (0 for a debug-signed app). */
+    internal val keyCount: Int get() = keys.size
+
     fun verify(payload: ByteArray, signature: ByteArray): Boolean = keys.any { key ->
         val algorithm = when (key.algorithm) {
             "RSA" -> "SHA256withRSA"
@@ -88,15 +91,25 @@ class LanguagePackSignature(private val keys: List<PublicKey>) {
     }
 
     companion object {
+        /** Subject of the SDK debug keystore; its key is effectively public. */
+        private val DEBUG_SUBJECT = javax.security.auth.x500.X500Principal("CN=Android Debug, O=Android, C=US")
+
         fun forApp(context: Context): LanguagePackSignature {
             val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
             val signers = info.signingInfo?.apkContentsSigners.orEmpty()
             val factory = CertificateFactory.getInstance("X.509")
-            return LanguagePackSignature(signers.mapNotNull { signer ->
+            return fromCertificates(signers.mapNotNull { signer ->
                 runCatching {
-                    (factory.generateCertificate(ByteArrayInputStream(signer.toByteArray())) as X509Certificate).publicKey
+                    factory.generateCertificate(ByteArrayInputStream(signer.toByteArray())) as X509Certificate
                 }.getOrNull()
             })
         }
+
+        /**
+         * Only the release key vouches for packs: an APK signed with the Android debug key
+         * trusts none, since anyone can sign with that key. Debug builds bundle languages instead.
+         */
+        internal fun fromCertificates(certificates: List<X509Certificate>): LanguagePackSignature =
+            LanguagePackSignature(certificates.filter { it.subjectX500Principal != DEBUG_SUBJECT }.map { it.publicKey })
     }
 }
