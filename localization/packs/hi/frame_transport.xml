@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy को प्राथमिकता दें (प्रयोगात्मक)</string>
+    <string name="frame_transport_hint">तस्वीरें खुलने से स्क्रीन तक कैसे पहुँचती हैं। \"स्वचालित\" उन्हें जहाँ तक हो सके ग्राफ़िक्स यूनिट में रखता है, जो सबसे तेज़ है। कॉपी करना धीमा है, पर ज़्यादा फ़िल्टर के साथ चलता है। तय किया गया विकल्प SVP चलते समय भी लागू रहता है। अगली बार वीडियो खोलने पर लागू होता है।</string>
+    <string name="frame_transport_active_resident">GPU पर रहने वाले डिकोडर और फ़िल्टर फ़्रेम</string>
+    <string name="frame_transport_active_copy">सक्रिय फ़्रेम ट्रांसपोर्ट: Copy-back</string>
+    <string name="frame_transport_svp_override">फ़्रेम ट्रांसपोर्ट आउटपुट में चुना जाता है।</string>
+    <string name="frame_transport_vlc_hint">VLC तस्वीरों को जितना हो सके सीधे स्क्रीन तक पहुँचाता है। \"मानक (कॉपी-बैक)\" इसे बंद करता है; यह धीमा है, पर डिस्प्ले की गड़बड़ियों में मदद कर सकता है।</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU सरफ़ेस शुरू हो गई; प्लेयर फ़्रेम ट्रांसपोर्ट संभालता है।</string>
+    <string name="frame_transport_media3_auto">Media3: स्वचालित सरफ़ेस ट्रांसपोर्ट; मैन्युअल Copy-back स्विच नहीं है।</string>
+    <string name="frame_transport_gpu_denoise">नॉइज़ घटाना · GPU / CPU फ़ॉलबैक</string>
+    <string name="frame_transport_rgb_chroma_idle">इस रूट पर चित्र RGB में आता है: क्रोमा स्केलिंग और क्रोमा फ़िल्टर का असर नहीं होता; ल्यूमा फ़िल्टर सीधे GPU पर चलते हैं।</string>
+</resources>

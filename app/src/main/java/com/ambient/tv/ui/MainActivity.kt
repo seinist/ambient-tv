@@ -247,6 +247,7 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var launcherOpenerLazy: dagger.Lazy<com.ambient.tv.launcher.LauncherOpener>
     private val launcherOpener get() = launcherOpenerLazy.get()
     @Inject lateinit var appUpdaterLazy: dagger.Lazy<com.ambient.tv.update.AppUpdater>
+    @Inject lateinit var languagePackUpdates: dagger.Lazy<com.ambient.tv.data.l10n.LanguagePackUpdates>
     @Inject lateinit var youTubeStartWarmupLazy: dagger.Lazy<com.ambient.tv.ui.youtube.YouTubeStartWarmup>
     private val appUpdater get() = appUpdaterLazy.get()
     @Inject lateinit var recordingNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.RecordingNotifications>
@@ -1039,6 +1040,20 @@ open class MainActivity : ComponentActivity() {
                 com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
                 appUpdater.onAppStart()
             }
+        }
+        lifecycleScope.launch {
+            com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
+            val key = appPreferences.uiLanguageKey
+            val tag = UiLocaleContext.effectiveTag(key, com.ambient.tv.data.local.LanguagePreferences.systemLocale())
+            if (!languagePackUpdates.get().onAppStart(tag)) return@launch
+            // First start in a pack language: show it right away while the app has just opened,
+            // never into playback or a game; otherwise the next start or Activity applies it.
+            UiLocaleContext.applyToResources(applicationContext, key)
+            val fresh = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() < 20_000
+            if (fresh && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                !com.ambient.tv.ui.player.SleepWarningKeyGate.playerRoute &&
+                !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active &&
+                !com.ambient.tv.ui.gamepad.GameInputRouting.active) recreate()
         }
         // SmartTube's cold engine start and the feed YouTube opens with used to wait for the
         // first YouTube visit. Start both right after the first frame: going straight to YouTube

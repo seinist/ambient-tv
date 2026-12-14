@@ -40,7 +40,19 @@ class SvpOptionsMigrationTest {
         assertEquals(2160, SvpOptions(maxHeight = 2160).normalized().maxHeight)
         assertEquals(3, SvpOptions(rateDivisor = 3).normalized().rateDivisor)
         assertEquals(4, SvpOptions(rateDivisor = 4).normalized().rateDivisor)
-        assertEquals(1, SvpOptions(rateDivisor = 5).normalized().rateDivisor)
+        assertEquals(1, SvpOptions(rateDivisor = 6).normalized().rateDivisor)
+    }
+
+    @Test fun mpvStartsSvpAtTheSourceTarget() {
+        // New and untouched MPV settings use "to the source"; VLC keeps the display rate.
+        assertEquals(5, MpvImageOptions().svp.rateDivisor)
+        assertEquals(5, json.decodeFromString(MpvImageOptions.serializer(), "{}").svp.rateDivisor)
+        assertEquals(1, VlcImageOptions().svp.rateDivisor)
+        // A stored SVP block without a target keeps the former display rate.
+        val stored = json.decodeFromString(MpvImageOptions.serializer(), """{"svpMode":"light","svp":{"artifacts":2}}""")
+        assertEquals(1, stored.normalized().svp.rateDivisor)
+        // The default never counts as "custom".
+        assertFalse(SvpOptions.MPV_DEFAULT.isCustom)
     }
 
     @Test fun customMeansAnalysisOverridesOnly() {

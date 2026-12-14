@@ -21,6 +21,8 @@ class ReleaseNotesTests(unittest.TestCase):
             ("core-experiments-optimized-a57--20261205-123-1", "optimized-a57"),
             ("shader-packs-20261205-123-1", "shaders"),
             ("shader-packs-" + "a" * 40, "shaders"),
+            ("lang-packs-0123456789ab", "languages"),
+            ("lang-packs-0123", None),
             ("core-experiments-o3--20261205-123-1", None),
         ]:
             with self.subTest(tag=tag):

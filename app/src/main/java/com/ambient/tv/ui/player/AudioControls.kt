@@ -157,7 +157,7 @@ internal fun AudioProfileEditor(
             )
         }
     } else if (!flatLive) {
-        ImageChoice(R.string.audio_category, group, available) { group = it }
+        ImageChoice(R.string.audio_category, group, available, about = stringResource(R.string.about_audio_category)) { group = it }
     }
     if (sectionUnavailable) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_requires_pcm))
     val sections = if (sectionUnavailable || (flatLive && panelSection == null && onOpenSection != null)) emptyList() else listOf(activeGroup)
@@ -263,13 +263,13 @@ internal fun AudioProfileEditor(
                 if (liveVisibility?.channels ?: true) {
                     SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_mix))
                     val modes = if (backend == "vlc") listOf("auto", "stereo") else visibleChannelModes(forcedRoute)
-                    ImageChoice(R.string.audio_channel_mix, o.channels, modes.map { it to channelLabel(it) }) { change(o.copy(channels = it)) }
+                    ImageChoice(R.string.audio_channel_mix, o.channels, modes.map { it to channelLabel(it) }, about = stringResource(R.string.about_audio_channel_mix)) { change(o.copy(channels = it)) }
                     com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:mix-details")) {
                     if (!suspended && backend != "vlc" && upmixRowVisible(o.pcmChannels(route.pcmChannels), o.channels)) {
                         DescribedImageChoice(R.string.audio_upmix, if (o.upmix) "on" else "off", imageOnOff(),
                             stringResource(R.string.audio_upmix_hint)) { change(o.copy(upmix = it == "on")) }
                     }
-                    if (!suspended && backend != "vlc") ImageChoice(R.string.audio_maintain_volume, if (o.maintainDownmixVolume) "on" else "off", imageOnOff()) {
+                    if (!suspended && backend != "vlc") ImageChoice(R.string.audio_maintain_volume, if (o.maintainDownmixVolume) "on" else "off", imageOnOff(), about = stringResource(R.string.about_audio_maintain_volume)) {
                         change(o.copy(maintainDownmixVolume = it == "on"))
                     }
                     }
@@ -278,7 +278,7 @@ internal fun AudioProfileEditor(
                     SettingsSectionHeader(stringResource(R.string.settings_playback_section_audio_dynamics))
                 }
                 if (liveVisibility?.night ?: supportsNight) ImageChoice(R.string.audio_night,
-                    if (o.night) "on" else "off", imageOnOff()) { change(o.copy(night = it == "on")) }
+                    if (o.night) "on" else "off", imageOnOff(), about = stringResource(R.string.about_audio_night)) { change(o.copy(night = it == "on")) }
                 if (!dspSuspended) PlayerValueSlider(
                     label = stringResource(R.string.audio_dialogue),
                     value = o.dialogue,
@@ -287,7 +287,7 @@ internal fun AudioProfileEditor(
                     valueLabel = formatDbLabel(o.dialogue),
                 ) { change(o.copy(dialogue = it)) }
                 if (!dspSuspended) ImageHint(stringResource(R.string.audio_dialogue_hint))
-                if (backend != "vlc" && !dspSuspended) ImageChoice(R.string.audio_normalize, if (o.normalize) "on" else "off", imageOnOff()) { change(o.copy(normalize = it == "on")) }
+                if (backend != "vlc" && !dspSuspended) ImageChoice(R.string.audio_normalize, if (o.normalize) "on" else "off", imageOnOff(), about = stringResource(R.string.about_audio_normalize)) { change(o.copy(normalize = it == "on")) }
                 if (backend == "mpv" && !dspSuspended) com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("audio:replaygain")) {
                     DescribedImageChoice(R.string.audio_replaygain, o.replayGain, listOf(
                         "off" to stringResource(R.string.player_off), "track" to stringResource(R.string.audio_replay_track), "album" to "Album",
@@ -295,12 +295,12 @@ internal fun AudioProfileEditor(
                 }
                 if (backend == "vlc") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.audio_vlc_effects_hint))
             } else {
-                ImageChoice(R.string.audio_equalizer, if (o.eqEnabled) "on" else "off", imageOnOff()) { change(o.copy(eqEnabled = it == "on")) }
+                ImageChoice(R.string.audio_equalizer, if (o.eqEnabled) "on" else "off", imageOnOff(), about = stringResource(R.string.about_audio_equalizer)) { change(o.copy(eqEnabled = it == "on")) }
                 ImageChoice(R.string.audio_eq_preset, "choose", listOf(
                     "choose" to stringResource(R.string.audio_choose_preset),
                     "flat" to stringResource(R.string.audio_flat), "tv" to "TV", "speech" to stringResource(R.string.audio_speech),
                     "headphones" to stringResource(R.string.audio_headphones),
-                )) { if (it != "choose") change(o.preset(it)) }
+                ), about = stringResource(R.string.about_audio_eq_preset)) { if (it != "choose") change(o.preset(it)) }
                 if (o.eqEnabled) {
                     PlayerValueSlider(
                         label = stringResource(R.string.audio_preamp),
@@ -310,7 +310,7 @@ internal fun AudioProfileEditor(
                         valueLabel = formatDbLabel(o.preampDb, showPlus = false),
                     ) { change(o.copy(preampDb = it)) }
                     var band by remember(backend) { mutableIntStateOf(4) }
-                    ImageChoice(R.string.audio_band, band.toString(), AudioCatalog.frequencies.mapIndexed { i, hz -> i.toString() to "$hz Hz" }) { band = it.toInt() }
+                    ImageChoice(R.string.audio_band, band.toString(), AudioCatalog.frequencies.mapIndexed { i, hz -> i.toString() to "$hz Hz" }, about = stringResource(R.string.about_audio_band)) { band = it.toInt() }
                     PlayerValueSlider(
                         label = stringResource(R.string.audio_gain),
                         value = o.eqDb[band],
@@ -331,7 +331,7 @@ internal fun AudioProfileEditor(
                 "auto" to stringResource(R.string.player_automatic), "main" to stringResource(R.string.audio_main),
                 "original" to stringResource(R.string.audio_original), "commentary" to stringResource(R.string.audio_commentary),
                 "description" to stringResource(R.string.audio_description),
-            )) { trackPreference(t.copy(role = it)) }
+            ), about = stringResource(R.string.about_audio_track_role)) { trackPreference(t.copy(role = it)) }
             ImageChoice(R.string.audio_track_channels, t.channels, listOf(
                 "auto" to stringResource(R.string.player_automatic), "stereo" to "Stereo", "surround" to "Surround",
             ), description = stringResource(R.string.audio_tracks_hint),) { trackPreference(t.copy(channels = it)) }

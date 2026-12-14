@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (tải xuống)</string>
+    <string name="settings_language_downloading">%1$s (đang tải xuống…)</string>
+    <string name="settings_language_pack_outdated">Một số văn bản mới hơn gói ngôn ngữ và hiển thị bằng tiếng Anh cho đến khi gói được cập nhật.</string>
+    <string name="settings_language_pack_file">Cài gói ngôn ngữ từ tệp</string>
+    <string name="settings_language_pack_file_hint">Cài gói ngôn ngữ (ambient-tv-lang-….zip) từ thiết bị này, bộ nhớ USB hoặc một nguồn Tệp mà không cần tải xuống.</string>
+    <string name="settings_language_pack_file_title">Chọn gói ngôn ngữ</string>
+    <string name="settings_language_pack_file_empty">Không có thư mục hoặc gói ngôn ngữ (.zip) nào ở đây.</string>
+    <string name="feedback_language_pack_installed">Đã cài gói ngôn ngữ %1$s</string>
+    <string name="feedback_language_pack_unavailable">Chưa có gói ngôn ngữ cho %1$s</string>
+    <string name="feedback_language_pack_invalid">Không phải gói ngôn ngữ của ứng dụng này</string>
+</resources>

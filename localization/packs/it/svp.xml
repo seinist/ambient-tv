@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Prestazioni massime</string>
+    <string name="image_svp_locked">Disattivato in modalità a basso consumo. La scelta rimane salvata.</string>
+    <string name="settings_svp_available">Fluidificazione del movimento (SVP) disponibile</string>
+    <string name="settings_svp_available_hint">A tuo rischio: i dispositivi ARM come TV e Shield di solito non riescono a far girare SVP in modo fluido. Lo «Smussamento» del lettore funziona quasi ovunque.</string>
+</resources>

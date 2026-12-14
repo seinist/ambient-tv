@@ -84,12 +84,16 @@ internal fun readBoundedFile(media: SeekableMedia, maxBytes: Int): ByteArray {
 
 /** Decode only after the backend has closed successfully and cancellation was rechecked. */
 internal fun readBoundedText(maxBytes: Int, open: () -> SeekableMedia, decode: (ByteArray) -> String): String {
+    val bytes = readBoundedBytes(maxBytes, open)
+    return boundedFileIo { decode(bytes) }
+}
+
+internal fun readBoundedBytes(maxBytes: Int, open: () -> SeekableMedia): ByteArray {
     require(maxBytes >= 0)
     checkBoundedFileInterrupted()
     // Keep ownership inside the checked block: if open returns a handle while setting
     // the interrupt flag, use still closes it before cancellation is propagated.
-    val bytes = boundedFileIo {
+    return boundedFileIo {
         open().use { media -> readBoundedFile(media, maxBytes) }
     }
-    return boundedFileIo { decode(bytes) }
 }

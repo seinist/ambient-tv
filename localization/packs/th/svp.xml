@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">ประสิทธิภาพสูงสุด</string>
+    <string name="image_svp_locked">ปิดในโหมดประหยัดพลังงาน ตัวเลือกของคุณยังคงถูกบันทึกไว้</string>
+    <string name="settings_svp_available">สามารถใช้การปรับการเคลื่อนไหวให้ลื่นไหล (SVP)</string>
+    <string name="settings_svp_available_hint">ใช้งานโดยยอมรับความเสี่ยงเอง: อุปกรณ์ ARM เช่น ทีวีและ Shield มักเล่น SVP ได้ไม่ลื่น ส่วน \"การทำให้ลื่น\" ในเครื่องเล่นใช้ได้แทบทุกเครื่อง</string>
+</resources>

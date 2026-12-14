@@ -114,6 +114,11 @@ object VideoImageCatalog {
     val media3Deband = strengths
     val toneMapping = setOf("auto", "bt.2390", "reinhard", "hable", "mobius", "clip")
     val svpModes = setOf("off", "light", "balanced", "quality", "adaptive")
+    /**
+     * Preset SVP starts from when it is off and gets switched on indirectly (custom details,
+     * a deleted profile): the lightest one, which runs smoothly on the most devices (ARM TVs, Shield).
+     */
+    const val svpDefaultMode = "light"
     val colorMatrix = setOf("auto", "601_to_709", "709_to_601")
 }
 
@@ -126,7 +131,9 @@ object VideoImageCatalog {
 data class SvpOptions(
     /**
      * 1 display refresh rate, 2 half of it, 3 at most 60 fps, 4 at most 30 fps (3 and 4: the smallest
-     * integer divisor of the display rate that stays within the limit).
+     * integer divisor of the display rate that stays within the limit), 5 "to the source": the
+     * display moves to the cleanest multiple of the source rate with the least synthesis (25 → 50 Hz,
+     * 23.976 → 59.94 Hz) and SVP fills that rate (MPV; elsewhere it acts like 1).
      */
     val rateDivisor: Int = 1,
     /** 0 off, 2 medium, 3 strong. The old value 1 ("off" with an explicit cover mask) reads as 0. */
@@ -210,7 +217,7 @@ data class SvpOptions(
     val profileId: String? = null,
 ) {
     fun normalized() = copy(
-        rateDivisor = rateDivisor.takeIf { it in 1..4 } ?: 1,
+        rateDivisor = rateDivisor.takeIf { it in 1..5 } ?: 1,
         artifacts = artifacts.takeIf { it in setOf(2, 3) } ?: 0,
         scene = scene.takeIf { it in 1..3 } ?: 2,
         algorithm = algorithm.takeIf { it in setOf(0, 13, 21, 23) } ?: 0,
@@ -235,6 +242,8 @@ data class SvpOptions(
 
     companion object {
         val SVP_MAX_HEIGHTS = setOf(720, 1080, 2160)
+        /** MPV's defaults: target "to the source" (VLC has no display switch and keeps 1). */
+        val MPV_DEFAULT = SvpOptions(rateDivisor = 5)
     }
 }
 
@@ -265,7 +274,11 @@ data class MpvImageOptions(
     val ditherDepth: String = "auto",
     /** Open-SVPFlow motion compensation; effective only in Maximum performance mode. */
     val svpMode: String = "off",
-    val svp: SvpOptions = SvpOptions(),
+    /**
+     * MPV starts SVP with the target "to the source" ([SvpOptions.MPV_DEFAULT]): the cheapest
+     * clean cadence. A stored SVP block keeps its own target (a missing value there reads as 1).
+     */
+    val svp: SvpOptions = SvpOptions.MPV_DEFAULT,
     /** Synthetic film grain on luma, applied after scaling and sharpening. */
     val filmGrain: String = "off",
     /**

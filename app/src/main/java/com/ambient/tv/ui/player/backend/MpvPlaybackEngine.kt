@@ -662,6 +662,13 @@ internal class MpvPlaybackEngine(
             runtimeReason = svpRuntimeReason,
             waitingForDisplayRate = svpWaitingForDisplayRate,
         )
+    /**
+     * SVP target "to the source": the display matcher picks a clean multiple of the source rate.
+     * Only while SVP is meant to interpolate this file, so a source SVP rejects (resolution, film
+     * only, HDR, overload) keeps the normal rate matching instead of a cadence it would not fill.
+     */
+    override val interpolationFollowsSource: Boolean
+        get() = svpInterpolationIntended && imageOptions.normalized().svp.rateDivisor == 5 && !liveStream && !audioOnly
     /** The smoothing target "max60" keeps the display at most at 60 Hz (not while SVP interpolates). */
     override val displayRateCap: Float?
         get() = if (gpuQualityMode && !svpInterpolationIntended)
@@ -1319,8 +1326,9 @@ internal class MpvPlaybackEngine(
         if (MpvNativeBridge.nativeSetPropertyString(handle, "display-fps-override", refreshRate.toString()) >= 0) {
             outputRefreshRate = refreshRate
             invalidateRenderMeasurements()
-            // SVP chosen while the display ran at the source rate: decide again at the new rate.
-            if (svpWaitingForDisplayRate && fileReady) updateImageOptions(imageOptions)
+            // SVP chosen while the display ran at the source rate, or SVP "to the source" whose
+            // display just moved to its cadence: decide again at the new rate.
+            if ((svpWaitingForDisplayRate || interpolationFollowsSource) && fileReady) updateImageOptions(imageOptions)
         }
     }
 
@@ -3700,8 +3708,27 @@ internal class MpvPlaybackEngine(
             deinterlaceAutomatic = deinterlaceAutomatic,
             deinterlaceFilter = appliedDeinterlaceKey,
             deinterlaceSingleRate = deinterlaceSingleRate,
+            smoothingFps = smoothingOutputFps(svp),
         )
     }
+    /**
+     * Display rate while mpv smoothing presents a picture per vsync; null otherwise (or with SVP).
+     * Interpolation only works in display-sync mode, so mpv falling back to free-running timing
+     * (it reports display-sync-active=no) also falls back to the source cadence here.
+     */
+    private fun smoothingOutputFps(svp: SvpState? = svpState()): Double? =
+        if (smoothingState != MpvSmoothingState.RUNNING || svp?.active == true ||
+            getPropertyString("display-sync-active") == "no") null
+        else displayFps() ?: smoothingRates?.second
+    /** OSD chip while smoothing runs: (source, presented) rates, like SVP's "23.976 → 60". */
+    fun smoothingChipRates(): Pair<Double, Double>? {
+        if (released || !fileReady || audioOnly) return null
+        val output = smoothingOutputFps() ?: return null
+        val source = pipelineFps()?.takeIf { it.isFinite() && it > 0.0 } ?: smoothingRates?.first ?: return null
+        return source to output
+    }
+    /** True while [targetVideoFps] and [outputDropCount] count vsyncs of running smoothing. */
+    fun smoothingCountsVsyncs(): Boolean = !released && fileReady && !audioOnly && smoothingOutputFps() != null
     fun decoder(): String? = getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }
 
     /** Performance OSD: (realtime ms, analysis+synthesis µs) of the previous [svpEngineShare]. */
@@ -3771,6 +3798,16 @@ internal class MpvPlaybackEngine(
     fun cacheSpeedBytesPerSecond(): Long? = getPropertyDouble("cache-speed", -1.0).takeIf { it > 0.0 }?.toLong()
     fun avSyncSeconds(): Double? = getPropertyDouble("avsync", Double.NaN).takeIf { it.isFinite() }
     fun frameDropCount(): Long? = getPropertyDouble("frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
+    /**
+     * Drops in the unit of [targetVideoFps]: source pictures normally, missed vsyncs while
+     * smoothing runs (delayed presentations plus dropped pictures scaled to vsyncs).
+     */
+    fun outputDropCount(): Long? {
+        val dropped = frameDropCount()
+        if (!smoothingCountsVsyncs()) return dropped
+        val delayed = getPropertyDouble("vo-delayed-frame-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
+        return mpvSmoothingMissedVsyncs(delayed, dropped, smoothingRates?.first, displayFps())
+    }
     internal fun isMuted(): Boolean = getPropertyString("mute") == "yes"
     fun decoderFrameDropCount(): Long? = getPropertyDouble("decoder-frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
     fun displayFps(): Double? = cadenceReads.display()

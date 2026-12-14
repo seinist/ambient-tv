@@ -232,7 +232,7 @@ fun UnifiedBackendPlayerPanel(
                     value = stringResource(settingsLevel.labelRes),
                     options = com.ambient.tv.ui.common.SettingsLevel.entries.map { it.key to stringResource(it.labelRes) },
                     selectedKey = settingsLevel.key,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = (Modifier.fillMaxWidth()).describesSetting(stringResource(R.string.about_settings_level)),
                     compactFooter = true,
                     onSelected = { key ->
                         com.ambient.tv.ui.common.SettingsLevels.set(preferences, com.ambient.tv.ui.common.SettingsLevel.fromKey(key))
@@ -300,8 +300,7 @@ fun UnifiedBackendPlayerPanel(
                     value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.first().second,
                     options = qualityOptions,
                     selectedKey = selectedQuality,
-                    onSelected = onQualitySelected,
-                )
+                    onSelected = onQualitySelected, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_quality)))
             }
             if (showAudio) {
                 PlayerPanelEntry(
@@ -356,8 +355,7 @@ fun UnifiedBackendPlayerPanel(
                     value = skipModeLabel(segmentSkip.introMode, intro = true),
                     options = skipModeOptions(intro = true),
                     selectedKey = segmentSkip.introMode,
-                    onSelected = onChanged,
-                )
+                    onSelected = onChanged, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_settings_intro_skip)))
             }
             segmentSkip?.onCreditsModeChanged?.takeIf { segmentSkip.hasCredits }?.let { onChanged ->
                 PlayerDropUpSelector(
@@ -366,8 +364,7 @@ fun UnifiedBackendPlayerPanel(
                     value = skipModeLabel(segmentSkip.creditsMode, intro = false),
                     options = skipModeOptions(intro = false),
                     selectedKey = segmentSkip.creditsMode,
-                    onSelected = onChanged,
-                )
+                    onSelected = onChanged, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_settings_credits_skip)))
             }
             com.ambient.tv.ui.player.LocalNextUpControls.current?.let { nextUp -> NextUpPanelSelectors(nextUp) }
             settingsExtrasTitle?.let { RightPanelSectionTitle(it) }
@@ -511,8 +508,7 @@ fun UnifiedBackendPlayerPanel(
                         value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.first().second,
                         options = qualityOptions,
                         selectedKey = selectedQuality,
-                        onSelected = onQualitySelected,
-                    )
+                        onSelected = onQualitySelected, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_quality)))
                 }
                 PlayerPanelEntry(
                     icon = Icons.Filled.HighQuality,
@@ -600,8 +596,7 @@ fun UnifiedBackendPlayerPanel(
                                 "stretch" to stringResource(R.string.player_stretch),
                             ),
                             selectedKey = scalingKey,
-                            onSelected = onScalingChanged,
-                        )
+                            onSelected = onScalingChanged, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_scaling_mode)))
                     }
                     if (onAspectChanged != null) {
                         PlayerDropUpSelector(
@@ -620,8 +615,7 @@ fun UnifiedBackendPlayerPanel(
                                     onZoomChanged?.invoke(1f)
                                 }
                                 onAspectChanged(key)
-                            },
-                        )
+                            }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_aspect_ratio)))
                     }
                     if (aspectKey != "auto") {
                         Text(
@@ -636,16 +630,14 @@ fun UnifiedBackendPlayerPanel(
                             value = zoomChoices.value,
                             options = zoomChoices.options,
                             selectedKey = zoomChoices.selectedKey,
-                            onSelected = { onZoomChanged(it.toFloatOrNull() ?: 1f) },
-                        )
+                            onSelected = { onZoomChanged(it.toFloatOrNull() ?: 1f) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_zoom_level)))
                         if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
                             PlayerDropUpSelector(
                                 label = stringResource(R.string.handheld_video_reset_crop),
                                 value = stringResource(R.string.handheld_video_reset_crop),
                                 options = listOf("reset" to stringResource(R.string.handheld_video_reset_crop)),
                                 selectedKey = "",
-                                onSelected = { onScalingChanged?.invoke("fit"); onZoomChanged(1f) },
-                            )
+                                onSelected = { onScalingChanged?.invoke("fit"); onZoomChanged(1f) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_handheld_video_reset_crop)))
                         }
                     }
                 },
@@ -656,8 +648,7 @@ fun UnifiedBackendPlayerPanel(
                             value = if (kotlin.math.abs(speed - 1f) < .01f) "1×" else "${speed}×",
                             options = listOf("0.5" to "0.5×", "0.75" to "0.75×", "1.0" to "1×", "1.25" to "1.25×", "1.5" to "1.5×", "2.0" to "2×"),
                             selectedKey = speed.toString(),
-                            onSelected = { it.toFloatOrNull()?.let(onSpeedChanged) },
-                        )
+                            onSelected = { it.toFloatOrNull()?.let(onSpeedChanged) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_speed)))
                     }
                 },
                 hasOutputExtras = hasVideoExtras || videoExtrasTitle != null,
@@ -687,8 +678,7 @@ fun UnifiedBackendPlayerPanel(
                 // The drop-up closes itself and restores focus to the track row.
                 // Leaving AUDIO here returns to its parent settings (or closes a direct AUDIO
                 // panel), forcing the viewer to reopen audio settings after each track change.
-                onSelected = onAudioSelected,
-            )
+                onSelected = onAudioSelected, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_audio_track_title)))
             val state = navigation?.audioState ?: remember { VideoPanelState().apply { section = "output" } }
             androidx.compose.runtime.CompositionLocalProvider(LocalVideoPanelState provides state) {
                 audioSession?.let { session ->
@@ -728,8 +718,7 @@ fun UnifiedBackendPlayerPanel(
                 onSelected = { key ->
                     selectSubtitle(key)
                     back()
-                },
-            )
+                }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_subtitles)))
             // OpenSubtitles.com, when a key is set and the title can be searched (movies/episodes, direct play).
             com.ambient.tv.ui.player.OnlineSubtitleSearchButton(toolMetadata?.subtitleSearch, onLoaded = back)
             // Availability depends only on the subtitle tracks, not the playback position.
@@ -824,8 +813,7 @@ fun UnifiedBackendPlayerPanel(
                         onSelected = { key ->
                             if (key == all) com.ambient.tv.ui.player.PlaybackBookmarks.clear(context, bookmarkKey)
                             else key.toLongOrNull()?.let { com.ambient.tv.ui.player.PlaybackBookmarks.remove(context, bookmarkKey, it) }
-                        },
-                    )
+                        }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_tools_bookmark_delete)))
                 }
             }
             if (PlayerTool.LYRICS in tools) {
@@ -913,6 +901,7 @@ private fun NativeSubtitleDelaySelector(target: com.ambient.tv.ui.player.Subtitl
     // where it cannot invalidate the subtitle search or the entire settings panel.
     com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value
     PlayerDropUpSelector(
+        modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.subtitle_delay_hint)),
         label = stringResource(R.string.subtitle_delay),
         value = "${target.subtitleDelayMs} ms",
         options = listOf(
@@ -974,16 +963,14 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             value = if (nextUp.autoplay) on else off,
             options = listOf("on" to on, "off" to off),
             selectedKey = if (nextUp.autoplay) "on" else "off",
-            onSelected = { change(it == "on") },
-        )
+            onSelected = { change(it == "on") }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_next_up_panel_autoplay)))
     }
     PlayerDropUpSelector(
         label = stringResource(R.string.next_up_panel_dialog),
         value = if (settings.overlayEnabled) on else off,
         options = listOf("on" to on, "off" to off),
         selectedKey = if (settings.overlayEnabled) "on" else "off",
-        onSelected = { nextUp.onSettingsChanged(settings.copy(overlayEnabled = it == "on")) },
-    )
+        onSelected = { nextUp.onSettingsChanged(settings.copy(overlayEnabled = it == "on")) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_next_up_panel_dialog)))
     if (settings.overlayEnabled) {
         val classic = stringResource(R.string.next_up_panel_style_classic)
         val minimal = stringResource(R.string.next_up_panel_style_minimal)
@@ -992,16 +979,14 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             value = if (settings.minimalEnabled) minimal else classic,
             options = listOf("classic" to classic, "minimal" to minimal),
             selectedKey = if (settings.minimalEnabled) "minimal" else "classic",
-            onSelected = { nextUp.onSettingsChanged(settings.copy(minimalEnabled = it == "minimal")) },
-        )
+            onSelected = { nextUp.onSettingsChanged(settings.copy(minimalEnabled = it == "minimal")) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_next_up_panel_style)))
         val leadOptions = listOf(10, 20, 30, 60).map { it.toString() to stringResource(R.string.settings_next_up_seconds, it) }
         PlayerDropUpSelector(
             label = stringResource(R.string.settings_next_up_lead_time),
             value = stringResource(R.string.settings_next_up_seconds, settings.leadSeconds),
             options = leadOptions,
             selectedKey = settings.leadSeconds.toString(),
-            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(leadSeconds = it)) } },
-        )
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(leadSeconds = it)) } }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_settings_next_up_lead_time)))
     }
     settings.creditsDelaySeconds?.let { creditsDelay ->
         val creditsOff = stringResource(R.string.credits_skip_off)
@@ -1013,8 +998,7 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             value = delayOptions.firstOrNull { it.first == creditsDelay.toString() }?.second ?: creditsOff,
             options = delayOptions,
             selectedKey = creditsDelay.toString(),
-            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(creditsDelaySeconds = it)) } },
-        )
+            onSelected = { key -> key.toIntOrNull()?.let { nextUp.onSettingsChanged(settings.copy(creditsDelaySeconds = it)) } }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_settings_next_up_credits_delay)))
     }
 }
 

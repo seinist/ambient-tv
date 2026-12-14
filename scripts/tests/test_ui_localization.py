@@ -98,7 +98,10 @@ class GateTests(unittest.TestCase):
     def registry(self):
         self.write(check.CATALOG, json.dumps({"schema": 1, "locales": self.rows}))
         tags = ", ".join(json.dumps(r["tag"]) for r in self.rows if r["enabled"])
-        self.write(check.REGISTRY, f"val UI_LANGUAGE_TAGS: List<String> = listOf({tags})")
+        builtin = ", ".join(json.dumps(r["tag"]) for r in self.rows
+                            if r["enabled"] and r.get("delivery", "builtin") == "builtin")
+        self.write(check.REGISTRY, f"val UI_LANGUAGE_TAGS: List<String> = listOf({tags})\n"
+                                   f"val BUILTIN_UI_LANGUAGE_TAGS: List<String> = listOf({builtin})")
 
     def test_inventory_and_missing_export(self):
         reports, errors, missing = check.audit(self.root, "fr")
@@ -109,7 +112,7 @@ class GateTests(unittest.TestCase):
 
     def test_draft_cannot_leak_into_apk(self):
         self.write(check.RES / "values-fr/core.xml", '<resources><string name="a">Bonjour %1$s</string></resources>')
-        self.assertTrue(any("already in Android" in e for e in check.audit(self.root)[1]))
+        self.assertTrue(any("already published" in e for e in check.audit(self.root)[1]))
 
     def test_activation_rejects_missing_and_copied_strings(self):
         (self.root / "localization/pending/fr/core.xml").unlink()
@@ -146,6 +149,43 @@ class GateTests(unittest.TestCase):
         self.assertTrue(any("supportsRtl" in e for e in check.audit(self.root)[1]))
         self.write(check.MANIFEST, '<manifest><application android:supportsRtl="true" /></manifest>')
         self.assertFalse(any("supportsRtl" in e for e in check.audit(self.root)[1]))
+
+    def enable_pack(self):
+        (self.root / "localization/pending/fr/core.xml").unlink()
+        self.rows[-1].update(enabled=True, delivery="pack", reviewed_unchanged=["string/b"])
+        self.registry()
+
+    def test_pack_locale_is_checked_in_its_pack_folder(self):
+        self.enable_pack()
+        self.write("localization/packs/fr/core.xml",
+                   '<resources><string name="a">Bonjour %1$s</string><string name="b">Home</string><string name="c">Lire</string></resources>')
+        self.assertEqual([], check.audit(self.root)[1])
+        self.write("localization/packs/fr/core.xml",
+                   '<resources><string name="a">Bonjour %1$d</string><string name="b">Home</string><string name="c">Lire</string></resources>')
+        self.assertTrue(any("format arguments differ" in e for e in check.audit(self.root)[1]))
+
+    def test_pack_locale_must_not_reach_the_apk(self):
+        self.enable_pack()
+        self.write("localization/packs/fr/core.xml",
+                   '<resources><string name="a">Bonjour %1$s</string><string name="b">Home</string><string name="c">Lire</string></resources>')
+        self.write(check.RES / "values-fr/core.xml", '<resources><string name="a">Bonjour %1$s</string></resources>')
+        self.assertTrue(any("must not be in Android resources" in e for e in check.audit(self.root)[1]))
+
+    def test_builtin_registry_and_pack_folders(self):
+        self.enable_pack()
+        self.write("localization/packs/fr/core.xml",
+                   '<resources><string name="a">Bonjour %1$s</string><string name="b">Home</string><string name="c">Lire</string></resources>')
+        self.write(check.REGISTRY, 'val UI_LANGUAGE_TAGS: List<String> = listOf("de", "en", "fr")\n'
+                                   'val BUILTIN_UI_LANGUAGE_TAGS: List<String> = listOf("de", "en", "fr")')
+        self.assertTrue(any("BUILTIN_UI_LANGUAGE_TAGS" in e for e in check.audit(self.root)[1]))
+        self.registry()
+        self.write("localization/packs/de/core.xml", '<resources><string name="b">Start</string></resources>')
+        errors = check.audit(self.root)[1]
+        self.assertTrue(any("without pack delivery" in e for e in errors))
+        self.assertTrue(any("builtin locale must not have" in e for e in errors))
+        self.rows[0]["delivery"] = "pack"
+        self.registry()
+        self.assertTrue(any("must stay built into the APK" in e for e in check.audit(self.root)[1]))
 
     def test_duplicate_keys_rejected(self):
         self.write("localization/pending/fr/duplicate.xml",

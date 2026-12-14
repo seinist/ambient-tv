@@ -78,4 +78,12 @@ class SvpStatusTest {
         assertNull(svpBadgeLabel(state(runtime = SvpInactiveReason.TIMING), compact = true))
         assertNull(svpBadgeLabel(null, compact = true))
     }
+
+    @Test fun smoothingChipMirrorsTheSvpChip() {
+        assertEquals("Glättung 23.976 → 60", smoothingBadgeLabel("Glättung", 23.976 to 60.0))
+        assertEquals("Glättung 60", smoothingBadgeLabel("Glättung", 23.976 to 60.0, compact = true))
+        org.junit.Assert.assertNull(smoothingBadgeLabel("Glättung", null))
+        org.junit.Assert.assertNull(smoothingBadgeLabel("Glättung", 0.0 to 60.0))
+        org.junit.Assert.assertNull(smoothingBadgeLabel("Glättung", 24.0 to Double.NaN))
+    }
 }

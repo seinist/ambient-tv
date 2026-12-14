@@ -2410,7 +2410,7 @@
     <string name="svp_transport">Frame handoff</string>
     <string name="svp_transport_standard">Copy (standard)</string>
     <string name="svp_transport_resident">Hardware-resident (zero-copy, experimental)</string>
-    <string name="svp_transport_hint">For supported Vulkan hardware, up to 1080p (4K with HDR10+ two-pass). Supports SDR and suitable 10-bit HDR10/HLG videos; with MPV also HDR10+ and Dolby Vision. Unsuitable videos keep their original frames.</string>
+    <string name="svp_transport_hint">The pictures stay in the graphics unit for SVP, which is faster. Works with normal and most HDR videos, up to 1080p, up to 4K for HDR10+ with pre-analysis. Videos that do not fit play without in-between pictures.</string>
     <string name="game_library_change_system">Change system assignment</string>
     <string name="game_library_change_system_hint">Keep ROMs and personal library choices; identify games for the new system.</string>
     <string name="vlc_experiment_title">Enable experimental VLC features</string>

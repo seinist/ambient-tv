@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Upřednostnit Zero-Copy (experimentální)</string>
+    <string name="frame_transport_hint">Jak se snímky dostávají od rozbalení na obrazovku. „Automaticky“ je pokud možno drží v grafické jednotce, což je nejrychlejší. Kopírování je pomalejší, ale funguje s více filtry. Pevná volba platí i za běhu SVP. Projeví se při dalším otevření videa.</string>
+    <string name="frame_transport_active_resident">Snímky dekodéru a filtrů uložené na GPU</string>
+    <string name="frame_transport_active_copy">Aktivní přenos snímků: Copy-back</string>
+    <string name="frame_transport_svp_override">Přenos snímků se vybírá v části Výstup.</string>
+    <string name="frame_transport_vlc_hint">VLC předává snímky obrazovce co nejpříměji. „Kopie (standardní)“ to vypne; je to pomalejší, ale může pomoci při chybách zobrazení.</string>
+    <string name="frame_transport_media3_gpu">Media3: povrch GPU inicializován; přenos snímků spravuje přehrávač.</string>
+    <string name="frame_transport_media3_auto">Media3: automatický přenos přes povrch; bez ručního přepínače Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Redukce šumu · GPU / náhradní CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Obraz přichází touto cestou jako RGB: škálování a filtry chrominance nemají účinek; filtry jasu běží přímo na GPU.</string>
+</resources>

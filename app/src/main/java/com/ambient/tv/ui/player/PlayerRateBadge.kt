@@ -60,11 +60,19 @@ internal fun PlaybackRateBadge(
     audioFallbackBits: Long? = null,
     handle: PlaybackHandle? = BackgroundPlaybackSession.activeHandle(),
     svp: com.ambient.tv.ui.player.backend.SvpState? = null,
+    /** Running mpv smoothing (source, presented rates): its chip takes the slot like SVP's. */
+    smoothing: Pair<Double, Double>? = null,
 ) {
-    val svpText = com.ambient.tv.ui.player.backend.svpBadgeLabel(svp,
-        compact = com.ambient.tv.ui.mobile.LocalHandheldUi.current)
+    val compact = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    val svpText = com.ambient.tv.ui.player.backend.svpBadgeLabel(svp, compact = compact)
     if (hasVideo && svpText != null) {
         MetaBadge(svpText, emphasized = true, pulse = com.ambient.tv.ui.player.backend.svpBadgeWarming(svp))
+        return
+    }
+    val smoothingText = com.ambient.tv.ui.player.backend.smoothingBadgeLabel(
+        androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.mpv_smoothing), smoothing, compact)
+    if (hasVideo && smoothingText != null) {
+        MetaBadge(smoothingText, emphasized = true)
         return
     }
     val nominal = nominalFps?.takeIf { it.isFinite() && it > 0.0 }
@@ -89,7 +97,8 @@ internal fun PlaybackRateBadge(
                         if (!session.isCurrentRenderer(handle)) break
                         // A shared cache entry can predate this visible measurement window.
                         if (current.realtimeMs >= resumedAt) {
-                            frame = smoothFrameDrop(frame, frameDropWindow(previous, current))
+                            // Smoothing measures display vsyncs, not the video's own rate.
+                            frame = smoothFrameDrop(frame, frameDropWindow(previous, current)?.takeUnless { it.smoothing })
                             previous = current
                         }
                     } else {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s（下载）</string>
+    <string name="settings_language_downloading">%1$s（正在下载…）</string>
+    <string name="settings_language_pack_outdated">部分文本比语言包更新，在语言包更新前以英文显示。</string>
+    <string name="settings_language_pack_file">从文件安装语言包</string>
+    <string name="settings_language_pack_file_hint">从此设备、USB 存储或“文件”来源安装语言包（ambient-tv-lang-….zip），无需下载。</string>
+    <string name="settings_language_pack_file_title">选择语言包</string>
+    <string name="settings_language_pack_file_empty">此处没有文件夹或语言包（.zip）。</string>
+    <string name="feedback_language_pack_installed">已安装语言包 %1$s</string>
+    <string name="feedback_language_pack_unavailable">%1$s 暂无可用的语言包</string>
+    <string name="feedback_language_pack_invalid">不是此应用的语言包</string>
+</resources>

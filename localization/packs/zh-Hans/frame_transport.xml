@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">优先使用 Zero-Copy（实验性）</string>
+    <string name="frame_transport_hint">画面从解压到屏幕的传递方式。“自动”会尽量把画面留在图形单元中，这是最快的。复制较慢，但能配合更多滤镜。固定的选择在 SVP 运行时同样有效。下次打开视频时生效。</string>
+    <string name="frame_transport_active_resident">驻留 GPU 的解码器和滤镜帧</string>
+    <string name="frame_transport_active_copy">当前帧传输：Copy-back</string>
+    <string name="frame_transport_svp_override">在输出设置中选择帧传输方式。</string>
+    <string name="frame_transport_vlc_hint">VLC 会尽量直接把画面交给屏幕。“标准（Copy-back）”会关闭此方式；较慢，但出现显示错误时可能有帮助。</string>
+    <string name="frame_transport_media3_gpu">Media3：GPU 表面已初始化；播放器管理帧传输。</string>
+    <string name="frame_transport_media3_auto">Media3：自动表面传输；无手动 Copy-back 开关。</string>
+    <string name="frame_transport_gpu_denoise">降噪 · GPU / CPU 回退</string>
+    <string name="frame_transport_rgb_chroma_idle">此路径接收 RGB 图像：色度缩放和色度滤镜无效；亮度滤镜直接在 GPU 上运行。</string>
+</resources>

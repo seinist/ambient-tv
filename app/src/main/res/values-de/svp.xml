@@ -2,5 +2,5 @@
     <string name="settings_performance_maximum">Maximale Leistung</string>
     <string name="image_svp_locked">Aus im Sparmodus. Die Auswahl bleibt gespeichert.</string>
     <string name="settings_svp_available">Bewegungsglättung (SVP) verfügbar</string>
-    <string name="settings_svp_available_hint">Aus blendet sie im Player aus. An braucht noch den Schalter im Player und genug Leistung.</string>
+    <string name="settings_svp_available_hint">Auf eigenes Risiko: ARM-Geräte wie TVs und die Shield schaffen SVP meist nicht flüssig. Die „Glättung“ im Player läuft dagegen fast überall.</string>
 </resources>

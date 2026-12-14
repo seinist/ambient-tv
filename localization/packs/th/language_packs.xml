@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (ดาวน์โหลด)</string>
+    <string name="settings_language_downloading">%1$s (กำลังดาวน์โหลด…)</string>
+    <string name="settings_language_pack_outdated">ข้อความบางส่วนใหม่กว่าชุดภาษาและจะแสดงเป็นภาษาอังกฤษจนกว่าชุดภาษาจะอัปเดต</string>
+    <string name="settings_language_pack_file">ติดตั้งชุดภาษาจากไฟล์</string>
+    <string name="settings_language_pack_file_hint">ติดตั้งชุดภาษา (ambient-tv-lang-….zip) จากอุปกรณ์นี้ ที่เก็บข้อมูล USB หรือแหล่งไฟล์ โดยไม่ต้องดาวน์โหลด</string>
+    <string name="settings_language_pack_file_title">เลือกชุดภาษา</string>
+    <string name="settings_language_pack_file_empty">ไม่มีโฟลเดอร์หรือชุดภาษา (.zip) ที่นี่</string>
+    <string name="feedback_language_pack_installed">ติดตั้งชุดภาษา %1$s แล้ว</string>
+    <string name="feedback_language_pack_unavailable">ยังไม่มีชุดภาษาสำหรับ %1$s</string>
+    <string name="feedback_language_pack_invalid">ไม่ใช่ชุดภาษาของแอปนี้</string>
+</resources>

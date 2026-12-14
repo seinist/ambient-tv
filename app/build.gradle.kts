@@ -287,12 +287,56 @@ val verifyOptionalShaderAssets = tasks.register<Exec>("verifyOptionalShaderAsset
         listOf(script.path, "--source", sources.asFile.path, "--filtered", filtered.get().asFile.path)
     })
 }
+// UI languages other than German and English are downloadable language packs
+// (localization/packs, scripts/lang_packs.py). The app ships the source index of its
+// English texts so a pack translation is used only while it matches the current text.
+val languageIndexAssetRoot = layout.buildDirectory.dir("generated/languageIndexAssets")
+val languageDecodedEnglish = layout.buildDirectory.file("generated/languageIndexTest/en-decoded.json")
+val generateLanguageSourceIndex = tasks.register<Exec>("generateLanguageSourceIndex") {
+    group = "build"
+    description = "Write the English source index that binds downloaded language packs to these texts."
+    val script = rootProject.file("scripts/lang_packs.py")
+    inputs.files(script, rootProject.file("scripts/check_ui_localization.py"))
+    inputs.dir(layout.projectDirectory.dir("src/main/res/values"))
+    val index = languageIndexAssetRoot.map { it.file("l10n/source-index.txt") }
+    outputs.file(index)
+    outputs.file(languageDecodedEnglish)
+    executable = "python3"
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(script.path, "--root", rootProject.projectDir.path, "index",
+            "--out", index.get().asFile.path, "--decoded-en", languageDecodedEnglish.get().asFile.path)
+    })
+}
+// LANG_BUILTIN=all: compare builds with every language compiled into the APK (no packs needed).
+val languagesBuiltIn = providers.environmentVariable("LANG_BUILTIN").orNull == "all"
+val builtinLanguageResRoot = layout.buildDirectory.dir("generated/builtinLanguageRes")
+val prepareBuiltinLanguageRes = tasks.register<Sync>("prepareBuiltinLanguageRes") {
+    // Same qualifier mapping as scripts/check_ui_localization.py (which also validates the folders).
+    fun qualifier(tag: String): String {
+        val parts = tag.split("-")
+        return when {
+            tag == "id" -> "values-in"
+            parts.size == 1 -> "values-$tag"
+            parts.size == 2 && parts[1].length == 2 -> "values-${parts[0]}-r${parts[1]}"
+            else -> "values-b+" + parts.joinToString("+")
+        }
+    }
+    rootProject.file("localization/packs").listFiles().orEmpty().filter(File::isDirectory).forEach { folder ->
+        from(folder) { into(qualifier(folder.name)) }
+    }
+    into(builtinLanguageResRoot)
+}
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets, generateLanguageSourceIndex)
+    if (languagesBuiltIn && ((name.startsWith("merge") && name.endsWith("Resources")) ||
+            (name.startsWith("generate") && name.endsWith("ResValues")) || name.startsWith("package") ||
+            (name.startsWith("generate") && "Lint" in name && name.endsWith("Model")))) {
+        dependsOn(prepareBuiltinLanguageRes)
+    }
     // Lint reads the asset directory registered in the main source set.
     val writesLintModel = name.startsWith("generate") && "Lint" in name && name.endsWith("Model")
     if (writesLintModel || name.startsWith("lintAnalyze") || name.startsWith("lintVitalAnalyze")) {
-        dependsOn(prepareFilteredMainAssets)
+        dependsOn(prepareFilteredMainAssets, generateLanguageSourceIndex)
     }
 }
 
@@ -311,6 +355,9 @@ android {
                 it.maxHeapSize = "1536m"
                 it.forkEvery = 100L
                 it.maxParallelForks = 1
+                // Decoder reference: lang_packs.py must produce the texts aapt2 compiles.
+                it.dependsOn(generateLanguageSourceIndex)
+                it.systemProperty("ambient.l10n.decodedEnglish", languageDecodedEnglish.get().asFile.path)
                 providers.environmentVariable("ROBOLECTRIC_MAVEN_MIRROR").orNull
                     ?.takeIf(String::isNotBlank)?.let { mirror ->
                         it.systemProperty("robolectric.dependency.repo.url", mirror)
@@ -385,6 +432,7 @@ android {
             ?.readLines()?.filterNot { it.startsWith("-----") }?.joinToString("")?.trim().orEmpty()
         buildConfigField("String", "CORES_PUBLIC_KEY", quotedBuildConfigString(coresPublicKey))
         buildConfigField("String", "CORES_REPO", quotedBuildConfigString("seinist/ambient-tv"))
+        buildConfigField("boolean", "LANGUAGES_BUILT_IN", languagesBuiltIn.toString())
         resValue("string", "brand_app_name", quotedBuildConfigString(appDisplayName))
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))
         buildConfigField("String", "SPOTIFY_QR_REDIRECT_URI", quotedBuildConfigString(spotifyQrRedirectUriForBuild))
@@ -460,6 +508,8 @@ android {
         named("main") {
             assets.directories.clear()
             assets.directories.add(optionalShaderAssetRoot.get().asFile.path)
+            assets.directories.add(languageIndexAssetRoot.get().asFile.path)
+            if (languagesBuiltIn) res.directories.add(builtinLanguageResRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }

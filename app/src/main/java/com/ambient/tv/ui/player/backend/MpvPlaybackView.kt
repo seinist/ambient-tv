@@ -100,6 +100,8 @@ data class MpvPlaybackSnapshot(
     val sparsam: Boolean = false,
     /** Same sample as [svpStatus]; drives the OSD SVP chip. */
     val svpState: SvpState? = null,
+    /** Running smoothing (source, presented rates), same cadence; drives the OSD smoothing chip. */
+    val smoothingRates: Pair<Double, Double>? = null,
     /** False on direct output, where mpv's `scale` property is not the path in effect. */
     val gpuScalerExposed: Boolean = false,
 )
@@ -526,6 +528,7 @@ internal fun rememberMpvPlaybackSnapshotState(
                 activeDeinterlace = if (pollNerdStats) controller.activeDeinterlace() else snapshot.activeDeinterlace,
                 svpState = svp,
                 svpStatus = if (sampleSvp) formatSvpStatus(svp) else snapshot.svpStatus,
+                smoothingRates = if (sampleSvp) controller.smoothingChipRates() else snapshot.smoothingRates,
                 gpuScalerExposed = if (pollNerdStats) controller.supportsGpuFilters else snapshot.gpuScalerExposed,
             )
             if (pollNerdStats) lastNerdPollMs = now

@@ -51,7 +51,7 @@ internal const val SVP_PROFILE_CHOICE = "profile:"
 
 /**
  * Applies a preset choice. A preset clears analysis overrides; "custom" keeps them (and
- * turns SVP on with the balanced base when it was off). Returns the new mode and options.
+ * turns SVP on with the lightest base when it was off). Returns the new mode and options.
  */
 internal fun svpApplyPresetChoice(
     choice: String, mode: String, options: SvpOptions, profiles: List<SvpProfile> = emptyList(),
@@ -60,7 +60,7 @@ internal fun svpApplyPresetChoice(
         profiles.firstOrNull { it.id == choice.removePrefix(SVP_PROFILE_CHOICE) }?.applied() ?: (mode to options)
     // A fixed preset (or off / custom) ends the link to an own profile.
     choice == "off" -> "off" to options.copy(profileId = null)
-    choice == "custom" -> (if (mode == "off") "balanced" else mode) to options.copy(profileId = null)
+    choice == "custom" -> (if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode) to options.copy(profileId = null)
     else -> choice to options.withoutAnalysisOverrides().copy(profileId = null)
 }
 
@@ -165,8 +165,9 @@ internal fun SvpEntryRow(summary: String, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, description: String? = null, set: (Int) -> Unit) {
-    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }, description) { set(it.toInt()) }
+private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, description: String? = null,
+    about: String? = null, set: (Int) -> Unit) {
+    ImageChoice(label, value.toString(), values.map { it.first.toString() to it.second }, description, about = about) { set(it.toInt()) }
 }
 
 /**
@@ -176,7 +177,7 @@ private fun SvpChoice(label: Int, value: Int, values: List<Pair<Int, String>>, d
 /** SVP mode options: presets, "custom" and the saved profiles (SVP page and quick area). */
 @Composable
 internal fun svpModeChoices(mode: String, o: SvpOptions, profiles: List<SvpProfile>): List<Pair<String, String>> {
-    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
+    val base = stringResource(svpModeLabelRes(if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
     val modifiedLabel = linked?.let { stringResource(R.string.svp_profile_modified, it.name) }
@@ -235,6 +236,8 @@ internal fun SvpMainPage(
     vlcPriority: Boolean = false,
     /** The native filter knows [SvpOptions.frameMode] / [SvpOptions.sceneBlend] on the copying route. */
     frameModeAvailable: Boolean = false,
+    /** The player moves the display to the source's cadence for target 5 ("to the source"). */
+    sourceTargetAvailable: Boolean = false,
     /** It can also time the GPU-resident route ([SvpOptions.frameModeResident], experimental). */
     frameModeResidentAvailable: Boolean = false,
     onOpenAdvanced: () -> Unit,
@@ -265,7 +268,7 @@ internal fun SvpMainPage(
     val context = androidx.compose.ui.platform.LocalContext.current
     var profileRevision by remember { mutableStateOf(0) }
     val profiles = remember(profileRevision) { videoImagePreferences(context).svpProfiles }
-    val base = stringResource(svpModeLabelRes(if (mode == "off") "balanced" else mode))
+    val base = stringResource(svpModeLabelRes(if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode))
     val linked = o.profileId?.let { id -> profiles.firstOrNull { it.id == id } }?.takeIf { mode != "off" }
     val modified = linked != null && !svpProfileMatches(mode, o, linked)
     // One live sample for the mode row and the status line below: both show the same state.
@@ -303,27 +306,33 @@ internal fun SvpMainPage(
                 change(mode, o.copy(priority = it == "on"))
             }
         }
-        SvpChoice(R.string.svp_target, o.rateDivisor, listOf(
-            1 to stringResource(R.string.svp_display_rate),
-            2 to stringResource(R.string.svp_half_rate),
-            3 to stringResource(R.string.svp_max_60),
-            4 to stringResource(R.string.svp_max_30),
-        ), if (o.rateDivisor == 4) stringResource(R.string.svp_max_30_hint) else null) { change(mode, o.copy(rateDivisor = it)) }
-        SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K")) {
+        SvpChoice(R.string.svp_target, o.rateDivisor, buildList {
+            add(1 to stringResource(R.string.svp_display_rate))
+            // Listed while chosen, so a saved value is never shown as something else.
+            if (sourceTargetAvailable || o.rateDivisor == 5) add(5 to stringResource(R.string.svp_source_rate))
+            add(2 to stringResource(R.string.svp_half_rate))
+            add(3 to stringResource(R.string.svp_max_60))
+            add(4 to stringResource(R.string.svp_max_30))
+        }, when (o.rateDivisor) {
+            4 -> stringResource(R.string.svp_max_30_hint)
+            5 -> stringResource(if (sourceTargetAvailable) R.string.svp_source_rate_hint else R.string.svp_source_rate_unavailable)
+            else -> null
+        }) { change(mode, o.copy(rateDivisor = it)) }
+        SvpChoice(R.string.svp_max_resolution, o.maxHeight, listOf(720 to "720p", 1080 to "1080p", 2160 to "4K"), about = stringResource(R.string.about_svp_max_resolution)) {
             change(mode, o.copy(maxHeight = it))
         }
         ImageChoice(R.string.svp_sources, if (o.filmOnly) "film" else "all", listOf(
             "film" to stringResource(R.string.svp_sources_film),
             "all" to stringResource(R.string.svp_sources_all),
-        )) { change(mode, o.copy(filmOnly = it == "film")) }
+        ), about = stringResource(R.string.about_svp_sources)) { change(mode, o.copy(filmOnly = it == "film")) }
         SvpChoice(R.string.svp_artifacts, o.artifacts, listOf(
             0 to stringResource(R.string.player_off), 2 to stringResource(R.string.image_medium),
             3 to stringResource(R.string.image_strong),
-        )) { change(mode, o.copy(artifacts = it)) }
+        ), about = stringResource(R.string.about_svp_artifacts)) { change(mode, o.copy(artifacts = it)) }
         SvpChoice(R.string.svp_scene, o.scene, listOf(
             1 to stringResource(R.string.svp_sensitive), 2 to stringResource(R.string.svp_normal),
             3 to stringResource(R.string.svp_relaxed),
-        )) { change(mode, o.copy(scene = it)) }
+        ), about = stringResource(R.string.about_svp_scene)) { change(mode, o.copy(scene = it)) }
         if (frameModeAvailable) SvpFrameModeRows(mode, o, change, resident,
             residentTiming = frameModeResidentAvailable && o.frameModeResident,
             residentSwitch = frameModeResidentAvailable)
@@ -377,7 +386,7 @@ private fun SvpFrameModeRows(mode: String, o: SvpOptions, change: (String, SvpOp
     ImageChoice(R.string.svp_scene_cut, if (o.sceneBlend) "blend" else "repeat", listOf(
         "repeat" to stringResource(R.string.svp_scene_cut_repeat),
         "blend" to stringResource(R.string.svp_scene_cut_blend),
-    )) { change(mode, o.copy(sceneBlend = it == "blend")) }
+    ), about = stringResource(R.string.about_svp_scene_cut)) { change(mode, o.copy(sceneBlend = it == "blend")) }
 }
 
 /** Which experimental SVP engine options the active player offers. */
@@ -477,30 +486,30 @@ private fun SvpExperimentalRows(mode: String, o: SvpOptions, change: (String, Sv
 @Composable
 internal fun SvpAdvancedPage(mode: String, options: SvpOptions, change: (String, SvpOptions) -> Unit) {
     val o = options.normalized()
-    // Editing details of an SVP that is off turns it on with the balanced base.
-    val activeMode = if (mode == "off") "balanced" else mode
+    // Editing details of an SVP that is off turns it on with the lightest base.
+    val activeMode = if (mode == "off") com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode else mode
     val preset = 0 to stringResource(R.string.svp_preset_value)
     val automatic = stringResource(R.string.player_automatic)
     SvpChoice(R.string.svp_algorithm, o.algorithm, listOf(preset,
         13 to stringResource(R.string.svp_algo_pair), 21 to stringResource(R.string.svp_algo_cover),
-        23 to stringResource(R.string.svp_algo_neighbors))) { change(activeMode, o.copy(algorithm = it)) }
-    SvpChoice(R.string.svp_block, o.block, listOf(preset) + listOf(8, 16, 32).map { it to "$it×$it" }) {
+        23 to stringResource(R.string.svp_algo_neighbors)), about = stringResource(R.string.about_svp_algorithm)) { change(activeMode, o.copy(algorithm = it)) }
+    SvpChoice(R.string.svp_block, o.block, listOf(preset) + listOf(8, 16, 32).map { it to "$it×$it" }, about = stringResource(R.string.about_svp_block)) {
         change(activeMode, o.copy(block = it).normalized())
     }
     SvpChoice(R.string.svp_overlap, o.overlap, listOf(preset, 1 to "0 %", 2 to "12,5 %", 3 to "25 %", 4 to "50 %")
-        .filter { o.block != 8 || it.first != 2 }) { change(activeMode, o.copy(overlap = it)) }
-    SvpChoice(R.string.svp_pel, o.pel, listOf(preset, 1 to "1 px", 2 to "½ px", 4 to "¼ px")) { change(activeMode, o.copy(pel = it)) }
+        .filter { o.block != 8 || it.first != 2 }, about = stringResource(R.string.about_svp_overlap)) { change(activeMode, o.copy(overlap = it)) }
+    SvpChoice(R.string.svp_pel, o.pel, listOf(preset, 1 to "1 px", 2 to "½ px", 4 to "¼ px"), about = stringResource(R.string.about_svp_pel)) { change(activeMode, o.copy(pel = it)) }
     SvpChoice(R.string.svp_search, o.search, listOf(
         0 to stringResource(R.string.svp_search_standard), 1 to stringResource(R.string.image_light),
         2 to stringResource(R.string.image_medium), 3 to stringResource(R.string.image_strong),
-    )) { change(activeMode, o.copy(search = it)) }
+    ), about = stringResource(R.string.about_svp_search)) { change(activeMode, o.copy(search = it)) }
     SvpChoice(R.string.svp_processing_scale, o.processingScale, listOf(0 to automatic,
         1 to stringResource(R.string.svp_processing_scale_full), 2 to stringResource(R.string.svp_processing_scale_half)),
         stringResource(R.string.svp_processing_scale_hint)) {
         change(activeMode, o.copy(processingScale = it))
     }
-    SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan")) { change(activeMode, o.copy(backend = it)) }
-    SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }) { change(activeMode, o.copy(threads = it)) }
+    SvpChoice(R.string.svp_backend, o.backend, listOf(0 to automatic, 1 to "CPU", 2 to "Vulkan"), about = stringResource(R.string.about_svp_backend)) { change(activeMode, o.copy(backend = it)) }
+    SvpChoice(R.string.svp_threads, o.threads, listOf(0 to automatic) + (1..8).map { it to it.toString() }, about = stringResource(R.string.about_svp_threads)) { change(activeMode, o.copy(threads = it)) }
     ImageHint(stringResource(R.string.svp_advanced_hint))
 }
 
@@ -556,9 +565,10 @@ private fun SvpProfileActions(
             name = linked.name; editing = "rename"
         })
         PlayerPanelAction(Icons.Filled.Delete, stringResource(R.string.svp_profile_delete, linked.name), onClick = {
-            // Every place linked to it falls back to the balanced preset, this player included.
+            // Every place linked to it falls back to the default preset, this player included.
             store(profiles.filterNot { it.id == linked.id }, relink = linked.id)
-            change("balanced", SvpOptions())
+            // The target is an output choice of this player (MPV "to the source", VLC display rate): it stays.
+            change(com.ambient.tv.data.local.VideoImageCatalog.svpDefaultMode, SvpOptions(rateDivisor = options.normalized().rateDivisor))
         })
     }
     if (full) ImageHint(stringResource(R.string.svp_profile_limit, SvpProfile.MAX_PROFILES))

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s(다운로드)</string>
+    <string name="settings_language_downloading">%1$s(다운로드 중…)</string>
+    <string name="settings_language_pack_outdated">일부 텍스트는 언어 팩보다 최신이므로 언어 팩이 업데이트될 때까지 영어로 표시됩니다.</string>
+    <string name="settings_language_pack_file">파일에서 언어 팩 설치</string>
+    <string name="settings_language_pack_file_hint">이 기기, USB 저장소 또는 파일 소스에서 언어 팩(ambient-tv-lang-….zip)을 다운로드 없이 설치합니다.</string>
+    <string name="settings_language_pack_file_title">언어 팩 선택</string>
+    <string name="settings_language_pack_file_empty">폴더나 언어 팩(.zip)이 없습니다.</string>
+    <string name="feedback_language_pack_installed">언어 팩 %1$s 설치됨</string>
+    <string name="feedback_language_pack_unavailable">%1$s 언어 팩은 아직 제공되지 않습니다</string>
+    <string name="feedback_language_pack_invalid">이 앱의 언어 팩이 아닙니다</string>
+</resources>

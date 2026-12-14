@@ -59,16 +59,28 @@ Der vollständige native Build kann lange dauern und viel Speicherplatz benötig
 Der Workflow hat ein Zeitlimit von sechs Stunden. Ein erfolgreicher lokaler
 Workflow-/Skripttest ersetzt keinen erfolgreichen Build auf dem GitHub-Runner.
 
+## Sprachpakete
+
+Deutsch und Englisch stecken in der APK, alle anderen Sprachen sind Sprachpakete.
+Wird ein App-Release (`v…`) veröffentlicht, baut `.github/workflows/lang-packs.yml`
+die Pakete aus den Texten dieses Tags, signiert sie mit denselben
+Keystore-Secrets wie die APK und veröffentlicht sie als eigenes Release
+`lang-packs-<catalog>` (nicht „latest“). Ein Push baut keine Pakete. Haben
+zwei App-Versionen dieselben englischen Texte, ersetzt der Workflow die Dateien
+im vorhandenen Release. Nachträglich für ein bereits veröffentlichtes Release:
+`./build.sh lang-packs-publish v1.0.123`. Lokal ohne GitHub:
+`./build.sh lang-packs` bzw. `lang-packs-push` (siehe `localization/README.md`).
+
 ## Release-Historie und Änderungen
 
 Die öffentliche Übersicht unter [Releases](releases.html) zeigt App, Libretro-Cores
-(Standard, Optimized, Optimized Cortex-A57) und Shader-Pakete getrennt an.
+(Standard, Optimized, Optimized Cortex-A57), Shader-Pakete und Sprachpakete getrennt an.
 Sie liest veröffentlichte Releases direkt aus der GitHub-API, ignoriert Entwürfe
 und bietet bei API-Fehlern einen Link zur nativen Release-Seite.
 
 Neue Release-Notes werden aus dem letzten veröffentlichten Vorgänger desselben
 Kanals erzeugt, dessen Tag ein Vorfahr des tatsächlich gebauten Commits ist.
-Core- und Shader-Notizen filtern die Commit-Historie nach relevanten Pfaden.
+Core-, Shader- und Sprachpaket-Notizen filtern die Commit-Historie nach relevanten Pfaden.
 Ältere Releases behalten ihre Originalnotizen; die Übersicht ergänzt Links zum
 vorherigen veröffentlichten Release. Der vollständige GitHub-Vergleich bleibt
 verfügbar. Signaturen, Artefakte und Update-Kanäle ändern sich dadurch nicht.

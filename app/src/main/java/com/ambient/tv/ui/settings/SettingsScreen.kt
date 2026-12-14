@@ -117,6 +117,7 @@ import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.vpn.WireGuardRouteState
 import com.ambient.tv.util.runBestEffort
+import com.ambient.tv.ui.common.describesSetting
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -667,14 +668,26 @@ fun SettingsScreen(
 
                         SettingsCategory.LANGUAGE -> {
                             item {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                val packRevision by com.ambient.tv.data.l10n.LanguagePackStore.revision.collectAsState()
+                                val installedPacks = remember(packRevision) {
+                                    com.ambient.tv.data.l10n.LanguagePackStore.installed(context)
+                                }
+                                val activeTag = com.ambient.tv.ui.UiLocaleContext.effectiveTag(
+                                    uiState.uiLanguageKey, LanguagePreferences.systemLocale())
+                                val outdated = installedPacks.any { it.tag == activeTag && !it.current }
                                 LanguageChoiceRow(
                                     label = stringResource(R.string.settings_ui_language),
-                                    description = stringResource(R.string.settings_ui_language_hint),
+                                    description = stringResource(R.string.settings_ui_language_hint) +
+                                        if (outdated) "\n" + stringResource(R.string.settings_language_pack_outdated) else "",
                                     selected = uiState.uiLanguageKey,
                                     onSelected = viewModel::onUiLanguageChanged,
                                     supportedTags = LanguagePreferences.UI_LANGUAGE_TAGS,
+                                    installedPacks = installedPacks.mapTo(HashSet()) { it.tag },
+                                    downloading = uiState.languagePackDownload,
                                 )
                             }
+                            item(key = "language:pack-file") { LanguagePackFileAction(viewModel) }
                             item {
                                 LanguageChoiceRow(
                                     label = stringResource(R.string.settings_metadata_language),
@@ -2130,6 +2143,9 @@ private fun LanguageChoiceRow(
     selected: String,
     onSelected: (String) -> Unit,
     supportedTags: List<String>,
+    /** UI languages: installed packs; other pack languages are marked for download. */
+    installedPacks: Set<String>? = null,
+    downloading: String? = null,
 ) {
     SettingsSelect(label = label, description = description, options = buildList {
         add(SettingsSelectOption(
@@ -2143,8 +2159,14 @@ private fun LanguageChoiceRow(
                 "en" -> stringResource(R.string.settings_language_english)
                 else -> LanguagePreferences.uiLanguageLabel(tag)
             }
+            val packMissing = installedPacks != null && com.ambient.tv.data.l10n.LanguagePackStore.isPackLanguage(tag) &&
+                tag !in installedPacks
             add(SettingsSelectOption(
-                text = name,
+                text = when {
+                    downloading == tag -> stringResource(R.string.settings_language_downloading, name)
+                    packMissing -> stringResource(R.string.settings_language_download, name)
+                    else -> name
+                },
                 selected = selected == tag,
                 onClick = { onSelected(tag) },
             ))
@@ -2158,6 +2180,57 @@ private fun LanguageChoiceRow(
             ))
         }
     })
+}
+
+/**
+ * Installs a language pack file (ambient-tv-lang-<tag>.zip from GitHub or `./build.sh lang-packs`)
+ * from device/USB storage, a Files source or the system document picker, without any download.
+ */
+@Composable
+private fun LanguagePackFileAction(viewModel: SettingsViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.installLanguagePackUri(uri)
+    }
+    val hasDocumentPicker = remember {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/zip")
+        // Android TV registers a stub that only shows "no app can do this"; it is not a picker.
+        context.packageManager.queryIntentActivities(intent, 0)
+            .any { it.activityInfo.packageName != "com.android.tv.frameworkpackagestubs" }
+    }
+    SettingsSingleAction(
+        text = stringResource(R.string.settings_language_pack_file),
+        onClick = { picking = true },
+        modifier = Modifier.describesSetting(stringResource(R.string.settings_language_pack_file_hint)),
+    )
+    if (picking) {
+        val source = remember {
+            TextFileImportSource(
+                sources = viewModel.languagePackFileSources(),
+                deviceRoots = viewModel.languagePackDeviceRoots(),
+                hasDeviceAccess = viewModel::hasLanguagePackDeviceAccess,
+                root = viewModel::languagePackFileRoot,
+                listDevice = viewModel::listLanguagePackDeviceFiles,
+                listRemote = viewModel::listLanguagePackFiles,
+                pickDevice = { picking = false; viewModel.installLanguagePackDeviceFile(it) },
+                pickRemote = { fileSource, path -> picking = false; viewModel.installLanguagePackFile(fileSource, path) },
+            )
+        }
+        TextFileImportDialog(
+            source,
+            stringResource(R.string.settings_language_pack_file_title),
+            stringResource(R.string.settings_language_pack_file_empty),
+            onSystemPicker = if (hasDocumentPicker) {
+                {
+                    picking = false
+                    runBestEffort { documentPicker.launch(arrayOf("application/zip", "application/octet-stream")) }
+                }
+            } else null,
+            onDismiss = { picking = false },
+        )
+    }
 }
 
 /** Automatic wake can only be switched while a usable MAC address is entered for that system. */

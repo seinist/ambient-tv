@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">En yüksek performans</string>
+    <string name="image_svp_locked">Düşük güç modunda kapalı. Seçiminiz kayıtlı kalır.</string>
+    <string name="settings_svp_available">Hareket yumuşatma (SVP) kullanılabilir</string>
+    <string name="settings_svp_available_hint">Riski size ait: TV’ler ve Shield gibi ARM cihazlar SVP’yi genellikle akıcı çalıştıramaz. Oynatıcıdaki “Yumuşatma” neredeyse her yerde çalışır.</string>
+</resources>

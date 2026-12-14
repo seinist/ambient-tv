@@ -311,6 +311,8 @@ data class SettingsUiState(
     val pendingEncryptedImport: android.net.Uri? = null,
     val backupPassphraseWrong: Boolean = false,
     val uiLanguageReloadRequired: Boolean = false,
+    /** UI language whose pack is being downloaded before it is selected. */
+    val languagePackDownload: String? = null,
     val linkCode: String? = null,
     /** app.plex.tv auth URL encoded by the link QR. Not a plex.tv/link PIN URL. */
     val linkQrUrl: String? = null,

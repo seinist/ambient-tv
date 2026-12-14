@@ -177,6 +177,8 @@ interface PlaybackHandle {
     val displayRateMultiplier: Float get() = 1f
     /** Highest display rate the renderer wants (smoothing "Max. 60 fps"); null for no limit. */
     val displayRateCap: Float? get() = null
+    /** Interpolation wants the display at a clean multiple of the source (SVP target "to the source"). */
+    val interpolationFollowsSource: Boolean get() = false
     /** Optional analysis that holds playback before it starts (HDR10+ two-pass); null: none. */
     fun preparation(): PlaybackPreparation? = null
     /** Ends a running [preparation] and continues with normal playback. False when none runs. */

@@ -84,6 +84,11 @@ import java.io.ByteArrayOutputStream
 
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var files: com.ambient.tv.data.files.FilesRepository
     @Inject lateinit var dlna: com.ambient.tv.data.dlna.DlnaRepository
     @Inject lateinit var repository: MediaRepository

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Check all Android UI text resources, pending packs, and locale activation.
+"""Check all Android UI text resources, language packs, pending drafts and locale activation.
+
+Enabled locales are delivered "builtin" (app/src/main/res, German and English) or as a
+downloadable "pack" (localization/packs/<tag>, built by scripts/lang_packs.py).
 
 No third-party packages, network access, or translation service required.
 """
@@ -184,11 +187,11 @@ def qualifier(tag: str) -> str:
     return "values-b+" + "+".join(parts)
 
 
-def registry_tags(path: Path) -> list[str]:
+def registry_tags(path: Path, name: str = "UI_LANGUAGE_TAGS") -> list[str]:
     source = path.read_text(encoding="utf-8")
-    match = re.search(r"val\s+UI_LANGUAGE_TAGS\s*:\s*List<String>\s*=\s*listOf\(([^)]*)\)", source, re.S)
+    match = re.search(r"val\s+" + name + r"\s*:\s*List<String>\s*=\s*listOf\(([^)]*)\)", source, re.S)
     if not match:
-        raise ValueError("UI_LANGUAGE_TAGS registry missing")
+        raise ValueError(name + " registry missing")
     tags = re.findall(r'"([^"]+)"', match.group(1))
     if re.sub(r'"[^"]+"|[\s,]', "", match.group(1)):
         raise ValueError("registry must contain only literal tags")
@@ -207,6 +210,11 @@ def audit(root: Path, missing_tag: str | None = None) -> tuple[list[dict], list[
         errors.append("duplicate locale tag or resource qualifier")
     if any(not TAG.fullmatch(row["tag"]) or row["qualifier"] != qualifier(row["tag"]) or type(row["enabled"]) is not bool for row in locales):
         raise ValueError("invalid locale tag, qualifier or enabled flag")
+    if any(row.get("delivery", "builtin") not in {"builtin", "pack"} for row in locales):
+        raise ValueError("invalid locale delivery (builtin or pack)")
+    packed = {row["tag"] for row in locales if row.get("delivery", "builtin") == "pack"}
+    if packed & EXISTING:
+        errors.append("German and English must stay built into the APK")
     active = [row["tag"] for row in locales if row["enabled"]]
     if not EXISTING <= set(active):
         errors.append("existing German and English locales must remain enabled")
@@ -218,6 +226,9 @@ def audit(root: Path, missing_tag: str | None = None) -> tuple[list[dict], list[
                       "enable it together with a mirrored-layout review")
     if registry_tags(root / REGISTRY) != active:
         errors.append("UI_LANGUAGE_TAGS differs from enabled locales.json order")
+    builtin = [tag for tag in active if tag not in packed]
+    if packed and registry_tags(root / REGISTRY, "BUILTIN_UI_LANGUAGE_TAGS") != builtin:
+        errors.append("BUILTIN_UI_LANGUAGE_TAGS differs from the enabled builtin locales in locales.json")
     if missing_tag is not None and missing_tag not in tags:
         raise ValueError(f"unknown locale {missing_tag}")
 
@@ -234,15 +245,29 @@ def audit(root: Path, missing_tag: str | None = None) -> tuple[list[dict], list[
         for folder in pending_root.iterdir():
             if folder.is_dir() and folder.name not in tags:
                 errors.append(f"unregistered pending locale: {folder.name}")
+    packs_root = root / "localization/packs"
+    if packs_root.exists():
+        for folder in packs_root.iterdir():
+            if folder.is_dir() and folder.name not in packed:
+                errors.append(f"language pack folder without pack delivery: {folder.name}")
 
     reports, missing = [], []
     for row in locales:
         tag = row["tag"]
         enabled = row["enabled"]
-        published = load_resources(resources / row["qualifier"])
+        in_res = load_resources(resources / row["qualifier"])
+        in_pack = load_resources(packs_root / tag)
         pending = load_resources(pending_root / tag)
+        if tag in packed:
+            if in_res:
+                errors.append(f"{tag}: pack locale must not be in Android resources (APK size)")
+            published = in_pack
+        else:
+            if in_pack:
+                errors.append(f"{tag}: builtin locale must not have a language pack folder")
+            published = in_res
         if not enabled and published:
-            errors.append(f"{tag}: unfinished locale is already in Android resources")
+            errors.append(f"{tag}: unfinished locale is already published")
         if enabled and pending:
             errors.append(f"{tag}: enabled locale still contains pending translations")
         target = published if enabled else pending

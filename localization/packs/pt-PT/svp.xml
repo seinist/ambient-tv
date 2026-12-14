@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Desempenho máximo</string>
+    <string name="image_svp_locked">Desativado no modo de baixo consumo. A tua escolha mantém-se guardada.</string>
+    <string name="settings_svp_available">Suavização de movimento (SVP) disponível</string>
+    <string name="settings_svp_available_hint">Por sua conta e risco: aparelhos ARM como TVs e a Shield geralmente não executam o SVP com fluidez. A \"Suavização\" do leitor funciona em quase todos.</string>
+</resources>

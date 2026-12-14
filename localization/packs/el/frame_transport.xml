@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Προτίμηση Zero-Copy (πειραματικό)</string>
+    <string name="frame_transport_hint">Πώς φτάνουν οι εικόνες από την αποσυμπίεση στην οθόνη. Το «Αυτόματο» τις κρατά όσο γίνεται στη μονάδα γραφικών, που είναι το ταχύτερο. Η αντιγραφή είναι πιο αργή, αλλά δουλεύει με περισσότερα φίλτρα. Μια σταθερή επιλογή ισχύει και όταν τρέχει το SVP. Ισχύει από το επόμενο άνοιγμα βίντεο.</string>
+    <string name="frame_transport_active_resident">Καρέ αποκωδικοποιητή και φίλτρων που παραμένουν στη GPU</string>
+    <string name="frame_transport_active_copy">Ενεργή μεταφορά καρέ: Copy-back</string>
+    <string name="frame_transport_svp_override">Η μεταφορά καρέ επιλέγεται στην Έξοδο.</string>
+    <string name="frame_transport_vlc_hint">Το VLC παραδίδει τις εικόνες στην οθόνη όσο πιο άμεσα γίνεται. Η «Αντιγραφή (τυπική)» το απενεργοποιεί· είναι πιο αργή, αλλά μπορεί να βοηθήσει σε σφάλματα προβολής.</string>
+    <string name="frame_transport_media3_gpu">Media3: η επιφάνεια GPU αρχικοποιήθηκε· τη μεταφορά καρέ διαχειρίζεται το πρόγραμμα αναπαραγωγής.</string>
+    <string name="frame_transport_media3_auto">Media3: αυτόματη μεταφορά μέσω επιφάνειας· χωρίς χειροκίνητο διακόπτη Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Μείωση θορύβου · GPU / εναλλακτική CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Η εικόνα φτάνει ως RGB σε αυτή τη διαδρομή: η κλιμάκωση και τα φίλτρα χρωματικότητας δεν έχουν αποτέλεσμα· τα φίλτρα φωτεινότητας εκτελούνται απευθείας στη GPU.</string>
+</resources>

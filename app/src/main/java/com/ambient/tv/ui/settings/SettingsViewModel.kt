@@ -5,6 +5,7 @@ import com.ambient.tv.notifications.*
 
 import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
+import com.ambient.tv.data.l10n.LanguagePackStore
 import com.ambient.tv.network.NetworkEndpoint
 import android.content.Context
 import android.net.Uri
@@ -129,6 +130,7 @@ class SettingsViewModel @Inject constructor(
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
     private val xAccounts: com.ambient.tv.x.XAccountStore,
+    private val languagePackChannel: com.ambient.tv.data.l10n.LanguagePackChannel,
 ) : ViewModel() {
     val feedback = OperationFeedbackReporter()
 
@@ -2517,7 +2519,88 @@ class SettingsViewModel @Inject constructor(
     fun onLibraryGridColumnsChanged(value: Int) = _uiState.update { it.copy(libraryGridColumns = value.coerceIn(4, 12)) }
     fun onLibraryListRowsChanged(value: Int) = _uiState.update { it.copy(libraryListRows = value.coerceIn(4, 10)) }
     fun onHighQualityAssetsChanged(value: Boolean) = _uiState.update { it.copy(highQualityAssetsEnabled = value) }
-    fun onUiLanguageChanged(value: String) = _uiState.update { it.copy(uiLanguageKey = LanguagePreferences.normalizeKey(value)) }
+    /**
+     * Every UI language stays selectable. A language that comes as a pack is downloaded first
+     * (GitHub release for this app version) and selected once it is installed.
+     */
+    fun onUiLanguageChanged(value: String) {
+        val key = LanguagePreferences.normalizeKey(value)
+        val tag = com.ambient.tv.ui.UiLocaleContext.effectiveTag(key, LanguagePreferences.systemLocale())
+        val needsPack = tag != null && LanguagePackStore.isPackLanguage(tag) && !LanguagePackStore.isInstalled(context, tag)
+        // Automatic always applies at once (English until the device language's pack is there).
+        if (!needsPack || key == LanguagePreferences.AUTO) {
+            languagePackJob?.cancel()
+            _uiState.update { it.copy(uiLanguageKey = key, languagePackDownload = null) }
+            if (!needsPack) return
+        }
+        if (tag == null || _uiState.value.languagePackDownload == tag) return
+        languagePackJob?.cancel()
+        _uiState.update { it.copy(languagePackDownload = tag) }
+        val ticket = beginFeedback("settings:language-pack")
+        val name = LanguagePreferences.uiLanguageLabel(tag)
+        languagePackJob = viewModelScope.launch {
+            val result = suspendResult { languagePackChannel.install(tag) }
+            _uiState.update { it.copy(languagePackDownload = null) }
+            result.onSuccess {
+                finishFeedback(ticket, SettingsCategory.LANGUAGE, R.string.feedback_language_pack_installed, true, args = listOf(name))
+                if (key == LanguagePreferences.AUTO) {
+                    // Already saved as Automatic: rebuild the UI with the new texts.
+                    if (appPreferences.uiLanguageKey == key) mutableUiLanguageChanged.tryEmit(Unit)
+                } else {
+                    _uiState.update { it.copy(uiLanguageKey = key) }
+                }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                val unavailable = error is com.ambient.tv.data.l10n.LanguagePackChannel.NotPublished
+                finishFeedback(ticket, SettingsCategory.LANGUAGE,
+                    if (unavailable) R.string.feedback_language_pack_unavailable else R.string.notice_failed, false,
+                    error = error, args = if (unavailable) listOf(name) else emptyList())
+            }
+        }
+    }
+    private var languagePackJob: Job? = null
+
+    // --- Language pack from a file: device/USB storage, Files sources or the system picker. ---
+    fun languagePackFileSources(): List<FileSource> = textFileImporter.sources()
+    fun languagePackFileRoot(source: FileSource): String = textFileImporter.root(source)
+    fun languagePackDeviceRoots(): List<com.ambient.tv.data.files.DeviceStorageRoot> = textFileImporter.deviceRoots()
+    fun hasLanguagePackDeviceAccess(): Boolean = textFileImporter.hasDeviceAccess()
+    suspend fun listLanguagePackFiles(source: FileSource, path: String): Result<List<FileEntry>> =
+        textFileImporter.listRemote(source, path, ::isLanguagePackFile)
+    suspend fun listLanguagePackDeviceFiles(path: String): Result<List<FileEntry>> =
+        textFileImporter.listDevice(path, ::isLanguagePackFile)
+    fun installLanguagePackFile(source: FileSource, path: String) =
+        installLanguagePack { textFileImporter.readRemoteBytes(source, path, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+    fun installLanguagePackDeviceFile(path: String) =
+        installLanguagePack { textFileImporter.readDeviceBytes(path, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+    fun installLanguagePackUri(uri: Uri) =
+        installLanguagePack { textFileImporter.readUriBytes(uri, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+
+    private fun isLanguagePackFile(entry: FileEntry): Boolean =
+        FilePaths.extension(entry.name) == "zip" && entry.size <= com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES
+
+    private fun installLanguagePack(read: suspend () -> ByteArray) {
+        val ticket = beginFeedback("settings:language-pack-file")
+        viewModelScope.launch {
+            val result = suspendResult {
+                val bytes = read()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    LanguagePackStore.install(context, bytes, LanguagePackStore.ORIGIN_FILE)
+                }
+            }
+            result.onSuccess { installed ->
+                finishFeedback(ticket, SettingsCategory.LANGUAGE, R.string.feedback_language_pack_installed, true,
+                    args = listOf(LanguagePreferences.uiLanguageLabel(installed.tag)))
+                // The language in use now has (new) texts: rebuild the UI like a saved language change.
+                val active = com.ambient.tv.ui.UiLocaleContext.effectiveTag(appPreferences.uiLanguageKey, LanguagePreferences.systemLocale())
+                if (active == installed.tag) mutableUiLanguageChanged.tryEmit(Unit)
+            }.onFailure { error ->
+                val invalid = error is com.ambient.tv.data.l10n.InvalidLanguagePack
+                finishFeedback(ticket, SettingsCategory.LANGUAGE,
+                    if (invalid) R.string.feedback_language_pack_invalid else R.string.notice_failed, false, error = error)
+            }
+        }
+    }
     fun onMetadataLanguageChanged(value: String) = _uiState.update { it.copy(metadataLanguageKey = LanguagePreferences.normalizeKey(value)) }
     fun onAudioLanguageChanged(value: String) = _uiState.update { it.copy(audioLanguageKey = LanguagePreferences.normalizeKey(value)) }
     fun onSubtitleModeChanged(value: String) = _uiState.update { it.copy(subtitleModeKey = value, forcedSubtitlesEnabled = value == "forced") }
