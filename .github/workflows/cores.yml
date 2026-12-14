@@ -358,8 +358,12 @@ jobs:
       - name: Install independent ELF verification tools
         run: |
           command -v llvm-nm && command -v llvm-readelf || {
-            sudo apt-get update -qq
-            sudo apt-get install -y llvm
+            # A runner's package mirror can briefly miss the index ("Unable to locate package").
+            for attempt in 1 2 3 4; do
+              if sudo apt-get update -qq && sudo apt-get install -y llvm; then break; fi
+              [[ "$attempt" -lt 4 ]] || exit 1
+              sleep $((attempt * 20))
+            done
           }
           command -v llvm-nm
           command -v llvm-readelf
@@ -506,6 +510,8 @@ jobs:
           python3 scripts/release_notes.py --repo "$GITHUB_REPOSITORY" --channel "$PROFILE" --tag "$tag" \
             --head "$GITHUB_SHA" --summary "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused." \
             --output "$RUNNER_TEMP/release-notes.md"
+          # Drafts of earlier failed publishes of this channel were never visible; drop them.
+          bash scripts/core_release_drafts.sh "$GITHUB_REPOSITORY" "$PROFILE" orphans
           gh release create "$tag" --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
             --notes-file "$RUNNER_TEMP/release-notes.md"
           release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq '.databaseId')
@@ -569,3 +575,11 @@ jobs:
           done
           echo "::error::Published core release $tag is missing or incomplete"
           exit 1
+
+      - name: Remove this run's unpublished draft
+        # A failed upload or check leaves a partial draft; the next run rebuilds from the plan.
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE: ${{ inputs.profile || 'baseline' }}
+        run: bash scripts/core_release_drafts.sh "$GITHUB_REPOSITORY" "$PROFILE" run "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
