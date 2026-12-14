@@ -89,7 +89,8 @@ internal fun PlaybackRateBadge(
                         if (!session.isCurrentRenderer(handle)) break
                         // A shared cache entry can predate this visible measurement window.
                         if (current.realtimeMs >= resumedAt) {
-                            frame = smoothFrameDrop(frame, frameDropWindow(previous, current))
+                            // Smoothing measures display vsyncs, not the video's own rate.
+                            frame = smoothFrameDrop(frame, frameDropWindow(previous, current)?.takeUnless { it.smoothing })
                             previous = current
                         }
                     } else {

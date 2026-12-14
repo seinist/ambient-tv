@@ -146,7 +146,8 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
             val fps = formatFrameOutputFps(frame.actualFps)
             val value = if (frame.estimated) "≈" + fps else fps
             if (visible("output")) PerformanceLine(stringResource(R.string.performance_media_output_fps), value)
-            if (level >= 1 && visible("target")) frame.targetFps?.let { PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(it)) }
+            if (level >= 1 && visible("target")) frame.targetFps?.let { PerformanceLine(stringResource(R.string.performance_media_target_fps),
+                com.ambient.tv.ui.player.frameTargetLabel(formatFrameTargetFps(it), frame.smoothing, stringResource(R.string.mpv_smoothing))) }
         }
     }
     if (level < 1) return

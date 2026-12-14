@@ -7,7 +7,9 @@ private fun validTargetFrameRate(value: Double?): Double? =
 
 /**
  * Nominal output cadence before playback speed is applied. SVP's live target is authoritative;
- * display Hz and a merely selected interpolation option are not video frame rates.
+ * display Hz and a merely selected interpolation option are not video frame rates. Running
+ * smoothing (mpv interpolation) is the exception: it presents a blended picture on every
+ * vsync, so [smoothingFps] (the display rate, only passed while it runs) is the cadence.
  *
  * MPV's estimated-vf-fps describes filter timestamps, not presented frames. For automatic
  * deinterlacing/IVTC it can identify a known cadence, but must not lower the target to an
@@ -23,8 +25,10 @@ internal fun mpvTargetVideoFps(
     deinterlaceAutomatic: Boolean,
     deinterlaceFilter: String,
     deinterlaceSingleRate: Boolean,
+    smoothingFps: Double? = null,
 ): Double? {
     if (svpActive) return validTargetFrameRate(svpTargetFps)
+    validTargetFrameRate(smoothingFps)?.let { return it }
     val source = validTargetFrameRate(sourceFps) ?: return null
     if (!deinterlaceEnabled) return source
 
@@ -69,4 +73,16 @@ internal fun vlcTargetVideoFps(
             if (deinterlaceMode == "on") validTargetFrameRate(source * 2.0) else null
         else -> null
     }
+}
+
+/**
+ * Missed vsyncs while smoothing runs, cumulative: mpv's delayed presentations plus dropped
+ * source pictures converted to the vsyncs they would have filled (24 → 60: one is 2.5).
+ * Null when neither counter is known.
+ */
+internal fun mpvSmoothingMissedVsyncs(delayed: Long?, dropped: Long?, sourceFps: Double?, displayFps: Double?): Long? {
+    val ratio = if (sourceFps != null && displayFps != null && sourceFps.isFinite() && displayFps.isFinite() &&
+        sourceFps > 0.0 && displayFps > 0.0) displayFps / sourceFps else 1.0
+    if (delayed == null && dropped == null) return null
+    return (delayed ?: 0L).coerceAtLeast(0L) + kotlin.math.round((dropped ?: 0L).coerceAtLeast(0L) * ratio).toLong()
 }

@@ -3708,8 +3708,20 @@ internal class MpvPlaybackEngine(
             deinterlaceAutomatic = deinterlaceAutomatic,
             deinterlaceFilter = appliedDeinterlaceKey,
             deinterlaceSingleRate = deinterlaceSingleRate,
+            smoothingFps = smoothingOutputFps(svp),
         )
     }
+    /**
+     * Display rate while mpv smoothing presents a picture per vsync; null otherwise (or with SVP).
+     * Interpolation only works in display-sync mode, so mpv falling back to free-running timing
+     * (it reports display-sync-active=no) also falls back to the source cadence here.
+     */
+    private fun smoothingOutputFps(svp: SvpState? = svpState()): Double? =
+        if (smoothingState != MpvSmoothingState.RUNNING || svp?.active == true ||
+            getPropertyString("display-sync-active") == "no") null
+        else displayFps() ?: smoothingRates?.second
+    /** True while [targetVideoFps] and [outputDropCount] count vsyncs of running smoothing. */
+    fun smoothingCountsVsyncs(): Boolean = !released && fileReady && !audioOnly && smoothingOutputFps() != null
     fun decoder(): String? = getPropertyString("hwdec-current")?.takeIf { it.isNotBlank() && it != "no" }
 
     /** Performance OSD: (realtime ms, analysis+synthesis µs) of the previous [svpEngineShare]. */
@@ -3779,6 +3791,16 @@ internal class MpvPlaybackEngine(
     fun cacheSpeedBytesPerSecond(): Long? = getPropertyDouble("cache-speed", -1.0).takeIf { it > 0.0 }?.toLong()
     fun avSyncSeconds(): Double? = getPropertyDouble("avsync", Double.NaN).takeIf { it.isFinite() }
     fun frameDropCount(): Long? = getPropertyDouble("frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
+    /**
+     * Drops in the unit of [targetVideoFps]: source pictures normally, missed vsyncs while
+     * smoothing runs (delayed presentations plus dropped pictures scaled to vsyncs).
+     */
+    fun outputDropCount(): Long? {
+        val dropped = frameDropCount()
+        if (!smoothingCountsVsyncs()) return dropped
+        val delayed = getPropertyDouble("vo-delayed-frame-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
+        return mpvSmoothingMissedVsyncs(delayed, dropped, smoothingRates?.first, displayFps())
+    }
     internal fun isMuted(): Boolean = getPropertyString("mute") == "yes"
     fun decoderFrameDropCount(): Long? = getPropertyDouble("decoder-frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
     fun displayFps(): Double? = cadenceReads.display()
