@@ -39,7 +39,8 @@ class SigningCertificateTest(unittest.TestCase):
     def test_different_signing_identities_still_fail(self):
         a = ("com.ambient.tv", 451, "1.0.451", 29, ("a" * 64,))
         b = ("com.ambient.tv", 451, "1.0.451", 29, ("b" * 64,))
-        with mock.patch.object(manifest, "inspect_apk", side_effect=[
+        # The packaging marker check reads the APK too; identities are the subject here.
+        with mock.patch.object(manifest, "verify_packaging"), mock.patch.object(manifest, "inspect_apk", side_effect=[
             (a, {"abi": "arm64-v8a", "name": "a.apk"}),
             (b, {"abi": "x86", "name": "b.apk"}),
         ]):
