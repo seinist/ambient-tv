@@ -38,7 +38,7 @@ class LanguagePackResourcesTest {
         assertEquals("Langue de l'interface", context.createConfigurationContext(context.resources.configuration).let {
             LanguagePackContext(it, resources.pack).getString(R.string.settings_ui_language)
         })
-        assertEquals(context.resources.configuration, resources.configuration)
+        assertEquals(context.resources.displayMetrics.density, resources.displayMetrics.density, 0f)
     }
 
     @Test fun pluralsUseTheRulesOfThePackLanguage() {

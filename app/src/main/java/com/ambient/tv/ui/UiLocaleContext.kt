@@ -36,10 +36,13 @@ object UiLocaleContext {
     private fun hasText(tag: String?, pack: LanguagePack?): Boolean =
         tag != null && (!LanguagePackStore.isPackLanguage(tag) || pack != null)
 
-    /** Base context for Activities and Services: UI locale plus the language pack overlay. */
+    /**
+     * Base context for Activities: UI locale plus the language pack overlay. Without a pack it is
+     * the configured context itself; a language change recreates the Activity anyway.
+     */
     fun wrap(base: Context): Context {
         val (configured, pack) = configure(base)
-        return LanguagePackContext(configured, pack)
+        return if (pack == null) configured else LanguagePackContext(configured, pack)
     }
 
     /**

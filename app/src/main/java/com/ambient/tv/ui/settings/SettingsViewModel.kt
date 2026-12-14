@@ -2516,12 +2516,14 @@ class SettingsViewModel @Inject constructor(
     fun onUiLanguageChanged(value: String) {
         val key = LanguagePreferences.normalizeKey(value)
         val tag = com.ambient.tv.ui.UiLocaleContext.effectiveTag(key, LanguagePreferences.systemLocale())
-        if (tag == null || !LanguagePackStore.isPackLanguage(tag) || LanguagePackStore.isInstalled(context, tag)) {
+        val needsPack = tag != null && LanguagePackStore.isPackLanguage(tag) && !LanguagePackStore.isInstalled(context, tag)
+        // Automatic always applies at once (English until the device language's pack is there).
+        if (!needsPack || key == LanguagePreferences.AUTO) {
             languagePackJob?.cancel()
             _uiState.update { it.copy(uiLanguageKey = key, languagePackDownload = null) }
-            return
+            if (!needsPack) return
         }
-        if (_uiState.value.languagePackDownload == tag) return
+        if (tag == null || _uiState.value.languagePackDownload == tag) return
         languagePackJob?.cancel()
         _uiState.update { it.copy(languagePackDownload = tag) }
         val ticket = beginFeedback("settings:language-pack")
@@ -2530,8 +2532,13 @@ class SettingsViewModel @Inject constructor(
             val result = suspendResult { languagePackChannel.install(tag) }
             _uiState.update { it.copy(languagePackDownload = null) }
             result.onSuccess {
-                _uiState.update { it.copy(uiLanguageKey = key) }
                 finishFeedback(ticket, SettingsCategory.LANGUAGE, R.string.feedback_language_pack_installed, true, args = listOf(name))
+                if (key == LanguagePreferences.AUTO) {
+                    // Already saved as Automatic: rebuild the UI with the new texts.
+                    if (appPreferences.uiLanguageKey == key) mutableUiLanguageChanged.tryEmit(Unit)
+                } else {
+                    _uiState.update { it.copy(uiLanguageKey = key) }
+                }
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) return@onFailure
                 val unavailable = error is com.ambient.tv.data.l10n.LanguagePackChannel.NotPublished
