@@ -6,14 +6,16 @@
       "name": "Deutsch",
       "qualifier": "values-de",
       "wave": 0,
-      "enabled": true
+      "enabled": true,
+      "delivery": "builtin"
     },
     {
       "tag": "en",
       "name": "English",
       "qualifier": "values-en",
       "wave": 0,
-      "enabled": true
+      "enabled": true,
+      "delivery": "builtin"
     },
     {
       "tag": "es",
@@ -21,6 +23,7 @@
       "qualifier": "values-es",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_state_preview_idle",
         "string/action_nas",
@@ -275,6 +278,7 @@
       "qualifier": "values-fr",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_orange",
         "string/accent_state_preview_idle",
@@ -589,6 +593,7 @@
       "qualifier": "values-pt-rBR",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_state_preview_idle",
         "string/action_nas",
@@ -865,6 +870,7 @@
       "qualifier": "values-it",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -1177,6 +1183,7 @@
       "qualifier": "values-pl",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_folder",
         "string/action_nas",
@@ -1419,6 +1426,7 @@
       "qualifier": "values-nl",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -1776,6 +1784,7 @@
       "qualifier": "values-ru",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -1941,6 +1950,7 @@
       "qualifier": "values-tr",
       "wave": 1,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_state_preview_idle",
         "string/action_nas",
@@ -2143,6 +2153,7 @@
       "qualifier": "values-b+zh+Hans",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -2300,6 +2311,7 @@
       "qualifier": "values-b+zh+Hant",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -2457,6 +2469,7 @@
       "qualifier": "values-ja",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -2606,6 +2619,7 @@
       "qualifier": "values-ko",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -2770,6 +2784,7 @@
       "qualifier": "values-ar",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -2927,6 +2942,7 @@
       "qualifier": "values-hi",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -3094,6 +3110,7 @@
       "qualifier": "values-in",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_artwork",
         "string/accent_state_preview_idle",
@@ -3412,6 +3429,7 @@
       "qualifier": "values-pt-rPT",
       "wave": 2,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_state_preview_idle",
         "string/action_nas",
@@ -3683,6 +3701,7 @@
       "qualifier": "values-cs",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -3931,6 +3950,7 @@
       "qualifier": "values-ro",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/accent_state_preview_idle",
         "string/action_nas",
@@ -4253,6 +4273,7 @@
       "qualifier": "values-hu",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -4460,6 +4481,7 @@
       "qualifier": "values-el",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -4643,6 +4665,7 @@
       "qualifier": "values-vi",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",
@@ -4860,6 +4883,7 @@
       "qualifier": "values-th",
       "wave": 3,
       "enabled": true,
+      "delivery": "pack",
       "reviewed_unchanged": [
         "string/action_nas",
         "string/add_system_label_tvheadend",

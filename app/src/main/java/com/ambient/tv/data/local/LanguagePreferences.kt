@@ -14,6 +14,9 @@ object LanguagePreferences {
         "de", "en", "es", "fr", "pt-BR", "it", "pl", "nl", "ru", "tr", "zh-Hans", "zh-Hant", "ja", "ko", "ar", "hi", "id",
         "pt-PT", "cs", "ro", "hu", "el", "vi", "th",
     )
+    // Built into the APK. Every other UI language is a downloadable language pack
+    // (localization/packs, scripts/lang_packs.py, data/l10n).
+    val BUILTIN_UI_LANGUAGE_TAGS: List<String> = listOf("de", "en")
     val SETTINGS_LANGUAGE_KEYS = setOf(AUTO) + UI_LANGUAGE_TAGS
     val METADATA_LANGUAGE_TAGS: List<String> = listOf("de", "en")
 
