@@ -353,7 +353,7 @@ internal class GameVulkanSurfaceHost(
             // without any Android Surface callback. Start one bounded recovery
             // window, not a new timeout on every unsuccessful status poll.
             if (lostPresentation) refreshSurfaceWatchdog()
-            presentation = if (frameConfirmed && fullscreenSurfaceReady) probeSurface else retro
+            presentation = if (frameConfirmed && fullscreenSurfaceReady) probeSurface else retro.surface
         } else if (fullscreenRequested && frameConfirmed) {
             promoteToFullscreen()
         }
@@ -370,7 +370,7 @@ internal class GameVulkanSurfaceHost(
         surfaceMatchesMode = false
         generation++
         fullscreenVisible = true
-        presentation = retro // ambient fill follows confirmed output, not layout intent
+        presentation = retro.surface // ambient fill follows confirmed output, not layout intent
         refreshSurfaceWatchdog()
         // Trigger a real Surface resize and Vulkan swapchain recreation.
         // Compose overlays remain visible; RetroViewPort still receives input.

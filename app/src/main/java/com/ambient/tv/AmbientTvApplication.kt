@@ -250,7 +250,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     /** Decode format and effects only; the cache budgets above do not follow this classification. */
     private fun isLowRamDevice(): Boolean = systemLowRamDevice() || performanceProfileResolver.isLowEndDevice()
 
-    override fun onCreate() = StartupTrace.section("startup: application create") {
+    override fun onCreate(): Unit = StartupTrace.section("startup: application create") {
         StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
