@@ -173,18 +173,20 @@ abstract class MediaBrowserRepository(
             mutexFor("section:$sectionKey").withLock {
                 cache.freshSectionItems(sectionKey, SECTION_ITEMS_TTL_MS)?.let { return@withLock Result.success(it) }
                 suspendResult {
+                    // Pages become domain items right away (no list of every server DTO on the heap).
                     val all = fetchAllMediaPages(
-                        PAGE_SIZE, key = { it.id }, maxItems = MAX_ITEMS, truncateAtLimit = true,
-                        onPage = { onPage(map(it)) },
+                        PAGE_SIZE, key = { it.ratingKey }, maxItems = com.ambient.tv.util.HeapBudget.libraryItemLimit(),
+                        truncateAtLimit = true,
+                        onPage = { onPage(cache.mergeAndRegister(it)) },
                     ) { start, size ->
                         val response = api.getItems(
                             userId = userId(), parentId = raw(sectionKey), recursive = true,
                             includeItemTypes = mediaTypesForSection(sectionKey), fields = libraryItemFields,
                             sortBy = "SortName", sortOrder = "Ascending", startIndex = start, limit = size,
                         )
-                        MediaItemsPage(response.items, response.totalRecordCount)
+                        MediaItemsPage(response.items.map { it.toDomain(urls) }, response.totalRecordCount)
                     }
-                    map(all).also { cache.setSectionItems(sectionKey, it) }
+                    cache.mergeAndRegister(all).also { cache.setSectionItems(sectionKey, it) }
                 }
             }
         }
@@ -600,7 +602,6 @@ abstract class MediaBrowserRepository(
         const val FILTERED_TTL_MS = 5 * 60_000L
         const val SEARCH_TTL_MS = 60_000L
         const val PAGE_SIZE = 100
-        const val MAX_ITEMS = 50_000
         const val MAX_COLLECTIONS = 5_000
         const val COLLECTIONS_TTL_MS = 10 * 60_000L
         const val PLAY_METHOD_DIRECT = "DirectPlay"

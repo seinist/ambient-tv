@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.util.runBestEffort
@@ -166,7 +167,7 @@ class RetroAchievementsClient @Inject constructor(private val tokens: TokenStore
             .post(form)
             .build()
         http.newCall(request).execute().use { response ->
-            val text = response.body.string()
+            val text = response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "RetroAchievements response")
             if (!response.isSuccessful && text.isBlank()) throw RaException("HTTP ${response.code}")
             text
         }

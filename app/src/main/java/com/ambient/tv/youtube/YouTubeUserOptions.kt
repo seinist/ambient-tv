@@ -1,5 +1,6 @@
 package com.ambient.tv.youtube
 
+import com.ambient.tv.util.boundedString
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,7 @@ object DeArrow {
                 val prefix = MessageDigest.getInstance("SHA-256").digest(videoId.toByteArray())
                     .joinToString("") { "%02x".format(it) }.take(4)
                 val request = okhttp3.Request.Builder().url("https://sponsor.ajay.app/api/branding/$prefix").build()
-                val body = client.newCall(request).execute().use { if (it.isSuccessful) it.body.string() else null }
+                val body = client.newCall(request).execute().use { if (it.isSuccessful) it.body.boundedString(4L * 1024 * 1024, "YouTube options") else null }
                     ?: return@runCatching null
                 val all = json.parseToJsonElement(body).jsonObject
                 all.forEach { (id, value) -> cache[id] = parse(value.jsonObject) }

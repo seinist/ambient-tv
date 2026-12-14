@@ -1,5 +1,6 @@
 package com.ambient.tv.data.subtitles
 
+import com.ambient.tv.util.boundedString
 import android.content.Context
 import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.files.SeekableMedia
@@ -158,7 +159,7 @@ class OpenSubtitlesClient @Inject constructor(
         builder.header("Api-Key", key).header("User-Agent", USER_AGENT).header("Accept", "application/json")
         if (authenticated) ensureSession()?.let { builder.header("Authorization", "Bearer ${it.third}") }
         http.newCall(builder.build()).execute().use { response ->
-            val text = response.body.string().take(MAX_JSON_CHARS)
+            val text = response.body.boundedString(MAX_JSON_CHARS.toLong(), "OpenSubtitles response")
             when {
                 response.isSuccessful -> return text
                 response.code == 401 -> {

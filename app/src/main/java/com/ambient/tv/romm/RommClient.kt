@@ -1,5 +1,6 @@
 package com.ambient.tv.romm
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.connectivity.HostConnectivity
 import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.data.local.AppPreferences
@@ -121,7 +122,7 @@ class RommClient @Inject constructor(
         val payload = json.encodeToString(RommDeviceTokenRequest.serializer(), RommDeviceTokenRequest(deviceCode))
         val request = Request.Builder().url(api(base, "auth/device/token")).post(payload.toRequestBody(JSON)).build()
         http.newCall(request).useCancellableResponse { response ->
-            val text = response.body.string()
+            val text = response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "RomM response")
             when {
                 response.isSuccessful -> RommDevicePoll.Approved(
                     json.decodeFromString(RommDeviceToken.serializer(), text).accessToken)
@@ -449,7 +450,7 @@ class RommClient @Inject constructor(
         val call = client.newCall(if (auth != null) request.withAuth(auth) else request)
         return call.useCancellableResponse { response ->
             check(response, auth)
-            response.body.string()
+            response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "RomM response")
         }
     }
 

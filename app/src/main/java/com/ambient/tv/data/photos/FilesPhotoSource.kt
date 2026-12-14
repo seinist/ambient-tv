@@ -86,23 +86,55 @@ class FilesPhotoSource @Inject constructor(
 
     /** Whole file (bounded) for Coil decoding and EXIF parsing. */
     suspend fun read(ref: FileImageRef, maxBytes: Int = IMAGE_READ_LIMIT): ByteArray = withContext(Dispatchers.IO) {
+        readInto(ref, maxBytes) { size -> ByteArray(size) }.let { (bytes, length) -> if (length == bytes.size) bytes else bytes.copyOf(length) }
+    }
+
+    /**
+     * Whole file (bounded) as an okio buffer for Coil: segments instead of one large array and no
+     * second copy, which matters for 20–40 MB originals on a small heap.
+     */
+    suspend fun readBuffer(ref: FileImageRef, maxBytes: Int = IMAGE_READ_LIMIT): okio.Buffer = withContext(Dispatchers.IO) {
+        val buffer = okio.Buffer()
+        open(ref, maxBytes) { media, total ->
+            val chunk = ByteArray(64 * 1024)
+            var position = 0L
+            while (position < total) {
+                val read = media.read(position, chunk, minOf(chunk.size.toLong(), total - position).toInt())
+                if (read <= 0) break
+                buffer.write(chunk, 0, read); position += read
+            }
+        }
+        buffer
+    }
+
+    private suspend fun readInto(ref: FileImageRef, maxBytes: Int, allocate: (Int) -> ByteArray): Pair<ByteArray, Int> {
+        var result: Pair<ByteArray, Int>? = null
+        open(ref, maxBytes) { media, total ->
+            // Exactly sized: the previous growing stream plus toByteArray() held every image twice.
+            val bytes = allocate(total.toInt())
+            val chunk = ByteArray(64 * 1024)
+            var position = 0
+            while (position < total) {
+                val read = media.read(position.toLong(), chunk, minOf(chunk.size.toLong(), total - position).toInt())
+                if (read <= 0) break
+                System.arraycopy(chunk, 0, bytes, position, read)
+                position += read
+            }
+            result = bytes to position
+        }
+        return requireNotNull(result)
+    }
+
+    private suspend fun open(ref: FileImageRef, maxBytes: Int = IMAGE_READ_LIMIT,
+                             read: (com.ambient.tv.data.files.SeekableMedia, Long) -> Unit) {
         val source = store.fileBrowserSources().firstOrNull { it.id == ref.sourceId }
             ?: throw java.io.FileNotFoundException("File source unavailable")
         if (!store.visibleInFiles(ref.sourceId, ref.path)) throw java.io.FileNotFoundException("Excluded from Files")
         // Same preparation as browsing: WireGuard route and wake-on-LAN for a sleeping NAS.
         access.prepare(source)
         access.open(source, ref.path).use { media ->
-            if (media.size > IMAGE_READ_LIMIT) throw java.io.IOException("Image too large")
-            val total = minOf(media.size, maxBytes.toLong()).toInt()
-            val out = ByteArrayOutputStream(total)
-            val chunk = ByteArray(64 * 1024)
-            var position = 0L
-            while (position < total) {
-                val read = media.read(position, chunk, minOf(chunk.size.toLong(), total - position).toInt())
-                if (read <= 0) break
-                out.write(chunk, 0, read); position += read
-            }
-            out.toByteArray()
+            if (media.size > IMAGE_READ_LIMIT) throw com.ambient.tv.util.TooLargeException("Image", IMAGE_READ_LIMIT.toLong())
+            read(media, minOf(media.size, maxBytes.toLong()))
         }
     }
 
@@ -127,7 +159,8 @@ class FilesPhotoSource @Inject constructor(
         const val MAX_ITEMS = 2000
         const val MAX_FOLDERS = 300
         const val MAX_DEPTH = 6
-        const val IMAGE_READ_LIMIT = 40 * 1024 * 1024
+        /** 40 MB, less on small heaps (see [com.ambient.tv.util.HeapBudget.imageReadLimit]). */
+        val IMAGE_READ_LIMIT: Int = com.ambient.tv.util.HeapBudget.imageReadLimit()
         const val EXIF_READ_LIMIT = 4 * 1024 * 1024
     }
 }

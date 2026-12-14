@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IptvParsersTest {
+    @Test fun m3uStreamsLinesAndStopsAtTheChannelLimit() {
+        var consumed = 0
+        val lines = sequence {
+            yield("\uFEFF#EXTM3U url-tvg=\"http://epg.example/a.xml\"")
+            for (index in 0 until M3uParser.MAX_CHANNELS + 50) {
+                yield("#EXTINF:-1,Channel $index"); yield("http://stream.example/$index.ts")
+            }
+        }.onEach { consumed++ }
+        val playlist = M3uParser.parse(lines)
+        assertEquals(M3uParser.MAX_CHANNELS, playlist.channels.size)
+        assertEquals(listOf("http://epg.example/a.xml"), playlist.epgUrls)
+        // Nothing after the last kept channel is read.
+        assertEquals(1 + 2 * M3uParser.MAX_CHANNELS, consumed)
+    }
+
     @Test fun m3uReadsAttributesNamesGroupsAndOptions() {
         val playlist = M3uParser.parse("""
             #EXTM3U url-tvg="http://epg.example/a.xml.gz,http://epg.example/b.xml"

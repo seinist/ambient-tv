@@ -1,5 +1,6 @@
 package com.ambient.tv.data.emby
 
+import com.ambient.tv.util.boundedString
 import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -64,7 +65,7 @@ class EmbyAuthRepository @Inject constructor(
         request: Request,
         serializer: kotlinx.serialization.DeserializationStrategy<T>,
     ): T = client.newCall(request).execute().use { response ->
-        val raw = response.body.string()
+        val raw = response.body.boundedString(4L * 1024 * 1024, "Emby response")
         check(response.isSuccessful) { "Emby Connect HTTP ${response.code}" }
         json.decodeFromString(serializer, raw)
     }

@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.util.boundedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -49,7 +50,7 @@ class GameCheatStore @Inject constructor(private val storage: GameStorage) {
             http.newCall(Request.Builder().url(url).build()).execute().use { response ->
                 if (response.code == 404) return@use
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                val cheats = parseCht(response.body.string())
+                val cheats = parseCht(response.body.boundedString(8L * 1024 * 1024, "Cheat file"))
                 if (cheats.isNotEmpty()) return@withContext cheats
             }
         }
