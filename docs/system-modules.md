@@ -159,6 +159,8 @@ Build commands:
   dist/modular-preview; excludes the ProjectM native pair and Slang assets.
   It is NOT the completed Modular APK. No stable app update manifest is generated
   and the regular APK updater is disabled for this preview.
+- ./build.sh modular-local [arm]: Full and Modular APKs plus signed module
+  bundles for local installation (see "Local Modular build with module bundles").
 
 The System module packages workflow validates and builds reproducible shader
 packages on PRs. Manual publication is permitted only on main and uses signed
@@ -912,6 +914,42 @@ with emulator diagnostics. Runtime validation is still required.
 Merge order: PR #532 is intentionally the final integration PR, after the
 other engine and optimization work has landed and its combined CI and
 runtime compatibility have been checked. Do not merge it early.
+
+## Local Modular build with module bundles
+
+`./build.sh modular-local [arm]` builds everything without GitHub, from one
+source state and one reserved local version:
+
+1. Full APKs (every engine bundled) into `dist/modular-local/full`, plus the
+   isolated adapter DEX exports of the same class graph (Monogram when
+   `MONOGRAM_NATIVE=1`, SmartTube when its sources are present, LibretroDroid
+   with `LIBRETRO_DEX_MODULE=1`).
+2. Module bundles into `dist/modular-local/modules`
+   (`scripts/build_local_modules.py`): every engine that the Full APKs contain for
+   all selected ABIs is packaged exactly like a GitHub module release
+   (`package_system_modules.build_entries`, same host bindings and license
+   notices). One catalog with tag `modules-local-v<unix time>` is signed with the
+   APK signing key; each ABI gets one bundle
+   `ambient-tv-modules-<abi>-<version>.zip` (catalog, signature and that ABI's
+   packages, stored uncompressed). `MODULE_BUNDLE_ONLY=mpv,svp` limits the set.
+3. Modular APKs (`MODULE_PACKAGING=modular-preview`, `MONOGRAM_NATIVE=0`) into
+   `dist/modular-local/modular`.
+
+The release signing key (keystore.properties or `AMBIENT_TV_KEYSTORE_*`) is
+required: the app trusts a `modules-local-*` catalog only when its signature
+verifies against the app's own signing certificate(s), the same check as for
+language packs. The channel key never authenticates a local tag and the APK key
+never authenticates a channel tag. A local installation does not raise the
+channel's version floor, so it never blocks a later channel update, and a channel
+version floor does not prevent reinstalling a local bundle.
+
+Installation: `./build.sh modules-push [adb-ip[:port]]` copies the bundles to
+`/sdcard/Download`. In the app, Settings > About > System libraries > Install from
+file accepts a bundle from device storage, a configured file source or the system
+document picker. Every module of the bundle that the app uses is staged, checked
+against the signed size and SHA-256 and validated against the host binding like a
+download; a failure of one module leaves the others installed. A restart activates
+the new selection. The installed version is shown as "installed from file".
 
 ## Final integration hardening (post-main merge)
 

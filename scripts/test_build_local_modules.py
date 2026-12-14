@@ -1,0 +1,131 @@
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_local_modules as local  # noqa: E402
+from lang_packs import Signer  # noqa: E402
+
+
+def shared_library(directory: Path, soname: str) -> bytes:
+    source = directory / "empty.c"
+    source.write_text("int ambient_module_probe(void) { return 1; }\n")
+    output = directory / soname
+    subprocess.run(["gcc", "-shared", "-fPIC", "-nostdlib", f"-Wl,-soname,{soname}", "-o", str(output), str(source)],
+                   check=True, capture_output=True)
+    return output.read_bytes()
+
+
+class BuildLocalModulesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.key = self.root / "key.pem"
+        subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(self.key)],
+                       check=True, capture_output=True)
+        self.public = self.root / "public.pem"
+        subprocess.run(["openssl", "ec", "-in", str(self.key), "-pubout", "-out", str(self.public)],
+                       check=True, capture_output=True)
+        self.library = shared_library(self.root, "liblibrashader_capi.so")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def apk(self, name, abis):
+        path = self.root / name
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("classes.dex", b"dex")
+            for abi in abis:
+                archive.writestr(f"lib/{abi}/liblibrashader_capi.so", self.library)
+                archive.writestr(f"lib/{abi}/libambient.so", b"not an engine")
+        return path
+
+    def args(self, apks, abis="arm64-v8a armeabi-v7a", only=None, version=7):
+        return argparse.Namespace(
+            apk=apks, abis=abis, output=self.root / "out", version=version, label="1.2.3.45-local",
+            vlc_aar=None, monogram_dex_dir=None, smarttube_dex_dir=None, libretrodroid_dex_dir=None, only=only)
+
+    def build(self, args):
+        signer = Signer(key_pem=self.key)
+        try:
+            return local.build(args, signer)
+        finally:
+            signer.close()
+
+    def test_signed_bundle_per_abi(self):
+        apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
+        bundles = self.build(self.args(apks))
+        self.assertEqual([bundle.name for bundle in bundles], [
+            "ambient-tv-modules-arm64-v8a-1.2.3.45-local.zip", "ambient-tv-modules-armeabi-v7a-1.2.3.45-local.zip"])
+        manifests = set()
+        for bundle, abi in zip(bundles, ("arm64-v8a", "armeabi-v7a")):
+            with zipfile.ZipFile(bundle) as archive:
+                names = archive.namelist()
+                self.assertEqual(names[:2], ["manifest.json", "manifest.json.sig"])
+                self.assertEqual(names[2:], [f"shaders--{abi}--baseline.zip"])
+                self.assertTrue(all(info.compress_type == zipfile.ZIP_STORED for info in archive.infolist()))
+                manifest = archive.read("manifest.json")
+                signature = archive.read("manifest.json.sig")
+                manifests.add(manifest)
+                (self.root / "m").write_bytes(manifest)
+                (self.root / "s").write_bytes(signature)
+                verified = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(self.public), "-signature",
+                                           str(self.root / "s"), str(self.root / "m")], capture_output=True)
+                self.assertEqual(verified.returncode, 0)
+                package = archive.read(f"shaders--{abi}--baseline.zip")
+            (self.root / "package.zip").write_bytes(package)
+            with zipfile.ZipFile(self.root / "package.zip") as inner:
+                contents = inner.namelist()
+            self.assertIn("lib/liblibrashader_capi.so", contents)
+            self.assertIn("licenses/notices.zip", contents)
+            self.assertTrue(any(name.endswith(".slangp") for name in contents))
+        # One catalog for all ABIs: every bundle carries the same signed manifest.
+        self.assertEqual(len(manifests), 1)
+        catalog = json.loads(manifests.pop())
+        self.assertEqual(catalog["tag"], "modules-local-v7")
+        self.assertEqual({(entry["module"], entry["abi"], entry["version"]) for entry in catalog["modules"]},
+                         {("shaders", "arm64-v8a", 7), ("shaders", "armeabi-v7a", 7)})
+        summary = json.loads((self.root / "out/ambient-tv-modules-1.2.3.45-local.json").read_text())
+        self.assertEqual(summary["modules"], ["shaders"])
+
+    def test_rebuild_removes_stale_bundles(self):
+        apks = [self.apk("arm64.apk", ["arm64-v8a"])]
+        stale = self.root / "out/ambient-tv-modules-x86-old.zip"
+        stale.parent.mkdir()
+        stale.write_bytes(b"old")
+        self.build(self.args(apks, abis="arm64-v8a"))
+        self.assertFalse(stale.exists())
+
+    def test_rejects_inconsistent_inputs(self):
+        arm64 = self.apk("arm64.apk", ["arm64-v8a"])
+        with self.assertRaisesRegex(ValueError, "exactly one Full APK per ABI"):
+            self.build(self.args([arm64, self.apk("again.apk", ["arm64-v8a"])], abis="arm64-v8a"))
+        with self.assertRaisesRegex(ValueError, "cover"):
+            self.build(self.args([arm64]))
+        with self.assertRaisesRegex(ValueError, "unknown modules"):
+            self.build(self.args([arm64], abis="arm64-v8a", only="shaders,nonsense"))
+        with self.assertRaisesRegex(ValueError, "not built"):
+            self.build(self.args([arm64], abis="arm64-v8a", only="mpv"))
+        with self.assertRaisesRegex(ValueError, "invalid version"):
+            self.build(self.args([arm64], abis="arm64-v8a", version=0))
+        partial = self.apk("partial.apk", ["armeabi-v7a"])
+        with zipfile.ZipFile(partial, "a") as archive:
+            archive.writestr("lib/x86/libambient.so", b"x")
+        with self.assertRaisesRegex(ValueError, "only built for"):
+            self.build(self.args([arm64, partial], abis="arm64-v8a armeabi-v7a x86"))
+
+    def test_no_engine(self):
+        path = self.root / "plain.apk"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("lib/arm64-v8a/libambient.so", b"x")
+        with self.assertRaisesRegex(ValueError, "no module engine"):
+            self.build(self.args([path], abis="arm64-v8a"))
+
+
+if __name__ == "__main__":
+    unittest.main()

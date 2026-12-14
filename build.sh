@@ -1321,6 +1321,104 @@ build_release() {
     generate_release_update_manifest
 }
 
+# Full and Modular APKs of one source state plus the module bundles made from the Full
+# APKs (the engines the Modular APK leaves out). The bundles are signed with the APK key;
+# the app installs them from a file (Settings → About → System libraries → Install from file).
+MODULAR_LOCAL_DIR="$DIST_DIR/modular-local"
+MODULE_BUNDLE_DIR="$MODULAR_LOCAL_DIR/modules"
+build_modular_local() {
+    local abi_mode="all"
+    case "${1:-}" in
+        ""|all) ;;
+        arm|arm-only) abi_mode=arm-only ;;
+        *) fail "Usage: $0 modular-local [arm]" ;;
+    esac
+    command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+    command -v openssl >/dev/null 2>&1 || fail "openssl is required to sign the module bundles"
+    command -v keytool >/dev/null 2>&1 || fail "keytool (JDK) is required to read the signing key"
+    command -v readelf >/dev/null 2>&1 || fail "readelf (binutils) is required to check module libraries"
+    # The app trusts a local module catalog only when it carries the APK's own signature.
+    signing_available || fail "Module bundles need the release signing key (keystore.properties or AMBIENT_TV_KEYSTORE_*)."
+    local keystore alias store_password key_password
+    keystore="$(prop_value storeFile)"
+    [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+    alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
+    rm -rf "$MODULAR_LOCAL_DIR"
+
+    # 1) Full: every engine bundled; the module packages are taken from exactly these APKs.
+    # Plain subshells (never "( … ) || fail"): errexit must stay active inside the builds.
+    local -a full_apks full_abis
+    (
+        export MODULE_PACKAGING=full
+        DIST_DIR="$MODULAR_LOCAL_DIR/full"
+        build_release "$abi_mode"
+        # Isolated adapter DEX of the same class graph (Monogram, SmartTube, LibretroDroid).
+        local -a exports=()
+        local smarttube=0
+        # Same condition as settings.gradle.kts for the :youtubeapi project (SmartTube bundled).
+        [[ -d "$ROOT_DIR/third_party/smarttube/MediaServiceCore/youtubeapi/src/main" &&
+            -d "$ROOT_DIR/third_party/smarttube/SharedModules/sharedutils/src/main" ]] && smarttube=1
+        rm -rf "$ROOT_DIR/app/build/outputs/system-modules/"{monogram,smarttube,libretrodroid}-dex
+        [[ "${MONOGRAM_NATIVE:-0}" == 1 ]] && exports+=(:app:exportMonogramAdapterDex)
+        [[ "$smarttube" == 1 ]] && exports+=(:app:exportSmartTubeAdapterDex)
+        [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]] && exports+=(:app:exportLibretroAdapterDex)
+        if (( ${#exports[@]} )); then
+            log "Exporting isolated adapter DEX (${exports[*]})"
+            run_release_gradle "${exports[@]}" -PAPK_ABI="$abi_mode" -PMONOGRAM_NATIVE="${MONOGRAM_NATIVE:-0}"
+        fi
+        printf '%s\n' "${UPDATE_APKS[@]}" > "$MODULAR_LOCAL_DIR/.full-apks"
+        printf '%s\n' "${UPDATE_ABIS[@]}" > "$MODULAR_LOCAL_DIR/.full-abis"
+    )
+    mapfile -t full_apks < "$MODULAR_LOCAL_DIR/.full-apks"
+    mapfile -t full_abis < "$MODULAR_LOCAL_DIR/.full-abis"
+    rm -f "$MODULAR_LOCAL_DIR/.full-apks" "$MODULAR_LOCAL_DIR/.full-abis"
+    local apk
+    for apk in "${full_apks[@]}"; do
+        [[ "$apk" != *-unsigned-* ]] || fail "Full APKs are unsigned; module bundles would not match them."
+    done
+
+    # 2) Module bundles: one per ABI, version = build time (never blocks a GitHub update).
+    local label
+    label="$(basename "${full_apks[0]}" .apk)"
+    label="${label#ambient-tv-*-}"
+    label="${label//[^A-Za-z0-9._-]/_}"
+    label="${label:0:40}"
+    local -a bundle_args=()
+    for apk in "${full_apks[@]}"; do bundle_args+=(--apk "$apk"); done
+    [[ -f "$ROOT_DIR/app/libs/libvlc-vulkan.aar" ]] && bundle_args+=(--vlc-aar "$ROOT_DIR/app/libs/libvlc-vulkan.aar")
+    [[ -f "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex/classes.dex" ]] &&
+        bundle_args+=(--monogram-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex")
+    [[ -f "$ROOT_DIR/app/build/outputs/system-modules/smarttube-dex/classes.dex" ]] &&
+        bundle_args+=(--smarttube-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/smarttube-dex")
+    if [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]]; then
+        bundle_args+=(--libretrodroid-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/libretrodroid-dex")
+    fi
+    [[ -n "${MODULE_BUNDLE_ONLY:-}" ]] && bundle_args+=(--only "$MODULE_BUNDLE_ONLY")
+    log "Packaging module bundles (${full_abis[*]}) signed with $(basename "$keystore")"
+    AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
+        python3 "$ROOT_DIR/scripts/build_local_modules.py" "${bundle_args[@]}" --abis "${full_abis[*]}" \
+        --output "$MODULE_BUNDLE_DIR" --version "$(date +%s)" --label "$label" \
+        --keystore "$keystore" --alias "$alias" || fail "Module bundles could not be built."
+
+    # 3) Modular: the same app without the packaged engines.
+    (
+        # Preview packaging: a local build has no reviewed stable Modular update channel.
+        export MODULE_PACKAGING=modular-preview MONOGRAM_NATIVE=0
+        DIST_DIR="$MODULAR_LOCAL_DIR/modular"
+        build_release "$abi_mode"
+    )
+    log "Modular build with modules: ${MODULAR_LOCAL_DIR#$ROOT_DIR/}"
+    log "Install a Modular APK, then the bundle for its ABI: ./build.sh modules-push [adb-ip[:port]] copies them to Download; in the app: Settings → About → System libraries → Install from file."
+}
+
+# Copies module bundles (from modular-local) to the device's Download folder.
+push_module_bundles() {
+    local -a bundles=("$MODULE_BUNDLE_DIR"/ambient-tv-modules-*.zip)
+    [[ -e "${bundles[0]}" ]] || fail "No module bundles in ${MODULE_BUNDLE_DIR#$ROOT_DIR/}; run ./build.sh modular-local first."
+    push_to_device_downloads "${1:-}" "${bundles[@]}"
+    log "Install in the app: Settings → About → System libraries → Install from file → Device storage → Download."
+}
+
 gen_keystore() {
     command -v keytool >/dev/null 2>&1 || fail "keytool not found; install/use a full JDK 17."
     local out="${2:-keystore/release.jks}"
@@ -1554,21 +1652,30 @@ build_lang_packs() {
         --keystore "$keystore" --alias "$alias" --app-version "local" || fail "Language packs could not be built"
 }
 
-push_lang_packs() {
+# Copies files to /sdcard/Download of the device (argument or ADB_DEVICE, else the only one).
+push_to_device_downloads() {
+    local requested="$1"
+    shift
     local adb target
     adb="$(find_adb_binary || true)"
     [[ -n "$adb" ]] || fail "adb was not found in PATH or Android SDK platform-tools"
     local -a device=()
-    if [[ -n "${ADB_DEVICE:-}" ]]; then
-        target="$(normalize_adb_target "$ADB_DEVICE")"
+    requested="${requested:-${ADB_DEVICE:-}}"
+    if [[ -n "$requested" ]]; then
+        target="$(normalize_adb_target "$requested")"
         "$adb" connect "$target" >/dev/null 2>&1 || true
         device=(-s "$target")
     fi
-    local zip
-    for zip in "$LANG_PACK_DIR"/*.zip; do
-        "$adb" "${device[@]}" push "$zip" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$zip")"
+    local file
+    for file in "$@"; do
+        "$adb" "${device[@]}" push "$file" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$file")"
     done
-    log "Copied to /sdcard/Download. Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
+    log "Copied to /sdcard/Download: $(for file in "$@"; do basename "$file"; done | paste -sd ' ' -)"
+}
+
+push_lang_packs() {
+    push_to_device_downloads "" "$LANG_PACK_DIR"/*.zip
+    log "Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
 }
 
 publish_lang_packs() {
@@ -1585,6 +1692,11 @@ print_usage() {
 Usage: $0 <command> [args]
 
 Android: debug, release, release-full, release-arm, release-modular, release-modular-preview, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Modular with modules (local, no GitHub):
+  modular-local [arm]              Full + Modular APKs and signed module bundles in dist/modular-local
+                                   (MODULE_BUNDLE_ONLY=mpv,svp limits the bundles)
+  modules-push [adb-ip[:port]]     Copy the module bundles to /sdcard/Download; install them in the app:
+                                   Settings → About → System libraries → Install from file
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1665,6 +1777,11 @@ case "$MODE" in
     lang-packs-publish)
         [[ $# -eq 2 ]] || fail "Usage: $0 lang-packs-publish <app-release-tag>"
         publish_lang_packs "$2"
+        exit 0
+        ;;
+    modules-push)
+        [[ $# -le 2 ]] || fail "Usage: $0 modules-push [adb-ip[:port]]"
+        push_module_bundles "${2:-}"
         exit 0
         ;;
 esac
@@ -1753,7 +1870,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-full|release-arm|release-modular-preview|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-full|release-arm|release-modular-preview|modular-local|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1790,6 +1907,9 @@ case "$MODE" in
         export MODULE_PACKAGING=modular MONOGRAM_NATIVE=0
         DIST_DIR="$ROOT_DIR/dist/modular"
         build_release
+        ;;
+    modular-local)
+        build_modular_local "${2:-}"
         ;;
     release-modular-preview)
         export MODULE_PACKAGING=modular-preview

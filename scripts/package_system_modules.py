@@ -159,7 +159,7 @@ def native_jni_binding(module):
     return digest(b"".join((ROOT / path).read_bytes() + b"\x00" for path in NATIVE_JNI_BINDING_INPUTS[module]))
 
 
-def native_module(out, module, version, apks, licenses, binding=None):
+def native_module(out, module, version, apks, licenses, binding=None, abis=ABIS):
     if module in {"vlc", "svp", "shaders", "libretrodroid", "moonlight", "mpv", "projectm", "spotify"} and not re.fullmatch(r"[0-9a-f]{64}", binding or ""):
         raise ValueError(f"{module} requires exact host binding fingerprint")
     entries = []
@@ -206,8 +206,8 @@ def native_module(out, module, version, apks, licenses, binding=None):
                         raise ValueError("duplicate license filename")
                     files[path] = license.read_bytes()
                 entries.append(write_package(out, module, abi, version, files, shared, binding))
-    if seen != set(ABIS):
-        raise ValueError(f"{module} publication requires matching Full APKs for all four ABIs")
+    if seen != set(abis):
+        raise ValueError(f"{module} publication requires matching Full APKs for exactly {sorted(abis)}")
     return entries
 
 
@@ -251,7 +251,7 @@ def monogram(out, version, aar, licenses):
     return entries
 
 
-def adapter_dex(out, module, version, dex_dir, apks, licenses):
+def adapter_dex(out, module, version, dex_dir, apks, licenses, abis=ABIS):
     """Package isolated adapter and native roots from matching Full APKs."""
     binding = (dex_dir / "host-binding.sha256").read_text(encoding="ascii").strip()
     if not re.fullmatch(r"[0-9a-f]{64}", binding):
@@ -299,18 +299,85 @@ def adapter_dex(out, module, version, dex_dir, apks, licenses):
                         raise ValueError("duplicate license filename")
                     files[path] = license.read_bytes()
                 entries.append(write_package(out, module, abi, version, files, binding=binding))
-    if seen != set(ABIS):
-        raise ValueError("Monogram adapter requires matching Full APKs for all four ABIs")
+    if seen != set(abis):
+        raise ValueError(f"{module} adapter requires matching Full APKs for exactly {sorted(abis)}")
     return entries
 
 
-def monogram_dex(out, version, dex_dir, apks, licenses):
-    return adapter_dex(out, "monogram", version, dex_dir, apks, licenses)
+def monogram_dex(out, version, dex_dir, apks, licenses, abis=ABIS):
+    return adapter_dex(out, "monogram", version, dex_dir, apks, licenses, abis)
+
+
+class UsageError(ValueError):
+    """Missing or contradictory inputs, as opposed to an invalid payload."""
+
+
+MODULES = ("shaders", "projectm", "mpv", "spotify", "monogram", "smarttube", "vlc", "svp", "libretrodroid", "moonlight")
+
+
+def host_binding(module, vlc_aar=None):
+    """The exact host fingerprint the APK embeds for a native module (app/build.gradle.kts)."""
+    if module == "vlc":
+        if not vlc_aar:
+            raise UsageError("VLC requires the matching patched AAR")
+        return vlc_binding(vlc_aar)
+    if module == "moonlight":
+        from patch_moonlight_module_loader import binding as moonlight_binding
+        return moonlight_binding(ROOT / "third_party/moonlight-android")
+    if module == "libretrodroid":
+        source = ROOT / "third_party/libretrodroid"
+        marker = (source / ".ambient-libretrodroid").read_bytes()
+        java = (source / "src/main/java/com/swordfish/libretrodroid/LibretroDroid.java").read_bytes()
+        if b"ambient.libretrodroid.native.directory" not in java:
+            raise ValueError("unpatched LibretroDroid bindings")
+        return digest(marker + b"\x00" + java)
+    if module in NATIVE_JNI_BINDING_INPUTS:
+        return native_jni_binding(module)
+    if module == "svp":
+        return digest((ROOT / "native/ambientsvp/include/ambientsvp.h").read_bytes())
+    if module == "shaders":
+        return digest((ROOT / "scripts/native_libretro_vulkan/librashader.h").read_bytes())
+    return None
+
+
+def build_entries(module, output, version, apks, licenses, *, vlc_aar=None, monogram_aar=None,
+                  monogram_dex_dir=None, smarttube_dex_dir=None, libretrodroid_dex_dir=None, abis=ABIS):
+    """Package one module into [output]; returns its catalog entries. Raises ValueError."""
+    if module not in MODULES:
+        raise UsageError(f"unknown module: {module}")
+    if module == "shaders" and not apks:
+        return shaders(output, version)
+    if module == "monogram":
+        if not licenses or bool(monogram_aar) == bool(monogram_dex_dir):
+            raise UsageError("Monogram requires one adapter format and corresponding license notices")
+        if monogram_dex_dir:
+            if not apks:
+                raise UsageError("Monogram DEX requires matching Full APKs")
+            return monogram_dex(output, version, monogram_dex_dir, apks, licenses, abis)
+        return monogram(output, version, monogram_aar, licenses)
+    if module == "libretrodroid" and libretrodroid_dex_dir:
+        if not apks or not licenses:
+            raise UsageError("LibretroDroid DEX requires matching Full APKs and notices")
+        return adapter_dex(output, "libretrodroid", version, libretrodroid_dex_dir, apks, licenses, abis)
+    if module == "smarttube":
+        if not smarttube_dex_dir or not apks or not licenses:
+            raise UsageError("SmartTube requires matching DEX, Full APKs and license notices")
+        return adapter_dex(output, "smarttube", version, smarttube_dex_dir, apks, licenses, abis)
+    if not apks or not licenses:
+        raise UsageError("Native modules require verified Full APKs and corresponding license notices")
+    return native_module(output, module, version, apks, licenses, host_binding(module, vlc_aar), abis)
+
+
+def write_manifest(output, tag, entries):
+    manifest = dict(schema=1, tag=tag, modules=entries)
+    data = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    (output / "manifest.json").write_bytes(data)
+    return data
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--module", choices=("shaders", "projectm", "mpv", "spotify", "monogram", "smarttube", "vlc", "svp", "libretrodroid", "moonlight"), required=True)
+    parser.add_argument("--module", choices=MODULES, required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--version", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -325,50 +392,14 @@ def main():
     if args.version <= 0 or not re.fullmatch(r"modules-" + args.module + r"-[A-Za-z0-9._-]{1,70}", args.tag):
         parser.error("invalid tag or version")
     args.output.mkdir(parents=True, exist_ok=False)
-    if args.module == "shaders" and not args.apk:
-        entries = shaders(args.output, args.version)
-    elif args.module == "monogram":
-        if not args.license or bool(args.monogram_aar) == bool(args.monogram_dex_dir):
-            parser.error("Monogram requires one adapter format and corresponding license notices")
-        if args.monogram_dex_dir:
-            if not args.apk:
-                parser.error("Monogram DEX requires matching Full APKs")
-            entries = monogram_dex(args.output, args.version, args.monogram_dex_dir, args.apk, args.license)
-        else:
-            entries = monogram(args.output, args.version, args.monogram_aar, args.license)
-    elif args.module == "libretrodroid" and args.libretrodroid_dex_dir:
-        if not args.apk or not args.license:
-            parser.error("LibretroDroid DEX requires matching Full APKs and notices")
-        entries = adapter_dex(args.output, "libretrodroid", args.version, args.libretrodroid_dex_dir, args.apk, args.license)
-    elif args.module == "smarttube":
-        if not args.smarttube_dex_dir or not args.apk or not args.license:
-            parser.error("SmartTube requires matching DEX, Full APKs and license notices")
-        entries = adapter_dex(args.output, "smarttube", args.version, args.smarttube_dex_dir, args.apk, args.license)
-    else:
-        if not args.apk or not args.license:
-            parser.error("Native modules require verified Full APKs and corresponding license notices")
-        if args.module == "vlc" and not args.vlc_aar:
-            parser.error("VLC requires the matching patched AAR")
-        binding = vlc_binding(args.vlc_aar) if args.module == "vlc" else None
-        if args.module == "moonlight":
-            from patch_moonlight_module_loader import binding as moonlight_binding
-            binding = moonlight_binding(ROOT / "third_party/moonlight-android")
-        if args.module == "libretrodroid":
-            source = ROOT / "third_party/libretrodroid"
-            marker = (source / ".ambient-libretrodroid").read_bytes()
-            java = (source / "src/main/java/com/swordfish/libretrodroid/LibretroDroid.java").read_bytes()
-            if b"ambient.libretrodroid.native.directory" not in java:
-                raise ValueError("unpatched LibretroDroid bindings")
-            binding = digest(marker + b"\x00" + java)
-        if args.module in NATIVE_JNI_BINDING_INPUTS:
-            binding = native_jni_binding(args.module)
-        if args.module == "svp":
-            binding = digest((ROOT / "native/ambientsvp/include/ambientsvp.h").read_bytes())
-        if args.module == "shaders":
-            binding = digest((ROOT / "scripts/native_libretro_vulkan/librashader.h").read_bytes())
-        entries = native_module(args.output, args.module, args.version, args.apk, args.license, binding)
-    manifest = dict(schema=1, tag=args.tag, modules=entries)
-    (args.output / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    try:
+        entries = build_entries(args.module, args.output, args.version, args.apk, args.license,
+                                vlc_aar=args.vlc_aar, monogram_aar=args.monogram_aar,
+                                monogram_dex_dir=args.monogram_dex_dir, smarttube_dex_dir=args.smarttube_dex_dir,
+                                libretrodroid_dex_dir=args.libretrodroid_dex_dir)
+    except UsageError as error:
+        parser.error(str(error))
+    write_manifest(args.output, args.tag, entries)
 
 
 if __name__ == "__main__":

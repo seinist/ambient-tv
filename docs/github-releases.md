@@ -71,6 +71,17 @@ im vorhandenen Release. Nachträglich für ein bereits veröffentlichtes Release
 `./build.sh lang-packs-publish v1.0.123`. Lokal ohne GitHub:
 `./build.sh lang-packs` bzw. `lang-packs-push` (siehe `localization/README.md`).
 
+## Modular-APK lokal mit Modulen
+
+`./build.sh modular-local` (bzw. `modular-local arm`) baut ohne GitHub die Full-APKs,
+daraus die Modulpakete und die Modular-APKs desselben Stands nach
+`dist/modular-local`. Die Module liegen je ABI als
+`modules/ambient-tv-modules-<abi>-<version>.zip` vor und sind mit dem APK-Schlüssel
+signiert; die App akzeptiert nur Pakete mit ihrem eigenen Signaturzertifikat.
+`./build.sh modules-push [adb-ip]` kopiert sie nach `/sdcard/Download`; installiert
+werden sie unter Einstellungen → Über → Systembibliotheken → Aus Datei installieren
+(Gerätespeicher, Dateiquelle oder Systemauswahl). Details: `docs/system-modules.md`.
+
 ## Release-Historie und Änderungen
 
 Die öffentliche Übersicht unter [Releases](releases.html) zeigt App, Libretro-Cores
