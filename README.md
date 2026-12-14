@@ -208,6 +208,12 @@ Ambient TV is not a thin wrapper around stock libraries. The app itself, the bun
 # ARM release only (arm64-v8a and armeabi-v7a)
 ./build.sh release-arm
 
+# Modular APK plus its system-library bundles, all local (dist/modular-local);
+# modules-push copies the bundles to the device's Download folder. Install them
+# in the app: Settings > About > System libraries > Install from file.
+./build.sh modular-local        # or: ./build.sh modular-local arm
+./build.sh modules-push [adb-ip]
+
 # Private build: compile account keys from private-keys.env (git-ignored,
 # template private-keys.env.example) into the APK; Settings hide those inputs.
 # Keys inside an APK can be extracted: never publish such builds.

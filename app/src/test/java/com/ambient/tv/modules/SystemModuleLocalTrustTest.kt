@@ -32,7 +32,7 @@ class SystemModuleLocalTrustTest {
     private val module = SystemModule.MONOGRAM
     private val archive = ByteArrayOutputStream().also { bytes ->
         ZipOutputStream(bytes).use { output ->
-            output.putNextEntry(ZipEntry("classes.dex"))
+            output.putNextEntry(ZipEntry("lib/libmodule.so"))
             output.write(byteArrayOf(1, 2, 3))
             output.closeEntry()
         }
