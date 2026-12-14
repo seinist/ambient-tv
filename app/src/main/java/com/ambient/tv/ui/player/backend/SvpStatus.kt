@@ -55,6 +55,16 @@ internal fun svpBadgeLabel(state: SvpState?, compact: Boolean = false): String? 
 }
 
 /**
+ * OSD chip while mpv smoothing presents a picture per vsync, like SVP's: "Smoothing 23.976 → 60",
+ * [compact] (handheld) "Smoothing 60". Null when it does not run or a rate is unknown.
+ */
+internal fun smoothingBadgeLabel(label: String, rates: Pair<Double, Double>?, compact: Boolean = false): String? {
+    val s = rates?.first?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+    val t = rates.second.takeIf { it.isFinite() && it > 0.0 } ?: return null
+    return if (compact) "$label ${svpRate(t)}" else "$label ${svpRate(s)} → ${svpRate(t)}"
+}
+
+/**
  * Builds the state from the engine's facts. [decision] is the static policy for the current
  * source; [runtimeReason] comes from the adapter (MPV metadata, VLC frame counter).
  */
