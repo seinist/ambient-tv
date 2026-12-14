@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Připojit k televizoru</string>
+    <string name="companion_pair_phone">Spárovat telefon</string>
+    <string name="companion_tv_only_hint">Otevřete Companion v telefonu a naskenujte QR kód. Tento televizor přijímá připojení a nevyhledává jiné televizory.</string>
+    <string name="companion_role_required">Role zařízení není podporována. Aktualizujte aplikaci na obou zařízeních a připojte telefon k televizoru.</string>
+</resources>

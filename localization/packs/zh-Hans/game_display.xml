@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">显示</string>
+    <string name="game_display_rate">匹配刷新率</string>
+    <string name="game_display_rate_off">关闭</string>
+    <string name="game_display_rate_on">开始和停止时</string>
+    <string name="game_display_resolution">显示分辨率</string>
+    <string name="game_display_system">系统默认</string>
+    <string name="game_display_display">自动 · 显示器完整分辨率</string>
+    <string name="game_display_game">自动 · 游戏分辨率</string>
+    <string name="game_display_performance">自动 · 性能（最高 1080p）</string>
+    <string name="game_display_prefer_double">优先使用双倍刷新率</string>
+    <string name="game_display_scope">将设置应用于</string>
+    <string name="game_display_global">所有游戏</string>
+    <string name="game_display_core">核心</string>
+    <string name="game_display_game_scope">游戏</string>
+    <string name="game_display_inherit">使用继承的默认设置</string>
+    <string name="game_display_source">游戏输出</string>
+    <string name="game_display_output">显示输出</string>
+    <string name="game_display_unavailable">已保存的模式不可用</string>
+    <string name="game_display_failed">没有兼容的显示模式。</string>
+    <string name="game_display_hint">仅提供受支持的显示模式。游戏内部渲染分辨率保持不变。退出时恢复原始显示模式。</string>
+    <string name="game_display_fixed_hint">手动选择的模式会同时固定分辨率和刷新率。</string>
+    <string name="game_display_switching">正在调整显示…</string>
+    <string name="game_display_netplay">联网游戏期间禁用显示模式切换。</string>
+    <string name="game_display_unknown">未知</string>
+    <string name="game_display_prefer_double_on">开启</string>
+</resources>

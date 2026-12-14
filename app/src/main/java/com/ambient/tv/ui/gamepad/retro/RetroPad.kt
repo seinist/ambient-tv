@@ -304,7 +304,7 @@ data class CompanionTouchProfile(
     val region: String = "full",
     val motion: Boolean = false,
 ) {
-    fun valid(): Boolean = mode in setOf("pad", "analog", "hybrid", "dual") &&
+    fun valid(): Boolean = mode in setOf("auto", "pad", "analog", "hybrid", "dual") &&
         input in setOf("pad", "touch", "mouse", "gun") &&
         region in setOf("full", "upper", "lower", "left", "right")
 }
@@ -313,6 +313,9 @@ data class CompanionTouchProfile(
 fun companionTouchProfileKey(tvFingerprint: String?, systemId: String?): String =
     if (tvFingerprint.isNullOrBlank() || systemId.isNullOrBlank()) ""
     else "$tvFingerprint|$systemId"
+
+// Includes the compound IDs used by the Doom/Heretic/Hexen and Quake presets.
+private val TOUCH_VARIANT_ID = Regex("[a-z0-9_-]{1,24}")
 
 data class RetroInputConfig(
     /** One controller chord opens the game menu; direct/held menu hotkeys are independent. */
@@ -332,7 +335,29 @@ data class RetroInputConfig(
     val touchStyle: TouchControlStyle = TouchControlStyle(),
     /** Visual variants never change the core's controller type. */
     val touchVariants: Map<String, String> = emptyMap(),
+    val touchDefaultVariant: String = "auto",
+    val touchGameVariants: Map<String, String> = emptyMap(),
 ) {
+    /** Sparse profile inheritance: game > system > global; explicit auto bypasses generic defaults. */
+    fun touchVariant(systemId: String?, gameKey: String? = null): String =
+        gameKey?.let(touchGameVariants::get)?.takeIf { it.isNotBlank() }
+            ?: systemId?.let(touchVariants::get)?.takeIf { it.isNotBlank() }
+            ?: touchDefaultVariant
+
+    fun withTouchVariant(systemId: String?, gameKey: String? = null, variant: String): RetroInputConfig {
+        if (variant.isNotEmpty() && !variant.matches(TOUCH_VARIANT_ID)) return this
+        if (gameKey != null) {
+            if (TouchGameVariantKey.encode(gameKey) == null) return this
+            return copy(touchGameVariants = if (variant.isEmpty()) touchGameVariants - gameKey
+                else touchGameVariants + (gameKey to variant))
+        }
+        if (systemId != null) {
+            if (!systemId.matches(Regex("[a-z0-9_]{1,32}"))) return this
+            return copy(touchVariants = if (variant.isEmpty()) touchVariants - systemId
+                else touchVariants + (systemId to variant))
+        }
+        return copy(touchDefaultVariant = if (variant == "retropad") "retropad" else "auto")
+    }
     fun profile(kind: RetroInputKind): RetroInputProfile = profiles[kind] ?: defaultRetroProfile(kind)
 
     private fun deviceId(kind: RetroInputKind, descriptor: String): String =
@@ -403,8 +428,16 @@ data class RetroInputConfig(
         // Old paired clients require exactly seven fields; optional additions use their own key.
         put("touch_style", touchStyle.encode(includeHaptics = false))
         put("touch_button_haptics", if (touchStyle.buttonHaptics) "1" else "0")
+        if (touchDefaultVariant == "retropad") put("touch_default_variant", touchDefaultVariant)
+        touchGameVariants.forEach { (gameKey, variant) ->
+            if (variant.matches(TOUCH_VARIANT_ID)) {
+                TouchGameVariantKey.encode(gameKey)?.let { token ->
+                    put("touch_game_variant.$token", variant)
+                }
+            }
+        }
         touchVariants.forEach { (system, variant) ->
-            if (system.matches(Regex("[a-z0-9_]{1,32}")) && variant.matches(Regex("[a-z0-9_]{1,24}"))) {
+            if (system.matches(Regex("[a-z0-9_]{1,32}")) && variant.matches(TOUCH_VARIANT_ID)) {
                 put("touch_variant.$system", variant)
             }
         }
@@ -522,10 +555,18 @@ data class RetroInputConfig(
                     if ("touch_button_haptics" in stored) style.copy(buttonHaptics = stored["touch_button_haptics"] == "1")
                     else style
                 },
+                touchDefaultVariant = if (stored["touch_default_variant"] == "retropad") "retropad" else "auto",
+                touchGameVariants = stored.filterKeys { it.startsWith("touch_game_variant.") }
+                    .mapNotNull { (key, value) ->
+                        val token = key.removePrefix("touch_game_variant.")
+                        if (!value.matches(TOUCH_VARIANT_ID)) return@mapNotNull null
+                        val gameKey = TouchGameVariantKey.decode(token) ?: return@mapNotNull null
+                        gameKey to value
+                    }.toMap(),
                 touchVariants = stored.filterKeys { it.startsWith("touch_variant.") }
                     .mapNotNull { (key, value) ->
                         val system = key.removePrefix("touch_variant.")
-                        if (system.matches(Regex("[a-z0-9_]{1,32}")) && value.matches(Regex("[a-z0-9_]{1,24}")))
+                        if (system.matches(Regex("[a-z0-9_]{1,32}")) && value.matches(TOUCH_VARIANT_ID))
                             system to value else null
                     }.toMap(),
                 scopedProfiles = layers,

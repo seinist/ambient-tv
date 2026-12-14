@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">이 필터에는 네이티브 Vulkan 출력이 필요합니다. 활성화되기 전까지 원본 이미지가 표시됩니다.</string>
+    <string name="game_shader_hdr_guided">실험적인 HDR 기반 복원입니다. 원본 HDR 색상은 별도의 참조로 유지되며, HDR로 직접 학습한 모델은 아닙니다.</string>
+    <string name="game_shader_pack_pixel_accurate">픽셀 단위 정밀 스케일링</string>
+    <string name="game_shader_pack_pixel_art">픽셀 아트 업스케일러</string>
+    <string name="game_shader_pack_general">일반 및 3D 업스케일러</string>
+    <string name="game_shader_pack_neural">신경망 업스케일러</string>
+    <string name="game_shader_pack_interpolation">보간</string>
+    <string name="game_shader_pack_classic">클래식 픽셀 필터</string>
+    <string name="game_shader_pack_vulkan_only">Vulkan만</string>
+    <string name="game_shader_pack_optional">선택 사항</string>
+    <string name="game_shader_pack_test_output">Vulkan 출력 테스트</string>
+    <string name="game_shader_pack_test_output_hint">전체 화면 출력을 켜기 전에 게임을 재개하여 선택한 필터를 테스트하세요.</string>
+    <string name="game_shader_pack_use_native">Vulkan 출력 사용</string>
+    <string name="game_shader_pack_use_native_hint">재생을 재개하면 검증된 네이티브 필터를 전체 화면에 표시합니다.</string>
+    <string name="game_shader_pack_native_unavailable">현재 필터 및 디스플레이 설정에서는 네이티브 출력을 사용할 수 없습니다.</string>
+</resources>

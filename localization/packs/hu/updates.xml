@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Alkalmazásfrissítések</string>
+    <string name="update_automatic">Frissítések keresése indításkor</string>
+    <string name="update_automatic_hint">Naponta legfeljebb egyszer ellenőrzi. A kezdőlapon értesít, ha kompatibilis verzió érhető el. A letöltés és a telepítés kézi.</string>
+    <string name="update_available_notice">Az Ambient TV %1$s elérhető. Nyisd meg a Frissítések részt a kezdőlapon vagy a Beállítások → Névjegy alatt.</string>
+    <string name="update_home">Ambient TV %1$s elérhető · Frissítés megnyitása</string>
+    <string name="update_installed">Telepítve: %1$s (%2$d)</string>
+    <string name="update_checking">Frissítések keresése…</string>
+    <string name="update_current">A legújabb verziót használod.</string>
+    <string name="update_details">Elérhető: %1$s · %2$s</string>
+    <string name="update_check">Frissítések keresése</string>
+    <string name="update_progress">Letöltés: %1$d%%</string>
+    <string name="update_cancel">Letöltés megszakítása</string>
+    <string name="update_install">Telepítés most</string>
+    <string name="update_download">Letöltés</string>
+    <string name="update_skip">Verzió kihagyása</string>
+    <string name="update_install_hint">Az Android a telepítés megerősítését kéri. Szükség esetén engedélyezd, hogy az Ambient TV ismeretlen alkalmazásokat telepítsen, majd térj vissza ide. A beállításaid megmaradnak.</string>
+    <string name="update_manifest_missing">A legújabb kiadásban még nem érhető el frissítési jegyzék.</string>
+    <string name="update_incompatible">Ez a kiadás nem kompatibilis ezzel az eszközzel vagy alkalmazásváltozattal.</string>
+    <string name="update_rate_limited">A GitHub átmenetileg korlátozza a kéréseket. Próbáld újra később.</string>
+    <string name="update_no_space">Nincs elegendő szabad hely a frissítéshez.</string>
+    <string name="update_invalid_apk">A frissítési adatok vagy az APK nem ellenőrizhető. Ellenőrizd újra vagy töltsd le ismét.</string>
+    <string name="update_network_error">A frissítés nem kérhető le. Ellenőrizd a kapcsolatot és próbáld újra.</string>
+    <string name="update_signature_mismatch">Ez az APK más aláírókulcsot használ, és nem tudja frissíteni a telepített alkalmazást.</string>
+    <string name="update_install_failed">Nem sikerült megnyitni a telepítőt, vagy nincs engedély. Engedélyezd a telepítést az Ambient TV-ből, majd próbáld újra.</string>
+    <string name="update_channel">Alkalmazásfrissítések</string>
+    <string name="update_confirm_title">Az Ambient TV frissítése készen áll</string>
+    <string name="update_confirm_text">Válaszd ki a telepítés megerősítéséhez.</string>
+</resources>

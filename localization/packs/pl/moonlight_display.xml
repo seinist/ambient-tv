@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Ekran</string>
+    <string name="moonlight_display_refresh">Dopasuj częstotliwość odświeżania ekranu</string>
+    <string name="moonlight_display_output">Fizyczne wyjście obrazu</string>
+    <string name="moonlight_display_system">Domyślne systemowe</string>
+    <string name="moonlight_display_stream">Automatycznie · rozdzielczość strumienia</string>
+    <string name="moonlight_display_full">Automatycznie · pełna rozdzielczość ekranu</string>
+    <string name="moonlight_display_performance">Automatycznie · wydajność (do 1080p)</string>
+    <string name="moonlight_display_double">Preferuj podwójną częstotliwość odświeżania</string>
+    <string name="moonlight_display_off">Wyłączone</string>
+    <string name="moonlight_display_on">Włączone</string>
+    <string name="moonlight_display_unavailable">Zapisany tryb niedostępny</string>
+    <string name="moonlight_display_hint">Obowiązuje przy następnym połączeniu. Rozdzielczość i liczba klatek strumienia pozostają bez zmian. Nieobsługiwane tryby korzystają z bezpiecznego rozwiązania zastępczego; przy wyjściu przywracane jest poprzednie ustawienie ekranu.</string>
+    <string name="moonlight_display_switching">Dostosowywanie ekranu…</string>
+    <string name="moonlight_display_fallback">Żądany tryb ekranu niedostępny; używane jest bieżące wyjście.</string>
+    <string name="moonlight_display_actual">Wyjście obrazu: %1$s</string>
+    <string name="moonlight_display_source">Żądany strumień: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Nieznane</string>
+</resources>

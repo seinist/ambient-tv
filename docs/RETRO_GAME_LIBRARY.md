@@ -66,7 +66,7 @@ rather than silently omitting files.
 - Unit tests: GameRomTitlesTest, GameDiscGroupingTest,
   GameOnlyFilePathsTest, GameLibraryCompanionSyncTest,
   GameHomeRowsTest and SidebarNavigationPolicyTest.
-- Real device checks remain mandatory for SMB/NFS authentication, WOL via
+- Acceptance checklist: SMB/NFS authentication, WOL via
   WireGuard and local LAN, SAF persistence, very large archives/discs,
   emulator core support, and focus/renderer behavior.
 

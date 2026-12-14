@@ -5,7 +5,6 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -38,13 +37,11 @@ internal fun media3Anime4kPasses(source: String): List<Media3Anime4kPass>? {
     if (starts.size !in setOf(5, 9)) return null
     val known = mutableSetOf("MAIN")
     val passes = starts.mapIndexed { i, start ->
-        val lines = source.substring(start, starts.getOrNull(i + 1) ?: source.length).lines()
-        val description = lines.first().removePrefix("//!DESC ").trim()
-        val bindings = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val saves = lines.filter { it.startsWith("//!SAVE ") }
-            .map { it.removePrefix("//!SAVE ").trim() }
-        val code = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val block = media3HookBlock(source, start, starts.getOrNull(i + 1) ?: source.length)
+        val description = block.firstLine.removePrefix("//!DESC ").trim()
+        val bindings = block.bindings
+        val saves = block.saves
+        val code = block.body
         if (!description.startsWith("Anime4K-v3.2-") || bindings.isEmpty() ||
             bindings.any { it !in known || it !in permitted } ||
             saves.size != 1 || saves[0] !in permitted ||
@@ -156,25 +153,45 @@ private class Media3Anime4kProgram(
     private val targetWidth: Int,
     private val targetHeight: Int,
 ) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val textureSlots = media3TextureSlotPlan(passes.map {
+    private val texturePasses = passes.map {
         Media3TexturePass(it.bindings, it.save.takeUnless { name -> name == "MAIN" })
-    })
-    private val programs: List<GlProgram> = passes.map { media3GlProgram(media3Anime4kFragment(it)) }
-    private val finish = media3GlProgram(
-        """#version 100
+    }
+    private val textureSlots = media3TextureSlotPlan(texturePasses)
+    private val inputSlots = media3TextureInputSlots(texturePasses, textureSlots, "MAIN")
+    private val samplerNames = passes.map { pass -> pass.bindings.map { "u" + it } }
+    private val shaderResources = Media3ShaderResources()
+    private val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    private val programs: List<Media3GraphPass> = shaderResources.build {
+        passes.mapIndexed { index, pass ->
+            Media3GraphPass.create(this, vertices, media3Anime4kFragment(pass), samplerNames[index],
+                BooleanArray(inputSlots[index].size) { inputSlots[index][it] < 0 }, sizeName = "uInputSize")
+        }
+    }
+    private val finish = shaderResources.build {
+        Media3GraphPass.create(this, vertices,
+            """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
 uniform highp sampler2D uImage;
 void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
-"""
-    )
+""", listOf("uImage"), booleanArrayOf(false))
+    }
     private val featureTargets = mutableListOf<Media3Intermediate>()
-    private val saved = linkedMapOf<String, Media3Intermediate>()
     private var fitTarget: Media3Intermediate? = null
     private var inputWidth = 1
     private var inputHeight = 1
+    private val frameTargets = Media3FrameTargets()
+    private var es3 = false
+    private var targetResources: Media3ShaderResources? = null
+    private var configured = false
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        // No temporal history is stored in these targets; the next frame
+        // overwrites them all. Retain the successful configuration in this context.
+        if (configured && this.inputWidth == inputWidth && this.inputHeight == inputHeight) {
+            val (w, h) = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
+            return Size(w, h)
+        }
         releaseTextures()
         val maxTexture = media3MaxTextureSize()
         if (inputWidth * 2L > maxTexture || inputHeight * 2L > maxTexture)
@@ -186,84 +203,78 @@ void main() { gl_FragColor = texture2D(uImage, vTexSamplingCoord); }
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
         val (w, h) = media3FitSize(inputWidth, inputHeight, targetWidth, targetHeight)
+        val owner = Media3ShaderResources()
+        targetResources = owner
         try {
+            val capabilities = media3CurrentGlCapabilities()
+            es3 = capabilities.es3
             repeat(textureSlots.slotCount) {
-                featureTargets += media3SsimIntermediate(inputWidth, inputHeight)
+                featureTargets += owner.acquire({ media3SsimIntermediate(inputWidth, inputHeight, capabilities) }, Media3Intermediate::release)
             }
-            passes.dropLast(1).forEachIndexed { index, pass ->
-                saved[pass.save] = featureTargets[textureSlots.slotByPass[index]]
+            for (index in programs.indices) {
+                val program = programs[index]
+                program.configure(inputWidth, inputHeight)
+                for (unit in inputSlots[index].indices) {
+                    val slot = inputSlots[index][unit]
+                    if (slot >= 0) program.setTexture(unit, featureTargets[slot].texture)
+                }
             }
             if (w != inputWidth * 2 || h != inputHeight * 2) {
                 // The model always predicts a 2x feature grid. Its result is fitted to the
                 // actual panel with linear RGB; this never forces the display past its mode.
-                fitTarget = media3Intermediate(inputWidth * 2, inputHeight * 2, false)
+                fitTarget = owner.acquire({ media3Intermediate(inputWidth * 2, inputHeight * 2, false, capabilities) }, Media3Intermediate::release)
+                finish.configure(inputWidth, inputHeight)
+                finish.setTexture(0, checkNotNull(fitTarget).texture)
             }
+            configured = true
         } catch (t: Throwable) {
-            releaseTextures()
+            media3ShaderRollback(t) { releaseTextures() }
             throw t
         }
         return Size(w, h)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val fbo = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also {
-            GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0)
-        }
         try {
-            // The final depth-to-space pass samples MAIN at 2x pixel centers: interpolate
-            // the decoded input rather than using the driver's previous NEAREST state.
-            media3LinearFilter(inputTexId)
-            passes.forEachIndexed { index, pass ->
-                val last = index == passes.lastIndex
-                if (last) {
-                    fitTarget?.let {
-                        GlUtil.focusFramebufferUsingCurrentContext(it.fbo, inputWidth * 2, inputHeight * 2)
-                    } ?: GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
-                } else {
-                    val t = checkNotNull(saved[pass.save])
-                    GlUtil.focusFramebufferUsingCurrentContext(t.fbo, inputWidth, inputHeight)
+            frameTargets.render(es3) {
+                // The final depth-to-space pass samples MAIN at 2x pixel centers: interpolate
+                // the decoded input rather than using the driver's previous NEAREST state.
+                media3LinearFilter(inputTexId)
+                for (index in programs.indices) {
+                    val last = index == passes.lastIndex
+                    if (last) {
+                        fitTarget?.let {
+                            focus(it.fbo, inputWidth * 2, inputHeight * 2)
+                        } ?: output()
+                    } else {
+                        val t = featureTargets[textureSlots.slotByPass[index]]
+                        focus(t.fbo, inputWidth, inputHeight)
+                    }
+                    programs[index].draw(inputTexId)
                 }
-                val program = programs[index]
-                program.use()
-                pass.bindings.forEachIndexed { sampler, name ->
-                    val texture = if (name == "MAIN") inputTexId else checkNotNull(saved[name]).texture
-                    program.setSamplerTexIdUniform("u" + name, texture, sampler)
+                fitTarget?.let { target ->
+                    output()
+                    media3LinearFilter(target.texture)
+                    finish.draw(inputTexId)
                 }
-                program.setFloatsUniformIfPresent("uInputSize",
-                    floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-                media3DrawQuad(program)
-            }
-            fitTarget?.let { target ->
-                GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
-                media3LinearFilter(target.texture)
-                finish.use()
-                finish.setSamplerTexIdUniform("uImage", target.texture, 0)
-                media3DrawQuad(finish)
             }
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
-        } finally {
-            GlUtil.focusFramebufferUsingCurrentContext(fbo, viewport[2], viewport[3])
         }
     }
 
     private fun releaseTextures() {
-        saved.clear()
-        featureTargets.forEach(Media3Intermediate::release)
+        configured = false
+        val old = targetResources
+        targetResources = null
         featureTargets.clear()
-        fitTarget?.release()
         fitTarget = null
+        old?.release()
     }
 
     override fun release() {
-        super.release()
         try {
-            releaseTextures()
-            programs.forEach(GlProgram::delete)
-            finish.delete()
+            media3ReleaseShaderResources({ super.release() }, { releaseTextures() }, { shaderResources.release() })
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

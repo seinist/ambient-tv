@@ -1,11 +1,9 @@
 Ambient TV: port of Kodi's FFmpeg patch 008 (pgssubdec: use the caller-supplied colorspace
 for the PGS palette, adds BT.2020 NCL). mpv-pgs-video-colorspace.patch supplies the colorspace.
-
 diff --git a/libavcodec/pgssubdec.c b/libavcodec/pgssubdec.c
-index 3a4b60f..65d929b 100644
 --- a/libavcodec/pgssubdec.c
 +++ b/libavcodec/pgssubdec.c
-@@ -336,6 +336,7 @@ static int parse_palette_segment(AVCodecContext *avctx,
+@@ -343,6 +343,7 @@ static int parse_palette_segment(AVCodecContext *avctx,
      int y, cb, cr, alpha;
      int r, g, b, r_add, g_add, b_add;
      int id;
@@ -13,7 +11,7 @@ index 3a4b60f..65d929b 100644
  
      id  = bytestream_get_byte(&buf);
      palette = find_palette(id, &ctx->palettes);
-@@ -351,6 +352,23 @@ static int parse_palette_segment(AVCodecContext *avctx,
+@@ -358,6 +359,23 @@ static int parse_palette_segment(AVCodecContext *avctx,
      /* Skip palette version */
      buf += 1;
  
@@ -37,7 +35,7 @@ index 3a4b60f..65d929b 100644
      while (buf < buf_end) {
          color_id  = bytestream_get_byte(&buf);
          y         = bytestream_get_byte(&buf);
-@@ -358,11 +376,17 @@ static int parse_palette_segment(AVCodecContext *avctx,
+@@ -365,11 +383,17 @@ static int parse_palette_segment(AVCodecContext *avctx,
          cb        = bytestream_get_byte(&buf);
          alpha     = bytestream_get_byte(&buf);
  
@@ -60,7 +58,6 @@ index 3a4b60f..65d929b 100644
  
          YUV_TO_RGB2_CCIR(r, g, b, y);
 diff --git a/libavutil/colorspace.h b/libavutil/colorspace.h
-index ef6f610..2cd5777 100644
 --- a/libavutil/colorspace.h
 +++ b/libavutil/colorspace.h
 @@ -51,6 +51,18 @@

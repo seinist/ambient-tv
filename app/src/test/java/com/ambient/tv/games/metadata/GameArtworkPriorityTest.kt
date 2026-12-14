@@ -97,4 +97,23 @@ class GameArtworkPriorityTest {
         priority.update(home, "a", visible = true, focused = true)
         assertTrue(priority.demands.value.single().generation > shared.generation)
     }
+
+    @Test fun duplicateFocusAndEvictionPreserveOrderingAndGenerations() {
+        val priority = GameArtworkPriority(4)
+        val a = Any(); val b = Any(); val c = Any(); val d = Any(); val e = Any()
+        priority.update(a, "shared", true, false)
+        priority.update(b, "other", true, true)
+        priority.update(c, "shared", true, true)
+        priority.update(d, "last", true, false)
+        val generation = priority.demands.value.first().generation
+        assertEquals(listOf("shared", "other", "last"), priority.prioritizedFileIds())
+        priority.update(e, "new", true, false)
+        assertEquals(listOf("shared", "other", "last", "new"), priority.prioritizedFileIds())
+        assertEquals(generation, priority.demands.value.first().generation)
+        priority.update(c, "shared", true, false)
+        assertEquals(listOf("other", "last", "new", "shared"), priority.prioritizedFileIds())
+        assertEquals(generation, priority.demands.value.last().generation)
+        priority.remove(c)
+        assertEquals(listOf("other", "last", "new"), priority.prioritizedFileIds())
+    }
 }

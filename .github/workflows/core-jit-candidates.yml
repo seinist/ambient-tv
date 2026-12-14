@@ -1,0 +1,127 @@
+name: ARM64 JIT candidates
+on:
+  pull_request:
+    paths:
+      - cores/cores.json
+      - cores/signing-public.pem
+      - scripts/release_titles.sh
+      - scripts/prepare_core_app_audit.py
+      - scripts/validate_core_device_matrix.py
+      - scripts/run_core_benchmark.py
+      - scripts/benchmark_core_matrix.py
+      - app/src/main/java/com/ambient/tv/games/GameSystems.kt
+      - scripts/core_*.py
+      - scripts/test_core_*.py
+      - scripts/update_cores.py
+      - scripts/tests/test_core_updates.py
+      - scripts/native_core_candidates/**
+      - scripts/check_core_policy.sh
+      - scripts/check_elf_pages.py
+      - scripts/test_game_rewind.py
+      - scripts/native_rewind/**
+      - .github/workflows/core-policy-validation.yml
+      - .github/workflows/cores.yml
+      - .github/workflows/cores-build-shard.yml
+      - .github/workflows/core-jit-candidates.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: core-jit-candidates-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  core-policy:
+    uses: ./.github/workflows/core-policy-validation.yml
+  differential-arm64-shards:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Execute production NEON hotpaths on AArch64
+        env:
+          AMBIENT_REQUIRE_NATIVE_NEON: "1"
+          AMBIENT_ARM64_SHARD_INDEX: ${{ matrix.shard }}
+          AMBIENT_ARM64_SHARD_COUNT: "4"
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python3 scripts/test_core_arm64_hotpaths.py NativeArm64Hotpaths.test_existing_core_arm64_differentials
+  differential-arm64-aux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Execute dedicated native O2EM and Opera NEON regressions
+        env:
+          AMBIENT_REQUIRE_NATIVE_NEON: "1"
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python3 scripts/test_core_arm64_hotpaths.py NativeArm64Hotpaths.test_auxiliary_core_arm64_differentials
+      - name: Execute emitted SH2 instructions and shared-memory tests on AArch64
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -D_GNU_SOURCE scripts/native_core_candidates/sh2_arm64_test.c -o /tmp/sh2-arm64-test
+          /tmp/sh2-arm64-test
+          python3 -m unittest discover -s scripts -p test_core_candidates.py
+      - name: Compare memory and control opcodes with pinned Yabause handlers
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          git -C "$tmp" init -q
+          pin=$(python3 -c 'import json; c=next(x for x in json.load(open("cores/cores.json"))["cores"] if x["core"]=="yabause"); assert c["repo"]=="https://github.com/libretro/yabause"; print(c["commit"])')
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          git -C "$tmp" fetch -q --depth 1 https://github.com/libretro/yabause.git "$pin"
+          test "$(git -C "$tmp" rev-parse FETCH_HEAD)" = "$pin"
+          git -C "$tmp" show FETCH_HEAD:yabause/src/sh2int.c > "$tmp/sh2int.c"
+          python3 scripts/native_core_candidates/sh2_memory_differential.py --upstream "$tmp/sh2int.c"
+          python3 scripts/native_core_candidates/sh2_native_differential.py --upstream "$tmp/sh2int.c"
+          # The differential harness uses the original pinned handlers, not
+          # the production source patcher. Verify both together explicitly.
+          git -C "$tmp" checkout -q --detach FETCH_HEAD
+          python3 scripts/core_build_policy.py prepare-hotpaths --root "$tmp" --core yabause --profile yabause-arm64-jit
+          python3 scripts/core_yabause_arm64.py --root "$tmp"
+          grep -F 'ambient_sh2_try_in_scope(context, cycles, &ambient_scope)' "$tmp/yabause/src/sh2int.c"
+          grep -F 'ambient_sh2_note_bulk_write();' "$tmp/yabause/src/sh2core.c"
+          grep -F 'ambient_sh2_t2_written(mem,addr,4);' "$tmp/yabause/src/memory.h"
+  # Preserve the existing check name while requiring every independent job.
+  differential-arm64:
+    if: ${{ always() }}
+    needs: [core-policy, differential-arm64-shards, differential-arm64-aux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all native ARM64 jobs to succeed
+        env:
+          POLICY: ${{ needs.core-policy.result }}
+          SHARDS: ${{ needs.differential-arm64-shards.result }}
+          AUX: ${{ needs.differential-arm64-aux.result }}
+        run: |
+          set -euo pipefail
+          test "$POLICY" = success
+          test "$SHARDS" = success
+          test "$AUX" = success
+  candidates:
+    needs: core-policy
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [citra-arm64-jit, yabause-arm64-jit]
+    # The called workflow declares gated main-only release jobs with write permission.
+    # Its actual candidate build/plan jobs explicitly retain read-only access.
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/cores.yml
+    with:
+      profile: ${{ matrix.profile }}
+      publish: false
+      publish_experimental: false
+      shared_policy_validated: true
+    secrets:
+      CORES_SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}

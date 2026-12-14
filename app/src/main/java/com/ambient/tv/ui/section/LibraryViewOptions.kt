@@ -2,6 +2,8 @@ package com.ambient.tv.ui.section
 
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.domain.model.MediaVersion
+import com.ambient.tv.util.indexLetter
+import com.ambient.tv.util.indexLetterOrder
 
 enum class SectionSort {
     TITLE,
@@ -53,15 +55,18 @@ fun defaultSortOrder(sort: SectionSort): SectionSortOrder = when (sort) {
     else -> SectionSortOrder.DESCENDING
 }
 
-/** Alphabet-bar bucket for a title: its uppercase first letter, or '#' for digits and symbols. */
-fun libraryIndexLetter(title: String): Char? {
-    val first = title.trimStart().firstOrNull() ?: return null
-    return if (first.isLetter()) first.uppercaseChar() else '#'
-}
+/**
+ * Alphabet-bar bucket for a title: its uppercase first letter (accents kept, Ä ≠ A), '#' for
+ * digits and symbols, and native index groups for Hangul, kana, Thai and Han titles.
+ */
+fun libraryIndexLetter(title: String): Char? = indexLetter(title, foldDiacritics = false)
 
 /** The index follows the actual visible list: # first in A-Z, last in Z-A. */
-fun libraryAlphabetLetters(sortedItems: List<MediaItem>): List<Char> =
-    sortedItems.mapNotNull { libraryIndexLetter(it.title) }.distinct()
+fun libraryAlphabetLetters(sortedItems: List<MediaItem>): List<Char> {
+    val letters = LinkedHashSet<Char>()
+    for (item in sortedItems) libraryIndexLetter(item.title)?.let(letters::add)
+    return letters.toList()
+}
 
 /** Initial indicator follows the last focused tile, then the first visible one. */
 fun libraryFocusedAlphabetLetter(sortedItems: List<MediaItem>, focusedRatingKey: String?): Char? =
@@ -92,23 +97,33 @@ fun recommendationViewMode(stored: SectionViewMode?): SectionViewMode = when (st
 }
 
 fun libraryFilterFacets(items: List<MediaItem>): LibraryFilterFacets {
-    val genres = items.asSequence().flatMap { it.genres.asSequence() }
-        .map { it.trim() }.filter { it.isNotEmpty() }
-        .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }.toList()
-    val decades = items.mapNotNull { it.year?.libraryDecade() }.distinct().sortedDescending()
-    val ratings = items.asSequence().mapNotNull { it.contentRating?.trim()?.takeIf { rating -> rating.isNotEmpty() } }
-        .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }.toList()
-    val qualityTiers = linkedSetOf<SectionQualityFilter>()
-    items.forEach { item ->
-        item.mediaVersions.forEach { version ->
-            version.qualityTier()?.let(qualityTiers::add)
-            if (version.hasHdrMetadata()) qualityTiers.add(SectionQualityFilter.HDR)
+    val genres = LinkedHashMap<String, String>()
+    val decades = HashSet<Int>()
+    val ratings = LinkedHashMap<String, String>()
+    val qualityTiers = HashSet<SectionQualityFilter>()
+    for (item in items) {
+        for (genre in item.genres) {
+            val name = genre.trim()
+            if (name.isNotEmpty()) genres.putIfAbsent(name.lowercase(), name)
+        }
+        item.year?.let { decades.add(it.libraryDecade()) }
+        item.contentRating?.trim()?.takeIf { it.isNotEmpty() }?.let { rating ->
+            ratings.putIfAbsent(rating.lowercase(), rating)
+        }
+        // Once all four possible qualities exist, no later version can add a facet.
+        if (qualityTiers.size < 4) {
+            for (version in item.mediaVersions) {
+                version.qualityTier()?.let(qualityTiers::add)
+                if (SectionQualityFilter.HDR !in qualityTiers && version.hasHdrMetadata()) qualityTiers.add(SectionQualityFilter.HDR)
+                if (qualityTiers.size == 4) break
+            }
         }
     }
+
     return LibraryFilterFacets(
-        genres = genres,
-        decades = decades,
-        contentRatings = ratings,
+        genres = genres.entries.sortedBy { it.key }.map { it.value },
+        decades = decades.sortedDescending(),
+        contentRatings = ratings.entries.sortedBy { it.key }.map { it.value },
         qualities = listOf(SectionQualityFilter.UHD, SectionQualityFilter.HD, SectionQualityFilter.SD, SectionQualityFilter.HDR)
             .filter { it in qualityTiers },
     )
@@ -134,8 +149,15 @@ fun applyLibraryFilters(items: List<MediaItem>, filters: LibraryFilters): List<M
 
 fun sortLibraryItems(items: List<MediaItem>, sort: SectionSort, order: SectionSortOrder): List<MediaItem> {
     val comparator = when (sort) {
-        SectionSort.TITLE -> compareBy<MediaItem> { libraryIndexLetter(it.title) != '#' }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        // Bucket first, so that every rail letter is one contiguous run (kana rows, Hangul
+        // initials and Chinese readings do not follow code-point order of whole titles).
+        SectionSort.TITLE -> {
+            val buckets = HashMap<String, Int>(items.size)
+            for (item in items) {
+                val _ = buckets.getOrPut(item.title) { indexLetterOrder(libraryIndexLetter(item.title)) }
+            }
+            compareBy<MediaItem> { buckets.getValue(it.title) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
         SectionSort.YEAR -> compareBy<MediaItem> { it.year ?: Int.MIN_VALUE }
         SectionSort.RELEASE_DATE -> compareBy<MediaItem> { it.originallyAvailableAt ?: it.year?.toString().orEmpty() }
         SectionSort.RECENTLY_ADDED -> compareBy<MediaItem> { it.addedAt ?: 0L }

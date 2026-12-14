@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Iránygombok</string>
+    <string name="remote_tab_mouse">Egér</string>
+    <string name="remote_tab_keyboard">Billentyűzet</string>
+    <string name="remote_disconnected">A tévé kapcsolata megszakadt</string>
+    <string name="remote_ready">A tévé vezérlésre kész</string>
+    <string name="remote_waiting">A vezérlés nem aktív</string>
+    <string name="remote_reconnect_hint">Csatlakozz újra a tévéhez a vezérlés folytatásához.</string>
+    <string name="remote_dpad_hint">Navigálj a nyilakkal. A középső gombbal erősítsd meg.</string>
+    <string name="remote_up">Fel</string>
+    <string name="remote_down">Le</string>
+    <string name="remote_left">Balra</string>
+    <string name="remote_right">Jobbra</string>
+    <string name="remote_ok">OK · Kiválasztás</string>
+    <string name="remote_click">Kattintás a tévén</string>
+    <string name="remote_mouse_hint">Mozgatás egy ujjal\nKoppintás a kattintáshoz\nGörgetés két ujjal</string>
+    <string name="remote_sensitivity">Érzékenység</string>
+    <string name="remote_keyboard_hint">Először válassz szövegmezőt a tévén. A beszúrás elküldi a beírt szöveget; a törlés és az Enter a tévé mezőjében működik.</string>
+    <string name="remote_rewind">Vissza 10 másodpercet</string>
+    <string name="remote_forward">Előre 10 másodpercet</string>
+    <string name="remote_player_options">További lejátszóbeállítások</string>
+    <string name="remote_tv_back">Vissza a tévén</string>
+</resources>

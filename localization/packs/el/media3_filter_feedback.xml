@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Τα φίλτρα εικόνας απενεργοποιούνται για Dolby Vision ώστε να διατηρηθούν η εγγενής επεξεργασία και τα δυναμικά μεταδεδομένα.</string>
+    <string name="image_media3_source_hdr">Τα τρέχοντα φίλτρα εικόνας Media3 υποστηρίζουν SDR. Παραμένουν ανενεργά για βίντεο HDR.</string>
+    <string name="image_media3_source_protected">Αυτό το κομμάτι βίντεο προστατεύεται με DRM. Τα εφέ εικόνας δεν είναι διαθέσιμα.</string>
+    <string name="image_media3_source_unknown_color">Δεν ήταν δυνατή η ανίχνευση μορφής χρώματος SDR. Τα εφέ εικόνας παραμένουν ανενεργά.</string>
+    <string name="image_media3_source_waiting">Αναμονή στοιχείων του κομματιού βίντεο για έλεγχο των διαθέσιμων εφέ εικόνας.</string>
+    <string name="image_media3_effects_failed">Τα εφέ εικόνας απενεργοποιήθηκαν μετά από σφάλμα. Οι επιλογές φίλτρων διατηρήθηκαν.</string>
+    <string name="image_media3_filter_budget_detail">Παράλειψη %1$s: %2$d × %3$d με εκτιμώμενα %4$s fps είναι πολύ απαιτητικό για αυτό το φίλτρο.</string>
+    <string name="image_media3_scaler_fallback">%1$s: χρήση %3$s αντί για %2$s σε αυτό το βίντεο. Η επιλεγμένη ρύθμιση διατηρείται.</string>
+    <string name="image_media3_reconstruction_reduced">Το SSimSuperRes είναι ανενεργό για αυτόν τον φόρτο βίντεο. Η επιλεγμένη ρύθμιση διατηρείται.</string>
+    <string name="image_media3_antiring_reduced">Μείωση άλω: επιλεγμένο %1$d%%, εφαρμοσμένο %2$d%% με %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Η σιγμοειδής αναβάθμιση ανάλυσης δεν είναι διαθέσιμη με την τρέχουσα επεξεργασία εικόνας. Η επιλογή σου διατηρείται.</string>
+    <string name="image_media3_stage_not_applied">Το %1$s είναι ανενεργό για αυτό το βίντεο. Η επιλεγμένη ρύθμιση διατηρείται.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Μείωση θορύβου</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Сенсорная раскладка</string>
+    <string name="game_touch_customization_hint">Для игр на телефоне и управления играми на телевизоре.</string>
+    <string name="game_touch_size">Размер элементов управления</string>
+    <string name="game_touch_opacity">Непрозрачность элементов управления</string>
+    <string name="game_touch_button_haptics">Вибрация кнопок</string>
+    <string name="game_touch_button_haptics_hint">Лёгкая вибрация при нажатии кнопок, кроме крестовины и аналоговых стиков.</string>
+    <string name="game_touch_portrait_position">Положение в портретной ориентации</string>
+    <string name="game_touch_landscape_position">Положение в альбомной ориентации</string>
+    <string name="game_touch_position_upper">Выше</string>
+    <string name="game_touch_position_middle">Посередине</string>
+    <string name="game_touch_position_lower">Ниже</string>
+    <string name="game_touch_deadzone">Мёртвая зона стика</string>
+    <string name="game_touch_diagonals">Диагонали крестовины</string>
+    <string name="game_touch_diagonals_narrow">Узкие</string>
+    <string name="game_touch_diagonals_equal">Сбалансированные</string>
+    <string name="game_touch_diagonals_wide">Широкие</string>
+    <string name="game_touch_hide_gamepad">Скрывать при использовании контроллера</string>
+    <string name="game_touch_hide_gamepad_hint">Скрывается при использовании подключённого контроллера. Нажмите кнопку геймпада, чтобы снова показать экранное управление.</string>
+    <string name="game_touch_show">Показать сенсорное управление</string>
+    <string name="game_touch_system_layout">Оригинальная (автоматически)</string>
+    <string name="game_touch_full_retropad">Универсальная (RetroPad)</string>
+    <string name="game_touch_profile_global">Профиль контроллера по умолчанию</string>
+    <string name="game_touch_profile_system">Профиль контроллера для этой системы</string>
+    <string name="game_touch_profile_game">Профиль контроллера для этой игры</string>
+    <string name="game_touch_profile_inherit">Использовать унаследованный профиль</string>
+</resources>

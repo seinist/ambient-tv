@@ -1,6 +1,10 @@
 package com.ambient.tv.ui.games
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.activity.compose.BackHandler
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +51,6 @@ import com.ambient.tv.R
 import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
-import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.games.metadata.GameArtworkKind
 import com.ambient.tv.games.metadata.GameMetadata
 import com.ambient.tv.ui.common.ArtworkImage
@@ -67,6 +70,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
 import java.io.File
 import com.ambient.tv.ui.common.PageUtilityBar
+import com.ambient.tv.util.runBestEffort
 import androidx.compose.material.icons.filled.RestartAlt
 
 @Composable
@@ -87,7 +91,8 @@ fun GameDetailScreen(
     val editFocus = remember { FocusRequester() }
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
-    BackHandler(enabled = !editing && !settingsOpen && !confirmFresh && !choosingSystem, onBack = onBack)
+    BackHandler(enabled = !editing && !settingsOpen && !confirmFresh && !choosingSystem,
+        onBack = onBack)
     LaunchedEffect(state.game?.fileId, handheld) {
         if (handheld || state.game == null) return@LaunchedEffect
         repeat(4) {
@@ -134,14 +139,15 @@ fun GameDetailScreen(
                 title = stringResource(R.string.game_detail_title),
                 body = state.error ?: stringResource(R.string.game_detail_missing),
                 actionLabel = stringResource(R.string.back), onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize())
             else -> {
                 val game = state.game!!
                 TvLazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
-                    // Room for the shared Back/Settings bar every other detail page uses.
-                    contentPadding = PaddingValues(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 24.dp),
+                    // The list's viewport ends below the shared Back/Settings bar every detail page uses.
+                    modifier = Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).overlayLazyScrollbar(listState),
+                    contentPadding = PaddingValues(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                     wrapVerticalFocus = false,
                 ) {
@@ -168,6 +174,7 @@ fun GameDetailScreen(
                                     onEdit = { editing = true }, onRefresh = model::refresh,
                                      onChangeSystem = if (state.systemChoices.isNotEmpty()) ({ choosingSystem = true }) else null,
                                     primaryFocus = primaryFocus, editFocus = editFocus)
+                                GameCoreSelectionOptions(game, onPlayExperiment)
                             }
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { cover() }
@@ -180,8 +187,7 @@ fun GameDetailScreen(
                         }
                     }
                     state.error?.let { error -> item("error") {
-                        Text(error, color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium)
+                        com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
                     } }
                     if (state.busy) item("working") {
                         Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodySmall)
@@ -191,13 +197,12 @@ fun GameDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item("core-tests") { GameCoreExperimentOptions(game, onPlayExperiment) }
                     item("description") {
                         DetailSummary(state.metadata.summary.ifBlank {
                             stringResource(R.string.game_detail_no_summary)
                         }, maxLines = Int.MAX_VALUE)
                     }
-                    item("more") { GameDetailCredits(game, state.metadata) }
+                    item("more") { GameDetailCredits(game, state.metadata, state.franchise) }
                 }
             }
         }
@@ -205,7 +210,7 @@ fun GameDetailScreen(
             onBack = onBack,
             // The game's gear opens the library's metadata settings.
             onSettings = { settingsOpen = true },
-            onDown = if (state.game != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (!state.loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -236,12 +241,13 @@ fun GameDetailScreen(
             onDismiss = { confirmFresh = false },
             title = stringResource(R.string.game_reset_confirm_title),
             hint = stringResource(R.string.game_reset_confirm_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false })
                 TvActionButton(stringResource(R.string.game_reset), onClick = {
                     confirmFresh = false
                     onPlayFresh(game)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
             content = null,
         )
@@ -272,7 +278,10 @@ private fun GameDetailInformation(
         DetailPrimaryMetaRow(buildList {
             (metadata.year ?: game.metadataYear)?.let { add(it.toString()) }
             metadata.players.takeIf(String::isNotBlank)?.let { add(stringResource(R.string.game_detail_players, it)) }
-            metadata.region.takeIf(String::isNotBlank)?.let(::add)
+            com.ambient.tv.games.metadata.gameRegionLabel(metadata.region)?.let(::add)
+            com.ambient.tv.games.metadata.GameCategories.primary(metadata.genres)
+                ?.takeIf { it != com.ambient.tv.games.metadata.GameCategory.OTHER }
+                ?.let { add(stringResource(it.label)) }
         }, item = null)
         DetailGenres(metadata.genres)
         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -301,13 +310,14 @@ private fun GameDetailInformation(
 }
 
 @Composable
-private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
+private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata, franchise: String? = null) {
     val uriHandler = LocalUriHandler.current
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(stringResource(R.string.detail_more_info), style = MaterialTheme.typography.titleMedium)
         if (metadata.developer.isNotBlank()) Text(stringResource(R.string.game_detail_developer, metadata.developer))
         if (metadata.publisher.isNotBlank()) Text(stringResource(R.string.game_detail_publisher, metadata.publisher))
-        if (metadata.region.isNotBlank()) Text(stringResource(R.string.game_detail_region, metadata.region))
+        franchise?.let { Text(stringResource(R.string.game_detail_franchise, it)) }
+        com.ambient.tv.games.metadata.gameRegionLabel(metadata.region)?.let { Text(stringResource(R.string.game_detail_region, it)) }
         Text(stringResource(R.string.game_detail_file, game.filename), style = MaterialTheme.typography.bodySmall)
         if (metadata.provider.isNotBlank()) {
             Text(stringResource(R.string.game_detail_source, gameMetadataProviderName(metadata.provider)),
@@ -315,7 +325,7 @@ private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
         }
         metadata.sourceUrl?.takeIf { it.startsWith("https://") }?.let { source ->
             TvActionButton(stringResource(R.string.game_detail_source_open),
-                onClick = { runCatching { uriHandler.openUri(source) } })
+                onClick = { runBestEffort { uriHandler.openUri(source) } })
         }
         listOf(GameArtworkKind.COVER to game.coverPath, GameArtworkKind.BACKDROP to game.backdropPath)
             .forEach { (kind, path) ->
@@ -331,7 +341,7 @@ private fun GameDetailCredits(game: LibraryGame, metadata: GameMetadata) {
                         ?.let { source ->
                             TvActionButton(stringResource(if (kind == GameArtworkKind.COVER)
                                 R.string.game_detail_cover_source_open else R.string.game_detail_backdrop_source_open),
-                                onClick = { runCatching { uriHandler.openUri(source) } })
+                                onClick = { runBestEffort { uriHandler.openUri(source) } })
                         }
                 }
             }

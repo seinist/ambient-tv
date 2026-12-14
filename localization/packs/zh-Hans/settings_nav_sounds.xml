@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">菜单音效</string>
+    <string name="settings_nav_sounds_page_hint">菜单音效、音量和音效编辑器</string>
+    <string name="settings_nav_sounds_draft_hint">更改将随设置保存。即使关闭菜单音效，也可以预览。</string>
+</resources>

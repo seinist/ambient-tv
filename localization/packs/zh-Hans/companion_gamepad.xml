@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">手柄</string>
+    <string name="companion_gamepad_title">游戏控制器</string>
+    <string name="companion_gamepad_back">返回电视遥控器</string>
+    <string name="companion_gamepad_player">玩家 %1$d · 已连接</string>
+    <string name="companion_gamepad_menu">游戏菜单</string>
+    <string name="companion_gamepad_no_game">请在电视上启动游戏。</string>
+    <string name="companion_gamepad_not_claimed">未分配玩家。请检查电视上的玩家分配。</string>
+    <string name="companion_gamepad_paused">游戏已暂停。请从游戏菜单恢复。</string>
+    <string name="companion_gamepad_claim">连接控制器</string>
+    <string name="companion_gamepad_input_pad">手柄</string>
+    <string name="companion_gamepad_input_touch">触控 / 触控笔</string>
+    <string name="companion_gamepad_input_mouse">鼠标</string>
+    <string name="companion_gamepad_input_gun">光枪</string>
+    <string name="companion_gamepad_region_full">完整画面</string>
+    <string name="companion_gamepad_region_lower">下屏</string>
+    <string name="companion_gamepad_region_upper">上屏</string>
+    <string name="companion_gamepad_region_left">左屏</string>
+    <string name="companion_gamepad_region_right">右屏</string>
+    <string name="companion_gamepad_motion_on">体感开启</string>
+    <string name="companion_gamepad_motion_off">体感关闭</string>
+    <string name="companion_gamepad_reload">装弹</string>
+    <string name="companion_gamepad_touch_hint">点击或拖动以控制游戏</string>
+    <string name="companion_gamepad_mouse_hint">拖动以移动 · 点击以单击</string>
+    <string name="companion_gamepad_gun_hint">瞄准并点击以射击</string>
+</resources>

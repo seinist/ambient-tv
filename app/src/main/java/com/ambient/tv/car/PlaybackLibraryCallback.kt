@@ -28,6 +28,8 @@ internal interface PlaybackLibrarySource {
     suspend fun entry(mediaId: String): CarAudioEntry?
     suspend fun search(query: String): List<CarAudioEntry>
     suspend fun canPlay(mediaId: String): Boolean
+    fun currentEntries(entries: List<CarAudioEntry>): List<CarAudioEntry> = entries
+    fun currentSpotifyAccount(): Long? = null
 }
 
 /**
@@ -53,6 +55,8 @@ internal class PlaybackLibraryCallback(
             override suspend fun entry(mediaId: String) = catalog.entry(mediaId)
             override suspend fun search(query: String) = catalog.search(query)
             override suspend fun canPlay(mediaId: String) = catalog.resolve(mediaId) != null
+            override fun currentEntries(entries: List<CarAudioEntry>) = catalog.currentBrowseEntries(entries)
+            override fun currentSpotifyAccount() = catalog.currentSpotifyAccount()
         },
         scope,
         rootTitle,
@@ -65,7 +69,7 @@ internal class PlaybackLibraryCallback(
     // metadata we actually delivered so getItem also works for them and synthetic More folders.
     private val knownEntries = LinkedHashMap<String, CarAudioEntry>()
     private data class SearchKey(val browser: ControllerInfo, val query: String)
-    private val searches = LinkedHashMap<SearchKey, List<MediaItem>>()
+    private val searches = LinkedHashMap<SearchKey, List<CarAudioEntry>>()
     private data class PendingSelection(val controller: ControllerInfo, val result: ListenableFuture<List<MediaItem>>)
     private var pendingSelection: PendingSelection? = null
 
@@ -128,9 +132,10 @@ internal class PlaybackLibraryCallback(
     ): ListenableFuture<LibraryResult<MediaItem>> {
         if (mediaId == CarAudioIds.ROOT) return Futures.immediateFuture(LibraryResult.ofItem(root, null))
         return libraryResult(null) {
-            val entry = knownEntries[mediaId] ?: source.entry(mediaId)
-            if (entry == null) libraryError(SessionError.ERROR_BAD_VALUE, null)
-            else LibraryResult.ofItem(remember(listOf(entry)).single(), null)
+            val entry = currentKnownEntry(mediaId) ?: source.entry(mediaId)
+            val item = entry?.let { remember(listOf(it)).singleOrNull() }
+            if (item == null) libraryError(SessionError.ERROR_BAD_VALUE, null)
+            else LibraryResult.ofItem(item, null)
         }
     }
 
@@ -207,6 +212,13 @@ internal class PlaybackLibraryCallback(
         // Cancel an older decoder selection before this request starts resolving its catalog
         // ID or voice query; waiting until the new item reaches the player would be too late.
         onSelectionRequested()
+        val admittedSpotifyAccount = mediaItems.singleOrNull()?.takeIf {
+            (it.mediaId.length <= 2_048 && CarAudioIds.spotifyTrackId(it.mediaId) != null) ||
+                normalizeLibraryQuery(it.requestMetadata.searchQuery.orEmpty()).isNotEmpty()
+        }?.let { source.currentSpotifyAccount() }
+        fun accountCurrent(entry: CarAudioEntry): Boolean =
+            CarAudioIds.spotifyTrackId(entry.id) == null ||
+                isCarSpotifySelectionCurrent(admittedSpotifyAccount, source.currentSpotifyAccount(), entry.spotifyAccountGeneration)
         val result = scope.libraryFuture {
             require(mediaItems.size == 1) { "Select one audio item" }
             mediaItems.map { requested ->
@@ -214,24 +226,43 @@ internal class PlaybackLibraryCallback(
                 val entry = if (query.isNotEmpty()) {
                     // Keep the previous voice behavior: skip unavailable/non-audio matches until
                     // the first playable result. Starting the selected decoder remains the player's job.
-                    source.search(query).firstOrNull { candidate ->
-                        candidate.playable && isCarAudioPlayableId(candidate.id) && source.canPlay(candidate.id)
+                    source.currentEntries(source.search(query)).firstOrNull { candidate ->
+                        candidate.playable && isCarAudioPlayableId(candidate.id) && accountCurrent(candidate) &&
+                            source.canPlay(candidate.id) && accountCurrent(candidate) &&
+                            source.currentEntries(listOf(candidate)).isNotEmpty()
                     }
                 } else {
                     require(isCarAudioPlayableId(requested.mediaId)) { "Unknown audio media ID" }
-                    val known = knownEntries[requested.mediaId] ?: source.entry(requested.mediaId)
+                    if (CarAudioIds.spotifyTrackId(requested.mediaId) != null) {
+                        require(isCarSpotifySelectionCurrent(admittedSpotifyAccount, source.currentSpotifyAccount())) {
+                            "Audio account changed"
+                        }
+                    }
+                    val cached = knownEntries[requested.mediaId]
+                    val current = currentKnownEntry(requested.mediaId)
+                    // Do not turn a click on a retired cached row into an implicit
+                    // cold-start request, even if the new account knows the same ID.
+                    require(cached == null || current != null) { "Audio account changed" }
+                    val known = current ?: source.entry(requested.mediaId)
                     when {
-                        known != null -> known.takeIf { it.playable }
+                        known != null -> known.takeIf { it.playable && source.currentEntries(listOf(it)).isNotEmpty() }
                         // Spotify and saved external selections can resolve after a cold start,
                         // before the browser has requested their containing folder.
                         source.canPlay(requested.mediaId) -> CarAudioEntry(requested.mediaId, rootTitle, playable = true)
                         else -> null
                     }
                 }
-                requireNotNull(entry) { "Audio item is unavailable" }.toMedia3Item()
-                // A fresh item deliberately drops client-provided URIs, extras and searchQuery.
-                // The default onSetMediaItems preserves its requested index/position and delegates
-                // to this method; the adapter resolves only this canonical catalog ID.
+                val current = requireNotNull(entry) { "Audio item is unavailable" }
+                // Synthetic cold-start IDs have no private metadata; provider results do.
+                require(current.spotifyAccountGeneration == null ||
+                    source.currentEntries(listOf(current)).isNotEmpty()) { "Audio account changed" }
+                require(accountCurrent(current)) { "Audio account changed" }
+                // Drop all client-provided URIs, extras and searchQuery. The only internal
+                // selection extra is an account generation, retained across prepare-only Play.
+                val item = current.toMedia3Item()
+                if (CarAudioIds.spotifyTrackId(current.id) != null)
+                    item.withCarSpotifyAccount(requireNotNull(admittedSpotifyAccount))
+                else item
             }
         }
         pendingSelection = PendingSelection(controller, result)
@@ -239,17 +270,30 @@ internal class PlaybackLibraryCallback(
     }
 
     private suspend fun search(key: SearchKey, refresh: Boolean): List<MediaItem> {
-        if (!refresh) searches[key]?.let { return it }
-        val items = if (key.query.isEmpty()) emptyList() else remember(source.search(key.query))
-        searches[key] = items
+        if (!refresh) searches[key]?.let { cached ->
+            val current = source.currentEntries(cached)
+            searches[key] = current
+            return remember(current)
+        }
+        val entries = if (key.query.isEmpty()) emptyList() else source.currentEntries(source.search(key.query))
+        searches[key] = entries
         while (searches.size > MAX_SEARCHES) searches.remove(searches.keys.first())
-        return items
+        return remember(entries)
+    }
+
+    private fun currentKnownEntry(id: String): CarAudioEntry? {
+        val entry = knownEntries[id] ?: return null
+        if (source.currentEntries(listOf(entry)).isNotEmpty()) return entry
+        // Retain a bounded retired row until refreshed/evicted, so repeated stale
+        // clicks cannot turn into cold-start selections. It is never published.
+        return null
     }
 
     private fun remember(entries: List<CarAudioEntry>): List<MediaItem> {
-        entries.forEach { knownEntries[it.id] = it }
+        val current = source.currentEntries(entries)
+        current.forEach { knownEntries[it.id] = it }
         while (knownEntries.size > MAX_KNOWN_ITEMS) knownEntries.remove(knownEntries.keys.first())
-        return entries.map { it.toMedia3Item() }
+        return current.map { it.toMedia3Item() }
     }
 
     private fun <T : Any> libraryResult(

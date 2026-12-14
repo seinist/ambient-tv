@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Kutup ışıkları</string>
+    <string name="settings_home_hero_cinema">Sinema ışığı</string>
+    <string name="settings_home_hero_prism">Prizma</string>
+    <string name="settings_home_hero_dusk">Alacakaranlık</string>
+    <string name="settings_home_hero_ember">Kor</string>
+    <string name="settings_home_hero_tide">Gelgit</string>
+    <string name="settings_home_hero_focus">Odak</string>
+    <string name="settings_home_hero_moon">Ay ışığı</string>
+    <string name="settings_home_hero_mist">Sis</string>
+    <string name="settings_home_hero_candle">Mum ışığı</string>
+    <string name="settings_home_hero_stardust">Yıldız tozu</string>
+    <string name="settings_home_hero_projector">Projektör</string>
+    <string name="settings_home_hero_breath">Renk nabzı</string>
+</resources>

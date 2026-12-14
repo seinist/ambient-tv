@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.tvheadend
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 
 import com.ambient.tv.livetv.LiveTvArt
 import com.ambient.tv.livetv.asGuideThumbnail
@@ -110,6 +111,8 @@ import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.localizedDatePattern
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -311,7 +314,7 @@ fun TvheadendScreen(
         ) {
         // Saved programme data: "TVHeadend · Offline" beside the header actions, Reload reconnects.
         val liveOfflineStatus = com.ambient.tv.ui.home.offlineSourcesStatus(
-            if (state.connectionRequired && state.dashboard != null) listOf(state.source.name) else emptyList(),
+            if (state.showSavedSourceStatus() && state.dashboard != null) listOf(state.source.system) else emptyList(),
         )
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides liveOfflineStatus) {
             TvheadendHeader(
@@ -328,7 +331,8 @@ fun TvheadendScreen(
 
         OperationFeedbackScope(viewModel.feedback, "dashboard", state.selectedEvent == null && state.selectedRecording == null)
         OperationFeedbackScope(viewModel.feedback, "timers", state.tab == TvheadendTab.TIMERS && state.selectedEvent == null && state.selectedRecording == null)
-        if (state.dashboard != null && state.error != null && state.tabHasContent() && !state.connectionRequired) {
+        // Stored channels stay visible; "home network only" is said above them (not just "offline").
+        if (state.dashboard != null && state.error != null && state.tabHasContent() && (!state.connectionRequired || state.homeOnly)) {
             OperationFeedbackContent(state.error, Modifier.fillMaxWidth(),
                 actionLabel = stringResource(R.string.home_retry), onAction = viewModel::refresh)
         }
@@ -348,11 +352,12 @@ fun TvheadendScreen(
             state.awaitingInitialContent() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
-            state.emptyContentUnconfirmed() -> com.ambient.tv.ui.common.BrowseStatusPanel(
+            state.emptyContentUnconfirmed() -> com.ambient.tv.ui.common.OfflineBrowsePanel(
+                systems = listOf(state.source.system),
                 title = stringResource(if (state.dashboard == null) R.string.offline_browse_no_cache_title else R.string.offline_browse_section_unavailable),
                 body = stringResource(if (state.dashboard == null) R.string.offline_browse_no_cache_body else R.string.offline_browse_section_unavailable_body),
                 actionLabel = stringResource(R.string.home_retry), onAction = viewModel::retryConnection,
-                kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO, modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
             )
             state.emptyContentHasError() -> OperationFeedbackContent(
                 feedback = state.error!!,
@@ -379,6 +384,8 @@ fun TvheadendScreen(
                         canWatch = true, // Every activation enters the shared fresh-service playback gate.
                         savedView = state.connectionRequired,
                         refreshing = state.refreshing,
+                        programmeLoading = state.programmeLoading(),
+                        programmeUnavailable = state.programmeUnavailable(),
                         channels = dashboard?.channels.orEmpty(),
                         events = dashboard?.events.orEmpty(),
                         upcoming = dashboard?.upcoming.orEmpty(),
@@ -406,6 +413,8 @@ fun TvheadendScreen(
                         // Channel cards may arrive before EPG; do not label each row "no programme"
                         // until this entry's dashboard request has actually settled.
                         refreshing = state.refreshing || !state.initialDashboardSettled,
+                        programmeLoading = state.programmeLoading(),
+                        programmeUnavailable = state.programmeUnavailable(),
                         browseState = viewModel.browseState,
                         channels = dashboard?.channels.orEmpty(),
                         events = dashboard?.events.orEmpty(),
@@ -486,8 +495,8 @@ fun TvheadendScreen(
             timer = timer,
             art = art,
             imageHeaders = viewModel.imageHeaders,
-            canRecord = state.capabilities.manageTimers && !state.connectionRequired,
-            canRecordSeries = state.capabilities.seriesTimers && !state.connectionRequired,
+            canRecord = state.capabilities.manageTimers && !state.connectionRequired && !state.programmeUnavailable(),
+            canRecordSeries = state.capabilities.seriesTimers && !state.connectionRequired && !state.programmeUnavailable(),
             canWatch = !state.connectionRequired && channel != null && event.isLive(System.currentTimeMillis() / 1000L),
             connectionRequired = state.connectionRequired, retrying = state.waking || state.refreshing,
             onRetry = viewModel::retryConnection,
@@ -608,7 +617,7 @@ internal fun TvheadendHeader(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     PageHeader(focusChain = focusChain, actions = {
         TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
-            loading = state.loading || state.refreshing, loadingOnlyAfterClick = true, enabled = !state.actionInProgress, iconOnly = true,
+            loading = state.loading || state.refreshing || state.waking, enabled = !state.actionInProgress, iconOnly = true,
             onClick = { browseControls?.filterFocusState?.keepControls(); onRefresh() })
         if (browseControls != null) com.ambient.tv.ui.common.ViewOptionsChip(
             activeCount = if (com.ambient.tv.ui.common.LocalFilterBarSetting.current.shown) 0 else activeFilterCount,
@@ -676,6 +685,8 @@ internal fun ChannelRow(
     art: LiveTvArt? = null,
     modifier: Modifier = Modifier,
     savedView: Boolean = false,
+    programmeLoading: Boolean = false,
+    programmeUnavailable: Boolean = savedView,
 ) {
     if (LocalHandheldUi.current) {
         androidx.compose.material3.ListItem(
@@ -683,7 +694,10 @@ internal fun ChannelRow(
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.ambient.tv.companion.PlaybackBadge(livePlaybackIndicator("channel", channel.uuid))
-                    current?.let { Text(it.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    if (current != null) Text(current.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    else if (programmeLoading || programmeUnavailable) Text(stringResource(
+                        if (programmeLoading) R.string.player_loading else R.string.offline_browse_programme_unavailable),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (recording) Text(stringResource(R.string.tvh_recording), color = MaterialTheme.colorScheme.primary)
                     next?.let { Text("${formatTime(it.startEpochSeconds)} · ${it.title}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
@@ -766,9 +780,13 @@ internal fun ChannelRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!savedView && current != null) MetaBadge(stringResource(R.string.tvh_now), emphasized = true)
                     if (recording) MetaBadge(stringResource(R.string.tvh_recording), emphasized = true)
-                    MarqueeTitle(current?.title ?: if (savedView) stringResource(R.string.offline_browse_programme_unavailable) else "–", focused = focused, style = MaterialTheme.typography.titleSmall)
+                    MarqueeTitle(current?.title ?: when {
+                        programmeLoading -> stringResource(R.string.player_loading)
+                        programmeUnavailable -> stringResource(R.string.offline_browse_programme_unavailable)
+                        else -> "–"
+                    }, focused = focused, style = MaterialTheme.typography.titleSmall)
                 }
-                current?.let { event ->
+                current?.takeUnless { savedView }?.let { event ->
                     // Advances while the list stays open, not only when the row recomposes.
                     val nowSeconds by androidx.compose.runtime.produceState(System.currentTimeMillis() / 1000L, event.startEpochSeconds) {
                         while (true) { delay(30_000); value = System.currentTimeMillis() / 1000L }
@@ -798,6 +816,8 @@ internal fun GuideEventCard(
     gapBeforeSeconds: Long = 0L,
     visibleSeconds: Long = event.durationSeconds,
     savedView: Boolean = false,
+    programmeLoading: Boolean = false,
+    programmeUnavailable: Boolean = savedView,
 ) {
     // LazyRow only composes nearby events; never prefetch the full multi-day EPG.
     LaunchedEffect(event.eventId, event.title) { onArtworkNeeded(this) }
@@ -824,7 +844,11 @@ internal fun GuideEventCard(
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = .44f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (gapWidth >= 115.dp) Text(stringResource(if (savedView) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme),
+            if (gapWidth >= 115.dp) Text(stringResource(when {
+                programmeLoading -> R.string.player_loading
+                programmeUnavailable -> R.string.offline_browse_programme_unavailable
+                else -> R.string.guide_no_programme
+            }),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1205,7 +1229,7 @@ private fun EventDialog(
     val openCurrent = com.ambient.tv.companion.LocalOpenActivePlayback.current
     val initialFocus = remember(event.eventId) { FocusRequester() }
     var pending by rememberPendingAction(busy)
-    LaunchedEffect(event.eventId) { delay(60); runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(event.eventId) { delay(60); runBestEffort { initialFocus.requestFocus() } }
     AppDialog(
         onDismiss = onDismiss,
         title = event.title,
@@ -1222,24 +1246,56 @@ private fun EventDialog(
             }
         },
         footer = {
+            // One main action for the moment; the rarer ones sit behind "More" once there are
+            // several, so the footer no longer shows up to seven buttons side by side.
+            val handheld = LocalHandheldUi.current
+            val canStartRecording = timer == null && canRecord
+            val canStopRecording = timer != null && canRecord && timer.canDelete
+            val recordActionFocusable = !busy && (canStartRecording || canStopRecording)
+            val record: @Composable (Modifier) -> Unit = { modifier ->
+                TvActionButton(text = stringResource(R.string.tvh_record), onClick = { pending = R.string.tvh_record; onRecord() },
+                    enabled = !busy, loading = busy && pending == R.string.tvh_record, modifier = modifier)
+            }
+            val stopRecording: @Composable (Modifier) -> Unit = { modifier ->
+                TvActionButton(text = stringResource(if (timer?.isActivelyRecording() == true) R.string.player_record_stop else R.string.tvh_cancel_recording),
+                    onClick = onCancel, loading = busy, modifier = modifier)
+            }
+            val secondary = buildList<@Composable () -> Unit> {
+                if (watchAvailable && canStartRecording) add { record(Modifier) }
+                if (watchAvailable && canStopRecording) add { stopRecording(Modifier) }
+                if (canStartRecording && canRecordSeries && !event.seriesLink.isNullOrBlank()) add {
+                    TvActionButton(text = stringResource(R.string.tvh_record_series), onClick = { pending = R.string.tvh_record_series; onRecordSeries() },
+                        enabled = !busy, loading = busy && pending == R.string.tvh_record_series)
+                }
+                if (canRemind || reminded) add {
+                    TvActionButton(text = stringResource(if (reminded) R.string.reminder_remove else R.string.reminder_add),
+                        onClick = onToggleReminder, selected = reminded)
+                }
+                if ((canWait && future) || waiting) add {
+                    TvActionButton(text = stringResource(if (waiting) R.string.youtube_live_stop_waiting else R.string.youtube_live_wait),
+                        onClick = { waiting = !waiting }, selected = waiting)
+                }
+            }
+            // An active reminder or wait stays visible instead of hiding behind "More".
+            var more by remember(event.eventId) { mutableStateOf(reminded || waiting) }
             if (connectionRequired) TvActionButton(text = stringResource(R.string.home_retry), onClick = onRetry,
                 loading = retrying, enabled = !retrying, modifier = Modifier.focusRequester(initialFocus))
-            if (watchAvailable) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onWatch() }, selected = true, modifier = Modifier.focusRequester(initialFocus))
-            if (timer == null && canRecord) {
-                TvActionButton(text = stringResource(R.string.tvh_record), onClick = { pending = R.string.tvh_record; onRecord() }, enabled = !busy, loading = busy && pending == R.string.tvh_record, modifier = if (!watchAvailable && !busy) Modifier.focusRequester(initialFocus) else Modifier)
-                if (canRecordSeries && !event.seriesLink.isNullOrBlank()) TvActionButton(text = stringResource(R.string.tvh_record_series), onClick = { pending = R.string.tvh_record_series; onRecordSeries() }, enabled = !busy, loading = busy && pending == R.string.tvh_record_series)
-            } else if (timer != null && canRecord && timer.canDelete) {
-                TvActionButton(text = stringResource(if (timer.isActivelyRecording()) R.string.player_record_stop else R.string.tvh_cancel_recording), onClick = onCancel, loading = busy, modifier = if (!watchAvailable && !busy) Modifier.focusRequester(initialFocus) else Modifier)
+            if (watchAvailable) {
+                TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch),
+                    onClick = { if (playing != null) openCurrent(playing) else onWatch() }, prominent = true,
+                    modifier = Modifier.focusRequester(initialFocus))
+            } else {
+                val focus = if (!busy) Modifier.focusRequester(initialFocus) else Modifier
+                if (canStartRecording) record(focus) else if (canStopRecording) stopRecording(focus)
             }
-            if (canRemind || reminded) TvActionButton(text = stringResource(if (reminded) R.string.reminder_remove else R.string.reminder_add), onClick = onToggleReminder,
-                selected = reminded)
-            if ((canWait && future) || waiting) TvActionButton(
-                text = stringResource(if (waiting) R.string.youtube_live_stop_waiting else R.string.youtube_live_wait),
-                onClick = { waiting = !waiting }, selected = waiting,
-            )
-            // Back takes the first focus whenever no record/cancel button above can (also for a timer that cannot be deleted).
-            val recordActionFocusable = !busy && canRecord && (timer == null || timer.canDelete)
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = if (!connectionRequired && !watchAvailable && !recordActionFocusable) Modifier.focusRequester(initialFocus) else Modifier)
+            if (secondary.size <= 1) secondary.forEach { it() } else {
+                TvActionButton(text = stringResource(R.string.detail_more_actions), onClick = { more = !more }, selected = more)
+                if (more) secondary.forEach { it() }
+            }
+            // The remote's Back key closes the dialog. Keep a button where there is no key
+            // (handheld) or nothing else could take the focus.
+            val nothingElseFocusable = !connectionRequired && !watchAvailable && !recordActionFocusable
+            if (handheld || nothingElseFocusable) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,modifier = (if (nothingElseFocusable) Modifier.focusRequester(initialFocus) else Modifier).dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)
@@ -1278,7 +1334,7 @@ private fun RecordingDialog(
     val playing = livePlaybackIndicator("recording", entry.uuid)
     val openCurrent = com.ambient.tv.companion.LocalOpenActivePlayback.current
     val initialFocus = remember(entry.uuid) { FocusRequester() }
-    LaunchedEffect(entry.uuid) { delay(60); runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(entry.uuid) { delay(60); runBestEffort { initialFocus.requestFocus() } }
     AppDialog(
         onDismiss = onDismiss,
         title = entry.title,
@@ -1305,14 +1361,17 @@ private fun RecordingDialog(
             if (connectionRequired) TvActionButton(text = stringResource(R.string.home_retry), onClick = onRetry,
                 loading = retrying, enabled = !retrying, modifier = Modifier.focusRequester(initialFocus))
             if (finished) {
-                if (canPlay) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onPlay() }, selected = true, modifier = Modifier.focusRequester(initialFocus))
+                if (canPlay) TvActionButton(text = stringResource(if (playing != null) R.string.playback_open else R.string.tvh_watch), onClick = { if (playing != null) openCurrent(playing) else onPlay() }, prominent = true, modifier = Modifier.focusRequester(initialFocus))
                 if (canManage) TvActionButton(text = stringResource(R.string.tvh_delete_recording), onClick = onDelete, loading = busy, modifier = if (!canPlay && !busy) Modifier.focusRequester(initialFocus) else Modifier)
             } else {
                 if (canEdit) TvActionButton(text = stringResource(R.string.tvh_edit), onClick = onEdit, enabled = !busy, modifier = if (!busy) Modifier.focusRequester(initialFocus) else Modifier)
                 if (canManage) TvActionButton(text = stringResource(if (entry.isActivelyRecording()) R.string.player_record_stop else R.string.tvh_cancel_recording), onClick = onCancel, loading = busy, modifier = if (!canEdit && !busy) Modifier.focusRequester(initialFocus) else Modifier)
             }
             val actionTakesFocus = (finished && canPlay) || (!busy && (canManage || (canEdit && !finished)))
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = if (!connectionRequired && !actionTakesFocus) Modifier.focusRequester(initialFocus) else Modifier)
+            // The remote's Back key closes the dialog; keep a button on handhelds or when
+            // nothing else can take the focus.
+            val backTakesFocus = !connectionRequired && !actionTakesFocus
+            if (LocalHandheldUi.current || backTakesFocus) TvActionButton(text = stringResource(R.string.back), onClick = onDismiss,modifier = (if (backTakesFocus) Modifier.focusRequester(initialFocus) else Modifier).dialogFooterStart())
         },
     ) {
         if (connectionRequired) Text(stringResource(R.string.offline_browse_saved_body), style = MaterialTheme.typography.bodyMedium)
@@ -1326,5 +1385,8 @@ private fun RecordingDialog(
 private fun formatTime(epochSeconds: Long): String = DateTimeFormatter.ofPattern("HH:mm")
     .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
 
-private fun formatDateTime(epochSeconds: Long): String = DateTimeFormatter.ofPattern("EEE dd.MM. HH:mm")
-    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+private fun formatDateTime(epochSeconds: Long): String {
+    val locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)
+    return DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEddMMHHmm", "EEE dd.MM. HH:mm"), locale)
+        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+}

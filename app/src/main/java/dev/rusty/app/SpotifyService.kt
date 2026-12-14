@@ -1,6 +1,7 @@
 package dev.rusty.app
 
 import com.ambient.tv.spotify.playback.LibrespotNativeStateBus
+import com.ambient.tv.util.runBestEffort
 
 /**
  * JNI callback target expected by Rusty's librespot core. This is intentionally not an Android
@@ -12,7 +13,7 @@ class SpotifyService {
         @JvmStatic fun onReceiverRenamed(newName: String) = LibrespotNativeStateBus.starting(newName)
         @JvmStatic fun onNativeReceiverConnected(username: String?) {
             LibrespotNativeStateBus.connected(username)
-            if (NativeBridge.available) runCatching { NativeBridge.requestAccessToken() }
+            if (NativeBridge.available) runBestEffort { NativeBridge.requestAccessToken() }
         }
         @JvmStatic fun onNativeReceiverDisconnected() = LibrespotNativeStateBus.disconnected()
         /** Ambient TV patch: why a sign-in (Connect handoff or access token) failed. */

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">게임 종료</string>
+    <string name="game_rewind">되감기</string>
+    <string name="game_rewind_buffer_seconds">약 %1$.1f초</string>
+    <string name="game_rewind_hold">길게 눌러 되감기</string>
+    <string name="game_rewind_timeline_live">현재</string>
+    <string name="game_rewind_timeline_back">%1$.1f초 전</string>
+    <string name="game_reset_failed">게임을 다시 시작할 수 없습니다</string>
+    <string name="game_netplay_synchronizing">게임 상태 동기화 중…</string>
+</resources>

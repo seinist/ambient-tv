@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -72,6 +73,7 @@ import com.ambient.tv.ui.player.OsdKeyState
 import com.ambient.tv.ui.player.OsdContent
 import com.ambient.tv.ui.player.OsdSeekSteps
 import com.ambient.tv.ui.player.OsdKeyTarget
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewModel = hiltViewModel()) {
@@ -82,7 +84,9 @@ fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewM
     }.collectAsState(initial = viewModel.state.value.current?.id)
     var lastTrackId by remember { mutableStateOf(trackId) }
     SideEffect { if (trackId != null) lastTrackId = trackId }
-    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel) {
+    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel, observeMediaPerformanceIdentity = false) {
+        val chrome = com.ambient.tv.ui.player.LocalPlayerChromeState.current
+        SideEffect { chrome?.panels?.performanceSession?.observeItem(trackId) }
         SpotifyPlayerContent({ onBack(lastTrackId) }, viewModel)
     }
 }
@@ -91,7 +95,9 @@ fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewM
 private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerViewModel) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val state by viewModel.state.collectAsState()
+    val playback = viewModel.state.collectAsState()
+    // Transport position ticks belong to the seekbar, not to the full visualizer/OSD tree.
+    val state by rememberSpotifyPlayerChrome(playback)
     val operationFeedback by viewModel.operationFeedback.collectAsState()
     val track = state.current
     val timelineDurationMs = rememberPlayerTimelineDuration(
@@ -146,7 +152,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         when {
             handheld -> onBack()
             controlsVisible -> {
-                runCatching { rootFocusRequester.requestFocus() }
+                runBestEffort { rootFocusRequester.requestFocus() }
                 controlsVisible = false
             }
             else -> onBack()
@@ -155,7 +161,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     com.ambient.tv.ui.player.PlayerControlsAutoHide(
         controlsVisible, state.playing, panel != UnifiedPlayerPanel.NONE,
     ) { visible ->
-        if (!visible) runCatching { rootFocusRequester.requestFocus() }
+        if (!visible) runBestEffort { rootFocusRequester.requestFocus() }
         controlsVisible = visible
     }
     RequestPlayerOverlayFocus(
@@ -172,14 +178,15 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         seekBy(deltaMs)
         osd.showSeekFeedback()
     }
-    val projectMBrowser = rememberProjectMBrowser(viewModel.projectmPresetCategoryKey)
+    val projectm by viewModel.projectmSettingsChanges.collectAsState(initial = viewModel.projectmSettings())
+    val projectMBrowser = rememberProjectMBrowser(projectm.categoryKey)
     CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
     Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocusRequester).onPreviewKeyEvent { event ->
         // Shared remote handling (PlayerOsdKeys) for music: −10 s / +30 s jumps, tracks for next/previous.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
             OsdKeyState(OsdContent.MUSIC, controlsVisible && !osd.seekFeedback && !osd.closing, panel != UnifiedPlayerPanel.NONE, osd.seekFeedback, closing = osd.closing, seekBarFocused = osd.seekBarFocused),
-            com.ambient.tv.ui.player.progressiveOsdSeekSteps(viewModel.seekJumpMs, state.positionMs, timelineDurationMs, osd,
+            com.ambient.tv.ui.player.progressiveOsdSeekSteps(viewModel.seekJumpMs, playback.value.positionMs, timelineDurationMs, osd,
                 backMs = 10_000L, forwardMs = 30_000L),
             object : OsdKeyTarget {
                 override fun isPlaying() = state.playing
@@ -204,10 +211,10 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
             "spectrum" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), analyzer = viewModel.analyzer)
             "projectm" -> ProjectMVisualizer(
                 analyzer = viewModel.analyzer,
-                intervalSeconds = viewModel.projectmPresetIntervalSeconds,
-                transitionSeconds = viewModel.projectmTransitionSeconds,
-                qualityKey = viewModel.projectmQualityKey,
-                categoryKey = viewModel.projectmPresetCategoryKey,
+                intervalSeconds = projectm.intervalSeconds,
+                transitionSeconds = projectm.transitionSeconds,
+                qualityKey = projectm.qualityKey,
+                categoryKey = projectm.categoryKey,
                 showControls = false,
                 browser = projectMBrowser,
                 modifier = Modifier.fillMaxSize(),
@@ -236,6 +243,14 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
+        PerformanceOsd(mediaPlayback = false, draw = track != null && panel != UnifiedPlayerPanel.DETAILS,
+            externalContent = { level ->
+                if (level >= 1) {
+                    com.ambient.tv.ui.performance.PerformanceLine(
+                        stringResource(R.string.settings_spotify_audio_quality),
+                        stringResource(R.string.unit_kbps, com.ambient.tv.ui.player.videoImagePreferences(androidx.compose.ui.platform.LocalContext.current).spotifyBitrateKbps))
+                }
+            })
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(
@@ -256,7 +271,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 )
                 PlayerTimelineSlot {
                     TvPlayerSeekBar(
-                        state.positionMs,
+                        playback.value.positionMs,
                         timelineDurationMs,
                         onSeekBy = ::seekBy,
                         onInteraction = osd::interact,
@@ -269,12 +284,16 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 PlayerTechBadgeRow {
                     MetaBadge(com.ambient.tv.ui.common.systemName(com.ambient.tv.ui.common.MediaSystem.SPOTIFY), emphasized = true)
                     MetaBadge("NATIVE")
+                    if (state.connected && track != null) {
+                        val quality = com.ambient.tv.ui.player.videoImagePreferences(androidx.compose.ui.platform.LocalContext.current).spotifyBitrateKbps
+                        com.ambient.tv.ui.player.formatNerdBitrate(quality.toLong() * 1000L)?.let { MetaBadge("≈$it") }
+                    }
                     if (state.connected) MetaBadge(state.deviceName)
                 }
                 PlayerControlBar(
                     player = com.ambient.tv.ui.player.OsdPlayer.SPOTIFY,
                     leftContent = {
-                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, enabled = state.canSkipPrevious, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                         PlayerIconButton(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             stringResource(if (state.playing) R.string.spotify_pause else R.string.player_play),
@@ -283,7 +302,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                             primary = true,
                         )
                         PlayerIconButton(Icons.Default.Stop, stringResource(R.string.player_stop), { viewModel.stop(); onBack() }, osd = com.ambient.tv.ui.player.OsdButton.STOP)
-                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, enabled = state.canSkipNext, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                     },
                     rightContent = {
                         PlayerExitButton(onBack)
@@ -355,3 +374,41 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     }
 }
 private fun formatMs(ms: Long): String = com.ambient.tv.ui.common.formatPlaybackClock(ms)
+
+/** Only the fields consumed by player chrome. Queue contents and transport ticks are not UI
+ * dependencies here; the derived next/previous capability remains authoritative. */
+internal data class SpotifyPlayerChromeState(
+    val current: com.ambient.tv.spotify.SpotifyTrack?,
+    val durationMs: Long,
+    val connected: Boolean,
+    val playing: Boolean,
+    val deviceName: String,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+    val shuffle: Boolean,
+    val repeatMode: Int,
+    val volume: Int,
+    val error: String?,
+)
+
+internal fun spotifyPlayerChromeState(state: com.ambient.tv.spotify.SpotifyPlaybackState): SpotifyPlayerChromeState =
+    SpotifyPlayerChromeState(
+        current = state.current,
+        durationMs = state.durationMs,
+        connected = state.connected,
+        playing = state.playing,
+        deviceName = state.deviceName,
+        canSkipPrevious = state.canSkipPrevious,
+        canSkipNext = state.canSkipNext,
+        shuffle = state.shuffle,
+        repeatMode = state.repeatMode,
+        volume = state.volume,
+        error = state.error,
+    )
+
+@Composable
+internal fun rememberSpotifyPlayerChrome(
+    playback: State<com.ambient.tv.spotify.SpotifyPlaybackState>,
+): State<SpotifyPlayerChromeState> = remember(playback) {
+    derivedStateOf(structuralEqualityPolicy()) { spotifyPlayerChromeState(playback.value) }
+}

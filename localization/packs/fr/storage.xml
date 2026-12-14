@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Emplacement de stockage</string>
+    <string name="settings_page_storage_hint">Placez les caches, bases de données et la ludothèque sur un support externe</string>
+    <string name="settings_storage_intro">Les données volumineuses pouvant être recréées peuvent être stockées sur un support externe (clé USB, disque USB, carte SD) si le stockage interne vient à manquer. Les paramètres, connexions, sauvegardes de jeux et progression de lecture restent en interne.</string>
+    <string name="settings_storage_location">Support de stockage</string>
+    <string name="settings_storage_no_drive">Aucun support externe connecté. Branchez une clé USB ou une carte SD et rouvrez cette page.</string>
+    <string name="settings_storage_internal">Stockage interne (%1$s libres)</string>
+    <string name="settings_storage_internal_short">stockage interne</string>
+    <string name="settings_storage_drive">%1$s (%2$s libres)</string>
+    <string name="settings_storage_drive_generic">Support externe</string>
+    <string name="settings_storage_groups">Éléments à déplacer</string>
+    <string name="settings_storage_groups_hint">La ludothèque contient les métadonnées collectées. En la stockant sur le support, vous évitez de rescanner les jeux et de récupérer leurs métadonnées après une réinstallation.</string>
+    <string name="settings_storage_group_caches">Caches et bases de données (images, guide des programmes, cache de navigation, tags audio, IPTV)</string>
+    <string name="settings_storage_group_games">Ludothèque et cache ROM</string>
+    <string name="settings_storage_app_folder_hint">Sans l’autorisation « Accès à tous les fichiers », les données résident dans le dossier de l’application sur le support et sont supprimées à la désinstallation. Avec cette autorisation, elles sont conservées dans le dossier « AmbientTV ».</string>
+    <string name="settings_storage_existing">Données sur le support</string>
+    <string name="settings_storage_existing_hint">Le support contient déjà des données Ambient TV (dernière utilisation : %1$s).</string>
+    <string name="settings_storage_existing_use">Utiliser les données existantes</string>
+    <string name="settings_storage_existing_replace">Écraser avec les données actuelles</string>
+    <string name="settings_storage_current">Actuellement : %1$s, espace utilisé : %2$s</string>
+    <string name="settings_storage_missing">Le support choisi est absent. Ambient TV utilise le stockage interne ; les données du support restent intactes.</string>
+    <string name="settings_storage_apply">Appliquer et redémarrer</string>
+    <string name="settings_storage_restart_hint">Ambient TV redémarre et déplace les données avant toute ouverture de celles-ci.</string>
+    <string name="storage_drive_removed">Le support contenant les données Ambient TV a été retiré. Rebranchez-le ; en attendant, certains contenus ne peuvent pas être chargés.</string>
+</resources>

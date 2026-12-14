@@ -36,16 +36,14 @@ internal fun SleepTimerControls(config: SleepTimerConfig, isLive: Boolean, chang
         onSelected = { key ->
             val kind = SleepTimerKind.valueOf(key)
             if (kind != userKind) change(sleepConfig(kind, sleepDurations(kind).firstOrNull() ?: 0, android.os.SystemClock.elapsedRealtime()))
-        },
-    )
+        }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_sleep_trigger)))
     val durations = sleepDurations(config.kind)
     if (durations.isNotEmpty()) PlayerDropUpSelector(
         label = stringResource(R.string.player_sleep_after_time),
-        value = "${config.minutes} min",
-        options = durations.map { it.toString() to "$it min" },
+        value = stringResource(R.string.settings_sleep_minutes, config.minutes),
+        options = durations.map { it.toString() to stringResource(R.string.settings_sleep_minutes, it) },
         selectedKey = config.minutes.toString(),
-        onSelected = { change(sleepConfig(config.kind, it.toInt(), android.os.SystemClock.elapsedRealtime())) },
-    )
+        onSelected = { change(sleepConfig(config.kind, it.toInt(), android.os.SystemClock.elapsedRealtime())) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_sleep_after_time)))
     when (config.kind) {
         SleepTimerKind.PAUSE_INACTIVITY -> RightPanelSectionTitle(stringResource(R.string.player_sleep_pause_hint))
         SleepTimerKind.USER_INACTIVITY -> RightPanelSectionTitle(stringResource(R.string.player_sleep_input_hint))
@@ -59,7 +57,6 @@ internal fun SleepTimerControls(config: SleepTimerConfig, isLive: Boolean, chang
             value = stringResource(R.string.player_on),
             options = listOf("on" to stringResource(R.string.player_on), "skip" to stringResource(R.string.player_sleep_skip_today)),
             selectedKey = "on",
-            onSelected = { key -> if (key == "skip") com.ambient.tv.ui.player.SleepSession.skipDailyStopToday() },
-        )
+            onSelected = { key -> if (key == "skip") com.ambient.tv.ui.player.SleepSession.skipDailyStopToday() }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_player_sleep_daily_stop)))
     }
 }

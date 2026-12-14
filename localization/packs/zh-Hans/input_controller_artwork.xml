@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">手柄插图</string>
+    <string name="input_controller_artwork_credit">手柄插图由 Kieran McClung 绘制。</string>
+    <string name="input_controller_artwork_details">来源、更改和许可证</string>
+    <string name="input_controller_artwork_modifications">原始 SVG 路径已转换为 Android 矢量图，裁剪了边距，保留了比例并应用主题颜色。</string>
+</resources>

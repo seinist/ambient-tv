@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">TVHeadend tarafından bildirilen HbbTV uygulamaları, önce TV akışını başlatmadan açılabilir. Bazı uygulamalar yine de yayın kanalı gerektirir: gerekirse Kanalı izle seçeneğini ve oynatıcıdaki HbbTV kontrolünü kullanın.</string>
+    <string name="tvh_hbbtv_browse_empty">Bu kanallar için HbbTV uygulaması bildirilmedi. TVHeadend meta verilerini kontrol edip yenileyin.</string>
+    <string name="tvh_hbbtv_watch_channel">Kanalı izle</string>
+    <string name="settings_tvh_htsp_port">HTSP bağlantı noktası (HbbTV keşfi)</string>
+</resources>

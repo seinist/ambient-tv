@@ -20,6 +20,7 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.spotify.SpotifyRepository
+import com.ambient.tv.spotify.SpotifyPlaybackState
 import com.ambient.tv.ui.common.artworkAccentSurface
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
@@ -33,9 +34,9 @@ internal val LocalOpenActivePlayback = compositionLocalOf<(PlaybackIndicator) ->
 /** Tile consumers observe identity/phase only, never the once-per-second playhead. */
 @Composable
 internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: CompanionMediaMapper,
-    spotify: SpotifyRepository, onOpenLocal: (String) -> Unit, content: @Composable () -> Unit) {
+    spotify: SpotifyRepository?, onOpenLocal: (String) -> Unit, content: @Composable () -> Unit) {
     val session by BackgroundPlaybackSession.snapshot.collectAsState()
-    val music by spotify.playback.collectAsState()
+    val music = spotify?.playback?.collectAsState()?.value ?: remember { SpotifyPlaybackState() }
     val companion by manager.state.collectAsState()
     val handheld = LocalHandheldUi.current
     val localName = stringResource(if (handheld) R.string.companion_this_phone else R.string.playback_this_tv)
@@ -49,8 +50,10 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
         }
     val projected = listOfNotNull(remote?.let { indicator(it, true, companion.target?.name.orEmpty()) }, indicator(local, false, localName))
     val indicators = remember(projected) { projected }
-    val readSources = mapper.browseSources()
-    val sources = remember(readSources) { readSources }
+    val sourceCache = remember(mapper) { PlaybackBrowseSourceCache() }
+    // Only the source families consumed by visible playback badges need a projection.
+    // The mapper still reads their current settings on every presentation update.
+    val sources = mapper.browseSources(sourceCache, playbackBrowseDemand(indicators))
     val timelines = listOfNotNull(remote?.let { true to it }, false to local)
     val latestRoute = rememberUpdatedState(if (useSpotifyPlayback(session, music)) com.ambient.tv.ui.navigation.Destinations.spotifyPlayer() else session.metadata?.route)
     val openLocal = rememberUpdatedState(onOpenLocal)
@@ -64,15 +67,26 @@ internal fun PlaybackPresentationProvider(manager: CompanionManager, mapper: Com
 
 @Composable
 internal fun playbackIndicator(item: MediaItem): PlaybackIndicator? {
+    val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
     val sources = LocalPlaybackBrowseSources.current
-    return LocalPlaybackIndicators.current.firstOrNull { it.matches(item, sources) }
+    // A card may recompose on focus, artwork or progress updates. Badge identity only
+    // depends on the current provider scopes, playback indicators and these media keys.
+    return remember(item.ratingKey, item.linkedRatingKeys, item.type, sources, indicators) {
+        indicators.firstOrNull { it.matches(item, sources) }
+    }
 }
 
 @Composable
-internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? =
-    LocalPlaybackIndicators.current.firstOrNull { samePlaybackMedia(it.media, media) ||
-        (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
-        (media.kind in setOf("spotify:album", "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+internal fun playbackIndicator(media: CompanionMedia): PlaybackIndicator? {
+    val indicators = LocalPlaybackIndicators.current
+    if (indicators.isEmpty()) return null
+    return remember(media, indicators) {
+        indicators.firstOrNull { samePlaybackMedia(it.media, media) ||
+            (media.kind == "youtube" && it.media.kind == "youtube" && media.id == it.media.id) ||
+            ((media.kind == "spotify:album" || media.kind == "spotify:artist") && it.media.kind == "spotify:track" && media.id in it.parentIds) }
+    }
+}
 
 @Composable
 internal fun playbackPhaseLabel(phase: String): String = stringResource(when (phase) {
@@ -118,7 +132,7 @@ internal fun PlaybackStatusSection(indicator: PlaybackIndicator?) {
         Text(stringResource(R.string.playback_status_on_device, playbackPhaseLabel(indicator.phase), indicator.device),
             color = if (indicator.phase == "error") MaterialTheme.colorScheme.error else com.ambient.tv.ui.theme.LocalPlaybackAccent.current.text, style = MaterialTheme.typography.bodyMedium)
         frame.subtitle.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2) }
-        if (frame.isLive) Text("LIVE", style = MaterialTheme.typography.labelMedium)
+        if (frame.isLive) Text(stringResource(R.string.youtube_live_badge), style = MaterialTheme.typography.labelMedium)
         else if (frame.duration > 0) {
             Text("${playbackTime(frame.position)} / ${playbackTime(frame.duration)}", style = MaterialTheme.typography.bodySmall)
             com.ambient.tv.ui.common.PlaybackStatusBar(

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Apparence de la manette</string>
+    <string name="input_device_model_hint">Ajustez l’image et les libellés des boutons pour %1$s.</string>
+    <string name="input_device_model_auto">Automatique : %1$s</string>
+    <string name="input_device_model_generic">Manette générique</string>
+    <string name="input_device_model_xbox">Famille Xbox</string>
+    <string name="input_device_model_playstation">Famille PlayStation</string>
+    <string name="input_device_model_nintendo">Famille Nintendo</string>
+    <string name="input_device_phone_offline">Associé · hors ligne</string>
+    <string name="input_device_phone_connected">Connecté</string>
+    <string name="input_device_phone_active">Actif · joueur %1$d</string>
+    <string name="input_device_connect_phone">Connecter un téléphone</string>
+    <string name="input_device_no_controller">Connectez un appareil ou associez un téléphone pour attribuer les boutons.</string>
+    <string name="input_device_touch_available">Aucun appareil externe connecté.</string>
+</resources>

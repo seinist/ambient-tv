@@ -1,0 +1,33 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -170,6 +170,11 @@
+     bool setNativeShaderPresetPath(const std::string& path);
+     void setNativeFullscreenActive(bool active) { nativePresentation.setFullscreenActive(active); }
+     void beginNativeStep() { nativePresentation.beginStep(); }
+-    void invalidateNativeFrame() { nativePresentation.invalidateFrame(); }
++    void invalidateNativeFrame() {
++        nativePresentation.invalidateFrame();
++        // Explicit lifecycle invalidation, not an ordinary beginNativeStep.
++        // Revoke presented/transfer/shader evidence while preserving ready/fallback.
++        nativeSdrStatus.fetch_and(1u | 2u | 8u, std::memory_order_acq_rel);
++    }
+     // Outside retro_run, explicit serialization/restore/reset cannot assume
+     // that only the current index owns frontend GPU work.
+@@ -209,5 +214,5 @@
+     // own work completes; the old EGL lease independently owns its AHB reference.
+     bool retireBridgeForContextReplacement() {
+-        nativePresentation.invalidateFrame();
++        invalidateNativeFrame();
+         if (hasFatalError() || shutdownReady) return false;
+         // A bridge-free source is owned by a core lease, not by the dead
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2600,5 +2600,5 @@
+     if (changingState) {
+         if (!materializeRetainedBridge()) return false;
+-        nativePresentation.invalidateFrame();
++        invalidateNativeFrame();
+         // Never reuse a pre-reset or pre-restore VkImage. The next VALID
+         // video callback needs a fresh set_image from the core.

@@ -9,6 +9,7 @@ import com.ambient.tv.games.RaAchievement
 import com.ambient.tv.games.RaConsoles
 import com.ambient.tv.games.RaGame
 import com.ambient.tv.games.RetroAchievementsClient
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,7 +83,7 @@ class GameAchievements(private val client: RetroAchievementsClient, private val 
                     .map { RetroAchievementDefinition(it.id, it.memAddr) }
                 view.achievementUnlockListener = { id -> scope.launch { onUnlocked(id) } }
                 val consoleId = raGame.consoleId.takeIf { it > 0 } ?: console
-                if (armed.isNotEmpty()) view.queueEvent { runCatching { RetroCoreRuntime.core.initAchievements(armed, consoleId) } }
+                if (armed.isNotEmpty()) view.queueEvent { runBestEffort { RetroCoreRuntime.core.initAchievements(armed, consoleId) } }
                 state = GameAchievementState.Active(raGame.copy(achievements = watchable), hardcoreRequested)
                 while (isActive) {
                     delay(PING_MS)
@@ -118,7 +119,7 @@ class GameAchievements(private val client: RetroAchievementsClient, private val 
     internal fun stop(view: RetroViewPort) {
         job?.cancel()
         view.achievementUnlockListener = null
-        if (state is GameAchievementState.Active) view.queueEvent { runCatching { RetroCoreRuntime.core.clearAchievements() } }
+        if (state is GameAchievementState.Active) view.queueEvent { runBestEffort { RetroCoreRuntime.core.clearAchievements() } }
     }
 
     private companion object {

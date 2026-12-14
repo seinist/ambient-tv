@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.navigation
 
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.ambient.tv.ui.common.dialogFooterStart
 import kotlinx.coroutines.flow.map
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
@@ -96,6 +97,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.Gold
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.trailers.TrailerFeed
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -103,14 +105,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // inset (32 dp) leaves 16 dp to the pill. Scrolled rows end at the opaque strip.
 private val SIDEBAR_BRAND_SLOT_HEIGHT = 36.dp
 private val SIDEBAR_BRAND_HEIGHT = 28.dp
-private val SIDEBAR_SUBMENU_WORDMARK_HEIGHT = 26.dp
-private val SIDEBAR_SUBMENU_WORDMARK_Y_OFFSET = 2.dp
-private val SIDEBAR_SUBMENU_SEPARATOR_GAP = 19.dp
-// Submenu rows (2dp outer padding + this) put their icon 17dp in from the row edge, like the main rail.
-private val SUBMENU_ICON_INSET = 15.dp
 private const val PAGE_BACK_ID = "page-back"
-// A group unfolds with the rail's own timing, so opening the rail and opening a group feel alike.
-private const val SIDEBAR_GROUP_MS = 220
 private const val SIDEBAR_OPEN_MS = 260
 private val SIDEBAR_ROW_MIN_HEIGHT = 36.dp
 private val SIDEBAR_ROW_PAD_H = 14.dp
@@ -130,6 +125,7 @@ internal fun sidebarRowOfflineKey(row: SidebarNavRow.Item): String? {
         row.opensPage -> row.systemId
         id.startsWith("files:source:") -> "files:" + id.removePrefix("files:source:")
         id.startsWith("dlna:") && id != "dlna:manage" -> id
+        id.startsWith("moonlight:host:") -> "moonlight:" + id.removePrefix("moonlight:host:")
         id == WEATHER_MENU_ID -> "weather"
         else -> null
     }
@@ -284,6 +280,10 @@ internal fun SidebarContent(
             ROMM_MENU_ID, menuSystemName(MediaSystem.ROMM), Icons.Filled.SportsEsports, system = MediaSystem.ROMM,
             entries = rommMenuDestinations(sidebarState),
         ))
+        if (sidebarState.moonlightEnabled) add(MenuSystem(
+            MOONLIGHT_MENU_ID, menuSystemName(MediaSystem.MOONLIGHT), Icons.Filled.SportsEsports,
+            system = MediaSystem.MOONLIGHT, entries = moonlightMenuDestinations(sidebarState),
+        ))
         if (plexShown) add(MenuSystem("plex", menuSystemName(MediaSystem.PLEX), Icons.Filled.VideoLibrary, system = MediaSystem.PLEX, entries =
             providerMenuDestinations(sidebarState, "plex")))
         if (jellyfinShown) add(MenuSystem("jellyfin", menuSystemName(MediaSystem.JELLYFIN), Icons.Filled.VideoLibrary, system = MediaSystem.JELLYFIN, entries =
@@ -422,9 +422,10 @@ internal fun SidebarContent(
         currentRadioSectionKey, currentTelegramSectionKey,
     )
     val activeSystem = systems.firstOrNull { system -> system.entries.any { it.isActive(activeRoute) } }
+        ?: systems.firstOrNull { it.id == sidebarGameSystemId(currentRoute) }
     // Home: systems that contribute home-like rows (media servers, Live TV, YT, Spotify). Files-only has no Home.
     // Search: only backends SearchViewModel can query — FilesRepository.search is a stub, so Files is excluded.
-    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, sidebarState.telegramHomeEnabled && telegramEnabled)
+    val showHome = sidebarState.trailersConfigured || sidebarShowsHome(plexShown, jellyfinShown, embyShown, tvheadendUsable, youtubeEnabled, spotifyEnabled, sidebarState.radioHomeEnabled, sidebarState.telegramHomeEnabled && telegramEnabled, sidebarState.moonlightEnabled && sidebarState.moonlightHomeEnabled)
     val showSearch = sidebarShowsGlobalSearch(
         plexConfigured = plexShown,
         jellyfinConfigured = jellyfinShown,
@@ -435,6 +436,7 @@ internal fun SidebarContent(
         radioEnabled = radioEnabled,
         telegramCanSearch = com.ambient.tv.data.telegram.telegramSearchAvailable(
             com.ambient.tv.modules.SystemModuleAvailability.monogramOffered, sidebarState.telegramEnabled, sidebarState.telegramAuthorized),
+        moonlightConfigured = sidebarState.moonlightEnabled,
     )
     val globals = buildList {
         // Plex-style order: Search above Home.
@@ -517,7 +519,7 @@ internal fun SidebarContent(
     fun parkFocus() {
         // Route focus through the always-present pill anchor before the visible page changes.
         anchorHold = true
-        runCatching { requester("pill").requestFocus() }
+        runBestEffort { requester("pill").requestFocus() }
     }
     fun restoreEntry() {
         // Opening the bar while a system is active starts on that system's page, on the active
@@ -638,7 +640,7 @@ internal fun SidebarContent(
             lastFocused = lastFocusedId,
             safeAnchor = safeAnchor,
         )
-        runCatching { requester(fallback).requestFocus() }
+        runBestEffort { requester(fallback).requestFocus() }
         anchorHold = false
         onEntryRequestConsumed()
     }
@@ -1033,7 +1035,7 @@ internal fun SidebarContent(
             hint = stringResource(R.string.settings_exit_app_confirm_hint),
             scrollable = false,
             footer = {
-                TvActionButton(text = stringResource(R.string.settings_link_cancel), onClick = close)
+                TvActionButton(text = stringResource(R.string.settings_link_cancel), onClick = close, modifier = Modifier.dialogFooterStart())
                 TvActionButton(
                     text = stringResource(R.string.settings_exit_app_action),
                     icon = Icons.Filled.PowerSettingsNew,

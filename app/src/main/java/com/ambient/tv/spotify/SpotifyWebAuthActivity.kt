@@ -58,6 +58,7 @@ import com.ambient.tv.ui.input.PointerIconFrameLayout
 import com.ambient.tv.ui.input.PointerIdleSurface
 import com.ambient.tv.ui.input.PointerVisibility
 import com.ambient.tv.ui.theme.AmbientTvTheme
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -75,6 +76,10 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class SpotifyWebAuthActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrap(newBase))
+    }
+
     @Inject lateinit var authManager: SpotifyAuthManager
     @Inject lateinit var preferences: AppPreferences
     private var completing = false
@@ -113,6 +118,7 @@ class SpotifyWebAuthActivity : ComponentActivity() {
                 accentColorKey = preferences.accentColorKey,
                 accentStyleKey = preferences.accentStyleKey,
                 accentMotionKey = preferences.accentMotionKey,
+                accentGestureKey = preferences.accentGestureKey,
                 customAccentHex = preferences.customAccentHex,
                 customPlaybackAccentHex = preferences.customPlaybackAccentHex,
                 complementaryPlayback = preferences.dualAccentEnabled,
@@ -168,7 +174,7 @@ class SpotifyWebAuthActivity : ComponentActivity() {
         val focus = remember { FocusRequester() }
         val television = isTelevision(LocalContext.current)
         BackHandler { finish() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        LaunchedEffect(Unit) { runBestEffort { focus.requestFocus() } }
         BoxWithConstraints(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
@@ -183,7 +189,7 @@ class SpotifyWebAuthActivity : ComponentActivity() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                auth.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+                auth.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TvActionButton(
                         text = stringResource(R.string.spotify_qr_on_device),

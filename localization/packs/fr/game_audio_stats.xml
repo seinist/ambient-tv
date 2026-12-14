@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Inconnu</string>
+    <string name="game_audio_format_metric">Format audio du jeu</string>
+    <string name="game_audio_queue_metric">Mise en mémoire tampon audio du jeu</string>
+    <string name="game_audio_drops_metric">Pertes de trames audio du jeu</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d canaux</string>
+    <string name="game_audio_device_line">Appareil %1$s · rafale %2$s · callback %3$s trames</string>
+    <string name="game_audio_queue_line">File de l’application : %1$.1f ms (%2$d/%3$d trames)</string>
+    <string name="game_audio_sink_buffer_line">Taille du tampon de sortie : %1$.1f ms (pas le délai de sortie)</string>
+    <string name="game_audio_drops_line">Manquantes %1$d · %2$d trames PCM écartées · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Synchronisation audio du jeu</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Délai de sortie estimé %1$s · rapport de rééchantillonnage %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d échantillons)</string>
+</resources>

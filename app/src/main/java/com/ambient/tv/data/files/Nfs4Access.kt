@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -20,8 +21,8 @@ internal class Nfs4Access {
         }
     }
 
-    private class Connection(val source: FileSource) : Closeable {
-        val rpc = NfsRpc(source, source.port)
+    private class Connection(val source: FileSource, owner: NfsScanSocketOwner? = null) : Closeable {
+        val rpc = NfsRpc(source, source.port, owner)
         fun compound(ops: Int, build: NfsXdr.() -> Unit): Result {
             var attempt = 0
             while (true) {
@@ -59,10 +60,15 @@ internal class Nfs4Access {
     private data class Attr(val type: Int, val size: Long, val modified: Long, val error: Int = 0)
 
     /** One NFSv4 COMPOUND connection per scan worker; zero extra TCP sessions per ROM. */
-    inner class ScanSession(source: FileSource) : Closeable {
+    inner class ScanSession(source: FileSource, owner: NfsScanSocketOwner? = null) : Closeable {
         private val config = source.validated().also { require(it.nfsVersion == 4) }
-        private val connection = Connection(config)
+        private val connection = Connection(config, owner)
         @Volatile private var closed = false
+        fun list(relative: String, limit: Int, accept: (FileEntry) -> Boolean): FileListing {
+            if (closed) throw IOException("Scan session closed")
+            return listOnConnection(connection, config, relative, limit, accept)
+        }
+
         fun open(path: String): SeekableMedia {
             if (closed) throw IOException("Scan session closed")
             val (handle, attr) = connection.resolve(path)
@@ -106,6 +112,11 @@ internal class Nfs4Access {
     }
 
     fun list(source: FileSource, relative: String, limit: Int, accept: (FileEntry) -> Boolean): FileListing = Connection(source.validated()).use { connection ->
+        listOnConnection(connection, source, relative, limit, accept)
+    }
+
+    private fun listOnConnection(connection: Connection, source: FileSource, relative: String, limit: Int,
+                              accept: (FileEntry) -> Boolean): FileListing {
         val (handle, attr) = connection.resolve(relative)
         if (attr.type != NF4DIR) throw IOException("Not a directory")
         val entries = mutableListOf<FileEntry>()
@@ -128,13 +139,13 @@ internal class Nfs4Access {
                 if (entryAttr.type != NF4REG && entryAttr.type != NF4DIR) continue
                 val entry = FileEntry(source.id, child, name, entryAttr.type == NF4DIR, entryAttr.size, entryAttr.modified, FilePaths.mime(name))
                 if (!entry.directory && !accept(entry)) continue
-                if (entries.size >= limit) return@use FileListing(entries, true)
+                if (entries.size >= limit) return FileListing(entries, true)
                 entries += entry
             }
             eof = reply.int() != 0
             if (!eof && cookie == previousCookie) throw IOException("Directory did not advance")
         }
-        FileListing(entries, false)
+        return FileListing(entries, false)
     }
 
     fun stat(source: FileSource, path: String): FileEntry = Connection(source.validated()).use { connection ->
@@ -172,12 +183,12 @@ internal class Nfs4Access {
                     } finally {
                         // A connection left mid-reply (error, interrupt) is out of step: never reuse it.
                         if (reusable && !closed) spare.add(conn) else conn.close()
-                        if (closed) spare.forEach { runCatching { it.close() } }
+                        if (closed) spare.forEach { runBestEffort { it.close() } }
                     }
                 }
                 override fun close() {
                     closed = true
-                    while (true) { val conn = spare.poll() ?: break; runCatching { conn.close() } }
+                    while (true) { val conn = spare.poll() ?: break; runBestEffort { conn.close() } }
                 }
             }
         } catch (e: Throwable) { connection.close(); throw e }

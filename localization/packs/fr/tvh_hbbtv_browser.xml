@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Les applications HbbTV signalées par TVHeadend peuvent être ouvertes sans lancer d’abord le flux TV. Certaines nécessitent toutefois une chaîne de diffusion : utilisez Regarder la chaîne et la commande HbbTV du lecteur si nécessaire.</string>
+    <string name="tvh_hbbtv_browse_empty">Aucune application HbbTV signalée pour ces chaînes. Vérifiez les métadonnées de TVHeadend et actualisez.</string>
+    <string name="tvh_hbbtv_watch_channel">Regarder la chaîne</string>
+    <string name="settings_tvh_htsp_port">Port HTSP (détection HbbTV)</string>
+</resources>

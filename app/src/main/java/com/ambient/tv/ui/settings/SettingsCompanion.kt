@@ -60,7 +60,7 @@ private fun CompanionDevicesSection(vm: CompanionViewModel = hiltViewModel()) {
             }
         }
         SettingsActionRow {
-            TvActionButton(stringResource(R.string.companion_pair_phone), manager::showPairing, selected = true)
+            TvActionButton(stringResource(R.string.companion_pair_phone), manager::showPairing, prominent = true)
         }
         CompanionHint(R.string.companion_tv_only_hint)
         SettingsSectionHeader(stringResource(R.string.companion_tv_paired_phones))

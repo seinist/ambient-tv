@@ -100,12 +100,16 @@ internal fun sponsorBlockSeekTarget(
  */
 internal class BackgroundSponsorSkipPolicy {
     private var generation: Long? = null
+    private val preparedRanges = PreparedAutomaticSponsorRanges()
     private val handledStarts = mutableSetOf<Long>()
     /** Terminal skips stay handled for the whole item, even after optimistic outside samples. */
     private val terminalHandledStarts = mutableSetOf<Long>()
     // A decoder may briefly report a seek target outside a range before falling back to its
     // preceding keyframe. Require two outside polls to re-arm, not a single optimistic sample.
     private val outsideSamples = mutableMapOf<Long, Int>()
+
+    /** Release the prepared data when service eligibility changes; retain skip history. */
+    fun releasePreparedRanges() = preparedRanges.clear()
 
     fun nextSeek(
         playbackGeneration: Long,
@@ -121,16 +125,20 @@ internal class BackgroundSponsorSkipPolicy {
             handledStarts.clear()
             terminalHandledStarts.clear()
             outsideSamples.clear()
+            preparedRanges.clear()
         }
         // Without a known EOF, a segment's end may be the decoder's final timestamp.
         // Wait for playback duration rather than risking an exact-end seek.
-        if (ranges.isEmpty() || durationMs <= 0L) return null
-        val segments = com.ambient.tv.youtube.youtubeSponsorTimeline(
-            com.ambient.tv.domain.model.PlaybackTimeline(), ranges, durationMs, modes,
-        ).segments.filter { com.ambient.tv.youtube.sponsorCategoryOf(it.type)?.let(modes::get) == "auto" }
+        if (ranges.isEmpty() || durationMs <= 0L) {
+            preparedRanges.clear()
+            return null
+        }
+        val segments = preparedRanges.get(ranges, durationMs, modes)
         // Previously skipped ranges must become actionable again after playback actually
         // leaves them. Otherwise a later user seek back into the same sponsor is never skipped.
-        for (start in handledStarts.toList()) {
+        val handled = handledStarts.iterator()
+        while (handled.hasNext()) {
+            val start = handled.next()
             // Near EOF, a seek may land on an older keyframe or temporarily report a
             // position past the segment; re-arming would skip the same final seconds forever.
             // Manual seeks are redirected separately by sponsorBlockSeekTarget.
@@ -141,7 +149,7 @@ internal class BackgroundSponsorSkipPolicy {
             } else {
                 val samples = (outsideSamples[start] ?: 0) + 1
                 if (samples >= 2) {
-                    handledStarts.remove(start)
+                    handled.remove()
                     outsideSamples.remove(start)
                 } else outsideSamples[start] = samples
             }
@@ -155,5 +163,37 @@ internal class BackgroundSponsorSkipPolicy {
             terminalHandledStarts.add(active.startMs)
         }
         return safeSegmentSkipTarget(active.endMs, positionMs, durationMs)
+    }
+}
+
+/** Bounded to one input revision of the current service policy.
+ * Snapshot caller-owned lists/maps on a miss, including non-auto ranges: they participate
+ * in normalization's stable ordering and 100-segment cap before auto filtering.
+ */
+internal class PreparedAutomaticSponsorRanges {
+    private data class Entry(
+        val ranges: List<com.ambient.tv.youtube.YouTubeSponsorSegment>,
+        val durationMs: Long,
+        val modes: Map<String, String>,
+        val segments: List<PlaybackSegment>,
+    )
+    private var entry: Entry? = null
+
+    fun clear() { entry = null }
+
+    fun get(
+        ranges: List<com.ambient.tv.youtube.YouTubeSponsorSegment>,
+        durationMs: Long,
+        modes: Map<String, String>,
+    ): List<PlaybackSegment> {
+        val cached = entry
+        if (cached != null && cached.durationMs == durationMs &&
+            cached.ranges == ranges && cached.modes == modes) return cached.segments
+        val normalized = com.ambient.tv.youtube.youtubeSponsorTimeline(
+            com.ambient.tv.domain.model.PlaybackTimeline(), ranges, durationMs, modes,
+        ).segments.filter { com.ambient.tv.youtube.sponsorCategoryOf(it.type)?.let(modes::get) == "auto" }
+        val next = Entry(ranges.toList(), durationMs, modes.toMap(), normalized)
+        entry = next
+        return next.segments
     }
 }

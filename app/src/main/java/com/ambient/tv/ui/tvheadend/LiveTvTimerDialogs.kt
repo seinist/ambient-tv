@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.tvheadend
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +27,7 @@ import com.ambient.tv.ui.common.OperationFeedbackContent
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** Padding steps offered by the timer editor, in minutes. */
@@ -82,7 +84,7 @@ internal fun LiveTvTimerEditDialog(
         if (connectionRequired || !focusedInitially) {
             delay(60)
             val target = if (connectionRequired || (paddingBefore == null && enabled == null)) actionFocus else initialFocus
-            runCatching { target.requestFocus() }
+            runBestEffort { target.requestFocus() }
             focusedInitially = true
         }
     }
@@ -94,6 +96,8 @@ internal fun LiveTvTimerEditDialog(
         widthFraction = if (LocalHandheldUi.current) null else 0.5f,
         minWidth = deviceDp(560.dp, 0.dp),
         maxWidth = 760.dp,
+        // Four rows must fit without scrolling.
+        maxHeightFraction = 0.86f,
         footer = {
             TvActionButton(
                 text = stringResource(if (connectionRequired) R.string.home_retry else R.string.tvh_save),
@@ -105,16 +109,15 @@ internal fun LiveTvTimerEditDialog(
                         enabled = active.takeIf { it != enabled },
                     ))
                 },
-                selected = true,
+                prominent = true,
                 loading = busy || retrying,
                 enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(actionFocus),
             )
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
-        if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),
-            style = MaterialTheme.typography.bodyMedium)
+        if (connectionRequired) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.offline_browse_actions_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
         val beforeLabel = if (before == 0 && zeroIsServerDefault) stringResource(R.string.tvh_padding_default)
             else stringResource(R.string.tvh_padding_minutes, before)
         val afterLabel = if (after == 0 && zeroIsServerDefault) stringResource(R.string.tvh_padding_default)
@@ -154,8 +157,9 @@ internal fun LiveTvTimerEditDialog(
     }
 }
 
+/** A value stepped with − and +: label left, the value between its two buttons on the right. */
 @Composable
-private fun SettingStepper(label: String, value: String, onPrevious: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun SettingStepper(label: String, value: String, onPrevious: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         TvActionButton(text = "−", onClick = onPrevious, modifier = modifier, enabled = enabled)
@@ -181,7 +185,7 @@ internal fun LiveTvConfirmDialog(
     val retryFocus = remember { FocusRequester() }
     LaunchedEffect(connectionRequired) {
         delay(60)
-        runCatching { (if (connectionRequired) retryFocus else initialFocus).requestFocus() }
+        runBestEffort { (if (connectionRequired) retryFocus else initialFocus).requestFocus() }
     }
     AppDialog(
         onDismiss = onDismiss,
@@ -194,10 +198,9 @@ internal fun LiveTvConfirmDialog(
                 loading = busy || retrying, enabled = !busy && !retrying,
                 modifier = Modifier.focusRequester(retryFocus))
             // Back first: an accidental double OK must not delete anything.
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.focusRequester(initialFocus))
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = (Modifier.focusRequester(initialFocus)).dialogFooterStart())
         },
     ) {
-        if (connectionRequired) Text(stringResource(R.string.offline_browse_actions_unavailable),
-            style = MaterialTheme.typography.bodyMedium)
+        if (connectionRequired) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.offline_browse_actions_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
     }
 }

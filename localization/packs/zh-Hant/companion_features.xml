@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">取消</string>
+    <string name="companion_accounts_only">僅帳戶</string>
+    <string name="companion_accounts_settings">帳戶 + 設定</string>
+    <string name="companion_add_accounts">新增帳戶</string>
+    <string name="companion_backup_applied">已套用設定：%1$s</string>
+    <string name="companion_backup_declined">設定傳輸遭拒或已逾期：%1$s</string>
+    <string name="companion_backup_failed">設定傳輸失敗。請檢查備份、連線和已儲存的變更。</string>
+    <string name="companion_backup_received">已收到來自 %1$s 的設定，需在接收裝置上確認</string>
+    <string name="companion_backup_restored">已還原本機復原副本。</string>
+    <string name="companion_backup_sent">已傳輸至 %1$s，正在等待接收裝置確認</string>
+    <string name="companion_backup_wait">匯入前請停止播放並儲存待處理的設定，然後再確認一次。</string>
+    <string name="companion_choose_backup">選擇備份檔案</string>
+    <string name="companion_control_active">遙控：%1$s</string>
+    <string name="companion_control_failed">無法輸入。請檢查電視上聚焦的欄位、待處理的確認或其他使用中的控制端。</string>
+    <string name="companion_control_started">已開始遙控：%1$s</string>
+    <string name="companion_control_stopped">已結束遙控：%1$s</string>
+    <string name="companion_control_unavailable">未獲得控制權。目前的傳送端：%1$s</string>
+    <string name="companion_credentials_preserved">不含憑證。會保留裝置上現有的憑證；新帳戶可能需要登入。</string>
+    <string name="companion_credentials_received">包含已核准的憑證。相同帳戶缺少的憑證會保留在接收裝置上。</string>
+    <string name="companion_current_settings">目前已儲存的設定</string>
+    <string name="companion_delete_character">刪除字元</string>
+    <string name="companion_end_control">結束控制</string>
+    <string name="companion_enter">輸入</string>
+    <string name="companion_import_cancelled">已遭拒或已逾期，未匯入任何內容。</string>
+    <string name="companion_import_counts">%1$d 個媒體伺服器帳戶 · %2$d 個網路/DLNA 來源\nSpotify 和 YouTube 登入資訊仍只保留在各裝置上。</string>
+    <string name="companion_import_done">已在接收裝置上套用。</string>
+    <string name="companion_import_safety">此裝置上的其他帳戶會保留。請先停止播放並儲存待處理的編輯，然後在接收裝置上確認。</string>
+    <string name="companion_import_sender">來自 %1$s</string>
+    <string name="companion_import_title">已收到設定</string>
+    <string name="companion_include_credentials">包含密碼和金鑰</string>
+    <string name="companion_include_hardware">同時覆寫顯示、音訊和裝置設定</string>
+    <string name="companion_insert_text">插入文字</string>
+    <string name="companion_overwrite">覆寫</string>
+    <string name="companion_overwrite_accounts">覆寫現有帳戶</string>
+    <string name="companion_overwrite_question">要覆寫現有設定嗎？</string>
+    <string name="companion_remote_control">遙控</string>
+    <string name="companion_remote_target">正在控制：%1$s</string>
+    <string name="companion_restore_action">還原</string>
+    <string name="companion_restore_backup">還原先前的電視設定</string>
+    <string name="companion_restore_hint">還原上次遠端匯入前的設定和憑證。目前的變更將被取代。配對會保留。</string>
+    <string name="companion_selected_backup">已選取的備份檔案</string>
+    <string name="companion_take_control">要求控制權</string>
+    <string name="companion_transfer_running">正在安全傳輸…</string>
+    <string name="companion_type_text">要輸入電視聚焦欄位的文字</string>
+</resources>

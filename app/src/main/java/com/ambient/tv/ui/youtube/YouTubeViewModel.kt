@@ -15,6 +15,7 @@ import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.youtube.YouTubeRow
 import com.ambient.tv.youtube.YouTubeContentCache
 import com.ambient.tv.youtube.YouTubeRowPaging
+import com.ambient.tv.youtube.appendYouTubeSections
 import com.ambient.tv.youtube.IncompleteYouTubeFeedException
 import com.ambient.tv.youtube.SmartTubeSignInRequiredException
 import com.ambient.tv.youtube.smartTubeAuthRejected
@@ -104,6 +105,7 @@ class YouTubeViewModel @Inject constructor(
     private val contentCache: YouTubeContentCache,
     private val playbackContext: YouTubeBrowsePlaybackContext,
     private val loadCoordinator: BrowseLoadCoordinator,
+    private val warmFeeds: YouTubeWarmFeeds,
 ) : ViewModel() {
     /** Set on the channel page route: the screen shows that channel instead of a feed. */
     private val channelId: String? = savedStateHandle.get<String>("channelId")?.takeIf(String::isNotBlank)
@@ -219,6 +221,9 @@ class YouTubeViewModel @Inject constructor(
     private val continuationPermits = Semaphore(YouTubeRowPaging.MAX_INITIAL_PARALLEL)
     /** The user may already have scrolled to a tail while the first feed request is in flight. */
     private val visibleViewportEnds = linkedMapOf<String, Pair<Int, Boolean>>()
+    /** Home sections below the loaded ones: one page at a time when the view nears the last rows. */
+    private var sectionLoadJob: Job? = null
+    private var sectionFailedAt = Long.MIN_VALUE
 
     /** Register before starting: Main.immediate may otherwise complete a job before assignment. */
     private fun startRowContinuation(rowId: String, showPlaceholder: Boolean) {
@@ -237,6 +242,8 @@ class YouTubeViewModel @Inject constructor(
     /** Discards every row continuation state; [session] arms paging for that feed/search key. */
     private fun resetPaging(session: String?, revision: Long = pagingRevision) {
         focusLoadJob?.cancel()
+        sectionLoadJob?.cancel()
+        sectionLoadJob = null
         initialPagingJob?.cancel()
         rowLoadJobs.values.forEach { it.cancel() }
         rowLoadJobs.clear()
@@ -276,6 +283,7 @@ class YouTubeViewModel @Inject constructor(
         val displayed = displayedContent()
         val target = rowId ?: displayed.row(null)?.id
         focusedRowId = target
+        maybeContinueSections(rowId ?: _uiState.value.rows.firstOrNull { row -> row.items.any { it.videoId == videoId } }?.id)
         if (target == null || paging.session == null) { focusLoadJob?.cancel(); return }
         // Horizontal moves inside the pending row keep its timer; leaving the row cancels it,
         // so passing rows vertically never starts a request.
@@ -287,7 +295,7 @@ class YouTubeViewModel @Inject constructor(
         focusLoadRowId = target
         focusLoadJob = viewModelScope.launch {
             delay(YouTubeRowPaging.FOCUS_SETTLE_MS)
-            while (BrowseWorkBudget.scrolling.get() > 0) delay(50)
+            BrowseWorkBudget.awaitScrollIdle()
             if (focusedRowId != target || target in rowLoadJobs) return@launch
             startRowContinuation(target, showPlaceholder = true)
         }
@@ -298,6 +306,7 @@ class YouTubeViewModel @Inject constructor(
         if (lastVisibleIndex < 0) return
         visibleViewportEnds[rowId ?: "__flat"] = lastVisibleIndex to grid
         if (paging.session == null) return
+        maybeContinueSections(rowId)
         val state = _uiState.value
         if (state.loading || !state.available) return
         val displayed = displayedContent(state)
@@ -309,16 +318,53 @@ class YouTubeViewModel @Inject constructor(
         startRowContinuation(visible.id, showPlaceholder = true)
     }
 
-    private suspend fun awaitQuietInput(maxWaitMs: Long = Long.MAX_VALUE) {
-        var waited = 0L
-        while (BrowseWorkBudget.recentlyInteracting() && waited < maxWaitMs) { delay(100); waited += 100 }
+    /**
+     * Like SmartTube's own browse rows: Home shows its first section page, and the next page is
+     * requested once a card of one of the last [SECTION_PREFETCH_ROWS] rows is focused or visible.
+     */
+    private fun maybeContinueSections(rowId: String?) {
+        val session = paging.session ?: return
+        if (session != "feed:home" || channelId != null || _uiState.value.query.isNotBlank()) return
+        if (sectionLoadJob?.isActive == true || !engine.hasMoreSections(session)) return
+        if (android.os.SystemClock.uptimeMillis() - sectionFailedAt < YouTubeRowPaging.RETRY_AFTER_MS) return
+        val rows = _uiState.value.rows
+        val index = rows.indexOfFirst { it.id == rowId }
+        if (index < 0 || index < rows.size - SECTION_PREFETCH_ROWS) return
+        val token = paging.token
+        val revision = pagingRevision
+        sectionLoadJob = viewModelScope.launch {
+            val page = try {
+                continuationPermits.withPermit { engine.continueSections(session) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                sectionFailedAt = android.os.SystemClock.uptimeMillis()
+                Timber.tag("youtube-rows").w(error, "Home sections continuation failed; retry after %d ms", YouTubeRowPaging.RETRY_AFTER_MS)
+                null
+            } ?: return@launch
+            if (paging.token != token || displayedContentKey != session || pagingRevision != revision) return@launch
+            // Append below the rows in one update once D-pad input has quietened.
+            BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
+            if (paging.token != token || displayedContentKey != session || pagingRevision != revision ||
+                contentCache.revision() != revision || page.rows.isEmpty()) return@launch
+            contentCache.appendSections(session, page.rows, revision)
+            _uiState.value = _uiState.value.copy(rows = appendYouTubeSections(_uiState.value.rows, page.rows))
+            Timber.tag("youtube-rows").d("Home sections appended: +%d rows (more=%s)", page.rows.size, page.hasMore)
+            // A short page may still leave the end in view: continue from the reported tails.
+            sectionLoadJob = null
+            visibleViewportEnds.keys.toList().forEach { id -> maybeContinueSections(id.takeUnless { it == "__flat" }) }
+        }
     }
+
+    private suspend fun awaitQuietInput() =
+        BrowseWorkBudget.awaitQuietWindow(quietMs = 600L, maxWaitMs = Long.MAX_VALUE)
 
     private suspend fun continueRow(rowId: String, showPlaceholder: Boolean) {
         val session = paging.session ?: return
         val row = _uiState.value.rows.firstOrNull { it.id == rowId } ?: return
         if (!paging.begin(rowId, row.items.size)) return
         val token = paging.token
+        val revision = pagingRevision
         if (showPlaceholder) _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows + rowId)
         var finished = false
         try {
@@ -336,13 +382,14 @@ class YouTubeViewModel @Inject constructor(
             // Even a focused row can receive a large continuation while the user is rapidly
             // navigating across sections. Append as one update only after the input quiets.
             if (_uiState.value.rows.isNotEmpty()) {
-                while (BrowseWorkBudget.recentlyInteracting(160L)) delay(32L)
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
             }
-            if (paging.token != token || displayedContentKey != session) return
+            if (paging.token != token || displayedContentKey != session || pagingRevision != revision ||
+                contentCache.revision() != revision) return
             val before = _uiState.value.rows.firstOrNull { it.id == rowId }?.items?.size ?: 0
             val pageItems = page?.items?.takeIf { it.isNotEmpty() }
             // The cache follows the newest feed; a pinned visit appends to the rows on screen.
-            val cachedRows = pageItems?.let { contentCache.appendItems(session, rowId, it, pagingRevision) }
+            val cachedRows = pageItems?.let { contentCache.appendItems(session, rowId, it, revision) }
             val rows = if (pageItems == null) _uiState.value.rows
                 else youtubeRowsAfterContinuation(_uiState.value.rows, cachedRows, rowId, pageItems, pinned(session))
             val after = rows.firstOrNull { it.id == rowId }?.items?.size ?: 0
@@ -361,7 +408,10 @@ class YouTubeViewModel @Inject constructor(
             Timber.tag("youtube-rows").w(error, "Row %s continuation failed; retry after %d ms", rowId, YouTubeRowPaging.RETRY_AFTER_MS)
         } finally {
             if (!finished) paging.abort(rowId, token)
-            if (rowId in _uiState.value.loadingRows) _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows - rowId)
+            // An obsolete continuation must not remove a replacement feed's placeholder.
+            if (paging.token == token && pagingRevision == revision && rowId in _uiState.value.loadingRows) {
+                _uiState.value = _uiState.value.copy(loadingRows = _uiState.value.loadingRows - rowId)
+            }
         }
     }
     private fun viewMode(feed: YouTubeFeed): YouTubeViewMode = preferences.sectionViewMode(stateKey(feed))
@@ -407,6 +457,7 @@ class YouTubeViewModel @Inject constructor(
     private var signInWatchJob: Job? = null
     private var contentJob: Job? = null
     private var contentGeneration = 0L
+    private var manualHomeGeneration: Long? = null
     private var displayedContentKey: String? = null
     /** Tiles shown from the cache stay still for this visit; refreshes only update the cache. */
     private val visitPin = YouTubeVisitPin()
@@ -431,6 +482,11 @@ class YouTubeViewModel @Inject constructor(
     private val rowPublisher = DeferredBrowsePublisher(
         scope = viewModelScope,
         deferWhile = { _uiState.value.rows.isNotEmpty() && BrowseWorkBudget.recentlyInteracting(160L) },
+        awaitPublishWindow = {
+            if (_uiState.value.rows.isNotEmpty()) {
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
+            }
+        },
         onPublish = ::applyRowPublication,
     )
 
@@ -509,7 +565,13 @@ class YouTubeViewModel @Inject constructor(
 
     fun refresh() = refresh(manual = false)
     fun reload() {
-        if (_uiState.value.refreshing || _uiState.value.authBusy || contentJob?.isActive == true) return
+        val current = _uiState.value
+        if (current.authBusy) return
+        val home = channelId == null && current.feed == YouTubeFeed.HOME && current.query.isBlank()
+        // A user-requested Home refetch must not be swallowed by a background refresh.
+        if (current.refreshing || contentJob?.isActive == true) {
+            if (!home || manualHomeGeneration == contentGeneration) return
+        }
         refresh(manual = true)
     }
     private fun refresh(manual: Boolean) {
@@ -828,7 +890,8 @@ class YouTubeViewModel @Inject constructor(
         if (generation != contentGeneration || contentCache.revision() != revision) return true
         Timber.tag("youtube-rows").i(error, "%s stopped early; keeping %d partial rows as display state", cacheKey, partial.size)
         val keep = pinned(cacheKey)
-        contentCache.persistPartial(cacheKey, partial, revision, preferIncomingOrder = !keep)
+        contentCache.persistPartial(cacheKey, partial, revision, preferIncomingOrder = !keep,
+            deferSourceOrder = cacheKey == "feed:home")
         val visible = youtubeRowsAfterPartialRefresh(_uiState.value.rows, partial, pinned = keep)
         applyRefreshed(cacheKey, visible, revision)
         return true
@@ -836,6 +899,9 @@ class YouTubeViewModel @Inject constructor(
 
     private fun refreshSnapshot(key: String, preserveExtent: Boolean): List<YouTubeRow> =
         _uiState.value.rows.takeIf { preserveExtent && displayedContentKey == key }.orEmpty()
+
+    /** The first feed load of this screen has logged how it opened. */
+    private var entryLogged = false
 
     private fun beginContentLoad(): Long {
         engine.requestPlaybackWarmup()
@@ -884,7 +950,19 @@ class YouTubeViewModel @Inject constructor(
         // First opening since the app started: the cache is from an earlier run. Show loading
         // and then the fresh list, not the old list followed by a completely different one.
         val coldOpen = !keepVisible && previousRows.isEmpty() && YouTubeFreshThisRun.first(requestedKey)
+        // A load that the app start already began for this feed is taken over, not repeated.
+        val warmFlight = if (coldOpen) warmFeeds.claim(requestedKey) else null
+        if (!coldOpen && !manual && !keepVisible && previousRows.isEmpty() && !entryLogged) {
+            Timber.tag("youtube-rows").i("YouTube open %s: %d rows shown at once (loaded earlier this start)",
+                requestedKey, contentCache.get(requestedKey)?.size ?: 0)
+        }
+        entryLogged = true
         val generation = beginContentLoad()
+        // Diagnostics for the first opening: where the wait goes (engine, account, feed).
+        val loadStarted = System.nanoTime()
+        var supportedAt = 0L
+        var signedAt = 0L
+        if (manual && feed == YouTubeFeed.HOME) manualHomeGeneration = generation
         resetPaging(null)
         if (coldOpen) {
             displayedContentKey = requestedKey
@@ -909,6 +987,7 @@ class YouTubeViewModel @Inject constructor(
                         engine.supportedFeedKeys()
                     }
                 }.getOrDefault(setOf("home"))
+                supportedAt = System.nanoTime()
                 if (generation != contentGeneration) return@launch
                 // A transient capability/auth probe during recovery must not change the open tab.
                 // A transient SmartTube capability probe must never switch a clicked category
@@ -947,12 +1026,14 @@ class YouTubeViewModel @Inject constructor(
                 val firstSinceStart = YouTubeFreshThisRun.first(cacheKey)
                 visitPin.begin(cacheKey, cacheRevision, refreshRows, explicit || firstSinceStart)
                 val preferIncomingOrder = !pinned(cacheKey)
+                val fullHomeRefresh = manual && selectedFeed == YouTubeFeed.HOME
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
                     val signed = engine.isSignedIn()
                     val profile = if (signed) suspendResult { engine.accountProfile() }.getOrNull() else null
                     if (generation != contentGeneration) return@launch
                     _uiState.value = _uiState.value.copy(signedIn = signed, accountProfile = profile)
+                    signedAt = System.nanoTime()
                     if (!signed && smartTubeFeedNeedsAccount(selectedFeed.key)) {
                         throw SmartTubeSignInRequiredException()
                     }
@@ -969,12 +1050,12 @@ class YouTubeViewModel @Inject constructor(
                             }
                         }
                     } else loadCoordinator.request("youtube", "view-feed:${selectedFeed.key}:$cacheRevision:$generation", BrowseLoadPriority.VISIBLE) {
-                        engine.feed(selectedFeed.key) { partial ->
+                        youtubeColdFeed(warmFlight.takeIf { cacheKey == requestedKey }, cacheRevision, onRows = { partial ->
                             partialRows = partial
-                            if (refreshRows.isEmpty() || streamingFeed) {
+                            if ((refreshRows.isEmpty() && !(selectedFeed == YouTubeFeed.HOME && coldStale != null)) || streamingFeed) {
                                 showRows(cacheKey, partial, cacheRevision, generation, preferIncomingOrder)
                             }
-                        }
+                        }) { onRows -> engine.feed(selectedFeed.key, onRows) }
                     }
                     // MediaServiceCore can report an empty Home feed while its services are still
                     // warming up on the first app start. A manual refresh then works immediately,
@@ -983,14 +1064,30 @@ class YouTubeViewModel @Inject constructor(
                         for (attempt in 0..2) {
                             delay(400L * (attempt + 1))
                             rows = loadCoordinator.request("youtube", "view-retry:${selectedFeed.key}:$cacheRevision:$generation:$attempt", BrowseLoadPriority.VISIBLE) {
-                                engine.feed(selectedFeed.key) { rows -> showRows(cacheKey, rows, cacheRevision, generation) }
+                                engine.feed(selectedFeed.key) { rows ->
+                                    partialRows = rows
+                                    if (coldStale == null) showRows(cacheKey, rows, cacheRevision, generation)
+                                }
                             }
                             if (rows.isNotEmpty()) break
                         }
                     }
-                    signed to refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
+                    // An explicit Home reload starts from fresh first pages. Do not fetch
+                    // old extents before publishing the recommendation snapshot; viewport
+                    // paging will expand the new rows using their new continuation handles.
+                    signed to if (fullHomeRefresh) rows else
+                        refreshYouTubeRowExtents(rows, refreshRows) { rowId -> engine.continueRow(cacheKey, rowId) }
                 }.onSuccess { (signed, rows) ->
                     if (generation != contentGeneration || contentCache.revision() != cacheRevision) return@onSuccess
+                    if (coldOpen) {
+                        val now = System.nanoTime()
+                        fun ms(from: Long, to: Long) = if (from == 0L || to == 0L) -1L else (to - from) / 1_000_000
+                        timber.log.Timber.tag("youtube-rows").i(
+                            "YouTube first open %s: %d rows in %d ms (engine+feeds %d, account %d, feed %d%s)",
+                            cacheKey, rows.size, ms(loadStarted, now), ms(loadStarted, supportedAt),
+                            ms(supportedAt, signedAt), ms(signedAt, now),
+                            if (warmFlight != null) ", joined the start load" else "")
+                    }
                     YouTubeFreshThisRun.loaded(cacheKey)
                     // An empty private Home even after its bounded retry is not evidence that
                     // the user has no videos. Keep the prior tiles and offer a safe recovery.
@@ -1008,12 +1105,27 @@ class YouTubeViewModel @Inject constructor(
                             preferIncomingOrder = preferIncomingOrder), cacheRevision, signed)
                     }
                 }.onFailure { e ->
-                    if (coldStale != null && partialRows.isEmpty() && generation == contentGeneration &&
+                    if (coldStale != null && (partialRows.isEmpty() || selectedFeed == YouTubeFeed.HOME) &&
+                        generation == contentGeneration && contentCache.revision() == cacheRevision &&
                         contentCache.get(cacheKey) == null) {
                         contentCache.merge(cacheKey, coldStale, cacheRevision)
                         showCachedContent(cacheKey)
                     }
-                    if (!keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) contentLoadFailed(e, manual, generation)
+                    // An interrupted Home load (an upstream section failing or the observation
+                    // window ending) still delivered fresh first rows: they lead, in YouTube's
+                    // order, and only rows that did not arrive stay behind them. Without fresh
+                    // rows, a populated Home keeps its previous snapshot unchanged.
+                    val keepOldHome = selectedFeed == YouTubeFeed.HOME &&
+                        (refreshRows.isNotEmpty() || coldStale != null) &&
+                        (e !is IncompleteYouTubeFeedException || partialRows.isEmpty())
+                    if (keepOldHome || !keepPartialFeed(e, cacheKey, partialRows, cacheRevision, generation)) {
+                        contentLoadFailed(e, manual, generation)
+                        if (keepOldHome && fullHomeRefresh && refreshRows.isNotEmpty() &&
+                            generation == contentGeneration && contentCache.revision() == cacheRevision &&
+                            !smartTubeAuthRejected(e) && e !is SmartTubeSignInRequiredException) {
+                            armPaging(cacheKey, cacheRevision)
+                        }
+                    }
                 }
             } finally {
                 if (generation == contentGeneration) _uiState.value = _uiState.value.copy(refreshing = false)
@@ -1141,11 +1253,29 @@ class YouTubeViewModel @Inject constructor(
 }
 
 private fun Throwable.userMessage() = message?.takeIf { it.isNotBlank() }
-    ?.let(::sanitizeFailureDetail) ?: "YouTube konnte nicht geladen werden."
+    ?.let(::sanitizeFailureDetail).orEmpty() // blank: the screen shows the generic localized error
+
+/** Home's next section page is requested from this many rows before the last one. */
+private const val SECTION_PREFETCH_ROWS = 3
 
 /** Categories loaded fresh since this app process started (a cold start empties it). */
 internal object YouTubeFreshThisRun {
     private val loaded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun first(key: String): Boolean = key !in loaded
+    private val preloaded = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun now() = android.os.SystemClock.elapsedRealtime()
+
+    /**
+     * True until the YouTube screen has loaded [key] itself. A load made ahead of the visit (app
+     * start, Home row) counts only while it is recent: an app left open for hours opens on a
+     * fresh list again, not on the tiles of that earlier load.
+     */
+    fun first(key: String, nowMs: Long = now()): Boolean =
+        key !in loaded && preloaded[key].let { it == null || nowMs - it >= PRELOAD_FRESH_MS }
     fun loaded(key: String) { loaded += key }
+    fun preloaded(key: String, nowMs: Long = now()) { preloaded[key] = nowMs }
+
+    @androidx.annotation.VisibleForTesting
+    fun resetForTest() { loaded.clear(); preloaded.clear() }
+
+    const val PRELOAD_FRESH_MS = 15 * 60_000L
 }

@@ -1,0 +1,92 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -686,10 +686,15 @@
+     }
+     VkAndroidSurfaceCreateInfoKHR androidSurface { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+     androidSurface.window = nativeSdrWindow;
+-    if (vk.createAndroidSurface(instance, &androidSurface, nullptr, &nativeSdrSurface) != VK_SUCCESS) {
++    // A failed create leaves its output handle undefined. Publish only a
++    // successfully created handle; the retirement path destroys members.
++    VkSurfaceKHR createdSurface = VK_NULL_HANDLE;
++    if (vk.createAndroidSurface(instance, &androidSurface, nullptr, &createdSurface) != VK_SUCCESS ||
++            createdSurface == VK_NULL_HANDLE) {
+         disableNativeSdrSwapchain("real Android Vulkan surface could not be created");
+         return false;
+     }
++    nativeSdrSurface = createdSurface;
+ 
+     VkBool32 supportsPresent = VK_FALSE;
+     VkSurfaceCapabilitiesKHR caps {};
+@@ -790,10 +795,14 @@
+     info.compositeAlpha = alpha;
+     info.presentMode = VK_PRESENT_MODE_FIFO_KHR; // guaranteed by Vulkan WSI
+     info.clipped = VK_TRUE;
+-    if (vk.createSwapchain(device, &info, nullptr, &nativeSdrSwapchain) != VK_SUCCESS) {
++    VkSwapchainKHR createdSwapchain = VK_NULL_HANDLE;
++    const VkResult swapchainResult = vk.createSwapchain(device, &info, nullptr, &createdSwapchain);
++    if (swapchainResult != VK_SUCCESS || createdSwapchain == VK_NULL_HANDLE) {
++        if (swapchainResult == VK_ERROR_DEVICE_LOST) checkFrameResult(swapchainResult, "create WSI swapchain");
+         disableNativeSdrSwapchain("swapchain creation failed");
+         return false;
+     }
++    nativeSdrSwapchain = createdSwapchain;
+ 
+     uint32_t count = 0;
+     if (vk.getSwapchainImages(device, nativeSdrSwapchain, &count, nullptr) != VK_SUCCESS || count == 0) {
+@@ -870,13 +879,20 @@
+         !hasExtension(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
+         return 0;
+ 
+-    VkAndroidSurfaceCreateInfoKHR info { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+-    info.window = window;
+-    VkSurfaceKHR realSurface = VK_NULL_HANDLE;
+-    if (vk.createAndroidSurface(instance, &info, nullptr, &realSurface) != VK_SUCCESS ||
+-        realSurface == VK_NULL_HANDLE) {
+-        LOGW("Cannot create Vulkan surface for real display capability probe");
+-        return 0;
++    // Android connects the window when a VkSurfaceKHR is created and rejects a
++    // second surface with VK_ERROR_NATIVE_WINDOW_IN_USE_KHR. While the native
++    // presenter owns this exact window, query its existing surface instead.
++    // Surface formats do not depend on the current swapchain extent.
++    const bool borrowed = nativeSdrSurface != VK_NULL_HANDLE && window == nativeSdrWindow;
++    VkSurfaceKHR realSurface = borrowed ? nativeSdrSurface : VK_NULL_HANDLE;
++    if (!borrowed) {
++        VkAndroidSurfaceCreateInfoKHR info { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
++        info.window = window;
++        if (vk.createAndroidSurface(instance, &info, nullptr, &realSurface) != VK_SUCCESS ||
++            realSurface == VK_NULL_HANDLE) {
++            LOGW("Cannot create Vulkan surface for real display capability probe");
++            return 0;
++        }
+     }
+ 
+     uint32_t flags = 0;
+@@ -916,7 +932,7 @@
+         }
+     } while (false);
+ 
+-    vk.destroySurface(instance, realSurface, nullptr);
++    if (!borrowed) vk.destroySurface(instance, realSurface, nullptr);
+     // Only *available* formats; not actual swapchain creation nor HDR signaling.
+     return flags;
+ }
+@@ -1932,10 +1948,16 @@
+                normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
+         // AHB transport may be padded or FP16. The normalizer instead provides a
+         // tightly sized SAMPLED source, so resolution changes retain the preset.
++        // librashader's non-deferred chain creation uploads its LUTs with its
++        // own submit and idle wait on this shared queue. It requires external
++        // queue synchronization, exactly like the core's lock_queue callers.
++        const auto ensureSlang = [&] {
++            std::lock_guard<std::mutex> lock(queueMutex);
++            return nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry);
++        };
+         if (!supported || (colorCopy.optimalFeatures(normalized.format) & VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0) {
+             disableNativeSdrSwapchain("normalized source unavailable for native presentation; GLES retained");
+-        } else if (nativeSlang.requested() &&
+-                   !nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry)) {
++        } else if (nativeSlang.requested() && !ensureSlang()) {
+             disableNativeSdrSwapchain("librashader unavailable, preset failed or geometry exceeds budget; GLES retained");
+         } else if (slotIndex != 0 && !ensureNativeAcquireSemaphore(slotIndex)) {
+             if (hasFatalError()) return false;

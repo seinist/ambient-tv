@@ -1,8 +1,5 @@
 package com.ambient.tv.notifications
 
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -32,7 +29,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -42,14 +38,14 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.MediaSystem
-import com.ambient.tv.ui.home.UnreachableServerViewModel
 import com.ambient.tv.ui.common.SystemLogo
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private object NotificationWindows {
     val dialogs = mutableStateListOf<Any>()
@@ -61,15 +57,11 @@ fun AppNotificationHost(
     dialog: Boolean = false,
     hidden: Boolean = false,
     playback: Boolean = false,
-    autoFocusWake: Boolean = false,
-    wakeFocus: TvWakeFocusState = remember { TvWakeFocusState() },
-    onWakeNavigateToSidebar: () -> Boolean = { false },
-    onWakeFocusReleased: () -> Unit = {},
     statusUiState: ConnectionStatusUiState = remember { ConnectionStatusUiState() },
-    handheldBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
-    onCancelConnection: ((AppNotice) -> Unit)? = null,
-    onRetryConnection: ((AppNotice) -> Unit)? = null,
-    canRetryConnection: ((AppNotice) -> Boolean)? = null,
+    onOpenVpnSettings: (() -> Unit)? = null,
+    onOpenSystemSettings: ((String) -> Unit)? = null,
+    /** Opens the server (Wake-on-LAN) settings, focused on a service key; blank = the page itself. */
+    onOpenServerSettings: ((String) -> Unit)? = null,
 ) {
     val window = remember { Any() }
     DisposableEffect(dialog) {
@@ -106,22 +98,25 @@ fun AppNotificationHost(
             }
         }
     }
-    val snapshot by AppNotifications.store.state.collectAsState()
-    val status = snapshot.connectivity
-    val visible = if (ownsPresentation && !hidden && displayDuration.enabled) snapshot.visible else emptyList()
+    val notices = AppNotifications.store.state
+    val presentation = remember(notices) { notices.map { it.visible to it.connectivity }.distinctUntilChanged() }
+    // Pending/history-only changes cannot alter the visible overlay or its focus targets.
+    val snapshot by presentation.collectAsState(initial = notices.value.let { it.visible to it.connectivity })
+    val status = snapshot.second
+    val visible = if (ownsPresentation && !hidden && displayDuration.enabled) snapshot.first else emptyList()
     val queuedOthers = visible.filterNot { it.notice.kind in CONNECTIVITY_KINDS }
     val reduced = LocalPerformanceProfile.current.reducedEffects || rememberAnimationsDisabled()
     val handheld = LocalHandheldUi.current
     val canPresentStatus = ownsPresentation && !hidden && !dialog
     val hasCancelled = status.rows.any { it.notice.cancelled }
     val needsStatusEntry = status.working || status.hasErrors || hasCancelled
-    val showStatus = canPresentStatus && !statusUiState.isDetailsOpen && displayDuration.enabled && status.visible
-    val showBadge = canPresentStatus && !statusUiState.isDetailsOpen && status.rows.isNotEmpty() &&
-        ((status.minimized && needsStatusEntry) ||
-            (!displayDuration.enabled && needsStatusEntry) ||
-            (handheld && (status.hasErrors || hasCancelled) && !status.visible))
+    // Progress lives in the header's network icon and its panel. Only a finished attempt that
+    // failed becomes one ordinary, non-focusable message (no card that takes focus while waking).
+    val statusResult = status.primary?.takeIf { !status.working && status.hasErrors && it.phase == NoticePhase.ERROR }
+    val showStatus = canPresentStatus && !statusUiState.isDetailsOpen && displayDuration.enabled && status.visible &&
+        statusResult != null
     val showDetails = canPresentStatus && statusUiState.isDetailsOpen
-    val others = queuedOthers.take(if (showStatus || showBadge) 1 else 2)
+    val others = queuedOthers.take(if (showStatus) 1 else 2)
     if (!dialog) SideEffect {
         statusUiState.updateAvailability(needsStatusEntry || status.visible || statusUiState.isDetailsOpen)
     }
@@ -143,7 +138,11 @@ fun AppNotificationHost(
         }
         kind?.let { sounds?.play(it) }
         if (announced.size > 128) {
-            val retainedIds = (snapshot.history + snapshot.pending + snapshot.visible).map { it.id }.toSet()
+            val latest = notices.value
+            val retainedIds = HashSet<Long>()
+            latest.history.forEach { retainedIds.add(it.id) }
+            latest.pending.forEach { retainedIds.add(it.id) }
+            latest.visible.forEach { retainedIds.add(it.id) }
             announced.removeAll { it.first !in retainedIds }
         }
     }
@@ -153,7 +152,7 @@ fun AppNotificationHost(
     LaunchedEffect(status.sessionId, status.working, status.hasErrors, status.primary?.key, showStatus, windowFocused, sounds) {
         if (!showStatus || !windowFocused) return@LaunchedEffect
         if (status.hasErrors) {
-            val key = status.sessionId to (status.primary?.key ?: "connection")
+            val key = status.sessionId to status.primary.key
             if (errorSounds.add(key)) sounds?.play(com.ambient.tv.ui.sound.UiSound.ERROR)
         } else if (!status.working && status.presented && status.rows.isNotEmpty() &&
             status.rows.all { it.notice.phase == NoticePhase.SUCCESS } && successSoundSession != status.sessionId) {
@@ -162,28 +161,6 @@ fun AppNotificationHost(
         }
         if (errorSounds.size > 32) errorSounds.removeAll { it.first != status.sessionId }
     }
-    val needsActions = showStatus || showBadge || showDetails
-    val wakeVm: UnreachableServerViewModel? = if (needsActions &&
-        (onCancelConnection == null || onRetryConnection == null || canRetryConnection == null)) hiltViewModel() else null
-    val cancel: (AppNotice) -> Unit = onCancelConnection ?: { wakeVm?.cancelConnection(it) }
-    val retry: (AppNotice) -> Unit = onRetryConnection ?: { wakeVm?.retryConnection(it) }
-    val retryable: (AppNotice) -> Boolean = canRetryConnection ?: { wakeVm?.canRetryConnection(it) == true }
-    val scope = rememberCoroutineScope()
-    fun openDetailsFromStatus() {
-        statusUiState.openDetails {
-            if (!handheld) scope.launch {
-                repeat(8) {
-                    withFrameNanos { }
-                    if (wakeFocus.requestFocus()) return@launch
-                }
-                onWakeFocusReleased()
-            }
-        }
-    }
-    fun statusFocusReleased() {
-        // Opening Details deliberately removes the summary while the panel takes focus.
-        if (!statusUiState.isDetailsOpen) onWakeFocusReleased()
-    }
     Box(Modifier.fillMaxSize()
         .then(if (handheld) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
         .padding(horizontal = if (handheld) 16.dp else 40.dp, vertical = if (handheld) 12.dp else 32.dp)) {
@@ -191,18 +168,12 @@ fun AppNotificationHost(
             Modifier.align(Alignment.TopEnd).widthIn(max = if (handheld) 360.dp else 420.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!handheld && showStatus) {
-                CompactConnectionStatus(
-                    status, reduced, ::openDetailsFromStatus, cancel,
-                    autoFocus = autoFocusWake && !playback, wakeFocus = wakeFocus,
-                    onNavigateToSidebar = onWakeNavigateToSidebar, onFocusReleased = ::statusFocusReleased,
-                )
-            } else if (!handheld && showBadge) {
-                ConnectionStatusBadge(
-                    status.hasErrors, ::openDetailsFromStatus,
-                    sessionId = status.sessionId, autoFocus = autoFocusWake && !playback, wakeFocus = wakeFocus,
-                    onNavigateToSidebar = onWakeNavigateToSidebar, onFocusReleased = ::statusFocusReleased,
-                )
+            if (showStatus) {
+                key("connection-result:" + status.sessionId) {
+                    DismissibleNotification(handheld, onDismiss = statusUiState::minimize) {
+                        NotificationCard(statusResult, reduced)
+                    }
+                }
             }
             others.forEach { entry ->
                 key(entry.id) {
@@ -212,20 +183,12 @@ fun AppNotificationHost(
                 }
             }
         }
-        if (handheld && (showStatus || showBadge)) {
-            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = handheldBottomInset).widthIn(max = 440.dp)) {
-                if (showBadge) {
-                    ConnectionStatusBadge(status.hasErrors, ::openDetailsFromStatus)
-                } else {
-                    MinimizableConnectionStatus(statusUiState::minimize) {
-                        CompactConnectionStatus(status, reduced, ::openDetailsFromStatus, cancel)
-                    }
-                }
-            }
-        }
     }
-    if (showDetails) ConnectionStatusDetails(
-        status, reduced, statusUiState::closeDetails, cancel, retry, retryable,
+    if (showDetails) NetworkPanel(
+        status, reduced, statusUiState::closeDetails,
+        onOpenVpnSettings?.let { open -> { statusUiState.closeDetails(); open() } },
+        onOpenSystemSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },
+        onOpenServerSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },
     )
 }
 
@@ -302,22 +265,12 @@ private fun rememberNotificationDisplayDuration(): NotificationDisplayDuration {
 }
 
 @Composable
-private fun rememberAnimationsDisabled(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    fun disabled() = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    var value by remember(resolver) { mutableStateOf(disabled()) }
-    DisposableEffect(resolver) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { value = disabled() }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
-        onDispose { resolver.unregisterContentObserver(observer) }
-    }
-    return value
-}
+private fun rememberAnimationsDisabled(): Boolean =
+    com.ambient.tv.ui.theme.rememberAnimatorDurationScale().floatValue == 0f
 
 @Composable
 fun noticeTitle(notice: AppNotice): String {
+    notice.title?.let { return stringResource(it) }
     val providers = notice.systems.mapNotNull(MediaSystem::fromKey).map { systemName(it) }.distinct().joinToString(", ")
     val fallback = stringResource(when (notice.kind) {
         NoticeKind.VPN -> R.string.notice_vpn

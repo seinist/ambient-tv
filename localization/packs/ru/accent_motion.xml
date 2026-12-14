@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Световой жест</string>
+    <string name="settings_accent_gesture_breath">Дыхание</string>
+    <string name="settings_accent_gesture_breath_hint">Рамка и поверхность один раз «вздыхают».</string>
+    <string name="settings_accent_gesture_brushed">Шлифованная полоса</string>
+    <string name="settings_accent_gesture_brushed_hint">Мягкая полоса света скользит вниз по тонким штрихам шлифовки.</string>
+    <string name="settings_accent_gesture_engraving">Гравированный свет</string>
+    <string name="settings_accent_gesture_engraving_hint">Проходящий свет проявляет тонкие гравированные волны.</string>
+    <string name="settings_accent_gesture_flash">Вспышка</string>
+    <string name="settings_accent_gesture_flash_hint">Быстрая узкая вспышка.</string>
+    <string name="settings_accent_gesture_glint">Блик по краю</string>
+    <string name="settings_accent_gesture_glint_hint">Блик пробегает вдоль верхнего края.</string>
+    <string name="settings_accent_gesture_gloss">Скользящий глянец</string>
+    <string name="settings_accent_gesture_gloss_hint">Узкая полоска скользит вдоль верхнего отражения.</string>
+    <string name="settings_accent_gesture_halo">Ореол</string>
+    <string name="settings_accent_gesture_halo_hint">Ореол вокруг элемента мягко пульсирует.</string>
+    <string name="settings_accent_gesture_iridescence">Переливы</string>
+    <string name="settings_accent_gesture_iridescence_hint">Соседние оттенки акцентного цвета перетекают вдоль рамки.</string>
+    <string name="settings_accent_gesture_lamp">Отражение лампы</string>
+    <string name="settings_accent_gesture_lamp_hint">Мягкое отражение лампы плывёт вдоль верхней части.</string>
+    <string name="settings_accent_gesture_material">По материалу</string>
+    <string name="settings_accent_gesture_material_hint">У каждого материала свой жест, здесь: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Бархатный штрих</string>
+    <string name="settings_accent_gesture_nap_hint">Сначала тень, затем свет проходят поперёк, как при поглаживании бархата.</string>
+    <string name="settings_accent_gesture_sheen">Мерцание</string>
+    <string name="settings_accent_gesture_sheen_hint">Широкое мягкое мерцание скользит по поверхности.</string>
+    <string name="settings_accent_gesture_smoke">Дымка</string>
+    <string name="settings_accent_gesture_smoke_hint">Мягкая дымка без чётких краёв проплывает мимо.</string>
+    <string name="settings_accent_gesture_spark">Искра по краю</string>
+    <string name="settings_accent_gesture_spark_hint">Одна искра один раз пробегает вокруг рамки.</string>
+    <string name="settings_accent_gesture_sparkle">Искрение</string>
+    <string name="settings_accent_gesture_sparkle_hint">Углы и плоскости поочерёдно вспыхивают искрами.</string>
+    <string name="settings_accent_motion">Акцентные анимации</string>
+    <string name="settings_accent_motion_ambient">Фоновые</string>
+    <string name="settings_accent_motion_ambient_hint">Спокойные эффекты материала с более долгими паузами на активных элементах.</string>
+    <string name="settings_accent_motion_focus">При фокусе</string>
+    <string name="settings_accent_motion_focus_hint">Один ненавязчивый эффект материала при фокусе и при открытии панели воспроизведения.</string>
+    <string name="settings_accent_motion_off">Выкл.</string>
+    <string name="settings_accent_motion_off_hint">Без дополнительных анимаций материала.</string>
+    <string name="settings_accent_motion_unavailable">Работает при значении Интерфейс → Максимальная производительность. Ваш выбор сохраняется.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">読み込む</string>
+    <string name="game_state_rename">名前を変更</string>
+    <string name="game_state_name">名前</string>
+    <string name="game_state_delete_title">「%1$s」を削除しますか？</string>
+    <string name="game_state_working">ステートセーブを更新中…</string>
+    <string name="game_state_kind_manual">手動</string>
+</resources>

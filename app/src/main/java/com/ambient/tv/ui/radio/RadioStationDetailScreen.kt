@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.radio
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -51,7 +53,7 @@ fun RadioStationDetailScreen(
             val loaded = repository.station(stationId)
             station = loaded
             if (loaded == null) {
-                error = "Station unavailable"
+                error = null
             } else {
                 val tag = loaded.tags.firstOrNull()
                 related = if (tag != null) repository.search(tag = tag, limit = 16).items
@@ -60,7 +62,7 @@ fun RadioStationDetailScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failure.message
+            error = failure.message.orEmpty()
         } finally {
             loading = false
         }
@@ -78,21 +80,30 @@ fun RadioStationDetailScreen(
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PageBackground(Modifier.fillMaxSize())
+        // Only the page content eases in; the background stays opaque underneath.
+        Box(Modifier.fillMaxSize().skeletonReveal(loading = loading)) {
         when {
             loading -> RadioDetailLoadingSkeleton()
             station == null -> StatePanel(
                 title = stringResource(R.string.radio_station_detail),
-                body = error,
+                body = error.let { failure ->
+                    when {
+                        failure == null -> stringResource(R.string.radio_station_unavailable)
+                        failure.isBlank() -> stringResource(R.string.radio_error)
+                        else -> failure
+                    }
+                },
                 actionLabel = stringResource(R.string.back),
                 onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
                 val item = station!!
                 val favorite = remember(item.id, favoriteRevision) { preferences.isRadioFavorite(item.id) }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 40.dp),
+                    Modifier.fillMaxSize().scrollsBelowUtilityBar(94.dp).verticalScroll(rememberScrollState())
+                        .padding(start = screenGutter(), end = screenGutter(), top = UtilityBarClipInset, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Row(
@@ -161,10 +172,11 @@ fun RadioStationDetailScreen(
                 }
             }
         }
+        }
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (!loading && station != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (!loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )

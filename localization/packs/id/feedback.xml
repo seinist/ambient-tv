@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Akses ditolak. Periksa akun dan izin Anda.</string>
+    <string name="feedback_connection_hint">Periksa server dan koneksi jaringan, lalu coba lagi.</string>
+    <string name="feedback_retry_hint">Operasi tidak dapat diselesaikan. Silakan coba lagi.</string>
+    <string name="feedback_recording_failed">Tindakan perekaman gagal</string>
+    <string name="feedback_live_load_failed">TV langsung tidak dapat dimuat</string>
+    <string name="feedback_live_partial">Sebagian data TV langsung tidak tersedia</string>
+    <string name="feedback_live_partial_hint">Saluran dan rekaman yang tersedia tetap dapat diakses. Muat ulang untuk mencoba mengambil data yang belum tersedia.</string>
+    <string name="feedback_source_removed">Server ini tidak lagi dikonfigurasi. Pilih server lain.</string>
+    <string name="feedback_folder_added">Folder ditambahkan</string>
+    <string name="feedback_folder_updated">Folder diperbarui</string>
+    <string name="feedback_source_removed_success">Sumber dihapus</string>
+    <string name="feedback_server_added">Server ditambahkan</string>
+    <string name="feedback_server_removed">Server dihapus</string>
+    <string name="feedback_settings_save_failed">Pengaturan tidak dapat disimpan</string>
+    <string name="feedback_import_refresh_warning">Pengaturan diimpor. Beberapa layanan tidak dapat dimuat ulang. Buka kembali aplikasi untuk menerapkan semua perubahan.</string>
+    <string name="feedback_playback_command_failed">Perintah pemutaran gagal</string>
+</resources>

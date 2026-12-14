@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Avanzate</string>
+    <string name="companion_connect">Connetti</string>
+    <string name="companion_detail_connection">Connessione</string>
+    <string name="companion_detail_connection_hint">VPN, porta e Wake-on-LAN per questa TV. Servono solo se non viene trovata automaticamente o se deve essere riattivata.</string>
+    <string name="companion_details">Dettagli</string>
+    <string name="companion_empty_body">Associa una volta questo telefono alla TV. Poi potrai controllarla, inviarle contenuti e trasferire le impostazioni.</string>
+    <string name="companion_empty_title">Nessuna TV associata</string>
+    <string name="companion_overview_connected">Connesso a %1$s</string>
+    <string name="companion_overview_disconnected">Non connesso</string>
+    <string name="companion_overview_paired_count">TV associate: %1$d</string>
+    <string name="companion_pair_tv">Associa una TV</string>
+    <string name="companion_pairing_cant_scan">Non riesci a scansionare? Inserisci il codice</string>
+    <string name="companion_pairing_compare_title">Confronta i codici</string>
+    <string name="companion_pairing_done">Fine</string>
+    <string name="companion_pairing_done_body">Ora puoi controllare la TV, inviarle contenuti e trasferire le impostazioni.</string>
+    <string name="companion_pairing_done_title">Associato a %1$s</string>
+    <string name="companion_pairing_failed">Associazione non riuscita. Crea un nuovo codice sulla TV e riprova.</string>
+    <string name="companion_pairing_found">Trovata: %1$s</string>
+    <string name="companion_pairing_more">Altre opzioni</string>
+    <string name="companion_pairing_next_scan">Avanti: scansiona il codice QR</string>
+    <string name="companion_pairing_no_tv_found">Ancora nessuna TV trovata. «Associa telefono» è aperto sulla TV ed entrambi i dispositivi sono sulla stessa rete Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Apri Ambient TV sulla TV: Impostazioni › Dispositivi e rete › Associa telefono › «Associa telefono». La TV mostrerà un codice QR e un codice. Entrambi i dispositivi devono essere sulla stessa rete Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Avvia l’associazione sulla TV</string>
+    <string name="companion_pairing_scan_title">Scansiona il codice QR sulla TV</string>
+    <string name="companion_pairing_step">Passaggio %1$d di 3</string>
+    <string name="companion_pairing_title">Associa una TV</string>
+    <string name="companion_pairing_wait_tv">In attesa di conferma sulla TV…</string>
+    <string name="companion_qr_expires">Valido ancora per %1$s</string>
+    <string name="companion_qr_renew">Crea nuovo codice</string>
+    <string name="companion_tv_controlled">%1$s sta controllando questa TV</string>
+    <string name="companion_tv_no_phones">Nessun telefono associato.</string>
+    <string name="companion_tv_paired_phones">Telefoni associati</string>
+    <string name="companion_tv_status_off">Ricezione disattivata: i telefoni non possono connettersi. «Associa telefono» la attiva.</string>
+    <string name="companion_tv_status_on">In ricezione · Telefoni associati: %1$d</string>
+</resources>

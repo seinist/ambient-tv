@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.spotify
 
 import androidx.compose.runtime.Composable
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +19,7 @@ import com.ambient.tv.spotify.SpotifyPlaybackTakeoverPrompt
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /**
@@ -37,7 +39,7 @@ fun SpotifyPlaybackTakeoverDialog(
 
     LaunchedEffect(prompt.backgroundGeneration) {
         delay(60)
-        runCatching { continueFocus.requestFocus() }
+        runBestEffort { continueFocus.requestFocus() }
     }
     // Both players are paused while this is open. With nobody at the TV the phone's latest action
     // (play on Spotify) wins after a visible countdown instead of blocking indefinitely.
@@ -61,7 +63,7 @@ fun SpotifyPlaybackTakeoverDialog(
             TvActionButton(
                 text = stringResource(R.string.spotify_takeover_continue),
                 onClick = onContinueCurrent,
-                selected = true,
+                prominent = true,
                 modifier = Modifier.focusRequester(continueFocus),
             )
             TvActionButton(
@@ -71,7 +73,7 @@ fun SpotifyPlaybackTakeoverDialog(
                 ),
                 onClick = onSwitchToSpotify,
             )
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         Text(

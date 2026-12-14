@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">ขึ้น</string>
+    <string name="input_artwork_down">ลง</string>
+    <string name="input_artwork_left">ซ้าย</string>
+    <string name="input_artwork_right">ขวา</string>
+    <string name="input_artwork_space">เว้นวรรค</string>
+    <string name="input_artwork_power">เปิด/ปิดเครื่อง</string>
+    <string name="input_artwork_menu">เมนู</string>
+    <string name="input_artwork_home">หน้าหลัก</string>
+    <string name="input_artwork_back">ย้อนกลับ</string>
+    <string name="input_artwork_play_pause">เล่น/หยุดชั่วคราว</string>
+    <string name="input_artwork_red">แดง</string>
+    <string name="input_artwork_green">เขียว</string>
+    <string name="input_artwork_yellow">เหลือง</string>
+    <string name="input_artwork_blue">น้ำเงิน</string>
+</resources>

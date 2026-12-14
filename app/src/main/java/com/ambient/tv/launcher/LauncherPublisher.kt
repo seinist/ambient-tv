@@ -16,6 +16,7 @@ import androidx.tvprovider.media.tv.WatchNextProgram
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -259,7 +260,7 @@ class LauncherPublisher @Inject constructor(
         ).also { id ->
             // Only the app's first channel may appear without asking; the others the user adds
             // through the launcher's "customize channels". Whichever row has content first gets it.
-            if (channels.none { it.isBrowsable }) runCatching { TvContractCompat.requestChannelBrowsable(context, id) }
+            if (channels.none { it.isBrowsable }) runBestEffort { TvContractCompat.requestChannelBrowsable(context, id) }
         }
         // Home refreshes often with the same rows; rewriting them would make the launcher redraw.
         val fingerprint = listOf(name, play, items).hashCode()

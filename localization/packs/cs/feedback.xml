@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Přístup odepřen. Zkontrolujte účet a oprávnění.</string>
+    <string name="feedback_connection_hint">Zkontrolujte server a síťové připojení a zkuste to znovu.</string>
+    <string name="feedback_retry_hint">Operaci se nepodařilo dokončit. Zkuste to znovu.</string>
+    <string name="feedback_recording_failed">Akce nahrávání selhala</string>
+    <string name="feedback_live_load_failed">Živou televizi se nepodařilo načíst</string>
+    <string name="feedback_live_partial">Některá data živé televize nejsou dostupná</string>
+    <string name="feedback_live_partial_hint">Dostupné kanály a nahrávky jsou nadále přístupné. Obnovte obsah a zkuste načíst chybějící data.</string>
+    <string name="feedback_source_removed">Tento server již není nakonfigurován. Vyberte jiný server.</string>
+    <string name="feedback_folder_added">Složka přidána</string>
+    <string name="feedback_folder_updated">Složka aktualizována</string>
+    <string name="feedback_source_removed_success">Zdroj odebrán</string>
+    <string name="feedback_server_added">Server přidán</string>
+    <string name="feedback_server_removed">Server odebrán</string>
+    <string name="feedback_settings_save_failed">Nastavení se nepodařilo uložit</string>
+    <string name="feedback_import_refresh_warning">Nastavení byla importována. Některé služby se nepodařilo obnovit. Znovu otevřete aplikaci, aby se uplatnily všechny změny.</string>
+    <string name="feedback_playback_command_failed">Příkaz přehrávání selhal</string>
+</resources>

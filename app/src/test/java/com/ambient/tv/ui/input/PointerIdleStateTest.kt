@@ -212,4 +212,12 @@ class PointerIdleStateTest {
         buttonsDown: Boolean = false,
         sourceId: Int = 0,
     ): Boolean = onPointer(nowMs, x, 20f, action, buttonsDown, sourceId)
+    @Test fun endingTheForegroundSessionClearsOldDeviceAnchors() {
+        val state = PointerIdleState()
+        assertTrue(state.pointer(100, 10f, PointerIdleAction.MOVE, sourceId = 7))
+        state.onFocusLost()
+        assertFalse(state.visible)
+        assertTrue(state.pointer(500, 10f, PointerIdleAction.MOVE, sourceId = 7))
+        assertEquals(2_500L, state.deadlineMs)
+    }
 }

@@ -91,4 +91,30 @@ class GameMetadataBatchQueueTest {
         assertEquals(catalog.ids, catalog.drain())
         assertEquals(listOf("outside", "removed"), catalog.lookups)
     }
+
+    @Test fun mutablePrioritySnapshotsAreNotRetainedAndNormalizeDuplicates() {
+        val catalog = Catalog(100)
+        val mutable = mutableListOf("099", "098")
+        catalog.priorities = mutable
+        assertEquals("099", catalog.queue.next())
+        mutable.clear()
+        mutable.addAll(listOf(" ", "097", "097", "098"))
+        assertEquals("097", catalog.queue.next())
+        assertEquals("098", catalog.queue.next())
+        assertEquals("000", catalog.queue.next())
+        assertEquals((1..96).map { it.toString().padStart(3, '0') }, catalog.drain())
+        assertEquals(listOf("099", "097", "098"), catalog.lookups)
+    }
+
+    @Test fun orderedLedgerPrunesMultipleRemovedPromotionsAtOnce() {
+        val catalog = Catalog(pageSize = 1, maxAhead = 3)
+        catalog.priorities = listOf("032", "030", "031")
+        assertEquals(listOf("032", "030", "031"), List(3) { catalog.queue.next() })
+        catalog.ids.removeAll(listOf("030", "031", "032"))
+        catalog.priorities = listOf("099", "098", "097")
+        assertEquals((0..29).map { it.toString().padStart(3, '0') }, List(30) { catalog.queue.next() })
+        assertEquals("033", catalog.queue.next())
+        assertEquals(listOf("099", "098", "097"), List(3) { catalog.queue.next() })
+        assertEquals((34..96).map { it.toString().padStart(3, '0') }, catalog.drain())
+    }
 }

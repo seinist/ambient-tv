@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Auroră</string>
+    <string name="settings_home_hero_cinema">Lumină de cinema</string>
+    <string name="settings_home_hero_prism">Prismă</string>
+    <string name="settings_home_hero_dusk">Amurg</string>
+    <string name="settings_home_hero_ember">Jar</string>
+    <string name="settings_home_hero_tide">Maree</string>
+    <string name="settings_home_hero_focus">Focalizare</string>
+    <string name="settings_home_hero_moon">Lumină lunară</string>
+    <string name="settings_home_hero_mist">Ceață</string>
+    <string name="settings_home_hero_candle">Lumină de lumânare</string>
+    <string name="settings_home_hero_stardust">Praf de stele</string>
+    <string name="settings_home_hero_projector">Proiector</string>
+    <string name="settings_home_hero_breath">Pulsație cromatică</string>
+</resources>

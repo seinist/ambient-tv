@@ -30,13 +30,6 @@ class PlexAuthRepository @Inject constructor(
         suspendResult { api.getPin(pinId).authToken }
     }
 
-    /**
-     * Token to store for the edited server: its own access token when plex.tv lists it (needed for
-     * shared servers), else the account token, which is what owned servers accept as well.
-     */
-    suspend fun serverToken(accountToken: String, machineIdentifier: String?, host: String, port: Int): String =
-        serverLink(accountToken, machineIdentifier, host, port).token
-
     /** Server token plus, when plex.tv knows one, the server's HTTPS plex.direct address. */
     data class PlexServerLink(
         val token: String,

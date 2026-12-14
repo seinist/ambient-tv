@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · test</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · test</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · test</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Options</string>
+    <string name="game_info_diagnostics">Détails du rendu et du HDR</string>
+    <string name="game_info_diagnostics_hint">Vérifier Vulkan et la sortie HDR</string>
+    <string name="game_picture_effect">Effet supplémentaire</string>
+    <string name="game_picture_effect_hint">S’applique à l’image originale avant le filtre, par exemple un signal couleur avec Sharp Bilinear ou une grille LCD</string>
+    <string name="game_picture_effect_none">Aucun</string>
+    <string name="game_picture_hdr_steps">Avec une entrée HDR10, la sortie HDR du cœur est également activée. Pour un véritable signal HDR sur le téléviseur, testez la sortie native dans Infos → Détails du rendu et du HDR ; sans celle-ci, l’image est convertie en SDR.</string>
+    <string name="game_picture_integer_auto">Automatique</string>
+    <string name="game_picture_integer_auto_hint">Facteurs entiers seulement si la bordure reste petite, par exemple sur un écran 4K ; sinon l’image remplit l’écran</string>
+    <string name="game_picture_integer_off">Désactivé</string>
+    <string name="game_picture_integer_on">Toujours</string>
+    <string name="game_picture_scope_game_hint">Le filtre, l’intensité, la forme et la mise à l’échelle ne concernent que ce jeu</string>
+    <string name="game_picture_sdr_to_hdr">SDR en HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Pour tous les jeux sur les téléviseurs HDR ; le jeu redémarre. Le blanc SDR utilise la luminosité choisie, comme la vidéo SDR en HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Afficher les jeux en HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Cet appareil ne propose pas de surface HDR10 pour OpenGL ES ; l’image reste en SDR.</string>
+    <string name="game_reset_confirm_hint">La progression depuis la dernière sauvegarde est conservée pour la récupération.</string>
+    <string name="game_reset_confirm_title">Recommencer ce jeu ?</string>
+    <string name="game_shader_recommended">Adapté à ce système</string>
+    <string name="game_touch_companion">Manette sur téléphone</string>
+    <string name="games_bios_import">Ajouter un micrologiciel</string>
+    <string name="games_bios_import_hint">Ouvrez le dossier contenant les fichiers BIOS et choisissez « Importer les données de jeux ». Les fichiers sont vérifiés automatiquement.</string>
+    <string name="games_bios_remove">Sélectionner pour supprimer</string>
+    <string name="games_remove_confirm">Supprimer %1$s ?</string>
+</resources>

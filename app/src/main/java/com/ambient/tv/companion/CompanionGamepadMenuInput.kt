@@ -30,6 +30,7 @@ internal class CompanionGamepadMenuInput(
     private var mode = GameInputMode.BLOCKED
     private var contextRevision = -1L
     private var gameSession = ""
+    private var gamePort = -1
     private var generation = 0L
     private val host = object : GamepadHost {
         override val playerForeground = false
@@ -45,11 +46,12 @@ internal class CompanionGamepadMenuInput(
     private val controller = GamepadController(host, config, onButton = {},
         rawSink = { gameInput }, capture = { null })
 
-    fun update(next: GameInputMode, revision: Long, session: String = "") {
-        if (mode == next && contextRevision == revision && gameSession == session) return
+    fun update(next: GameInputMode, revision: Long, session: String = "", port: Int = -1) {
+        if (mode == next && contextRevision == revision && gameSession == session && gamePort == port) return
         mode = next
         contextRevision = revision
         gameSession = session
+        gamePort = port
         generation++
         controller.notifyGameInputChanged()
     }

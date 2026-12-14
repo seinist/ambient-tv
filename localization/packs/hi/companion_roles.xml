@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">टीवी से कनेक्ट करें</string>
+    <string name="companion_pair_phone">फ़ोन पेयर करें</string>
+    <string name="companion_tv_only_hint">फ़ोन पर Companion खोलें और QR कोड स्कैन करें। यह टीवी कनेक्शन स्वीकार करता है और दूसरे टीवी नहीं खोजता।</string>
+    <string name="companion_role_required">डिवाइस की भूमिका समर्थित नहीं है। दोनों डिवाइस पर ऐप अपडेट करें और फ़ोन को टीवी से कनेक्ट करें।</string>
+</resources>

@@ -24,7 +24,7 @@ internal object GameMetadataStorage {
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_metadata (
             file_id TEXT NOT NULL PRIMARY KEY,title TEXT,year INTEGER,
-            payload TEXT NOT NULL,updated_at INTEGER NOT NULL,region TEXT,platform TEXT)""")
+            payload TEXT NOT NULL,updated_at INTEGER NOT NULL,region TEXT,platform TEXT,genres TEXT)""")
         db.execSQL("""CREATE TABLE game_artwork (
             file_id TEXT NOT NULL,kind TEXT NOT NULL,path TEXT NOT NULL,
             bytes INTEGER NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,
@@ -85,7 +85,23 @@ internal object GameMetadataStorage {
             put("updated_at", value.updatedAt)
             put("region", value.region)
             put("platform", platform(value))
+            put("genres", GameCategories.join(value.genres))
         })
+    }
+
+    /** Library rows group by category; a SQL column avoids decoding every payload per query. */
+    fun addGenresColumn(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE game_metadata ADD COLUMN genres TEXT")
+        db.compileStatement("UPDATE game_metadata SET genres=? WHERE file_id=?").use { update ->
+            db.rawQuery("SELECT file_id,payload FROM game_metadata", null).use { rows ->
+                while (rows.moveToNext()) {
+                    val genres = decode(rows.getString(1))?.genres?.let(GameCategories::join) ?: continue
+                    update.bindString(1, genres)
+                    update.bindString(2, rows.getString(0))
+                    update.executeUpdateDelete()
+                }
+            }
+        }
     }
 
     /** Automatic refresh cannot overwrite explicitly locked text or image selections. */

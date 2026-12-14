@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Transferir dados</string>
+    <string name="sync_no_devices">Ainda não há dispositivos emparelhados. Emparelha primeiro os dois dispositivos.</string>
+    <string name="sync_accounts">Apenas contas e fontes</string>
+    <string name="sync_all">Definições + contas e fontes</string>
+    <string name="sync_sounds">Apenas sons do menu</string>
+    <string name="sync_select_all">Tudo exceto WireGuard</string>
+    <string name="sync_select_none">Desmarcar tudo</string>
+    <string name="sync_save_first">Guarda primeiro as definições pendentes. É transferida a configuração guardada.</string>
+    <string name="sync_waiting">A aguardar confirmação no dispositivo recetor.</string>
+    <string name="sync_profiles_omitted">Os perfis de imagem de títulos e séries eram demasiado grandes para transferir e ficaram neste dispositivo; o recetor mantém os seus próprios perfis.</string>
+    <string name="sync_another">Outra transferência</string>
+</resources>

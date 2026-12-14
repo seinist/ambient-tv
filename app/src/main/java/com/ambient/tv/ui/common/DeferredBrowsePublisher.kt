@@ -2,7 +2,8 @@ package com.ambient.tv.ui.common
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 internal class DeferredBrowsePublisher<T : Any>(
     private val scope: CoroutineScope,
     private val deferWhile: () -> Boolean,
+    private val awaitPublishWindow: suspend () -> Unit,
     private val onPublish: (T) -> Unit,
 ) {
     private var pending: T? = null
@@ -28,10 +30,12 @@ internal class DeferredBrowsePublisher<T : Any>(
         }
         pending = value // CONFLATED: do not replay intermediate feed/row states.
         if (worker?.isActive == true) return
-        worker = scope.launch {
+        // Register before launch: Main.immediate can run a ready publication inline.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                while (true) {
-                    while (deferWhile()) delay(32L)
+                while (pending != null) {
+                    awaitPublishWindow()
+                    coroutineContext.ensureActive()
                     val latest = pending ?: break
                     pending = null
                     onPublish(latest)
@@ -40,6 +44,8 @@ internal class DeferredBrowsePublisher<T : Any>(
                 if (worker === coroutineContext[Job]) worker = null
             }
         }
+        worker = job
+        job.start()
     }
 
     /** A new feed, account or playback return invalidates old publications. */

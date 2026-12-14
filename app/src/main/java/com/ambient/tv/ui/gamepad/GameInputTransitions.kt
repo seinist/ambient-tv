@@ -16,20 +16,29 @@ class GameInputTransitions {
 
     internal fun advance(nextGeneration: Long, nextActive: Boolean) {
         if (generation == nextGeneration && active == nextActive) return
-        if (active || nextActive) {
-            blockedKeys.putAll(heldKeys)
-            blockedMotionDevices += movingDevices
-        }
+        if (active || nextActive) quarantineHeld()
         generation = nextGeneration
         active = nextActive
+    }
+
+    /** A window/root handoff can occur even without a game-mode generation change. */
+    internal fun quarantineHeld() {
+        blockedKeys.putAll(heldKeys)
+        blockedMotionDevices += movingDevices
     }
 
     internal fun key(event: KeyEvent): Boolean {
         if (!gameTracksKey(event.keyCode)) return false
         val identity = event.deviceId to event.keyCode
-        // Some devices omit key-up while backgrounded. A genuinely new press must still work.
+        // A delayed UP/repeat from the previous context must not retire a newer
+        // physical press on the same device/key. Android downTime identifies the press.
+        val held = heldKeys[identity]
+        val quarantined = blockedKeys[identity]
+        if ((active || quarantined != null) &&
+            (held != null && event.downTime < held || quarantined != null && event.downTime < quarantined)) return true
+        // Some devices omit key-up while backgrounded. A genuinely newer press must still work.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            blockedKeys[identity]?.let { it != event.downTime } == true) blockedKeys.remove(identity)
+            quarantined?.let { event.downTime > it } == true) blockedKeys.remove(identity)
         val blocked = identity in blockedKeys
         when (event.action) {
             KeyEvent.ACTION_DOWN -> heldKeys[identity] = event.downTime

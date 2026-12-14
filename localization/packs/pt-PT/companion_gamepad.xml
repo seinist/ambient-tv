@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Comando</string>
+    <string name="companion_gamepad_title">Comando de jogo</string>
+    <string name="companion_gamepad_back">Voltar ao comando da TV</string>
+    <string name="companion_gamepad_player">Jogador %1$d · Ligado</string>
+    <string name="companion_gamepad_menu">Menu do jogo</string>
+    <string name="companion_gamepad_no_game">Inicia um jogo na TV.</string>
+    <string name="companion_gamepad_not_claimed">Nenhum jogador atribuído. Verifica as atribuições na TV.</string>
+    <string name="companion_gamepad_paused">Jogo em pausa. Retoma através do menu do jogo.</string>
+    <string name="companion_gamepad_claim">Ligar comando</string>
+    <string name="companion_gamepad_input_pad">Comando</string>
+    <string name="companion_gamepad_input_touch">Toque / caneta</string>
+    <string name="companion_gamepad_input_mouse">Rato</string>
+    <string name="companion_gamepad_input_gun">Pistola de luz</string>
+    <string name="companion_gamepad_region_full">Imagem completa</string>
+    <string name="companion_gamepad_region_lower">Ecrã inferior</string>
+    <string name="companion_gamepad_region_upper">Ecrã superior</string>
+    <string name="companion_gamepad_region_left">Ecrã esquerdo</string>
+    <string name="companion_gamepad_region_right">Ecrã direito</string>
+    <string name="companion_gamepad_motion_on">Movimento ativado</string>
+    <string name="companion_gamepad_motion_off">Movimento desativado</string>
+    <string name="companion_gamepad_reload">Recarregar</string>
+    <string name="companion_gamepad_touch_hint">Toca ou arrasta para controlar o jogo</string>
+    <string name="companion_gamepad_mouse_hint">Arrasta para mover · Toca para clicar</string>
+    <string name="companion_gamepad_gun_hint">Aponta e toca para disparar</string>
+</resources>

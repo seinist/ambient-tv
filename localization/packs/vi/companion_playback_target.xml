@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Bạn muốn phát ở đâu?</string>
+    <string name="companion_play_on">Phát trên %1$s · Đã kết nối</string>
+    <string name="companion_reconnect_play">%1$s · Kết nối lại và phát</string>
+    <string name="companion_starting_on">Đang bắt đầu phát trên %1$s…</string>
+    <string name="companion_playing_on">Đang phát trên %1$s</string>
+    <string name="companion_start_failed">TV không thể bắt đầu phát. Kiểm tra kết nối và xem nguồn này đã được thiết lập trên TV chưa. Thử lại hoặc phát trên điện thoại này.</string>
+    <string name="companion_target_start_timeout">TV chưa xác nhận phát. Kiểm tra xem TV có hộp thoại xác nhận hoặc lỗi phát không trước khi thử lại.</string>
+    <string name="companion_source_phone_only">Nội dung này chỉ khả dụng trên điện thoại này.</string>
+    <string name="companion_paired">%1$s · Đã ghép đôi</string>
+    <string name="companion_mute">Tắt tiếng</string>
+    <string name="companion_unmute">Khôi phục âm lượng</string>
+    <string name="companion_target_source_missing">Nguồn đa phương tiện này không khả dụng trên TV. Thiết lập nguồn trên TV hoặc phát trên điện thoại này.</string>
+    <string name="companion_choose_device">Chọn thiết bị phát</string>
+    <string name="companion_play_here">Phát trên điện thoại này</string>
+</resources>

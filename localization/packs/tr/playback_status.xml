@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">Bu TV</string>
+    <string name="playback_status_playing">Oynatılıyor</string>
+    <string name="playback_status_paused">Duraklatıldı</string>
+    <string name="playback_status_loading">Yükleniyor…</string>
+    <string name="playback_status_error">Oynatma hatası</string>
+    <string name="playback_status_idle">Oynatılan içerik yok</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Oynatmayı aç</string>
+</resources>

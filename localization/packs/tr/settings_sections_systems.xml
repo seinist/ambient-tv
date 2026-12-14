@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Kaynaklar ve ağ</string>
+    <string name="settings_system_tunnel_import">Yapılandırmayı içe aktar</string>
+    <string name="settings_system_tunnel_status">Tünel ve durum</string>
+    <string name="settings_system_server_account">Sunucular ve oturum açma</string>
+    <string name="settings_system_connection_start">Bağlantı ve başlangıç</string>
+    <string name="settings_system_library_display">Kitaplık ve görünüm</string>
+    <string name="settings_system_server_access">Sunucu ve erişim</string>
+    <string name="settings_system_menu_home">Menü ve ana ekran</string>
+    <string name="settings_system_live_playback">Canlı TV oynatma</string>
+    <string name="settings_system_account_setup">Hesap ve kurulum</string>
+    <string name="settings_system_device_playback">Cihaz ve oynatma</string>
+    <string name="settings_system_menu_display">Menü ve görünüm</string>
+    <string name="settings_system_playback">Oynatma</string>
+    <string name="settings_system_menu_start">Menü ve başlangıç bölümü</string>
+    <string name="settings_system_video_quality">Video kalitesi</string>
+    <string name="settings_system_network_buffer">Ağ ve arabelleğe alma</string>
+    <string name="settings_system_account_devices">Hesap ve cihaz bağlama</string>
+    <string name="settings_system_sources_devices">Kaynaklar ve cihazlar</string>
+    <string name="settings_system_wake_servers">Sunucuları uyandır</string>
+    <string name="settings_system_wake_behaviour">Wake-on-LAN davranışı</string>
+    <string name="settings_system_receiver_identity">Alıcı ve cihaz adı</string>
+    <string name="settings_system_receiver_access">Erişim ve güvenilen gönderenler</string>
+    <string name="settings_system_connection_pairing">Bağlantı ve eşleştirme</string>
+    <string name="settings_system_receiver_background">Alıcı ve arka planda başlatma</string>
+    <string name="settings_system_connection_network">Bağlantı ve ağ</string>
+    <string name="settings_system_wake_device">Bu cihazı uyandır</string>
+    <string name="settings_system_paired_tvs">Eşleştirilen TV’ler</string>
+    <string name="settings_system_device_management">Cihazı yönet</string>
+    <string name="settings_system_playlists_sources">Oynatma listeleri ve kaynaklar</string>
+    <string name="settings_system_source">Kaynak</string>
+    <string name="settings_system_programme_guide">Program rehberi</string>
+    <string name="settings_system_connection_options">Bağlantı seçenekleri</string>
+</resources>

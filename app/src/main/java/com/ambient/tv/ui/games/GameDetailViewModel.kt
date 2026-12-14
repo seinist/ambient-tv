@@ -31,6 +31,8 @@ data class GameDetailUiState(
     val game: LibraryGame? = null,
     val sourceName: String = "",
     val metadata: GameMetadata = GameMetadata(),
+    /** libretro series name; GameMetadata has no field for it. */
+    val franchise: String? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val refreshEmpty: Boolean = false,
@@ -85,11 +87,12 @@ class GameDetailViewModel @Inject constructor(
         }
         val details = if (game != null) gameMetadataWithExistingTitle(
             metadata.detail(fileId) ?: GameMetadata(), game.customTitle) else GameMetadata()
+        val franchise = if (game != null) metadata.datFacts(fileId)?.franchise?.takeIf(String::isNotBlank) else null
         // An action's reload and the database revision collector can overlap. Only the
         // newest read may publish, including when a folder was removed during image IO.
         if (revision != detailRevision) return
         val sourceName = files.sources().firstOrNull { it.id == game?.sourceId }?.name.orEmpty()
-        mutable.update { it.copy(loading = false, game = game, sourceName = sourceName, metadata = details,
+        mutable.update { it.copy(loading = false, game = game, sourceName = sourceName, metadata = details, franchise = franchise,
             providers = metadata.availableProviders(), systemChoices = systems) }
         val image = details.backdropUrl
         if (game != null && game.backdropPath == null && image != null && backdropAttempt != image) {

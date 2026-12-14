@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -95,6 +96,8 @@ fun ProjectMVisualizer(
     val currentFps = rememberUpdatedState(targetFps)
     val pacedRendering = throttleProjectM || refreshRate > 61f
     val loadGeneration = remember { AtomicLong() }
+    val appContext = LocalContext.current.applicationContext
+    val prewarmer = remember { ProjectMShaderPrewarmer() }
     com.ambient.tv.ui.display.RegisterAmbientHdr(windowOutput = false, priority = 1, eligible = resumed && !throttleProjectM) { request ->
         (glView as? ProjectMHdrView)?.updateHdr(request, resumed && !throttleProjectM && nativeHandle.get() != 0L, targetFps.toFloat())
             ?: if (request == null) com.ambient.tv.ui.display.SdrToHdrStatus.OFF
@@ -105,8 +108,12 @@ fun ProjectMVisualizer(
     // first visualizer frame is not blocked by APK I/O. Once ready, queue the path onto the
     // active GL context; the JNI bridge applies it safely on the next render frame.
     LaunchedEffect(Unit) {
-        val path = withContext(Dispatchers.IO) { browser.textureDirectory()?.absolutePath }
+        val path = withContext(Dispatchers.IO) {
+            ProjectMShaderCache.ensure(appContext)
+            browser.textureDirectory()?.absolutePath
+        }
         texturePath.set(path)
+        prewarmer.setTexturePath(path)
         if (path != null) {
             glView?.queueEvent {
                 val handle = nativeHandle.get()
@@ -129,11 +136,23 @@ fun ProjectMVisualizer(
         browser.currentPath = preset.assetPath
         preparedPreset.set(PreparedProjectMPreset(browser, preset.assetPath, data))
         val view = glView ?: return
+        val transition = if (smooth) browser.transitionSeconds.coerceIn(0, 10) else 0
         view.queueEvent {
             if (loadGeneration.get() != generation || nativeReleased.get()) return@queueEvent
             val handle = nativeHandle.get()
-            if (handle != 0L) ProjectMNativeBridge.nativeLoadPreset(handle, data, smooth)
+            if (handle != 0L) {
+                // Shader compile and a soft transition (two presets at once) are transient load:
+                // never let them lower the resolution or revoke HDR.
+                val holdUntil = System.nanoTime() + (transition * 1000L + 1500L) * 1_000_000L
+                adaptive.hold(holdUntil)
+                (view as? ProjectMHdrView)?.holdPerformanceSampling(holdUntil)
+                ProjectMNativeBridge.nativeLoadPreset(handle, data, smooth)
+            }
         }
+        // Compile the following preset in the background while this one is shown.
+        val next = browser.peekNextPreset() ?: return
+        val nextData = withContext(Dispatchers.IO) { browser.presetData(next) } ?: return
+        if (loadGeneration.get() == generation) prewarmer.prewarm(next.assetPath, nextData)
     }
 
     LaunchedEffect(browser, browser.pendingRevision, availablePresets.isEmpty()) {
@@ -191,6 +210,14 @@ fun ProjectMVisualizer(
         } else {
             com.ambient.tv.ui.player.SdrHdrSizeBudget.FULL_HD
         }
+    }
+
+    LaunchedEffect(glView, browser.hdrVivid) {
+        (glView as? ProjectMHdrView)?.hdrVivid = browser.hdrVivid
+    }
+
+    LaunchedEffect(glView, throttleProjectM) {
+        (glView as? ProjectMHdrView)?.frameRateHint = if (throttleProjectM) 24f else 60f
     }
 
     LaunchedEffect(glView, nativeAudioSource, resumed, targetFps) {
@@ -266,6 +293,7 @@ fun ProjectMVisualizer(
             }
             view?.onPause()
             (view as? ProjectMHdrView)?.releaseHdr()
+            prewarmer.release()
         }
     }
 
@@ -291,6 +319,7 @@ fun ProjectMVisualizer(
             factory = { ctx ->
                 ProjectMHdrView(ctx).apply {
                     glView = this
+                    val hdrView = this
                     setRenderer(object : GLSurfaceView.Renderer {
                         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                             if (nativeReleased.get() || !ProjectMAvailability.isAvailable) return
@@ -340,7 +369,7 @@ fun ProjectMVisualizer(
                         override fun onDrawFrame(gl: GL10?) {
                             val handle = nativeHandle.get()
                             if (handle != 0L) {
-                                ProjectMNativeBridge.nativeRender(handle)
+                                hdrView.renderFrame(handle)
                                 adaptive.observe(System.nanoTime(), currentFps.value, adaptiveEnabled.value)?.let { level ->
                                     post { if (!nativeReleased.get()) adaptiveLevel = level }
                                 }

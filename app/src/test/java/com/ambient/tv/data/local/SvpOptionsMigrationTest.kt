@@ -32,10 +32,27 @@ class SvpOptionsMigrationTest {
         val old = json.decodeFromString(SvpOptions.serializer(), "{}")
         assertEquals(1080, old.maxHeight)
         assertTrue(old.filmOnly)
+        assertFalse(old.hardwareResident)
+        val resident = json.decodeFromString(SvpOptions.serializer(), """{"hardwareResident":true,"block":16}""")
+        assertTrue(resident.normalized().hardwareResident)
+        assertTrue(resident.withoutAnalysisOverrides().hardwareResident)
         assertEquals(1080, SvpOptions(maxHeight = 1440).normalized().maxHeight)
         assertEquals(2160, SvpOptions(maxHeight = 2160).normalized().maxHeight)
         assertEquals(3, SvpOptions(rateDivisor = 3).normalized().rateDivisor)
-        assertEquals(1, SvpOptions(rateDivisor = 4).normalized().rateDivisor)
+        assertEquals(4, SvpOptions(rateDivisor = 4).normalized().rateDivisor)
+        assertEquals(1, SvpOptions(rateDivisor = 6).normalized().rateDivisor)
+    }
+
+    @Test fun mpvStartsSvpAtTheSourceTarget() {
+        // New and untouched MPV settings use "to the source"; VLC keeps the display rate.
+        assertEquals(5, MpvImageOptions().svp.rateDivisor)
+        assertEquals(5, json.decodeFromString(MpvImageOptions.serializer(), "{}").svp.rateDivisor)
+        assertEquals(1, VlcImageOptions().svp.rateDivisor)
+        // A stored SVP block without a target keeps the former display rate.
+        val stored = json.decodeFromString(MpvImageOptions.serializer(), """{"svpMode":"light","svp":{"artifacts":2}}""")
+        assertEquals(1, stored.normalized().svp.rateDivisor)
+        // The default never counts as "custom".
+        assertFalse(SvpOptions.MPV_DEFAULT.isCustom)
     }
 
     @Test fun customMeansAnalysisOverridesOnly() {

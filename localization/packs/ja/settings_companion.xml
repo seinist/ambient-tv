@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">端末のペアリング、テレビの操作、アカウントと設定の転送、接続設定を行います。</string>
+    <string name="settings_companion_devices">端末とリモコン</string>
+    <string name="settings_companion_receiver">このテレビへの接続を許可</string>
+    <string name="settings_companion_receiver_hint">Ambient TV が開いている間、ペアリング済み端末は接続できます。</string>
+    <string name="settings_companion_transfer">アカウントと設定を転送</string>
+    <string name="settings_companion_transfer_hint">アカウント、設定、メニュー効果音を送信します。受信端末でインポートを確認します。</string>
+    <string name="settings_companion_network">利用可能性とネットワーク</string>
+    <string name="settings_companion_select_device">端末の接続：ペアリング済み端末を選択してください。「接続を保存」で変更を適用します。</string>
+</resources>

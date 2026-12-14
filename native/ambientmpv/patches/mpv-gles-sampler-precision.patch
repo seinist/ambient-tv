@@ -1,28 +1,74 @@
-Ambient TV: preserve signed CNN feature texture reads on GLES.
+Ambient TV: preserve signed CNN feature texture reads on NVIDIA GLES.
 
 Anime4K stores learned features in RGBA16F targets. NVIDIA GLES can corrupt
 low-precision sampling/arithmetic on these textures even though the render
-target is floating point (mpv-player/mpv#18566). Use highp sampler2D wherever
-fragment highp is supported; retain mediump for GLES 2 devices without it.
-sampler3D and samplerExternalOES are unchanged.
+target is floating point (mpv-player/mpv#18566). On NVIDIA (GL_VENDOR), use
+highp sampler2D wherever fragment highp is supported; retain mediump for GLES 2
+devices without it. Every other GLES driver keeps upstream mediump samplers:
+Arm Mali can sample highp at half rate, and a mediump read of FP16 data is
+exact there. sampler3D and samplerExternalOES are unchanged.
 
 Reference: https://github.com/mpv-player/mpv/issues/18566
 
+diff --git a/video/out/gpu/ra.h b/video/out/gpu/ra.h
+index d87b566..ac458bb 100644
+--- a/video/out/gpu/ra.h
++++ b/video/out/gpu/ra.h
+@@ -81,6 +81,8 @@ enum {
+     RA_CAP_PARALLEL_COMPUTE  = 1 << 11, // supports parallel compute shaders
+     RA_CAP_NUM_GROUPS     = 1 << 12, // supports gl_NumWorkGroups
+     RA_CAP_SLOW_DR        = 1 << 13, // direct rendering is assumed to be slow
++    // Ambient TV: GLES float textures must be sampled at highp (NVIDIA, mpv#18566).
++    RA_CAP_HIGHP_SAMPLERS = 1 << 14,
+ };
+ 
+ enum ra_ctype {
 diff --git a/video/out/gpu/shader_cache.c b/video/out/gpu/shader_cache.c
+index fd26a09..45f12dc 100644
 --- a/video/out/gpu/shader_cache.c
 +++ b/video/out/gpu/shader_cache.c
-@@ -788,7 +788,14 @@ static void gl_sc_generate(struct gl_shader_cache *sc,
+@@ -788,7 +788,18 @@ static void gl_sc_generate(struct gl_shader_cache *sc,
          ADD(header, "precision mediump float;\n");
          ADD(header, "#endif\n");
  
+-        ADD(header, "precision mediump sampler2D;\n");
 +        // Signed CNN feature maps need high-precision reads as well as FP16
-+        // storage. NVIDIA GLES can otherwise corrupt small-weight arithmetic.
-+        // Preserve the fallback for GLES 2 implementations without highp.
-+        ADD(header, "#if __VERSION__ >= 300 || defined(GL_FRAGMENT_PRECISION_HIGH)\n");
-+        ADD(header, "precision highp sampler2D;\n");
-+        ADD(header, "#else\n");
-         ADD(header, "precision mediump sampler2D;\n");
-+        ADD(header, "#endif\n");
++        // storage on NVIDIA GLES (RA_CAP_HIGHP_SAMPLERS). Preserve the fallback
++        // for GLES 2 implementations without highp. Other drivers keep mediump.
++        if (sc->ra->caps & RA_CAP_HIGHP_SAMPLERS) {
++            ADD(header, "#if __VERSION__ >= 300 || defined(GL_FRAGMENT_PRECISION_HIGH)\n");
++            ADD(header, "precision highp sampler2D;\n");
++            ADD(header, "#else\n");
++            ADD(header, "precision mediump sampler2D;\n");
++            ADD(header, "#endif\n");
++        } else {
++            ADD(header, "precision mediump sampler2D;\n");
++        }
          if (sc->ra->caps & RA_CAP_TEX_3D)
              ADD(header, "precision mediump sampler3D;\n");
      }
+diff --git a/video/out/opengl/ra_gl.c b/video/out/opengl/ra_gl.c
+index afa69dc..5e59546 100644
+--- a/video/out/opengl/ra_gl.c
++++ b/video/out/opengl/ra_gl.c
+@@ -1,3 +1,5 @@
++#include <string.h>
++
+ #include <libavutil/intreadwrite.h>
+ 
+ #include "formats.h"
+@@ -138,6 +140,14 @@ static int ra_init_gl(struct ra *ra, GL *gl)
+     if (ra->glsl_es)
+         ra->caps &= ~RA_CAP_COMPUTE;
+ 
++    // Ambient TV: NVIDIA GLES can corrupt low-precision reads of signed CNN
++    // feature maps (RGBA16F, mpv-player/mpv#18566), so it samples at highp.
++    // Other GLES drivers keep upstream mediump samplers: on Arm Mali a highp
++    // sampler can run at half rate, and mediump already holds FP16 data exactly.
++    const char *gl_vendor = gl->GetString ? (const char *)gl->GetString(GL_VENDOR) : NULL;
++    if (ra->glsl_es && gl_vendor && strstr(gl_vendor, "NVIDIA"))
++        ra->caps |= RA_CAP_HIGHP_SAMPLERS;
++
+     int gl_fmt_features = gl_format_feature_flags(gl);
+ 
+     for (int n = 0; gl_formats[n].internal_format; n++) {

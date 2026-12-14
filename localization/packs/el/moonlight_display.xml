@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Οθόνη</string>
+    <string name="moonlight_display_refresh">Αντιστοίχιση ρυθμού ανανέωσης οθόνης</string>
+    <string name="moonlight_display_output">Φυσική έξοδος οθόνης</string>
+    <string name="moonlight_display_system">Προεπιλογή συστήματος</string>
+    <string name="moonlight_display_stream">Αυτόματα · ανάλυση ροής</string>
+    <string name="moonlight_display_full">Αυτόματα · πλήρης ανάλυση οθόνης</string>
+    <string name="moonlight_display_performance">Αυτόματα · απόδοση (έως 1080p)</string>
+    <string name="moonlight_display_double">Προτίμηση διπλάσιου ρυθμού ανανέωσης</string>
+    <string name="moonlight_display_off">Ανενεργό</string>
+    <string name="moonlight_display_on">Ενεργό</string>
+    <string name="moonlight_display_unavailable">Η αποθηκευμένη λειτουργία δεν είναι διαθέσιμη</string>
+    <string name="moonlight_display_hint">Εφαρμόζεται στην επόμενη σύνδεση. Η ανάλυση και ο ρυθμός καρέ της ροής παραμένουν αμετάβλητα. Οι μη υποστηριζόμενες λειτουργίες χρησιμοποιούν ασφαλή εναλλακτική· κατά την έξοδο επαναφέρεται η προηγούμενη ρύθμιση οθόνης.</string>
+    <string name="moonlight_display_switching">Προσαρμογή οθόνης…</string>
+    <string name="moonlight_display_fallback">Η ζητούμενη λειτουργία οθόνης δεν είναι διαθέσιμη· χρησιμοποιείται η τρέχουσα έξοδος.</string>
+    <string name="moonlight_display_actual">Έξοδος οθόνης: %1$s</string>
+    <string name="moonlight_display_source">Ζητούμενη ροή: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Άγνωστο</string>
+</resources>

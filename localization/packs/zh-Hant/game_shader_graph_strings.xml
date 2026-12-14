@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">此濾鏡需要原生 Vulkan 輸出。啟用前將顯示原始影像。</string>
+    <string name="game_shader_hdr_guided">實驗性 HDR 引導重建。原始 HDR 色彩仍為獨立參考；此模型並非以原生 HDR 訓練。</string>
+    <string name="game_shader_pack_pixel_accurate">像素精確縮放</string>
+    <string name="game_shader_pack_pixel_art">像素畫放大器</string>
+    <string name="game_shader_pack_general">通用與 3D 放大器</string>
+    <string name="game_shader_pack_neural">神經網路放大器</string>
+    <string name="game_shader_pack_interpolation">內插</string>
+    <string name="game_shader_pack_classic">經典像素濾鏡</string>
+    <string name="game_shader_pack_vulkan_only">僅 Vulkan</string>
+    <string name="game_shader_pack_optional">選用</string>
+    <string name="game_shader_pack_test_output">測試 Vulkan 輸出</string>
+    <string name="game_shader_pack_test_output_hint">繼續遊戲以測試所選濾鏡，再啟用全螢幕輸出。</string>
+    <string name="game_shader_pack_use_native">使用 Vulkan 輸出</string>
+    <string name="game_shader_pack_use_native_hint">繼續播放時全螢幕顯示已驗證的原生濾鏡。</string>
+    <string name="game_shader_pack_native_unavailable">目前濾鏡和顯示設定不支援原生輸出。</string>
+</resources>

@@ -8,6 +8,8 @@ import com.ambient.tv.data.local.CachedSharedPreferences
 import com.ambient.tv.data.local.EncryptedPrefs
 import com.ambient.tv.data.local.RegularPrefs
 import com.ambient.tv.data.local.TitleSettingsPrefs
+import com.ambient.tv.util.runBestEffort
+import com.ambient.tv.diagnostics.StartupTrace
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -35,7 +37,7 @@ object StorageModule {
     @Singleton
     @EncryptedPrefs
     fun provideEncryptedPreferences(@ApplicationContext context: Context): SharedPreferences =
-        CachedSharedPreferences(openEncryptedPreferences(context))
+        StartupTrace.section("startup: encrypted preferences") { CachedSharedPreferences(openEncryptedPreferences(context)) }
 
     /**
      * A broken Android keystore entry or a keyset that no longer decrypts (restored app data,
@@ -54,13 +56,13 @@ object StorageModule {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-        runCatching { return create() }
+        runBestEffort { return create() }
         // One retry first: a keystore that is briefly busy must not cost the stored logins.
         Thread.sleep(250)
         runCatching { return create() }.onFailure { timber.log.Timber.w(it, "Encrypted settings unreadable; recreating") }
         context.deleteSharedPreferences(ENCRYPTED_PREFS_NAME)
         runCatching { return create() }.onFailure { timber.log.Timber.w(it, "Encrypted settings key unusable; recreating key") }
-        runCatching {
+        runBestEffort {
             java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
         }

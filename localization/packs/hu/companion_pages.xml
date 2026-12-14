@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="companion_advanced">Speciális</string>
+    <string name="companion_connect">Csatlakozás</string>
+    <string name="companion_detail_connection">Kapcsolat</string>
+    <string name="companion_detail_connection_hint">VPN, port és Wake-on-LAN ehhez a tévéhez. Csak akkor kell, ha nem található automatikusan, vagy fel kell ébreszteni.</string>
+    <string name="companion_details">Részletek</string>
+    <string name="companion_empty_body">Párosítsd egyszer ezt a telefont a tévével. Utána vezérelheted, médiát küldhetsz rá és átvihetsz beállításokat.</string>
+    <string name="companion_empty_title">Még nincs párosított tévé</string>
+    <string name="companion_overview_connected">Csatlakozva: %1$s</string>
+    <string name="companion_overview_disconnected">Nincs csatlakozva</string>
+    <string name="companion_overview_paired_count">Párosított tévék: %1$d</string>
+    <string name="companion_pair_tv">Tévé párosítása</string>
+    <string name="companion_pairing_cant_scan">Nem megy a beolvasás? Írd be a kódot</string>
+    <string name="companion_pairing_compare_title">Hasonlítsd össze a kódokat</string>
+    <string name="companion_pairing_done">Kész</string>
+    <string name="companion_pairing_done_body">Most már vezérelheted a tévét, médiát küldhetsz rá és átvihetsz beállításokat.</string>
+    <string name="companion_pairing_done_title">Párosítva: %1$s</string>
+    <string name="companion_pairing_failed">A párosítás nem sikerült. Hozz létre új kódot a tévén, és próbáld újra.</string>
+    <string name="companion_pairing_found">Megtalálva: %1$s</string>
+    <string name="companion_pairing_more">További lehetőségek</string>
+    <string name="companion_pairing_next_scan">Következő: QR-kód beolvasása</string>
+    <string name="companion_pairing_no_tv_found">Még nem található tévé. Nyitva van a tévén a „Telefon párosítása”, és mindkét eszköz ugyanazon a Wi-Fi-n van?</string>
+    <string name="companion_pairing_prepare_body">Nyisd meg az Ambient TV-t a tévén: Beállítások › Rendszer › Telefon párosítása › „Telefon párosítása”. A tévé ekkor QR-kódot és kódot mutat. Mindkét eszköznek ugyanazon a Wi-Fi-n kell lennie.</string>
+    <string name="companion_pairing_prepare_title">Párosítás indítása a tévén</string>
+    <string name="companion_pairing_scan_title">Olvasd be a QR-kódot a tévén</string>
+    <string name="companion_pairing_step">%1$d. lépés / 3</string>
+    <string name="companion_pairing_title">Tévé párosítása</string>
+    <string name="companion_pairing_wait_tv">Megerősítésre vár a tévén …</string>
+    <string name="companion_qr_expires">Érvényes: %1$s</string>
+    <string name="companion_qr_renew">Új kód létrehozása</string>
+    <string name="companion_tv_controlled">%1$s vezérli ezt a tévét</string>
+    <string name="companion_tv_no_phones">Még nincs párosított telefon.</string>
+    <string name="companion_tv_paired_phones">Párosított telefonok</string>
+    <string name="companion_tv_status_off">A fogadás ki van kapcsolva – a telefonok nem tudnak csatlakozni. A „Telefon párosítása” bekapcsolja.</string>
+    <string name="companion_tv_status_on">Fogadás · Párosított telefonok: %1$d</string>
+</resources>

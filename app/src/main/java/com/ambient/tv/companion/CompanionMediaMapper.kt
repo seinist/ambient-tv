@@ -28,23 +28,68 @@ class CompanionMediaMapper @Inject constructor(
         require(source.network)
         return scope(source.kind, source.host.lowercase(), source.port, source.share, source.rootPath)
     }
-    fun liveSources(): Map<String, String> = buildMap {
-        preferences.serverProfiles.forEach { put("plex:${it.id}", server("plex", it.machineIdentifier, it.host, it.port)) }
-        preferences.jellyfinServerProfiles.forEach { put("jellyfin:${it.id}:${it.userId}", server("jellyfin", it.serverId, it.host, it.port, it.basePath)) }
-        preferences.embyServerProfiles.forEach { put("emby:${it.id}:${it.userId}", server("emby", it.serverId, it.host, it.port, it.basePath)) }
-        if (preferences.isTvheadendConfigured) put("tvheadend:${preferences.tvheadendHistoryScope}", server("tvheadend", null, preferences.tvheadendHost, preferences.tvheadendPort))
+    private fun liveBrowseInputs() = LiveBrowseInputs(
+        preferences.serverProfiles, preferences.jellyfinServerProfiles, preferences.embyServerProfiles,
+        if (preferences.isTvheadendConfigured)
+            TvhBrowseInput(preferences.tvheadendHistoryScope, preferences.tvheadendHost, preferences.tvheadendPort)
+        else null,
+    )
+
+    private fun mapLiveSources(current: LiveBrowseInputs): Map<String, String> = buildMap {
+        current.plex.forEach { put("plex:${it.id}", server("plex", it.machineIdentifier, it.host, it.port)) }
+        current.jellyfin.forEach { put("jellyfin:${it.id}:${it.userId}", server("jellyfin", it.serverId, it.host, it.port, it.basePath)) }
+        current.emby.forEach { put("emby:${it.id}:${it.userId}", server("emby", it.serverId, it.host, it.port, it.basePath)) }
+        current.tvh?.let { put("tvheadend:${it.historyScope}", server("tvheadend", null, it.host, it.port)) }
     }
 
-    internal fun browseSources() = PlaybackBrowseSources(
-        library = buildMap {
-            runCatching { librarySource("1") }.getOrNull()?.let { put("", it) }
-            runCatching { librarySource("j:1") }.getOrNull()?.let { put("j:", it) }
-            runCatching { librarySource("e:1") }.getOrNull()?.let { put("e:", it) }
-        },
-        files = preferences.fileSources.filter { it.network }.associate { it.id to fileSource(it) },
-        dlna = dlna.servers().associate { it.id to scope(it.udn) },
-        live = liveSources(),
-    )
+    // Commands must always resolve the current configuration; never reuse presentation cache.
+    fun liveSources(): Map<String, String> = mapLiveSources(liveBrowseInputs())
+
+    /**
+     * Read current settings only for source families needed by the displayed badges.
+     * Each cache entry uses the current immutable input values, not playback time or
+     * an asynchronous preference revision. Remote command resolution stays uncached.
+     */
+    internal fun browseSources(cache: PlaybackBrowseSourceCache, demand: Int): PlaybackBrowseSources {
+        cache.retainDemand(demand)
+        val library = if (demand and BROWSE_LIBRARY != 0) {
+            val inputs = LibraryBrowseInputs(
+                runCatching { preferences.activeServerProfile() }.getOrNull(),
+                runCatching { preferences.activeJellyfinServerProfile() }.getOrNull(),
+                runCatching { preferences.activeEmbyServerProfile() }.getOrNull(),
+            )
+            cache.library.resolve(inputs) { current ->
+                buildMap {
+                    current.plex?.let { profile ->
+                        runCatching { server("plex", profile.machineIdentifier, profile.host, profile.port) }
+                            .getOrNull()?.let { put("", it) }
+                    }
+                    current.jellyfin?.let { profile ->
+                        runCatching { server("jellyfin", profile.serverId, profile.host, profile.port, profile.basePath) }
+                            .getOrNull()?.let { put("j:", it) }
+                    }
+                    current.emby?.let { profile ->
+                        runCatching { server("emby", profile.serverId, profile.host, profile.port, profile.basePath) }
+                            .getOrNull()?.let { put("e:", it) }
+                    }
+                }
+            }
+        } else emptyMap()
+        val files = if (demand and BROWSE_FILES != 0) {
+            cache.files.resolve(preferences.fileSources, retain = { it.toList() }) { sources ->
+                buildMap { for (source in sources) if (source.network) put(source.id, fileSource(source)) }
+            }
+        } else emptyMap()
+        val dlnaSources = if (demand and BROWSE_DLNA != 0) {
+            cache.dlna.resolve(dlna.servers(), retain = { it.toList() }) { sources ->
+                buildMap { for (source in sources) put(source.id, scope(source.udn)) }
+            }
+        } else emptyMap()
+        val live = if (demand and BROWSE_LIVE != 0) {
+            cache.live.resolve(liveBrowseInputs(), retain = { it.retained() }, build = ::mapLiveSources)
+        } else emptyMap()
+        return cache.publish(library, files, dlnaSources, live)
+    }
 
     /** A library item from another saved server: the TV asks before switching (never implicitly). */
     data class ServerSwitch(val system: String, val profileId: String, val name: String)

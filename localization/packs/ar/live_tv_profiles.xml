@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">التلفزيون المباشر · الصوت والفيديو حسب العرض</string>
+    <string name="live_profiles_hint">إعدادات افتراضية منفصلة للقنوات المباشرة حسب عرض المصدر؛ تُطبّق عند بدء القناة التالية.</string>
+    <string name="live_profiles_resolution">عرض المصدر · أي ارتفاع</string>
+    <string name="live_profiles_section">الإعدادات</string>
+    <string name="live_profiles_edit_renderer">إعدادات محرّك العرض المراد تعديلها</string>
+    <string name="live_profiles_inherited">لا يوجد إعداد مسبق للتلفزيون المباشر: يُستخدم الإعداد العادي لهذا العرض، أو الإعدادات الافتراضية العامة عند عدم توفره.</string>
+    <string name="live_profiles_active">تم حفظ إعداد مسبق منفصل للتلفزيون المباشر لهذا العرض.</string>
+    <string name="live_profiles_reset">استخدم الإعداد المسبق العادي لهذا العرض</string>
+</resources>

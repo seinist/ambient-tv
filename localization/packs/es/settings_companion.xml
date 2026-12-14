@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Vincula dispositivos, controla el televisor, transfiere cuentas y ajustes, y configura conexiones.</string>
+    <string name="settings_companion_devices">Dispositivos y control remoto</string>
+    <string name="settings_companion_receiver">Permitir conexiones en este televisor</string>
+    <string name="settings_companion_receiver_hint">Los dispositivos vinculados pueden conectarse mientras Ambient TV está abierto.</string>
+    <string name="settings_companion_transfer">Transferir cuentas y ajustes</string>
+    <string name="settings_companion_transfer_hint">Envía cuentas, ajustes o sonidos del menú; el dispositivo receptor confirma la importación.</string>
+    <string name="settings_companion_network">Disponibilidad y red</string>
+    <string name="settings_companion_select_device">Conexión del dispositivo: selecciona un dispositivo vinculado. Aplica los cambios aquí con «Guardar conexión».</string>
+</resources>

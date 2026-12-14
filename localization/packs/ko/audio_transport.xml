@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">이 변환에는 MPV가 필요합니다. 여기서는 PCM만 또는 미디어 서버를 선택하세요.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC는 이 출력을 5.1로 제한할 수 없습니다. 스테레오는 제한을 유지합니다.</string>
+    <string name="audio_pcm_channels">PCM 채널</string>
+    <string name="audio_pcm_channels_hint">변환된 오디오에만 적용되며 직접 출력에는 적용되지 않습니다.</string>
+    <string name="audio_channel_mix">채널 믹스 / 다운믹스</string>
+    <string name="audio_ac3_no_route">사용할 수 없습니다. 출력이 해당 형식을 지원해야 합니다.</string>
+    <string name="audio_ac3_no_passthrough">직접 출력이 필요합니다. 오디오 출력을 자동으로 설정하세요.</string>
+    <string name="audio_ac3_multichannel_pcm">다채널 오디오는 그대로 유지됩니다. 변환은 스테레오에 적용됩니다.</string>
+    <string name="audio_ac3_no_encoder">설치된 플레이어에서는 AC3 트랜스코딩을 사용할 수 없습니다.</string>
+</resources>

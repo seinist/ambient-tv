@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">全体の既定値</string>
+    <string name="moonlight_profile_scope">対象の設定</string>
+    <string name="moonlight_profile_override">個別プロファイルを使用</string>
+    <string name="moonlight_profile_override_hint">この PC の全体設定を上書きします。変更は次回の接続時に適用されます。</string>
+</resources>

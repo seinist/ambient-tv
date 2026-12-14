@@ -1,6 +1,10 @@
 package com.ambient.tv.network
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -17,3 +21,14 @@ internal fun artworkNetworkAccessChanges(changes: Flow<*>, blocked: () -> Boolea
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .buffer(0)
+
+/** Share the latest source-state signal, not health decisions. The original inputs are
+ * conflating StateFlows; keep that contract so a suspended tile cannot stall other tiles.
+ * Each consumer reads its current account/host state, and its distinct Boolean results
+ * still use the rendezvous channel above (no result dropping).
+ * Null means no upstream observation; reset it after the last subscriber leaves.
+ */
+internal fun <T : Any> shareArtworkNetworkChanges(changes: Flow<T>, scope: CoroutineScope): StateFlow<T?> =
+    changes.stateIn(scope, SharingStarted.WhileSubscribed(
+        stopTimeoutMillis = 0L, replayExpirationMillis = 0L,
+    ), initialValue = null)

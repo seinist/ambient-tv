@@ -26,6 +26,7 @@ val apkAbiMode = providers.gradleProperty("APK_ABI")
     .trim()
     .lowercase()
 val selectedAbis = when (apkAbiMode) {
+    "arm-only" -> listOf("arm64-v8a", "armeabi-v7a")
     "arm64", "arm64-v8a" -> listOf("arm64-v8a")
     "arm", "armv7", "armeabi-v7a" -> listOf("armeabi-v7a")
     "x86" -> listOf("x86")
@@ -44,6 +45,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static")
+                if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+                    cppFlags += "-DAMBIENT_CORE_APP_AUDIT=1"
+                }
             }
         }
         ndk {

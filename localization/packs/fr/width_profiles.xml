@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automatique fonctionne actuellement en direct, car rien ici n\'a besoin du GPU : ni upscaler, ni filtre, ni SVP, ni lissage. Choisissez OpenGL ou Vulkan pour les utiliser.</string>
+    <string name="mpv_direct_no_gpu">Sortie directe : ni upscaler, ni filtre, ni SVP, ni lissage. Choisissez OpenGL ou Vulkan pour les utiliser.</string>
+    <string name="mpv_direct_no_gpu_width">La sortie directe provient des réglages enregistrés pour toutes les vidéos %1$s : ni upscaler, ni filtre, ni SVP, ni lissage. Choisissez OpenGL ou Vulkan et enregistrez-le, ou supprimez les réglages.</string>
+    <string name="width_profiles_active">Cette résolution a ses propres réglages enregistrés ; ils priment sur les réglages généraux.</string>
+    <string name="width_profiles_audio_inherits">Utilise les réglages audio généraux jusqu\'à ce que vous modifiiez quelque chose ici.</string>
+    <string name="width_profiles_hint">Valeurs par défaut propres à toutes les vidéos d\'une résolution (bibliothèque et web). Elles priment sur les réglages généraux ; appliquées au prochain démarrage.</string>
+    <string name="width_profiles_inherited">Rien d\'enregistré pour cette résolution : les réglages généraux s\'appliquent. Une modification ici enregistre ses propres réglages.</string>
+    <string name="width_profiles_not_set">non défini</string>
+    <string name="width_profiles_picture">Image</string>
+    <string name="width_profiles_picture_hint">Les filtres d\'image se règlent dans le lecteur et s\'y enregistrent sous « Préréglages de lecture » pour cette résolution.</string>
+    <string name="width_profiles_picture_inherited">Aucun réglage d\'image enregistré pour ce lecteur : les réglages d\'image généraux s\'appliquent.</string>
+    <string name="width_profiles_reset">Supprimer les réglages de cette résolution</string>
+    <string name="width_profiles_saved">Enregistré</string>
+    <string name="width_profiles_scope">S\'applique à toutes les vidéos de la résolution choisie, sauf la TV en direct. La largeur de l\'image compte : un film en 1920 × 800 est en 1080p.</string>
+    <string name="width_profiles_section_player">Lecteur et sortie</string>
+    <string name="width_profiles_title">Vidéos · Réglages par résolution</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">ピクセルアートの曲線や斜線を滑らかにします。負荷は高めです</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">ピクセルアートの細部を保ちつつ斜めのエッジを滑らかにします</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">2D ゲームの角や斜線を滑らかにします</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">任意の画面サイズで細かなエッジの平滑化を行います</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">ピクセルの境界を混合する従来型のソフトスケーリング</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">スプライトとテクスチャ背景向けの従来型平滑化</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">ピクセルの境界を丸め、2D 画像を柔らかくします</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">輪郭を明瞭に保ちながら小さなピクセルパターンを滑らかにします</string>
+</resources>

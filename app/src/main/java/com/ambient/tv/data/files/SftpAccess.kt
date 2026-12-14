@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.security.PublicKey
 import java.security.Security
@@ -21,7 +22,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider
  */
 class SftpAccess {
     private class Lease(val ssh: SSHClient, val sftp: SFTPClient, val start: String) : Closeable {
-        override fun close() { runCatching { sftp.close() }; runCatching { ssh.disconnect() }; runCatching { ssh.close() } }
+        override fun close() { runBestEffort { sftp.close() }; runBestEffort { ssh.disconnect() }; runBestEffort { ssh.close() } }
     }
 
     private fun connect(source: FileSource, password: String, privateKey: String): Lease {
@@ -63,7 +64,7 @@ class SftpAccess {
             val start = source.share.ifEmpty { runCatching { sftp.canonicalize(".") }.getOrDefault("/") }.trimEnd('/')
             return Lease(ssh, sftp, start)
         } catch (error: Throwable) {
-            runCatching { ssh.disconnect() }; runCatching { ssh.close() }
+            runBestEffort { ssh.disconnect() }; runBestEffort { ssh.close() }
             throw error
         }
     }

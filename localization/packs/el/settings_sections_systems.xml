@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Πηγές και δίκτυο</string>
+    <string name="settings_system_tunnel_import">Εισαγωγή διαμόρφωσης</string>
+    <string name="settings_system_tunnel_status">Σήραγγα και κατάσταση</string>
+    <string name="settings_system_server_account">Διακομιστές και σύνδεση</string>
+    <string name="settings_system_connection_start">Σύνδεση και εκκίνηση</string>
+    <string name="settings_system_library_display">Βιβλιοθήκη και εμφάνιση</string>
+    <string name="settings_system_server_access">Διακομιστής και πρόσβαση</string>
+    <string name="settings_system_menu_home">Μενού και αρχική οθόνη</string>
+    <string name="settings_system_live_playback">Αναπαραγωγή ζωντανής τηλεόρασης</string>
+    <string name="settings_system_account_setup">Λογαριασμός και ρύθμιση</string>
+    <string name="settings_system_device_playback">Συσκευή και αναπαραγωγή</string>
+    <string name="settings_system_menu_display">Μενού και εμφάνιση</string>
+    <string name="settings_system_playback">Αναπαραγωγή</string>
+    <string name="settings_system_menu_start">Μενού και αρχική ενότητα</string>
+    <string name="settings_system_video_quality">Ποιότητα βίντεο</string>
+    <string name="settings_system_network_buffer">Δίκτυο και προσωρινή αποθήκευση</string>
+    <string name="settings_system_account_devices">Λογαριασμός και σύνδεση συσκευών</string>
+    <string name="settings_system_sources_devices">Πηγές και συσκευές</string>
+    <string name="settings_system_wake_servers">Αφύπνιση διακομιστών</string>
+    <string name="settings_system_wake_behaviour">Συμπεριφορά Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Δέκτης και όνομα συσκευής</string>
+    <string name="settings_system_receiver_access">Πρόσβαση και αξιόπιστοι αποστολείς</string>
+    <string name="settings_system_connection_pairing">Σύνδεση και σύζευξη</string>
+    <string name="settings_system_receiver_background">Δέκτης και εκκίνηση στο παρασκήνιο</string>
+    <string name="settings_system_connection_network">Σύνδεση και δίκτυο</string>
+    <string name="settings_system_wake_device">Αφύπνιση αυτής της συσκευής</string>
+    <string name="settings_system_paired_tvs">Συζευγμένες τηλεοράσεις</string>
+    <string name="settings_system_device_management">Διαχείριση συσκευής</string>
+    <string name="settings_system_playlists_sources">Λίστες αναπαραγωγής και πηγές</string>
+    <string name="settings_system_source">Πηγή</string>
+    <string name="settings_system_programme_guide">Οδηγός προγράμματος</string>
+    <string name="settings_system_connection_options">Επιλογές σύνδεσης</string>
+</resources>

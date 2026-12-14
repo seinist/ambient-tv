@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">अज्ञात</string>
+    <string name="game_audio_format_metric">गेम ऑडियो फ़ॉर्मैट</string>
+    <string name="game_audio_queue_metric">गेम ऑडियो बफ़रिंग</string>
+    <string name="game_audio_drops_metric">गेम ऑडियो फ़्रेम की हानि</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d चैनल</string>
+    <string name="game_audio_device_line">डिवाइस %1$s · बर्स्ट %2$s · कॉलबैक %3$s फ़्रेम</string>
+    <string name="game_audio_queue_line">ऐप कतार: %1$.1f ms (%2$d/%3$d फ़्रेम)</string>
+    <string name="game_audio_sink_buffer_line">आउटपुट बफ़र आकार: %1$.1f ms (आउटपुट देरी नहीं)</string>
+    <string name="game_audio_drops_line">गायब %1$d · छोड़े गए %2$d PCM फ़्रेम · xruns %3$s</string>
+    <string name="game_audio_timing_metric">गेम ऑडियो टाइमिंग</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">अनुमानित आउटपुट देरी %1$s · री-सैंपलिंग अनुपात %2$s</string>
+    <string name="game_audio_callback_line">कॉलबैक p95 %1$s · p99 %2$s (%3$d सैंपल)</string>
+</resources>

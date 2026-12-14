@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Spel beëindigen</string>
+    <string name="game_rewind">Terugspoelen</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Houd ingedrukt om terug te spoelen</string>
+    <string name="game_rewind_timeline_live">Nu</string>
+    <string name="game_rewind_timeline_back">%1$.1f s terug</string>
+    <string name="game_reset_failed">Het spel kon niet opnieuw worden gestart</string>
+    <string name="game_netplay_synchronizing">Spelstatus synchroniseren…</string>
+</resources>

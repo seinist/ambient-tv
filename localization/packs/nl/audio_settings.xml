@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Directe doorgifte (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (tv of receiver)</string>
+    <string name="audio_profile_reason_hdmi">Audio verlaat dit apparaat via HDMI. Android kan niet onderscheiden of een tv of receiver is aangesloten, dus het HDMI-profiel geldt voor beide. Formaten en kanalen komen altijd van het aangesloten apparaat.</string>
+    <string name="audio_profile_reason_arc">Audio gaat via HDMI ARC of eARC naar een soundbar of receiver. Formaten en kanalen komen van dat apparaat.</string>
+    <string name="audio_profile_reason_speaker">Audio wordt afgespeeld via de tv-luidsprekers.</string>
+    <string name="audio_profile_reason_personal">Audio gaat naar een hoofdtelefoon of via Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Het tv-profiel geldt. Formaten en kanalen komen van de huidige uitvoer.</string>
+    <string name="audio_unsupported">Niet-ondersteunde audio</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Mediaserver</string>
+    <string name="audio_unsupported_hint">Voor geluid dat de uitvoer niet rechtstreeks kan afspelen.</string>
+</resources>

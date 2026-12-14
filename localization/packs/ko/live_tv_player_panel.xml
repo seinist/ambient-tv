@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">채널 서비스 및 재생</string>
+    <string name="player_live_tv_timeshift_active">타임시프트 활성화</string>
+    <string name="player_live_tv_timeshift_unavailable">이 스트림에서는 타임시프트를 사용할 수 없습니다.</string>
+    <string name="player_live_tv_timeshift_inactive">타임시프트가 켜져 있지만 이 스트림에서는 활성화되어 있지 않습니다.</string>
+    <string name="player_live_tv_timeshift_recording">녹화물을 재생 중입니다. 여기서는 타임시프트를 변경할 수 없습니다.</string>
+    <string name="player_live_tv_switching">채널 변경 중…</string>
+    <string name="player_live_tv_buffer_size">버퍼 크기</string>
+    <string name="player_live_tv_buffer_hint">크기를 변경하면 타임시프트 버퍼가 다시 시작됩니다.</string>
+    <string name="player_live_tv_record_now">현재 프로그램 녹화</string>
+    <string name="player_live_tv_record_unavailable">현재 프로그램은 녹화할 수 없습니다.</string>
+</resources>

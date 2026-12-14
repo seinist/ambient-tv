@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Ukončit hru</string>
+    <string name="game_rewind">Přetočit zpět</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Podržením přetočíte zpět</string>
+    <string name="game_rewind_timeline_live">Nyní</string>
+    <string name="game_rewind_timeline_back">O %1$.1f s zpět</string>
+    <string name="game_reset_failed">Hru se nepodařilo restartovat</string>
+    <string name="game_netplay_synchronizing">Synchronizace stavu hry…</string>
+</resources>

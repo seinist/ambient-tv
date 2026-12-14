@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Simítja a pixelgrafika görbéit és átlóit; nagyobb erőforrásigényű</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Simítja az átlós éleket a pixelgrafika részleteinek megőrzésével</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Simítja a sarkokat és átlós vonalakat a 2D játékokban</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Finom élsimítás bármilyen képméretnél</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Klasszikus lágy skálázás kevert pixelélekkel</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Klasszikus simítás sprite-okhoz és textúrázott hátterekhez</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Lekerekített pixelélek a lágyabb 2D képért</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Simítja a kis pixelmintákat az éles körvonalak megőrzésével</string>
+</resources>

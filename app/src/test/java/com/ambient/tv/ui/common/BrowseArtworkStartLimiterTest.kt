@@ -3,7 +3,6 @@ package com.ambient.tv.ui.common
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlinx.coroutines.runBlocking
 
 class BrowseArtworkStartLimiterTest {
     @Test fun uncachedStartsAreSpreadAcrossFrames() {
@@ -20,20 +19,6 @@ class BrowseArtworkStartLimiterTest {
         repeat(4) { limiter.delayMs(1_000L) }
         assertEquals(0L, browseArtworkAdmissionDelayMs(true, 1_000L, limiter))
         assertEquals(64L, browseArtworkAdmissionDelayMs(false, 1_000L, limiter))
-    }
-
-    @Test fun waitsUntilBrowseInteractionIsQuiet() = runBlocking {
-        var checks = 0
-        var pauses = 0
-        awaitBrowseArtworkIdle(
-            recentlyInteracting = {
-                checks++
-                checks <= 3
-            },
-            pause = { pauses++ },
-        )
-        assertEquals(4, checks)
-        assertEquals(3, pauses)
     }
 
     @Test fun quietGapStartsFreshBurst() {

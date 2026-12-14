@@ -2,8 +2,6 @@
 
 package com.ambient.tv.ui.player
 
-import com.ambient.tv.ui.theme.SelectionIndicator
-import com.ambient.tv.ui.theme.appOsdControlSurface
 import com.ambient.tv.ui.theme.AccentMotionPaints
 import com.ambient.tv.ui.theme.AccentMotionScope
 import com.ambient.tv.ui.theme.LocalAccentMotionState
@@ -17,13 +15,9 @@ import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
 import com.ambient.tv.ui.mobile.deviceDp
 
 import android.app.Activity
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
@@ -46,23 +40,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
 import androidx.tv.material3.Icon
@@ -88,7 +77,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -124,7 +112,6 @@ import com.ambient.tv.ui.common.projectm.ProjectMVisualizer
 import com.ambient.tv.ui.common.projectm.rememberProjectMBrowser
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.GraphicEq
-import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
@@ -134,17 +121,13 @@ import com.ambient.tv.ui.common.PlayerControlBar
 import com.ambient.tv.ui.common.PlayerExitButton
 import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.PlayerSleepTimerButton
-import com.ambient.tv.ui.common.PlayerPanelEntry
 import com.ambient.tv.ui.common.RightSideLazyPanel
-import com.ambient.tv.ui.common.RightPanelSectionTitle
 import com.ambient.tv.ui.common.RightPanelChoice
 import com.ambient.tv.ui.common.UnifiedBackendPlayerPanel
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
-import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.focusOnTvPointer
 import com.ambient.tv.ui.common.onTvPointerScroll
 import com.ambient.tv.ui.common.formatHdrMetadata
-import com.ambient.tv.ui.common.rememberUhdScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -164,7 +147,7 @@ internal data class PlayerTrackOption(
 
 /** The session and the screen must agree when a renderer has to be acquired again. */
 private fun PlayerUiState.Ready.acquisitionKey(mimeType: String? = directPlaybackMimeType(container, playbackMode)) =
-    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType)
+    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType, forceMpvSoftware)
 
 @Composable
 fun PlayerScreen(
@@ -207,9 +190,22 @@ fun PlayerScreen(
                         BackgroundPlaybackSession.failSourceReplacement(snapshot.generation, state.message)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(state.message.ifBlank { stringResource(R.string.player_error) }, color = Color.White, fontSize = 18.sp)
-                    // Retry first: after a short outage it is the action people want.
+                    val outputStuck = rememberOutputStuck()
+                    if (outputStuck) {
+                        // Only a new process ends a hung native player for certain.
+                        val restartContext = androidx.compose.ui.platform.LocalContext.current
+                        LaunchedEffect(Unit) { PlayerOutputRecovery.restartSoon(restartContext) }
+                    }
+                    Text(if (outputStuck) stringResource(R.string.player_output_stuck)
+                        else state.message.ifBlank { stringResource(R.string.player_error) }, color = Color.White, fontSize = 18.sp)
+                    // Retry first: after a short outage it is the action people want. A stuck native
+                    // output refuses every engine until the process ends, so restarting comes first then.
                     com.ambient.tv.ui.mobile.DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (outputStuck) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            TvActionButton(text = stringResource(R.string.player_restart_app),
+                                onClick = { PlayerOutputRecovery.restartApp(context) })
+                        }
                         if (viewModel.canTryAacAudioFallback()) {
                             TvActionButton(text = stringResource(R.string.player_try_aac), onClick = viewModel::tryAacAudioFallback)
                         }
@@ -328,6 +324,7 @@ private fun PlayerContent(
     val exoPlayer = initializedPlayer.getOrThrow()
 
     ObserveMedia3DisplayFormat(exoPlayer, requestDisplayMode, viewModel::applySourceHdrFromRuntime)
+    val runtime = rememberMedia3UiRuntime(exoPlayer)
 
     val audioDecoderErrorMessage = stringResource(R.string.player_error_audio_decoder)
     val videoDecoderErrorMessage = stringResource(R.string.player_error_video_decoder)
@@ -389,7 +386,6 @@ private fun PlayerContent(
         pollIntervalMs = POSITION_REFRESH_INTERVAL_MS,
         pollEnabled = !performance.pollOsdPositionOnlyWhenChromeVisible || chromeVisible,
     )
-    val positionMs = seek.positionMs
     var durationMs by remember(exoPlayer) { mutableLongStateOf(state.durationMs ?: exoPlayer.duration.coerceAtLeast(0)) }
     var isPlaying by remember(exoPlayer) { mutableStateOf(exoPlayer.isPlaying) }
     var playbackState by remember(exoPlayer) { mutableIntStateOf(exoPlayer.playbackState) }
@@ -401,10 +397,12 @@ private fun PlayerContent(
     var playerResizeMode by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerResizeMode()) }
     var aspectPreset by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.playerAspectPreset()) }
     var videoZoom by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(exoPlayer) { mutableStateOf(initialVideoPresentation.panY) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(exoPlayer)
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom) {
+    LaunchedEffect(exoPlayer, playerResizeMode, aspectPreset, videoZoom, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === exoPlayer }
             ?.setVideoPresentation(
@@ -415,6 +413,7 @@ private fun PlayerContent(
                 },
                 aspectRatio = aspectPreset.ratio,
                 zoom = videoZoom,
+                panX = panX, panY = panY,
             )
     }
 
@@ -448,8 +447,13 @@ private fun PlayerContent(
     }
 
 
-    Media3VideoTrackGuard(exoPlayer) {
-        viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
+    // The engine may outlive its first item (gapless playback). A READY callback
+    // must use the current metadata rather than overwrite a newer duration with
+    // the state captured when this listener was first installed.
+    val latestState by androidx.compose.runtime.rememberUpdatedState(state)
+    Media3VideoTrackGuard(exoPlayer, expectVideo = libraryVideoExpected(state.mediaType, state.videoCodec)) {
+        if (viewModel.acceptsPlaybackEvents("media3"))
+            viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
     }
     DisposableEffect(exoPlayer) {
         val displayHdr = HdrSupport.isDisplayHdrCapable(context)
@@ -460,7 +464,7 @@ private fun PlayerContent(
         if (!displayHdr && sourceHdr != null && state.playbackMode != PlaybackMode.TRANSCODE) {
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                 "playback:hdr-on-sdr", R.string.notice_hdr_on_sdr, subject = sourceHdr.label,
-                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
             ))
         }
         Timber.d(
@@ -481,6 +485,10 @@ private fun PlayerContent(
                 val rejectedConversion = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode in setOf(400, 406, 415, 422)
+                if (state.playbackMode == PlaybackMode.TRANSCODE && rejectedConversion) {
+                    viewModel.reportPlaybackError(error.message.orEmpty(), error)
+                    return
+                }
                 if (state.playbackMode == PlaybackMode.DIRECT_STREAM && viewModel.isServerAc3FallbackActive() && rejectedConversion) {
                     viewModel.requestAudioFallback(exoPlayer.currentPosition, error.message.orEmpty())
                     return
@@ -490,6 +498,19 @@ private fun PlayerContent(
                 if ((error as? ExoPlaybackException)?.rendererName == "LocalAudioRenderer" &&
                     audioSession?.localEncoderFailed == false) {
                     audioSession.localEncoderFailed = true
+                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_AC3, state.streamUrl)
+                    val playing = exoPlayer.playWhenReady
+                    val position = exoPlayer.currentPosition
+                    exoPlayer.stop()
+                    exoPlayer.seekTo(position)
+                    exoPlayer.prepare()
+                    exoPlayer.playWhenReady = playing
+                    return
+                }
+                // The output refused a native passthrough (TV announces E-AC3, its ARC to the
+                // soundbar does not take it): stay in Media3 with local AC3 or PCM, like mpv's
+                // AO recovery, and remember it for this output.
+                if (audioSession != null && Media3AudioProcessing.recoverRefusedPassthrough(context, audioSession, error, state.streamUrl)) {
                     val playing = exoPlayer.playWhenReady
                     val position = exoPlayer.currentPosition
                     exoPlayer.stop()
@@ -527,7 +548,8 @@ private fun PlayerContent(
                     exoPlayer.videoFormat?.let { format ->
                         requestDisplayMode(format.frameRate.takeIf { it > 0f } ?: 0f, format.width.takeIf { it > 0 }, format.height.takeIf { it > 0 })
                     }
-                    durationMs = (state.durationMs ?: exoPlayer.duration.takeIf { it > 0 }?.plus(state.timelineOffsetMs) ?: 0L)
+                    val current = latestState
+                    durationMs = (current.durationMs ?: exoPlayer.duration.takeIf { it > 0 }?.plus(current.timelineOffsetMs) ?: 0L)
                         .coerceAtLeast(0L)
                     Timber.d(
                         "Playing: decoded audioFormat=${exoPlayer.audioFormat} " +
@@ -638,16 +660,18 @@ private fun PlayerContent(
         }
     }
 
-    // The engine can outlive its first item (gapless music): read the current item's length.
-    val latestState by androidx.compose.runtime.rememberUpdatedState(state)
-    LaunchedEffect(exoPlayer, state.timelineOffsetMs) {
+    // A positive source duration is authoritative. React to metadata changes
+    // instead of waking the UI every 500 ms to assign the same value.
+    // Unknown/dynamic durations still use the existing bounded engine poll.
+    LaunchedEffect(exoPlayer, state.timelineOffsetMs, state.durationMs) {
+        val known = state.durationMs
+        if (known != null && known > 0) {
+            durationMs = known
+            return@LaunchedEffect
+        }
         while (isActive) {
-            val known = latestState.durationMs
-            if (known != null && known > 0) {
-                durationMs = known
-            } else if (exoPlayer.duration > 0) {
-                durationMs = exoPlayer.duration + latestState.timelineOffsetMs
-            }
+            val engineDuration = exoPlayer.duration
+            if (engineDuration > 0) durationMs = engineDuration + state.timelineOffsetMs
             delay(POSITION_REFRESH_INTERVAL_MS)
         }
     }
@@ -725,6 +749,7 @@ private fun PlayerContent(
             },
             aspectRatio = aspectPreset.ratio,
             zoom = videoZoom,
+                panX = panX, panY = panY,
             modifier = Modifier.fillMaxSize(),
             sourceAspectRatioHint = state.sourceAspectRatioHint,
         )
@@ -772,12 +797,14 @@ private fun PlayerContent(
                     },
                     aspectRatio = aspectPreset.ratio,
                     zoom = videoZoom,
+                panX = panX, panY = panY,
                 ),
                 sourceAspectRatio = { exoPlayer.pinchVideoAspectRatio(state.sourceAspectRatioHint) },
                 onChanged = {
                     playerResizeMode = it.playerResizeMode()
                     aspectPreset = it.playerAspectPreset()
                     videoZoom = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )
@@ -795,9 +822,9 @@ private fun PlayerContent(
         val showNerdOverlay = videoDiagnosticsAllowed && audioSession?.performanceHint == true
         val showFpsOverlay = videoDiagnosticsAllowed && audioSession?.showFpsOverlay == true
         PlaybackNerdStatsOverlay(
-            audioConversion = audioConversionDiagnostic(context, state, audioSession, exoPlayer.audioFormat?.sampleMimeType, exoPlayer.audioFormat?.channelCount),
+            audioConversion = audioConversionDiagnostic(context, state, audioSession, runtime.audioFormat?.sampleMimeType, runtime.audioFormat?.channelCount),
             audioRoute = audioSession?.let { audioRouteSummaryText(it) },
-            settingRows = if (showNerdOverlay) rememberNerdSettingRows(state, audioSession, exoPlayer.playbackParameters.speed) else emptyList<NerdStatsOverlayRow>() to emptyList(),
+            settingRows = if (showNerdOverlay) rememberNerdSettingRows(state, audioSession, runtime.speed) else emptyList<NerdStatsOverlayRow>() to emptyList(),
             enabled = showNerdOverlay,
             model = rememberMedia3NerdOverlayModel(
                 player = exoPlayer,
@@ -808,8 +835,8 @@ private fun PlayerContent(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay && !showNerdOverlay),
-            cadenceFps = exoPlayer.videoFormat?.frameRate?.toDouble(),
+            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay),
+            cadenceFps = runtime.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -822,8 +849,9 @@ private fun PlayerContent(
             hasVideo = !audioOnlyHint,
             showVisualizer = audioOnlyHint,
             exoPlayer = exoPlayer,
+            canSeek = runtime.canSeek || viewModel.canResumeSeekViaSource(),
+            runtime = runtime,
             currentTracks = currentTracks,
-            positionMs = positionMs,
             durationMs = durationMs,
             isPlaying = isPlaying,
             isBuffering = media3WaitingForPlaybackPicture(playbackState, playWhenReady),
@@ -839,9 +867,9 @@ private fun PlayerContent(
             resizeMode = playerResizeMode,
             aspectPreset = aspectPreset,
             videoZoom = videoZoom,
-            onResizeModeChange = { playerResizeMode = it },
-            onAspectPresetChange = { aspectPreset = it },
-            onVideoZoomChange = { videoZoom = it },
+            onResizeModeChange = { playerResizeMode = it; panX = 0f; panY = 0f },
+            onAspectPresetChange = { aspectPreset = it; panX = 0f; panY = 0f },
+            onVideoZoomChange = { videoZoom = it; panX = 0f; panY = 0f },
             sleepTimer = sleepTimer,
             onSleepTimerChange = { sleepTimer = it },
             onTogglePlayback = {
@@ -883,6 +911,51 @@ private fun PlayerContent(
     }
 }
 
+/** Non-clock engine data used by the OSD, panels and diagnostics. Decoder format changes
+ * are independent of position, including adaptive switches, paused tracks and gapless items. */
+internal data class Media3UiRuntime(
+    val videoFormat: androidx.media3.common.Format?,
+    val audioFormat: androidx.media3.common.Format?,
+    val canSeek: Boolean,
+    val speed: Float,
+)
+
+@Composable
+internal fun rememberMedia3UiRuntime(player: ExoPlayer): Media3UiRuntime {
+    fun read() = Media3UiRuntime(player.videoFormat, player.audioFormat,
+        player.isCurrentMediaItemSeekable, player.playbackParameters.speed)
+    val state = remember(player) { mutableStateOf(read()) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                state.value = read()
+            }
+        }
+        val analytics = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onEvents(player: Player, events: androidx.media3.exoplayer.analytics.AnalyticsListener.Events) {
+                // Renderer callbacks can arrive separately from Player.Listener events.
+                // Read the complete getter state after their batch, including removal of
+                // a format when its renderer is disabled. Never mix a callback's old
+                // format with the current getters from a different event.
+                if (events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_VIDEO_INPUT_FORMAT_CHANGED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_AUDIO_INPUT_FORMAT_CHANGED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_VIDEO_DISABLED) ||
+                    events.contains(androidx.media3.exoplayer.analytics.AnalyticsListener.EVENT_AUDIO_DISABLED)) {
+                    state.value = read()
+                }
+            }
+        }
+        player.addListener(listener)
+        player.addAnalyticsListener(analytics)
+        state.value = read()
+        onDispose {
+            player.removeAnalyticsListener(analytics)
+            player.removeListener(listener)
+        }
+    }
+    return state.value
+}
+
 @Composable
 private fun PlayerControlsOverlay(
     controlsVisible: Boolean,
@@ -890,8 +963,9 @@ private fun PlayerControlsOverlay(
     hasVideo: Boolean,
     showVisualizer: Boolean = false,
     exoPlayer: ExoPlayer,
+    canSeek: Boolean,
+    runtime: Media3UiRuntime,
     currentTracks: Tracks,
-    positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
     isBuffering: Boolean,
@@ -940,7 +1014,7 @@ private fun PlayerControlsOverlay(
     PublishPlayerOsd(PlayerOsdModel(
         state = state,
         hasVideo = hasVideo,
-        positionMs = positionMs,
+        canSeek = canSeek,
         durationMs = durationMs,
         clockEndPadding = deviceDp(48.dp, 16.dp),
         isPlaying = isPlaying,
@@ -957,10 +1031,13 @@ private fun PlayerControlsOverlay(
         onBack = onBack,
         onPanelChange = onPanelChange,
         visualizerButton = showVisualizer,
-        badges = { if (playerTechBadgesVisible()) PlaybackMediaFlags(state, exoPlayer) },
+        badges = { if (playerTechBadgesVisible()) PlaybackMediaFlags(state, exoPlayer, runtime) },
     ), visible = controlsVisible)
     // The panel content used to be composed only with the OSD on screen; keep that cost.
     if (controlsVisible || panel != UnifiedPlayerPanel.NONE) {
+        // The details panel includes live processing diagnostics which are not all decoder
+        // events. Keep its former clock-driven refresh while it is actually on screen.
+        if (panel == UnifiedPlayerPanel.DETAILS) seekState.positionMs
         val serverTracks = state.audioTracks.takeIf { state.serverAudioStreamId != null || sourceAudioSelectionEnabled }
         val audioPairs = serverTracks?.mapNotNull { track -> track.id?.let {
             it.toString() to audioTrackLabel(track.title, track.language, track.channels, track.codec)
@@ -1033,11 +1110,11 @@ private fun PlayerControlsOverlay(
                 state.sourceBitrateKbps?.takeIf { it > 0 }?.let { kbps ->
                     formatNerdBitrate(kbps.toLong() * 1000L)?.let { add(stringResource(R.string.player_nerd_source_bitrate) to it) }
                 }
-                add(stringResource(R.string.player_info_video_output) to DirectAvDiagnostics.video(context, exoPlayer.videoFormat, "Media3"))
+                add(stringResource(R.string.player_info_video_output) to DirectAvDiagnostics.video(context, runtime.videoFormat, "Media3"))
                 audioSession?.let { add(stringResource(R.string.audio_route_output) to audioRouteSummaryText(it)) }
                 add(stringResource(R.string.player_info_audio_output) to DirectAvDiagnostics.audio(context, (audioSession?.bitstreamPermitted ?: state.audioPassthroughEnabled), state.audioCodec, planMode = audioSession?.outputPlan()?.mode))
-                audioConversionDiagnostic(context, state, audioSession, exoPlayer.audioFormat?.sampleMimeType, exoPlayer.audioFormat?.channelCount)?.let { add(stringResource(R.string.audio_conversion_location) to it) }
-                exoPlayer.videoFormat?.let { format ->
+                audioConversionDiagnostic(context, state, audioSession, runtime.audioFormat?.sampleMimeType, runtime.audioFormat?.channelCount)?.let { add(stringResource(R.string.audio_conversion_location) to it) }
+                runtime.videoFormat?.let { format ->
                     listOfNotNull(
                         if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
                         format.frameRate.takeIf { it > 0f }?.let { "%.3f fps".format(java.util.Locale.US, it) },
@@ -1047,7 +1124,7 @@ private fun PlayerControlsOverlay(
                     formatNerdBitrate(format.bitrate.takeIf { it > 0 }?.toLong())?.let { add(stringResource(R.string.player_nerd_video_bitrate) to it) }
                 }
                 val hdrLabel = formatHdrMetadata(state.videoDynamicRange, state.videoProfile)
-                    ?: HdrSupport.sourceStandard(exoPlayer.videoFormat)?.label?.uppercase()
+                    ?: HdrSupport.sourceStandard(runtime.videoFormat)?.label?.uppercase()
                 hdrLabel?.let { add(stringResource(R.string.player_nerd_hdr) to it) }
                 nerdStats.videoDecoderName?.let { add(stringResource(R.string.player_nerd_video_decoder) to it) }
                 nerdStats.surfaceSize?.let { add(stringResource(R.string.player_nerd_surface) to it) }
@@ -1057,7 +1134,7 @@ private fun PlayerControlsOverlay(
                 nerdStats.skippedVideoFrames?.takeIf { it > 0 }?.let { add(stringResource(R.string.player_nerd_skipped_frames) to it.toString()) }
                 nerdStats.maxConsecutiveDroppedFrames?.takeIf { it > 0 }?.let { add(stringResource(R.string.player_nerd_max_consecutive_drops) to it.toString()) }
                 nerdStats.averageVideoProcessingOffsetUs?.let { add(stringResource(R.string.player_nerd_frame_processing_offset) to "%.2f ms".format(java.util.Locale.US, it / 1000.0)) }
-                exoPlayer.audioFormat?.let { format ->
+                runtime.audioFormat?.let { format ->
                     listOfNotNull(
                         state.audioCodec?.takeIf { it.isNotBlank() }?.let(::friendlyCodec),
                         format.channelCount.takeIf { it > 0 }?.let(::formatChannelCount),
@@ -1134,7 +1211,8 @@ internal fun TvPlayerSeekBar(
     val progressAccent = com.ambient.tv.ui.theme.LocalPlaybackAccent.current.indicator
     val progressStyle = LocalAccentStyle.current
     val progressBrush = remember(progressAccent, progressStyle) { accentBrush(progressAccent, progressStyle) }
-    val progressMotionPaints = remember(progressAccent, progressStyle) { AccentMotionPaints(progressAccent, progressStyle) }
+    val progressGesture = com.ambient.tv.ui.theme.currentAccentGesture
+    val progressMotionPaints = remember(progressAccent, progressGesture) { AccentMotionPaints(progressAccent, progressGesture) }
     // ShaderBrush caches one size; the thumb must not invalidate the full track's shader.
     val progressThumbBrush = remember(progressAccent, progressStyle) { accentBrush(progressAccent, progressStyle) }
     val chrome = LocalPlayerChromeState.current
@@ -1163,6 +1241,7 @@ internal fun TvPlayerSeekBar(
         Modifier
     }
     val navigation = LocalPlaybackNavigation.current
+    val chapterGaps = rememberSeekChapterGapFractions(navigation?.timeline?.chapters.orEmpty(), durationMs)
     val previewOverlay = LocalSeekPreviewOverlayState.current
     // Pointer gestures read the latest values; keying them on position restarted a drag every tick.
     val latestSeekState by androidx.compose.runtime.rememberUpdatedState(seekState)
@@ -1236,11 +1315,18 @@ internal fun TvPlayerSeekBar(
     }
     val stowing = com.ambient.tv.ui.player.LocalPlayerOsdStow.current?.closing == true
     val bookmarks = rememberPlayingBookmarks()
+    val bookmarkFractions = rememberBookmarkTickFractions(bookmarks, durationMs)
     var focused by remember { mutableStateOf(false) }
     val progress = if (durationMs > 0) (displayedPosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     val remaining = (durationMs - displayedPosition).coerceAtLeast(0L)
     val scrubbing = pointerTarget != null || pendingTarget != null || progressiveTarget != null
     val aiming = scrubbing || awaitingVisualTarget != null
+    // The fill follows the transport clock (about two samples a second); drawn as is it moved in
+    // steps, very visible on short videos. While playing it runs on display frames instead.
+    val smoothFill = rememberSmoothSeekFill(
+        progress = progress, positionMs = positionMs, durationMs = durationMs,
+        live = !aiming && !paused && durationMs > 0L, key = timelineKey,
+    )
     // Keep the live clock beside an uncommitted preview. Once released/tapped, the elapsed
     // readout follows the same accepted target as the bar while the decoder catches up.
     val showingSeekTarget = seekBarHasDistinctTarget(positionMs, displayedPosition, scrubbing)
@@ -1442,9 +1528,9 @@ internal fun TvPlayerSeekBar(
                         .background(Color.White.copy(alpha = 0.24f), RoundedCornerShape(50)),
                 ) {
                     androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-                        drawAccentProgress(progressBrush, progress,
+                        drawAccentProgress(progressBrush, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
-                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, progress,
+                        drawAccentProgressMotion(progressMotionPaints, motionState?.value, smoothFill.value,
                             fromRight = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
                     }
                     if (durationMs > 0 && navigation != null) {
@@ -1463,10 +1549,8 @@ internal fun TvPlayerSeekBar(
                                 drawRect(Color.White.copy(alpha = 0.18f), androidx.compose.ui.geometry.Offset(x(current.startMs), 0f),
                                     androidx.compose.ui.geometry.Size(x(end) - x(current.startMs), size.height))
                             }
-                            timeline.chapters.forEach { chapter ->
-                                // A gap at either rounded end would cut into the capsule.
-                                if (chapter.startMs <= 0 || chapter.startMs >= durationMs) return@forEach
-                                val cx = x(chapter.startMs)
+                            for (gap in chapterGaps) {
+                                val cx = gap * size.width
                                 drawLine(Color.Black, androidx.compose.ui.geometry.Offset(cx, 0f), androidx.compose.ui.geometry.Offset(cx, size.height),
                                     2.5.dp.toPx(), blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                             }
@@ -1480,7 +1564,7 @@ internal fun TvPlayerSeekBar(
                         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     },
                 ) {
-                    drawBookmarkTicks(bookmarks, durationMs, 0f, size.height)
+                    drawBookmarkTicks(bookmarkFractions, 0f, size.height)
                 }
                 if (durationMs > 0L) {
                     Box(
@@ -1505,7 +1589,7 @@ internal fun TvPlayerSeekBar(
                 }
                 // Keep the playhead outside the clipped progress/shader layer while
                 // its alpha fades in or out. On exit the last drawn position is retained.
-                if (playheadVisual.alpha > 0f) androidx.compose.foundation.Canvas(
+                if (playheadVisual.hasAlpha) androidx.compose.foundation.Canvas(
                     Modifier.matchParentSize(),
                 ) {
                     val played = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
@@ -1554,340 +1638,6 @@ internal fun TvPlayerSeekBar(
     }
 }
 
-@Composable
-private fun OsdIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = false,
-    selected: Boolean = false,
-    loading: Boolean = false,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val uiScale = rememberUhdScale()
-    val width = (if (primary) 58.dp else 48.dp) * uiScale
-    val height = 40.dp * uiScale
-    val elevation by animateDpAsState(if (focused) 7.dp else 1.dp, tween(120), label = "osdButtonElevation")
-    val foreground = MaterialTheme.colorScheme.onSurface
-    val shape = RoundedCornerShape(6.dp * uiScale)
-
-    Row(
-        modifier = modifier
-            .width(width)
-            .height(height)
-            .shadow(elevation, shape)
-            .onFocusChanged { focused = it.isFocused }
-            .appOsdControlSurface(focused = focused, selected = selected, shape = shape,
-                prominent = primary, pressed = pressed)
-            .activateOnTvKey(onClick = onClick)
-            .clickable(interactionSource = interactions, indication = null, onClick = onClick)
-            .focusable()
-            .padding(horizontal = 8.dp * uiScale),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (loading) {
-            CircularProgressIndicator(color = foreground, modifier = Modifier.size(21.dp * uiScale))
-        } else {
-            Icon(icon, contentDescription = label, tint = foreground, modifier = Modifier.size((if (primary) 23.dp else 20.dp) * uiScale))
-        }
-    }
-}
-
-@Composable
-private fun VideoSettingsPanel(
-    player: ExoPlayer,
-    resizeMode: PlayerResizeMode,
-    aspectPreset: PlayerAspectPreset,
-    videoZoom: Float,
-    onResizeModeChange: (PlayerResizeMode) -> Unit,
-    onAspectPresetChange: (PlayerAspectPreset) -> Unit,
-    onVideoZoomChange: (Float) -> Unit,
-    onBack: () -> Unit,
-) {
-    var speed by remember(player) { mutableStateOf(player.playbackParameters.speed) }
-
-    PlayerSidePanel(title = stringResource(R.string.player_video_settings), onClose = onBack) {
-        if (aspectPreset == PlayerAspectPreset.AUTO) {
-            item { RightPanelSectionTitle(stringResource(R.string.player_scaling_mode)) }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_fit_screen), stringResource(R.string.player_fit_screen_hint), resizeMode == PlayerResizeMode.FIT) { onResizeModeChange(PlayerResizeMode.FIT) }
-            }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_fill_screen), stringResource(R.string.player_fill_screen_hint), resizeMode == PlayerResizeMode.ZOOM) { onResizeModeChange(PlayerResizeMode.ZOOM) }
-            }
-            item {
-                OsdChoiceRow(stringResource(R.string.player_stretch), stringResource(R.string.player_stretch_hint), resizeMode == PlayerResizeMode.STRETCH) { onResizeModeChange(PlayerResizeMode.STRETCH) }
-            }
-        }
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_aspect_ratio),
-                value = when (aspectPreset) {
-                    PlayerAspectPreset.AUTO -> stringResource(R.string.player_aspect_auto)
-                    PlayerAspectPreset.RATIO_16_9 -> "16:9"
-                    PlayerAspectPreset.RATIO_4_3 -> "4:3"
-                    PlayerAspectPreset.RATIO_21_9 -> "21:9"
-                },
-                options = listOf("auto" to stringResource(R.string.player_aspect_auto), "16:9" to "16:9", "4:3" to "4:3", "21:9" to "21:9"),
-                selectedKey = when (aspectPreset) { PlayerAspectPreset.AUTO -> "auto"; PlayerAspectPreset.RATIO_16_9 -> "16:9"; PlayerAspectPreset.RATIO_4_3 -> "4:3"; PlayerAspectPreset.RATIO_21_9 -> "21:9" },
-                onSelected = { key ->
-                    if (key != "auto") { onResizeModeChange(PlayerResizeMode.FIT); onVideoZoomChange(1f) }
-                    onAspectPresetChange(when (key) { "16:9" -> PlayerAspectPreset.RATIO_16_9; "4:3" -> PlayerAspectPreset.RATIO_4_3; "21:9" -> PlayerAspectPreset.RATIO_21_9; else -> PlayerAspectPreset.AUTO }) },
-            )
-        }
-        if (aspectPreset == PlayerAspectPreset.AUTO) {
-            item {
-                PlayerDropUpSelector(
-                    label = stringResource(R.string.player_zoom_level),
-                    value = "${(videoZoom * 100).toInt()}%",
-                    options = listOf("1.0" to "100%", "1.1" to "110%", "1.25" to "125%", "1.5" to "150%"),
-                    selectedKey = when { kotlin.math.abs(videoZoom - 1.5f) < .01f -> "1.5"; kotlin.math.abs(videoZoom - 1.25f) < .01f -> "1.25"; kotlin.math.abs(videoZoom - 1.1f) < .01f -> "1.1"; else -> "1.0" },
-                    onSelected = { onVideoZoomChange(it.toFloatOrNull() ?: 1f) },
-                )
-            }
-        }
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_speed),
-                value = if (speed == 1f) "1×" else "${speed}×",
-                options = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).map { it.toString() to (if (it == 1f) "1×" else "${it}×") },
-                selectedKey = speed.toString(),
-                onSelected = { it.toFloatOrNull()?.let { v -> speed = v; player.setPlaybackSpeed(v) } },
-            )
-        }
-    }
-}
-
-@Composable
-private fun OsdChoiceRow(
-    title: String,
-    detail: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val requester = remember { FocusRequester() }
-    RightPanelChoice(
-        text = title,
-        subtitle = detail,
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier.focusRequester(requester),
-    )
-}
-
-@Composable
-private fun OsdSpeedChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    Box(
-        modifier = Modifier.width(70.dp).height(40.dp).onFocusChanged { focused = it.isFocused }
-            .appOsdControlSurface(focused = focused, selected = selected, shape = RoundedCornerShape(6.dp),
-                pressed = pressed, selectionIndicator = SelectionIndicator.DOT)
-            .activateOnTvKey(onClick = onClick)
-            .clickable(interactionSource = interactions, indication = null, onClick = onClick).focusable(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun videoSettingSummary(player: ExoPlayer, resizeMode: PlayerResizeMode = PlayerResizeMode.FIT, aspectPreset: PlayerAspectPreset = PlayerAspectPreset.AUTO, videoZoom: Float = 1f): String {
-    val mode = when (resizeMode) {
-        PlayerResizeMode.FIT -> stringResource(R.string.player_video_mode_fit)
-        PlayerResizeMode.ZOOM -> stringResource(R.string.player_fill_screen)
-        PlayerResizeMode.STRETCH -> stringResource(R.string.player_stretch)
-    }
-    val aspect = when (aspectPreset) {
-        PlayerAspectPreset.AUTO -> stringResource(R.string.player_aspect_auto)
-        PlayerAspectPreset.RATIO_16_9 -> "16:9"
-        PlayerAspectPreset.RATIO_4_3 -> "4:3"
-        PlayerAspectPreset.RATIO_21_9 -> "21:9"
-    }
-    val speed = player.playbackParameters.speed
-    return buildString {
-        append(mode); append(" · "); append(aspect)
-        if (kotlin.math.abs(videoZoom - 1f) >= 0.01f) { append(" · "); append((videoZoom * 100).toInt()); append("%") }
-        if (kotlin.math.abs(speed - 1f) >= 0.01f) { append(" · "); append(speed); append("×") }
-    }
-}
-
-@Composable
-private fun PlaybackSettingsPanel(
-    state: PlayerUiState.Ready,
-    player: ExoPlayer,
-    currentTracks: Tracks,
-    resizeMode: PlayerResizeMode,
-    aspectPreset: PlayerAspectPreset,
-    videoZoom: Float,
-    onOpenRenderer: () -> Unit,
-    onOpenVideo: () -> Unit,
-    onOpenAudio: () -> Unit,
-    onOpenSubtitles: () -> Unit,
-    onOpenSleep: () -> Unit,
-    onOpenInfo: () -> Unit,
-    sleepTimer: SleepTimerConfig,
-    onClose: () -> Unit,
-) {
-    val displayLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val audio = trackOptions(currentTracks, C.TRACK_TYPE_AUDIO, displayLocale).firstOrNull { it.selected }?.label
-        ?: stringResource(R.string.player_default_track)
-    val subtitle = trackOptions(currentTracks, C.TRACK_TYPE_TEXT).firstOrNull { it.selected }?.label
-        ?: stringResource(R.string.player_off)
-
-    PlayerSidePanel(title = stringResource(R.string.player_playback_settings), onClose = onClose) {
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Movie,
-                title = stringResource(R.string.player_renderer),
-                value = rendererLabelForUi(state.playbackBackendKey),
-                onClick = onOpenRenderer,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Movie,
-                title = stringResource(R.string.player_video),
-                value = videoSettingSummary(player, resizeMode, aspectPreset, videoZoom),
-                onClick = onOpenVideo,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                title = stringResource(R.string.player_audio),
-                value = audio,
-                onClick = onOpenAudio,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Subtitles,
-                title = stringResource(R.string.player_subtitles),
-                value = subtitle,
-                onClick = onOpenSubtitles,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Bedtime,
-                title = stringResource(R.string.player_sleep_timer),
-                value = sleepTimerSummary(sleepTimer),
-                onClick = onOpenSleep,
-            )
-        }
-        item {
-            OsdSettingsRow(
-                icon = Icons.Filled.Info,
-                title = stringResource(R.string.player_playback_info),
-                value = playbackModeShortLabel(state.playbackMode),
-                onClick = onOpenInfo,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RendererSettingsPanel(
-    currentKey: String,
-    onSelected: (String, Boolean) -> Unit,
-    onBack: () -> Unit,
-) {
-    val options = buildList {
-        add("auto" to stringResource(R.string.player_automatic))
-        add("media3" to "Media3")
-        if (com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable) add("vlc" to "VLC")
-        if (com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) add("mpv" to "MPV")
-    }
-    PlayerSidePanel(title = stringResource(R.string.player_renderer), onClose = onBack) {
-        item {
-            PlayerDropUpSelector(
-                label = stringResource(R.string.player_renderer_current),
-                value = rendererLabelForUi(currentKey),
-                options = options,
-                selectedKey = currentKey,
-                onSelected = { onSelected(it, false) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun rendererLabelForUi(key: String): String = when (key) {
-    "media3" -> "Media3"
-    "vlc" -> "VLC"
-    "mpv" -> "MPV"
-    else -> stringResource(R.string.player_automatic)
-}
-
-@Composable
-private fun SleepTimerPanel(
-    config: SleepTimerConfig,
-    onChange: (SleepTimerConfig) -> Unit,
-    onBack: () -> Unit,
-) {
-    PlayerSidePanel(title = stringResource(R.string.player_sleep_timer), onClose = onBack) {
-        item { RightPanelSectionTitle(stringResource(R.string.player_sleep_after_time)) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(15, 30, 45, 60, 90).forEach { minutes ->
-                    OsdSpeedChip(
-                        label = if (minutes < 60) "${minutes}m" else if (minutes == 60) "1h" else "90m",
-                        selected = config.kind == SleepTimerKind.DURATION && config.minutes == minutes,
-                    ) {
-                        onChange(SleepTimerConfig(SleepTimerKind.DURATION, minutes, android.os.SystemClock.elapsedRealtime() + minutes * 60_000L))
-                    }
-                }
-            }
-        }
-        item { RightPanelSectionTitle(stringResource(R.string.player_sleep_behavior)) }
-        item {
-            OsdChoiceRow(stringResource(R.string.player_sleep_end_item), stringResource(R.string.player_sleep_end_item_hint), config.kind == SleepTimerKind.END_OF_ITEM) {
-                onChange(SleepTimerConfig(SleepTimerKind.END_OF_ITEM))
-            }
-        }
-        pauseSleepTimerMinutes.forEach { minutes ->
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_pause_summary, minutes),
-                    stringResource(R.string.player_sleep_pause_hint), config.kind == SleepTimerKind.PAUSE_INACTIVITY && config.minutes == minutes) {
-                    onChange(SleepTimerConfig(SleepTimerKind.PAUSE_INACTIVITY, minutes))
-                }
-            }
-        }
-        listOf(30, 60, 90, 120).forEach { minutes ->
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_input_summary, minutes),
-                    stringResource(R.string.player_sleep_input_hint), config.kind == SleepTimerKind.USER_INACTIVITY && config.minutes == minutes) {
-                    onChange(SleepTimerConfig(SleepTimerKind.USER_INACTIVITY, minutes))
-                }
-            }
-        }
-        if (config.kind != SleepTimerKind.OFF) {
-            item {
-                OsdChoiceRow(stringResource(R.string.player_sleep_off), stringResource(R.string.player_sleep_off_hint), false) { onChange(SleepTimerConfig()) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun sleepTimerSummary(config: SleepTimerConfig): String = when (config.kind) {
-    SleepTimerKind.OFF -> stringResource(R.string.player_sleep_off)
-    SleepTimerKind.DURATION -> {
-        val remaining = ((config.deadlineRealtimeMs ?: android.os.SystemClock.elapsedRealtime()) - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
-        stringResource(R.string.player_sleep_remaining, kotlin.math.max(1, ((remaining + 59_999L) / 60_000L).toInt()))
-    }
-    SleepTimerKind.END_OF_ITEM -> stringResource(R.string.player_sleep_end_item)
-    SleepTimerKind.PAUSE_INACTIVITY -> stringResource(R.string.player_sleep_pause_summary, config.minutes)
-    SleepTimerKind.USER_INACTIVITY -> stringResource(R.string.player_sleep_input_summary, config.minutes)
-    SleepTimerKind.CLOCK_TIME -> stringResource(R.string.player_sleep_clock_summary, com.ambient.tv.ui.player.sleepClockLabel(config.alsoStopRealtimeMs))
-}
-
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PlayerSidePanel(
@@ -1905,24 +1655,7 @@ private fun PlayerSidePanel(
 }
 
 @Composable
-private fun OsdSettingsRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    value: String,
-    onClick: () -> Unit,
-) {
-    val requester = remember { FocusRequester() }
-    PlayerPanelEntry(
-        icon = icon,
-        title = title,
-        value = value,
-        onClick = onClick,
-        modifier = Modifier.focusRequester(requester),
-    )
-}
-
-@Composable
-private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
+private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, runtime: Media3UiRuntime) {
     val badges: @Composable RowScope.() -> Unit = {
         val modeLabel = when (state.playbackMode) {
             PlaybackMode.DIRECT_PLAY -> "DIRECT"
@@ -1930,7 +1663,7 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
             PlaybackMode.TRANSCODE -> "TRANSCODE"
         }
         PlayerMediaFlag(Icons.Filled.Movie, modeLabel, emphasized = state.playbackMode != PlaybackMode.DIRECT_PLAY)
-        val format = player.videoFormat
+        val format = runtime.videoFormat
         PlayerVideoBadges(
             width = format?.width,
             height = format?.height,
@@ -1938,10 +1671,11 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer) {
                 ?: formatHdrMetadata(state.videoDynamicRange, state.videoProfile),
             hasVideo = format != null,
         )
-        formatNerdFps(format?.frameRate?.toDouble())?.let { PlayerMediaFlag(Icons.Filled.Movie, it) }
+        PlaybackRateBadge(hasVideo = format != null, nominalFps = format?.frameRate?.toDouble(),
+            audioFallbackBits = runtime.audioFormat?.bitrate?.toLong())
         state.videoCodec?.takeIf { it.isNotBlank() }?.let { PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it)) }
         state.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
-            val channels = player.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
+            val channels = runtime.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
             PlayerMediaFlag(Icons.AutoMirrored.Filled.VolumeUp, listOfNotNull(playerCodecLabel(codec), channels).joinToString(" "))
         }
         audioOutputBadge(Media3AudioProcessing.session(player), state.serverAudioConversionCodec)
@@ -2024,13 +1758,6 @@ private fun TrackOptionRow(
         onClick = onClick,
         modifier = Modifier.focusRequester(requester),
     )
-}
-
-@Composable
-private fun playbackModeShortLabel(mode: PlaybackMode): String = when (mode) {
-    PlaybackMode.DIRECT_PLAY -> stringResource(R.string.player_direct_play_short)
-    PlaybackMode.DIRECT_STREAM -> stringResource(R.string.player_direct_stream_short)
-    PlaybackMode.TRANSCODE -> stringResource(R.string.player_transcode_short)
 }
 
 private fun friendlyCodec(codec: String): String = when (codec.lowercase()) {
@@ -2125,13 +1852,6 @@ private fun applySavedTrackPreferences(
         else onUnsupportedAudio(it)
     }
     return preferredAudio != null
-}
-
-@Composable
-private fun playbackReasonLabel(mode: PlaybackMode): String = when (mode) {
-    PlaybackMode.DIRECT_PLAY -> stringResource(R.string.player_reason_direct)
-    PlaybackMode.DIRECT_STREAM -> stringResource(R.string.player_reason_audio_fallback)
-    PlaybackMode.TRANSCODE -> stringResource(R.string.player_reason_video_fallback)
 }
 
 @Composable

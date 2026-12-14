@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Încarcă</string>
+    <string name="game_state_rename">Redenumește</string>
+    <string name="game_state_name">Nume</string>
+    <string name="game_state_delete_title">Ștergi „%1$s”?</string>
+    <string name="game_state_working">Se actualizează starea salvată…</string>
+    <string name="game_state_kind_manual">Manual</string>
+</resources>

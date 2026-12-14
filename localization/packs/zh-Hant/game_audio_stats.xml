@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">未知</string>
+    <string name="game_audio_format_metric">遊戲音訊格式</string>
+    <string name="game_audio_queue_metric">遊戲音訊緩衝</string>
+    <string name="game_audio_drops_metric">遊戲音訊影格遺失</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d 聲道</string>
+    <string name="game_audio_device_line">裝置 %1$s · 突發區塊 %2$s · 回呼 %3$s 影格</string>
+    <string name="game_audio_queue_line">應用程式佇列：%1$.1f ms（%2$d/%3$d 影格）</string>
+    <string name="game_audio_sink_buffer_line">輸出緩衝區大小：%1$.1f ms（非輸出延遲）</string>
+    <string name="game_audio_drops_line">遺失 %1$d · 捨棄 %2$d 個 PCM 影格 · xruns %3$s</string>
+    <string name="game_audio_timing_metric">遊戲音訊時序</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">預估輸出延遲 %1$s · 重新取樣比率 %2$s</string>
+    <string name="game_audio_callback_line">回呼 p95 %1$s · p99 %2$s（%3$d 個樣本）</string>
+</resources>

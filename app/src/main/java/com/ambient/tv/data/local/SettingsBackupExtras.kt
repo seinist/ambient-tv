@@ -18,6 +18,10 @@ data class SettingsBackupExtras(
 
 @Serializable
 data class PortableSettingsExtras(
+    val handheldVideoZoomGestures: Boolean? = null,
+    val handheldVideoZoomSnap: Boolean? = null,
+    val handheldVideoAutoFill: Boolean? = null,
+    val handheldVideoKeepZoom: Boolean? = null,
     val allContinueSystems: Set<String>? = null,
     val filterBarShown: Boolean? = null,
     val launcherIntegrationEnabled: Boolean? = null,
@@ -30,13 +34,46 @@ data class PortableSettingsExtras(
     val lyricsVisible: Boolean? = null,
     val lyricsOnlineEnabled: Boolean? = null,
     val frameDropOverlayHistory: Boolean? = null,
+    val performanceOsdEnabled: Boolean? = null,
+    val performanceOsdMode: Int? = null,
+    val performanceOsdLevel: Int? = null,
+    val gameFrameDiagnosticsMode: Int? = null,
+    val performanceOsdPosition: Int? = null,
+    val statisticsCardPositions: Set<String>? = null,
+    val statisticsCardLevels: Set<String>? = null,
+    val statisticsCardMetrics: Set<String>? = null,
+    val statisticsCardActivation: Set<String>? = null,
+    val statisticsCardOptions: Set<String>? = null,
+    val statisticsProfiles: Set<String>? = null,
+    val performanceOsdOpacity: Int? = null,
+    val performanceGraphWindowSeconds: Int? = null,
+    val performanceGraphSmooth: Boolean? = null,
+    val performanceGraphAutoScale: Boolean? = null,
+    val performanceGraphCpu: Boolean? = null,
+    val performanceGraphMetric: String? = null,
+    val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
+    /** Title and artwork above the OSD timeline. Null from old backups keeps the receiver's choice. */
+    val playerOsdHeaderVisible: Boolean? = null,
+    val youtubeNextUpStillWatching: Int? = null,
+    val nextUpConfirmationTimeoutSeconds: Int? = null,
+    /** Accent light gesture, independent of the material. Null from old backups keeps the receiver's choice. */
+    val accentGestureKey: String? = null,
+    val smartTubeNextUp: SourceNextUpSettings? = null,
+    val monogramNextUp: MonogramNextUpSettings? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
     val viewTransitionStyleKey: String? = null,
     /** Null from old/partial backups keeps the receiver's mouse pointer timeout. */
     val mousePointerHideSeconds: Int? = null,
     val liveTvReminderAutoSwitch: Boolean? = null,
+    /** YouTube live reminders have their own switch and lead time. Null keeps the receiver's. */
+    val youtubeReminderAutoSwitch: Boolean? = null,
+    val youtubeReminderLeadMinutes: Int? = null,
+    /** Reminders row on Home. Null keeps the receiver's. */
+    val liveTvRemindersOnHome: Boolean? = null,
+    /** Jump marks per title (same title keys as the title video settings), as stored JSON. */
+    val playbackBookmarks: String? = null,
     val autoUpdateCheck: Boolean? = null,
     val projectmFavorites: Set<String>? = null,
     /** Remote/keyboard key bindings (action key -> "keyCode:long"). */
@@ -54,12 +91,28 @@ data class PortableSettingsExtras(
     /** Source-linked ROM folder assignments live in Extras to stay under JVM 255-slot limit. */
     val gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>? = null,
     val gameMetadataOptions: com.ambient.tv.games.metadata.GameMetadataOptions? = null,
+    /** Portable playback quality; no GameStream certificates or private client keys. */
+    val moonlightStreamProfile: com.ambient.tv.moonlight.MoonlightStreamProfile? = null,
+    val moonlightLibraryView: String? = null,
+    val moonlightGridColumns: Int? = null,
+    val moonlightListRows: Int? = null,
+    val moonlightSortKey: String? = null,
+    val moonlightSortDescending: Boolean? = null,
 )
 
 @Serializable
 data class DeviceSettingsExtras(
     val imageCacheMb: Int? = null,
     val cardImages1080: Boolean? = null,
+    /** Explicit device tuning; old/partial backups preserve the receiving device. */
+    val vlcExperimentalFeaturesEnabled: Boolean? = null,
+    val vlcHdrGpuEnabled: Boolean? = null,
+    /** MPV Vulkan on Mali: compressed intermediate images (expert); old/partial backups preserve the device. */
+    val mpvFragmentFbos: Boolean? = null,
+    /** projectM HDR wide-gamut look; old/partial backups preserve the receiving device. */
+    val projectmHdrVivid: Boolean? = null,
+    /** Own SVP profiles (they hold device tuning); old/partial backups keep this device's list. */
+    val svpProfiles: List<SvpProfile>? = null,
 )
 
 @Serializable
@@ -69,9 +122,21 @@ data class ConnectionSettingsExtras(
     val rommEnabled: Boolean? = null,
     val rommServerUrl: String? = null,
     val rommUsername: String? = null,
+    /** Host metadata is portable, but pairing certificates and AndroidKeyStore client keys are not. */
+    val moonlightEnabled: Boolean? = null,
+    val moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>? = null,
+    val moonlightHostProfiles: Map<String, com.ambient.tv.moonlight.MoonlightStreamProfile>? = null,
+    /** User-chosen server names by machine key; null (older backups) keeps the device's names. */
+    val serverNames: Map<String, String>? = null,
+    /** Network icon beside clock and weather; null (older backups) keeps the device's choice. */
+    val networkIconMode: String? = null,
+    /** Each server's own wake wait by machine key; null (older backups) keeps the device's. */
+    val wolRetryCounts: Map<String, Int>? = null,
 )
 
 @Serializable
 data class CredentialSettingsExtras(
     val gameMetadata: com.ambient.tv.games.metadata.GameMetadataCredentials? = null,
+    /** The user's own fanart.tv key (artwork); never a built-in key. */
+    val fanartApiKey: String? = null,
 )

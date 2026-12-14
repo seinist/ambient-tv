@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">يمكن فتح تطبيقات HbbTV التي أبلغ عنها TVHeadend دون بدء بث التلفزيون أولًا. لا تزال بعض التطبيقات تحتاج إلى قناة بث: استخدم مشاهدة القناة وعنصر تحكم HbbTV في المشغل عند الحاجة.</string>
+    <string name="tvh_hbbtv_browse_empty">لم يُبلّغ عن تطبيقات HbbTV لهذه القنوات. تحقق من بيانات TVHeadend الوصفية وحدّثها.</string>
+    <string name="tvh_hbbtv_watch_channel">مشاهدة القناة</string>
+    <string name="settings_tvh_htsp_port">منفذ HTSP (اكتشاف HbbTV)</string>
+</resources>

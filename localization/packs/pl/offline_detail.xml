@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Wymagane połączenie</string>
+    <string name="offline_detail_connection_description">Połącz ponownie, aby odtwarzać i zobaczyć więcej szczegółów.</string>
+    <string name="offline_detail_retry">Spróbuj ponownie</string>
+    <string name="offline_detail_checking">Sprawdzanie połączenia…</string>
+    <string name="offline_detail_waking">Wybudzanie…</string>
+    <string name="offline_detail_wake_description">Serwer jest uśpiony. Wybudź go, aby odtworzyć tę treść i zobaczyć więcej szczegółów.</string>
+</resources>

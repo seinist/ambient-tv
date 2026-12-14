@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Sursă indisponibilă · se afișează conținutul salvat</string>
+    <string name="browse_playback_unavailable">Această sursă este indisponibilă. Redarea nu poate începe.</string>
+    <string name="browse_item_removed">Acest element nu mai este disponibil.</string>
+</resources>

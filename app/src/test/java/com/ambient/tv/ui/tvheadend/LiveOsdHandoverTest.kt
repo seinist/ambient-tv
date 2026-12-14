@@ -4,6 +4,7 @@ import com.ambient.tv.livetv.LiveTvChannel
 import com.ambient.tv.livetv.LiveTvPlaybackSource
 import com.ambient.tv.livetv.LiveTvProgramme
 import org.junit.Assert.assertEquals
+import androidx.compose.runtime.mutableLongStateOf
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,16 @@ class LiveOsdHandoverTest {
         assertTrue(handover.mediaBadges.isEmpty())
         assertNull(handover.audioBadge)
         assertTrue(handover.loading)
+    }
+
+    @Test fun aHandoverCannotObserveTheOutgoingRendererClock() {
+        val clock = mutableLongStateOf(10_000L)
+        val old = model(one).copy(positionState = clock)
+        val handover = liveOsdHandover(old, two)!!
+        clock.longValue = 15_000L
+        assertEquals(15_000L, old.positionState?.value)
+        assertNull(handover.positionState)
+        assertEquals(0L, handover.positionMs)
     }
 
     @Test fun nothingToHandOverWhenTheModelAlreadyMatches() {

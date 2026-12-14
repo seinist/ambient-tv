@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">ゲームパッド</string>
+    <string name="companion_gamepad_title">ゲームコントローラー</string>
+    <string name="companion_gamepad_back">テレビリモコンに戻る</string>
+    <string name="companion_gamepad_player">プレイヤー %1$d · 接続済み</string>
+    <string name="companion_gamepad_menu">ゲームメニュー</string>
+    <string name="companion_gamepad_no_game">テレビでゲームを開始してください。</string>
+    <string name="companion_gamepad_not_claimed">プレイヤーが割り当てられていません。テレビで割り当てを確認してください。</string>
+    <string name="companion_gamepad_paused">ゲームは一時停止中です。ゲームメニューから再開してください。</string>
+    <string name="companion_gamepad_claim">コントローラーを接続</string>
+    <string name="companion_gamepad_input_pad">ゲームパッド</string>
+    <string name="companion_gamepad_input_touch">タッチ / スタイラス</string>
+    <string name="companion_gamepad_input_mouse">マウス</string>
+    <string name="companion_gamepad_input_gun">光線銃</string>
+    <string name="companion_gamepad_region_full">画面全体</string>
+    <string name="companion_gamepad_region_lower">下画面</string>
+    <string name="companion_gamepad_region_upper">上画面</string>
+    <string name="companion_gamepad_region_left">左画面</string>
+    <string name="companion_gamepad_region_right">右画面</string>
+    <string name="companion_gamepad_motion_on">モーションオン</string>
+    <string name="companion_gamepad_motion_off">モーションオフ</string>
+    <string name="companion_gamepad_reload">リロード</string>
+    <string name="companion_gamepad_touch_hint">タップまたはドラッグでゲームを操作</string>
+    <string name="companion_gamepad_mouse_hint">ドラッグで移動 · タップでクリック</string>
+    <string name="companion_gamepad_gun_hint">狙いを定めてタップで発射</string>
+</resources>

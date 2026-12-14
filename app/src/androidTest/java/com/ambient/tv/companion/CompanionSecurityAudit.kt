@@ -337,6 +337,28 @@ class CompanionSecurityAudit(private val instrumentation: Instrumentation, priva
             check(localStarts == 1 && phone.state.value.online && phone.state.value.target == peer)
             log("PASS local selection and cancellation preserve the paired TV connection")
             withContext(Dispatchers.Main) {
+                var currentOwner = true
+                val admit: (() -> Unit) -> Boolean = { action ->
+                    if (currentOwner) { action(); true } else false
+                }
+                phone.requestOwnedPlayback(a, "Retired local choice", admit) { localStarts++ }
+                check(phone.playbackRequest.value != null)
+                currentOwner = false
+                phone.playRequestLocally()
+                check(localStarts == 1 && phone.playbackRequest.value == null)
+                currentOwner = true
+                phone.requestOwnedPlayback(a, "Retired remote choice", admit) { localStarts++ }
+                currentOwner = false
+                phone.playRequestOn(peer)
+                check(phone.playbackRequest.value == null && !session.snapshot.value.active)
+                currentOwner = true
+                phone.requestOwnedPlayback(a, "Retired open chooser", admit) { localStarts++ }
+                currentOwner = false
+                phone.retirePlaybackRequestIfStale()
+                check(phone.playbackRequest.value == null && localStarts == 1 && phone.state.value.online)
+            }
+            log("PASS retired provider target choice cannot start playback or retain its chooser")
+            withContext(Dispatchers.Main) {
                 tv.attach { throw CompanionSourceUnavailableException() }
                 phone.requestPlayback(a) { localStarts++ }
                 phone.playRequestOn(peer)

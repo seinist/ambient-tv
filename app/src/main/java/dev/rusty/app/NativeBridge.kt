@@ -2,6 +2,7 @@ package dev.rusty.app
 
 import android.content.Context
 import android.util.Log
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Binary-compatible Kotlin side for Rusty's MIT-licensed librespot Android core.
@@ -18,8 +19,8 @@ object NativeBridge {
             if (loaded == null) {
                 if (!com.ambient.tv.modules.SystemModuleAvailability.bundled(com.ambient.tv.modules.SystemModule.SPOTIFY))
                     return@runCatching false
-                // Rusty >= 2.7 no longer links libc++_shared.
-                runCatching { System.loadLibrary("c++_shared") }
+                // Rusty >= 2.7 no longer links libc++_shared; other native components may still ship it.
+                runBestEffort { System.loadLibrary("c++_shared") }
                 System.loadLibrary("spotify_receiver_core")
             }
             true

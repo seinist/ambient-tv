@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Автоматический режим сейчас работает напрямую, так как здесь ничему не нужен GPU: без апскейлеров, фильтров, SVP и сглаживания. Для них выберите OpenGL или Vulkan.</string>
+    <string name="mpv_direct_no_gpu">Прямой вывод: без апскейлеров, фильтров, SVP и сглаживания. Для них выберите OpenGL или Vulkan.</string>
+    <string name="mpv_direct_no_gpu_width">Прямой вывод задан сохранёнными настройками для всех видео %1$s: без апскейлеров, фильтров, SVP и сглаживания. Выберите там OpenGL или Vulkan и сохраните либо удалите настройки.</string>
+    <string name="width_profiles_active">У этого разрешения есть свои сохранённые настройки; они важнее общих.</string>
+    <string name="width_profiles_audio_inherits">Использует общие настройки звука, пока вы здесь ничего не измените.</string>
+    <string name="width_profiles_hint">Собственные значения по умолчанию для всех видео одного разрешения (библиотека и веб). Они важнее общих настроек; применяются при следующем запуске.</string>
+    <string name="width_profiles_inherited">Для этого разрешения ничего не сохранено: действуют общие настройки. Изменение здесь сохранит собственные.</string>
+    <string name="width_profiles_not_set">не задано</string>
+    <string name="width_profiles_picture">Изображение</string>
+    <string name="width_profiles_picture_hint">Фильтры изображения задаются в плеере и сохраняются там в «Предустановки воспроизведения» для этого разрешения.</string>
+    <string name="width_profiles_picture_inherited">Для этого плеера нет сохранённых настроек изображения: действуют общие настройки изображения.</string>
+    <string name="width_profiles_reset">Удалить настройки этого разрешения</string>
+    <string name="width_profiles_saved">Сохранено</string>
+    <string name="width_profiles_scope">Применяется ко всем видео выбранного разрешения, кроме прямого ТВ. Учитывается ширина изображения: широкоэкранный фильм 1920 × 800 — это 1080p.</string>
+    <string name="width_profiles_section_player">Плеер и вывод</string>
+    <string name="width_profiles_title">Видео · Настройки по разрешению</string>
+</resources>

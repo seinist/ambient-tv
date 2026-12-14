@@ -14,7 +14,7 @@ import kotlin.math.pow
  */
 internal object GameHdrPreviewToneMap {
     fun transformSmallBitmap(bitmap: Bitmap, input: GameHdrToneMap): Bitmap {
-        if (input == GameHdrToneMap.OFF) return bitmap
+        if (input == GameHdrToneMap.OFF || input == GameHdrToneMap.SCRGB) return bitmap
         val width = bitmap.width
         val height = bitmap.height
         if (width <= 0 || height <= 0 || width.toLong() * height > 480L * 480L) return bitmap
@@ -50,7 +50,7 @@ internal object GameHdrPreviewToneMap {
                 10000.0 * base.pow(1.0 / 0.1593017578125)
             }
         }
-        if (mode == GameHdrToneMap.OFF) {
+        if (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB) {
             return (alpha.coerceIn(0, 255) shl 24) or
                 (red.coerceIn(0, 255) shl 16) or
                 (green.coerceIn(0, 255) shl 8) or blue.coerceIn(0, 255)

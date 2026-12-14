@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Vyberte akci a potom krátce stiskněte tlačítko nebo jej podržte. OK odstraní přiřazení, Zpět zruší akci. Šipky, OK, Zpět, Domů a hlasitost si zachovávají svou funkci. V přehrávači mají tlačítka přehrávače přednost před obecnými.</string>
+    <string name="key_bindings_scope_global">Všude</string>
+    <string name="key_bindings_scope_player">V přehrávači</string>
+    <string name="key_bindings_reset">Odstranit všechna přiřazení</string>
+    <string name="key_binding_none">Nepřiřazeno</string>
+    <string name="key_binding_listening">Stiskněte tlačítko… (podržte pro dlouhý stisk)</string>
+    <string name="key_binding_long">%1$s (podržení)</string>
+    <string name="key_binding_replaced">„%1$s“ bylo „%2$s“ a nyní je „%3$s“.</string>
+    <string name="key_binding_unavailable">„%1$s“ zde není dostupné.</string>
+    <string name="key_action_start_page">Úvodní stránka</string>
+    <string name="key_action_sidebar">Otevřít postranní panel</string>
+    <string name="key_action_open_player">Otevřít aktuální přehrávání</string>
+    <string name="key_action_live_tv">Živá televize</string>
+    <string name="key_action_screensaver">Spustit spořič obrazovky</string>
+    <string name="key_action_play_pause">Přehrát/Pozastavit</string>
+    <string name="key_action_show_osd">Zobrazit ovládání</string>
+    <string name="key_action_seek_back">Přeskočit zpět</string>
+    <string name="key_action_seek_forward">Přeskočit vpřed</string>
+    <string name="key_action_previous_item">Předchozí</string>
+    <string name="key_action_next_item">Další</string>
+    <string name="key_action_subtitles">Titulky</string>
+    <string name="key_action_audio_tracks">Zvuková stopa</string>
+    <string name="key_name_red">Červená</string>
+    <string name="key_name_green">Zelená</string>
+    <string name="key_name_yellow">Žlutá</string>
+    <string name="key_name_blue">Modrá</string>
+    <string name="key_name_channel_up">Kanál +</string>
+    <string name="key_name_channel_down">Kanál −</string>
+    <string name="key_name_menu">Nabídka</string>
+    <string name="key_name_space">Mezerník</string>
+    <string name="key_name_digit">Tlačítko %1$d</string>
+</resources>

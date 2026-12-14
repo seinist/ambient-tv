@@ -1,0 +1,71 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -260,3 +260,4 @@
+     void recordNativePresentResult(std::size_t index, VkResult result);
+     bool completeNativePresentFences();
++    bool recoverSoftwareWsiOutOfDate();
+     void disableNativeSdrSwapchain(const char* reason);
+@@ -500,4 +500,5 @@
+     std::atomic<bool> softwareOutputRequested { false };
+     bool softwarePresentation = false;
++    bool softwareWsiRecoveryAttempted = false;
+ #if defined(__ANDROID__)
+     std::array<SoftwareVulkanImportedImage,3> softwareSources;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -620,4 +620,5 @@
+     nativeSdrWindow = ownedWindow;
+     nativeSdrDisabled = false;
+     nativeWsiDepth.reset();
++    softwareWsiRecoveryAttempted = false;
+     nativeSdrStatus.store(nativeSdrWindow != nullptr ? 1u : 0u, std::memory_order_release);
+@@ -2030,6 +2030,20 @@
+     invalidateNativeFrame();
+     return true;
+ }
++
++bool VulkanBackend::recoverSoftwareWsiOutOfDate() {
++    if (hasFatalError() || shutdownReady) return false;
++    if (softwareWsiRecoveryAttempted) {
++        // Repeated stale surfaces must not create an allocation loop.
++        nativeSdrDisabled = true;
++        LOGW("Repeated out-of-date software Vulkan swapchain; GLES retained");
++    } else {
++        softwareWsiRecoveryAttempted = true;
++    }
++    // Preserve the Android window, but retire this exact swapchain and all
++    // of its presentation/shader state before permitting a fresh generation.
++    return destroyNativeSdrSwapchain() && !hasFatalError();
++}
+ 
+ bool VulkanBackend::presentSoftwareFrame(AHardwareBuffer* buffer, int pixelFormat,
+         unsigned width, unsigned height, size_t pitch, float aspect, bool pictureCompatible,
+@@ -2210,6 +2210,7 @@
+     const auto acquired = vk.acquireNextImage(device, nativeSdrSwapchain, 0,
+         acquireSemaphore, VK_NULL_HANDLE, &index);
+     if (acquired == VK_NOT_READY || acquired == VK_TIMEOUT) return true;
++    if (acquired == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();
+     if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
+         if (acquired == VK_ERROR_DEVICE_LOST) return checkFrameResult(acquired, "software WSI acquire");
+         disableNativeSdrSwapchain("software WSI acquire failed; GLES retained");
+@@ -2301,8 +2301,10 @@
+     if (!source->retireRead(true))
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retire software Vulkan source");
+     if (!recorded || (presented != VK_SUCCESS && presented != VK_SUBOPTIMAL_KHR)) {
+-        disableNativeSdrSwapchain("software Vulkan shader or present failed; GLES retained");
+-        return !hasFatalError();
+-    }
++        if (recorded && presented == VK_ERROR_OUT_OF_DATE_KHR) return recoverSoftwareWsiOutOfDate();
++        disableNativeSdrSwapchain("software Vulkan shader or present failed; GLES retained");
++        return !hasFatalError();
++    }
++    softwareWsiRecoveryAttempted = false;
+     nativePresentation.didPresentFrame();
+     nativeSdrStatus.store(7u | 64u | (linear ? 128u : pq ? 16u : hlg ? 32u : 0u), std::memory_order_release);
+@@ -2700,3 +2700,4 @@
+     coreSync.resetAfterShutdown();
+     softwarePresentation = false;
++    softwareWsiRecoveryAttempted = false;
+     spareFrameImported = false;

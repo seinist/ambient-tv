@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Odmowa dostępu. Sprawdź konto i uprawnienia.</string>
+    <string name="feedback_connection_hint">Sprawdź serwer i połączenie sieciowe, a następnie spróbuj ponownie.</string>
+    <string name="feedback_retry_hint">Nie można zakończyć operacji. Spróbuj ponownie.</string>
+    <string name="feedback_recording_failed">Operacja nagrywania nie powiodła się</string>
+    <string name="feedback_live_load_failed">Nie można wczytać telewizji na żywo</string>
+    <string name="feedback_live_partial">Niektóre dane telewizji na żywo są niedostępne</string>
+    <string name="feedback_live_partial_hint">Dostępne kanały i nagrania pozostają dostępne. Odśwież, aby spróbować pobrać brakujące dane.</string>
+    <string name="feedback_source_removed">Ten serwer nie jest już skonfigurowany. Wybierz inny serwer.</string>
+    <string name="feedback_folder_added">Dodano folder</string>
+    <string name="feedback_folder_updated">Zaktualizowano folder</string>
+    <string name="feedback_source_removed_success">Usunięto źródło</string>
+    <string name="feedback_server_added">Dodano serwer</string>
+    <string name="feedback_server_removed">Usunięto serwer</string>
+    <string name="feedback_settings_save_failed">Nie można zapisać ustawień</string>
+    <string name="feedback_import_refresh_warning">Zaimportowano ustawienia. Nie można odświeżyć niektórych usług. Otwórz ponownie aplikację, aby zastosować wszystkie zmiany.</string>
+    <string name="feedback_playback_command_failed">Polecenie odtwarzania nie powiodło się</string>
+</resources>

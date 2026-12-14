@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">На вашем сервере</string>
+    <string name="trailers_play">Трейлер</string>
+    <string name="trailers_cinema">Сейчас в кино</string>
+    <string name="trailers_upcoming">Скоро</string>
+    <string name="trailers_movies">Популярные фильмы</string>
+    <string name="trailers_series">Популярные сериалы</string>
+    <string name="trailers_empty">Доступные для воспроизведения трейлеры не найдены.</string>
+    <string name="trailers_failed">Не удалось загрузить трейлеры. Повторите попытку.</string>
+    <string name="trailers_unconfigured">Добавьте собственный ключ API TMDB для просмотра трейлеров.</string>
+    <string name="trailers_setup_hint">С собственным ключом TMDB.</string>
+    <string name="trailers_api_key">Ключ TMDB или токен чтения</string>
+    <string name="trailers_key_help">Создайте ключ на themoviedb.org/settings/api и вставьте его сюда; вход в это приложение не требуется.</string>
+    <string name="trailers_connect">Проверить и сохранить</string>
+    <string name="trailers_disconnect">Удалить ключ API</string>
+    <string name="trailers_connected">Доступ к TMDB настроен</string>
+    <string name="trailers_key_invalid">TMDB отклонил этот ключ. Проверьте его и повторите попытку.</string>
+    <string name="trailers_settings">Настройки трейлеров</string>
+    <string name="trailers_enable">Включить трейлеры</string>
+    <string name="trailers_language">Предпочитаемый язык трейлеров</string>
+    <string name="trailers_auto">Язык устройства</string>
+    <string name="trailers_retry">Повторить</string>
+    <string name="trailers_back">Назад</string>
+    <string name="trailers_partial_failure">Не удалось проверить трейлеры некоторых произведений. Показаны доступные результаты.</string>
+    <string name="trailers_empty_filtered">Нет произведений, соответствующих выбранному фильтру.</string>
+    <string name="trailers_empty_title">В TMDB нет доступного для воспроизведения трейлера YouTube для этого произведения.</string>
+    <string name="trailers_rate_limited">TMDB ограничивает количество запросов.</string>
+    <string name="trailers_retry_seconds">Повторите через %1$d с.</string>
+    <string name="trailers_not_found">Этого произведения больше нет в TMDB.</string>
+    <string name="trailers_service_unavailable">TMDB временно недоступен.</string>
+    <string name="trailers_view_landscape">Горизонтальный вид</string>
+    <string name="trailers_view_poster">Постеры</string>
+    <string name="trailers_view_list">Список</string>
+    <string name="trailers_sort_default">Порядок TMDB</string>
+    <string name="trailers_sort_date">Дата выхода</string>
+    <string name="trailers_filter_official">Только официальные</string>
+    <string name="trailers_filter_trailers">Только трейлеры</string>
+    <string name="trailers_filter_teasers">Только тизеры</string>
+</resources>

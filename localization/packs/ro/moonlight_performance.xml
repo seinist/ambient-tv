@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Callback-uri de randare</string>
+    <string name="moonlight_perf_released_fps">Ieșire decodor</string>
+    <string name="moonlight_perf_rtt">RTT rețea</string>
+    <string name="moonlight_perf_target_fps">Cadență țintă</string>
+    <string name="moonlight_perf_received_fps">Cadre primite</string>
+    <string name="moonlight_perf_network_gap">Lipsuri de cadre în rețea</string>
+    <string name="moonlight_perf_input_rejected">Intrări respinse / interval</string>
+    <string name="moonlight_perf_output_discarded">Ieșiri eliminate / interval</string>
+    <string name="moonlight_perf_rtt_variance">Varianță RTT</string>
+    <string name="moonlight_perf_underruns">Lipsuri de date audio / interval</string>
+    <string name="moonlight_perf_decoder">Decodor</string>
+    <string name="moonlight_perf_input_path">Intrare decodor</string>
+    <string name="moonlight_perf_assembly">Asamblare cadre p95</string>
+    <string name="moonlight_perf_release">Eliberare decodor p95</string>
+    <string name="moonlight_perf_presentation">Callback de randare p95</string>
+    <string name="moonlight_perf_dispatch">Trimitere intrări p95</string>
+    <string name="moonlight_perf_video_queue">Coadă video (cadre)</string>
+    <string name="moonlight_perf_input_queue">Coadă de intrări</string>
+    <string name="moonlight_perf_audio_queue">Coadă audio estimată</string>
+    <string name="moonlight_perf_output_discard_share">Proporția ieșirilor decodorului eliminate</string>
+    <string name="moonlight_perf_callback_deficit">Deficit de cadență a callback-urilor de randare</string>
+</resources>

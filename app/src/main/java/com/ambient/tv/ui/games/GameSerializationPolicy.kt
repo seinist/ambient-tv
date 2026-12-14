@@ -14,3 +14,25 @@ internal data class GameSerializationPolicy(val quirks: Long = 0) {
         const val SINGLE_SESSION = 1L shl 4
     }
 }
+
+/** A failed core load may mutate the running game before returning false. */
+internal enum class GameStateRestoreResult { RESTORED, REJECTED, RECOVERY_FAILED }
+
+/** The caller must pause the core and capture a valid checkpoint before calling. */
+internal fun restoreGameState(
+    requested: ByteArray,
+    previous: ByteArray,
+    restore: (ByteArray) -> Boolean,
+): GameStateRestoreResult {
+    require(previous.isNotEmpty())
+    fun attempt(bytes: ByteArray): Boolean = try {
+        restore(bytes)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+    if (attempt(requested)) return GameStateRestoreResult.RESTORED
+    return if (attempt(previous)) GameStateRestoreResult.REJECTED
+    else GameStateRestoreResult.RECOVERY_FAILED
+}

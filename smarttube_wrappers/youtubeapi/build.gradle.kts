@@ -66,6 +66,8 @@ dependencies {
     implementation(libs.androidx.annotation)
     // Upstream Java PoToken and random-string sources use JSR-305 nullability annotations.
     compileOnly(libs.jsr305)
+    // ConnectionErrors classifies NetworkException. The app supplies Cronet at runtime.
+    compileOnly(libs.chromium.cronet)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.smarttube.regex)

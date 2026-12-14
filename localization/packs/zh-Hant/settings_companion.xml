@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">配對裝置、控制電視、傳輸帳號和設定，並設定連線。</string>
+    <string name="settings_companion_devices">裝置與遙控</string>
+    <string name="settings_companion_receiver">允許連線至此電視</string>
+    <string name="settings_companion_receiver_hint">Ambient TV 開啟時，已配對裝置可以連線。</string>
+    <string name="settings_companion_transfer">傳輸帳號和設定</string>
+    <string name="settings_companion_transfer_hint">傳送帳號、設定或選單音效；接收裝置確認匯入。</string>
+    <string name="settings_companion_network">可用性與網路</string>
+    <string name="settings_companion_select_device">裝置連線：選取已配對的裝置。在此使用「儲存連線」套用變更。</string>
+</resources>

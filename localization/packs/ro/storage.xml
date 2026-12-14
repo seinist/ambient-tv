@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Locație de stocare</string>
+    <string name="settings_page_storage_hint">Pune memoria cache, bazele de date și biblioteca de jocuri pe o unitate externă</string>
+    <string name="settings_storage_intro">Datele voluminoase care pot fi reconstruite pot fi stocate pe o unitate externă (stick USB, disc USB, card SD) când spațiul intern devine insuficient. Setările, autentificările, salvările jocurilor și progresul vizionării rămân intern.</string>
+    <string name="settings_storage_location">Unitate</string>
+    <string name="settings_storage_no_drive">Nicio unitate externă conectată. Conectează un stick USB sau card SD și redeschide această pagină.</string>
+    <string name="settings_storage_internal">Stocare internă (%1$s liberi)</string>
+    <string name="settings_storage_internal_short">stocare internă</string>
+    <string name="settings_storage_drive">%1$s (%2$s liberi)</string>
+    <string name="settings_storage_drive_generic">Unitate externă</string>
+    <string name="settings_storage_groups">Ce să muți</string>
+    <string name="settings_storage_groups_hint">Biblioteca de jocuri conține metadatele colectate. Stocarea pe unitate evită recitirea jocurilor și recolectarea metadatelor după reinstalare.</string>
+    <string name="settings_storage_group_caches">Cache și baze de date (imagini, ghid de programe, cache de navigare, etichete audio, IPTV)</string>
+    <string name="settings_storage_group_games">Bibliotecă de jocuri și cache ROM</string>
+    <string name="settings_storage_app_folder_hint">Fără permisiunea „Acces la toate fișierele”, datele se află în dosarul aplicației de pe unitate și sunt șterse la dezinstalare. Cu permisiunea, se află în dosarul „AmbientTV” și sunt păstrate.</string>
+    <string name="settings_storage_existing">Date pe unitate</string>
+    <string name="settings_storage_existing_hint">Unitatea conține deja date Ambient TV (ultima utilizare: %1$s).</string>
+    <string name="settings_storage_existing_use">Folosește datele existente</string>
+    <string name="settings_storage_existing_replace">Suprascrie cu datele curente</string>
+    <string name="settings_storage_current">Curent: %1$s, utilizat %2$s</string>
+    <string name="settings_storage_missing">Unitatea aleasă lipsește. Ambient TV rulează din stocarea internă; datele de pe unitate rămân neatinse.</string>
+    <string name="settings_storage_apply">Aplică și repornește</string>
+    <string name="settings_storage_restart_hint">Ambient TV repornește și mută datele înainte ca acestea să fie deschise.</string>
+    <string name="storage_drive_removed">Unitatea cu datele Ambient TV a fost deconectată. Reconecteaz-o; până atunci unele conținuturi nu pot fi încărcate.</string>
+</resources>

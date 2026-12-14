@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Предустановки воспроизведения</string>
+    <string name="playback_profile_auto_title">Запоминается для этого видео.</string>
+    <string name="playback_profile_cascade_hint">Приоритет имеет самый верхний уровень с сохранённой настройкой.</string>
+    <string name="playback_profile_failed">Не удалось применить или сохранить настройки</string>
+    <string name="playback_profile_global_plain">Настройки воспроизведения</string>
+    <string name="playback_profile_includes">Звук, изображение и фильтры запоминаются для этого видео.</string>
+    <string name="playback_profile_load">Загрузить</string>
+    <string name="playback_profile_loaded">Сохранённые настройки звука и изображения загружены</string>
+    <string name="playback_profile_not_saved">Не сохранено</string>
+    <string name="playback_profile_reset">Сбросить</string>
+    <string name="playback_profile_resolution_unavailable">Профиль разрешения недоступен: ширина видео неизвестна или это трейлер</string>
+    <string name="playback_profile_save">Сохранить</string>
+    <string name="playback_profile_save_all">Сохранить для всех видео</string>
+    <string name="playback_profile_saved_all">Настройки звука и изображения сохранены для всех видео</string>
+    <string name="playback_profile_saved_resolution">Настройки звука и изображения сохранены для этой ширины видео</string>
+    <string name="playback_profile_section_cascade">Порядок</string>
+    <string name="playback_profile_section_live_width">Прямой эфир · ширина %1$s</string>
+    <string name="playback_profile_section_width">Ширина %1$s</string>
+    <string name="playback_profile_section_width_unknown">Ширина</string>
+    <string name="playback_profile_summary">Звук, изображение и плеер</string>
+    <string name="playback_profile_supplies">Активный профиль: %1$s</string>
+    <string name="playback_profile_title_unavailable">Применяется только к этому воспроизведению.</string>
+    <string name="playback_profile_unavailable">Станет доступно, когда воспроизведение будет готово</string>
+    <string name="playback_scope_channel">Этот канал</string>
+    <string name="playback_scope_collection">Коллекция «%1$s»</string>
+    <string name="playback_scope_episode">Только этот эпизод</string>
+    <string name="playback_scope_movie">Только этот фильм</string>
+    <string name="playback_scope_remember_here">Запомнить здесь</string>
+    <string name="playback_scope_remembering">Сохраняется здесь</string>
+    <string name="playback_scope_season">Все эпизоды этого сезона</string>
+    <string name="playback_scope_series">Все эпизоды этого сериала</string>
+    <string name="playback_scope_switched">Запоминать изменения для: %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Изменения, сделанные во время этого сеанса, теперь применяются и к этому выбору.</string>
+    <string name="playback_scope_switched_title">Новые изменения применяются только к этому видео.</string>
+    <string name="playback_scope_title">Только это видео</string>
+</resources>

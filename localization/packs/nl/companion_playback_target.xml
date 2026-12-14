@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Waar wil je afspelen?</string>
+    <string name="companion_play_on">Afspelen op %1$s · Verbonden</string>
+    <string name="companion_reconnect_play">%1$s · Opnieuw verbinden en afspelen</string>
+    <string name="companion_starting_on">Afspelen starten op %1$s…</string>
+    <string name="companion_playing_on">Afspelen op %1$s</string>
+    <string name="companion_start_failed">De tv kon het afspelen niet starten. Controleer de verbinding en of deze bron op de tv is ingesteld. Probeer opnieuw of speel af op deze telefoon.</string>
+    <string name="companion_target_start_timeout">De tv heeft het afspelen niet bevestigd. Controleer op de tv of er een bevestigingsvenster of afspeelfout is voordat je het opnieuw probeert.</string>
+    <string name="companion_source_phone_only">Deze inhoud is alleen beschikbaar op deze telefoon.</string>
+    <string name="companion_paired">%1$s · Gekoppeld</string>
+    <string name="companion_mute">Dempen</string>
+    <string name="companion_unmute">Volume herstellen</string>
+    <string name="companion_target_source_missing">Deze mediabron is niet beschikbaar op de tv. Stel deze daar in of speel af op deze telefoon.</string>
+    <string name="companion_choose_device">Afspeelapparaat kiezen</string>
+    <string name="companion_play_here">Afspelen op deze telefoon</string>
+</resources>

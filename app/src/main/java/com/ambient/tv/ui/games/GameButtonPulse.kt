@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import com.ambient.tv.util.runBestEffort
 
 /** Test seam shared by local gameplay and the Companion phone controller. */
 internal val LocalGameButtonHaptic = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -50,7 +51,7 @@ internal class GameButtonPulse(private val context: Context) {
     @Suppress("DEPRECATION")
     fun pulse() {
         // Haptics are best-effort; a missing service or a denied vibration must never drop input.
-        runCatching {
+        runBestEffort {
             val vibrator = motor ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))

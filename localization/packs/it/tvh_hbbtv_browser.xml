@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Le applicazioni HbbTV segnalate da TVHeadend si possono aprire senza avviare prima il flusso TV. Alcune richiedono comunque un canale televisivo: usa Guarda canale e il comando HbbTV del lettore, se necessario.</string>
+    <string name="tvh_hbbtv_browse_empty">Nessuna applicazione HbbTV segnalata per questi canali. Controlla i metadati di TVHeadend e aggiorna.</string>
+    <string name="tvh_hbbtv_watch_channel">Guarda canale</string>
+    <string name="settings_tvh_htsp_port">Porta HTSP (rilevamento HbbTV)</string>
+</resources>

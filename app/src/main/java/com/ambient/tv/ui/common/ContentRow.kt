@@ -77,15 +77,15 @@ fun ContentRow(
     onItemInfo: ((MediaItem) -> Unit)? = null,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    val itemKeys = remember(row.items) { row.items.map { it.ratingKey } }
     // A row recycled out of the list comes back scrolled to the tile it was left on.
     val restoreIndex = remember(row.items, restoreRatingKey) {
         val key = restoreRatingKey ?: columnFocus?.rememberedItem(columnRowKey)
-        row.items.indexOfFirst { it.ratingKey == key }.coerceAtLeast(0)
+        itemKeys.indexOf(key).coerceAtLeast(0)
     }
     val rowState = rememberBrowseRowState(
         initialFirstVisibleItemIndex = (restoreIndex - 1).coerceAtLeast(0),
     )
-    val itemKeys = remember(row.items) { row.items.map { it.ratingKey } }
     BrowseStartupViewport(rowState, itemKeys, followFirstItem)
     BrowseScrollBudget(rowState)
     if (onViewportNearEnd != null) {
@@ -104,13 +104,12 @@ fun ContentRow(
     val focusMemory = remember(row.id) { ContentRowFocusMemory() }
     val headerFocused = remember(row.id) { mutableStateOf(false) }
     val recoveryKey = remember(row.items) {
-        val keys = row.items.map { it.ratingKey }
         if (focusMemory.hasFocus && focusMemory.lastFocusedKey != null &&
-            focusMemory.lastFocusedKey !in keys
-        ) keys.firstOrNull() else null
+            focusMemory.lastFocusedKey !in itemKeys
+        ) itemKeys.firstOrNull() else null
     }
     androidx.compose.runtime.LaunchedEffect(recoveryKey) {
-        val index = row.items.indexOfFirst { it.ratingKey == recoveryKey }
+        val index = recoveryKey?.let(itemKeys::indexOf) ?: -1
         if (index >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == index }) rowState.scrollToItem(index)
     }
 
@@ -140,11 +139,15 @@ fun ContentRow(
         ContentRowHeader(row.title, row.id, headerFocused)
         BrowseFocusRow(row.id) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
+                val (aheadFocus, aheadActive) = rememberRowAheadActive(rowState)
+                ArtworkAheadScope(rowState, aheadActive, sizeClass = row.style, modelAt = { index ->
+                    row.items.getOrNull(index)?.let { mediaTileAheadArtwork(it, row.style, handheld) }
+                }) {
                 LazyRow(
                     state = rowState,
                     contentPadding = PaddingValues(horizontal = screenGutter()),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.containRowFocusExit(),
+                    modifier = Modifier.containRowFocusExit().then(aheadFocus),
                 ) {
                     items(row.items, key = { it.ratingKey }, contentType = {
                         resolveMediaTileStyle(row.style, it.type, handheld)
@@ -161,6 +164,7 @@ fun ContentRow(
                             onInfo = onItemInfo?.let { info -> { info(item) } },
                         )
                     }
+                }
                 }
             }
         }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">Ehhez a Dolby Vision videóhoz Media3 szükséges. A VLC és az MPV nem választható ki. Az automatikus mód is Media3-at használ.</string>
+</resources>

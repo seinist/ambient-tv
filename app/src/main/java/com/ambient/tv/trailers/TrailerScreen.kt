@@ -51,6 +51,7 @@ import com.ambient.tv.ui.mobile.deviceGridCells
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceVideoGridCells
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -197,7 +198,7 @@ internal fun TrailerCatalogContent(
     LaunchedEffect(showViewOptions, optionsOpened) {
         if (!showViewOptions && optionsOpened) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocus.requestFocus() }
+            runBestEffort { optionsFocus.requestFocus() }
             optionsOpened = false
         }
     }
@@ -329,7 +330,6 @@ internal fun TrailerCatalogContent(
                     icon = Icons.Filled.Refresh,
                     iconOnly = true,
                     loading = state.loadingInitial || loads[feed]?.replace == true,
-                    loadingOnlyAfterClick = true,
                     enabled = !state.loadingMore,
                     onClick = {
                         if (!loads.containsKey(feed)) {
@@ -366,7 +366,7 @@ internal fun TrailerCatalogContent(
                     onExit = {
                         if (requestedFocusDirection == FocusDirection.Up) {
                             cancelFocusChange()
-                            runCatching { filterFocus.requestFocus() }
+                            runBestEffort { filterFocus.requestFocus() }
                         }
                     }
                 }),
@@ -465,6 +465,9 @@ private fun TrailerGrid(entries: List<TrailerEntry>, mode: TrailerViewMode, colu
                 layout.totalItemsCount > 0 && lastVisible >= layout.totalItemsCount - maxOf(5, layout.visibleItemsInfo.size / 2)
         }.distinctUntilChanged().collect { nearEnd -> if (nearEnd) onLoadMore() }
     }
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    val aheadStyle = if (mode == TrailerViewMode.POSTER) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { entries.getOrNull(it)?.let { entry -> com.ambient.tv.ui.common.mediaTileAheadArtwork(entry.toMediaItem(), aheadStyle, aheadHandheld) } }) {
     LazyVerticalGrid(columns = if (mode == TrailerViewMode.POSTER) deviceDensityGridCells(columns) else deviceDensityGridCells(landscapeGridColumns(columns), 260.dp, 4),
         state = gridState, contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.key }) { entry ->
@@ -473,6 +476,7 @@ private fun TrailerGrid(entries: List<TrailerEntry>, mode: TrailerViewMode, colu
                 requestInitialFocus = entry.key == entries[selectedIndex].key, showDescription = mode == TrailerViewMode.POSTER, fillCell = true)
         }
         item(key = "trailer-paging", span = { GridItemSpan(maxLineSpan) }) { TrailerPagingFooter(state, onLoadMore) }
+    }
     }
 }
 
@@ -508,7 +512,7 @@ private fun TrailerListItem(entry: TrailerEntry, rowScale: Float, onClick: () ->
     LaunchedEffect(initialFocus, filterFocusState) {
         if (initialFocus && filterFocusState?.allowContentAutoFocus != false) {
             delay(100)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)
@@ -532,7 +536,7 @@ private fun TrailerListItem(entry: TrailerEntry, rowScale: Float, onClick: () ->
 @Composable
 private fun TrailerPagingFooter(state: TrailerFeedUi, onLoadMore: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state.partialFailure) Text(stringResource(R.string.trailers_partial_failure), color = MaterialTheme.colorScheme.error)
+        if (state.partialFailure) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.trailers_partial_failure), com.ambient.tv.ui.common.StatusTone.ERROR)
         when {
             state.loadingMore -> SkeletonRow("", style = MediaTileStyle.LANDSCAPE, itemCount = 4)
             state.nextError != null -> TrailerErrorPanel(state.nextError, onLoadMore, compact = true)
@@ -826,8 +830,7 @@ private fun TrailerErrorPanel(error: Throwable?, onRetry: () -> Unit, compact: B
         else -> R.string.trailers_failed
     })
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
-        Text(if (remaining > 0) "$message ${stringResource(R.string.trailers_retry_seconds, remaining)}" else message,
-            color = MaterialTheme.colorScheme.error)
+        com.ambient.tv.ui.common.StatusLine(if (remaining > 0) "$message ${stringResource(R.string.trailers_retry_seconds, remaining)}" else message, com.ambient.tv.ui.common.StatusTone.ERROR)
         TvActionButton(stringResource(R.string.trailers_retry), onRetry, enabled = remaining == 0L)
     }
 }
@@ -852,6 +855,8 @@ fun TrailerSearchItem.toMediaItem() = MediaItem(
 @Composable
 private fun TrailerVideoRow(videos: List<TrailerVideo>, onPlay: (String) -> Unit, focus: FocusRequester,
     focusKey: String?, state: LazyListState, onFocused: (String) -> Unit) {
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(state, modelAt = { videos.getOrNull(it)?.let { video -> com.ambient.tv.ui.common.mediaTileAheadArtwork(video.toMediaItem(), MediaTileStyle.LANDSCAPE, aheadHandheld) } }) {
     LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         items(videos, key = { it.key }) { video ->
             MediaTile(item = video.toMediaItem(), style = MediaTileStyle.LANDSCAPE, onClick = { onPlay(video.key) },
@@ -859,6 +864,7 @@ private fun TrailerVideoRow(videos: List<TrailerVideo>, onPlay: (String) -> Unit
                 onFocused = { onFocused("trailer-video:${video.key}") },
                 showDescription = false)
         }
+    }
     }
 }
 

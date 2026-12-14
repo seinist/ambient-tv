@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">गेमपैड</string>
+    <string name="companion_gamepad_title">गेम कंट्रोलर</string>
+    <string name="companion_gamepad_back">टीवी रिमोट पर वापस</string>
+    <string name="companion_gamepad_player">खिलाड़ी %1$d · कनेक्ट है</string>
+    <string name="companion_gamepad_menu">गेम मेनू</string>
+    <string name="companion_gamepad_no_game">टीवी पर गेम शुरू करें।</string>
+    <string name="companion_gamepad_not_claimed">कोई खिलाड़ी असाइन नहीं है। टीवी पर खिलाड़ी असाइनमेंट जाँचें।</string>
+    <string name="companion_gamepad_paused">गेम रुका हुआ है। गेम मेनू से जारी रखें।</string>
+    <string name="companion_gamepad_claim">कंट्रोलर कनेक्ट करें</string>
+    <string name="companion_gamepad_input_pad">गेमपैड</string>
+    <string name="companion_gamepad_input_touch">टच / स्टाइलस</string>
+    <string name="companion_gamepad_input_mouse">माउस</string>
+    <string name="companion_gamepad_input_gun">लाइट गन</string>
+    <string name="companion_gamepad_region_full">पूरा फ़्रेम</string>
+    <string name="companion_gamepad_region_lower">नीचे की स्क्रीन</string>
+    <string name="companion_gamepad_region_upper">ऊपर की स्क्रीन</string>
+    <string name="companion_gamepad_region_left">बाईं स्क्रीन</string>
+    <string name="companion_gamepad_region_right">दाईं स्क्रीन</string>
+    <string name="companion_gamepad_motion_on">मोशन चालू</string>
+    <string name="companion_gamepad_motion_off">मोशन बंद</string>
+    <string name="companion_gamepad_reload">रीलोड करें</string>
+    <string name="companion_gamepad_touch_hint">गेम नियंत्रित करने के लिए टैप या ड्रैग करें</string>
+    <string name="companion_gamepad_mouse_hint">हिलाने के लिए ड्रैग करें · क्लिक के लिए टैप करें</string>
+    <string name="companion_gamepad_gun_hint">निशाना लगाकर फ़ायर करने के लिए टैप करें</string>
+</resources>

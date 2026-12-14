@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Только PCM</string>
+    <string name="player_local_audio_failed">Не удаётся воспроизвести звук локально доступными плеерами в этом видеоформате. Попробуйте другую звуковую дорожку или измените аудиовыход. Транскодирование на сервере не запрашивалось.</string>
+    <string name="player_video_compatibility_failed">Не удалось воспроизвести видео локально, а совместимый поток с сервера недоступен или произошла ошибка.</string>
+    <string name="notice_audio_ac3_conversion">Медиасервер преобразует выбранную звуковую дорожку в AC3; видео можно копировать без перекодирования.</string>
+    <string name="notice_audio_local_ac3_conversion">Преобразование звука в AC3 на этом устройстве для текущего выхода.</string>
+    <string name="notice_audio_aac_conversion">AC3 недоступен или произошла ошибка. Попытка использовать совместимый аудиопоток AAC.</string>
+    <string name="notice_audio_conversion_failed">Ошибка преобразования звука. Попробуйте другую дорожку или повторите попытку; AAC предлагается при наличии.</string>
+    <string name="player_audio_ac3_failed">Не удалось воспроизвести звук AC3. Попробуйте AAC или выберите другую дорожку.</string>
+    <string name="player_audio_conversion_failed">Не удалось создать совместимый аудиопоток. Попробуйте другую дорожку или повторите попытку.</string>
+    <string name="player_try_aac">Попробовать AAC</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Startachtergrond op alle schermen</string>
+    <string name="settings_home_background_everywhere_hint">Toont het starteffect ook achter andere schermen; uit in de modus voor lage prestaties.</string>
+    <string name="settings_focus_artwork_backdrop">Afbeelding als achtergrond</string>
+    <string name="settings_focus_artwork_backdrop_hint">Toont de afbeelding van de geselecteerde titel achter Start, bibliotheken en YouTube.</string>
+</resources>

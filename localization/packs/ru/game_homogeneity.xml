@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · тест</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · тест</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · тест</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Параметры</string>
+    <string name="game_info_diagnostics">Сведения о рендерере и HDR</string>
+    <string name="game_info_diagnostics_hint">Проверить Vulkan и вывод HDR</string>
+    <string name="game_picture_effect">Дополнительный эффект</string>
+    <string name="game_picture_effect_hint">Применяется к исходному изображению перед фильтром, например цветовой сигнал с Sharp Bilinear или сетка LCD</string>
+    <string name="game_picture_effect_none">Нет</string>
+    <string name="game_picture_hdr_steps">При входном HDR10 также включается вывод HDR самого ядра. Для реального сигнала HDR на телевизоре проверьте нативный вывод в разделе Информация → Сведения о рендерере и HDR; без него изображение преобразуется в SDR.</string>
+    <string name="game_picture_integer_auto">Автоматически</string>
+    <string name="game_picture_integer_auto_hint">Целочисленный масштаб только при небольшой рамке, например на экранах 4K; иначе изображение заполняет экран</string>
+    <string name="game_picture_integer_off">Выкл.</string>
+    <string name="game_picture_integer_on">Всегда</string>
+    <string name="game_picture_scope_game_hint">Фильтр, интенсивность, форма и масштабирование применяются только к этой игре</string>
+    <string name="game_picture_sdr_to_hdr">SDR как HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Для всех игр на HDR-телевизорах; игра перезапускается. Белый SDR имеет выбранную яркость, как у SDR-видео в HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Вывод игр в HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Устройство не предоставляет поверхность HDR10 для OpenGL ES; изображение остаётся SDR.</string>
+    <string name="game_reset_confirm_hint">Прогресс после последнего сохранения сохраняется для восстановления.</string>
+    <string name="game_reset_confirm_title">Начать игру заново?</string>
+    <string name="game_shader_recommended">Подходит для этой системы</string>
+    <string name="game_touch_companion">Контроллер на телефоне</string>
+    <string name="games_bios_import">Добавить прошивку</string>
+    <string name="games_bios_import_hint">Откройте папку с файлами BIOS и выберите «Импорт данных игр». Файлы проверяются автоматически.</string>
+    <string name="games_bios_remove">Выберите для удаления</string>
+    <string name="games_remove_confirm">Удалить %1$s?</string>
+</resources>

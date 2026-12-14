@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Conexiune necesară</string>
+    <string name="offline_detail_connection_description">Reconectează-te pentru redare și mai multe detalii.</string>
+    <string name="offline_detail_retry">Încearcă din nou</string>
+    <string name="offline_detail_checking">Se verifică conexiunea…</string>
+    <string name="offline_detail_waking">Se trezește…</string>
+    <string name="offline_detail_wake_description">Serverul este în repaus. Trezește-l pentru a reda conținutul și a vedea mai multe detalii.</string>
+</resources>

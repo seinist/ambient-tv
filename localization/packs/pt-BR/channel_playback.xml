@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Lembrado para este canal.</string>
+    <string name="channel_renderer_default">Padrão global: %1$s</string>
+    <string name="channel_renderer_saved">Salvo para este canal: %1$s</string>
+    <string name="channel_renderer_live_preset">Predefinição de TV ao vivo: %1$s</string>
+    <string name="channel_renderer_video_preset">Predefinição geral por largura de vídeo: %1$s</string>
+    <string name="channel_renderer_manual">Seleção manual: %1$s</string>
+    <string name="channel_renderer_recovery">Alternativa após erro de reprodução: %1$s</string>
+    <string name="channel_renderer_dv">Proteção Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV indisponível. Renderizador ativo: %1$s</string>
+</resources>

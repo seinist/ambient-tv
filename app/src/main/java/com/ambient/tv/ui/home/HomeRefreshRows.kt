@@ -38,17 +38,15 @@ internal fun mergeColdStartHomeRows(
     return restored.filterNot { it.id in visibleIds } + visible
 }
 
-/** Prefer a reachable duplicate, but retain titles whose only copy is a saved offline preview. */
+/** Home omits unavailable sources without deleting their saved progress. */
 internal fun homeContinueItems(
     itemsBySystem: Map<String, List<MediaItem>>,
     offline: Set<String>,
     limit: Int,
 ): List<MediaItem> = itemsBySystem.asSequence()
-    .flatMap { (system, items) -> items.asSequence().map { (system !in offline) to it } }
-    .sortedWith(compareByDescending<Pair<Boolean, MediaItem>> { it.first }
-        .thenByDescending { it.second.lastViewedAt ?: 0L })
-    .distinctBy { it.second.canonicalContentKey }
-    .map { it.second }
+    .filter { (system, _) -> system !in offline }
+    .flatMap { (_, items) -> items.asSequence() }
     .sortedByDescending { it.lastViewedAt ?: 0L }
+    .distinctBy { it.canonicalContentKey }
     .take(limit)
     .toList()

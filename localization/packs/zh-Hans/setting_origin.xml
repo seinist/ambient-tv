@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="setting_origin_channel">频道</string>
+    <string name="setting_origin_collection">合集</string>
+    <string name="setting_origin_resolution">宽度</string>
+    <string name="setting_origin_season">季</string>
+    <string name="setting_origin_series">剧集</string>
+    <string name="setting_origin_title">视频</string>
+</resources>

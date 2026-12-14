@@ -1,0 +1,412 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1838,17 +1838,71 @@
+     releaseRetainedBridge();
+     shutdownReady = true;
+     return true;
+ }
+ 
+-bool VulkanBackend::materializeRetainedBridge() {
++bool VulkanBackend::canReleasePrimaryBridge() const {
++    return !hasFatalError() && !shutdownReady && !wantsSpareFrame() &&
++        !spareFramePrepared && !frameSlot.inFlight && nativeSlangUse.idle() &&
++        !frameSlot.bridgeSync.readPending && retainedBridge.lease.token &&
++        retainedBridge.slotIndex == 0 && frameSlot.bridgeImage.image &&
++        retainedBridge.bridgeImage == frameSlot.bridgeImage.image &&
++        nativePresentation.isFullscreenActive() && nativePresentation.hasPresentedFrame();
++}
++
++bool VulkanBackend::releasePrimaryBridgeForNative() {
++    // Caller has drained and released its EGL image/texture/AHB reference.
++    if (!canReleasePrimaryBridge()) return false;
++    auto& bridge = frameSlot.bridgeImage;
++    retainedBridge.fp16 = bridge.fp16;
++    if (!bridge.retire(false, device != VK_NULL_HANDLE,
++            vk.destroyImage != nullptr, vk.freeMemory != nullptr,
++            [&](VkImage image) { vk.destroyImage(device, image, nullptr); },
++            [&](VkDeviceMemory memory) { vk.freeMemory(device, memory, nullptr); },
++            [](AHardwareBuffer* buffer) { AHardwareBuffer_release(buffer); }))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retire hidden primary bridge");
++    retainedBridge.bridgeImage = VK_NULL_HANDLE;
++    deferredBridgeReads &= ~1u; // submission fence was already completed
++    frameSlot.colorCopy.release();
++    frameStatus.fetch_or(256u, std::memory_order_release);
++    return true;
++}
++
++bool VulkanBackend::canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible) {
++    return primaryBridgeDeferred() && compatible && !hasFatalError() && !shutdownReady &&
++        !wantsSpareFrame() && !spareFramePrepared &&
++        preferDirectBridge.load(std::memory_order_relaxed) &&
++        nativePresentation.isFullscreenActive() && nativePresentation.hasConfirmedGeneration() &&
++        nativeSdrSwapchain != VK_NULL_HANDLE && !nativeSdrDisabled && !nativeWsiDepth.shouldGrow() &&
++        (nativeOutputTransfer == 0u ||
++            (nativeOutputTransfer <= 3u && nativeCoreSourceTransfer == nativeOutputTransfer)) &&
++        (nativeOutputTransfer != 3u ||
++            (retainedBridge.fp16 && pendingImage.format == VK_FORMAT_R16G16B16A16_SFLOAT)) &&
++        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
++        (pendingImage.srcQueueFamily == VK_QUEUE_FAMILY_IGNORED || pendingImage.srcQueueFamily == queueFamily) &&
++        pendingImage.exactSource.exact(pendingImage.image, pendingImage.view, pendingImage.format,
++            pendingImage.viewType, pendingImage.components, pendingImage.range, width, height,
++            nativeOutputTransfer != 0u) &&
++        pendingImage.lease.matches(pendingImage.image, pendingImage.view) &&
++        (!nativeSlang.requested() ||
++            (nativeSlang.supportsTransfer(nativeOutputTransfer) && nativeSlang.supportsBorrowedSource()));
++}
++
++bool VulkanBackend::materializeRetainedBridge() {
+     if (!retainedBridge.lease.token) return true;
+     if (hasFatalError() || shutdownReady || retainedBridge.slotIndex > 1) return false;
+     auto& slot = retainedBridge.slotIndex ? spareFrameSlot : frameSlot;
+-    if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
+-    const auto& bridge = slot.bridgeImage;
+-    const auto& source = retainedBridge.source;
++    if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
++    if (primaryBridgeDeferred()) {
++        // Allocate only now. Never use ensureFrameBuffer here: it would
++        // discard the pinned source before the copy. Preserve FP16 exactly.
++        if (!createFrameBuffer(retainedBridge.source.width, retainedBridge.source.height, retainedBridge.fp16))
++            return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "allocate deferred primary bridge");
++        retainedBridge.bridgeImage = frameSlot.bridgeImage.image;
++    }
++    const auto& bridge = slot.bridgeImage;
++    const auto& source = retainedBridge.source;
+     const auto image = retainedBridge.lease.image;
+     const VkFormat format = bridge.fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+     if (!bridge.image || bridge.image != retainedBridge.bridgeImage ||
+         !slot.command || !slot.fence || !image ||
+         !slot.colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) ||
+@@ -1905,11 +1959,11 @@
+     if (!checkFrameResult(result, "submit lazy bridge")) return false;
+     slot.inFlight = true;
+     if (!waitForSlotFrame(slot)) return false;
+     releaseRetainedBridge();
+     const auto previous = frameStatus.load(std::memory_order_relaxed);
+-    frameStatus.store((previous & ~(128u | 32u)) |
++    frameStatus.store((previous & ~(256u | 128u | 32u)) |
+         (materialized.sharedBridge ? 32u : 0u), std::memory_order_release);
+     return true;
+ }
+ 
+ bool VulkanBackend::presentFrame(unsigned width, unsigned height, float resolvedAspect,
+@@ -1920,11 +1974,13 @@
+     const VkCommandBuffer commandBuffer = slot.command;
+     const VkFence frameFence = slot.fence;
+     const auto& bridge = slot.bridgeImage;
+     const VkImage frameImage = bridge.image;
+     const unsigned frameWidth = bridge.width, frameHeight = bridge.height;
+-    const bool fp16Frame = bridge.fp16;
++    const bool bridgeFree = frameImage == VK_NULL_HANDLE && allowLazyBridge &&
++        canPresentWithoutPrimary(width, height, pictureCompatible);
++    const bool fp16Frame = bridgeFree ? retainedBridge.fp16 : bridge.fp16;
+     auto& colorCopy = slot.colorCopy;
+     auto& colorCopyRejected = slot.colorCopyRejected;
+     if (writeFd) *writeFd = NoBridgeWriteFence;
+     // A confirmed frame from this exact WSI generation can remain visible
+     // while a later accepted presentation is pending. First frame and every
+@@ -1932,11 +1988,11 @@
+     // A recycled VkSwapchainKHR handle is not proof of the old generation.
+     const bool nativeWasConfirmed = nativePresentation.hasConfirmedGeneration() &&
+         !nativeWsiDepth.shouldGrow();
+     const VkSwapchainKHR confirmedSwapchain = nativeSdrSwapchain;
+     nativePresentation.invalidateFrame();
+-    if (hasFatalError() || shutdownReady || !isStarted() || frameImage == VK_NULL_HANDLE ||
++    if (hasFatalError() || shutdownReady || !isStarted() || (!bridgeFree && frameImage == VK_NULL_HANDLE) ||
+         pendingImage.image == VK_NULL_HANDLE) return false;
+ 
+     if (!commandBuffer || !frameFence || (wantsSpareFrame() && pendingImageIndex != coreSync.index()))
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "invalid normal-frame slot or source index");
+     if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
+@@ -1972,18 +2028,18 @@
+         pendingImage.layout != VK_IMAGE_LAYOUT_UNDEFINED &&
+         pendingImage.layout != VK_IMAGE_LAYOUT_PREINITIALIZED;
+     const bool copied = sourceRangeValid &&
+         colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) &&
+         colorCopy.bindAllocationBudget(normalizationBudget) &&
+-        colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
++        (bridgeFree || colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
+                           frameWidth, frameHeight,
+                           // Raw WSI blits and GLES track the active source rectangle.
+                           // Slang needs a tightly sized input image for its sampling.
+                           nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested() ||
+                               (borrowCoreSource && nativeSlang.supportsBorrowedSource()),
+-                          preferDirectBridge.load(std::memory_order_relaxed));
+-    if (!copied) {
++                          preferDirectBridge.load(std::memory_order_relaxed)));
++    if (!copied) {
+         if (!colorCopyRejected) {
+             LOGE("Vulkan frame rejected: %s (view format=%d components=%d,%d,%d,%d extent=%ux%u)",
+                  sourceRangeValid ? colorCopy.error() :
+                      (!sourceOwnershipReady ? "missing foreign image ownership wait" : "invalid view subresource or layout"),
+                  pendingImage.format, pendingImage.components.r, pendingImage.components.g,
+@@ -1996,12 +2052,15 @@
+         // Still retire the core's command buffers/semaphores and return ownership.
+         // The caller keeps the previous bridge frame's dimensions and HDR metadata.
+     } else {
+         colorCopyRejected = false;
+     }
+-    const auto normalized = copied ? colorCopy.preparedImage(frameImage) : VulkanColorCopy::Image {};
+-    const bool exportWrite = copied && writeFd && prepareBridgeWriteFence();
++    const auto normalized = bridgeFree && copied
++        ? VulkanColorCopy::Image {pendingImage.image, pendingImage.format,
++            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, width, height, false}
++        : copied ? colorCopy.preparedImage(frameImage) : VulkanColorCopy::Image {};
++    const bool exportWrite = copied && !bridgeFree && writeFd && prepareBridgeWriteFence();
+     if (hasFatalError()) return false;
+ 
+     uint32_t sdrIndex = 0;
+     bool useDirect = false;
+     NativeViewport viewport {};
+@@ -2032,11 +2091,11 @@
+         // its view format, and sRGB image blits would silently linearize it.
+         const bool supported = nativeOutputTransfer == 0u
+             ? (normalized.format == VK_FORMAT_R8G8B8A8_UNORM ||
+                normalized.format == VK_FORMAT_B8G8R8A8_UNORM)
+             : nativeOutputTransfer == 3u
+-            ? (exactCoreSource && slot.bridgeImage.fp16 &&
++            ? (exactCoreSource && fp16Frame &&
+                normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT)
+             : (normalized.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+                (normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 && !nativeSlang.requested()) ||
+                (nativeOutputTransfer != 0u && borrowCoreSource && nativeSlang.requested() &&
+                 normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT));
+@@ -2113,15 +2172,15 @@
+     acquire[1].image = frameImage;
+     acquire[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+ 
+     // Only a verified, immutable source with a prepared bridge. Raw
+     // WSI may also scale the verified source directly; Slang needs its ABI.
+-    const bool lazyBridge = allowLazyBridge && useDirect &&
+-        nativeWasConfirmed && nativePresentation.isFullscreenActive() && copied &&
+-        exactCoreSource &&
+-        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
+-        sourceLease.matches(pendingImage.image, pendingImage.view);
++    const bool lazyBridge = copied && (bridgeFree || (allowLazyBridge && useDirect &&
++        nativeWasConfirmed && nativePresentation.isFullscreenActive() &&
++        exactCoreSource &&
++        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
++        sourceLease.matches(pendingImage.image, pendingImage.view)));
+     if (sourceRangeValid) {
+         vk.cmdPipelineBarrier(commandBuffer,
+                               VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               0, 0, nullptr, 0, nullptr, copied && !lazyBridge ? 2u : 1u, acquire);
+     }
+@@ -2456,19 +2515,22 @@
+         // The core still owns this frame at the callback boundary. Pin the
+         // new source before dropping the previous reference, even if they
+         // refer to the same image. Never release an in-flight borrowed view.
+         if (lazyBridge) sourceLease.retain(sourceLease.token);
+         releaseRetainedBridge();
+-        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage};
++        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage, fp16Frame};
+         if (lazyBridge && (shaderFailed || !nativePresentation.hasPresentedFrame())) {
+             if (!materializeRetainedBridge()) {
+                 if (exportedFd >= 0) close(exportedFd);
+                 return false;
+             }
+         }
+         const uint32_t previous = frameStatus.load(std::memory_order_relaxed);
+-        frameStatus.store((previous & ~(16u | 32u | 64u | 128u)) | 16u | (normalized.sharedBridge ? 32u : 0u) |
++        const auto copyBit = lazyBridge && !retainedBridge.lease.token
++            ? previous & 32u : normalized.sharedBridge ? 32u : 0u;
++        frameStatus.store((previous & ~(16u | 32u | 64u | 128u | 256u)) | 16u | copyBit |
++                          (primaryBridgeDeferred() ? 256u : 0u) |
+                           (retainedBridge.lease.token ? 128u : 0u) |
+                           (directNativeSource && nativePresentation.hasPresentedFrame() ? 64u : 0u),
+                           std::memory_order_release);
+     }
+     // Preserve the already-signaled sentinel only on an accepted frame.
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -182,9 +182,16 @@
+             if (!waitForSlotFrame(spareFrameSlot)) return false;
+             deferredBridgeReads &= ~2u;
+         }
+         return materializeRetainedBridge();
+     }
+     bool isStarted() const { return device != VK_NULL_HANDLE; }
++    bool primaryBridgeDeferred() const noexcept {
++        return retainedBridge.lease.token && !retainedBridge.bridgeImage &&
++            !frameSlot.bridgeImage.buffer;
++    }
++    bool canReleasePrimaryBridge() const;
++    bool releasePrimaryBridgeForNative();
++    bool canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible);
+     // Callback code latches errors; only the frontend's post-retro_run boundary
+     // translates them into managed errors. Never unwind through a core C callback.
+     VkResult getFatalError() const { return fatalFrameError; }
+@@ -340,10 +347,11 @@
+     struct RetainedBridgeSource {
+         AmbientVulkanFrameLease lease {};
+         VulkanColorCopy::Source source {};
+         std::size_t slotIndex = 0;
+         VkImage bridgeImage = VK_NULL_HANDLE;
++        bool fp16 = false;
+     } retainedBridge;
+     bool materializeRetainedBridge();
+     void releaseRetainedBridge() noexcept {
+         const auto lease = retainedBridge.lease;
+         retainedBridge = {};
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -187,7 +187,13 @@
+     bool externalFrameSlotNeedsReadWait(std::size_t index) const;
+     // Only after an accepted Vulkan submission consumed the queued read wait.
+     void externalFrameSlotReadWaitSubmitted(std::size_t index);
+     bool prepareExternalFrameResize();
++    bool hasPublishedExternalFrame() const { return hwRenderTexture != 0; }
++    bool dropPrimaryExternalFrame() {
++        if (!prepareExternalFrameResize()) return false;
++        releaseExternalFrame();
++        return hwRenderTexture == 0;
++    }
+     // Caller has proved Vulkan write completion or queued its EGL server wait.
+     bool publishExternalFrame(std::size_t index, AHardwareBuffer* buffer, unsigned width, unsigned height,
+                               std::uint64_t allocationBytes) {
+diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
+--- a/src/main/cpp/libretrodroid.h
++++ b/src/main/cpp/libretrodroid.h
+@@ -264,9 +264,10 @@
+     void refreshTimingFromCoreIfFollowingGeometry();
+     void attachVulkanFrame(unsigned int width, unsigned int height);
+     // Optional preparation; the scheduler must separately publish a completed frame.
+     bool prepareSpareVulkanFrame();
++    bool ensurePublishedVulkanBridge();
+     void runCoreFrame();
+     void checkVulkanFrameError();
+     void renderPrimaryFrame(bool force = false);
+     bool nativePictureCompatible() const;
+ 
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -311,11 +311,11 @@
+         outHeight = 0;
+         return {};
+     }
+     // Only native WSI needs a forced draw to restore its hidden GLES picture.
+-    if (video->presentsExternalFrames() && !VulkanBackend::getInstance().waitForPublishedBridge()) {
++    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) {
+         outWidth = outHeight = 0;
+         return {};
+     }
+     if (video->presentsExternalFrames()) renderPrimaryFrame(true);
+     else if (video->isHWAccelerated()) video->bindMainContext();
+     return video->captureRawFrame(outWidth, outHeight, maxWidth);
+@@ -452,10 +452,17 @@
+         video->setBackgroundFrameBehind(backgroundFrameBehind);
+     }
+ 
+     if (vulkan) {
+-        attachVulkanFrame(system_av_info.geometry.base_width, system_av_info.geometry.base_height);
++        auto& backend = VulkanBackend::getInstance();
++        // A fresh session does not need an empty AHB before the first frame.
++        // On EGL recreation preserve the last accepted source, if any.
++        if (backend.primaryBridgeDeferred()) {
++            if (!ensurePublishedVulkanBridge()) backend.rejectBridgeImport();
++        } else if (backend.getFrameBuffer()) {
++            attachVulkanFrame(system_av_info.geometry.base_width, system_av_info.geometry.base_height);
++        }
+         checkVulkanFrameError();
+         if (!vulkanContextReset && VulkanBackend::getInstance().isStarted() &&
+             Environment::getInstance().getHwContextReset() != nullptr) {
+             Environment::getInstance().getHwContextReset()();
+             vulkanContextReset = true;
+@@ -474,9 +481,22 @@
+     }
+ }
+ 
++bool LibretroDroid::ensurePublishedVulkanBridge() {
++    auto& backend = VulkanBackend::getInstance();
++    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
++    if (video->hasPublishedExternalFrame()) return true;
++    video->bindMainContext();
++    if (!video->attachExternalFrame(backend.getFrameBuffer(), backend.getFrameBufferWidth(),
++            backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
++        backend.rejectBridgeImport();
++        return false;
++    }
++    return true;
++}
++
+ void LibretroDroid::attachVulkanFrame(unsigned int width, unsigned int height) {
+     auto& backend = VulkanBackend::getInstance();
+     if (!video || backend.hasFatalError()) return;
+     // ensureFrameBuffer can destroy the old VkImage/VkDeviceMemory before the
+     // ordinary per-frame bridge finish in handleVideoRefresh. Drain the old
+     // owning GLES context first; retain the existing post-import handoff too.
+@@ -1460,10 +1480,9 @@
+     const bool canSkip = video->presentsExternalFrames() && nativePictureCompatible() &&
+         !secondaryOutput.hasWindow() && !rewinding.load();
+     const auto draw = VulkanBackend::getInstance().primaryDraw(force, canSkip);
+     if (draw == NativePresentationGate::PrimaryDraw::Skip) return;
+-    if (video->presentsExternalFrames() &&
+-        !VulkanBackend::getInstance().waitForPublishedBridge()) return;
++    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) return;
+     // Forced draws cover paused/duplicate frames after a native-only interval.
+     // AHB copying and GL/Vulkan synchronization remain intact for captures/fallback.
+     GameTraceScope trace("AmbientGame GLES draw");
+     video->renderFrame(draw == NativePresentationGate::PrimaryDraw::Force);
+@@ -1741,9 +1760,29 @@
+                 nextSourceTransfer = 3u;
+             }
+         }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+             auto& backend = VulkanBackend::getInstance();
++            const bool nativeOnly = nativePictureCompatible() &&
++                !secondaryOutput.hasWindow() && !rewinding.load();
++            if (backend.primaryBridgeDeferred()) {
++                // The bridge-free route skips the ordinary allocation and
++                // precision checks below. Never retain a signed linear source
++                // with an RGBA8 fallback, even when the WSI target is SDR.
++                if (nextSourceTransfer == 3u && !backend.isFp16Frame()) {
++                    backend.rejectBridgeImport();
++                    return;
++                }
++                backend.setFrameTransferEvidence(nextSourceTransfer);
++            }
++            if (backend.canPresentWithoutPrimary(width, height, nativeOnly)) {
++                if (!backend.presentFrame(width, height, getAspectRatio(), true, nullptr, true)) return;
++                // WSI failure can materialize the new source in the submission.
++                if (!backend.primaryBridgeDeferred() && !ensurePublishedVulkanBridge()) return;
++            } else {
++            if ((backend.primaryBridgeDeferred() ||
++                    (backend.getFrameBuffer() && !video->hasPublishedExternalFrame())) &&
++                    !ensurePublishedVulkanBridge()) return;
+             if (width > backend.getFrameBufferWidth() || height > backend.getFrameBufferHeight()) {
+                 attachVulkanFrame(std::max(width, backend.getFrameBufferWidth()),
+                                   std::max(height, backend.getFrameBufferHeight()));
+                 // No EGL import means no usable bridge, even if Vulkan allocation succeeded.
+@@ -1810,11 +1849,18 @@
+                 LOGW("Cannot queue Vulkan write fence in EGL; waiting for the owning slot");
+                 if (!backend.waitForSubmissionFrame()) return;
+             }
+             if (!video->publishExternalFrame(slotIndex, buffer, bridgeWidth, bridgeHeight, bytes)) {
+                 backend.rejectBridgeImport();
+                 return;
+             }
++            if (nativeOnly && backend.canReleasePrimaryBridge() && video->dropPrimaryExternalFrame()) {
++                if (!backend.releasePrimaryBridgeForNative()) {
++                    backend.rejectBridgeImport();
++                    return;
++                }
++            }
++            }
+         }
+ 
+         if (data == nullptr && video->presentsExternalFrames() &&
+             !VulkanBackend::getInstance().completeDuplicateFrame()) return;
+@@ -2080,9 +2126,8 @@
+     if (video == nullptr || !secondaryOutput.hasWindow() || VulkanBackend::getInstance().hasFatalError()) {
+         return;
+     }
+-    if (video->presentsExternalFrames() &&
+-        !VulkanBackend::getInstance().waitForPublishedBridge()) return;
++    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) return;
+     if (!secondaryOutput.beginFrame()) {
+         return;
+     }
+ 

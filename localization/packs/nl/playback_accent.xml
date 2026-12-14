@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Hervatten bij %1$s</string>
+    <string name="settings_accent_pair_hint">Elke voorinstelling combineert een hoofdkleur met een afspeelkleur; met Aangepast kies je beide.</string>
+    <string name="settings_primary_accent">Hoofdkleur</string>
+    <string name="settings_playback_accent">Afspeelkleur</string>
+    <string name="settings_primary_accent_hint">Gebruikt voor acties, geselecteerde opties en de identiteit van de app.</string>
+    <string name="settings_playback_accent_hint">Gebruikt voor afspeelstatus en voortgang. Wijziging van de hoofdkleur behoudt deze keuze.</string>
+    <string name="settings_choose_primary_accent">Hoofdkleur kiezen</string>
+    <string name="settings_choose_playback_accent">Afspeelkleur kiezen</string>
+    <string name="settings_artwork_playback_accent_hint">Afbeeldingstinten blijven beperkt tot de titel. Elders gebruiken acties goud en afspelen blauw.</string>
+    <string name="settings_accent_single_hint">Eén kleur voor acties, selectie, afspeelstatus en voortgang.</string>
+    <string name="settings_dual_accent">Afzonderlijke afspeelkleur</string>
+    <string name="settings_dual_accent_hint">Gebruik een tweede kleur voor afspeelstatus en voortgang. Uit: alles gebruikt de hoofdkleur.</string>
+    <string name="settings_accent_style">Accentstijl</string>
+    <string name="settings_accent_style_satin">Satijn</string>
+    <string name="settings_accent_style_glass">Glas</string>
+    <string name="settings_accent_style_glow">Gloed</string>
+    <string name="settings_accent_style_pearl">Parel</string>
+    <string name="settings_accent_style_ceramic">Keramiek</string>
+    <string name="settings_accent_style_chrome">Metaal</string>
+    <string name="settings_accent_style_facet">Facet</string>
+    <string name="settings_accent_style_light">Vlak</string>
+    <string name="settings_accent_style_smoke">Rookglas</string>
+    <string name="settings_accent_style_lacquer">Lak</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Fluweel</string>
+    <string name="settings_accent_style_filigree">Filigraan</string>
+    <string name="settings_accent_style_anodized">Geanodiseerd</string>
+</resources>

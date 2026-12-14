@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">녹화 재생</string>
+    <string name="live_recording_playback_failed">녹화가 계속됩니다. 녹화 중에는 재생할 수 없습니다. MPEG-TS 및 녹화 재생 권한이 필요합니다.</string>
+    <string name="live_recording_seek_failed">녹화에서 탐색할 수 없습니다.</string>
+    <string name="tvh_recording_started">녹화 시작됨</string>
+</resources>

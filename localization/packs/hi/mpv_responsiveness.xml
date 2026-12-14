@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">प्लेयर जवाब नहीं दे रहा है</string>
+    <string name="mpv_unresponsive_body">वीडियो प्रोसेसिंग में अपेक्षा से ज़्यादा समय लग रहा है। आप प्रतीक्षा कर सकते हैं या प्लेबैक बंद कर सकते हैं। प्लेयर फिर जवाब देने पर अपने संसाधन मुक्त कर देगा।</string>
+    <string name="mpv_unresponsive_wait">प्रतीक्षा करें</string>
+</resources>

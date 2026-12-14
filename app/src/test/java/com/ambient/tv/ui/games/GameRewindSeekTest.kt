@@ -12,6 +12,14 @@ class GameRewindSeekTest {
         assertEquals(0L, gameRewindSeekTarget(3_000L, -5_000L, 0L))
     }
 
+    @Test fun timelineDurationUsesExactFrameDistanceAndRate() {
+        assertEquals(0L, gameRewindHistoryMillis(-100L, 60.0))
+        assertEquals(17L, gameRewindHistoryMillis(1L, 60.0))
+        assertEquals(1000L, gameRewindHistoryMillis(50L, 50.0))
+        assertEquals(20000L, gameRewindHistoryMillis(1200L, 60.0))
+        assertEquals(Int.MAX_VALUE.toLong(), gameRewindHistoryMillis(Long.MAX_VALUE, 1.0))
+    }
+
     @Test fun distancesBecomeEmulatedFramesAtTheCoreRate() {
         assertEquals(300L, gameRewindSeekFrames(5_000L, 60.0))
         assertEquals(250L, gameRewindSeekFrames(5_000L, 50.0))

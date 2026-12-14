@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">Không có Internet – chưa khởi động kết nối WireGuard</string>
+</resources>

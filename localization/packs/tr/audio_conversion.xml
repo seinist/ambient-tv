@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Ses dönüştürme</string>
+    <string name="audio_conversion_local">Bu cihazda yerel olarak</string>
+    <string name="audio_conversion_server">Medya sunucusu tarafından</string>
+    <string name="audio_badge_dts_core">DTS çekirdeği</string>
+    <string name="audio_badge_server">Sunucu</string>
+    <string name="audio_route_confirmed">Çıkış doğruluyor: %1$s</string>
+    <string name="audio_route_unconfirmed">Doğrulanmadı: %1$s</string>
+    <string name="audio_route_none">Bu çıkış hiçbir doğrudan biçimi kabul etmiyor. Ses dönüştürülür.</string>
+</resources>

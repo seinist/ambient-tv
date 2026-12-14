@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">パススルー</string>
+    <string name="audio_profile_hdmi">HDMI（テレビまたは AV レシーバー）</string>
+    <string name="audio_profile_reason_hdmi">音声はこの端末から HDMI 経由で出力されます。Android はテレビと AV レシーバーを区別できないため、HDMI プロファイルは両方に適用されます。形式とチャンネルは常に接続先の機器に依存します。</string>
+    <string name="audio_profile_reason_arc">音声は HDMI ARC または eARC 経由でサウンドバーや AV レシーバーへ送られます。形式とチャンネルはその機器に依存します。</string>
+    <string name="audio_profile_reason_speaker">音声はテレビのスピーカーから再生されます。</string>
+    <string name="audio_profile_reason_personal">音声はヘッドホンまたは Bluetooth に出力されます。</string>
+    <string name="audio_profile_reason_mixed">テレビプロファイルが適用されます。形式とチャンネルは現在の出力に依存します。</string>
+    <string name="audio_unsupported">非対応の音声</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">メディアサーバー</string>
+    <string name="audio_unsupported_hint">出力先で直接再生できない音声に適用します。</string>
+</resources>

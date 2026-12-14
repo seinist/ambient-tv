@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Riprendi da %1$s</string>
+    <string name="settings_accent_pair_hint">Ogni preimpostazione abbina un colore principale a uno di riproduzione; Personalizzato permette di sceglierli entrambi.</string>
+    <string name="settings_primary_accent">Colore principale</string>
+    <string name="settings_playback_accent">Colore di riproduzione</string>
+    <string name="settings_primary_accent_hint">Usato per azioni, opzioni selezionate e identità dell’app.</string>
+    <string name="settings_playback_accent_hint">Usato per stato e avanzamento della riproduzione. Cambiare il colore principale conserva questa scelta.</string>
+    <string name="settings_choose_primary_accent">Scegli colore principale</string>
+    <string name="settings_choose_playback_accent">Scegli colore di riproduzione</string>
+    <string name="settings_artwork_playback_accent_hint">Le tonalità delle immagini restano specifiche del titolo. Altrove le azioni usano l’oro e la riproduzione il blu.</string>
+    <string name="settings_accent_single_hint">Un colore per azioni, selezione, stato e avanzamento della riproduzione.</string>
+    <string name="settings_dual_accent">Colore di riproduzione separato</string>
+    <string name="settings_dual_accent_hint">Usa un secondo colore per stato e avanzamento della riproduzione. Disattivato: tutto usa il colore principale.</string>
+    <string name="settings_accent_style">Stile accento</string>
+    <string name="settings_accent_style_satin">Satinato</string>
+    <string name="settings_accent_style_glass">Vetro</string>
+    <string name="settings_accent_style_glow">Bagliore</string>
+    <string name="settings_accent_style_pearl">Perla</string>
+    <string name="settings_accent_style_ceramic">Ceramica</string>
+    <string name="settings_accent_style_chrome">Metallo</string>
+    <string name="settings_accent_style_facet">Sfaccettato</string>
+    <string name="settings_accent_style_light">Piatto</string>
+    <string name="settings_accent_style_smoke">Vetro fumé</string>
+    <string name="settings_accent_style_lacquer">Lacca</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Velluto</string>
+    <string name="settings_accent_style_filigree">Filigrana</string>
+    <string name="settings_accent_style_anodized">Anodizzato</string>
+</resources>

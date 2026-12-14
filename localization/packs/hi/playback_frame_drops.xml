@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">सैंपल में छूटे फ़्रेम: अपेक्षित फ़्रेम का %1$s</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · लक्ष्य %2$s</string>
+    <string name="player_frame_drop_measured_fps">आउटपुट %1$s FPS · छूटे फ़्रेम %2$s</string>
+    <string name="player_frame_drop_history_title">छूटे फ़्रेम · %1$d सेकंड</string>
+    <string name="player_frame_drop_history_estimated">अनुमानित</string>
+    <string name="player_frame_drop_history_now">अभी</string>
+    <string name="player_frame_drop_history_age">−%1$d सेकंड</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

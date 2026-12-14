@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">Toto video Dolby Vision vyžaduje Media3. VLC ani MPV nelze vybrat. Automatický režim také používá Media3.</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Chọn TV</string>
+    <string name="companion_add_tv">Ghép đôi TV khác</string>
+    <string name="companion_change_tv">Chọn thiết bị khác</string>
+    <string name="sync_loading">Đang tải cài đặt…</string>
+    <string name="sync_save_reload">Lưu cài đặt đang chờ</string>
+    <string name="sync_send_action">Chuyển</string>
+    <string name="sync_retry_connection">Kết nối lại</string>
+    <string name="sync_content_label">Bạn muốn chuyển nội dung gì?</string>
+    <string name="sync_preferences">Chỉ cài đặt</string>
+    <string name="sync_preferences_hint">Chuyển giao diện, ngôn ngữ, tùy chọn phát và âm thanh menu. Tài khoản, nguồn và phiên đăng nhập không thay đổi.</string>
+    <string name="sync_accounts_hint">Chọn tài khoản và nguồn mạng để thêm hoặc cập nhật trên thiết bị nhận.</string>
+    <string name="sync_confirmation_hint">Giữ Ambient TV mở trên cả hai thiết bị. Xác nhận nhập trên TV.</string>
+    <string name="sync_wireguard_hint">Đã chọn WireGuard. Không sử dụng cùng khóa VPN trên cả hai thiết bị đồng thời.</string>
+    <string name="sync_credentials_on">Bao gồm mật khẩu và khóa (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Thiết bị nhận yêu cầu xác nhận.</string>
+    <string name="sync_credentials_off">Không có mật khẩu hoặc khóa. Truy cập IPTV yêu cầu bật tùy chọn này.</string>
+    <string name="sync_sessions_on">Thiết bị nhận được đăng nhập vào Plex, Jellyfin, Emby, SmartTube và Spotify. Telegram (Monogram) cần đăng nhập riêng trên thiết bị đó.</string>
+    <string name="sync_sessions_off">Không có phiên đăng nhập: đăng nhập lại trên thiết bị nhận.</string>
+    <string name="companion_include_sessions">Bao gồm phiên đăng nhập</string>
+    <string name="sync_more_options">Thêm tùy chọn</string>
+    <string name="sync_reload">Tải lại cài đặt hiện tại</string>
+    <string name="companion_setup_phone">Điều khiển TV và ghép đôi</string>
+    <string name="companion_setup_tv">Thiết lập bằng điện thoại</string>
+    <string name="sync_phone_to_tv_only">Chỉ có thể chuyển từ điện thoại sang TV. Bắt đầu trên điện thoại và xác nhận tại đây trên TV.</string>
+</resources>

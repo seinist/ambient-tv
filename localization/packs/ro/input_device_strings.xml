@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Aspectul controlerului</string>
+    <string name="input_device_model_hint">Ajustează imaginea și etichetele butoanelor pentru %1$s.</string>
+    <string name="input_device_model_auto">Automat: %1$s</string>
+    <string name="input_device_model_generic">Controler generic</string>
+    <string name="input_device_model_xbox">Familia Xbox</string>
+    <string name="input_device_model_playstation">Familia PlayStation</string>
+    <string name="input_device_model_nintendo">Familia Nintendo</string>
+    <string name="input_device_phone_offline">Asociat · offline</string>
+    <string name="input_device_phone_connected">Conectat</string>
+    <string name="input_device_phone_active">Activ · jucător %1$d</string>
+    <string name="input_device_connect_phone">Conectează un telefon</string>
+    <string name="input_device_no_controller">Conectează un dispozitiv sau asociază un telefon pentru a atribui butoane.</string>
+    <string name="input_device_touch_available">Niciun dispozitiv extern conectat.</string>
+</resources>

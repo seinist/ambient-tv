@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">रद्द करें</string>
+    <string name="companion_accounts_only">सिर्फ़ खाते</string>
+    <string name="companion_accounts_settings">खाते + सेटिंग्स</string>
+    <string name="companion_add_accounts">खाते जोड़ें</string>
+    <string name="companion_backup_applied">सेटिंग्स लागू की गईं: %1$s</string>
+    <string name="companion_backup_declined">सेटिंग्स ट्रांसफ़र अस्वीकार हुआ या समाप्त हो गया: %1$s</string>
+    <string name="companion_backup_failed">सेटिंग्स ट्रांसफ़र विफल रहा। बैकअप, कनेक्शन और सहेजे गए बदलाव जाँचें।</string>
+    <string name="companion_backup_received">%1$s से सेटिंग्स मिलीं – प्राप्त करने वाले डिवाइस पर पुष्टि आवश्यक है</string>
+    <string name="companion_backup_restored">लोकल रिकवरी कॉपी बहाल की गई।</string>
+    <string name="companion_backup_sent">%1$s को ट्रांसफ़र किया गया – प्राप्त करने वाले डिवाइस पर पुष्टि का इंतज़ार है</string>
+    <string name="companion_backup_wait">इंपोर्ट से पहले प्लेबैक रोकें और बाकी सेटिंग्स सहेजें। फिर दोबारा पुष्टि करें।</string>
+    <string name="companion_choose_backup">बैकअप फ़ाइल चुनें</string>
+    <string name="companion_control_active">रिमोट कंट्रोल: %1$s</string>
+    <string name="companion_control_failed">इनपुट उपलब्ध नहीं है। टीवी पर फ़ोकस वाला फ़ील्ड, बाकी पुष्टि या कोई दूसरा सक्रिय कंट्रोलर जाँचें।</string>
+    <string name="companion_control_started">रिमोट कंट्रोल शुरू हुआ: %1$s</string>
+    <string name="companion_control_stopped">रिमोट कंट्रोल समाप्त हुआ: %1$s</string>
+    <string name="companion_control_unavailable">कंट्रोल नहीं दिया गया। सक्रिय प्रेषक: %1$s</string>
+    <string name="companion_credentials_preserved">क्रेडेंशियल के बिना। डिवाइस के मौजूदा क्रेडेंशियल बने रहते हैं; नए खातों के लिए साइन-इन ज़रूरी हो सकता है।</string>
+    <string name="companion_credentials_received">स्वीकृत क्रेडेंशियल शामिल हैं। समान खातों के जो क्रेडेंशियल नहीं हैं, वे प्राप्त करने वाले डिवाइस पर बने रहते हैं।</string>
+    <string name="companion_current_settings">अभी सहेजी गई सेटिंग्स</string>
+    <string name="companion_delete_character">अक्षर हटाएँ</string>
+    <string name="companion_end_control">कंट्रोल समाप्त करें</string>
+    <string name="companion_enter">दर्ज करें</string>
+    <string name="companion_import_cancelled">अस्वीकार हुआ या समाप्त हो गया। कुछ भी इंपोर्ट नहीं हुआ।</string>
+    <string name="companion_import_counts">%1$d मीडिया सर्वर खाते · %2$d नेटवर्क/DLNA स्रोत\nSpotify और YouTube साइन-इन इसी डिवाइस पर रहते हैं।</string>
+    <string name="companion_import_done">प्राप्त करने वाले डिवाइस पर लागू किया गया।</string>
+    <string name="companion_import_safety">इस डिवाइस के दूसरे खाते बने रहते हैं। पहले प्लेबैक रोकें और बाकी बदलाव सहेजें। प्राप्त करने वाले डिवाइस पर पुष्टि करें।</string>
+    <string name="companion_import_sender">%1$s से</string>
+    <string name="companion_import_title">सेटिंग्स मिलीं</string>
+    <string name="companion_include_credentials">पासवर्ड और कुंजियाँ शामिल करें</string>
+    <string name="companion_include_hardware">डिस्प्ले, ऑडियो और डिवाइस सेटिंग्स भी ओवरराइट करें</string>
+    <string name="companion_insert_text">टेक्स्ट डालें</string>
+    <string name="companion_overwrite">ओवरराइट करें</string>
+    <string name="companion_overwrite_accounts">मौजूदा खाते ओवरराइट करें</string>
+    <string name="companion_overwrite_question">मौजूदा सेटिंग्स ओवरराइट करें?</string>
+    <string name="companion_remote_control">रिमोट कंट्रोल</string>
+    <string name="companion_remote_target">कंट्रोल किया जा रहा है: %1$s</string>
+    <string name="companion_restore_action">बहाल करें</string>
+    <string name="companion_restore_backup">पिछली टीवी सेटिंग्स बहाल करें</string>
+    <string name="companion_restore_hint">पिछले रिमोट इंपोर्ट से पहले की सेटिंग्स और क्रेडेंशियल बहाल करता है। मौजूदा बदलाव बदल दिए जाएँगे। पेयरिंग बनी रहती हैं।</string>
+    <string name="companion_selected_backup">चुनी गई बैकअप फ़ाइल</string>
+    <string name="companion_take_control">कंट्रोल का अनुरोध करें</string>
+    <string name="companion_transfer_running">सुरक्षित रूप से ट्रांसफ़र हो रहा है…</string>
+    <string name="companion_type_text">टीवी पर फ़ोकस वाले फ़ील्ड के लिए टेक्स्ट</string>
+</resources>

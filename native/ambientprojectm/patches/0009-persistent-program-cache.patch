@@ -1,0 +1,272 @@
+diff --git a/src/api/include/projectM-4/render_opengl.h b/src/api/include/projectM-4/render_opengl.h
+index b8597983..672c9b39 100644
+--- a/src/api/include/projectM-4/render_opengl.h
++++ b/src/api/include/projectM-4/render_opengl.h
+@@ -54,6 +54,13 @@ PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance,
+  */
+ PROJECTM_EXPORT void projectm_ambient_set_high_precision_composite(projectm_handle instance, bool enabled);
+ 
++/**
++ * @brief Ambient TV: process-wide directory for persisted GL program binaries (NULL/empty disables).
++ * Entries are keyed by GL vendor/renderer/version and full shader source, size-bounded and
++ * verified on load, so a driver update or a corrupt file only costs a normal compile.
++ */
++PROJECTM_EXPORT void projectm_ambient_set_program_cache_dir(const char* directory);
++
+ #ifdef __cplusplus
+ } // extern "C"
+ #endif
+diff --git a/src/libprojectM/ProjectMCWrapper.cpp b/src/libprojectM/ProjectMCWrapper.cpp
+index b736d8d9..a5438a25 100644
+--- a/src/libprojectM/ProjectMCWrapper.cpp
++++ b/src/libprojectM/ProjectMCWrapper.cpp
+@@ -3,6 +3,7 @@
+ #include <projectM-4/projectM.h>
+ 
+ #include <Audio/AudioConstants.hpp>
++#include <Renderer/Shader.hpp>
+ 
+ #include <cstring>
+ #include <sstream>
+@@ -191,6 +192,11 @@ void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebu
+     projectMInstance->RenderFrame(framebuffer_object_id);
+ }
+ 
++void projectm_ambient_set_program_cache_dir(const char* directory)
++{
++    libprojectM::Renderer::Shader::SetProgramCacheDirectory(directory ? directory : "");
++}
++
+ void projectm_ambient_set_high_precision_composite(projectm_handle instance, bool enabled)
+ {
+     auto projectMInstance = handle_to_instance(instance);
+diff --git a/src/libprojectM/Renderer/Shader.cpp b/src/libprojectM/Renderer/Shader.cpp
+index ec32c132..6d4deedf 100644
+--- a/src/libprojectM/Renderer/Shader.cpp
++++ b/src/libprojectM/Renderer/Shader.cpp
+@@ -5,9 +5,16 @@
+ #include <vector>
+ #if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
+ #include <algorithm>
++#include <cstdint>
++#include <cstdio>
+ #include <list>
+ #include <memory>
+ #include <mutex>
++#include <thread>
++#include <utility>
++#include <dirent.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ #endif
+ 
+ namespace libprojectM {
+@@ -85,6 +92,111 @@ ProgramCache& BinaryCache() {
+     return cache;
+ }
+ 
++// Persistent tier. Files are written off the GL thread (tmp + rename) and verified by the full
++// key on load. The directory is trimmed to a fixed budget, oldest files first.
++constexpr char kDiskMagic[8] = {'A', 'P', 'M', 'B', 'I', 'N', '1', '\0'};
++constexpr off_t kDiskBudget = 64 * 1024 * 1024;
++
++std::mutex& DiskMutex() {
++    static std::mutex mutex;
++    return mutex;
++}
++
++std::string& DiskDirectory() {
++    static std::string directory;
++    return directory;
++}
++
++std::string DiskDirectoryCopy() {
++    std::lock_guard<std::mutex> guard(DiskMutex());
++    return DiskDirectory();
++}
++
++std::string DiskPath(const std::string& directory, const std::string& key) {
++    uint64_t hash = 1469598103934665603ull; // FNV-1a
++    for (unsigned char c : key) { hash ^= c; hash *= 1099511628211ull; }
++    char name[32];
++    std::snprintf(name, sizeof(name), "%016llx.bin", static_cast<unsigned long long>(hash));
++    return directory + "/" + name;
++}
++
++void TrimDisk(const std::string& directory) {
++    DIR* dir = opendir(directory.c_str());
++    if (!dir) return;
++    std::vector<std::pair<time_t, std::pair<off_t, std::string>>> files;
++    off_t total = 0;
++    while (auto* entry = readdir(dir)) {
++        std::string name = entry->d_name;
++        if (name.size() < 4 || name.compare(name.size() - 4, 4, ".bin") != 0) continue;
++        std::string path = directory + "/" + name;
++        struct stat info{};
++        if (stat(path.c_str(), &info) != 0) continue;
++        total += info.st_size;
++        files.push_back({info.st_mtime, {info.st_size, std::move(path)}});
++    }
++    closedir(dir);
++    std::sort(files.begin(), files.end());
++    for (const auto& file : files) {
++        if (total <= kDiskBudget) break;
++        if (unlink(file.second.second.c_str()) == 0) total -= file.second.first;
++    }
++}
++
++std::shared_ptr<const ProgramBinary> LoadFromDisk(const std::string& key) {
++    const auto directory = DiskDirectoryCopy();
++    if (directory.empty()) return {};
++    FILE* file = std::fopen(DiskPath(directory, key).c_str(), "rb");
++    if (!file) return {};
++    std::shared_ptr<ProgramBinary> result;
++    char magic[sizeof(kDiskMagic)];
++    uint32_t format = 0;
++    uint64_t keySize = 0;
++    uint32_t dataSize = 0;
++    if (std::fread(magic, 1, sizeof(magic), file) == sizeof(magic) &&
++        std::equal(magic, magic + sizeof(magic), kDiskMagic) &&
++        std::fread(&format, sizeof(format), 1, file) == 1 &&
++        std::fread(&keySize, sizeof(keySize), 1, file) == 1 && keySize == key.size()) {
++        std::string stored(static_cast<size_t>(keySize), '\0');
++        if (std::fread(&stored[0], 1, stored.size(), file) == stored.size() && stored == key &&
++            std::fread(&dataSize, sizeof(dataSize), 1, file) == 1 &&
++            dataSize > 0 && dataSize <= 4 * 1024 * 1024) {
++            auto binary = std::make_shared<ProgramBinary>();
++            binary->format = format;
++            binary->data.resize(dataSize);
++            if (std::fread(binary->data.data(), 1, dataSize, file) == dataSize) result = std::move(binary);
++        }
++    }
++    std::fclose(file);
++    return result;
++}
++
++void StoreToDisk(const std::string& key, std::shared_ptr<const ProgramBinary> binary) {
++    auto directory = DiskDirectoryCopy();
++    if (directory.empty() || !binary) return;
++    std::thread([directory = std::move(directory), key, binary = std::move(binary)] {
++        const auto path = DiskPath(directory, key);
++        const auto temporary = path + ".tmp";
++        FILE* file = std::fopen(temporary.c_str(), "wb");
++        if (!file) return;
++        const uint32_t format = binary->format;
++        const uint64_t keySize = key.size();
++        const uint32_t dataSize = static_cast<uint32_t>(binary->data.size());
++        bool ok = std::fwrite(kDiskMagic, 1, sizeof(kDiskMagic), file) == sizeof(kDiskMagic) &&
++                  std::fwrite(&format, sizeof(format), 1, file) == 1 &&
++                  std::fwrite(&keySize, sizeof(keySize), 1, file) == 1 &&
++                  std::fwrite(key.data(), 1, key.size(), file) == key.size() &&
++                  std::fwrite(&dataSize, sizeof(dataSize), 1, file) == 1 &&
++                  std::fwrite(binary->data.data(), 1, dataSize, file) == dataSize;
++        ok = std::fclose(file) == 0 && ok;
++        if (!ok || std::rename(temporary.c_str(), path.c_str()) != 0) {
++            unlink(temporary.c_str());
++            return;
++        }
++        std::lock_guard<std::mutex> guard(DiskMutex());
++        TrimDisk(directory);
++    }).detach();
++}
++
+ // GL program binaries are opaque driver data. Never share across different GL
+ // implementations or source strings, and never cache unbounded preset source text.
+ std::string BinaryKey(const std::string& vertex, const std::string& fragment) {
+@@ -113,6 +225,27 @@ Shader::Shader()
+ {
+ }
+ 
++void Shader::SetProgramCacheDirectory(const std::string& directory)
++{
++#if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
++    std::lock_guard<std::mutex> guard(DiskMutex());
++    DiskDirectory() = directory;
++    if (directory.empty()) return;
++    // Called once at startup: any *.tmp is a write interrupted by an earlier process exit.
++    if (DIR* dir = opendir(directory.c_str())) {
++        while (auto* entry = readdir(dir)) {
++            std::string name = entry->d_name;
++            if (name.size() > 4 && name.compare(name.size() - 4, 4, ".tmp") == 0)
++                unlink((directory + "/" + name).c_str());
++        }
++        closedir(dir);
++    }
++    TrimDisk(directory);
++#else
++    (void)directory;
++#endif
++}
++
+ Shader::~Shader()
+ {
+     if (m_shaderProgram)
+@@ -127,8 +260,16 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+ #if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
+     const auto key = BinaryKey(vertexShaderSource, fragmentShaderSource);
+     ProgramCache::Probe cached;
++    const bool persistent = !key.empty() && !DiskDirectoryCopy().empty();
+     if (!key.empty()) {
+         cached = BinaryCache().Find(key);
++        if (!cached.binary && persistent) {
++            // Memory miss: a binary compiled in an earlier session or by the prewarm thread.
++            if (auto stored = LoadFromDisk(key)) {
++                BinaryCache().Store(key, stored);
++                cached.binary = std::move(stored);
++            }
++        }
+         if (cached.binary) {
+             m_uniformLocations.clear();
+             glProgramBinary(m_shaderProgram, cached.binary->format, cached.binary->data.data(),
+@@ -138,9 +279,11 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+             if (linked == GL_TRUE) return;
+             BinaryCache().Reject(key, cached.binary);
+         }
+-        // Avoid paying extraction cost for one-off preset shaders. Only programs
+-        // encountered again qualify, and each binary is bounded to 4 MiB.
+-        if (cached.repeated)
++        // Without persistence, avoid paying extraction cost for one-off preset shaders: only
++        // programs encountered again qualify. With a cache directory every program qualifies,
++        // because presets rotate randomly and rarely repeat within one session.
++        // Each binary is bounded to 4 MiB.
++        if (cached.repeated || persistent)
+             glProgramParameteri(m_shaderProgram, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+     }
+ #endif
+@@ -164,7 +307,7 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+     if (programLinked == GL_TRUE)
+     {
+ #if defined(__ANDROID__) && defined(AMBIENT_PROJECTM_PROGRAM_CACHE)
+-        if (!key.empty() && cached.repeated) {
++        if (!key.empty() && (cached.repeated || persistent)) {
+             GLint bytes = 0;
+             glGetProgramiv(m_shaderProgram, GL_PROGRAM_BINARY_LENGTH, &bytes);
+             if (bytes > 0 && bytes <= 4 * 1024 * 1024) {
+@@ -174,7 +317,9 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+                 glGetProgramBinary(m_shaderProgram, bytes, &written, &binary->format, binary->data.data());
+                 if (written > 0 && written <= bytes) {
+                     binary->data.resize(static_cast<size_t>(written));
+-                    BinaryCache().Store(key, std::move(binary));
++                    std::shared_ptr<const ProgramBinary> shared = std::move(binary);
++                    BinaryCache().Store(key, shared);
++                    if (persistent) StoreToDisk(key, std::move(shared));
+                 }
+             }
+         }
+diff --git a/src/libprojectM/Renderer/Shader.hpp b/src/libprojectM/Renderer/Shader.hpp
+index 1708fea2..3d363752 100644
+--- a/src/libprojectM/Renderer/Shader.hpp
++++ b/src/libprojectM/Renderer/Shader.hpp
+@@ -91,6 +91,12 @@ public:
+      */
+     static void Unbind();
+ 
++    /**
++     * @brief Ambient TV: persist linked program binaries in this directory (empty disables).
++     * Without a directory only the bounded in-memory cache is used. No-op in non-cache builds.
++     */
++    static void SetProgramCacheDirectory(const std::string& directory);
++
+     /**
+      * @brief Sets a single float uniform.
+      * The program must be bound before calling this method!

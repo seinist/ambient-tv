@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Tombol arah</string>
+    <string name="remote_tab_mouse">Tetikus</string>
+    <string name="remote_tab_keyboard">Papan ketik</string>
+    <string name="remote_disconnected">TV terputus</string>
+    <string name="remote_ready">Siap mengendalikan TV Anda</string>
+    <string name="remote_waiting">Kontrol tidak aktif</string>
+    <string name="remote_reconnect_hint">Hubungkan kembali ke TV untuk melanjutkan kontrol.</string>
+    <string name="remote_dpad_hint">Navigasikan dengan panah. Konfirmasi dengan tombol tengah.</string>
+    <string name="remote_up">Atas</string>
+    <string name="remote_down">Bawah</string>
+    <string name="remote_left">Kiri</string>
+    <string name="remote_right">Kanan</string>
+    <string name="remote_ok">OK · Pilih</string>
+    <string name="remote_click">Klik pada TV</string>
+    <string name="remote_mouse_hint">Gerakkan dengan satu jari\nKetuk untuk mengeklik\nGulir dengan dua jari</string>
+    <string name="remote_sensitivity">Sensitivitas</string>
+    <string name="remote_keyboard_hint">Pilih kolom teks di TV terlebih dahulu. Sisipkan mengirim draf Anda; hapus dan Enter bekerja pada kolom TV.</string>
+    <string name="remote_rewind">Mundur 10 detik</string>
+    <string name="remote_forward">Maju 10 detik</string>
+    <string name="remote_player_options">Opsi pemutar lainnya</string>
+    <string name="remote_tv_back">Kembali pada TV</string>
+</resources>

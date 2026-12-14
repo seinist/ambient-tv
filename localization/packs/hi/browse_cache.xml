@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">स्रोत उपलब्ध नहीं है · सहेजी गई सामग्री दिखाई जा रही है</string>
+    <string name="browse_playback_unavailable">यह स्रोत उपलब्ध नहीं है। प्लेबैक शुरू नहीं हो सकता।</string>
+    <string name="browse_item_removed">यह आइटम अब उपलब्ध नहीं है।</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Sus</string>
+    <string name="input_artwork_down">Jos</string>
+    <string name="input_artwork_left">Stânga</string>
+    <string name="input_artwork_right">Dreapta</string>
+    <string name="input_artwork_space">Spațiu</string>
+    <string name="input_artwork_power">Pornire/oprire</string>
+    <string name="input_artwork_menu">Meniu</string>
+    <string name="input_artwork_home">Acasă</string>
+    <string name="input_artwork_back">Înapoi</string>
+    <string name="input_artwork_play_pause">Redare/pauză</string>
+    <string name="input_artwork_red">Roșu</string>
+    <string name="input_artwork_green">Verde</string>
+    <string name="input_artwork_yellow">Galben</string>
+    <string name="input_artwork_blue">Albastru</string>
+</resources>

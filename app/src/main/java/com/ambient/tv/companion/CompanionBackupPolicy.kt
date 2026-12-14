@@ -73,23 +73,38 @@ internal object CompanionBackupPolicy {
     /** Nested additions need the same explicit sharing decision as top-level settings. */
     internal val classifiedExtraFields = mapOf(
         "portable" to setOf(
+            "handheldVideoZoomGestures", "handheldVideoZoomSnap", "handheldVideoAutoFill", "handheldVideoKeepZoom",
             "allContinueSystems", "filterBarShown", "launcherIntegrationEnabled", "settingsLevelKey",
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
             "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",
-            "nextUpMinimalEnabled",
+            "performanceOsdEnabled", "performanceOsdMode", "performanceOsdLevel", "gameFrameDiagnosticsMode",
+            "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
+            "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
+            "performanceGraphMetric", "performanceOsdInterval",
+            "nextUpMinimalEnabled", "playerOsdHeaderVisible", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "accentGestureKey", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
-            "gameMetadataOptions",
+            "youtubeReminderAutoSwitch", "youtubeReminderLeadMinutes", "liveTvRemindersOnHome", "playbackBookmarks",
+            "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
+            "moonlightGridColumns", "moonlightListRows", "moonlightSortKey", "moonlightSortDescending",
         ),
-        "device" to setOf("imageCacheMb", "cardImages1080"),
-        "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername"),
-        "credentials" to setOf("gameMetadata"),
+        "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled", "mpvFragmentFbos",
+            "projectmHdrVivid", "svpProfiles"),
+        "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
+            "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
+        "credentials" to setOf("gameMetadata", "fanartApiKey"),
     )
     /**
      * Classified extras the companion does not transfer: RomM pairs every device on its own (QR
      * or code), so its address travels only in a file backup.
      */
-    private val companionLocalExtraFields = setOf("rommEnabled", "rommServerUrl", "rommUsername")
+    private val companionLocalExtraFields = setOf("rommEnabled", "rommServerUrl", "rommUsername",
+        // Server addresses can be transferred by explicit file backup, but a phone's local
+        // network host inventory must not silently replace the TV's paired identities.
+        "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles",
+        // Server names follow each device's own machine inventory, and a phone's header icon
+        // choice is not the TV's: both travel only in a file backup, like the wake settings.
+        "serverNames", "networkIconMode", "wolRetryCounts")
 
     /**
      * Fields that are not synced through the companion today (unchanged behaviour, now explicit):
@@ -144,10 +159,23 @@ internal object CompanionBackupPolicy {
         val extras = (result["extras"] as? JsonObject).orEmpty().toMutableMap()
         for (group in groups) {
             val values = (source[group] as? JsonObject)?.filter { (key, value) ->
-                key in classifiedExtraFields.getValue(group) && key !in companionLocalExtraFields && value != JsonNull
+                key in classifiedExtraFields.getValue(group) && key !in companionLocalExtraFields && value != JsonNull &&
+                    // Source-linked rows are reconciled only after FileSource identities are mapped.
+                    !(group == "portable" && key in setOf("gameLibraryFolders", "gameLibraryOverrides"))
             } ?: continue
             if (values.isEmpty()) continue
-            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + values)
+            // The old boolean and new activation mode describe one setting. Do not retain
+            // the receiver's mode when a legacy sender explicitly changes the boolean.
+            val normalized = if (group == "portable") {
+                val mode = values["performanceOsdMode"]?.jsonPrimitive?.intOrNull
+                val legacy = values["performanceOsdEnabled"]?.jsonPrimitive?.booleanOrNull
+                when {
+                    mode != null -> values + ("performanceOsdEnabled" to JsonPrimitive(mode.coerceIn(0, 2) == 2))
+                    legacy != null -> values + ("performanceOsdMode" to JsonPrimitive(if (legacy) 2 else 0))
+                    else -> values
+                }
+            } else values
+            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + normalized)
         }
         if (extras.isNotEmpty()) result["extras"] = JsonObject(extras)
     }
@@ -157,11 +185,33 @@ internal object CompanionBackupPolicy {
     private fun JsonObject.signedIn() = text("refreshToken").isNotEmpty() || text("accessToken").isNotEmpty()
     private fun identity(p: JsonObject, type: String): String {
         val fields = when (type) {
-            "fileSources" -> listOf("kind", "host", "port", "share", "rootPath", "username", "domain", "guest", "nfsUid", "nfsGid")
+            "fileSources" -> buildList {
+                addAll(listOf("kind", "host", "port", "share", "rootPath", "username", "domain", "guest", "nfsUid", "nfsGid"))
+                // The same address/root is not the same authenticated transport if its
+                // scheme or pinned peer identity differs. Never inherit credentials across it.
+                if (p.text("kind") == "webdav") add("secure")
+                if (p.text("kind") == "smb") addAll(listOf("smbVersion", "encrypt"))
+                if (p.text("kind") in setOf("webdav", "sftp")) add("serverKey")
+            }
             "dlnaServers" -> listOf("udn")
             else -> listOf("host", "port", "useHttps", "basePath", "username", "userId")
         }
-        return fields.joinToString("\u0000") { key -> p.text(key).let { if (key == "host") normalizedHost(it) else it } }
+        // An encoded tuple is unambiguous even if a field contains the old NUL separator.
+        return JsonArray(fields.map { key -> JsonPrimitive(
+            p.text(key).let { if (key == "host") normalizedHost(it) else it }) }).toString()
+    }
+
+    private val sourceGroups = listOf("servers", "jellyfinServers", "embyServers", "fileSources", "dlnaServers")
+
+    private fun profileOf(entry: JsonObject, nested: Boolean): JsonObject? =
+        if (nested) entry["profile"] as? JsonObject else entry
+
+    // Reject every ambiguous occurrence before mapping IDs, sessions or passwords.
+    private fun unambiguousEntries(entries: List<JsonObject>, field: String): List<JsonObject> {
+        val nested = field in setOf("servers", "jellyfinServers", "embyServers")
+        val profiles = entries.mapNotNull { entry -> profileOf(entry, nested)?.let { entry to it } }
+        return GameLibrarySyncMerge.unambiguousRows(profiles,
+            { it.second.text("id") }, { identity(it.second, field) }).map { it.first }
     }
 
     /**
@@ -211,28 +261,36 @@ internal object CompanionBackupPolicy {
             for (key in listOf("iptvSources", "openSubtitlesApiKey", "openSubtitlesUsername", "openSubtitlesPassword")) s[key] = JsonNull
         }
         // Per-source VPN routing and local paths are never portable, even when credentials are selected.
-        s["fileSources"] = JsonArray(s.getValue("fileSources").jsonArray.filter { it.jsonObject.text("kind") != "local" }.map {
-            JsonObject(it.jsonObject - "wireGuard")
-        })
+        for (field in sourceGroups) {
+            val entries = s.getValue(field).jsonArray.map { it.jsonObject }
+            val safe = unambiguousEntries(entries, field)
+            s[field] = JsonArray(if (field == "fileSources") safe.filter {
+                it.text("kind") != "local"
+            }.map { JsonObject(it - "wireGuard") } else safe)
+        }
         // SAF document IDs/permissions are device-specific. Only include game folders
         // whose NAS source actually travels with this Companion payload.
         val portableSourceIds = s.getValue("fileSources").jsonArray.map { it.jsonObject.text("id") }.toSet()
+        // Do not export credentials for filtered-out or ambiguous source identities.
+        for (key in listOf("smbPasswords", "sshKeys")) {
+            (s[key] as? JsonObject)?.let { credentials ->
+                s[key] = JsonObject(credentials.filterKeys { it in portableSourceIds })
+            }
+        }
         // SAF document IDs/permissions are device-specific: both folder links and per-ROM
         // state travel only when the network FileSource also travels with this payload.
         (s["extras"] as? JsonObject)?.let { extras ->
             (extras["portable"] as? JsonObject)?.let { portable ->
-                val folders = (portable["gameLibraryFolders"] as? JsonArray).orEmpty()
-                    .map { it.jsonObject }
-                    .filter { it.text("sourceId") in portableSourceIds }
-                    .take(200)
-                val games = (portable["gameLibraryOverrides"] as? JsonArray).orEmpty()
-                    .map { it.jsonObject }
-                    .filter { it.text("sourceId") in portableSourceIds }
-                    .takeLast(1000)
-                s["extras"] = JsonObject(extras + ("portable" to JsonObject(portable + mapOf(
-                    "gameLibraryFolders" to JsonArray(folders),
-                    "gameLibraryOverrides" to JsonArray(games),
-                ))))
+                val filtered = portable.toMutableMap()
+                (portable["gameLibraryFolders"] as? JsonArray)?.let { folders ->
+                    filtered["gameLibraryFolders"] = JsonArray(folders.map { it.jsonObject }
+                        .filter { it.text("sourceId") in portableSourceIds }.take(200))
+                }
+                (portable["gameLibraryOverrides"] as? JsonArray)?.let { games ->
+                    filtered["gameLibraryOverrides"] = JsonArray(games.map { it.jsonObject }
+                        .filter { it.text("sourceId") in portableSourceIds }.takeLast(1000))
+                }
+                s["extras"] = JsonObject(extras + ("portable" to JsonObject(filtered)))
             }
         }
         return fit(source, s, presentFields)
@@ -309,24 +367,39 @@ internal object CompanionBackupPolicy {
         val ssh = (current["sshKeys"] as? JsonObject).orEmpty().toMutableMap()
         // Sender ID -> ID on the receiver, so the sender's active server can be resolved after the merge.
         val mappedIds = mutableMapOf<String, MutableMap<String, String>>()
-        for (field in listOf("servers", "jellyfinServers", "embyServers", "fileSources", "dlnaServers")) {
+        for (field in sourceGroups) {
             val nested = field in setOf("servers", "jellyfinServers", "embyServers")
             val values = current.list(field).toMutableList()
             val limit = if (field == "dlnaServers") 30 else 50
-            for (entry in incoming.list(field)) {
-                if (nested && entry["profile"] !is JsonObject) continue
-                val profile = if (nested) entry.getValue("profile").jsonObject else entry
+            for (entry in unambiguousEntries(incoming.list(field), field)) {
+                val profile = profileOf(entry, nested) ?: continue
                 if (field == "fileSources" && profile.text("kind") == "local") continue
-                val index = values.indexOfFirst { existing -> identity(if (nested) existing.getValue("profile").jsonObject else existing, field) == identity(profile, field) }
+                val endpoint = identity(profile, field)
+                // Never choose an arbitrary existing account or bind secrets to a duplicated ID.
+                val index = GameLibrarySyncMerge.uniqueTargetIndex(values, endpoint,
+                    { profileOf(it, nested)?.text("id") },
+                    { profileOf(it, nested)?.let { p -> identity(p, field) } }) ?: continue
                 val previous = values.getOrNull(index)
-                val oldProfile = previous?.let { if (nested) it.getValue("profile").jsonObject else it }
+                val oldProfile = previous?.let { profileOf(it, nested) }
                 val sourceId = profile.text("id")
                 if (previous != null && !overwrite) { mappedIds.getOrPut(field) { mutableMapOf() }[sourceId] = oldProfile!!.text("id"); continue }
-                // A single malformed entry is skipped instead of aborting the whole merge.
-                if (sourceId.isBlank() || sourceId.length > 256) continue
                 if (index < 0 && values.size >= limit) continue
                 val id = oldProfile?.text("id") ?: run {
-                    val used = values.map { (if (nested) it.getValue("profile").jsonObject else it).text("id") }.toSet()
+                    val used = values.mapNotNull { profileOf(it, nested)?.text("id") }.toMutableSet()
+                    // A dangling active selection belongs to no imported account. Reserving it
+                    // prevents a new endpoint from appearing to be the receiver's old selection.
+                    val activeField = when (field) {
+                        "servers" -> "activeServerId"
+                        "jellyfinServers" -> "activeJellyfinServerId"
+                        "embyServers" -> "activeEmbyServerId"
+                        else -> null
+                    }
+                    activeField?.let { used.add(current.text(it)) }
+                    // Stale credentials must not become attached to a newly imported endpoint.
+                    if (field == "fileSources") {
+                        used.addAll(smb.keys)
+                        used.addAll(ssh.keys)
+                    }
                     if (sourceId !in used) sourceId else {
                         val base = "remote-${fingerprint(identity(profile, field).toByteArray()).take(24)}"
                         var candidate = base
@@ -362,76 +435,55 @@ internal object CompanionBackupPolicy {
             }
             result[field] = JsonArray(values)
         }
-        // Remap ROM folder references after the source identities have been reconciled.
-        // Both full backups and Companion store source-linked Games fields in Extras,
-        // keeping SettingsBackup's generated JVM signatures within the 255-slot limit.
-        val currentPortable = ((current["extras"] as? JsonObject)?.get("portable") as? JsonObject)
-        val incomingPortable = ((incoming["extras"] as? JsonObject)?.get("portable") as? JsonObject)
-        val gameFolders = (currentPortable?.get("gameLibraryFolders") as? JsonArray).orEmpty()
-            .map { it.jsonObject }.toMutableList()
-        val validSources = (result["fileSources"] as? JsonArray).orEmpty()
-            .map { it.jsonObject.text("id") }.toSet()
-        val sourceIds = mappedIds["fileSources"].orEmpty()
-        if (mode == "settings") {
-            for (folder in (incomingPortable?.get("gameLibraryFolders") as? JsonArray).orEmpty()
-                .map { it.jsonObject }) {
-                val mappedSource = sourceIds[folder.text("sourceId")] ?: continue
-                if (mappedSource !in validSources) continue
-                val path = folder.text("path")
-                val system = folder.text("systemId")
-                if (path.length > 4096 || folder.text("id").isBlank() || system.isBlank()) continue
-                val existingIndex = gameFolders.indexOfFirst {
-                    it.text("sourceId") == mappedSource &&
-                        it.text("path") == path && it.text("systemId") == system
+        // Source-linked game state can only be moved through the reconciled network-source map.
+        // An orphaned receiver row must not become valid simply because the sender adds that ID.
+        if (mode == "settings" || mode == "accounts") {
+            val currentPortable = (current["extras"] as? JsonObject)?.get("portable") as? JsonObject
+            val incomingPortable = if (mode == "settings")
+                (incoming["extras"] as? JsonObject)?.get("portable") as? JsonObject else null
+            val receiverIds = GameLibrarySyncMerge.uniqueIds(current.list("fileSources")) { it.text("id") }
+            val validSources = GameLibrarySyncMerge.uniqueIds(
+                (result["fileSources"] as? JsonArray).orEmpty().map { it.jsonObject }) { it.text("id") }
+            val sourceIds = mappedIds["fileSources"].orEmpty()
+
+            fun receiverRows(field: String) = (currentPortable?.get(field) as? JsonArray).orEmpty()
+                .map { it.jsonObject }.filter { it.text("sourceId") in receiverIds && it.text("sourceId") in validSources }
+            fun senderRows(field: String) = (incomingPortable?.get(field) as? JsonArray).orEmpty()
+                .asSequence().map { it.jsonObject }.mapNotNull { row ->
+                    val id = sourceIds[row.text("sourceId")] ?: return@mapNotNull null
+                    if (id !in validSources) null else JsonObject(row + ("sourceId" to JsonPrimitive(id)))
                 }
-                if (existingIndex < 0 && gameFolders.size >= 200) continue
-                val newFolder = JsonObject(folder + ("sourceId" to JsonPrimitive(mappedSource)))
-                if (existingIndex >= 0) {
-                    if (overwrite) gameFolders[existingIndex] = JsonObject(newFolder +
-                        ("id" to JsonPrimitive(gameFolders[existingIndex].text("id"))))
-                } else {
-                    val usedIds = gameFolders.map { it.text("id") }.toSet()
-                    val id = if (folder.text("id") !in usedIds) folder.text("id")
-                        else "remote-" + fingerprint((mappedSource + path + system).toByteArray()).take(24)
-                    gameFolders += JsonObject(newFolder + ("id" to JsonPrimitive(id)))
-                }
-            }
+
             val extras = (result["extras"] as? JsonObject).orEmpty()
-            val portable = (extras["portable"] as? JsonObject).orEmpty()
-            result["extras"] = JsonObject(extras + ("portable" to JsonObject(
-                portable + ("gameLibraryFolders" to JsonArray(gameFolders))
-            )))
-        }
-        // Move source-linked metadata through the same sender -> receiver FileSource map.
-        // A TV's local game metadata survives an unrelated sender and local SAF paths never sync.
-        if (mode == "settings") {
-            val receiverExtras = current["extras"] as? JsonObject
-            val receiverPortable = receiverExtras?.get("portable") as? JsonObject
-            val incomingExtras = incoming["extras"] as? JsonObject
-            val incomingPortable = incomingExtras?.get("portable") as? JsonObject
-            val existing = (receiverPortable?.get("gameLibraryOverrides") as? JsonArray).orEmpty()
-                .map { it.jsonObject }.toMutableList()
-            val imported = (incomingPortable?.get("gameLibraryOverrides") as? JsonArray).orEmpty()
-            for (item in imported.map { it.jsonObject }) {
-                val sourceId = sourceIds[item.text("sourceId")] ?: continue
-                if (sourceId !in validSources) continue
-                val path = item.text("path")
-                if (path.length > 4096 || path.isBlank()) continue
-                val mapped = JsonObject(item + ("sourceId" to JsonPrimitive(sourceId)))
-                val currentIndex = existing.indexOfFirst {
-                    it.text("sourceId") == sourceId && it.text("path") == path
+            val portable = (extras["portable"] as? JsonObject).orEmpty().toMutableMap()
+            if (currentPortable?.get("gameLibraryFolders") is JsonArray ||
+                incomingPortable?.get("gameLibraryFolders") is JsonArray) {
+                val existing = receiverRows("gameLibraryFolders").take(200)
+                val usedIds = existing.map { it.text("id") }.toMutableSet()
+                val imported = senderRows("gameLibraryFolders").filter {
+                    it.text("path").length <= 4096 && it.text("id").isNotBlank() && it.text("systemId").isNotBlank()
                 }
-                if (currentIndex >= 0) {
-                    if (overwrite) existing[currentIndex] = mapped
-                } else if (existing.size < 5000) {
-                    existing += mapped
-                }
+                val merged = GameLibrarySyncMerge.merge(existing, imported.asIterable(), 200,
+                    { Triple(it.text("sourceId"), it.text("path"), it.text("systemId")) }, overwrite,
+                    replace = { old, next -> JsonObject(next + ("id" to JsonPrimitive(old.text("id")))) },
+                    append = { row ->
+                        val fallback = "remote-" + fingerprint((row.text("sourceId") + row.text("path") +
+                            row.text("systemId")).toByteArray()).take(24)
+                        val id = GameLibrarySyncMerge.reserveId(row.text("id"), fallback, usedIds)
+                        JsonObject(row + ("id" to JsonPrimitive(id)))
+                    })
+                portable["gameLibraryFolders"] = JsonArray(merged)
             }
-            val resultExtras = (result["extras"] as? JsonObject).orEmpty()
-            val resultPortable = (resultExtras["portable"] as? JsonObject).orEmpty()
-            result["extras"] = JsonObject(resultExtras + ("portable" to JsonObject(
-                resultPortable + ("gameLibraryOverrides" to JsonArray(existing.takeLast(5000)))
-            )))
+            if (currentPortable?.get("gameLibraryOverrides") is JsonArray ||
+                incomingPortable?.get("gameLibraryOverrides") is JsonArray) {
+                val imported = senderRows("gameLibraryOverrides").filter {
+                    it.text("path").let { path -> path.isNotBlank() && path.length <= 4096 }
+                }
+                val merged = GameLibrarySyncMerge.merge(receiverRows("gameLibraryOverrides"),
+                    imported.asIterable(), 5000, { it.text("sourceId") to it.text("path") }, overwrite)
+                portable["gameLibraryOverrides"] = JsonArray(merged)
+            }
+            if (portable.isNotEmpty()) result["extras"] = JsonObject(extras + ("portable" to JsonObject(portable)))
         }
         if (mode == "settings" && deviceSettings && source.schemaVersion >= 69) {
             val profiles = remapCompanionVideoProfiles(source, mappedIds, target)
@@ -445,13 +497,14 @@ internal object CompanionBackupPolicy {
         for ((field, enabled) in listOf("servers" to "plexEnabled", "jellyfinServers" to "jellyfinEnabled", "embyServers" to "embyEnabled", "fileSources" to "filesEnabled")) {
             if (result.getValue(field).jsonArray.size > current.list(field).size) result[enabled] = JsonPrimitive(true)
             // A system the sender uses with transferred accounts is switched on here too (never off).
-            if (incoming[enabled]?.jsonPrimitive?.booleanOrNull == true && incoming.list(field).isNotEmpty()) result[enabled] = JsonPrimitive(true)
+            if (incoming[enabled]?.jsonPrimitive?.booleanOrNull == true && !mappedIds[field].isNullOrEmpty()) result[enabled] = JsonPrimitive(true)
         }
         // The receiver keeps a valid active selection; without one it adopts the sender's (fresh setup).
         for ((field, active) in listOf("servers" to "activeServerId", "jellyfinServers" to "activeJellyfinServerId", "embyServers" to "activeEmbyServerId")) {
-            val ids = result.getValue(field).jsonArray.map { it.jsonObject.getValue("profile").jsonObject.text("id") }
+            val profiles = result.getValue(field).jsonArray.mapNotNull { profileOf(it.jsonObject, true) }
+            val ids = GameLibrarySyncMerge.uniqueIds(profiles) { it.text("id") }
             if (current.text(active) in ids) continue
-            mappedIds[field]?.get(incoming.text(active))?.let { result[active] = JsonPrimitive(it) }
+            mappedIds[field]?.get(incoming.text(active))?.takeIf { it in ids }?.let { result[active] = JsonPrimitive(it) }
         }
         if (incoming["youtubeEnabled"]?.jsonPrimitive?.booleanOrNull == true) result["youtubeEnabled"] = JsonPrimitive(true)
         val sourceTvh = incoming.text("tvheadendHost")
@@ -492,6 +545,14 @@ internal object CompanionBackupPolicy {
             result["extras"] = JsonObject(extras + ("credentials" to JsonObject(
                 credentialGroup + ("gameMetadata" to json.encodeToJsonElement(merged))
             )))
+        }
+        // The user's own fanart.tv key, like the TMDB key: only with credentials.
+        source.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() }?.let { key ->
+            if (overwrite || target.extras?.credentials?.fanartApiKey.isNullOrBlank()) {
+                val extras = (result["extras"] as? JsonObject).orEmpty()
+                val credentialGroup = (extras["credentials"] as? JsonObject).orEmpty()
+                result["extras"] = JsonObject(extras + ("credentials" to JsonObject(credentialGroup + ("fanartApiKey" to JsonPrimitive(key)))))
+            }
         }
         // OpenSubtitles: key and account travel together.
         if (incoming.optional("openSubtitlesApiKey") != null && (overwrite || current.optional("openSubtitlesApiKey") == null)) {

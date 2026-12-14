@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">ソースとネットワーク</string>
+    <string name="settings_system_tunnel_import">構成をインポート</string>
+    <string name="settings_system_tunnel_status">トンネルと状態</string>
+    <string name="settings_system_server_account">サーバーとログイン</string>
+    <string name="settings_system_connection_start">接続と起動</string>
+    <string name="settings_system_library_display">ライブラリと外観</string>
+    <string name="settings_system_server_access">サーバーとアクセス</string>
+    <string name="settings_system_menu_home">メニューとホーム画面</string>
+    <string name="settings_system_live_playback">ライブテレビの再生</string>
+    <string name="settings_system_account_setup">アカウントと設定</string>
+    <string name="settings_system_device_playback">端末と再生</string>
+    <string name="settings_system_menu_display">メニューと外観</string>
+    <string name="settings_system_playback">再生</string>
+    <string name="settings_system_menu_start">メニューと開始セクション</string>
+    <string name="settings_system_video_quality">動画の画質</string>
+    <string name="settings_system_network_buffer">ネットワークとバッファリング</string>
+    <string name="settings_system_account_devices">アカウントと端末の連携</string>
+    <string name="settings_system_sources_devices">ソースと端末</string>
+    <string name="settings_system_wake_servers">サーバーを起動</string>
+    <string name="settings_system_wake_behaviour">Wake-on-LAN の動作</string>
+    <string name="settings_system_receiver_identity">受信端末と端末名</string>
+    <string name="settings_system_receiver_access">アクセスと信頼する送信元</string>
+    <string name="settings_system_connection_pairing">接続とペアリング</string>
+    <string name="settings_system_receiver_background">受信端末とバックグラウンド起動</string>
+    <string name="settings_system_connection_network">接続とネットワーク</string>
+    <string name="settings_system_wake_device">この端末を起動</string>
+    <string name="settings_system_paired_tvs">ペアリング済みテレビ</string>
+    <string name="settings_system_device_management">端末の管理</string>
+    <string name="settings_system_playlists_sources">プレイリストとソース</string>
+    <string name="settings_system_source">ソース</string>
+    <string name="settings_system_programme_guide">番組表</string>
+    <string name="settings_system_connection_options">接続オプション</string>
+</resources>

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Combinaison de boutons du menu de jeu</string>
+    <string name="game_controls_combo_hint">Appuyez simultanément sur les boutons d’une même manette. Cela fonctionne aussi lorsqu’Android réserve le bouton Accueil à son écran d’accueil.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Désactivée</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Choisissez un bouton de jeu ou une action de menu, puis touchez un bouton sur l’illustration du téléphone.</string>
+    <string name="game_controls_dpad_stick">La croix directionnelle déplace aussi le stick gauche</string>
+    <string name="game_controls_dpad_stick_hint">Pour les jeux 3D avec une télécommande ou un clavier, qui n’ont pas de stick.</string>
+    <string name="game_controls_explanation">Plusieurs appareils peuvent contrôler le même joueur.</string>
+    <string name="game_controls_fast_forward">Avance rapide activée/désactivée</string>
+    <string name="game_controls_listening">Appuyez sur une touche de cet appareil…</string>
+    <string name="game_controls_menu">Ouvrir le menu de jeu</string>
+    <string name="game_controls_menu_hold">Ouvrir le menu de jeu (maintenir)</string>
+    <string name="game_controls_no_devices">Aucune manette, aucun clavier ni aucune télécommande trouvés.</string>
+    <string name="game_controls_players">Joueurs</string>
+    <string name="game_controls_port_auto">Automatique</string>
+    <string name="game_controls_port_off">Non attribué</string>
+    <string name="game_controls_port_player">Joueur %1$d</string>
+    <string name="game_controls_rewind">Rembobiner (maintenir)</string>
+    <string name="retro_button_a">A (droite)</string>
+    <string name="retro_button_b">B (bas)</string>
+    <string name="retro_button_down">Croix directionnelle bas</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (pression du stick gauche)</string>
+    <string name="retro_button_left">Croix directionnelle gauche</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (pression du stick droit)</string>
+    <string name="retro_button_right">Croix directionnelle droite</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">Croix directionnelle haut</string>
+    <string name="retro_button_x">X (haut)</string>
+    <string name="retro_button_y">Y (gauche)</string>
+    <string name="retro_kind_companion">Manette sur téléphone</string>
+    <string name="retro_kind_gamepad">Manette</string>
+    <string name="retro_kind_keyboard">Clavier</string>
+    <string name="retro_kind_remote">Télécommande</string>
+</resources>

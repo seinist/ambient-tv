@@ -100,10 +100,6 @@ data class AudioOptions(
         localAc3 && localFallback == "auto" && permitsBitstream(sourceDefault) &&
             pcmChannels(routeChannels) <= 2 && (sourceChannels ?: 0) > 2 && ac3Supported
 
-    fun requestsPcmProcessing(): Boolean =
-        channels != "auto" || night || dialogue > 0 || normalize || replayGain != "off" ||
-            eqEnabled || upmix || maintainDownmixVolume
-
     /** DSP is opt-in PCM. Encoded passthrough and DTS core leave the saved values untouched. */
     fun pcmOptions(sourceDefault: Boolean, encodedOutput: Boolean = permitsBitstream(sourceDefault)): AudioOptions =
         if (encodedOutput) copy(

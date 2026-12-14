@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Прямой эфир · Звук и видео по ширине</string>
+    <string name="live_profiles_hint">Отдельные настройки по умолчанию для каналов прямого эфира по ширине источника; применяются при следующем запуске канала.</string>
+    <string name="live_profiles_resolution">Ширина источника · любая высота</string>
+    <string name="live_profiles_section">Настройки</string>
+    <string name="live_profiles_edit_renderer">Настройки рендерера для изменения</string>
+    <string name="live_profiles_inherited">Нет предустановки прямого эфира: используется обычная предустановка для этой ширины или общие значения по умолчанию.</string>
+    <string name="live_profiles_active">Для этой ширины сохранена отдельная предустановка прямого эфира.</string>
+    <string name="live_profiles_reset">Использовать обычную предустановку для этой ширины</string>
+</resources>

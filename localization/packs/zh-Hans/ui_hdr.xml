@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">系统 HDR 转换（实验性）</string>
+    <string name="hdr_conversion_experiment_bypass">本次播放绕过</string>
+    <string name="hdr_conversion_experiment_failed">系统 HDR 转换覆盖失败。请查看 HDR 诊断。</string>
+    <string name="hdr_conversion_experiment_hint">为当前播放请求 HDR。播放结束后会恢复原始设置。</string>
+    <string name="sdr_hdr_reason_android">SDR 转 HDR 需要 Android 14 或更高版本。</string>
+    <string name="sdr_hdr_reason_auto">SDR 转 HDR 需要“自动”HDR 画面模式。</string>
+    <string name="sdr_hdr_reason_brightness">SDR 转 HDR：屏幕亮度信息缺失或不足。</string>
+    <string name="sdr_hdr_reason_budget">SDR 转 HDR：此处 OpenGL 最高支持 1080p 60 fps。</string>
+    <string name="sdr_hdr_reason_display">SDR 转 HDR：当前屏幕模式未确认支持 HDR10。</string>
+    <string name="sdr_hdr_reason_filters">SDR 转 HDR：当前启用的处理或色彩配置文件与转换不兼容。</string>
+    <string name="sdr_hdr_reason_output">SDR 转 HDR：MPV 需要 Vulkan；VLC 需要 Android/OpenGL 输出。</string>
+    <string name="sdr_hdr_reason_path">SDR 转 HDR：此来源或输出不可用，或因出错已停用。</string>
+    <string name="sdr_hdr_reason_reduced">启用精简视频效果时无法使用 SDR 转 HDR。</string>
+    <string name="sdr_hdr_reason_source">SDR 转 HDR：输入为 HDR，或未确认为兼容的 SDR。</string>
+    <string name="sdr_hdr_reason_swapchain">SDR 转 HDR：Vulkan 输出不支持 HDR10。</string>
+    <string name="sdr_hdr_reason_waiting">SDR 转 HDR：正在等待连接视频输出并识别来源。</string>
+    <string name="sdr_hdr_reason_wide_color">SDR 转 HDR：显示器未报告广色域。</string>
+    <string name="sdr_to_hdr_restore_failed">无法恢复原始色彩输出，视频播放已停止。</string>
+    <string name="settings_projectm_resolution_sdr_hint">越高越清晰，但需要更多 GPU 性能；低性能模式下限制为 720p。</string>
+    <string name="settings_sdr_to_hdr">SDR 视频转 HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR 转 HDR：转换已启用；显示器实际 HDR 模式未知</string>
+    <string name="settings_sdr_to_hdr_failed">SDR 转 HDR：因出错已停用</string>
+    <string name="settings_sdr_to_hdr_hint">在 HDR 电视上以更高亮度显示符合条件的 SDR 视频。最高支持全高清，不支持 Dolby Vision。</string>
+    <string name="settings_sdr_to_hdr_nits">SDR→HDR 目标亮度</string>
+    <string name="settings_sdr_to_hdr_nits_hint">自动，或 300–600 尼特。亮度受电视限制。</string>
+    <string name="settings_sdr_to_hdr_off">SDR 转 HDR：关闭</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR 转 HDR：本次播放不可用</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR 转 HDR：正在准备</string>
+    <string name="settings_ui_hdr">HDR 界面</string>
+    <string name="settings_ui_hdr_auto">自动</string>
+    <string name="settings_ui_hdr_default">界面：SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">界面：SDR。HDR 界面仅在“界面分辨率：系统默认”时可用。视频输出不受影响。</string>
+    <string name="settings_ui_hdr_failed">界面：因出错已停用 HDR</string>
+    <string name="settings_ui_hdr_force">始终 HDR</string>
+    <string name="settings_ui_hdr_hint">“自动”会让界面跟随 HDR 播放。“始终 HDR”在支持的屏幕上使用 HDR；“始终 SDR”会停用界面 HDR。</string>
+    <string name="settings_ui_hdr_requested">界面：已请求 HDR</string>
+    <string name="settings_ui_hdr_requested_reported">界面：已请求 HDR · 显示器报告的余量 %1$.2f× · 界面增益 %2$.2f×（HDMI 未验证）</string>
+    <string name="settings_ui_hdr_requested_unknown">界面：已请求 HDR · 显示器余量未知</string>
+    <string name="settings_ui_hdr_sdr">始终 SDR</string>
+</resources>

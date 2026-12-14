@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Vynechané snímky ve vzorku: %1$s očekávaných snímků</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Cíl %2$s</string>
+    <string name="player_frame_drop_measured_fps">Výstup %1$s FPS · Vynecháno %2$s</string>
+    <string name="player_frame_drop_history_title">Vynechané snímky · %1$d s</string>
+    <string name="player_frame_drop_history_estimated">Odhad</string>
+    <string name="player_frame_drop_history_now">Nyní</string>
+    <string name="player_frame_drop_history_age">−%1$d s</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

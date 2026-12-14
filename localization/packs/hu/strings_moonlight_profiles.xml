@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Globális alapértékek</string>
+    <string name="moonlight_profile_scope">Beállítások ehhez</string>
+    <string name="moonlight_profile_override">Egyéni profil használata</string>
+    <string name="moonlight_profile_override_hint">Felülírja a globális alapértékeket ezen a számítógépen. A módosítások a következő kapcsolódáskor lépnek életbe.</string>
+</resources>

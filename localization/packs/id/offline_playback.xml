@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Memeriksa koneksi</string>
+    <string name="offline_playback_checking_message">Menyiapkan pemutaran…</string>
+    <string name="offline_playback_locked">Sumber tidak tersedia</string>
+    <string name="offline_playback_auth">Masuk kembali ke %1$s.</string>
+    <string name="offline_playback_login">Masuk</string>
+    <string name="offline_playback_unavailable">%1$s saat ini tidak tersedia.</string>
+</resources>

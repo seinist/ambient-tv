@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Chỉ PCM</string>
+    <string name="player_local_audio_failed">Không thể phát âm thanh cục bộ với các trình phát khả dụng và định dạng video này. Thử bản âm thanh khác hoặc thay đổi đầu ra âm thanh. Không yêu cầu chuyển mã trên máy chủ.</string>
+    <string name="player_video_compatibility_failed">Không thể phát video cục bộ và luồng tương thích từ máy chủ bị lỗi hoặc không khả dụng.</string>
+    <string name="notice_audio_ac3_conversion">Máy chủ phương tiện chuyển bản âm thanh đã chọn sang AC3; video vẫn có thể được sao chép mà không mã hóa lại.</string>
+    <string name="notice_audio_local_ac3_conversion">Đang chuyển âm thanh sang AC3 trên thiết bị này cho đầu ra hiện tại.</string>
+    <string name="notice_audio_aac_conversion">AC3 không khả dụng hoặc bị lỗi. Đang thử luồng âm thanh AAC tương thích.</string>
+    <string name="notice_audio_conversion_failed">Chuyển đổi âm thanh thất bại. Thử bản âm thanh khác hoặc thử lại; AAC được cung cấp nếu khả dụng.</string>
+    <string name="player_audio_ac3_failed">Không thể phát âm thanh AC3. Thử AAC hoặc chọn bản âm thanh khác.</string>
+    <string name="player_audio_conversion_failed">Không thể tạo luồng âm thanh tương thích. Thử bản âm thanh khác hoặc thử lại.</string>
+    <string name="player_try_aac">Thử AAC</string>
+</resources>

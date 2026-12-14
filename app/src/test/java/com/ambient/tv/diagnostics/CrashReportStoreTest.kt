@@ -42,6 +42,14 @@ class CrashReportStoreTest {
         CrashReportStore(dir.resolve("last_crash.txt")).writeUncaught(1L, "t", huge, header, "p", emptyList())
     }
 
+    @Test fun loggedExitMarkOnlyMovesForwardAndIsSeparateFromCrashRecords() {
+        assertEquals(0L, store.lastLoggedExitMs())
+        store.markLoggedExit(2_000L)
+        store.markLoggedExit(1_000L)
+        assertEquals(2_000L, store.lastLoggedExitMs())
+        assertEquals(0L, store.lastProcessedExitMs())
+    }
+
     @Test fun exitRecordsAreDedupedByLastProcessedTimeAndLimited() {
         val records = (1..5).map { ExitRecord(it * 1_000L, "anr", "Input dispatching timed out", "com.ambient.tv", 100, 1234,
             trace = { ByteArrayInputStream("\"main\" prio=5 tid=1 Blocked\n  at Vlc.stop".toByteArray()) }) }

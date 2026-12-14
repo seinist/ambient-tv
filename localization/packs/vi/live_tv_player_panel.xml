@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Dịch vụ kênh và phát</string>
+    <string name="player_live_tv_timeshift_active">Timeshift đang hoạt động</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift không khả dụng cho luồng này.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift đã bật nhưng không hoạt động cho luồng này.</string>
+    <string name="player_live_tv_timeshift_recording">Bạn đang phát bản ghi. Không thể thay đổi Timeshift tại đây.</string>
+    <string name="player_live_tv_switching">Đang chuyển kênh…</string>
+    <string name="player_live_tv_buffer_size">Kích thước bộ đệm</string>
+    <string name="player_live_tv_buffer_hint">Thay đổi kích thước sẽ khởi động lại bộ đệm Timeshift.</string>
+    <string name="player_live_tv_record_now">Ghi chương trình hiện tại</string>
+    <string name="player_live_tv_record_unavailable">Không thể ghi chương trình hiện tại.</string>
+</resources>

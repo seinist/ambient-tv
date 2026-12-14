@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Chuyển dữ liệu</string>
+    <string name="sync_no_devices">Chưa có thiết bị đã ghép đôi. Hãy ghép đôi hai thiết bị trước.</string>
+    <string name="sync_accounts">Chỉ tài khoản và nguồn</string>
+    <string name="sync_all">Cài đặt + tài khoản và nguồn</string>
+    <string name="sync_sounds">Chỉ âm thanh menu</string>
+    <string name="sync_select_all">Tất cả trừ WireGuard</string>
+    <string name="sync_select_none">Bỏ chọn tất cả</string>
+    <string name="sync_save_first">Trước tiên hãy lưu các cài đặt đang chờ. Cấu hình đã lưu sẽ được chuyển.</string>
+    <string name="sync_waiting">Đang chờ xác nhận trên thiết bị nhận.</string>
+    <string name="sync_profiles_omitted">Hồ sơ hình ảnh của tiêu đề và loạt phim quá lớn để chuyển nên vẫn nằm trên thiết bị này; thiết bị nhận giữ hồ sơ riêng.</string>
+    <string name="sync_another">Chuyển lần khác</string>
+</resources>

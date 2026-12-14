@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">제공업체가 이 지도에 대한 액세스를 허용하지 않습니다. 날씨 설정에서 다른 제공업체를 선택하거나 나중에 다시 시도하세요.</string>
+    <string name="weather_maps_base_missing">기본 지도를 사용할 수 없습니다. 날씨 이미지는 계속 표시됩니다.</string>
+    <string name="weather_maps_choose_hint">날씨 설정에서 이 지도의 제공업체를 선택하세요. 선택한 제공업체만 여기에 표시됩니다.</string>
+    <string name="weather_maps_choose_provider">지도 제공업체</string>
+    <string name="weather_maps_coverage_missing">레이더 범위를 확인할 수 없습니다. 빈 영역이 반드시 맑은 날씨를 의미하지는 않습니다.</string>
+    <string name="weather_maps_daily_time">일일 이미지: %1$s(UTC)</string>
+    <string name="weather_maps_dwd_description">DWD 레이더 반사도 · 독일 및 인근 지역 · 5분 간격 이미지. 범위에 공백이 있을 수 있습니다.</string>
+    <string name="weather_maps_eumetsat_description">전 지구 정지궤도 적외선 합성 영상 · 3시간 간격 이미지. 극지방과 위성 가장자리에 공백이 있을 수 있습니다.</string>
+    <string name="weather_maps_frame_time">이미지: %1$s</string>
+    <string name="weather_maps_full_legend">제공업체 색상 범례</string>
+    <string name="weather_maps_image_description">%2$s 근처의 %1$s 날씨 지도입니다. 저장된 위치가 보이는 범위에 있으면 마커로 표시됩니다.</string>
+    <string name="weather_maps_legend_samples">레이더 반사도(dBZ) · 선택된 색상 값</string>
+    <string name="weather_maps_loading">지도 불러오는 중…</string>
+    <string name="weather_maps_nasa_description">NOAA-20 가시광선 일일 모자이크(UTC). 일일 위성 이미지에는 야간을 포함해 공백이 있을 수 있습니다.</string>
+    <string name="weather_maps_network_disabled">날씨가 꺼져 있습니다. 지도를 불러오려면 설정에서 날씨를 켜세요.</string>
+    <string name="weather_maps_next">이후</string>
+    <string name="weather_maps_no_coverage">이 제공업체에는 이 지도 영역의 데이터가 없습니다. 지도를 이동하거나 날씨 설정에서 다른 제공업체를 선택하세요.</string>
+    <string name="weather_maps_offline">인터넷에 연결되어 있지 않습니다. 저장된 이미지는 원래 시각과 함께 계속 표시됩니다. 새 이미지를 불러오려면 다시 연결한 후 새로고침하세요.</string>
+    <string name="weather_maps_pause">일시 정지</string>
+    <string name="weather_maps_play">재생</string>
+    <string name="weather_maps_previous">이전</string>
+    <string name="weather_maps_rainviewer_description">과거 레이더 · 최대 2시간. 어두운 영역은 레이더 범위 밖이며, 범위 마스크는 장애 반영이 늦을 수 있습니다.</string>
+    <string name="weather_maps_rate_limited">제공업체가 잠시 기다려 달라고 요청했습니다. 저장된 이미지는 계속 사용할 수 있습니다. 나중에 다시 시도하거나 날씨 설정에서 다른 제공업체를 선택하세요.</string>
+    <string name="weather_maps_retry">새로고침</string>
+    <string name="weather_maps_stored">저장된 데이터 / 이전 데이터</string>
+    <string name="weather_maps_unavailable">선택한 제공업체를 현재 사용할 수 없습니다. 저장된 이미지는 계속 표시됩니다. 다시 시도하거나 날씨 설정에서 다른 제공업체를 선택하세요.</string>
+    <string name="weather_maps_width">지도 너비: 중심 기준 약 %1$dkm</string>
+    <string name="weather_maps_zoom_in">확대</string>
+    <string name="weather_maps_zoom_out">축소</string>
+    <string name="weather_player_eumetsat_product">적외선 위성 이미지</string>
+    <string name="weather_player_frame_counter">이미지 %1$d/%2$d</string>
+    <string name="weather_player_frame_error">이 지도 이미지를 불러오거나 디코딩할 수 없습니다. 다시 시도하세요.</string>
+    <string name="weather_player_fullscreen">날씨 플레이어 열기</string>
+    <string name="weather_player_info">정보</string>
+    <string name="weather_player_manifest">지도 타임라인 업데이트: %1$s</string>
+    <string name="weather_player_nasa_product">가시광선 위성 이미지 · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">제품: %1$s</string>
+    <string name="weather_player_radar_product">강수 레이더 / 반사도</string>
+    <string name="weather_player_repeat">반복</string>
+    <string name="weather_player_zoom">확대/축소 수준 %1$d</string>
+</resources>

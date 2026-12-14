@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Redarea înregistrării</string>
+    <string name="live_recording_playback_failed">Înregistrarea continuă. Redarea în timpul înregistrării nu este disponibilă. Sunt necesare MPEG-TS și permisiunea de redare a înregistrărilor.</string>
+    <string name="live_recording_seek_failed">Nu s-a putut derula în înregistrare.</string>
+    <string name="tvh_recording_started">Înregistrarea a început</string>
+</resources>

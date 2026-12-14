@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">소스를 사용할 수 없음 · 저장된 콘텐츠 표시 중</string>
+    <string name="browse_playback_unavailable">이 소스를 사용할 수 없어 재생을 시작할 수 없습니다.</string>
+    <string name="browse_item_removed">이 항목은 더 이상 사용할 수 없습니다.</string>
+</resources>

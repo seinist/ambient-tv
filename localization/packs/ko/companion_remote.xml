@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">방향 패드</string>
+    <string name="remote_tab_mouse">마우스</string>
+    <string name="remote_tab_keyboard">키보드</string>
+    <string name="remote_disconnected">TV 연결 끊김</string>
+    <string name="remote_ready">TV를 제어할 준비가 되었습니다</string>
+    <string name="remote_waiting">제어 비활성</string>
+    <string name="remote_reconnect_hint">TV를 계속 제어하려면 다시 연결하세요.</string>
+    <string name="remote_dpad_hint">화살표로 이동하세요. 가운데 버튼으로 확인합니다.</string>
+    <string name="remote_up">위</string>
+    <string name="remote_down">아래</string>
+    <string name="remote_left">왼쪽</string>
+    <string name="remote_right">오른쪽</string>
+    <string name="remote_ok">OK · 선택</string>
+    <string name="remote_click">TV에서 클릭</string>
+    <string name="remote_mouse_hint">한 손가락으로 이동\n탭하여 클릭\n두 손가락으로 스크롤</string>
+    <string name="remote_sensitivity">감도</string>
+    <string name="remote_keyboard_hint">먼저 TV에서 텍스트 입력란을 선택하세요. 삽입은 작성한 텍스트를 전송하고 삭제 및 Enter는 TV 입력란에서 작동합니다.</string>
+    <string name="remote_rewind">10초 뒤로</string>
+    <string name="remote_forward">10초 앞으로</string>
+    <string name="remote_player_options">추가 플레이어 옵션</string>
+    <string name="remote_tv_back">TV에서 뒤로</string>
+</resources>

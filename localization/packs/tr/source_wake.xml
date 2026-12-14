@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Sunucu yanıt verir vermez bu görünüm kendiliğinden yüklenir.</string>
+    <string name="source_wake_body_attempt">Deneme %1$d / %2$d · en fazla %3$d sn kaldı. Sunucu yanıt verir vermez bu görünüm kendiliğinden yüklenir.</string>
+    <string name="source_wake_body_remaining">En fazla %1$d sn kaldı. Sunucu yanıt verir vermez bu görünüm kendiliğinden yüklenir.</string>
+    <string name="source_wake_header">%1$s · uyandırılıyor</string>
+    <string name="source_wake_header_remaining">%1$s · uyandırılıyor (%2$d sn kaldı)</string>
+    <string name="source_wake_header_starting">%1$s · başlatılıyor</string>
+    <string name="source_wake_starting_body">Sunucu uyandı. Bu görünüm birazdan kendiliğinden yüklenecek.</string>
+    <string name="source_wake_starting_title">%1$s başlatılıyor</string>
+    <string name="source_wake_title">%1$s uyandırılıyor</string>
+</resources>

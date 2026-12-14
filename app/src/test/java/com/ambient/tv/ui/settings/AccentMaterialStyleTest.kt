@@ -13,7 +13,8 @@ import org.junit.Test
 
 class AccentMaterialStyleTest {
     @Test fun stylesHaveStableDistinctKeysAndUnknownFallsBackToSatin() {
-        assertEquals(listOf("satin", "glass", "glow", "pearl", "ceramic", "chrome", "facet", "light"), AccentStyle.entries.map { it.key })
+        assertEquals(listOf("satin", "glass", "glow", "pearl", "ceramic", "chrome", "facet", "light",
+            "smoke", "lacquer", "guilloche", "velvet", "filigree", "anodized"), AccentStyle.entries.map { it.key })
         assertEquals(AccentStyle.SATIN, AccentStyle.fromKey(null))
         assertEquals(AccentStyle.SATIN, AccentStyle.fromKey("invalid"))
         AccentStyle.entries.forEach { assertEquals(it, AccentStyle.fromKey(it.key)) }

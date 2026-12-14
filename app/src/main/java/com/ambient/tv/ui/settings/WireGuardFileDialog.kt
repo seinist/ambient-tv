@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import android.content.Intent
+import com.ambient.tv.ui.common.dialogFooterStart
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -32,6 +33,7 @@ import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.DeviceStorageRoot
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 internal enum class WireGuardBrowseBack { Up, Roots, Dismiss }
@@ -164,7 +166,7 @@ internal fun TextFileImportDialog(
         delay(80)
         val back = returnFocusKey?.let(itemFocus::get)
         returnFocusKey = null
-        if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) runCatching { first.requestFocus() }
+        if (back == null || !runCatching { back.requestFocus() }.getOrDefault(false)) runBestEffort { first.requestFocus() }
     }
 
     AppDialog(
@@ -174,7 +176,7 @@ internal fun TextFileImportDialog(
         captureInitialFocus = false,
         onDismissRequest = ::goUp,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (current == null) {
@@ -190,7 +192,7 @@ internal fun TextFileImportDialog(
                 )
             }
             if (accessMissing) {
-                Text(stringResource(R.string.wg_file_access_needed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.wg_file_access_needed), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
             sources.forEach { item ->
                 TvActionButton(
@@ -212,7 +214,7 @@ internal fun TextFileImportDialog(
             TvActionButton(stringResource(R.string.files_back), ::goUp, Modifier.focusRequester(first), fillWidth = true)
             when {
                 loading -> Text(stringResource(R.string.files_connecting), style = MaterialTheme.typography.bodySmall)
-                failed -> Text(stringResource(R.string.files_connection_error), color = MaterialTheme.colorScheme.error)
+                failed -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.files_connection_error), com.ambient.tv.ui.common.StatusTone.ERROR)
                 entries.isEmpty() -> Text(emptyText, style = MaterialTheme.typography.bodySmall)
             }
             entries.forEach { entry ->

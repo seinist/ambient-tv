@@ -83,7 +83,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
                 .header("Accept-Encoding", "identity").build()
             val raw = transfer.attach(client.newCall(request)).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Module catalog HTTP ${response.code}")
-                val body = response.body ?: throw IOException("Missing release catalog")
+                val body = response.body
                 if (body.contentLength() > 8 * 1024 * 1024) throw IOException("Release catalog too large")
                 val out = java.io.ByteArrayOutputStream()
                 body.byteStream().use { input ->
@@ -147,7 +147,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
             }
             try {
                 if (response.code != 200) throw IOException("Module download HTTP ${response.code}")
-                val body = response.body ?: throw IOException("Missing module response")
+                val body = response.body
                 if (response.header("Content-Encoding")?.equals("identity", ignoreCase = true) == false)
                     throw SystemModuleTrustException("Unexpected module transfer encoding")
                 val length = body.contentLength()

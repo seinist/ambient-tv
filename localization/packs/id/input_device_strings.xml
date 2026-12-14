@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Tampilan pengontrol</string>
+    <string name="input_device_model_hint">Sesuaikan gambar dan label tombol untuk %1$s.</string>
+    <string name="input_device_model_auto">Otomatis: %1$s</string>
+    <string name="input_device_model_generic">Pengontrol umum</string>
+    <string name="input_device_model_xbox">Keluarga Xbox</string>
+    <string name="input_device_model_playstation">Keluarga PlayStation</string>
+    <string name="input_device_model_nintendo">Keluarga Nintendo</string>
+    <string name="input_device_phone_offline">Dipasangkan · luring</string>
+    <string name="input_device_phone_connected">Terhubung</string>
+    <string name="input_device_phone_active">Aktif · pemain %1$d</string>
+    <string name="input_device_connect_phone">Hubungkan ponsel</string>
+    <string name="input_device_no_controller">Hubungkan perangkat atau pasangkan ponsel untuk menetapkan tombol.</string>
+    <string name="input_device_touch_available">Tidak ada perangkat eksternal yang terhubung.</string>
+</resources>

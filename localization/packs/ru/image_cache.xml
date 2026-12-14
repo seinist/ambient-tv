@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Память изображений</string>
+    <string name="settings_image_cache_hint">Объём памяти для обложек. При большем объёме больше изображений остаются загруженными при прокрутке назад.</string>
+    <string name="settings_image_cache_mb">%1$d МБ</string>
+    <string name="settings_image_cache_auto">Автоматически (%1$d МБ)</string>
+    <string name="settings_image_cache_large_warning">Очень большие значения могут привести к нестабильной работе приложения на менее мощных телевизорах.</string>
+    <string name="settings_image_cache_usage">Используется: %1$d из %2$d МБ</string>
+    <string name="settings_card_images_1080">Обложки в 1080p</string>
+    <string name="settings_card_images_1080_hint">На экранах 4K сохраняет в памяти до четырёх раз больше обложек. Обложки становятся немного менее чёткими.</string>
+</resources>

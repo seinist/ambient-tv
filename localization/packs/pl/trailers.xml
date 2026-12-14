@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Na twoim serwerze</string>
+    <string name="trailers_play">Zwiastun</string>
+    <string name="trailers_cinema">Teraz w kinach</string>
+    <string name="trailers_upcoming">Wkrótce</string>
+    <string name="trailers_movies">Popularne filmy</string>
+    <string name="trailers_series">Popularne seriale</string>
+    <string name="trailers_empty">Nie znaleziono zwiastunów do odtworzenia.</string>
+    <string name="trailers_failed">Nie udało się wczytać zwiastunów. Spróbuj ponownie.</string>
+    <string name="trailers_unconfigured">Dodaj własny klucz API TMDB, aby oglądać zwiastuny.</string>
+    <string name="trailers_setup_hint">Z własnym kluczem TMDB.</string>
+    <string name="trailers_api_key">Klucz TMDB lub token odczytu</string>
+    <string name="trailers_key_help">Utwórz klucz na themoviedb.org/settings/api i wklej go tutaj; logowanie w tej aplikacji nie jest wymagane.</string>
+    <string name="trailers_connect">Sprawdź i zapisz</string>
+    <string name="trailers_disconnect">Usuń klucz API</string>
+    <string name="trailers_connected">Dostęp do TMDB skonfigurowany</string>
+    <string name="trailers_key_invalid">TMDB odrzuciło ten klucz. Sprawdź go i spróbuj ponownie.</string>
+    <string name="trailers_settings">Ustawienia zwiastunów</string>
+    <string name="trailers_enable">Włącz zwiastuny</string>
+    <string name="trailers_language">Preferowany język zwiastunów</string>
+    <string name="trailers_auto">Język urządzenia</string>
+    <string name="trailers_retry">Ponów</string>
+    <string name="trailers_back">Wstecz</string>
+    <string name="trailers_partial_failure">Nie udało się sprawdzić zwiastunów niektórych tytułów. Wyświetlane są dostępne wyniki.</string>
+    <string name="trailers_empty_filtered">Żaden tytuł nie pasuje do wybranego filtra.</string>
+    <string name="trailers_empty_title">TMDB nie ma zwiastuna YouTube do odtworzenia dla tego tytułu.</string>
+    <string name="trailers_rate_limited">TMDB ogranicza obecnie liczbę żądań.</string>
+    <string name="trailers_retry_seconds">Spróbuj ponownie za %1$d s.</string>
+    <string name="trailers_not_found">TMDB nie ma już tego tytułu.</string>
+    <string name="trailers_service_unavailable">TMDB jest chwilowo niedostępne.</string>
+    <string name="trailers_view_landscape">Poziomy</string>
+    <string name="trailers_view_poster">Plakaty</string>
+    <string name="trailers_view_list">Lista</string>
+    <string name="trailers_sort_default">Kolejność TMDB</string>
+    <string name="trailers_sort_date">Data premiery</string>
+    <string name="trailers_filter_official">Tylko oficjalne</string>
+    <string name="trailers_filter_trailers">Tylko zwiastuny</string>
+    <string name="trailers_filter_teasers">Tylko teasery</string>
+</resources>

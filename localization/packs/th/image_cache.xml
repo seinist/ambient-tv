@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">หน่วยความจำรูปภาพ</string>
+    <string name="settings_image_cache_hint">พื้นที่หน่วยความจำสำหรับภาพปก เพิ่มพื้นที่เพื่อเก็บภาพที่โหลดไว้ได้มากขึ้นเมื่อเลื่อนย้อนกลับ</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">อัตโนมัติ (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">ค่าที่สูงมากอาจทำให้แอปไม่เสถียรบนทีวีที่มีประสิทธิภาพต่ำ</string>
+    <string name="settings_image_cache_usage">กำลังใช้: %1$d จาก %2$d MB</string>
+    <string name="settings_card_images_1080">ภาพปก 1080p</string>
+    <string name="settings_card_images_1080_hint">บนหน้าจอ 4K จะเก็บภาพปกในหน่วยความจำได้มากขึ้นถึงสี่เท่า ภาพปกจะคมชัดน้อยลงเล็กน้อย</string>
+</resources>

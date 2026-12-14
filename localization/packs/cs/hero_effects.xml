@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Polární záře</string>
+    <string name="settings_home_hero_cinema">Světlo kina</string>
+    <string name="settings_home_hero_prism">Hranol</string>
+    <string name="settings_home_hero_dusk">Soumrak</string>
+    <string name="settings_home_hero_ember">Žhavé uhlíky</string>
+    <string name="settings_home_hero_tide">Příliv</string>
+    <string name="settings_home_hero_focus">Zaostření</string>
+    <string name="settings_home_hero_moon">Měsíční svit</string>
+    <string name="settings_home_hero_mist">Mlha</string>
+    <string name="settings_home_hero_candle">Světlo svíček</string>
+    <string name="settings_home_hero_stardust">Hvězdný prach</string>
+    <string name="settings_home_hero_projector">Projektor</string>
+    <string name="settings_home_hero_breath">Pulzování barev</string>
+</resources>

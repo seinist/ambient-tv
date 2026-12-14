@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">TVHeadend द्वारा बताए गए HbbTV ऐप टीवी स्ट्रीम पहले शुरू किए बिना खोले जा सकते हैं। कुछ ऐप को फिर भी प्रसारण चैनल चाहिए: ज़रूरत होने पर चैनल देखें और प्लेयर में HbbTV कंट्रोल इस्तेमाल करें।</string>
+    <string name="tvh_hbbtv_browse_empty">इन चैनलों के लिए कोई HbbTV ऐप नहीं बताया गया। TVHeadend मेटाडेटा जाँचें और रीफ़्रेश करें।</string>
+    <string name="tvh_hbbtv_watch_channel">चैनल देखें</string>
+    <string name="settings_tvh_htsp_port">HTSP पोर्ट (HbbTV खोज)</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Экран</string>
+    <string name="game_display_rate">Согласовать частоту обновления</string>
+    <string name="game_display_rate_off">Выкл.</string>
+    <string name="game_display_rate_on">При запуске и остановке</string>
+    <string name="game_display_resolution">Разрешение экрана</string>
+    <string name="game_display_system">Системное значение по умолчанию</string>
+    <string name="game_display_display">Автоматически · полное разрешение экрана</string>
+    <string name="game_display_game">Автоматически · разрешение игры</string>
+    <string name="game_display_performance">Автоматически · производительность (до 1080p)</string>
+    <string name="game_display_prefer_double">Предпочитать удвоенную частоту обновления</string>
+    <string name="game_display_scope">Применить настройки к</string>
+    <string name="game_display_global">Все игры</string>
+    <string name="game_display_core">Ядро</string>
+    <string name="game_display_game_scope">Игра</string>
+    <string name="game_display_inherit">Использовать унаследованные настройки</string>
+    <string name="game_display_source">Вывод игры</string>
+    <string name="game_display_output">Вывод изображения</string>
+    <string name="game_display_unavailable">Сохранённый режим недоступен</string>
+    <string name="game_display_failed">Нет совместимого режима экрана.</string>
+    <string name="game_display_hint">Доступны только поддерживаемые режимы экрана. Внутреннее разрешение игры не меняется. При выходе восстанавливается исходный режим экрана.</string>
+    <string name="game_display_fixed_hint">Выбранный вручную режим фиксирует разрешение и частоту обновления.</string>
+    <string name="game_display_switching">Настройка экрана…</string>
+    <string name="game_display_netplay">Переключение режимов экрана отключено во время сетевой игры.</string>
+    <string name="game_display_unknown">Неизвестно</string>
+    <string name="game_display_prefer_double_on">Вкл.</string>
+</resources>

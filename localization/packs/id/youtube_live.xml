@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Siaran langsung belum dimulai</string>
+    <string name="youtube_live_planned">Dijadwalkan</string>
+    <string name="youtube_live_start_at">Dijadwalkan: %1$s</string>
+    <string name="youtube_live_countdown">Dimulai dalam %1$s</string>
+    <string name="youtube_live_delayed">Siaran belum dimulai. Waktu mulai yang dijadwalkan telah berlalu.</string>
+    <string name="youtube_live_unknown_time">Siaran belum langsung. Waktu mulai belum tersedia.</string>
+    <string name="youtube_live_wait">Tunggu hingga mulai</string>
+    <string name="youtube_live_stop_waiting">Berhenti menunggu</string>
+    <string name="youtube_live_check">Periksa lagi</string>
+    <string name="youtube_live_checking">Memeriksa siaran…</string>
+    <string name="youtube_live_waiting_hint">Selama layar ini terbuka, kami memeriksa setiap 30 detik dan memutar saat siaran tersedia.</string>
+    <string name="youtube_live_check_failed">Tidak dapat memeriksa siaran. Silakan coba lagi.</string>
+</resources>

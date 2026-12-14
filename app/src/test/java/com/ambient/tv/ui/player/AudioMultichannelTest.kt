@@ -8,10 +8,13 @@ import com.ambient.tv.data.local.memoryPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.After
 import org.junit.Test
 
 /** Multichannel/passthrough fixes: TV routes, forced channels, summaries and server targets. */
 class AudioMultichannelTest {
+
     private val ac3 = AudioFormat.ENCODING_AC3
     private val eac3 = AudioFormat.ENCODING_E_AC3
     private fun speaker() = AudioRouteDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, emptySet(), 2)
@@ -116,6 +119,40 @@ class AudioMultichannelTest {
         assertEquals(6, session.options.forceChannels)
     }
 
+    @Test fun stereoRecoveryReportsTwoChannelsEvenOnMultichannelRoute() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", false)
+        session.updateRoute(AudioRouteCapabilities(emptySet(), 8, true))
+        session.update(session.options.copy(output = "pcm", forceChannels = 6))
+        // Force is a minimum, not a cap; an eight-channel route remains eight-channel.
+        assertEquals(8, session.outputPcmChannels)
+        session.forceStereoPcm = true
+        assertEquals(2, session.outputPcmChannels)
+        assertEquals("stereo", session.outputPlan().channels)
+        session.forceStereoPcm = false
+        assertEquals(8, session.outputPcmChannels)
+    }
+
+    @Test fun encodedDeviceRejectionKeepsMultichannelPcmAndIsRendererScoped() {
+        val prefs = AppPreferences(memoryPreferences())
+        val route = AudioRouteCapabilities(setOf("ac3"), 8, true)
+        val session = AudioSession(prefs, "vlc", true).apply {
+            updateRoute(route)
+            sourceCodec = "ac3"
+            sourceChannels = 6
+        }
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+        session.encodedOutputRejected = true
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        assertEquals(8, session.outputPcmChannels)
+        val rebuilt = AudioSession(prefs, "vlc", true).apply { restoreFromSession(session) }
+        assertTrue(rebuilt.encodedOutputRejected)
+        val mpv = AudioSession(prefs, "mpv", true).apply { restoreFromSession(session) }
+        assertFalse(mpv.encodedOutputRejected)
+        session.routeDevicesChanged(route)
+        assertFalse(session.encodedOutputRejected)
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+    }
+
     @Test fun outputFailuresDoNotFollowToAnotherRenderer() {
         val preferences = AppPreferences(memoryPreferences())
         val failed = AudioSession(preferences, "mpv", sourcePassthrough = false).apply {
@@ -154,6 +191,30 @@ class AudioMultichannelTest {
         assertEquals(null, audioOutputKind(emptyList()))
     }
 
+    @Test fun liveSummaryUsesSelectedAudioPlanInsteadOfRouteBitstreamCapability() {
+        val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 8, true)
+        val options = AudioOptions(output = "auto")
+        val aac = planAudioOutput(options, "aac", route, "media3", true, sourceChannels = 2)
+        val summary = audioRouteSummary(route, options, true, 2, plan = aac)
+        assertFalse(summary.bitstream)
+        assertEquals(AudioOutputMode.PCM, summary.plannedMode)
+        val encoded = planAudioOutput(options, "ac3", route, "media3", true, sourceChannels = 6)
+        assertTrue(audioRouteSummary(route, options, true, 6, plan = encoded).bitstream)
+        assertEquals(null, audioRouteSummary(route, options, true, null).plannedMode)
+    }
+
+    @Test fun liveSummaryReportsEffectiveStereoFallbackWithoutChangingSavedSettings() {
+        val route = AudioRouteCapabilities(setOf("ac3"), 8, true)
+        val options = AudioOptions(output = "auto", forceChannels = 8)
+        val plan = AudioOutputPlan(AudioOutputMode.PCM, channels = "stereo")
+        val summary = audioRouteSummary(route, options, true, 6, plan = plan, forceStereoPcm = true)
+        assertEquals(2, summary.channels)
+        assertEquals(0, summary.forcedChannels)
+        assertFalse(summary.bitstream)
+        assertTrue(summary.stereoMixHint)
+        assertEquals(8, options.forceChannels)
+    }
+
     // F1: plan log
 
     @Test fun planLogNamesSwitchesAndDevices() {
@@ -190,7 +251,7 @@ class AudioMultichannelTest {
     }
 
     @Test fun serverPrefersEac3WhenPcmWouldDownmixAndTheOutputConfirmsIt() {
-        AudioCodecRejects.clear()
+
         val arc = AudioRouteCapabilities(setOf("eac3"), 2, false, "tv")
         assertEquals("eac3", serverAudioTarget(AudioOptions(output = "source"), arc, 6, sourcePassthrough = true))
         // Passthrough switched off: stays PCM.

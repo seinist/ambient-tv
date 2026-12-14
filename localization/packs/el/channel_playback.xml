@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Απομνημονεύτηκε για αυτό το κανάλι.</string>
+    <string name="channel_renderer_default">Καθολική προεπιλογή: %1$s</string>
+    <string name="channel_renderer_saved">Αποθηκεύτηκε για αυτό το κανάλι: %1$s</string>
+    <string name="channel_renderer_live_preset">Προεπιλογή ζωντανής τηλεόρασης: %1$s</string>
+    <string name="channel_renderer_video_preset">Γενική προεπιλογή ανά πλάτος βίντεο: %1$s</string>
+    <string name="channel_renderer_manual">Χειροκίνητη επιλογή: %1$s</string>
+    <string name="channel_renderer_recovery">Εναλλακτική μετά από σφάλμα αναπαραγωγής: %1$s</string>
+    <string name="channel_renderer_dv">Προστασία Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">Το MPV δεν είναι διαθέσιμο. Ενεργός μηχανισμός απόδοσης: %1$s</string>
+</resources>

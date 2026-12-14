@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">고급</string>
+    <string name="companion_connect">연결</string>
+    <string name="companion_detail_connection">연결</string>
+    <string name="companion_detail_connection_hint">이 TV의 VPN, 포트 및 Wake-on-LAN 설정입니다. TV가 자동으로 검색되지 않거나 TV를 깨워야 할 때만 필요합니다.</string>
+    <string name="companion_details">세부 정보</string>
+    <string name="companion_empty_body">이 휴대전화를 TV와 한 번 페어링하세요. 그러면 TV를 제어하고, 미디어를 보내고, 설정을 전송할 수 있습니다.</string>
+    <string name="companion_empty_title">아직 페어링된 TV가 없음</string>
+    <string name="companion_overview_connected">%1$s에 연결됨</string>
+    <string name="companion_overview_disconnected">연결되지 않음</string>
+    <string name="companion_overview_paired_count">페어링된 TV: %1$d대</string>
+    <string name="companion_pair_tv">TV 페어링</string>
+    <string name="companion_pairing_cant_scan">스캔할 수 없나요? 코드를 입력하세요</string>
+    <string name="companion_pairing_compare_title">코드 비교</string>
+    <string name="companion_pairing_done">완료</string>
+    <string name="companion_pairing_done_body">이제 TV를 제어하고, 미디어를 보내고, 설정을 전송할 수 있습니다.</string>
+    <string name="companion_pairing_done_title">%1$s과(와) 페어링됨</string>
+    <string name="companion_pairing_failed">페어링에 실패했습니다. TV에서 새 코드를 만들고 다시 시도하세요.</string>
+    <string name="companion_pairing_found">찾음: %1$s</string>
+    <string name="companion_pairing_more">추가 옵션</string>
+    <string name="companion_pairing_next_scan">다음: QR 코드 스캔</string>
+    <string name="companion_pairing_no_tv_found">아직 TV를 찾지 못했습니다. TV에서 ‘휴대전화 페어링’이 열려 있고 두 기기가 같은 Wi-Fi에 연결되어 있나요?</string>
+    <string name="companion_pairing_prepare_body">TV에서 Ambient TV를 열고 설정 › 기기 및 네트워크 › 휴대전화 페어링 › ‘휴대전화 페어링’으로 이동하세요. TV에 QR 코드와 코드가 표시됩니다. 두 기기가 같은 Wi-Fi에 연결되어 있어야 합니다.</string>
+    <string name="companion_pairing_prepare_title">TV에서 페어링 시작</string>
+    <string name="companion_pairing_scan_title">TV의 QR 코드 스캔</string>
+    <string name="companion_pairing_step">3단계 중 %1$d단계</string>
+    <string name="companion_pairing_title">TV 페어링</string>
+    <string name="companion_pairing_wait_tv">TV에서 확인을 기다리는 중…</string>
+    <string name="companion_qr_expires">%1$s 동안 유효</string>
+    <string name="companion_qr_renew">새 코드 만들기</string>
+    <string name="companion_tv_controlled">%1$s에서 이 TV를 제어하는 중</string>
+    <string name="companion_tv_no_phones">아직 페어링된 휴대전화가 없습니다.</string>
+    <string name="companion_tv_paired_phones">페어링된 휴대전화</string>
+    <string name="companion_tv_status_off">수신 꺼짐 – 휴대전화를 연결할 수 없습니다. ‘휴대전화 페어링’을 열면 켜집니다.</string>
+    <string name="companion_tv_status_on">수신 중 · 페어링된 휴대전화: %1$d대</string>
+</resources>

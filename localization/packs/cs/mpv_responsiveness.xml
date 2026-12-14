@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Přehrávač neodpovídá</string>
+    <string name="mpv_unresponsive_body">Zpracování videa trvá déle, než se očekávalo. Můžete počkat nebo ukončit přehrávání. Přehrávač uvolní prostředky, až začne opět odpovídat.</string>
+    <string name="mpv_unresponsive_wait">Počkat</string>
+</resources>

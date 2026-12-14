@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">จอภาพ</string>
+    <string name="moonlight_display_refresh">จับคู่อัตรารีเฟรชของจอภาพ</string>
+    <string name="moonlight_display_output">เอาต์พุตจอภาพจริง</string>
+    <string name="moonlight_display_system">ค่าเริ่มต้นของระบบ</string>
+    <string name="moonlight_display_stream">อัตโนมัติ · ความละเอียดสตรีม</string>
+    <string name="moonlight_display_full">อัตโนมัติ · ความละเอียดเต็มของจอภาพ</string>
+    <string name="moonlight_display_performance">อัตโนมัติ · ประสิทธิภาพ (สูงสุด 1080p)</string>
+    <string name="moonlight_display_double">เลือกอัตรารีเฟรชสองเท่าก่อน</string>
+    <string name="moonlight_display_off">ปิด</string>
+    <string name="moonlight_display_on">เปิด</string>
+    <string name="moonlight_display_unavailable">โหมดที่บันทึกไว้ไม่พร้อมใช้งาน</string>
+    <string name="moonlight_display_hint">มีผลในการเชื่อมต่อครั้งถัดไป ความละเอียดและอัตราเฟรมของสตรีมจะไม่เปลี่ยนแปลง โหมดที่ไม่รองรับจะใช้ทางเลือกสำรองที่ปลอดภัย และคืนค่าจอภาพเดิมเมื่อออก</string>
+    <string name="moonlight_display_switching">กำลังปรับจอภาพ…</string>
+    <string name="moonlight_display_fallback">โหมดจอภาพที่ร้องขอไม่พร้อมใช้งาน จึงใช้เอาต์พุตปัจจุบัน</string>
+    <string name="moonlight_display_actual">เอาต์พุตจอภาพ: %1$s</string>
+    <string name="moonlight_display_source">คำขอสตรีม: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">ไม่ทราบ</string>
+</resources>

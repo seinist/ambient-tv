@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 
 enum class BrowseViewMode { GRID, LIST }
 enum class BrowseSort { TITLE, YEAR }
@@ -40,6 +44,7 @@ class FilteredBrowseViewModel internal constructor(
     private val readItems: suspend (String, String) -> Result<List<MediaItem>>,
     private val prepareRefresh: suspend (Set<String>) -> Unit,
     private val savedItems: FilteredBrowseCache? = null,
+    private val sortDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     @Inject constructor(
         savedStateHandle: SavedStateHandle,
@@ -79,6 +84,7 @@ class FilteredBrowseViewModel internal constructor(
     val refreshError: StateFlow<String?> = _refreshError.asStateFlow()
 
     private var loadJob: Job? = null
+    private var sortJob: Job? = null
     private var loadRevision = 0L
     private var playbackReturnRevision = 0L
     /** Immediate focus memory: Loaded is deliberately not emitted for every DPAD move. */
@@ -116,6 +122,7 @@ class FilteredBrowseViewModel internal constructor(
         val revision = ++loadRevision
         loadJob?.cancel()
         if (savedItems?.refreshScope() == true) {
+            sortJob?.cancel()
             sourceItems = emptyList()
             sessionFocusedRatingKey = null
             playbackReturnRevision = 0L
@@ -131,19 +138,23 @@ class FilteredBrowseViewModel internal constructor(
             try {
                 if (_uiState.value !is FilteredBrowseUiState.Loaded) {
                     com.ambient.tv.util.suspendResult { savedItems?.read() }.getOrNull()?.let { cached ->
-                        if (revision != loadRevision || (requestScope != null && !savedItems.isCurrent(requestScope))) return@launch
-                        sourceItems = cached
-                        _uiState.value = buildLoaded()
+                        if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
+                        publishFetchedItems(cached, revision, requestScope)
                     }
                 }
+                // Cache sorting now suspends; recheck the account and request before a network read.
+                if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                 val result = com.ambient.tv.util.suspendResult {
                     if (refreshCaches) prepareRefresh(reconnectSources)
+                    // Preparation can suspend across a server/account switch or a newer load.
+                    currentCoroutineContext().ensureActive()
+                    if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                     readItems(kind, id).getOrThrow()
                 }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                if (revision != loadRevision || (requestScope != null && !savedItems.isCurrent(requestScope))) return@launch
+                if (revision != loadRevision || !scopeCurrent(requestScope)) return@launch
                 result.fold(
-                    onSuccess = { sourceItems = it; savedItems?.write(it); _uiState.value = buildLoaded() },
+                    onSuccess = { savedItems?.write(it); publishFetchedItems(it, revision, requestScope) },
                     onFailure = {
                         if (_uiState.value !is FilteredBrowseUiState.Loaded) {
                             _uiState.value = FilteredBrowseUiState.Error(it.message.orEmpty())
@@ -160,7 +171,12 @@ class FilteredBrowseViewModel internal constructor(
     fun setViewMode(mode: BrowseViewMode) {
         if (mode == viewMode()) return
         preferences.setSectionViewMode(stateKey, mode.name)
-        if (_uiState.value is FilteredBrowseUiState.Loaded) _uiState.value = buildLoaded()
+        val current = _uiState.value as? FilteredBrowseUiState.Loaded ?: return
+        if (!scopeCurrent(savedItems?.scopeKey)) { load(); return }
+        // A layout-only change does not alter the published item order.
+        _uiState.value = current.copy(viewMode = mode, focusedRatingKey = preferences.sectionFocus(focusScopeKey))
+        // A settings import can change the stored sort independently of the filter controls.
+        if (requestedSort() != SortRequest(current.sort, current.sortDescending) && sortJob?.isActive != true) requestSort()
     }
 
     fun setSort(selectedSort: BrowseSort) {
@@ -168,12 +184,12 @@ class FilteredBrowseViewModel internal constructor(
         val descending = selectedSort == BrowseSort.YEAR
         preferences.setSectionSort(stateKey, selectedSort.name)
         preferences.setSectionSortOrder(stateKey, if (descending) "DESCENDING" else "ASCENDING")
-        if (_uiState.value is FilteredBrowseUiState.Loaded) _uiState.value = buildLoaded()
+        requestSort()
     }
 
     fun setSortDescending(descending: Boolean) {
         preferences.setSectionSortOrder(stateKey, if (descending) "DESCENDING" else "ASCENDING")
-        if (_uiState.value is FilteredBrowseUiState.Loaded) _uiState.value = buildLoaded()
+        requestSort()
     }
 
     fun onItemFocused(item: MediaItem) {
@@ -199,17 +215,63 @@ class FilteredBrowseViewModel internal constructor(
         else -> sort == BrowseSort.YEAR
     }
 
-    private fun buildLoaded(): FilteredBrowseUiState.Loaded {
+    private data class SortRequest(val sort: BrowseSort, val descending: Boolean)
+
+    private fun requestedSort(): SortRequest {
         val sort = sort()
-        val descending = sortDescending(sort)
-        val items = when (sort) {
-            BrowseSort.TITLE -> if (descending) sourceItems.sortedByDescending { it.title.lowercase() } else sourceItems.sortedBy { it.title.lowercase() }
-            BrowseSort.YEAR -> sourceItems.sortedWith(
-                (if (descending) compareByDescending<MediaItem> { it.year ?: 0 } else compareBy { it.year ?: Int.MAX_VALUE })
-                    .thenBy { it.title.lowercase() },
-            )
+        return SortRequest(sort, sortDescending(sort))
+    }
+
+    private fun scopeCurrent(scope: String?): Boolean = scope == null || savedItems?.isCurrent(scope) == true
+
+    private suspend fun sorted(items: List<MediaItem>, request: SortRequest): List<MediaItem> {
+        val current = _uiState.value as? FilteredBrowseUiState.Loaded
+        if (items === sourceItems && current != null &&
+            current.sort == request.sort && current.sortDescending == request.descending
+        ) return current.items
+        return withContext(sortDispatcher) {
+            val context = currentCoroutineContext()
+            sortFilteredBrowseItems(items, request.sort, request.descending) { context.ensureActive() }
         }
-        return FilteredBrowseUiState.Loaded(title, items, viewMode(), sort, descending,
-            preferences.sectionFocus(focusScopeKey), playbackReturnRevision)
+    }
+
+    /** Fetches and interactive sorting may overlap. Only commit the latest order for the current source. */
+    private suspend fun publishItems(
+        items: List<MediaItem>,
+        valid: () -> Boolean,
+        replaceSource: Boolean,
+    ) {
+        while (valid()) {
+            val request = requestedSort()
+            val ordered = sorted(items, request)
+            currentCoroutineContext().ensureActive()
+            if (!valid()) return
+            // Settings can change while a large sort is on the worker. Never publish an obsolete order.
+            if (request != requestedSort()) continue
+            if (replaceSource) {
+                sortJob?.cancel()
+                sourceItems = items
+            }
+            _uiState.value = FilteredBrowseUiState.Loaded(
+                title, ordered, viewMode(), request.sort, request.descending,
+                preferences.sectionFocus(focusScopeKey), playbackReturnRevision,
+            )
+            return
+        }
+    }
+
+    private suspend fun publishFetchedItems(items: List<MediaItem>, revision: Long, scope: String?) {
+        publishItems(items, valid = { revision == loadRevision && scopeCurrent(scope) }, replaceSource = true)
+    }
+
+    private fun requestSort() {
+        if (_uiState.value !is FilteredBrowseUiState.Loaded) return
+        val scope = savedItems?.scopeKey
+        if (!scopeCurrent(scope)) { load(); return }
+        val items = sourceItems
+        sortJob?.cancel()
+        sortJob = viewModelScope.launch {
+            publishItems(items, valid = { items === sourceItems && scopeCurrent(scope) }, replaceSource = false)
+        }
     }
 }

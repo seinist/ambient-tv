@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Scegli una TV</string>
+    <string name="companion_add_tv">Associa un’altra TV</string>
+    <string name="companion_change_tv">Scegli un altro dispositivo</string>
+    <string name="sync_loading">Caricamento impostazioni…</string>
+    <string name="sync_save_reload">Salva impostazioni in sospeso</string>
+    <string name="sync_send_action">Trasferisci</string>
+    <string name="sync_retry_connection">Riconnetti</string>
+    <string name="sync_content_label">Cosa vuoi trasferire?</string>
+    <string name="sync_preferences">Solo impostazioni</string>
+    <string name="sync_preferences_hint">Trasferisce aspetto, lingua, preferenze di riproduzione e suoni del menu. Account, fonti e sessioni restano invariati.</string>
+    <string name="sync_accounts_hint">Scegli gli account e le fonti di rete da aggiungere o aggiornare sul dispositivo ricevente.</string>
+    <string name="sync_confirmation_hint">Tieni Ambient TV aperta su entrambi i dispositivi. Conferma l’importazione sulla TV.</string>
+    <string name="sync_wireguard_hint">WireGuard è selezionato. Non usare la stessa chiave VPN su entrambi i dispositivi contemporaneamente.</string>
+    <string name="sync_credentials_on">Include password e chiavi (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Il ricevente chiede conferma.</string>
+    <string name="sync_credentials_off">Senza password o chiavi. L’accesso IPTV richiede questa opzione.</string>
+    <string name="sync_sessions_on">Il ricevente accede a Plex, Jellyfin, Emby, SmartTube e Spotify. Per Telegram (Monogram) occorre accedere separatamente sul dispositivo.</string>
+    <string name="sync_sessions_off">Senza sessioni di accesso: accedi nuovamente sul ricevente.</string>
+    <string name="companion_include_sessions">Includi sessioni di accesso</string>
+    <string name="sync_more_options">Altre opzioni</string>
+    <string name="sync_reload">Ricarica impostazioni attuali</string>
+    <string name="companion_setup_phone">Telecomando TV e associazione</string>
+    <string name="companion_setup_tv">Configura con il telefono</string>
+    <string name="sync_phone_to_tv_only">Il trasferimento è disponibile solo dal telefono alla TV. Inizia sul telefono e conferma qui sulla TV.</string>
+</resources>

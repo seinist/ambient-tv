@@ -1,6 +1,9 @@
 package com.ambient.tv.ui.detail
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.theme.screenGutter
 import com.ambient.tv.ui.mobile.DeviceActionRow
@@ -101,9 +104,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -160,9 +165,11 @@ import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
 import com.ambient.tv.ui.common.rememberBrowsePlaybackReturn
 import com.ambient.tv.ui.common.rememberPlaybackReturnOnEntry
 import com.ambient.tv.ui.common.isActiveNavigationDestination
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.trailers.rememberTrailerAvailable
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -187,8 +194,46 @@ fun DetailScreen(
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(viewModel.reconnectSources, viewModel::load)
     val uiState = viewModel.uiState.collectAsCurrentState()
     ThemeMusicEffect(viewModel.themeMusicPlayer, (uiState as? DetailUiState.Loaded)?.themeMusic)
+    // "Play when ready": the wish survives the switch from the locked preview to the full page,
+    // and starts playback once the woken server answers (or ends quietly if it never does).
+    val loadedState = uiState as? DetailUiState.Loaded
+    // One detail page per navigation entry: the wish belongs to this page (and survives recreation).
+    var playWhenReady by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var playWhenReadyChecked by remember { mutableStateOf(false) }
+    val currentOnPlay by androidx.compose.runtime.rememberUpdatedState(onPlay)
+    LaunchedEffect(playWhenReady, loadedState?.connectionVerified, loadedState?.offline, loadedState?.removed,
+        loadedState?.connectionChecking, loadedState?.metadataRefreshing) {
+        val state = loadedState ?: return@LaunchedEffect
+        if (!playWhenReady) return@LaunchedEffect
+        val server = playWhenReadyServerName(state.item)
+        when {
+            state.connectionChecking -> playWhenReadyChecked = true
+            state.connectionVerified && !state.offline && !state.removed && !state.metadataRefreshing -> {
+                playWhenReady = false
+                playWhenReadyChecked = false
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "play-when-ready", message = R.string.notice_play_when_ready_started, args = listOf(server),
+                    phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                ))
+                currentOnPlay(state.item, 0, false)
+            }
+            playWhenReadyChecked || state.removed -> {
+                playWhenReady = false
+                playWhenReadyChecked = false
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "play-when-ready", message = R.string.notice_play_when_ready_failed, args = listOf(server),
+                    phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                ))
+            }
+        }
+    }
+    // The two data-driven skeleton states below; the short focus-preparation skeleton of a loaded
+    // page is not a load and is left out, so the page eases in when its data arrives.
+    val loadingSkeleton = uiState is DetailUiState.Loading || (uiState as? DetailUiState.Loaded)?.let {
+        it.metadataRefreshing && !it.connectionVerified && !it.offline && !it.removed
+    } == true
     BrowseFocusReturnScope {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().skeletonReveal(loading = loadingSkeleton)) {
         when (val state = uiState) {
             DetailUiState.Loading -> {
                 BrowseFocusHoldEntry(true)
@@ -198,31 +243,48 @@ fun DetailScreen(
             is DetailUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 BrowseFocusHoldEntry(false)
                 ReportSidebarContentReady(true)
+                val retryFocus = remember { FocusRequester() }
+                BrowseFocusContentIdentity("detail-error:${viewModel.focusScope}", restoreInitialTarget = true)
+                BrowseFocusInitialTarget("detail:retry")
                 StatePanel(
                     title = stringResource(R.string.detail_load_failed),
                     body = state.messageRes?.let { stringResource(it) } ?: state.message.ifBlank { stringResource(R.string.error_generic) },
                     actionLabel = stringResource(R.string.offline_detail_retry),
                     onAction = viewModel::retryConnection,
                     actionLoading = viewModel.connectionRetrying.collectAsState().value,
+                    actionModifier = Modifier.browseFocusTarget("detail:retry").focusRequester(retryFocus),
                 )
                 PageUtilityBar(
                     onBack = onBack,
                     onSettings = onOpenSettings,
+                    onDown = { runCatching { retryFocus.requestFocus() }.getOrDefault(false) },
                     leftNavigatesBack = false,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }
             is DetailUiState.Loaded -> {
-                if (!state.connectionVerified || state.offline || state.removed) {
+                if (state.metadataRefreshing && !state.connectionVerified && !state.offline && !state.removed) {
+                    BrowseFocusHoldEntry(true)
+                    ReportSidebarContentReady(false)
+                    DetailLoadingSkeleton(onBack = onBack, onOpenSettings = onOpenSettings, requestInitialFocus = false)
+                } else if (!state.connectionVerified || state.offline || state.removed) {
                     BrowseFocusHoldEntry(false)
                     ReportSidebarContentReady(true)
                     LockedDetailPreview(
                         item = state.item,
                         checking = state.connectionChecking,
                         removed = state.removed,
+                        canWake = rememberCanWakeSystem(com.ambient.tv.data.browse.mediaProvider(state.item.ratingKey)),
                         onRetry = viewModel::retryConnection,
                         onBack = onBack,
                         onOpenSettings = onOpenSettings,
+                        playWhenReady = playWhenReady,
+                        onPlayWhenReady = if (playsDirectly(state.item)) ({
+                            playWhenReady = true
+                            playWhenReadyChecked = false
+                            viewModel.retryConnection()
+                        }) else null,
+                        onCancelPlayWhenReady = { playWhenReady = false; playWhenReadyChecked = false },
                     )
                 } else {
                     val focusScope = viewModel.focusScope
@@ -295,6 +357,27 @@ fun DetailScreen(
     }
 }
 
+/** Items whose play action starts playback itself (not a series or season picking an episode). */
+private fun playsDirectly(item: MediaItem): Boolean =
+    item.type.lowercase() in setOf("movie", "episode", "clip", "video", "track")
+
+/** The name of the item's server as the network panel shows it, else its system's name. */
+private fun playWhenReadyServerName(item: MediaItem): String {
+    val system = com.ambient.tv.data.browse.mediaProvider(item.ratingKey)
+    return com.ambient.tv.connectivity.NetworkOverview.state.value.servers
+        .firstOrNull { server -> server.services.any { it.system == system || it.system.startsWith("$system:") } }?.name
+        ?: com.ambient.tv.ui.common.MediaSystem.fromKey(system)?.brand
+        ?: system
+}
+
+/** The item's server is offline and a Wake-on-LAN packet can reach it (its own MAC or a sibling's). */
+@Composable
+private fun rememberCanWakeSystem(system: String): Boolean {
+    val gateVm: com.ambient.tv.ui.home.UnreachableServerViewModel = hiltViewModel()
+    val gate by gateVm.state.collectAsState()
+    return system in gate.wakeReady
+}
+
 /**
  * A cached item's useful, deliberately small preview. The full detail composition (and its
  * focus registrations, menus and episode callbacks) does not exist while access is unverified.
@@ -307,17 +390,29 @@ internal fun LockedDetailPreview(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** The server is known offline and Wake-on-LAN can reach it: the action wakes it. */
+    canWake: Boolean = false,
+    /** Playback starts by itself once the woken server answers. */
+    playWhenReady: Boolean = false,
+    /** Wake the server and play then; null for items that do not play directly (series, seasons). */
+    onPlayWhenReady: (() -> Unit)? = null,
+    onCancelPlayWhenReady: () -> Unit = {},
 ) {
     BrowseFocusContentIdentity("locked-detail:${item.ratingKey}", restoreInitialTarget = true)
     BrowseFocusInitialTarget("detail:retry")
     val focus = remember(item.ratingKey) { FocusRequester() }
+    val wakeFocus = remember(item.ratingKey) { FocusRequester() }
+    val backFocus = remember(item.ratingKey) { FocusRequester() }
+    val lastAction = remember(item.ratingKey) { object { var target = focus } }
+    fun actionFocus(requester: FocusRequester): Modifier = Modifier.focusRequester(requester)
+        .onFocusChanged { if (it.isFocused) lastAction.target = requester }
     val handheld = LocalHandheldUi.current
     val active = isActiveNavigationDestination()
     val pending = com.ambient.tv.ui.navigation.LocalSidebarContentPending.current
     LaunchedEffect(item.ratingKey, handheld, active, pending) {
         if (!handheld && active && !pending) {
             withFrameNanos { }
-            runCatching { focus.requestFocus() }
+            runBestEffort { focus.requestFocus() }
         }
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -368,21 +463,52 @@ internal fun LockedDetailPreview(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        if (!removed) Text(stringResource(R.string.offline_detail_connection_description),
+                        val wake = canWake && !removed
+                        // The wish stays visible (with its cancel action) while the server wakes.
+                        val playReady = !removed && onPlayWhenReady != null && (wake || playWhenReady)
+                        if (!removed) Text(
+                            if (playReady && playWhenReady) stringResource(R.string.detail_play_when_ready_waiting,
+                                playWhenReadyServerName(item))
+                            else stringResource(if (canWake) R.string.offline_detail_wake_description
+                                else R.string.offline_detail_connection_description),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // A sleeping server with Wake-on-LAN: the first action wakes it and plays
+                            // as soon as it answers. Retry alone opens the full page once it answers.
+                            if (playReady) {
+                                if (playWhenReady) TvActionButton(stringResource(R.string.detail_play_when_ready_cancel),
+                                    onCancelPlayWhenReady, icon = Icons.Filled.Close,
+                                    modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
+                                else TvActionButton(stringResource(R.string.detail_play_when_ready),
+                                    onPlayWhenReady, icon = Icons.Filled.PlayArrow,
+                                    modifier = Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)))
+                            }
                             TvActionButton(
-                                text = stringResource(if (checking) R.string.offline_detail_checking else R.string.offline_detail_retry),
-                                onClick = onRetry, loading = checking, icon = Icons.Filled.Refresh,
-                                modifier = Modifier.browseFocusTarget("detail:retry").focusRequester(focus),
+                                text = stringResource(when {
+                                    checking && wake -> R.string.offline_detail_waking
+                                    checking -> R.string.offline_detail_checking
+                                    wake -> R.string.offline_wake
+                                    else -> R.string.offline_detail_retry
+                                }),
+                                onClick = onRetry, loading = checking,
+                                icon = if (wake) Icons.Filled.PowerSettingsNew else Icons.Filled.Refresh,
+                                modifier = if (playReady) Modifier.browseFocusTarget("detail:wake").then(actionFocus(wakeFocus))
+                                    else Modifier.browseFocusTarget("detail:retry").then(actionFocus(focus)),
                             )
-                            TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back"))
+                            TvActionButton(stringResource(R.string.back), onBack, modifier = Modifier.browseFocusTarget("detail:back").then(actionFocus(backFocus)))
                         }
                     }
                 }
             }
         }
         PageUtilityBar(onBack = onBack, onSettings = onOpenSettings, requestInitialFocus = false,
+            onDown = {
+                // The network icon may be far from the reconnect card. Restore a real action,
+                // falling back to the primary action if WOL changed the available controls.
+                runCatching { lastAction.target.requestFocus() }.getOrDefault(false) ||
+                    runCatching { focus.requestFocus() }.getOrDefault(false) ||
+                    runCatching { backFocus.requestFocus() }.getOrDefault(false)
+            },
             leftNavigatesBack = false, modifier = Modifier.align(Alignment.TopCenter))
     }
 }
@@ -587,13 +713,13 @@ internal fun DetailContent(
     LaunchedEffect(showMore, moreOpened) {
         if (!showMore && moreOpened) {
             delay(80)
-            runCatching { moreActionFocus.requestFocus() }
+            runBestEffort { moreActionFocus.requestFocus() }
         }
     }
     LaunchedEffect(item.ratingKey, trailerAvailable, restoreTrailer) {
         if (active && browseFocus == null && trailerAvailable && restoreTrailer) {
             withFrameNanos { }
-            runCatching { initialActionFocus.requestFocus() }
+            runBestEffort { initialActionFocus.requestFocus() }
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -814,7 +940,7 @@ internal fun DetailContent(
                 listState.scrollToItem(0)
                 withFrameNanos { }
                 if (initialFocusHandled) return@LaunchedEffect
-                if (heroHasFocusTarget) runCatching { initialActionFocus.requestFocus() }
+                if (heroHasFocusTarget) runBestEffort { initialActionFocus.requestFocus() }
                 else requestUtilityFocus = true
                 initialFocusHandled = true
                 withFrameNanos { }
@@ -828,7 +954,7 @@ internal fun DetailContent(
                 if (listState.layoutInfo.visibleItemsInfo.any { it.index == 0 }) {
                     // Avoid an asynchronous focus round-trip while the hero is already present;
                     // otherwise Back visibly regains focus before Resume/Play is selected.
-                    runCatching { initialActionFocus.requestFocus() }
+                    runBestEffort { initialActionFocus.requestFocus() }
                     pendingFocusJob = scrollScope.launch { listState.scrollToItem(0) }
                 } else {
                     pendingFocusJob = scrollScope.launch {
@@ -836,7 +962,7 @@ internal fun DetailContent(
                         // Snap it back into composition, then transfer focus on the next frame.
                         listState.scrollToItem(0)
                         withFrameNanos { }
-                        runCatching { initialActionFocus.requestFocus() }
+                        runBestEffort { initialActionFocus.requestFocus() }
                         listState.scrollToItem(0)
                     }
                 }
@@ -920,7 +1046,7 @@ internal fun DetailContent(
             allowUpExit = true,
             focusActionsOnRight = false,
             state = listState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().scrollsBelowUtilityBar(72.dp)
                 .then(playbackEntry.modifier)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -944,11 +1070,13 @@ internal fun DetailContent(
                     },
                 ) { rowOrder }
                 .focusProperties {
+                // Right stays in the page. Left at the left edge reaches the app menu, like on every
+                // other page (Back goes one level up here); a held Left does not open it.
                 onExit = {
-                    if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+                    if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
                 }
             }.focusGroup(),
-            contentPadding = PaddingValues(top = 72.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(top = UtilityBarClipInset, bottom = 36.dp),
             // Keep episode/similar/collection/cast groups on the same vertical rhythm as
             // grouped rows on YouTube Home.
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1088,6 +1216,7 @@ internal fun DetailContent(
             onDown = {
                 rememberFocused(null)
                 if (heroHasFocusTarget) focusContentFromUtility() else enterPrimaryPending = true
+                true // The row may need layout before the accepted request completes.
             },
             requestInitialFocus = requestUtilityFocus,
             leftNavigatesBack = false,
@@ -1355,7 +1484,7 @@ private fun PrimaryPlaybackActions(
         icon = Icons.Filled.PlayArrow,
         onClick = { if (current != null) openCurrent(current) else onPlay(item, optimalIndex, false) },
         enabled = current != null || item.mediaVersions.getOrNull(optimalIndex)?.streamUrl != null,
-        selected = true,
+        prominent = true,
         modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
     )
     if (current != null) com.ambient.tv.companion.CompanionChooseDeviceAction { onPlay(item, optimalIndex, false) }
@@ -1675,34 +1804,13 @@ private fun ChildrenSection(
             val episodeListState = rememberDetailRowState(
                 "children", childKeys, restoreFocusKey,
             )
-            val scope = rememberCoroutineScope()
             val requesters = remember(childKeys) { List(childKeys.size) { FocusRequester() } }
-            var wrapping by remember { mutableStateOf(false) }
             LazyRow(
                 state = episodeListState,
                 contentPadding = PaddingValues(horizontal = screenGutter()),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.containRowFocusExit().onPreviewKeyEvent { event ->
-                    // All rows share Right -> first. Keep the episode row's existing
-                    // Left -> last shortcut, using the same stable focused identity.
-                    if (wrapping && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) return@onPreviewKeyEvent true
-                    if (event.key != Key.DirectionLeft) return@onPreviewKeyEvent false
-                    if (columnFocus?.rememberedItem("children") != "children:${children.first().ratingKey}") return@onPreviewKeyEvent false
-                    val target = children.lastIndex
-                    if (event.type == KeyEventType.KeyDown && !wrapping && target >= 0) {
-                        wrapping = true
-                        scope.launch {
-                            try {
-                                episodeListState.scrollToItem(target)
-                                repeat(3) {
-                                    withFrameNanos { }
-                                    if (runCatching { requesters[target].requestFocus() }.getOrDefault(false)) return@launch
-                                }
-                            } finally { wrapping = false }
-                        }
-                    }
-                    true
-                },
+                // Left on the first episode reaches the app menu like every row; Right wraps (column).
+                modifier = Modifier.containRowFocusExit(),
             ) {
                 items(children.size, key = { children[it].ratingKey }) { index ->
                     val child = children[index]
@@ -1876,10 +1984,10 @@ private fun DetailContextMenu(
         item.year?.let { add(it.toString()) }
         formatDuration(item.durationMs)?.let(::add)
     }
-    LaunchedEffect(item.ratingKey) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(item.ratingKey) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     // While an action runs the buttons are disabled: move focus to Back (which then owns firstFocus)
     // instead of leaving it on a disabled button.
-    LaunchedEffect(busy) { if (busy) { delay(16); runCatching { firstFocus.requestFocus() } } }
+    LaunchedEffect(busy) { if (busy) { delay(16); runBestEffort { firstFocus.requestFocus() } } }
     AppDialog(
         onDismiss = onDismiss,
         title = item.title,
@@ -1894,8 +2002,7 @@ private fun DetailContextMenu(
         footer = {
             TvActionButton(
                 text = stringResource(R.string.back),
-                onClick = onDismiss,
-                modifier = if (busy || !capabilities.hasMenuActions) Modifier.focusRequester(firstFocus) else Modifier,
+                onClick = onDismiss,modifier = (if (busy || !capabilities.hasMenuActions) Modifier.focusRequester(firstFocus) else Modifier).dialogFooterStart(),
             )
         },
     ) {

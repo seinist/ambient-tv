@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Globální výchozí nastavení</string>
+    <string name="moonlight_profile_scope">Nastavení pro</string>
+    <string name="moonlight_profile_override">Použít individuální profil</string>
+    <string name="moonlight_profile_override_hint">Přepíše globální výchozí nastavení pro tento počítač. Změny platí od příštího připojení.</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">连接状态</string>
+    <string name="start_status_details">详情</string>
+    <string name="start_status_empty">本次会话没有连接活动。</string>
+    <string name="start_status_connecting">正在准备连接</string>
+    <string name="start_status_connecting_vpn">正在连接 VPN</string>
+    <string name="start_status_waking_server">正在唤醒服务器</string>
+    <string name="start_status_waking_servers">正在唤醒多台服务器</string>
+    <string name="start_status_starting_services">正在等待服务</string>
+    <string name="start_status_ready">连接已就绪</string>
+    <string name="start_status_unavailable">连接不可用</string>
+    <string name="start_status_vpn_unavailable">VPN 不可用</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d 项已就绪</string>
+    <string name="start_status_service_detail">%1$s：%2$s</string>
+    <string name="start_status_retry">重试</string>
+    <string name="start_status_vpn_settings">VPN 设置</string>
+    <string name="start_status_technical_details">技术详情</string>
+    <string name="start_status_hide_technical_details">隐藏技术详情</string>
+    <string name="start_status_packets">已发送唤醒数据包：%1$d / %2$d</string>
+    <string name="start_status_wait_remaining">最长剩余等待时间：%1$d 秒</string>
+    <string name="start_status_retry_in">将在 %1$d 秒后再次尝试唤醒</string>
+    <string name="start_status_time_budget_hint">时间限制表示可用的等待时间，而不是服务器启动进度。</string>
+    <string name="start_status_login_settings">%1$s：检查登录</string>
+</resources>

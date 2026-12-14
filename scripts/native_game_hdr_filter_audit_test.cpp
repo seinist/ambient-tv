@@ -192,6 +192,102 @@ void auditOutput(Audit& audit) {
                 "unexpected filter fallback count="+std::to_string(fallbackDelta));
         });
     }
+    // Exercise the real chain compiler, including the opaque/PQ window wrapper.
+    // A deliberately rejected optimized shader must retry the original weights,
+    // not silently replace the requested filter by the default renderer.
+    const auto filters=gameAuditFilters();
+    const auto bicubic=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="BICUBIC";});
+    require(bicubic!=filters.end(),"missing production Bicubic shader");
+    const std::string marker="#define AMBIENT_GAME_BICUBIC_WEIGHTS 1\n";
+    auto reference=bicubic->config;
+    auto& fragment=reference.customPasses.at(0).fragment;
+    const auto offset=fragment.find(marker);
+    require(offset!=std::string::npos && fragment.find(marker,offset+marker.size())==std::string::npos,
+        "Bicubic weight reuse must be the production default");
+    fragment.replace(offset,marker.size(),"#define AMBIENT_GAME_BICUBIC_WEIGHTS 0\n");
+    auto rejected=bicubic->config;
+    rejected.customPasses.at(0).fragment +=
+        "\n#if AMBIENT_GAME_BICUBIC_WEIGHTS\n#error deliberate_optimized_shader_failure\n#endif\n";
+    for(int white:{0,203}) for(bool failOptimized:{false,true}) {
+        audit.run("bicubic-weights",std::to_string(white)+(failOptimized?"/retry":"/auto"),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),reference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),failOptimized?rejected:bicubic->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:samples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                compareImages(expected,readImage(),0,"Bicubic weight reuse / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"Bicubic optimization changed the requested filter");
+        });
+    }
+    // xSaL is a real three-pass chain: stock normalization, original 2x kernel,
+    // and linear viewport resolve. Compare the entire composed frame, not
+    // just the optimized intermediate or a successful fallback.
+    const auto xsal=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="XSAL_2X";});
+    require(xsal!=filters.end() && xsal->config.customPasses.size()==3,"missing production xSaL chain");
+    auto xsalReference=xsal->config;
+    xsalReference.customPasses.at(1)=gameAuditXsalReferencePass();
+    auto xsalSamples=samples;
+    for(int pattern=0;pattern<3;++pattern) {
+        Pattern sample{"xsal-detail/"+std::to_string(pattern),Image(SOURCE*SOURCE)};
+        for(int y=0;y<SOURCE;++y) for(int x=0;x<SOURCE;++x) {
+            unsigned char v=static_cast<unsigned char>(pattern==0 ? ((x+y)%2 ? 31 : 224) :
+                pattern==1 ? (x>=y ? 224 : 31) : (x*31+y*79+x*y*17)%256);
+            sample.pixels[y*SOURCE+x]={v,static_cast<unsigned char>(255-v),
+                static_cast<unsigned char>((x*53+y*17)%256),255};
+        }
+        xsalSamples.push_back(std::move(sample));
+    }
+    for(int white:{0,100,203,400}) {
+        audit.run("xsal-reciprocal",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),xsalReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),xsal->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("xSaL reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);
+                const auto actual=readImage();
+                expectBorders("xSaL optimized / "+sample.name);
+                require(expected==actual,"xSaL reciprocal full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"xSaL optimization changed the requested filter");
+        });
+    }
+    // The RGB mask only classifies the three integer column ranges, so the
+    // optimized fragment need not explicitly floor its fragment coordinate.
+    // Reconstruct the prior expression in the actual signed-pack filter chain.
+    const auto lcd=std::find_if(filters.begin(),filters.end(),[](const auto& item){return item.name=="pack/lcd-rgb-mask";});
+    require(lcd!=filters.end() && lcd->config.customPasses.size()==1,"missing LCD RGB mask pack filter");
+    auto lcdReference=lcd->config;
+    auto& lcdFragment=lcdReference.customPasses.at(0).fragment;
+    const std::string lcdPhase="mod(gl_FragCoord.x,3.0)";
+    const auto lcdOffset=lcdFragment.find(lcdPhase);
+    require(lcdOffset!=std::string::npos && lcdFragment.find(lcdPhase,lcdOffset+lcdPhase.size())==std::string::npos,
+        "LCD RGB mask must use the optimized phase expression");
+    lcdFragment.replace(lcdOffset,lcdPhase.size(),"mod(floor(gl_FragCoord.x),3.0)");
+    for(int white:{0,100,203,400}) {
+        audit.run("lcd-mask-phase",std::to_string(white),[&] {
+            const int before=ambientShaderFallbacks;
+            Video original(options(audit.version),lcdReference,false,0,false,false,Rect(0,0,1,1),{});
+            Video optimized(options(audit.version),lcd->config,false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(original);setLayout(optimized);
+            original.setSdrToHdr(white);optimized.setSdrToHdr(white);
+            for(const auto& sample:xsalSamples) {
+                uploadImage(original,sample.pixels);original.renderFrame(true);const auto expected=readImage();
+                expectBorders("LCD mask reference / "+sample.name);
+                uploadImage(optimized,sample.pixels);optimized.renderFrame(true);const auto actual=readImage();
+                expectBorders("LCD mask optimized / "+sample.name);
+                require(expected==actual,"LCD mask phase full-frame parity / "+sample.name);
+            }
+            require(ambientShaderFallbacks==before,"LCD mask optimization changed the requested filter");
+        });
+    }
     std::printf("AUDIT: GLES%d SDR/HDR parity complete for 36 filters and %zu intensity variants\n",
         audit.version,variants().size()-36);
 }
@@ -388,6 +484,23 @@ Image decodedReference(const Image& raw,bool hlg,int version) {
 
 void auditInput(Audit& audit) {
     const auto samples=patterns();
+    audit.run("transfer-reference", "PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        for(bool linear:{false,true}) {
+            Video scalar(options(audit.version),prefixed(pixel(),gameAuditPqScalarReference(linear)),false,0,false,false,Rect(0,0,1,1),{});
+            Video vector(options(audit.version),prefixed(pixel(),gameAuditHdrPass(false,linear)),false,0,false,false,Rect(0,0,1,1),{});
+            setLayout(scalar);setLayout(vector);
+            for(unsigned transfer:{1u,0u,2u,3u,99u,1u}) {
+                scalar.setSourceTransfer(transfer);vector.setSourceTransfer(transfer);
+                for(const auto& sample:samples) {
+                    uploadImage(scalar,sample.pixels);scalar.renderFrame(true);const auto reference=readImage();
+                    uploadImage(vector,sample.pixels);vector.renderFrame(true);const auto actual=readImage();
+                    require(reference==actual,sample.name+" PQ vector/scalar RGBA parity failed");
+                }
+            }
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         for(const auto& sample:samples) decoded.push_back(decodedReference(sample.pixels,hlg,audit.version));
@@ -535,6 +648,18 @@ void auditPreciseInput(Audit& audit,bool fp16) {
         video.onNewFrame(pixels.data(),SOURCE,SOURCE,SOURCE*4u);
         require(pixels==original,"HDR10 upload modified the core input");
     };
+    audit.run("precise-transfer-reference", std::string(fp16 ? "FP16/" : "RGB10/")+"PQ vector/scalar exact RGBA", [&] {
+        const int before=ambientShaderFallbacks;
+        Video scalar(inputOptions(),prefixed(pixel(),gameAuditPqScalarReference(false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        Video vector(inputOptions(),prefixed(pixel(),gameAuditHdrPass(false,false)),fp16,0,false,false,Rect(0,0,1,1),{});
+        setLayout(scalar);setLayout(vector);scalar.setSourceTransfer(1);vector.setSourceTransfer(1);
+        for(const auto& sample:samples) {
+            uploadPrecise(scalar,sample);scalar.renderFrame(true);const auto reference=readImage();
+            uploadPrecise(vector,sample);vector.renderFrame(true);const auto actual=readImage();
+            require(reference==actual,sample.name+" precise PQ vector/scalar RGBA parity failed");
+        }
+        require(ambientShaderFallbacks==before,"unexpected fallback in precise PQ vector/scalar comparison");
+    });
     for(bool hlg:{false,true}) {
         std::vector<Image> decoded;
         audit.run("precise-transfer-reference",std::string(fp16 ? "FP16/" : "RGB10/")+(hlg ? "HLG" : "PQ"),[&] {
@@ -734,6 +859,131 @@ void auditRawCapture(Audit& audit) {
     std::puts("AUDIT: GLES3 raw RGBA8/FP16 capture preserves filtered output and foreign GL pack/draw state");
 }
 
+// The byte-array preview API must convert signed/extended linear FP16
+// before quantizing to RGBA8, without applying the window filter or PQ wrapper.
+void auditSoftwareScRgb(Audit& audit) {
+    if (audit.version < 3) return;
+    audit.run("source-upload", "signed FP16 software, odd pitch, SDR preview and format switches", [&] {
+        Video video(options(3),prefixed(pixel(),gameAuditScRgbPass(false)),false,0,false,false,Rect(0,0,1,1),{});
+        setLayout(video);
+        const std::array<std::array<uint16_t,4>,3> samples {{
+            {{0x3800,0x3800,0x3800,0x3c00}},
+            {{0x4800,0x4800,0x4800,0x3c00}},
+            {{0xb400,0x4000,0x3800,0x3c00}}
+        }};
+        constexpr size_t pitch=SOURCE*8u+3u;
+        std::vector<uint8_t> data(pitch*SOURCE,0xa5);
+        for (const auto& sample : samples) {
+            for(int y=0;y<SOURCE;++y) for(int x=0;x<SOURCE;++x)
+                std::memcpy(data.data()+size_t(y)*pitch+size_t(x)*8,sample.data(),8);
+            const auto original=data;
+            require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,SOURCE,SOURCE,pitch),
+                "software FP16 source rejected");
+            video.setSourceTransfer(3);
+            video.onNewFrame(data.data(),SOURCE,SOURCE,pitch);video.renderFrame(true);
+            require(glGetError()==GL_NO_ERROR && data==original,"FP16 software upload changed core memory or generated GL error");
+            const auto reference=at(48,32);
+            int w=0,h=0;
+            const auto half=video.captureRawFrame(w,h,0,true);
+            require(w==SOURCE&&h==SOURCE&&half.size()==SOURCE*SOURCE*8u,"wrong exact FP16 capture extent");
+            for(size_t i=0;i<half.size();i+=8)for(size_t c=0;c<4;++c)
+                require((unsigned(half[i+c*2])|(unsigned(half[i+c*2+1])<<8))==sample[c],
+                    "lossless FP16 capture changed a HALF word");
+            require(video.captureRawFrame(w,h,17,true).empty(),"lossless capture must not downscale");
+            const auto raw=video.captureRawFrame(w,h,17);
+            require(w==17&&h==17&&raw.size()==17u*17u*4u,"FP16 software capture dimensions");
+            for(size_t i=0;i<raw.size();i+=4)for(size_t c=0;c<3;++c)
+                require(std::abs(int(raw[i+c])-int(reference[c]))<=2,"FP16 software preview differs from presentation");
+            require(!video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,SOURCE,SOURCE,SOURCE*8-1),
+                "short FP16 stride accepted");
+        }
+        // Exhaust every finite HALF encoding on the real production
+        // upload/capture path, including signed zeros and subnormals.
+        std::vector<uint16_t> finite;
+        for (unsigned word=0;word<65536u;++word)
+            if ((word&0x7c00u)!=0x7c00u) finite.push_back(static_cast<uint16_t>(word));
+        constexpr unsigned exhaustiveWidth=128, exhaustiveHeight=124;
+        require(finite.size()==exhaustiveWidth*exhaustiveHeight*4u,"wrong exhaustive fixture size");
+        require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,
+            exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u),"exhaustive FP16 source rejected");
+        video.setSourceTransfer(3);
+        video.onNewFrame(finite.data(),exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u);
+        int exactWidth=0,exactHeight=0;
+        auto exact=video.captureRawFrame(exactWidth,exactHeight,0,true);
+        require(exactWidth==exhaustiveWidth&&exactHeight==exhaustiveHeight&&
+            exact.size()==finite.size()*2u,"exhaustive capture size");
+        for(size_t i=0;i<finite.size();++i)
+            require((unsigned(exact[i*2])|(unsigned(exact[i*2+1])<<8))==finite[i],"exhaustive HALF mismatch");
+        for (uint16_t nonfinite : {uint16_t(0x7c00),uint16_t(0xfc00),uint16_t(0x7e01)}) {
+            finite[0]=nonfinite;
+            video.onNewFrame(finite.data(),exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u);
+            require(video.captureRawFrame(exactWidth,exactHeight,0,true).empty(),"non-finite sample silently exported");
+        }
+        // SDR switch must reallocate ordinary texture storage.
+        require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_XRGB8888,SOURCE,SOURCE,SOURCE*4),
+            "SDR switch rejected");
+        video.setSourceTransfer(0);uploadImage(video,Image(SOURCE*SOURCE,Rgba{170,60,90,255}));video.renderFrame(true);
+        require(glGetError()==GL_NO_ERROR,"SDR switch after software FP16 failed");
+        auto rgb=at(48,32);
+        require(std::abs(int(rgb[0])-170)<=2&&std::abs(int(rgb[1])-60)<=2&&std::abs(int(rgb[2])-90)<=2,
+            "SDR source was still decoded as scRGB");
+    });
+}
+
+void auditScRgbCapture(Audit& audit) {
+    if (audit.version < 3) return;
+    audit.run("raw-capture", "scRGB signed FP16 to SDR preview", [&] {
+        Video video(options(3,true),prefixed(pixel(),gameAuditScRgbPass(false)),true,0,false,false,Rect(0,0,1,1),{});
+        setLayout(video);
+        const std::array<std::array<float,4>,6> samples {{
+            {{0.0f,0.0f,0.0f,0.0f}}, {{0.5f,0.5f,0.5f,0.0f}},
+            {{2.5f,2.5f,2.5f,0.0f}}, {{8.0f,8.0f,8.0f,0.0f}},
+            {{-0.25f,2.0f,0.5f,0.0f}}, {{4.0f,-0.5f,1.0f,0.0f}},
+        }};
+        for (const auto& color : samples) {
+            video.bindHWContext();
+            glBindFramebuffer(GL_FRAMEBUFFER,video.getCurrentFramebuffer());
+            GLint texture=0;
+            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&texture);
+            require(texture!=0,"scRGB fixture has no shared texture");
+            glBindTexture(GL_TEXTURE_2D,texture);
+            std::vector<float> values(64*64*4);
+            for(size_t i=0;i<values.size();i+=4)
+                std::copy(color.begin(),color.end(),values.begin()+i);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,64,64,0,GL_RGBA,GL_FLOAT,values.data());
+            require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"scRGB fixture FBO incomplete");
+            require(glGetError()==GL_NO_ERROR,"scRGB fixture upload failed");
+            glBindTexture(GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,0);glFinish();video.bindMainContext();
+            video.onNewFrame(RETRO_HW_FRAME_BUFFER_VALID,SOURCE,SOURCE,0);
+            // Change the transfer on the same cached capture program.
+            for(unsigned transfer:{3u,0u,3u}) {
+                video.setSourceTransfer(transfer);
+                video.setSdrToHdr(0);
+                video.renderFrame(true);
+                const auto reference=at(48,32);
+                // The window's PQ encoding must not leak into a preview.
+                video.setSdrToHdr(203);
+                video.renderFrame(true);
+                const auto before=readImage();
+                int width=0,height=0;
+                const auto raw=video.captureRawFrame(width,height,17);
+                require(width==17&&height==17&&raw.size()==17u*17u*4u,"wrong scRGB preview extent");
+                for(size_t i=0;i<raw.size();i+=4) {
+                    for(size_t c=0;c<3;++c) {
+                        const int expected=transfer==3u ? int(reference[c]) :
+                            int(std::lround(std::clamp(color[c],0.0f,1.0f)*255.0f));
+                        require(std::abs(int(raw[i+c])-expected)<=2,"scRGB capture clipped before conversion or used stale transfer");
+                    }
+                    require(raw[i+3]==255,"scRGB preview must be opaque");
+                }
+                video.renderFrame(true);
+                compareImages(before,readImage(),0,"scRGB capture changed the following frame");
+            }
+        }
+    });
+}
+
 void auditEffects(Audit& audit) {
     const auto samples=patterns();const auto base=gameAuditFilters();
     for(const auto& effectName:gameAuditEffects()) {
@@ -774,12 +1024,12 @@ int main(int argc,char** argv) {
         if(phase=="all"||phase=="switch")auditTransferSwitch(audit);
         if(phase=="all"||phase=="effects")auditEffects(audit);
         if(phase=="all"||phase=="alpha")auditAlpha(audit);
-        if(phase=="all"||phase=="upload")auditSoftwareUpload(audit);
+        if(phase=="all"||phase=="upload") { auditSoftwareUpload(audit); auditSoftwareScRgb(audit); }
         if(phase=="all"||phase=="hardware")auditHardwareCrop(audit);
         if(phase=="all"||phase=="rgb10")auditPreciseInput(audit,false);
         if(phase=="all"||phase=="fp16")auditPreciseInput(audit,true);
         if(phase=="all"||phase=="finite")auditFinite(audit);
-        if(phase=="all"||phase=="capture")auditRawCapture(audit);
+        if(phase=="all"||phase=="capture") { auditRawCapture(audit); auditScRgbCapture(audit); }
         std::printf("AUDIT SUMMARY GLES%d: %d passed, %d failed\n",version,audit.passed,audit.failed);
         return audit.failed ? 1:0;
     } catch(const std::exception& error) {

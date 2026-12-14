@@ -48,7 +48,9 @@ else
     echo
     echo "Ambient TV (profile capture) is running on the device. Set it up if needed, then use it"
     echo "for a few minutes the way you normally do: Home rows, details, libraries, live TV and"
-    echo "guide, search, settings, the player OSD. Press Enter here when done."
+    echo "guide, search, settings, the player OSD, local game library scrolling and game playback."
+    echo "If a trusted Moonlight host is configured, include its catalog and streaming controls."
+    echo "Press Enter here when done."
     read -r
 fi
 

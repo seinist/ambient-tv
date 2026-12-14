@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">재생 및 녹화에 접근하려면 다시 연결하세요.</string>
+    <string name="offline_browse_no_cache_title">아직 콘텐츠가 로드되지 않음</string>
+    <string name="offline_browse_no_cache_body">콘텐츠를 불러오려면 다시 연결하세요.</string>
+    <string name="offline_browse_section_unavailable">현재 콘텐츠를 사용할 수 없음</string>
+    <string name="offline_browse_section_unavailable_body">이 섹션을 불러오려면 다시 연결하세요.</string>
+    <string name="offline_browse_programme_unavailable">프로그램 정보를 사용할 수 없음</string>
+    <string name="offline_browse_search_unavailable">일부 소스를 검색할 수 없음</string>
+    <string name="offline_browse_actions_unavailable">변경하려면 다시 연결하세요.</string>
+    <string name="offline_browse_action_unconfirmed">변경이 확인되지 않았습니다. 다시 시도하기 전에 새로고침하세요.</string>
+</resources>

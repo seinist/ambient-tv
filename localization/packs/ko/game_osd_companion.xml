@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">TV 게임 메뉴</string>
+    <string name="companion_gamepad_busy">잠시 기다려 주세요…</string>
+    <string name="companion_gamepad_background">계속하려면 TV에서 Ambient TV를 여세요.</string>
+</resources>

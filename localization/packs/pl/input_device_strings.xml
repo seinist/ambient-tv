@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Wygląd kontrolera</string>
+    <string name="input_device_model_hint">Dostosuj obraz i etykiety przycisków dla %1$s.</string>
+    <string name="input_device_model_auto">Automatycznie: %1$s</string>
+    <string name="input_device_model_generic">Kontroler uniwersalny</string>
+    <string name="input_device_model_xbox">Rodzina Xbox</string>
+    <string name="input_device_model_playstation">Rodzina PlayStation</string>
+    <string name="input_device_model_nintendo">Rodzina Nintendo</string>
+    <string name="input_device_phone_offline">Sparowano · offline</string>
+    <string name="input_device_phone_connected">Połączono</string>
+    <string name="input_device_phone_active">Aktywny · gracz %1$d</string>
+    <string name="input_device_connect_phone">Połącz telefon</string>
+    <string name="input_device_no_controller">Podłącz urządzenie lub sparuj telefon, aby przypisać przyciski.</string>
+    <string name="input_device_touch_available">Nie podłączono urządzenia zewnętrznego.</string>
+</resources>

@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Filters and sort, always visible between the header and the content. Each group opens its own
@@ -68,7 +69,7 @@ fun FilterBar(
                 else Modifier)
             .then(if (focusChain != null || up == null) Modifier else Modifier.onPreviewKeyEvent { event ->
                 if (event.key != Key.DirectionUp) false else {
-                    if (event.type == KeyEventType.KeyDown) runCatching { up.requestFocus() }
+                    if (event.type == KeyEventType.KeyDown) runBestEffort { up.requestFocus() }
                     true
                 }
             }),
@@ -120,7 +121,7 @@ fun FilterBar(
             TvChip(stringResource(R.string.library_filter_reset), icon = Icons.Filled.FilterAltOff, onClick = {
                 // The chip disappears; return to the field that changed, not the first result.
                 if (focus != null) focus.restoreFilter(FilterFocusSurface.BAR)
-                else focusRequester?.let { runCatching { it.requestFocus() } }
+                else focusRequester?.let { runBestEffort { it.requestFocus() } }
                 onReset()
             })
         }

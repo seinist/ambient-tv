@@ -35,6 +35,7 @@ import com.ambient.tv.ui.keyboard.KeyBindings
 import com.ambient.tv.ui.keyboard.isBindableKey
 import com.ambient.tv.ui.keyboard.keyLabel
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Separate UI and playback pages, both using the same device vector, material, focus and
@@ -73,14 +74,14 @@ private fun InputControlsPage(scope: KeyBindingScope) {
             controllerDescriptor = availableDescriptor
             if (recoverFocus) {
                 withFrameNanos { }
-                runCatching { availableTabFocus.requestFocus() }
+                runBestEffort { availableTabFocus.requestFocus() }
             }
         }
     }
 
     Column(Modifier.fillMaxWidth().onFocusChanged { pageFocused = it.hasFocus }.focusGroup(),
         verticalArrangement = Arrangement.spacedBy(tokens.compactGap)) {
-        SettingsHint(stringResource(R.string.input_mapping_select_key))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.input_mapping_select_key))
         // The kind tab is remembered; entering the row (also when the page is reopened)
         // lands on that tab instead of the first one (Controller).
         SettingsActionRow(Modifier.focusRestorer(availableTabFocus).focusGroup()) {
@@ -136,9 +137,9 @@ private fun InputControlsPage(scope: KeyBindingScope) {
         if (kind == "controller") {
             val selected = GamepadButton.fromKey(visibleSelectedKey)
             if (selected == null) {
-                SettingsHint(stringResource(R.string.input_mapping_fixed_key))
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.input_mapping_fixed_key), com.ambient.tv.ui.common.StatusTone.INFO)
             } else {
-                SettingsHint(stringResource(R.string.input_mapping_key_selected, controllerModel.label(selected)))
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.input_mapping_key_selected, controllerModel.label(selected)), com.ambient.tv.ui.common.StatusTone.INFO)
                 // Only the selected button is shown; no 4 long unfolded lists.
                 ControllerMapping(controllerContext, long, selected, selectedController?.descriptor)
             }
@@ -218,7 +219,7 @@ private fun RemoteKeyboardMapping(scope: KeyBindingScope, kind: String, key: Str
     val context = LocalContext.current
     val code = visualKeyCode(kind, key)
     if (code == null || !isBindableKey(code)) {
-        SettingsHint(stringResource(R.string.input_mapping_fixed_key))
+        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.input_mapping_fixed_key), com.ambient.tv.ui.common.StatusTone.INFO)
         return
     }
     val binding = KeyBinding(code, long)

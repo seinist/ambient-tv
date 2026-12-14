@@ -24,21 +24,8 @@ interface GameScanFileSession : java.io.Closeable {
                      accept: (FileEntry) -> Boolean = FileEntry::game): FileListing
     fun open(path: String): SeekableMedia
 
-    fun readText(path: String, maxBytes: Int = 256 * 1024): String = open(path).use { media ->
-        if (media.size > maxBytes) throw java.io.IOException("Descriptor too large")
-        val out = java.io.ByteArrayOutputStream(media.size.toInt())
-        val buffer = ByteArray(8 * 1024)
-        var position = 0L
-        while (position < media.size) {
-            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-            val count = minOf(buffer.size.toLong(), media.size - position).toInt()
-            val read = media.read(position, buffer, count)
-            if (read <= 0) throw java.io.IOException("Incomplete descriptor")
-            out.write(buffer, 0, read)
-            position += read
-        }
-        com.ambient.tv.vpn.decodeWireGuardBytes(out.toByteArray())
-    }
+    fun readText(path: String, maxBytes: Int = 256 * 1024): String =
+        readBoundedText(maxBytes, { open(path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
 }
 
 @Singleton
@@ -69,23 +56,25 @@ class FileAccess @Inject constructor(
     private val sftp = SftpAccess()
 
     /**
-     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3 lease.
+     * The caller prepares the source once, then owns an independent SMB2/3 or NFSv3/v4 lease.
      * Other protocols preserve the existing Files transport and security checks.
      */
-    fun gameScanSession(source: FileSource): GameScanFileSession {
+    fun gameScanSession(source: FileSource): GameScanFileSession = gameScanSession(source, null)
+
+    internal fun gameScanSession(source: FileSource, nfsOwner: NfsScanSocketOwner?): GameScanFileSession {
         store.withCurrentSource(source) { Unit }
         val smbLease = if (source.kind == "smb" && source.smbVersion == 2)
             smb2.ScanSession(source, store.password(source)) else null
         val nfsLease = try {
             if (source.kind == "nfs" && source.nfsVersion == 3)
-                nfs.ScanSession(source) else null
+                nfs.ScanSession(source, nfsOwner) else null
         } catch (error: Throwable) {
             smbLease?.close()
             throw error
         }
         val nfs4Lease = try {
             if (source.kind == "nfs" && source.nfsVersion == 4)
-                nfs.v4ScanSession(source) else null
+                nfs.v4ScanSession(source, nfsOwner) else null
         } catch (error: Throwable) {
             try { smbLease?.close() } finally { nfsLease?.close() }
             throw error
@@ -98,7 +87,9 @@ class FileAccess @Inject constructor(
                 store.withCurrentSource(source) { Unit }
                 val result = when {
                     smbLease != null -> observedIO(source) { smbLease.list(path, limit, accept) }
-                    else -> this@FileAccess.list(source, path, limit, accept)
+                    nfsLease != null -> observedIO(source) { nfsLease.list(path, limit, accept) }
+                    nfs4Lease != null -> observedIO(source) { nfs4Lease.list(path, limit, accept) }
+                    else -> return this@FileAccess.list(source, path, limit, accept)
                 }
                 return result.copy(entries = result.entries.sortedWith(
                     compareBy<FileEntry> { !it.directory }
@@ -123,7 +114,10 @@ class FileAccess @Inject constructor(
                         if (closed) throw java.io.IOException("Scan session closed")
                         val check = hosts.nextCheck(binding)
                         try { return media.read(position, buffer, count) }
-                        catch (error: java.io.IOException) { hosts.failure(check); throw error }
+                        catch (error: java.io.IOException) {
+                            if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                            throw error
+                        }
                     }
                     override fun close() = media.close()
                 }
@@ -168,18 +162,14 @@ class FileAccess @Inject constructor(
     suspend fun readText(source: FileSource, path: String, maxBytes: Int = 64 * 1024): String {
         prepare(source)
         return observedIO(source) {
-            open(source, path).use { media ->
-                if (media.size > maxBytes) throw java.io.IOException("File too large")
-                val out = java.io.ByteArrayOutputStream(media.size.toInt()); val chunk = ByteArray(8 * 1024); var position = 0L
-                while (position < media.size) {
-                    val read = media.read(position, chunk, minOf(chunk.size.toLong(), media.size - position).toInt())
-                    if (read <= 0) break
-                    out.write(chunk, 0, read); position += read
-                }
-                // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
-                com.ambient.tv.vpn.decodeWireGuardBytes(out.toByteArray())
-            }
+            // UTF-8, UTF-8 with BOM or the UTF-16 that Windows tools write.
+            readBoundedText(maxBytes, { open(source, path) }) { com.ambient.tv.vpn.decodeWireGuardBytes(it) }
         }
+    }
+    /** Reads a small binary file such as a language pack; larger files are rejected instead of truncated. */
+    suspend fun readBytes(source: FileSource, path: String, maxBytes: Int): ByteArray {
+        prepare(source)
+        return observedIO(source) { readBoundedBytes(maxBytes) { open(source, path) } }
     }
     /** Brings up the WireGuard route (if this source uses it), then wakes the NAS when configured. */
     suspend fun prepare(source: FileSource) {
@@ -214,7 +204,10 @@ class FileAccess @Inject constructor(
             override fun read(position: Long, buffer: ByteArray, count: Int): Int {
                 val check = hosts.nextCheck(binding)
                 try { return media.read(position, buffer, count) }
-                catch (error: java.io.IOException) { hosts.failure(check); throw error }
+                catch (error: java.io.IOException) {
+                    if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                    throw error
+                }
             }
             override fun close() = media.close()
         }

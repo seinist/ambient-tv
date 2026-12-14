@@ -35,6 +35,13 @@ class GpuFramedropWashoutPolicyTest {
         assertEquals("Direct", gpuRenderResolutionLabel(false, false, null, null))
     }
 
+    @Test fun panelPreferenceAppliesToAutoWithDefaultProcessingOnLowEndDevices() {
+        assertTrue(gpuRenderAtPanelResolution(AppPreferences.GPU_RENDER_AUTO, gpuOutput = true,
+            lowEndDevice = true, userImageProcessing = false, preferPanelInAuto = true))
+        assertFalse(gpuRenderAtPanelResolution(AppPreferences.GPU_RENDER_UI, gpuOutput = true,
+            lowEndDevice = true, userImageProcessing = false, preferPanelInAuto = true))
+    }
+
     @Test fun explicitUpscalerMayOverrideAutoLowEndTargetButNeverExplicitUi() {
         val opts = MpvImageOptions(scaler = "nnedi3_nns32")
         assertTrue(com.ambient.tv.ui.player.mpvExplicitUpscalerRequestsPanel(opts))
@@ -81,6 +88,8 @@ class GpuFramedropWashoutPolicyTest {
         assertEquals("MediaCodec (zero-copy)", mpvDecoderPathLabel("mediacodec"))
         assertEquals("MediaCodec (copy-back)", mpvDecoderPathLabel("mediacodec-copy"))
         assertEquals("Software", mpvDecoderPathLabel("no"))
+        assertEquals("–", mpvDecoderPathLabel(null))
+        assertEquals("–", mpvDecoderPathLabel(""))
     }
 
     @Test fun untouchedDefaultsAreNoUserImageProcessing() {

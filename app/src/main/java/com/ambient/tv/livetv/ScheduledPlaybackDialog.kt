@@ -1,6 +1,9 @@
 package com.ambient.tv.livetv
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.*
@@ -14,7 +17,6 @@ import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvSettingRow
-import com.ambient.tv.ui.mobile.DeviceActionRow
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.ZoneId
@@ -74,15 +76,17 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
     val conflict = entries.any { it.id != candidate.id && candidate.overlaps(it) }
     val exists = entries.any { it.id == entry.id }
     val valid = candidate.startEpochSeconds > System.currentTimeMillis() / 1000
+    var showOptions by remember { mutableStateOf(exists) }
     AppDialog(title = stringResource(R.string.schedule_playback), hint = entry.title, onDismiss = onClose,
+        // When, how and what: the form shows as a whole instead of two rows at a time.
+        maxHeightFraction = com.ambient.tv.ui.common.StepDialogHeightFraction,
         footer = {
             TvActionButton(stringResource(R.string.schedule_save), onClick = {
                 if (scheduledPlaybackIdentity(context, plan.provider, plan.targetId) == plan.sourceIdentity &&
                     store.putPlan(candidate)) onClose() else error = true
-            }, enabled = valid, selected = true)
-            TvActionButton(stringResource(R.string.common_back), onClick = onClose)
-        }) {
-        if (exists) DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }, enabled = valid, prominent = true)
+            // An existing plan's actions sit in the footer too: main action first, Back last.
+            if (exists) {
                 TvActionButton(stringResource(R.string.programme_reminder_play), onClick = {
                     val saved = store.find(entry.id)
                     if (saved != null && scheduledPlaybackIdentity(context, initial.provider, initial.targetId) == initial.sourceIdentity) {
@@ -90,10 +94,15 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
                     } else error = true
                 })
                 TvActionButton(stringResource(R.string.reminder_remove), onClick = { store.remove(entry.id); onClose() })
-        }
-        Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(Locale.getDefault())))
-        DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+            TvActionButton(stringResource(R.string.common_back), onClick = onClose, modifier = Modifier.dialogFooterStart())
+        }) {
+        com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_when))
+        // The chosen time and its two shortcuts share a row: value left, shortcuts right.
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(time.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(Locale.getDefault())), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
             TvActionButton(stringResource(R.string.schedule_today), onClick = {
                 time = ZonedDateTime.now(zone).plusMinutes(15).withSecond(0).withNano(0)
             })
@@ -107,35 +116,39 @@ internal fun ScheduledPlaybackDialog(entry: LiveTvReminder, store: LiveTvReminde
             { time = time.minusHours(1) }, { time = time.plusHours(1) })
         ScheduleAdjust(stringResource(R.string.schedule_minute), time.minute.toString().padStart(2, '0'),
             { time = time.minusMinutes(1) }, { time = time.plusMinutes(1) })
-        TvSettingRow(title = stringResource(R.string.programme_reminder_auto_play), checked = plan.automatic,
-            onCheckedChange = { plan = plan.copy(automatic = it) })
-        if (!plan.automatic) ScheduleAdjust(stringResource(R.string.reminder_lead_title),
-            plan.leadMinutes.toString() + " min",
-            { plan = plan.copy(leadMinutes = (plan.leadMinutes - 5).coerceAtLeast(0)) },
-            { plan = plan.copy(leadMinutes = (plan.leadMinutes + 5).coerceAtMost(60)) })
-        TvSettingRow(title = stringResource(R.string.schedule_restart), checked = plan.restart,
-            onCheckedChange = { plan = plan.copy(restart = it) })
-        TvSettingRow(title = stringResource(R.string.schedule_weekly), checked = plan.weekly,
-            onCheckedChange = { plan = plan.copy(weekly = it) })
-        if (plan.game) TvSettingRow(title = stringResource(R.string.schedule_remind_end), checked = plan.remindAtEnd,
-            onCheckedChange = { plan = plan.copy(remindAtEnd = it) })
-        if (plan.game) ScheduleAdjust(stringResource(R.string.schedule_duration), plan.durationMinutes.toString() + " min",
-            { plan = plan.copy(durationMinutes = (plan.durationMinutes - 15).coerceAtLeast(15)) },
-            { plan = plan.copy(durationMinutes = (plan.durationMinutes + 15).coerceAtMost(1440)) })
-        if (plan.durationMinutes > 0) Text(stringResource(R.string.schedule_end,
+        // "When" comes first. The options most plans never change open on request; an
+        // existing plan shows them, because that is what one usually comes back to edit.
+        TvActionButton(stringResource(R.string.detail_more_actions), onClick = { showOptions = !showOptions },
+            selected = showOptions)
+        if (showOptions) {
+            com.ambient.tv.ui.common.SettingsSectionHeader(stringResource(R.string.schedule_section_then))
+            TvSettingRow(title = stringResource(R.string.programme_reminder_auto_play), checked = plan.automatic,
+                onCheckedChange = { plan = plan.copy(automatic = it) })
+            if (!plan.automatic) ScheduleAdjust(stringResource(R.string.reminder_lead_title),
+                plan.leadMinutes.toString() + " min",
+                { plan = plan.copy(leadMinutes = (plan.leadMinutes - 5).coerceAtLeast(0)) },
+                { plan = plan.copy(leadMinutes = (plan.leadMinutes + 5).coerceAtMost(60)) })
+            TvSettingRow(title = stringResource(R.string.schedule_restart), checked = plan.restart,
+                onCheckedChange = { plan = plan.copy(restart = it) })
+            TvSettingRow(title = stringResource(R.string.schedule_weekly), checked = plan.weekly,
+                onCheckedChange = { plan = plan.copy(weekly = it) })
+            if (plan.game) TvSettingRow(title = stringResource(R.string.schedule_remind_end), checked = plan.remindAtEnd,
+                onCheckedChange = { plan = plan.copy(remindAtEnd = it) })
+            if (plan.game) ScheduleAdjust(stringResource(R.string.schedule_duration), plan.durationMinutes.toString() + " min",
+                { plan = plan.copy(durationMinutes = (plan.durationMinutes - 15).coerceAtLeast(15)) },
+                { plan = plan.copy(durationMinutes = (plan.durationMinutes + 15).coerceAtMost(1440)) })
+        }
+        // States as status lines: the expected end, a clash, a past time, a failed save.
+        if (plan.durationMinutes > 0) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_end,
             time.plusMinutes(plan.durationMinutes.toLong()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT))))
-        if (conflict) Text(stringResource(R.string.schedule_conflict))
-        if (!valid) Text(stringResource(R.string.schedule_future))
-        if (error) Text(stringResource(R.string.schedule_failed))
+        if (conflict) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_conflict), com.ambient.tv.ui.common.StatusTone.WARNING)
+        if (!valid) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_future), com.ambient.tv.ui.common.StatusTone.WARNING)
+        if (error) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.schedule_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
     }
 }
 
 @Composable
 private fun ScheduleAdjust(label: String, value: String, minus: () -> Unit, plus: () -> Unit) {
-    Text(label)
-    DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TvActionButton("−", onClick = minus)
-        Text(value)
-        TvActionButton("+", onClick = plus)
-    }
+    // The same row as in the recording plan: label left, value between its buttons on the right.
+    com.ambient.tv.ui.tvheadend.SettingStepper(label, value, onPrevious = minus, onNext = plus)
 }

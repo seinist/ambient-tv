@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.theme.AccentGesture
 import com.ambient.tv.ui.theme.AccentStyle
 import com.ambient.tv.ui.theme.AccentMotionMode
 import com.ambient.tv.ui.common.ViewTransitionStyle
@@ -19,8 +20,10 @@ internal fun packThemeAndAccentStyle(
     style: String,
     motion: String = AccentMotionMode.DEFAULT,
     transition: String = ViewTransitionStyle.OFF.key,
+    gesture: String = AccentGesture.MATCH_MATERIAL,
 ): String = listOf(theme.substringBefore(STYLE_SEPARATOR), AccentStyle.fromKey(style).key,
-    AccentMotionMode.fromKey(motion).key, ViewTransitionStyle.fromKey(transition).key).joinToString(STYLE_SEPARATOR)
+    AccentMotionMode.fromKey(motion).key, ViewTransitionStyle.fromKey(transition).key,
+    AccentGesture.normalizedKey(gesture)).joinToString(STYLE_SEPARATOR)
 
 internal val SettingsUiState.accentStyleKey: String
     get() = AccentStyle.fromKey(themeModeKey.substringAfter(STYLE_SEPARATOR, AccentStyle.DEFAULT)
@@ -33,20 +36,26 @@ internal val SettingsUiState.accentMotionKey: String
 internal val SettingsUiState.viewTransitionStyleKey: String
     get() = ViewTransitionStyle.fromKey(themeModeKey.split(STYLE_SEPARATOR).getOrNull(3)).key
 
+internal val SettingsUiState.accentGestureKey: String
+    get() = AccentGesture.normalizedKey(themeModeKey.split(STYLE_SEPARATOR).getOrNull(4))
+
 internal val SettingsUiState.displayThemeModeKey: String
     get() = themeModeKey.substringBefore(STYLE_SEPARATOR)
 
 internal fun SettingsUiState.withAccentStyleKey(style: String): SettingsUiState =
-    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, style, accentMotionKey, viewTransitionStyleKey))
+    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, style, accentMotionKey, viewTransitionStyleKey, accentGestureKey))
 
 internal fun SettingsUiState.withAccentMotionKey(motion: String): SettingsUiState =
-    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, accentStyleKey, motion, viewTransitionStyleKey))
+    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, accentStyleKey, motion, viewTransitionStyleKey, accentGestureKey))
+
+internal fun SettingsUiState.withAccentGestureKey(gesture: String): SettingsUiState =
+    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, accentStyleKey, accentMotionKey, viewTransitionStyleKey, gesture))
 
 internal fun SettingsUiState.withThemeModeKey(theme: String): SettingsUiState =
-    copy(themeModeKey = packThemeAndAccentStyle(theme, accentStyleKey, accentMotionKey, viewTransitionStyleKey))
+    copy(themeModeKey = packThemeAndAccentStyle(theme, accentStyleKey, accentMotionKey, viewTransitionStyleKey, accentGestureKey))
 
 internal fun SettingsUiState.withViewTransitionStyleKey(style: String): SettingsUiState =
-    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, accentStyleKey, accentMotionKey, style))
+    copy(themeModeKey = packThemeAndAccentStyle(displayThemeModeKey, accentStyleKey, accentMotionKey, style, accentGestureKey))
 
 /** Keep independent appearance edits when stored preferences refresh during an open draft. */
 internal fun mergeAppearanceDraftKeys(draft: SettingsUiState, baseline: SettingsUiState, stored: SettingsUiState): String {
@@ -57,5 +66,6 @@ internal fun mergeAppearanceDraftKeys(draft: SettingsUiState, baseline: Settings
         if (draft.accentStyleKey != baseline.accentStyleKey) draft.accentStyleKey else stored.accentStyleKey,
         if (draft.accentMotionKey != baseline.accentMotionKey) draft.accentMotionKey else stored.accentMotionKey,
         if (draft.viewTransitionStyleKey != baseline.viewTransitionStyleKey) draft.viewTransitionStyleKey else stored.viewTransitionStyleKey,
+        if (draft.accentGestureKey != baseline.accentGestureKey) draft.accentGestureKey else stored.accentGestureKey,
     )
 }

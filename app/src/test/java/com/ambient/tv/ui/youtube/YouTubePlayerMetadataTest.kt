@@ -115,6 +115,42 @@ class YouTubePlayerMetadataTest {
         assertEquals(current, state.value)
     }
 
+    @Test fun sameVideoAfterAccountChangeRejectsLateMetadataAndSkipsChannelRequest() = runTest {
+        val id = "same-video-new-account"
+        val initial = YouTubePlayerState(loading = false, playback = stream(id).copy(accountStateVersion = 2L))
+        val state = MutableStateFlow(initial)
+        val pending = CompletableDeferred<YouTubeMetadata>()
+        val job = launch {
+            updateYouTubePlayerMetadata(id, isTrailer = false, state = state,
+                loadMetadata = { pending.await() },
+                loadChannel = { error("Superseded account must not request channel controls") })
+        }
+        runCurrent()
+        val replacement = initial.copy(playback = stream(id).copy(accountStateVersion = 3L, title = "Replacement"))
+        state.value = replacement
+        pending.complete(detail(id))
+        job.join()
+        assertEquals(replacement, state.value)
+    }
+
+    @Test fun accountChangeDuringChannelRequestCannotPublishOldMetadata() = runTest {
+        val id = "channel-account-transition"
+        val initial = YouTubePlayerState(loading = false, playback = stream(id).copy(accountStateVersion = 2L))
+        val state = MutableStateFlow(initial)
+        val pending = CompletableDeferred<YouTubeChannelInfo>()
+        var current = true
+        val job = launch {
+            updateYouTubePlayerMetadata(id, isTrailer = false, state = state,
+                loadMetadata = { detail(id) }, loadChannel = { pending.await() },
+                accountCurrent = { current })
+        }
+        runCurrent()
+        current = false
+        pending.complete(YouTubeChannelInfo("old-channel", subscribed = true))
+        job.join()
+        assertEquals(initial, state.value)
+    }
+
     @Test fun cancelledMetadataWorkCannotPublishAfterTheProviderReturns() = runTest {
         val id = "cancelled-trailer-metadata"
         val initial = YouTubePlayerState(loading = false, playback = stream(id).copy(resumeResolved = true))

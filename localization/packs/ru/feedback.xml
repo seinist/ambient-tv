@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Доступ запрещён. Проверьте учётную запись и разрешения.</string>
+    <string name="feedback_connection_hint">Проверьте сервер и сетевое подключение, затем повторите попытку.</string>
+    <string name="feedback_retry_hint">Не удалось завершить операцию. Повторите попытку.</string>
+    <string name="feedback_recording_failed">Не удалось выполнить действие с записью</string>
+    <string name="feedback_live_load_failed">Не удалось загрузить прямой эфир</string>
+    <string name="feedback_live_partial">Некоторые данные прямого эфира недоступны</string>
+    <string name="feedback_live_partial_hint">Доступные каналы и записи остаются доступными. Обновите данные, чтобы попытаться загрузить недостающие.</string>
+    <string name="feedback_source_removed">Этот сервер больше не настроен. Выберите другой сервер.</string>
+    <string name="feedback_folder_added">Папка добавлена</string>
+    <string name="feedback_folder_updated">Папка обновлена</string>
+    <string name="feedback_source_removed_success">Источник удалён</string>
+    <string name="feedback_server_added">Сервер добавлен</string>
+    <string name="feedback_server_removed">Сервер удалён</string>
+    <string name="feedback_settings_save_failed">Не удалось сохранить настройки</string>
+    <string name="feedback_import_refresh_warning">Настройки импортированы. Не удалось обновить некоторые службы. Откройте приложение снова, чтобы применить все изменения.</string>
+    <string name="feedback_playback_command_failed">Не удалось выполнить команду воспроизведения</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">ภาระสูงมากและลำดับฟิลด์คงที่ มักช้าเกินไปสำหรับทีวีสด</string>
+    <string name="deint_group_auto">อัตโนมัติ · ภาระแปรผัน</string>
+    <string name="deint_group_light">ภาระต่ำ · ภาพเรียบง่ายกว่า</string>
+    <string name="deint_group_balanced">สมดุล · ภาระปานกลาง</string>
+    <string name="deint_group_double">การเคลื่อนไหวลื่นไหลขึ้น · อัตราเฟรมสองเท่า</string>
+    <string name="deint_group_expert">วิธีพิเศษ · อ่านหมายเหตุ</string>
+    <string name="deint_group_film">ภาพยนตร์ · เฉพาะภาพยนตร์</string>
+    <string name="deint_hint_auto">เครื่องเล่นจะเลือกวิธี ไม่รับประกันการขจัดภาพสลับเส้นด้วยฮาร์ดแวร์</string>
+    <string name="deint_hint_discard">เบามาก ทิ้งหนึ่งฟิลด์ ทำให้รายละเอียดแนวตั้งลดลง</string>
+    <string name="deint_hint_mean">เบามาก หาค่าเฉลี่ยเส้นของฟิลด์ ทำให้รายละเอียดแนวตั้งลดลง</string>
+    <string name="deint_hint_blend">เบา วัตถุที่เคลื่อนไหวอาจมีขอบซ้อน</string>
+    <string name="deint_hint_bob">การเคลื่อนไหวลื่นไหล เส้นบางอาจกะพริบ</string>
+    <string name="deint_hint_balanced">ภาระปานกลาง ภาพคงที่</string>
+    <string name="deint_hint_double">ภาระสูงขึ้นและลื่นไหลขึ้น เหมาะกับกีฬา</string>
+    <string name="deint_hint_w3fdif">ภาระปานกลาง แบบอัตราสองเท่าลื่นไหลกว่าและใช้ทรัพยากรมากกว่า</string>
+    <string name="deint_hint_estdif">ภาระสูง ทดลองบนอุปกรณ์ของคุณ</string>
+    <string name="deint_hint_nnedi">ภาระสูงมาก มักช้าเกินไปสำหรับทีวีสด HD</string>
+    <string name="deint_hint_kernel">ลำดับฟิลด์คงที่ หากการเคลื่อนไหวกระตุก ให้เลือกวิธีอื่น</string>
+    <string name="deint_hint_phosphor">อาจเกิดภาพติดตามการเคลื่อนไหว</string>
+    <string name="deint_hint_ivtc">เฉพาะภาพยนตร์ที่ใช้ pulldown 3:2 ไม่ใช่ทีวีสดทั่วไป</string>
+    <string name="deint_hint_x">ภาระต่ำถึงปานกลาง บางภาพอาจใช้วิธีอื่น</string>
+    <string name="deint_low_override">โหมดประหยัดพลังงานกำลังใช้ %1$s ตัวเลือกของคุณยังคงถูกบันทึกไว้</string>
+    <string name="deint_failure">ไม่สามารถใช้วิธีนี้ได้ ลองอัตโนมัติหรือวิธีอื่น</string>
+</resources>

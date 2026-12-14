@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Zpětná volání vykreslování</string>
+    <string name="moonlight_perf_released_fps">Výstup dekodéru</string>
+    <string name="moonlight_perf_rtt">RTT sítě</string>
+    <string name="moonlight_perf_target_fps">Cílová kadence</string>
+    <string name="moonlight_perf_received_fps">Přijaté snímky</string>
+    <string name="moonlight_perf_network_gap">Mezery snímků v síti</string>
+    <string name="moonlight_perf_input_rejected">Odmítnuté vstupy / interval</string>
+    <string name="moonlight_perf_output_discarded">Zahozené výstupy / interval</string>
+    <string name="moonlight_perf_rtt_variance">Rozptyl RTT</string>
+    <string name="moonlight_perf_underruns">Nedostatek zvukových dat / interval</string>
+    <string name="moonlight_perf_decoder">Dekodér</string>
+    <string name="moonlight_perf_input_path">Vstup dekodéru</string>
+    <string name="moonlight_perf_assembly">Sestavení snímku p95</string>
+    <string name="moonlight_perf_release">Uvolnění dekodéru p95</string>
+    <string name="moonlight_perf_presentation">Zpětné volání vykreslování p95</string>
+    <string name="moonlight_perf_dispatch">Odeslání vstupu p95</string>
+    <string name="moonlight_perf_video_queue">Fronta videa (snímky)</string>
+    <string name="moonlight_perf_input_queue">Fronta vstupu</string>
+    <string name="moonlight_perf_audio_queue">Odhad fronty zvuku</string>
+    <string name="moonlight_perf_output_discard_share">Podíl zahozeného výstupu dekodéru</string>
+    <string name="moonlight_perf_callback_deficit">Deficit kadence zpětných volání vykreslování</string>
+</resources>

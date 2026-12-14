@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">الإعدادات العامة الافتراضية</string>
+    <string name="moonlight_profile_scope">إعدادات لـ</string>
+    <string name="moonlight_profile_override">استخدام ملف تعريف منفرد</string>
+    <string name="moonlight_profile_override_hint">يتجاوز الإعدادات العامة الافتراضية لهذا الحاسوب. تسري التغييرات عند الاتصال التالي.</string>
+</resources>

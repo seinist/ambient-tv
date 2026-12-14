@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">الشاشة</string>
+    <string name="game_display_rate">مطابقة معدل التحديث</string>
+    <string name="game_display_rate_off">إيقاف</string>
+    <string name="game_display_rate_on">عند البدء والإيقاف</string>
+    <string name="game_display_resolution">دقة الشاشة</string>
+    <string name="game_display_system">إعداد النظام الافتراضي</string>
+    <string name="game_display_display">تلقائي · دقة الشاشة الكاملة</string>
+    <string name="game_display_game">تلقائي · دقة اللعبة</string>
+    <string name="game_display_performance">تلقائي · الأداء (حتى 1080p)</string>
+    <string name="game_display_prefer_double">تفضيل ضعف معدل التحديث</string>
+    <string name="game_display_scope">تطبيق الإعدادات على</string>
+    <string name="game_display_global">جميع الألعاب</string>
+    <string name="game_display_core">النواة</string>
+    <string name="game_display_game_scope">اللعبة</string>
+    <string name="game_display_inherit">استخدام الإعدادات الافتراضية الموروثة</string>
+    <string name="game_display_source">إخراج اللعبة</string>
+    <string name="game_display_output">إخراج الشاشة</string>
+    <string name="game_display_unavailable">الوضع المحفوظ غير متاح</string>
+    <string name="game_display_failed">لا يوجد وضع شاشة متوافق.</string>
+    <string name="game_display_hint">تتوفر أوضاع الشاشة المدعومة فقط. تبقى دقة اللعبة الداخلية دون تغيير. يُستعاد وضع الشاشة الأصلي عند الخروج.</string>
+    <string name="game_display_fixed_hint">يثبّت الوضع المحدد يدويًا كلًا من الدقة ومعدل التحديث.</string>
+    <string name="game_display_switching">جارٍ ضبط الشاشة…</string>
+    <string name="game_display_netplay">يُعطّل تبديل أوضاع الشاشة أثناء اللعب عبر الشبكة.</string>
+    <string name="game_display_unknown">غير معروف</string>
+    <string name="game_display_prefer_double_on">تشغيل</string>
+</resources>

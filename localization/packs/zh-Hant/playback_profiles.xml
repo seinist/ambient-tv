@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">播放預設</string>
+    <string name="playback_profile_auto_title">已為此影片記住。</string>
+    <string name="playback_profile_cascade_hint">以具有已儲存設定的最高層級為優先。</string>
+    <string name="playback_profile_failed">無法套用或儲存設定</string>
+    <string name="playback_profile_global_plain">播放設定</string>
+    <string name="playback_profile_includes">此影片的聲音、畫面與濾鏡都會被記住。</string>
+    <string name="playback_profile_load">載入</string>
+    <string name="playback_profile_loaded">已載入儲存的音訊與視訊設定</string>
+    <string name="playback_profile_not_saved">未儲存</string>
+    <string name="playback_profile_reset">重設</string>
+    <string name="playback_profile_resolution_unavailable">無法使用解析度設定檔：影片寬度不明或為預告片</string>
+    <string name="playback_profile_save">儲存</string>
+    <string name="playback_profile_save_all">為所有影片儲存</string>
+    <string name="playback_profile_saved_all">已為所有影片儲存音訊與視訊設定</string>
+    <string name="playback_profile_saved_resolution">已為此影片寬度儲存音訊與視訊設定</string>
+    <string name="playback_profile_section_cascade">順序</string>
+    <string name="playback_profile_section_live_width">直播電視 · 寬度 %1$s</string>
+    <string name="playback_profile_section_width">寬度 %1$s</string>
+    <string name="playback_profile_section_width_unknown">寬度</string>
+    <string name="playback_profile_summary">音訊、視訊與播放器</string>
+    <string name="playback_profile_supplies">使用中的設定檔：%1$s</string>
+    <string name="playback_profile_title_unavailable">僅適用於此次播放。</string>
+    <string name="playback_profile_unavailable">播放就緒後即可使用</string>
+    <string name="playback_scope_channel">此頻道</string>
+    <string name="playback_scope_collection">合集「%1$s」</string>
+    <string name="playback_scope_episode">僅此集</string>
+    <string name="playback_scope_movie">僅此電影</string>
+    <string name="playback_scope_remember_here">在此記住</string>
+    <string name="playback_scope_remembering">已在此儲存</string>
+    <string name="playback_scope_season">本季所有集數</string>
+    <string name="playback_scope_series">本劇集所有集數</string>
+    <string name="playback_scope_switched">記住以下範圍的變更：%1$s。%2$s</string>
+    <string name="playback_scope_switched_broad">本次工作階段中所做的變更，現在也會套用至該範圍。</string>
+    <string name="playback_scope_switched_title">新的變更僅套用至此影片。</string>
+    <string name="playback_scope_title">僅此影片</string>
+</resources>

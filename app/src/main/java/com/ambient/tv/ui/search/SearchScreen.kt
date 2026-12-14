@@ -63,8 +63,12 @@ import com.ambient.tv.branding.BrandMark
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.data.radio.RadioStation
 import com.ambient.tv.ui.radio.radioStationSubtitle
+import com.ambient.tv.util.localizedDatePattern
 import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.spotify.SpotifyBrowseItem
+import com.ambient.tv.ui.moonlight.MoonlightBrowseGame
+import coil3.compose.AsyncImage
+import java.io.File
 import com.ambient.tv.spotify.SpotifyEntityType
 import com.ambient.tv.tvheadend.domain.TvhChannel
 import com.ambient.tv.tvheadend.domain.TvhDvrEntry
@@ -90,6 +94,8 @@ import com.ambient.tv.ui.common.MediaArtworkWithStreamIcons
 import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.SkeletonRow
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.PageHeader
 import com.ambient.tv.ui.common.LocalFilterFocusState
 import com.ambient.tv.ui.common.ViewOption
@@ -129,7 +135,9 @@ private val LocalSearchInitialResultKey = androidx.compose.runtime.staticComposi
 fun SearchScreen(
     onItemClick: (String) -> Unit,
     onYouTubeClick: (String) -> Unit,
-    onSpotifyClick: (SpotifyBrowseItem) -> Unit,
+    onSpotifyClick: (SpotifyBrowseItem, Long) -> Unit,
+    onMoonlightClick: (String, Int) -> Unit = { _, _ -> },
+    onMoonlightDetails: (String, Int) -> Unit = onMoonlightClick,
     onTvheadendChannelClick: (TvhChannel) -> Unit,
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
     onTvheadendRecordingClick: (TvhDvrEntry) -> Unit,
@@ -146,8 +154,12 @@ fun SearchScreen(
     val playbackReturn = remember(navigationReturn) {
         navigationReturn.takeIf { externalQuery == null && prepareSearchPlaybackReturn(storedState, it) != null }
     }
-    val preparedReturn = prepareSearchPlaybackReturn(storedState, playbackReturn)
+    val preparedReturn = remember(storedState, playbackReturn) { prepareSearchPlaybackReturn(storedState, playbackReturn) }
     val uiState = preparedReturn?.state ?: storedState
+    // Bind each tile callback to the account that supplied that composition's results.
+    val guardedSpotifyClick: (SpotifyBrowseItem) -> Unit = { item ->
+        viewModel.selectSpotifyResult(item, uiState.spotifyResultAccountGeneration, uiState.resultResetRevision, onSpotifyClick)
+    }
     val filterFocusState = rememberFilterFocusState(viewModel)
     // Capture once for this content identity. Ordinary focus only updates session memory.
     val resultFocus = remember(viewModel, uiState.query, uiState.selectedSources, uiState.viewMode,
@@ -206,7 +218,11 @@ fun SearchScreen(
         BrowseFocusContentIdentity(listOf(uiState.query, uiState.selectedSources, uiState.viewMode,
             uiState.resultResetRevision, uiState.playbackReturnRevision), restoreInitialTarget = true)
         val returnToken = playbackReturn?.revision?.takeIf { it == uiState.playbackReturnRevision }
-        val returnTarget = preparedReturn?.target ?: searchResultFocusAddress(uiState, resultFocus.itemKey)
+        val returnTarget = if (returnToken != null) {
+            preparedReturn?.target ?: remember(uiState, resultFocus.itemKey) {
+                searchResultFocusAddress(uiState, resultFocus.itemKey)
+            }
+        } else null
         if (returnToken != null) BrowseFocusInitialTarget(returnTarget?.item, returnTarget?.row)
         val playbackFocus = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
             token = returnToken,
@@ -293,11 +309,11 @@ fun SearchScreen(
                         !uiState.hasSearched -> RecentSearches(uiState.recentSearches, viewModel::useRecentSearch, viewModel::clearRecentSearches)
                         uiState.hasSearched && !uiState.hasResults && !uiState.isSearching ->
                             com.ambient.tv.ui.common.BrowseStatusPanel(
-                                title = stringResource(if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState,
+                                title = stringResource(if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState,
                                     uiState.trailerState, uiState.telegramState, uiState.youtubeState, uiState.spotifyState,
                                     uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL })
                                     R.string.offline_browse_search_unavailable else R.string.search_no_results),
-                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.trailerState, uiState.telegramState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
+                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState, uiState.trailerState, uiState.telegramState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
                                     stringResource(R.string.search_no_results_partial_error)
                                 } else stringResource(R.string.search_no_results_body),
                             )
@@ -307,7 +323,9 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
+                                onMoonlightClick,
+                                onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },
                                 onTvheadendChannelClick,
                                 onTvheadendProgramClick,
@@ -318,7 +336,9 @@ fun SearchScreen(
                                 resultFocus,
                                 onItemClick,
                                 onYouTubeClick,
-                                onSpotifyClick,
+                                guardedSpotifyClick,
+                                onMoonlightClick,
+                                onMoonlightDetails,
                                 { station -> viewModel.playRadio(station, onRadioStarted) },
                                 onTvheadendChannelClick,
                                 onTvheadendProgramClick,
@@ -361,6 +381,7 @@ private fun searchSourceLabel(source: SearchSource): String = when (source) {
     SearchSource.EMBY -> searchSystemName(MediaSystem.EMBY)
     SearchSource.LIVE_TV -> stringResource(R.string.tvh_live)
     SearchSource.ROMM -> searchSystemName(MediaSystem.ROMM)
+    SearchSource.MOONLIGHT -> searchSystemName(MediaSystem.MOONLIGHT)
     SearchSource.TRAILERS -> searchSystemName(MediaSystem.TRAILERS)
     SearchSource.TELEGRAM -> searchSystemName(MediaSystem.TELEGRAM)
     SearchSource.YOUTUBE -> searchSystemName(MediaSystem.YOUTUBE)
@@ -383,6 +404,28 @@ private fun RecentSearches(recent: List<String>, onSelect: (String) -> Unit, onC
     }
 }
 
+/** Moonlight art comes from authenticated HTTPS into a private, bounded local image cache. */
+@Composable
+private fun MoonlightSearchCard(
+    game: MoonlightBrowseGame,
+    onClick: () -> Unit,
+    onInfo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focused = LocalSearchResultFocused.current
+    val presentation = remember(game) {
+        object : com.ambient.tv.domain.model.GameBrowseItem by game {
+            override val fileId = "search:moonlight:" + game.key
+        }
+    }
+    com.ambient.tv.ui.games.GameTile(presentation,
+        modifier = modifier.width(deviceDp(238.dp, 174.dp)),
+        artworkSlotAspectRatio = 1f,
+        onPlay = onClick, onInfo = onInfo,
+        onFocus = { focused(presentation.fileId) }, onRequester = {}, onDisposed = {},
+    )
+}
+
 @Composable
 private fun SearchRows(
     state: SearchUiState,
@@ -390,6 +433,8 @@ private fun SearchRows(
     onItemClick: (String) -> Unit,
     onYouTubeClick: (String) -> Unit,
     onSpotifyClick: (SpotifyBrowseItem) -> Unit,
+    onMoonlightClick: (String, Int) -> Unit,
+    onMoonlightDetails: (String, Int) -> Unit,
     onRadioClick: (RadioStation) -> Unit,
     onTvheadendChannelClick: (TvhChannel) -> Unit,
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
@@ -402,11 +447,7 @@ private fun SearchRows(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
-    val spotifyGroups = remember(state.spotifyResults) {
-        SpotifyEntityType.entries.mapNotNull { type ->
-            state.spotifyResults.filter { it.type == type }.takeIf { it.isNotEmpty() }?.let { type to it }
-        }
-    }
+    val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
     val recordingsBySource = remember(state.tvheadendResults.recordings) { state.tvheadendResults.recordings.groupBy { it.sourceId } }
@@ -419,6 +460,7 @@ private fun SearchRows(
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
     val firstExternalGroup = when {
         firstMediaKey != null -> null
+        state.moonlightResults.isNotEmpty() -> "moonlight"
         state.tvheadendResults.channels.isNotEmpty() -> "tvh-channels"
         state.tvheadendResults.programs.isNotEmpty() -> "tvh-programs"
         state.tvheadendResults.recordings.isNotEmpty() -> "tvh-recordings"
@@ -451,6 +493,15 @@ private fun SearchRows(
         status(state.jellyfinState); mediaGroups(jellyfinGroups, "jellyfin")
         status(state.embyState); mediaGroups(embyGroups, "emby")
         status(state.rommState); mediaGroups(rommGroups, "romm")
+        status(state.moonlightState)
+        if (state.moonlightResults.isNotEmpty()) {
+            val indexForRow = index
+            state.moonlightResults.forEach { game ->
+                add(BrowseFocusSlot(BrowseFocusKey(
+                    "search:moonlight", "search:moonlight:" + game.key, true), indexForRow))
+            }
+            index++
+        }
         status(state.trailerState); mediaGroups(trailerGroups, "trailers")
         status(state.telegramState); mediaGroups(telegramGroups, "telegram")
         status(state.tvheadendState)
@@ -529,10 +580,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -546,10 +601,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -563,10 +622,14 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -580,7 +643,10 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) },
                             onFocused = { onFocused(item) },
@@ -588,6 +654,40 @@ private fun SearchRows(
                                 (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
                 }
+                }
+                }
+            }
+        }
+        sourceStatusItem("moonlight-status", MediaSystem.MOONLIGHT, state.moonlightState)
+        if (state.moonlightResults.isNotEmpty()) {
+            item(key = "moonlight-results") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SearchGroupTitle(MediaSystem.MOONLIGHT, R.string.game_library_all)
+                    val rowKey = "search:moonlight"
+                    val keys = remember(state.moonlightResults) {
+                        state.moonlightResults.map { "search:moonlight:" + it.key }
+                    }
+                    val rowState = rememberBrowseRowState(
+                        initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
+                    RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
+                    BrowseFocusRow(rowKey) {
+                        LazyRow(
+                            state = rowState,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            modifier = Modifier.containRowFocusExit(),
+                        ) {
+                            items(state.moonlightResults, key = { it.key }) { game ->
+                                val key = "search:moonlight:" + game.key
+                                MoonlightSearchCard(
+                                    game = game,
+                                    onClick = { onMoonlightClick(game.host.id, game.app.id) },
+                                    onInfo = { onMoonlightDetails(game.host.id, game.app.id) },
+                                    modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, key),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -600,13 +700,17 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) },
                             onFocused = { onFocused(item) },
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && embyGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -620,7 +724,10 @@ private fun SearchRows(
                 val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
                 RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
                 BrowseFocusRow(rowKey) {
-                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         // Telegram previews are video frames and covers, not posters.
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = MediaTileStyle.LANDSCAPE, showDescription = false, onClick = { onItemClick(item.ratingKey) },
@@ -628,6 +735,7 @@ private fun SearchRows(
                             requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) ||
                                 (requestInitialResultFocus && item.ratingKey == firstMediaKey))
                     }
+                }
                 }
                 }
             }
@@ -763,7 +871,7 @@ private fun SearchLoadingSquareRow(title: String, system: MediaSystem) {
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-                        .skeletonPulseAlpha(pulse).background(fill, shape))
+                        .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                     Box(Modifier.fillMaxWidth(.78f).height(17.dp)
                         .skeletonPulseAlpha(pulse).background(fill, RoundedCornerShape(5.dp)))
                     Box(Modifier.fillMaxWidth(.56f).height(12.dp)
@@ -800,7 +908,7 @@ private fun SearchLoadingList(title: String, system: MediaSystem) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(artWidth).aspectRatio(if (artwork == SearchLoadingArtwork.SQUARE) 1f else 16f / 9f)
-                    .clip(shape).skeletonPulseAlpha(pulse).background(fill, shape))
+                    .clip(shape).artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.fillMaxWidth(.72f).height(18.dp).skeletonPulseAlpha(pulse).background(fill, shape))
                     Box(Modifier.fillMaxWidth(.44f).height(12.dp).skeletonPulseAlpha(pulse).background(fill, shape))
@@ -835,9 +943,13 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SearchGroupTitle(MediaSystem.YOUTUBE, R.string.search_videos)
         BrowseFocusRow(rowKey) {
-        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { youtubeItems.getOrNull(it)?.imageUrl }) {
+        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
             items(youtubeItems, key = { it.videoId }) { item ->
                 var focused by remember(item.videoId) { mutableStateOf(false) }
+                com.ambient.tv.ui.youtube.YouTubeLocalPreparation(item.videoId,
+                    focused && !item.isChannel && !item.isUpcoming, item.isLive)
                 val cardShape = RoundedCornerShape(10.dp)
                 Surface(onClick = { onClick(item.videoId) }, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape = cardShape), modifier = initialFocusModifier((requestInitialFocus && item == youtubeItems.firstOrNull()) || initialKey == "search:youtube:${item.videoId}").width(250.dp).rowColumnFocusTarget(rowFocus, rowKey, "search:youtube:${item.videoId}").browseFocusTarget("search:youtube:${item.videoId}").mediaFocusMotion(focused).activateOnTvKey { onClick(item.videoId) }.onFocusChanged {
                     focused = it.isFocused
@@ -876,6 +988,7 @@ private fun YouTubeSearchRow(youtubeItems: List<YouTubeItem>, onClick: (String) 
                     }
                 }
             }
+        }
         }
         }
     }
@@ -930,7 +1043,9 @@ private fun SpotifySearchRow(type: SpotifyEntityType, items: List<SpotifyBrowseI
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SearchGroupTitle(MediaSystem.SPOTIFY, titleRes)
         BrowseFocusRow(rowKey) {
-        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit()) {
+        val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+        com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { items.getOrNull(it)?.artworkUrl }) {
+        LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
             items(items, key = { "${it.type}:${it.id}" }) { item ->
                 var focused by remember(item.type, item.id) { mutableStateOf(false) }
                 val cardShape = RoundedCornerShape(10.dp)
@@ -963,6 +1078,7 @@ private fun SpotifySearchRow(type: SpotifyEntityType, items: List<SpotifyBrowseI
                     }
                 }
             }
+        }
         }
         }
     }
@@ -1138,6 +1254,8 @@ private fun SearchList(
     onItemClick: (String) -> Unit,
     onYouTubeClick: (String) -> Unit,
     onSpotifyClick: (SpotifyBrowseItem) -> Unit,
+    onMoonlightClick: (String, Int) -> Unit,
+    onMoonlightDetails: (String, Int) -> Unit,
     onRadioClick: (RadioStation) -> Unit,
     onTvheadendChannelClick: (TvhChannel) -> Unit,
     onTvheadendProgramClick: (TvhEpgEvent) -> Unit,
@@ -1150,11 +1268,7 @@ private fun SearchList(
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
-    val spotifyGroups = remember(state.spotifyResults) {
-        SpotifyEntityType.entries.mapNotNull { type ->
-            state.spotifyResults.filter { it.type == type }.takeIf { it.isNotEmpty() }?.let { type to it }
-        }
-    }
+    val spotifyGroups = remember(state.spotifyResults) { spotifySearchGroups(state.spotifyResults) }
     val channelsBySource = remember(state.tvheadendResults.channels) { state.tvheadendResults.channels.groupBy { it.sourceId } }
     val programsBySource = remember(state.tvheadendResults.programs) { state.tvheadendResults.programs.groupBy { it.sourceId } }
     val recordingsBySource = remember(state.tvheadendResults.recordings) { state.tvheadendResults.recordings.groupBy { it.sourceId } }
@@ -1166,6 +1280,7 @@ private fun SearchList(
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
     val firstExternalGroup = when {
         firstMediaKey != null -> null
+        state.moonlightResults.isNotEmpty() -> "moonlight"
         state.tvheadendResults.channels.isNotEmpty() -> "tvh-channels"
         state.tvheadendResults.programs.isNotEmpty() -> "tvh-programs"
         state.tvheadendResults.recordings.isNotEmpty() -> "tvh-recordings"
@@ -1197,6 +1312,13 @@ private fun SearchList(
         status(state.jellyfinState); mediaGroups(jellyfinGroups)
         status(state.embyState); mediaGroups(embyGroups)
         status(state.rommState); mediaGroups(rommGroups)
+        status(state.moonlightState)
+        if (state.moonlightResults.isNotEmpty()) {
+            index++ // heading
+            state.moonlightResults.forEach { game ->
+                add(BrowseFocusSlot(BrowseFocusKey(null, "search:moonlight:" + game.key, true), index++))
+            }
+        }
         status(state.trailerState); mediaGroups(trailerGroups)
         status(state.telegramState); mediaGroups(telegramGroups)
         status(state.tvheadendState)
@@ -1304,6 +1426,26 @@ private fun SearchList(
             }
         }
 
+        sourceListStatusItem("moonlight-list-status", MediaSystem.MOONLIGHT, state.moonlightState)
+        if (state.moonlightResults.isNotEmpty()) {
+            item(key = "moonlight-list-header") {
+                SearchListGroupHeader(MediaSystem.MOONLIGHT, R.string.game_library_all)
+            }
+            items(state.moonlightResults, key = { "moonlight-list:" + it.key }) { game ->
+                ExternalSearchListItem(
+                    imageUrl = game.artworkPath?.let { android.net.Uri.fromFile(File(it)).toString() },
+                    title = game.app.title,
+                    subtitle = game.host.name.ifBlank { game.host.host },
+                    onClick = { onMoonlightClick(game.host.id, game.app.id) },
+                    focusKey = "search:moonlight:" + game.key,
+                    gameCover = game,
+                    onInfo = { onMoonlightDetails(game.host.id, game.app.id) },
+                    requestInitialFocus = requestInitialResultFocus &&
+                        firstExternalGroup == "moonlight" &&
+                        game == state.moonlightResults.firstOrNull(),
+                )
+            }
+        }
         sourceListStatusItem("trailers-list-status", MediaSystem.TRAILERS, state.trailerState)
         trailerGroups.forEach { (groupRes, groupItems) ->
             item(key = "trailers-list-header:$groupRes") { SearchListGroupHeader(MediaSystem.TRAILERS, groupRes) }
@@ -1429,23 +1571,6 @@ private fun SearchList(
     }
 }
 
-internal fun searchMediaGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> = listOf(
-    R.string.search_movies to items.filter { it.type == "movie" },
-    R.string.search_shows to items.filter { it.type == "show" },
-    R.string.search_episodes to items.filter { it.type == "episode" },
-    R.string.search_other to items.filter { it.type !in setOf("movie", "show", "episode") },
-).filter { it.second.isNotEmpty() }
-
-/** RomM search lists games only, in one row of game cards. */
-internal fun rommSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> =
-    if (items.isEmpty()) emptyList() else listOf(R.string.game_library_title to items)
-
-/** Telegram search returns only playable posts: videos first, then audio. */
-internal fun telegramSearchGroups(items: List<MediaItem>): List<Pair<Int, List<MediaItem>>> = listOf(
-    R.string.search_telegram_videos to items.filter { it.type != "track" },
-    R.string.search_telegram_audio to items.filter { it.type == "track" },
-).filter { it.second.isNotEmpty() }
-
 private fun spotifyTypeTitleRes(type: SpotifyEntityType): Int = when (type) {
     SpotifyEntityType.TRACK -> R.string.search_tracks
     SpotifyEntityType.ALBUM -> R.string.nav_spotify_albums
@@ -1528,8 +1653,10 @@ private fun ExternalSearchListItem(
     onClick: () -> Unit,
     requestInitialFocus: Boolean = false,
     focusKey: String,
+    gameCover: MoonlightBrowseGame? = null,
+    onInfo: (() -> Unit)? = null,
 ) {
-    var focused by remember(title, imageUrl) { mutableStateOf(false) }
+    var focused by remember(focusKey) { mutableStateOf(false) }
     val onResultFocused = LocalSearchResultFocused.current
     val rowShape = RoundedCornerShape(10.dp)
     Surface(
@@ -1537,7 +1664,7 @@ private fun ExternalSearchListItem(
         colors = transparentSurfaceColors(),
         scale = noSurfaceScale(),
         shape = ClickableSurfaceDefaults.shape(shape = rowShape),
-        modifier = initialFocusModifier(requestInitialFocus).fillMaxWidth().browseFocusTarget(focusKey).mediaFocusMotion(focused, focusedScale = 1.012f).activateOnTvKey(onClick = onClick).bringFocusedContextIntoView().onFocusChanged {
+        modifier = initialFocusModifier(requestInitialFocus).fillMaxWidth().browseFocusTarget(focusKey).mediaFocusMotion(focused, focusedScale = 1.012f).activateOnTvKey(onClick = onClick, onLongClick = onInfo ?: onClick).bringFocusedContextIntoView().onFocusChanged {
             focused = it.isFocused
             if (it.isFocused) onResultFocused(focusKey)
         },
@@ -1556,7 +1683,13 @@ private fun ExternalSearchListItem(
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ArtworkImage(
+            if (gameCover != null) {
+                com.ambient.tv.ui.games.GameCoverArtwork(
+                    cover = gameCover.coverModel, title = title, systemId = gameCover.systemId,
+                    modifier = Modifier.width(76.dp).aspectRatio(1f).clip(RoundedCornerShape(9.dp)),
+                    focused = focused, fileId = focusKey, systemIcon = gameCover.artworkIcon,
+                )
+            } else ArtworkImage(
                 model = imageUrl,
                 title = title,
                 headers = imageHeaders,
@@ -1602,17 +1735,8 @@ private fun initialFocusModifier(requestInitialFocus: Boolean): Modifier {
     return if (requestInitialFocus) Modifier.focusRequester(requester) else Modifier
 }
 
-@Composable
-private fun spotifyTypeLabel(type: SpotifyEntityType): String = stringResource(
-    when (type) {
-        SpotifyEntityType.TRACK -> R.string.search_tracks
-        SpotifyEntityType.ALBUM -> R.string.nav_spotify_albums
-        SpotifyEntityType.ARTIST -> R.string.nav_spotify_artists
-        SpotifyEntityType.PLAYLIST -> R.string.nav_spotify_playlists
-    },
-)
-
-private val searchDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE dd.MM. HH:mm")
-    .withZone(ZoneId.systemDefault())
-
-private fun formatSearchDateTime(epochSeconds: Long): String = searchDateTimeFormatter.format(Instant.ofEpochSecond(epochSeconds))
+private fun formatSearchDateTime(epochSeconds: Long): String {
+    val locale = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT)
+    return DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEddMMHHmm", "EEE dd.MM. HH:mm"), locale)
+        .withZone(ZoneId.systemDefault()).format(Instant.ofEpochSecond(epochSeconds))
+}

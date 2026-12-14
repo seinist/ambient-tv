@@ -3,7 +3,7 @@ import struct
 import unittest
 import zlib
 
-from export_monogram_adapter import LIBRETRO_REQUIRED, VLC_REQUIRED
+from export_monogram_adapter import LIBRETRO_REQUIRED
 from verify_module_dex import definitions, verify_adapter
 
 
@@ -35,41 +35,41 @@ def fixture(names, references=()):
 
 class ModuleDexTest(unittest.TestCase):
     def test_module_ownership_and_required_classes(self):
-        for module, required in (("vlc", VLC_REQUIRED), ("libretrodroid", LIBRETRO_REQUIRED)):
+        for module, required in (("libretrodroid", LIBRETRO_REQUIRED),):
             self.assertEqual(verify_adapter(module, {"classes.dex": fixture(required)}), set(required))
             for invalid in (required[:-1], (*required, "com/ambient/tv/Host.class")):
                 with self.assertRaises(ValueError):
                     verify_adapter(module, {"classes.dex": fixture(invalid)})
 
     def test_private_references_are_resolved_across_all_dex_files(self):
-        missing = "org/videolan/libvlc/PrivateHelper"
-        first = fixture(VLC_REQUIRED, [f"[L{missing};", "I", "[[B", "V", "Landroid/view/Surface;"])
+        missing = "com/swordfish/libretrodroid/PrivateHelper"
+        first = fixture(LIBRETRO_REQUIRED, [f"[L{missing};", "I", "[[B", "V", "Landroid/view/Surface;"])
         with self.assertRaisesRegex(ValueError, "missing private"):
-            verify_adapter("vlc", {"classes.dex": first})
+            verify_adapter("libretrodroid", {"classes.dex": first})
         second = fixture([missing + ".class"])
-        self.assertIn(missing + ".class", verify_adapter("vlc", {"classes.dex": first, "classes2.dex": second}))
+        self.assertIn(missing + ".class", verify_adapter("libretrodroid", {"classes.dex": first, "classes2.dex": second}))
 
     def test_cross_module_types_rejected_but_host_resources_allowed(self):
-        foreign = "Lcom/swordfish/libretrodroid/GLRetroView;"
+        foreign = "Lorg/videolan/libvlc/LibVLC;"
         with self.assertRaisesRegex(ValueError, "another isolated module"):
-            verify_adapter("vlc", {"classes.dex": fixture(VLC_REQUIRED, [foreign])})
+            verify_adapter("libretrodroid", {"classes.dex": fixture(LIBRETRO_REQUIRED, [foreign])})
         resources = "Lcom/swordfish/libretrodroid/R$id;"
-        self.assertEqual(set(VLC_REQUIRED), verify_adapter("vlc",
-            {"classes.dex": fixture(VLC_REQUIRED, [resources, "Lorg/videolan/libvlc/R;"])}))
+        self.assertEqual(set(LIBRETRO_REQUIRED), verify_adapter("libretrodroid",
+            {"classes.dex": fixture(LIBRETRO_REQUIRED, [resources, "Lorg/videolan/libvlc/R;"])}))
 
     def test_rejects_duplicate_and_noncontiguous_dex(self):
-        valid = fixture(VLC_REQUIRED)
+        valid = fixture(LIBRETRO_REQUIRED)
         for invalid in ({"classes.dex": valid, "classes2.dex": valid}, {"classes2.dex": valid}):
             with self.assertRaises(ValueError):
-                verify_adapter("vlc", invalid)
+                verify_adapter("libretrodroid", invalid)
 
     def test_checksum_and_duplicate_definitions(self):
-        data = bytearray(fixture(VLC_REQUIRED))
+        data = bytearray(fixture(LIBRETRO_REQUIRED))
         data[-1] = 1
         with self.assertRaisesRegex(ValueError, "checksum"):
             definitions(data)
         with self.assertRaisesRegex(ValueError, "Duplicate"):
-            definitions(fixture([VLC_REQUIRED[0], VLC_REQUIRED[0]]))
+            definitions(fixture([LIBRETRO_REQUIRED[0], LIBRETRO_REQUIRED[0]]))
 
 
 if __name__ == "__main__":

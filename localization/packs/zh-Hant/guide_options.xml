@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">節目指南選項</string>
+    <string name="guide_options_hint">組合頻道類型、接收方式和群組。缺少的資訊顯示為未知。</string>
+    <string name="guide_sort_number">頻道編號</string>
+    <string name="guide_sort_name">名稱</string>
+    <string name="guide_kind">頻道類型</string>
+    <string name="guide_tv">電視</string>
+    <string name="guide_radio">廣播</string>
+    <string name="guide_unknown">未知</string>
+    <string name="guide_access">接收方式</string>
+    <string name="guide_fta">免費未加密廣播（FTA）</string>
+    <string name="guide_encrypted">加密</string>
+    <string name="guide_group">頻道群組</string>
+    <string name="guide_category">類別</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">節目資料</string>
+    <string name="guide_all_channels">所有頻道</string>
+    <string name="guide_with_epg">僅有節目資料的頻道</string>
+    <string name="guide_no_matches">沒有頻道符合這些篩選條件</string>
+    <string name="guide_count">%1$d 個頻道</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">無節目資料</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

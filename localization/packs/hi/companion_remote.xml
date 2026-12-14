@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">दिशा पैड</string>
+    <string name="remote_tab_mouse">माउस</string>
+    <string name="remote_tab_keyboard">कीबोर्ड</string>
+    <string name="remote_disconnected">टीवी डिस्कनेक्ट है</string>
+    <string name="remote_ready">टीवी नियंत्रित करने के लिए तैयार</string>
+    <string name="remote_waiting">कंट्रोल सक्रिय नहीं है</string>
+    <string name="remote_reconnect_hint">टीवी को नियंत्रित करते रहने के लिए फिर से कनेक्ट करें।</string>
+    <string name="remote_dpad_hint">तीर के बटन से नेविगेट करें। बीच के बटन से पुष्टि करें।</string>
+    <string name="remote_up">ऊपर</string>
+    <string name="remote_down">नीचे</string>
+    <string name="remote_left">बाएँ</string>
+    <string name="remote_right">दाएँ</string>
+    <string name="remote_ok">ठीक · चुनें</string>
+    <string name="remote_click">टीवी पर क्लिक करें</string>
+    <string name="remote_mouse_hint">एक उँगली से हिलाएँ\nक्लिक करने के लिए टैप करें\nदो उँगलियों से स्क्रॉल करें</string>
+    <string name="remote_sensitivity">संवेदनशीलता</string>
+    <string name="remote_keyboard_hint">पहले टीवी पर टेक्स्ट फ़ील्ड चुनें। इन्सर्ट आपका ड्राफ़्ट भेजता है; डिलीट और Enter टीवी के फ़ील्ड पर काम करते हैं।</string>
+    <string name="remote_rewind">10 सेकंड पीछे</string>
+    <string name="remote_forward">10 सेकंड आगे</string>
+    <string name="remote_player_options">प्लेयर के और विकल्प</string>
+    <string name="remote_tv_back">टीवी पर वापस</string>
+</resources>

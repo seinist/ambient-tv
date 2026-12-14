@@ -88,6 +88,7 @@ import com.ambient.tv.ui.theme.appOsdControlSurface
 import com.ambient.tv.ui.player.LocalPlayerChromeState
 import com.ambient.tv.ui.theme.interactionColors
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.roundToInt
 
 data class PlayerDropUpSection(
@@ -263,7 +264,7 @@ private fun PlayerDropUpSelectorImpl(
             val generation = panelNavigation?.restoreGeneration
             withFrameNanos { }
             if (restoreTriggerFocus && panelNavigation?.restoreGeneration == generation) {
-                runCatching { triggerFocus.requestFocus() }
+                runBestEffort { triggerFocus.requestFocus() }
                 restoreTriggerFocus = false
             }
         }
@@ -291,6 +292,7 @@ private fun PlayerDropUpSelectorImpl(
                 .heightIn(min = 48.dp)
                 .then(if (compactFooter) Modifier.semantics { contentDescription = "$label: $value" } else Modifier)
                 .focusRequester(triggerFocus)
+                .panelContentReturn()
                 .focusProperties { canFocus = enabled }
                 .onFocusChanged {
                     focused = it.hasFocus
@@ -314,7 +316,7 @@ private fun PlayerDropUpSelectorImpl(
                         if (event.type != if (dismissal) KeyEventType.KeyUp else KeyEventType.KeyDown) return@selectorMenuKey
                         when (event.key) {
                             Key.DirectionDown, Key.DirectionUp ->
-                                optionFocus.getOrNull(startIndex)?.let { runCatching { it.requestFocus() } }
+                                optionFocus.getOrNull(startIndex)?.let { runBestEffort { it.requestFocus() } }
                             else -> dismissAction()
                         }
                     }
@@ -353,13 +355,15 @@ private fun PlayerDropUpSelectorImpl(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.55f),
                     style = LocalTextStyle.current.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                 )
-                MarqueeTitle(
-                    value,
-                    focused,
-                    modifier = Modifier.weight(0.8f),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
-                    style = LocalTextStyle.current.copy(fontSize = 13.sp),
-                )
+                // The value stands at the right edge of the row, next to the arrow.
+                Box(Modifier.weight(0.8f), contentAlignment = Alignment.CenterEnd) {
+                    MarqueeTitle(
+                        value,
+                        focused,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.55f),
+                        style = LocalTextStyle.current.copy(fontSize = 13.sp),
+                    )
+                }
             } else {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (label.isNotBlank()) {
@@ -455,11 +459,17 @@ private fun SelectorListPopup(
         properties = PopupProperties(focusable = true),
     ) {
         com.ambient.tv.ui.sound.SilenceSystemMenuSounds()
-        com.ambient.tv.ui.display.SuspendUiHdrForPopup()
         ReportPlayerPanelPopupWindow()
         // The independent UI dialog preserves the theme scale and can recover to native pixels.
         val popupDensity = if (embeddedUi) LocalDensity.current else density
-        CompositionLocalProvider(LocalDensity provides popupDensity, LocalPlayerPanelNavigation provides panelNavigation) {
+        CompositionLocalProvider(
+            LocalDensity provides popupDensity,
+            LocalPlayerPanelNavigation provides panelNavigation,
+            // A selector window must never inherit the underlying panel's footer or page actions.
+            LocalScrollListActionFocus provides null,
+            LocalScrollListActions provides null,
+            LocalRightPanelReturnFocus provides null,
+        ) {
             LaunchedEffect(optionKeys) {
                 scroll.scrollToItem(rowIndices.getOrElse(initialIndex) { 0 }.coerceAtLeast(0))
                 repeat(12) {
@@ -518,7 +528,7 @@ private fun SelectorListPopup(
                                     }
                                 },
                                 focusScrollbar = {
-                                    if (scroll.canScrollForward || scroll.canScrollBackward) runCatching { barFocus.requestFocus() }
+                                    if (scroll.canScrollForward || scroll.canScrollBackward) runBestEffort { barFocus.requestFocus() }
                                 },
                             )
                         }
@@ -527,7 +537,8 @@ private fun SelectorListPopup(
                 if (scroll.canScrollForward || scroll.canScrollBackward) {
                     Box(Modifier.matchParentSize().padding(top = 6.dp, end = 3.dp, bottom = 6.dp),
                         contentAlignment = Alignment.CenterEnd) {
-                        OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus), contentFocus = scrollbarContentFocus)
+                        OverlayLazyScrollbar(scroll, Modifier.fillMaxHeight().focusRequester(barFocus),
+                            contentFocus = scrollbarContentFocus, allowRightExit = false)
                     }
                 }
             }
@@ -614,11 +625,11 @@ private fun PlayerDropUpOptionRow(
                     when (event.key) {
                         Key.DirectionDown ->
                             nextEnabledSelectorIndex(index, optionKeys, disabledKeys, 1)?.let { target ->
-                                if (moveFocus != null) moveFocus(target) else runCatching { optionFocus[target].requestFocus() }
+                                if (moveFocus != null) moveFocus(target) else runBestEffort { optionFocus[target].requestFocus() }
                             }
                         Key.DirectionUp ->
                             nextEnabledSelectorIndex(index, optionKeys, disabledKeys, -1)?.let { target ->
-                                if (moveFocus != null) moveFocus(target) else runCatching { optionFocus[target].requestFocus() }
+                                if (moveFocus != null) moveFocus(target) else runBestEffort { optionFocus[target].requestFocus() }
                             }
                         Key.DirectionRight -> focusScrollbar?.invoke()
                         else -> dismissAction()

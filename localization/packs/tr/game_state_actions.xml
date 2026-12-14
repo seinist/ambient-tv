@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Yükle</string>
+    <string name="game_state_rename">Yeniden adlandır</string>
+    <string name="game_state_name">Ad</string>
+    <string name="game_state_delete_title">“%1$s” silinsin mi?</string>
+    <string name="game_state_working">Kayıt durumu güncelleniyor…</string>
+    <string name="game_state_kind_manual">Elle</string>
+</resources>

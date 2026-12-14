@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Ecran</string>
+    <string name="moonlight_display_refresh">Potrivește rata de reîmprospătare a ecranului</string>
+    <string name="moonlight_display_output">Ieșire fizică a ecranului</string>
+    <string name="moonlight_display_system">Implicit al sistemului</string>
+    <string name="moonlight_display_stream">Automat · rezoluția fluxului</string>
+    <string name="moonlight_display_full">Automat · rezoluția completă a ecranului</string>
+    <string name="moonlight_display_performance">Automat · performanță (până la 1080p)</string>
+    <string name="moonlight_display_double">Preferă rata dublă de reîmprospătare</string>
+    <string name="moonlight_display_off">Dezactivat</string>
+    <string name="moonlight_display_on">Activat</string>
+    <string name="moonlight_display_unavailable">Mod salvat indisponibil</string>
+    <string name="moonlight_display_hint">Se aplică la următoarea conexiune. Rezoluția și rata de cadre ale fluxului rămân neschimbate. Modurile neacceptate folosesc o alternativă sigură; la ieșire se restabilește setarea anterioară a ecranului.</string>
+    <string name="moonlight_display_switching">Se ajustează ecranul…</string>
+    <string name="moonlight_display_fallback">Modul de afișare solicitat nu este disponibil; se utilizează ieșirea curentă.</string>
+    <string name="moonlight_display_actual">Ieșire ecran: %1$s</string>
+    <string name="moonlight_display_source">Flux solicitat: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Necunoscut</string>
+</resources>

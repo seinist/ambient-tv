@@ -88,6 +88,8 @@ import com.ambient.tv.ui.common.pageHeaderTop
 import com.ambient.tv.ui.common.rememberFilterFocusState
 import com.ambient.tv.ui.common.SkeletonTile
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
 import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.common.sortDirectionOptions
@@ -105,6 +107,7 @@ import com.ambient.tv.ui.common.RegisterBrowseFocusGrid
 import com.ambient.tv.ui.common.RegisterBrowseFocusList
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun FilteredBrowseScreen(
@@ -220,7 +223,6 @@ fun FilteredBrowseScreen(
                             icon = Icons.Filled.Refresh,
                             iconOnly = true,
                             loading = refreshing || state is FilteredBrowseUiState.Loading,
-                            loadingOnlyAfterClick = true,
                             onClick = { filterFocusState.keepControls(); if (contentUnconfirmed) retrySource(); viewModel.refresh() },
                         )
                         if (loaded != null) ViewOptionsChip(
@@ -299,11 +301,11 @@ fun FilteredBrowseScreen(
                             enabled = !showOptions,
                         )
                         if (value.items.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (contentUnconfirmed) com.ambient.tv.ui.common.BrowseStatusPanel(
+                            if (contentUnconfirmed) com.ambient.tv.ui.common.OfflineBrowsePanel(
+                                systems = listOf(source),
                                 title = stringResource(R.string.offline_browse_section_unavailable),
                                 body = stringResource(R.string.offline_browse_section_unavailable_body),
                                 actionLabel = stringResource(R.string.home_retry), onAction = retrySource,
-                                kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO,
                             ) else com.ambient.tv.ui.common.BrowseStatusPanel(stringResource(R.string.library_empty_title), stringResource(R.string.library_empty_body))
                         } else Box(Modifier.fillMaxSize()
                             .then(playbackFocus.modifier)
@@ -382,7 +384,7 @@ private fun FilteredBrowseLoadingList() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.width(166.dp).aspectRatio(16f / 9f).clip(shape)
-                    .then(Modifier.skeletonPulseAlpha(pulse)).background(fill, shape))
+                    .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) })
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.fillMaxWidth(.65f).height(18.dp).skeletonPulseAlpha(pulse).background(fill, shape))
                     Box(Modifier.fillMaxWidth(.36f).height(12.dp).skeletonPulseAlpha(pulse).background(fill, shape))
@@ -409,6 +411,8 @@ private fun BrowseGrid(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
         }
     }
     val uhdScale = rememberUhdScale()
+    val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, com.ambient.tv.ui.common.MediaTileStyle.POSTER, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState, modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = screenGutter()), columns = GridCells.Adaptive(deviceDp(184.dp, 144.dp) * uhdScale), contentPadding = PaddingValues(screenGutter(), 14.dp, screenGutter(), 36.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -422,6 +426,7 @@ private fun BrowseGrid(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
                 requestInitialFocus = itemIndex == index,
             )
         }
+    }
     }
 }
 
@@ -440,9 +445,10 @@ private fun BrowseList(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
     LaunchedEffect(sharedFocusOwner) {
         if (sharedFocusOwner) return@LaunchedEffect
         if (filterFocus?.allowContentAutoFocus != false && initialFocusedKey != null && index in state.items.indices && state.items[index].ratingKey == initialFocusedKey) {
-            runCatching { requester.requestFocus() }
+            runBestEffort { requester.requestFocus() }
         }
     }
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { state.items.getOrNull(it)?.landscapeArtUrl }) {
     LazyColumn(allowUpExit = true, state = listState, modifier = Modifier.overlayLazyScrollbar(listState, gutter = screenGutter()), contentPadding = PaddingValues(screenGutter(), 14.dp, screenGutter(), 36.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(state.items, key = { _, it -> it.ratingKey }) { _, item ->
             var isFocused by remember(item.ratingKey) { mutableStateOf(false) }
@@ -482,5 +488,6 @@ private fun BrowseList(state: FilteredBrowseUiState.Loaded, onClick: (String) ->
                 }
             }
         }
+    }
     }
 }

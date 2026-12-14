@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Default global</string>
+    <string name="moonlight_profile_scope">Pengaturan untuk</string>
+    <string name="moonlight_profile_override">Gunakan profil tersendiri</string>
+    <string name="moonlight_profile_override_hint">Mengganti pengaturan default global untuk PC ini. Perubahan berlaku pada koneksi berikutnya.</string>
+</resources>

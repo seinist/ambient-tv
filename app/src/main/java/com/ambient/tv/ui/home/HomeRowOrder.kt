@@ -41,26 +41,18 @@ internal fun orderedHomeRowKeys(
 }
 
 /**
- * Cold start: rows appear top-down in the editor's order. A row stays back while an enabled row
- * above it belongs to a source in [pendingSystems] that has not produced that row yet, so fast
- * sources (Live TV, radio, shortcuts) cannot show first and then jump down when library rows
- * arrive. Rows without an editor position are never held back.
+ * Systems whose Home shelves hide while unavailable: only web feeds (no internet, no use).
+ * A media server, TVHeadend or RomM keeps its saved shelves in place while it is offline or
+ * waking, so nothing on Home jumps when a server sleeps, wakes or stays down.
  */
-internal fun revealHomeRowsInOrder(
-    definitions: List<HomeRowDefinition>,
-    orderedKeys: List<String>,
-    keySources: Map<String, String>,
-    pendingSystems: Set<String>,
-): List<String> {
-    if (pendingSystems.isEmpty()) return orderedKeys
-    val enabled = definitions.filter { it.enabled }.distinctBy { it.system to it.contentKey }
-    val presentSources = orderedKeys.mapNotNullTo(HashSet()) { keySources[it] }
-    val firstGap = enabled.indexOfFirst {
-        it.system in pendingSystems && "${it.system}.${it.contentKey}" !in presentSources
-    }
-    if (firstGap < 0) return orderedKeys
-    val order = enabled.withIndex().associate { "${it.value.system}.${it.value.contentKey}" to it.index }
-    return orderedKeys.filter { key -> order[keySources[key]]?.let { it < firstGap } ?: true }
+internal fun homeHiddenSystems(unavailable: Set<String>): Set<String> =
+    unavailable.filterTo(hashSetOf()) { it in com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS }
+
+/** Availability only affects visibility, never the saved source data or other shelves. */
+internal fun homeRowVisible(rowId: String, unavailable: Set<String>, systemActive: (String) -> Boolean): Boolean {
+    if (rowId == HOME_PROGRAMME_REMINDER_ROW) return true
+    val system = rowId.substringBefore('.')
+    return system !in unavailable && systemActive(system)
 }
 
 /** The widget source of every key [orderedHomeRowKeys] can produce. */

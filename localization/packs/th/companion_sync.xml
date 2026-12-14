@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">โอนข้อมูล</string>
+    <string name="sync_no_devices">ยังไม่มีอุปกรณ์ที่จับคู่ จับคู่อุปกรณ์ทั้งสองก่อน</string>
+    <string name="sync_accounts">เฉพาะบัญชีและแหล่งที่มา</string>
+    <string name="sync_all">การตั้งค่า + บัญชีและแหล่งที่มา</string>
+    <string name="sync_sounds">เฉพาะเสียงเมนู</string>
+    <string name="sync_select_all">ทั้งหมด ยกเว้น WireGuard</string>
+    <string name="sync_select_none">ยกเลิกการเลือกทั้งหมด</string>
+    <string name="sync_save_first">บันทึกการตั้งค่าที่รอดำเนินการก่อน ระบบจะโอนการกำหนดค่าที่บันทึกไว้</string>
+    <string name="sync_waiting">กำลังรอการยืนยันบนอุปกรณ์รับ</string>
+    <string name="sync_profiles_omitted">โปรไฟล์ภาพของรายการและซีรีส์มีขนาดใหญ่เกินกว่าจะโอน จึงยังอยู่บนอุปกรณ์นี้ อุปกรณ์รับจะเก็บโปรไฟล์ของตนเองไว้</string>
+    <string name="sync_another">โอนอีกครั้ง</string>
+</resources>

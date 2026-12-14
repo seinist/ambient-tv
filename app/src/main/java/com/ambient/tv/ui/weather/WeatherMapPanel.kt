@@ -55,6 +55,7 @@ import com.ambient.tv.ui.common.StatePanel
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.common.TvLazyColumn
+import com.ambient.tv.util.localizedDatePattern
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -231,7 +232,7 @@ private fun WeatherMapImageTime(image: WeatherMapImage, source: WeatherMapProvid
     val zone = remember(location.timezone) { runCatching { ZoneId.of(location.timezone) }.getOrDefault(ZoneOffset.UTC) }
     val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
     val time = remember(image.frame.time, source.daily, zone, locale) {
-        if (source.daily) image.frame.time else DateTimeFormatter.ofPattern("dd.MM. HH:mm z", locale).withZone(zone)
+        if (source.daily) image.frame.time else DateTimeFormatter.ofPattern(localizedDatePattern(locale, "ddMMHHmmz", "dd.MM. HH:mm z"), locale).withZone(zone)
             .format(Instant.ofEpochMilli(image.frame.epochMillis))
     }
     val old = System.currentTimeMillis() - image.frame.epochMillis > source.freshnessMillis

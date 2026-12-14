@@ -3,7 +3,10 @@ package com.ambient.tv.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import com.ambient.tv.ui.common.PLAYER_CONTROLS_TIMEOUT_MS
 import kotlinx.coroutines.delay
 
@@ -38,6 +41,15 @@ internal fun PlayerControlsAutoHide(
     val userInput = BackgroundPlaybackSession.userInputVersion
     val osd = LocalPlayerChromeState.current?.osd
     val timeoutMs = PLAYER_CONTROLS_TIMEOUT_MS
+    // A pause shows the OSD (also from a media key the activity handles before the player sees
+    // it); it then stays, since the timeout below only runs while playing – as in Kodi.
+    val userPause = BackgroundPlaybackSession.userPauseVersion
+    var seenPause by remember { mutableIntStateOf(userPause) }
+    LaunchedEffect(userPause) {
+        if (userPause == seenPause) return@LaunchedEffect
+        seenPause = userPause
+        if (!panelOpen && !visible) setVisible(true)
+    }
     LaunchedEffect(visible, playing, panelOpen, changingItem, interactionVersion,
         osd?.interactionVersion, osd?.closing, navigationInput, userInput, timeoutMs) {
         if (panelOpen) {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Kapcsolat állapota</string>
+    <string name="start_status_details">Részletek</string>
+    <string name="start_status_empty">Ebben a munkamenetben nincs kapcsolati tevékenység.</string>
+    <string name="start_status_connecting">Kapcsolatok előkészítése</string>
+    <string name="start_status_connecting_vpn">Csatlakozás a VPN-hez</string>
+    <string name="start_status_waking_server">Kiszolgáló ébresztése</string>
+    <string name="start_status_waking_servers">Kiszolgálók ébresztése</string>
+    <string name="start_status_starting_services">Várakozás a szolgáltatásokra</string>
+    <string name="start_status_ready">Kapcsolatok készen állnak</string>
+    <string name="start_status_unavailable">Kapcsolat nem érhető el</string>
+    <string name="start_status_vpn_unavailable">VPN nem érhető el</string>
+    <string name="start_status_source_and_ready">%1$s · kész: %2$d</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Próbáld újra</string>
+    <string name="start_status_vpn_settings">VPN-beállítások</string>
+    <string name="start_status_technical_details">Technikai részletek</string>
+    <string name="start_status_hide_technical_details">Technikai részletek elrejtése</string>
+    <string name="start_status_packets">Elküldött ébresztési csomagok: %1$d / %2$d</string>
+    <string name="start_status_wait_remaining">Maximális hátralévő várakozás: %1$d mp</string>
+    <string name="start_status_retry_in">Következő ébresztési kísérlet %1$d mp múlva</string>
+    <string name="start_status_time_budget_hint">Az időkorlát a rendelkezésre álló várakozási időt jelzi, nem a kiszolgáló indulásának állapotát.</string>
+    <string name="start_status_login_settings">%1$s: ellenőrizd a bejelentkezést</string>
+</resources>

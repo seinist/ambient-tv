@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · test</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · test</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · test</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Seçenekler</string>
+    <string name="game_info_diagnostics">İşleyici ve HDR ayrıntıları</string>
+    <string name="game_info_diagnostics_hint">Vulkan ve HDR çıkışını kontrol et</string>
+    <string name="game_picture_effect">Ek efekt</string>
+    <string name="game_picture_effect_hint">Filtreden önce özgün görüntüye uygulanır; örneğin Sharp Bilinear ile renk sinyali veya LCD ızgarası</string>
+    <string name="game_picture_effect_none">Yok</string>
+    <string name="game_picture_hdr_steps">HDR10 girişinde çekirdeğin kendi HDR çıkışı da etkinleştirilir. TV’de gerçek HDR sinyali için Bilgi → İşleyici ve HDR ayrıntıları bölümünde yerel çıkışı test edin; aksi halde görüntü SDR’ye dönüştürülür.</string>
+    <string name="game_picture_integer_auto">Otomatik</string>
+    <string name="game_picture_integer_auto_hint">Yalnızca kenar boşluğu küçük kaldığında tam sayı ölçekleme, örneğin 4K ekranlarda; aksi halde görüntü ekranı doldurur</string>
+    <string name="game_picture_integer_off">Kapalı</string>
+    <string name="game_picture_integer_on">Her zaman</string>
+    <string name="game_picture_scope_game_hint">Filtre, yoğunluk, şekil ve ölçekleme yalnızca bu oyuna uygulanır</string>
+    <string name="game_picture_sdr_to_hdr">HDR olarak SDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">HDR TV’lerde tüm oyunlar için; oyun yeniden başlar. SDR beyazı, HDR içindeki SDR video gibi seçilen parlaklığı kullanır.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Oyunları HDR10 olarak göster</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Bu cihaz OpenGL ES için HDR10 yüzeyi sunmuyor; görüntü SDR olarak kalır.</string>
+    <string name="game_reset_confirm_hint">Son kayıttan sonraki ilerleme kurtarma için saklanır.</string>
+    <string name="game_reset_confirm_title">Bu oyun baştan başlatılsın mı?</string>
+    <string name="game_shader_recommended">Bu sisteme uygun</string>
+    <string name="game_touch_companion">Telefon kumandası</string>
+    <string name="games_bios_import">Üretici yazılımı ekle</string>
+    <string name="games_bios_import_hint">BIOS dosyalarının bulunduğu klasörü açın ve “Oyun verilerini içe aktar” seçeneğini seçin. Dosyalar otomatik kontrol edilir.</string>
+    <string name="games_bios_remove">Kaldırmak için seç</string>
+    <string name="games_remove_confirm">%1$s kaldırılsın mı?</string>
+</resources>

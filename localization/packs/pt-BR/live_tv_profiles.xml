@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV ao vivo · Áudio e vídeo por largura</string>
+    <string name="live_profiles_hint">Padrões separados para canais ao vivo por largura da fonte; aplicados na próxima abertura de canal.</string>
+    <string name="live_profiles_resolution">Largura da fonte · qualquer altura</string>
+    <string name="live_profiles_section">Configurações</string>
+    <string name="live_profiles_edit_renderer">Configurações do renderizador a editar</string>
+    <string name="live_profiles_inherited">Sem predefinição de TV ao vivo: usa a predefinição comum para esta largura ou os padrões globais.</string>
+    <string name="live_profiles_active">Uma predefinição separada de TV ao vivo está salva para esta largura.</string>
+    <string name="live_profiles_reset">Usar a predefinição comum para esta largura</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">TV oyun menüsü</string>
+    <string name="companion_gamepad_busy">Lütfen bekleyin…</string>
+    <string name="companion_gamepad_background">Devam etmek için TV’de Ambient TV’yi açın.</string>
+</resources>

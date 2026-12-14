@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">%1$s から再開</string>
+    <string name="settings_accent_pair_hint">各プリセットはメインカラーと再生カラーを組み合わせます。カスタムでは両方を選べます。</string>
+    <string name="settings_primary_accent">メインカラー</string>
+    <string name="settings_playback_accent">再生カラー</string>
+    <string name="settings_primary_accent_hint">操作、選択項目、アプリの識別に使用します。</string>
+    <string name="settings_playback_accent_hint">再生状態と進捗に使用します。メインカラーを変更してもこの選択は維持されます。</string>
+    <string name="settings_choose_primary_accent">メインカラーを選択</string>
+    <string name="settings_choose_playback_accent">再生カラーを選択</string>
+    <string name="settings_artwork_playback_accent_hint">作品画像の色合いはその作品にのみ適用されます。それ以外では操作に金色、再生に青色を使用します。</string>
+    <string name="settings_accent_single_hint">操作、選択、再生状態、進捗に同じ色を使用します。</string>
+    <string name="settings_dual_accent">再生カラーを分ける</string>
+    <string name="settings_dual_accent_hint">再生状態と進捗に第2の色を使用します。オフの場合はすべてメインカラーを使用します。</string>
+    <string name="settings_accent_style">アクセントスタイル</string>
+    <string name="settings_accent_style_satin">サテン</string>
+    <string name="settings_accent_style_glass">ガラス</string>
+    <string name="settings_accent_style_glow">発光</string>
+    <string name="settings_accent_style_pearl">パール</string>
+    <string name="settings_accent_style_ceramic">セラミック</string>
+    <string name="settings_accent_style_chrome">メタル</string>
+    <string name="settings_accent_style_facet">ファセット</string>
+    <string name="settings_accent_style_light">フラット</string>
+    <string name="settings_accent_style_smoke">スモークガラス</string>
+    <string name="settings_accent_style_lacquer">ラッカー</string>
+    <string name="settings_accent_style_guilloche">ギヨシェ</string>
+    <string name="settings_accent_style_velvet">ベルベット</string>
+    <string name="settings_accent_style_filigree">フィリグリー</string>
+    <string name="settings_accent_style_anodized">アルマイト</string>
+</resources>

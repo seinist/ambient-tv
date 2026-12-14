@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Kontroller megjelenése</string>
+    <string name="input_device_model_hint">Állítsd be %1$s képét és gombfeliratait.</string>
+    <string name="input_device_model_auto">Automatikus: %1$s</string>
+    <string name="input_device_model_generic">Általános kontroller</string>
+    <string name="input_device_model_xbox">Xbox család</string>
+    <string name="input_device_model_playstation">PlayStation család</string>
+    <string name="input_device_model_nintendo">Nintendo család</string>
+    <string name="input_device_phone_offline">Párosítva · offline</string>
+    <string name="input_device_phone_connected">Csatlakoztatva</string>
+    <string name="input_device_phone_active">Aktív · %1$d. játékos</string>
+    <string name="input_device_connect_phone">Telefon csatlakoztatása</string>
+    <string name="input_device_no_controller">A gombok hozzárendeléséhez csatlakoztass eszközt vagy párosíts telefont.</string>
+    <string name="input_device_touch_available">Nincs csatlakoztatott külső eszköz.</string>
+</resources>

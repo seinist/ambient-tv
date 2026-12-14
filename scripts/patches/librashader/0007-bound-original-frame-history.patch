@@ -1,0 +1,72 @@
+diff --git a/librashader-runtime/src/framebuffer.rs b/librashader-runtime/src/framebuffer.rs
+--- a/librashader-runtime/src/framebuffer.rs
++++ b/librashader-runtime/src/framebuffer.rs
+@@ -240,2 +240,12 @@
++    /// Actual reflected texture requirements before allocating the history pool.
++    pub fn original_history_count(&self) -> usize {
++        self.requirements.required_history
++    }
++
++    /// Whether any pass output is retained from the previous frame.
++    pub fn has_pass_feedback(&self) -> bool {
++        self.requirements.feedback_mask.iter().next().is_some()
++    }
++
+     /// Initialize history framebuffers and views.
+     pub fn init_history(&self) -> Result<(VecDeque<F>, Box<[I]>), E> {
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -460,2 +460,9 @@
++        // Ambient's signed graph policy budgets up to two original frames.
++        // Reflection, not a string scan, is authoritative: reject macro-hidden
++        // or alias-based feedback before creating any history/feedback images.
++        if framebuffer_init.original_history_count() > 2 || framebuffer_init.has_pass_feedback() {
++            return Err(FilterChainError::TemporalBudgetExceeded);
++        }
++
+         // initialize output framebuffers
+         let (output_framebuffers, output_textures) = framebuffer_init.init_output_framebuffers()?;
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -713,6 +713,10 @@
+     pub fn accepts_sampled_only_input(&self) -> bool {
+         self.history_framebuffers.is_empty() &&
+             !self.passes.is_empty() && self.common.config.passes_enabled() != 0
+     }
+ 
++    pub fn original_history_count(&self) -> u32 {
++        self.history_framebuffers.len() as u32
++    }
++
+     /// The caller owns a supplied input view and guarantees its exact single-mip,
+diff --git a/librashader-runtime-vk/src/error.rs b/librashader-runtime-vk/src/error.rs
+--- a/librashader-runtime-vk/src/error.rs
++++ b/librashader-runtime-vk/src/error.rs
+@@ -31,2 +31,4 @@
++    #[error("temporal shader exceeds the supported original-frame history or uses unbudgeted pass feedback")]
++    TemporalBudgetExceeded,
+     #[error("unreachable")]
+     Infallible(#[from] std::convert::Infallible),
+diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/src/runtime/vk/filter_chain.rs
+--- a/librashader-capi/src/runtime/vk/filter_chain.rs
++++ b/librashader-capi/src/runtime/vk/filter_chain.rs
+@@ -433,3 +433,17 @@
+ extern_fn! {
++    /// Actual number of original-frame history textures in the compiled chain.
++    nopanic fn libra_vk_filter_chain_original_history_count(
++        chain: *const libra_vk_filter_chain_t,
++        out: *mut MaybeUninit<u32>
++    ) |chain| {
++        assert_some_ptr!(chain);
++        assert_non_null!(out);
++        unsafe {
++            out.write(MaybeUninit::new(chain.original_history_count()))
++        }
++    }
++}
++
++extern_fn! {
+     /// Sets a parameter for the filter chain.
+     ///

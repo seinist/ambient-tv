@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.ambient.tv.R
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.*
@@ -15,6 +16,11 @@ internal class CompanionLaunchException(val reason: String) : IllegalStateExcept
 /** TV-only idle receiver, explicitly enabled locally. It never creates a player at boot. */
 @AndroidEntryPoint
 class CompanionReceiverService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var manager: CompanionManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     override fun onCreate() {
@@ -56,6 +62,6 @@ class CompanionReceiverBoot : BroadcastReceiver() {
         if (!com.ambient.tv.ui.mobile.isTelevision(context) || !prefs.getBoolean("enabled", false) || !prefs.getBoolean("background_receiver", false)) return
         if (Build.VERSION.SDK_INT >= 29 && !android.provider.Settings.canDrawOverlays(context)) return
         if (!com.ambient.tv.util.LocalNetworkAccess.isGranted(context)) return
-        runCatching { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, CompanionReceiverService::class.java)) }
+        runBestEffort { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, CompanionReceiverService::class.java)) }
     }
 }

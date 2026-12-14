@@ -133,22 +133,22 @@ internal fun CompanionPairingScreen(manager: CompanionManager) {
                     }
                 } else CompanionSearchStatus(state)
                 TvActionButton(stringResource(R.string.companion_pairing_next_scan), { scanStep = true },
-                    icon = Icons.Default.QrCodeScanner, selected = true, fillWidth = true)
+                    icon = Icons.Default.QrCodeScanner, prominent = true, fillWidth = true)
             }
             else -> {
                 Text(stringResource(R.string.companion_pairing_scan_title), style = MaterialTheme.typography.headlineSmall)
-                if (failed) Text(stringResource(R.string.companion_pairing_failed), color = MaterialTheme.colorScheme.error)
+                if (failed) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.companion_pairing_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                 if (!typeCode) {
                     // Keyed so a failed attempt gets a fresh scanner.
                     key(failed) { CompanionQrScanner(onDecoded = { text -> attempted = true; manager.pair(text) }, modifier = Modifier.fillMaxWidth()) }
-                    TextButton({ typeCode = true }) { Text(stringResource(R.string.companion_pairing_cant_scan)) }
+                    TvActionButton(stringResource(R.string.companion_pairing_cant_scan), { typeCode = true }, fillWidth = true)
                 } else {
                     if (found.isEmpty()) Text(stringResource(R.string.companion_pairing_no_tv_found))
                     found.forEach { tv -> CompanionPairWithCode(manager, tv, enabled = !state.busy) }
                     TvActionButton(stringResource(R.string.companion_search), manager::discover, loading = state.searching, fillWidth = true)
-                    TextButton({ typeCode = false }) { Text(stringResource(R.string.companion_scan_qr)) }
+                    TvActionButton(stringResource(R.string.companion_scan_qr), { typeCode = false }, fillWidth = true)
                 }
-                TextButton({ more = !more }) { Text(stringResource(R.string.companion_pairing_more)) }
+                TvActionButton(stringResource(R.string.companion_pairing_more), { more = !more }, selected = more, fillWidth = true)
                 if (more) {
                     TvTextField(invitation, { invitation = it.take(512) }, label = stringResource(R.string.companion_invitation), modifier = Modifier.fillMaxWidth())
                     TvActionButton(stringResource(R.string.companion_pair), { attempted = true; manager.pair(invitation) },
@@ -170,7 +170,7 @@ private fun PairingCompare(manager: CompanionManager, prompt: CompanionPrompt) {
             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, textAlign = TextAlign.Center)
     }
     Text(stringResource(R.string.companion_confirm_body), style = MaterialTheme.typography.bodyMedium)
-    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, selected = true, fillWidth = true)
+    TvActionButton(stringResource(R.string.companion_codes_match), { manager.confirm(true) }, icon = Icons.Default.Check, prominent = true, fillWidth = true)
     TvActionButton(stringResource(R.string.companion_cancel), { manager.confirm(false) }, fillWidth = true)
 }
 
@@ -183,7 +183,7 @@ private fun PairingDone(manager: CompanionManager, state: CompanionState) {
         Text(stringResource(R.string.companion_pairing_done_body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
     TvActionButton(stringResource(R.string.companion_remote_control), { manager.closePairingFlow(); manager.showRemote() },
-        icon = Icons.Default.SettingsRemote, selected = true, fillWidth = true, enabled = state.online)
+        icon = Icons.Default.SettingsRemote, prominent = true, fillWidth = true, enabled = state.online)
     TvActionButton(stringResource(R.string.sync_title), { manager.showSettingsTransferTo(peer) }, icon = Icons.Default.Sync, fillWidth = true)
     TvActionButton(stringResource(R.string.companion_pairing_done), manager::closePairingFlow, fillWidth = true)
 }
@@ -193,8 +193,9 @@ private fun PairingDone(manager: CompanionManager, state: CompanionState) {
 internal fun CompanionTvCard(manager: CompanionManager, state: CompanionState, peer: CompanionPeer, onOpen: () -> Unit) {
     val reach = rememberReachability(manager, peer)
     val live = state.online && state.target?.fingerprint == peer.fingerprint
+    // A translucent fill has no matching content colour: name it, or the TV name inherits a dark one.
     Surface(onClick = onOpen, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()) {
+        contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Default.Tv, null, Modifier.size(28.dp).reachabilityDim(reach),

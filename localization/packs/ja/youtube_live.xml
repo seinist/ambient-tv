@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">ライブ配信はまだ始まっていません</string>
+    <string name="youtube_live_planned">開始予定</string>
+    <string name="youtube_live_start_at">開始予定：%1$s</string>
+    <string name="youtube_live_countdown">開始まで %1$s</string>
+    <string name="youtube_live_delayed">配信はまだ始まっていません。予定開始時刻を過ぎています。</string>
+    <string name="youtube_live_unknown_time">配信はまだライブではありません。開始時刻は不明です。</string>
+    <string name="youtube_live_wait">開始を待つ</string>
+    <string name="youtube_live_stop_waiting">待機を終了</string>
+    <string name="youtube_live_check">再確認</string>
+    <string name="youtube_live_checking">配信を確認中…</string>
+    <string name="youtube_live_waiting_hint">この画面を開いている間は30秒ごとに確認し、配信が利用可能になると再生します。</string>
+    <string name="youtube_live_check_failed">配信を確認できませんでした。もう一度お試しください。</string>
+</resources>

@@ -213,6 +213,46 @@ class RightSideLazyPanelFocusTest {
         assertEquals(0, favoriteChanges)
     }
 
+    @Test fun heldRightDoesNotSkipScrollbarAfterEntry() {
+        mount(count = 100)
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        focused("favorite:0")
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT, repeatCount = 2)
+        scrollbar().assertIsFocused()
+        rule.runOnUiThread {
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(AndroidKeyEvent.ACTION_DOWN, AndroidKeyEvent.KEYCODE_DPAD_RIGHT))
+            rule.activity.dispatchKeyEvent(AndroidKeyEvent(0L, 0L, AndroidKeyEvent.ACTION_UP,
+                AndroidKeyEvent.KEYCODE_DPAD_RIGHT, 0, 0, 0, 0, AndroidKeyEvent.FLAG_CANCELED))
+        }
+        rule.waitForIdle()
+        scrollbar().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction()).assertIsFocused()
+    }
+
+    @Test fun singleActionFooterUpRestoresBodyWithoutScrollbarDetour() {
+        mount(count = 100)
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        focused("favorite:0")
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar().assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction()).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        focused("favorite:0")
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        scrollbar().assertIsFocused()
+        repeat(3) { press(AndroidKeyEvent.KEYCODE_DPAD_DOWN) }
+        press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNode(hasText(rule.activity.getString(R.string.back)) and hasClickAction()).assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        val row = checkNotNull(focusedRow)
+        assertTrue("Up from Back resurrected an offscreen origin: $row", row.substringAfter(':').toInt() > 0)
+        focused(row)
+    }
+
     @Test fun rightReachesOneScrollbarThenFooterAndPagingReturnsToVisibleContent() {
         mount()
         rule.onAllNodesWithContentDescription(rule.activity.getString(R.string.common_scrollbar)).assertCountEquals(1)

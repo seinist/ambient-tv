@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">चित्र मेमोरी</string>
+    <string name="settings_image_cache_hint">कवर चित्रों के लिए मेमोरी की जगह। ज़्यादा जगह होने पर वापस स्क्रॉल करते समय अधिक चित्र लोड रहते हैं।</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">स्वचालित (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">बहुत बड़े मान कम शक्तिशाली टीवी पर ऐप को अस्थिर कर सकते हैं।</string>
+    <string name="settings_image_cache_usage">उपयोग में: %2$d MB में से %1$d MB</string>
+    <string name="settings_card_images_1080">1080p में कवर चित्र</string>
+    <string name="settings_card_images_1080_hint">4K स्क्रीन पर मेमोरी में चार गुना तक अधिक कवर रखता है। कवर थोड़े कम स्पष्ट हो जाते हैं।</string>
+</resources>

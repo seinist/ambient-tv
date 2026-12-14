@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Перемотка</string>
+    <string name="settings_playback_section_pause">После паузы</string>
+    <string name="settings_playback_section_resume">Возобновление</string>
+    <string name="settings_playback_scope_global">Применяется ко всему воспроизведению.</string>
+    <string name="settings_playback_scope_defaults">Общие настройки по умолчанию</string>
+    <string name="settings_playback_scope_current">Текущее воспроизведение</string>
+    <string name="settings_playback_scope_remember">Запомнить изменения для: %1$s</string>
+    <string name="settings_playback_scope_live_width">Применяется к прямому эфиру с выбранной шириной исходного видео.</string>
+    <string name="settings_playback_section_controls">Управление</string>
+    <string name="settings_playback_section_streaming">Потоковая передача и буферизация</string>
+    <string name="settings_playback_section_renderer">Рендерер и вывод</string>
+    <string name="settings_playback_section_device_profile">Устройство и профиль</string>
+    <string name="settings_playback_section_profile_scope">Профиль и область действия</string>
+    <string name="settings_playback_section_audio_output">Вывод и каналы</string>
+    <string name="settings_playback_section_audio_sync">Синхронизация</string>
+    <string name="settings_playback_section_audio_formats">Форматы и совместимость</string>
+    <string name="settings_playback_section_audio_mix">Каналы и микширование</string>
+    <string name="settings_playback_section_audio_dynamics">Громкость и динамика</string>
+    <string name="settings_playback_section_profile_actions">Действия с профилем</string>
+    <string name="settings_playback_profile_type">Тип профиля</string>
+    <string name="settings_playback_timeshift_size">Размер буфера</string>
+    <string name="settings_playback_live_functions">Функции прямого эфира</string>
+</resources>

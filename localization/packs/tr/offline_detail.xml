@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Bağlantı gerekli</string>
+    <string name="offline_detail_connection_description">Oynatma ve daha fazla ayrıntı için yeniden bağlanın.</string>
+    <string name="offline_detail_retry">Tekrar dene</string>
+    <string name="offline_detail_checking">Bağlantı kontrol ediliyor…</string>
+    <string name="offline_detail_waking">Uyandırılıyor…</string>
+    <string name="offline_detail_wake_description">Sunucu uyku modunda. Oynatmak ve daha fazla ayrıntı görmek için sunucuyu uyandırın.</string>
+</resources>

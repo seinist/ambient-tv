@@ -147,4 +147,28 @@ class ConnectionStatusActionPlanTest {
         assertEquals(setOf("plex", "jellyfin"), selectedOfflineRetryTargets(offline, setOf("jellyfin"), machines::get))
         assertTrue(selectedOfflineRetryTargets(offline, setOf("emby"), machines::get).isEmpty())
     }
+
+    @Test fun tunnelOnlyTargetsAreMarkedSoAFailedVpnSkipsOnlyThem() {
+        val failed = failed("plex", "mac:a")
+        val plan = planConnectionRetry(failed, listOf(failed), listOf(
+            ConnectionRetryTarget("plex", "plex", "mac:a", requiresVpn = true),
+            ConnectionRetryTarget("jellyfin", "jellyfin", "mac:a"),
+            ConnectionRetryTarget("files:1", "files", "mac:b", manual = true, requiresVpn = true),
+        ), vpnConfigured = true)
+        assertTrue(plan.restoreVpn)
+        assertEquals(setOf("plex", "jellyfin"), plan.systems)
+        assertEquals(setOf("plex"), plan.vpnSystems)
+        assertEquals(setOf("jellyfin"), plan.systems - plan.vpnSystems)
+        assertTrue(plan.vpnManualIds.all { it in plan.manualIds })
+    }
+
+    @Test fun withoutVpnUseNothingIsTunnelOnly() {
+        val failed = failed("plex", "mac:a")
+        val plan = planConnectionRetry(failed, listOf(failed), listOf(
+            ConnectionRetryTarget("plex", "plex", "mac:a"),
+        ), vpnConfigured = false)
+        assertFalse(plan.restoreVpn)
+        assertTrue(plan.vpnSystems.isEmpty())
+        assertEquals(setOf("plex"), plan.systems)
+    }
 }

@@ -1,7 +1,6 @@
 package com.ambient.tv.data.photos
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,7 +38,6 @@ internal fun JsonObject.int(name: String): Int? = str(name)?.toDoubleOrNull()?.t
 internal fun JsonObject.double(name: String): Double? = str(name)?.toDoubleOrNull()
 internal fun JsonObject.obj(name: String): JsonObject? = this[name] as? JsonObject
 internal fun JsonObject.array(name: String): List<JsonObject> = (this[name] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-internal fun JsonElement?.asObj(): JsonObject? = this as? JsonObject
 
 internal fun isoToEpochMs(value: String?): Long? = value?.let {
     runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()

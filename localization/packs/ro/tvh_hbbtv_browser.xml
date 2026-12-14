@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Aplicațiile HbbTV raportate de TVHeadend pot fi deschise fără a porni mai întâi fluxul TV. Unele necesită în continuare un canal de difuzare: folosește Urmărește canalul și controlul HbbTV din player, dacă este necesar.</string>
+    <string name="tvh_hbbtv_browse_empty">Nu au fost raportate aplicații HbbTV pentru aceste canale. Verifică metadatele TVHeadend și actualizează.</string>
+    <string name="tvh_hbbtv_watch_channel">Urmărește canalul</string>
+    <string name="settings_tvh_htsp_port">Port HTSP (descoperire HbbTV)</string>
+</resources>

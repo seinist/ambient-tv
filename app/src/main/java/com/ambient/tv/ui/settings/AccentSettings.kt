@@ -41,7 +41,9 @@ import com.ambient.tv.ui.common.PlaybackStatusBar
 import com.ambient.tv.ui.common.WatchedBadge
 import com.ambient.tv.ui.theme.AccentOptions
 import com.ambient.tv.ui.theme.accentColorFor
+import com.ambient.tv.ui.theme.AccentGesture
 import com.ambient.tv.ui.theme.AccentStyle
+import com.ambient.tv.ui.theme.LocalAccentGestureChoice
 import com.ambient.tv.ui.theme.AccentMotionMode
 import com.ambient.tv.ui.theme.AccentMotionScope
 import com.ambient.tv.ui.theme.LocalAccentMotionAllowed
@@ -64,7 +66,42 @@ internal fun accentStyleLabel(style: AccentStyle): String = stringResource(when 
     AccentStyle.CHROME -> R.string.settings_accent_style_chrome
     AccentStyle.FACET -> R.string.settings_accent_style_facet
     AccentStyle.LIGHT -> R.string.settings_accent_style_light
+    AccentStyle.SMOKE -> R.string.settings_accent_style_smoke
+    AccentStyle.LACQUER -> R.string.settings_accent_style_lacquer
+    AccentStyle.GUILLOCHE -> R.string.settings_accent_style_guilloche
+    AccentStyle.VELVET -> R.string.settings_accent_style_velvet
+    AccentStyle.FILIGREE -> R.string.settings_accent_style_filigree
+    AccentStyle.ANODIZED -> R.string.settings_accent_style_anodized
 })
+
+@Composable
+internal fun accentGestureLabel(gesture: AccentGesture): String = stringResource(when (gesture) {
+    AccentGesture.BREATH -> R.string.settings_accent_gesture_breath
+    AccentGesture.SHEEN -> R.string.settings_accent_gesture_sheen
+    AccentGesture.GLINT -> R.string.settings_accent_gesture_glint
+    AccentGesture.FLASH -> R.string.settings_accent_gesture_flash
+    AccentGesture.HALO -> R.string.settings_accent_gesture_halo
+    AccentGesture.IRIDESCENCE -> R.string.settings_accent_gesture_iridescence
+    AccentGesture.LAMP -> R.string.settings_accent_gesture_lamp
+    AccentGesture.SPARKLE -> R.string.settings_accent_gesture_sparkle
+    AccentGesture.SMOKE -> R.string.settings_accent_gesture_smoke
+    AccentGesture.GLOSS -> R.string.settings_accent_gesture_gloss
+    AccentGesture.ENGRAVING -> R.string.settings_accent_gesture_engraving
+    AccentGesture.NAP -> R.string.settings_accent_gesture_nap
+    AccentGesture.SPARK -> R.string.settings_accent_gesture_spark
+    AccentGesture.BRUSHED -> R.string.settings_accent_gesture_brushed
+})
+
+/** Locale-aware, accent-insensitive collation for option lists sorted by their visible name. */
+@Composable
+internal fun rememberLabelCollator(): java.text.Collator {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return remember(locale) { java.text.Collator.getInstance(locale).apply { strength = java.text.Collator.PRIMARY } }
+}
+
+/** Options in the alphabetical order of their labels (ties keep the original order). */
+internal fun <T> sortedByLabel(options: List<Pair<T, String>>, collator: java.text.Collator): List<Pair<T, String>> =
+    options.sortedWith { a, b -> collator.compare(a.second, b.second) }
 
 @Composable
 internal fun accentMotionLabel(mode: AccentMotionMode): String = stringResource(when (mode) {
@@ -82,15 +119,21 @@ internal fun accentMotionHintRes(mode: AccentMotionMode): Int = when (mode) {
 
 /** Production artwork surfaces and both accent roles, without adding any focus targets. */
 @Composable
-internal fun AccentStylePreview(styleKey: String, motionKey: String = AccentMotionMode.DEFAULT) {
+internal fun AccentStylePreview(
+    styleKey: String,
+    motionKey: String = AccentMotionMode.DEFAULT,
+    gestureKey: String = AccentGesture.MATCH_MATERIAL,
+) {
     val style = AccentStyle.fromKey(styleKey)
     val motion = AccentMotionMode.fromKey(motionKey)
+    val gesture = AccentGesture.choiceFromKey(gestureKey)
     val motionAllowed = LocalAccentMotionAllowed.current
     val windowSize = LocalWindowInfo.current.containerSize
     var visible by remember { mutableStateOf(false) }
-    key(style, motion) {
+    key(style, motion, gesture) {
         CompositionLocalProvider(
             LocalAccentStyle provides style,
+            LocalAccentGestureChoice provides gesture,
             LocalAccentMotionMode provides motion,
             LocalAccentMotionAllowed provides (motionAllowed && visible),
         ) {

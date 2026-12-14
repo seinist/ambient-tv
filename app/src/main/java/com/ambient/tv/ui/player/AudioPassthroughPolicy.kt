@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import com.ambient.tv.util.runBestEffort
 
 data class AudioPassthroughDecision(
     val requested: Boolean,
@@ -63,6 +64,57 @@ object AudioPassthroughPolicy {
             normalized.contains("truehd") || normalized == "mlp" -> AudioFormat.ENCODING_DOLBY_TRUEHD
             else -> null
         }
+    }
+
+    /**
+     * Android's answer whether an IEC61937 stream (what mpv and VLC send for a bitstream) can
+     * play directly at [sampleRate] with [channelMask]. Media3 sends the native encoding instead,
+     * so a route can pass E-AC-3 for Media3 and still reject mpv's IEC61937. Diagnostic only:
+     * null below API 29 or when Android cannot answer.
+     */
+    fun iec61937DirectSupport(sampleRate: Int, channelMask: Int): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 29) return null
+        return runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_IEC61937)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                AudioManager.getDirectPlaybackSupport(format, attrs) != AudioManager.DIRECT_PLAYBACK_NOT_SUPPORTED
+            } else @Suppress("DEPRECATION") AudioTrack.isDirectPlaybackSupported(format, attrs)
+        }.getOrNull()
+    }
+
+    /**
+     * Opens (never plays) an IEC 61937 AudioTrack as mpv sends it and releases it at once. False
+     * when Android refuses to create it, null below API 24. A hint, not proof that sound reaches
+     * the output.
+     */
+    fun iec61937TrackOpens(sampleRate: Int, channelMask: Int): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < 24) return null
+        return runCatching {
+            val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_IEC61937)
+            if (minBuffer <= 0) return@runCatching false
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build())
+                .setAudioFormat(AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_IEC61937)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(channelMask)
+                    .build())
+                .setBufferSizeInBytes(minBuffer)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            try { track.state == AudioTrack.STATE_INITIALIZED } finally { track.release() }
+        }.getOrElse { false }
     }
 
     private fun routeSupportsDirectEncoding(context: Context, encoding: Int): AudioPassthroughDecision {
@@ -165,7 +217,8 @@ object AudioPassthroughPolicy {
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
         val devices = manager?.let { candidateDevices(it, attrs, isTelevisionDevice(context)) }.orEmpty()
         return AudioRouteCapabilities(passthrough = passthrough, pcmChannels = routedPcmChannels(devices),
-            profile = routedAudioProfile(devices), outputTypes = devices.map { it.type })
+            profile = routedAudioProfile(devices), outputTypes = devices.map { it.type },
+            outputDeviceIds = audioRouteDeviceIds(devices, android.os.Build.VERSION.SDK_INT >= 33))
             .also { routeCache.store(started, generation, it) }
             .also { logRoute(it, devices) }
     }
@@ -228,7 +281,7 @@ object AudioPassthroughPolicy {
             ).joinToString(" ")
             AudioRouteDevice(device.type, device.encodings.toSet(),
                 routePcmChannels(profiled = profiled, legacy = legacy),
-                device.productName?.toString(), detail)
+                device.productName?.toString(), detail, device.id)
         }, known, television)
     }
 
@@ -265,7 +318,7 @@ internal const val AUDIO_ROUTE_LOG_TAG = "audio-route"
 /** Writes an audio-route line to logcat (`adb logcat -s audio-route`) and, while diagnostics
  * are on, to the diagnostic file. */
 internal fun logAudioRouteLine(line: String) {
-    runCatching { android.util.Log.i(AUDIO_ROUTE_LOG_TAG, line) }
+    runBestEffort { android.util.Log.i(AUDIO_ROUTE_LOG_TAG, line) }
     com.ambient.tv.diagnostics.DiagnosticLog.log(com.ambient.tv.diagnostics.DiagnosticLevel.INFO, AUDIO_ROUTE_LOG_TAG, line,
         deduplicate = false)
 }
@@ -320,7 +373,12 @@ internal data class AudioRouteDevice(
     val type: Int, val encodings: Set<Int>, val pcmChannels: Int, val name: String? = null,
     /** Diagnostics only: the profile and legacy fields behind [pcmChannels]. */
     val detail: String = "",
+    val deviceId: Int? = null,
 )
+
+/** Legacy connected-device lists are not actual routing when several candidates remain. */
+internal fun audioRouteDeviceIds(devices: List<AudioRouteDevice>, routingKnown: Boolean): Set<Int> =
+    if (routingKnown || devices.size == 1) devices.mapNotNull { it.deviceId }.toSet() else emptySet()
 
 internal fun digitalAudioDevice(type: Int): Boolean = type in setOf(
     AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC,
@@ -386,4 +444,22 @@ internal fun routedAudioProfile(devices: List<AudioRouteDevice>): String {
     val hdmi = setOf(AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC,
         AudioDeviceInfo.TYPE_HDMI_EARC, AudioDeviceInfo.TYPE_LINE_DIGITAL)
     return if (devices.all { it.type in hdmi }) "avr" else "tv"
+}
+
+/**
+ * [AudioPassthroughPolicy.iec61937TrackOpens], tested once per output and codec for this process
+ * when it opens. A refusal is tested again next time: the output may have been held by another
+ * player's track at that moment.
+ */
+internal object Iec61937OpenHints {
+    private val opened = HashSet<String>()
+
+    fun opens(route: AudioRouteCapabilities, codec: String, sampleRate: Int, channelMask: Int): Boolean? {
+        val key = audioOutputSignature(route) + "|" + codec
+        synchronized(opened) { if (key in opened) return true }
+        val result = AudioPassthroughPolicy.iec61937TrackOpens(sampleRate, channelMask)
+        logAudioRouteLine("IEC 61937 test track codec=$codec rate=$sampleRate opens=${result ?: "?"}")
+        if (result == true) synchronized(opened) { opened += key }
+        return result
+    }
 }

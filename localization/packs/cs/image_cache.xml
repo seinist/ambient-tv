@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Paměť obrázků</string>
+    <string name="settings_image_cache_hint">Místo v paměti pro obaly. Větší hodnota zachová více načtených obrázků při posouvání zpět.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automaticky (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Velmi vysoké hodnoty mohou způsobit nestabilitu aplikace na slabších televizorech.</string>
+    <string name="settings_image_cache_usage">Využito: %1$d z %2$d MB</string>
+    <string name="settings_card_images_1080">Obaly v 1080p</string>
+    <string name="settings_card_images_1080_hint">Na obrazovkách 4K udržuje v paměti až čtyřikrát více obalů. Obaly jsou o něco méně ostré.</string>
+</resources>

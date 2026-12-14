@@ -88,7 +88,7 @@ class SystemOverviewHeaderFocusTest {
     }
 
     private fun focus(tag: String) {
-        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.waitForIdle()
         rule.onNodeWithTag(tag).assertIsFocused()
     }

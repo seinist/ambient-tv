@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">컨트롤러 모양</string>
+    <string name="input_device_model_hint">%1$s의 이미지 및 버튼 레이블을 조정합니다.</string>
+    <string name="input_device_model_auto">자동: %1$s</string>
+    <string name="input_device_model_generic">일반 컨트롤러</string>
+    <string name="input_device_model_xbox">Xbox 계열</string>
+    <string name="input_device_model_playstation">PlayStation 계열</string>
+    <string name="input_device_model_nintendo">Nintendo 계열</string>
+    <string name="input_device_phone_offline">페어링됨 · 오프라인</string>
+    <string name="input_device_phone_connected">연결됨</string>
+    <string name="input_device_phone_active">활성 · 플레이어 %1$d</string>
+    <string name="input_device_connect_phone">휴대전화 연결</string>
+    <string name="input_device_no_controller">버튼을 할당하려면 기기를 연결하거나 휴대전화를 페어링하세요.</string>
+    <string name="input_device_touch_available">연결된 외부 기기가 없습니다.</string>
+</resources>

@@ -2,6 +2,7 @@ package com.ambient.tv.companion
 
 import coil3.toBitmap
 import com.ambient.tv.ui.common.requestHeaders
+import com.ambient.tv.util.runBestEffort
 import coil3.request.allowHardware
 import android.content.Context
 import coil3.request.ImageRequest
@@ -25,7 +26,7 @@ internal class CompanionPlaybackArtwork(private val context: Context, private va
         if (next != key) {
             job?.cancel(); key = next; jpeg = ""
             if (!url.isNullOrBlank()) job = scope.launch(Dispatchers.IO) {
-                runCatching {
+                runBestEffort {
                     val request = ImageRequest.Builder(context).data(url).size(128).allowHardware(false)
                     request.requestHeaders(headers)
                     val image = (com.ambient.tv.backdropImageLoader(context).execute(request.build()) as? SuccessResult)?.image ?: return@launch

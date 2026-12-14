@@ -7,6 +7,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageProcessingPolicyTest {
+    @Test fun openGlZeroCopyRunsRgbTwinsInsteadOfCopyBack() {
+        // One RGB plane (OpenGL MediaCodec zero-copy): luma shaders with twins need no copy-back.
+        for (key in listOf("cas", "fsrcnnx8", "artcnn16", "filmgrain_medium")) {
+            assertTrue(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false))
+            assertFalse(key, mpvCopyBackNeeded(listOf(key), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        }
+        // Chroma shaders have no twin; CPU filters and CPU deinterlace still need readable frames.
+        assertTrue(mpvCopyBackNeeded(listOf("krig"), cpuFilters = false, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(listOf("cas"), cpuFilters = true, deinterlaceEnabled = false, rgbTwins = true))
+        assertTrue(mpvCopyBackNeeded(emptyList(), cpuFilters = false, deinterlaceEnabled = true, rgbTwins = true))
+        assertFalse(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas"), rgbTwins = true))
+        assertTrue(mpvStartupRequiresCopyBack(MpvImageOptions(sharpening = "cas")))
+    }
+
+    @Test fun vlcHdrResidentRequiresOptInAndNativePresentation() {
+        val requested = VlcImageOptions(svpMode = "balanced",
+            svp = com.ambient.tv.data.local.SvpOptions(hardwareResident = true), softwareProcessing = true)
+        val hdr10 = com.ambient.tv.ui.player.HdrStandard.HDR10
+        val selected = vlcOptionsForNativeHdr(requested, true, hdr10, hdrResidentAvailable = true)
+        assertEquals("balanced", selected.svpMode)
+        assertFalse(selected.softwareProcessing)
+        assertEquals("off", vlcOptionsForNativeHdr(requested, false, hdr10, true).svpMode)
+        assertEquals("off", vlcOptionsForNativeHdr(requested, true, hdr10, false).svpMode)
+        assertEquals("off", vlcOptionsForNativeHdr(requested.copy(svp = requested.svp.copy(hardwareResident = false)), true, hdr10, true).svpMode)
+        assertEquals("off", vlcOptionsForNativeHdr(requested, true, com.ambient.tv.ui.player.HdrStandard.HDR10_PLUS, true).svpMode)
+        for (hdr in listOf(com.ambient.tv.ui.player.HdrStandard.HDR10_PLUS, com.ambient.tv.ui.player.HdrStandard.DOLBY_VISION)) {
+            assertEquals(requested.svpMode, vlcOptionsForNativeHdr(requested, true, hdr, true, true).svpMode)
+            assertEquals("off", vlcOptionsForNativeHdr(requested, true, hdr, false, true).svpMode)
+            assertEquals("off", vlcOptionsForNativeHdr(requested, false, hdr, true, true).svpMode)
+        }
+        assertEquals("off", vlcOptionsForNativeHdr(requested, true, com.ambient.tv.ui.player.HdrStandard.DOLBY_VISION, true).svpMode)
+    }
+
     @Test fun overloadedSharpeningOnlyReducesTheShaderActuallyRunning() {
         assertEquals("cas", mpvSharpeningAfterOverload("adaptive", listOf("adaptive")))
         assertEquals("off", mpvSharpeningAfterOverload("cas", listOf("cas")))
@@ -121,9 +154,46 @@ class ImageProcessingPolicyTest {
         assertFalse(options.any { "sharpen" in it })
     }
 
+    @Test fun vlcSvpCarriesTheEngineModesAndItsPriority() {
+        val svp = com.ambient.tv.data.local.SvpOptions(parallel = true)
+        fun filter(options: List<String>) = options.single { it.startsWith(":video-filter=") }
+        assertTrue(filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light", svp = svp), 60.0)).endsWith(",parallel=1}"))
+        // The GPU search wins over the parallel CPU search.
+        val gpu = filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light", svp = svp.copy(gpuMotion = true)), 60.0))
+        assertTrue(gpu.endsWith(",gpumotion=1}"))
+        assertFalse("parallel" in gpu)
+        // The GPU-resident route has its own search: no engine modes there.
+        val resident = filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light",
+            svp = svp.copy(gpuMotion = true, hardwareResident = true)), 60.0, hardwareResident = true))
+        assertFalse("gpumotion" in resident || "parallel" in resident)
+        assertTrue(resident.endsWith(",hwresident=1}"))
+        assertFalse("parallel" in filter(vlcImageMediaOptions(VlcImageOptions(svpMode = "light"), 60.0)))
+        // Priority: with SVP on, VLC's CPU extras and a costly scaler give way; without SVP they stay.
+        val extras = VlcImageOptions(true, "spline", "light", "medium", svpMode = "light", svp = com.ambient.tv.data.local.SvpOptions(priority = true))
+        val prioritised = vlcImageMediaOptions(extras, 60.0)
+        assertTrue(":swscale-mode=1" in prioritised)
+        assertTrue(filter(prioritised).startsWith(":video-filter=ambientsvp{"))
+        val withoutSvp = vlcImageMediaOptions(extras, null)
+        assertTrue(":video-filter=hqdn3d:gradfun" in withoutSvp)
+        assertTrue(":swscale-mode=0" in vlcImageMediaOptions(extras.copy(scaler = "fast_bilinear"), 60.0))
+    }
+
     @Test fun everyVlcScalerHasItsOwnDocumentedNativeMode() {
         assertEquals(listOf(0, 1, 2, 4, 5, 6, 7, 8, 9, 10), VideoImageCatalog.vlcScalers.keys.map(::vlcSwscaleMode))
         assertEquals(1, vlcSwscaleMode("invalid"))
+    }
+
+    @Test fun vlcScalerRouteNeverTreatsSwscaleSelectionAsLibplaceboKernel() {
+        for ((key, label) in VideoImageCatalog.vlcScalers + ("invalid" to "Bilinear")) {
+            for (vulkan in listOf(false, true)) for (surface in listOf(false, true)) for (software in listOf(false, true)) {
+                val expected = when {
+                    surface && !software -> "Android Surface (hardware)"
+                    vulkan -> "libplacebo · default (kernel unverified)"
+                    else -> "swscale · $label (configured)"
+                }
+                assertEquals(expected, vlcScalerRouteLabel(vulkan, surface, software, key))
+            }
+        }
     }
 
     @Test fun rapidVlcRestartsPreservePendingVodPositionAndLiveStartsAtDefault() {
@@ -214,6 +284,8 @@ class ImageProcessingPolicyTest {
         assertEquals(3, mpvRenderWarmupSeconds(false))
         assertEquals(6.0, mpvRenderSampleSeconds(false), 0.0)
         assertEquals(1, mpvRenderWarmupSeconds(true))
+        // SVP settles longer than the fast sample's one second before drops count.
+        assertEquals(4, MPV_SVP_WARMUP_SECONDS)
         assertEquals(2.0, mpvRenderSampleSeconds(true), 0.0)
         // 10% of a 2s SVP sample at 60fps is 12 frames.
         assertFalse(mpvRenderOverloaded(12, 60.0, 2.0))
@@ -276,6 +348,22 @@ class ImageProcessingPolicyTest {
         assertNotEquals(base, shader)
     }
 
+    @Test fun lowEndGpuWatchesTheStockGpuProcessing() {
+        fun sig(options: MpvImageOptions, lowEnd: Boolean) =
+            mpvRenderCheckSignature(emptyList(), emptyMap(), false, false, null, options, lowEndGpu = lowEnd)
+        // Capable GPUs: an unmodified session stays unwatched.
+        assertNull(sig(MpvImageOptions(), lowEnd = false))
+        // Low-end GPUs: the stock deband, Lanczos/Mitchell and sigmoid are watched.
+        val stock = sig(MpvImageOptions(), lowEnd = true)!!
+        assertTrue("deband:medium" in stock && "scale:lanczos" in stock && "dscale:mitchell" in stock && "sigmoid:true" in stock)
+        // Nothing on the GPU beyond a plain draw: still unwatched there too.
+        val plain = MpvImageOptions(scaler = "bilinear", chromaScaler = "bilinear", downscaler = "bilinear", deband = "off", sigmoid = false)
+        assertEquals(sig(plain, lowEnd = false), sig(plain, lowEnd = true))
+        // A changed option keeps its own entry either way.
+        assertEquals(sig(MpvImageOptions(deband = "strong"), false)!!.split("|").filter { it.startsWith("deband") },
+            sig(MpvImageOptions(deband = "strong"), true)!!.split("|").filter { it.startsWith("deband") })
+    }
+
     @Test fun vlcWatchdogUsesOnlyActiveSoftwareVideoProcessing() {
         assertNull(vlcRenderCheckSignature(VlcImageOptions(), "off", "auto"))
         assertNotNull(vlcRenderCheckSignature(VlcImageOptions(softwareProcessing = true, denoise = "medium"), "off", "auto"))
@@ -329,7 +417,8 @@ class ImageProcessingPolicyTest {
             brightness = 5, contrast = -3, saturation = 2, gamma = 1, toneMapping = "hable", svpMode = "quality",
         )
         val effective = effectiveMpvImageOptions(saved, reducedEffects = true, allowSvp = true)
-        assertEquals(saved.copy(svpMode = "off").normalized(), effective)
+        // Frame transport "auto" requests SVP zero-copy (#718); harmless while SVP is off.
+        assertEquals(saved.copy(svpMode = "off").normalized().let { it.copy(svp = it.svp.copy(hardwareResident = true)) }, effective)
         assertEquals(mpvImageShaderKeys(effectiveMpvImageOptions(saved, reducedEffects = false), sdr = true),
             mpvImageShaderKeys(effective, sdr = true))
         assertEquals(mpvCpuImageFilters(saved, sdr = true), mpvCpuImageFilters(effective, sdr = true))
@@ -527,6 +616,8 @@ class ImageProcessingPolicyTest {
         assertEquals("cas", defaults.stored.sharpening)
         assertTrue(defaults.persisted)
         assertNull(mpvUpscalerAfterHeavyFailure(MpvImageOptions(scaler = "lanczos"), stored))
+        // EWA kernels are built in but as heavy: an overload steps them to Lanczos too.
+        assertEquals("lanczos", mpvUpscalerAfterHeavyFailure(MpvImageOptions(scaler = "ewa_lanczos4sharpest"), stored)!!.live.scaler)
         // A chosen shader upscaler applies under Sparsam too; overload falls back as above.
         assertEquals("artcnn32", effectiveMpvImageOptions(live, reducedEffects = true).scaler)
         assertEquals("bilinear", effectiveMpvImageOptions(MpvImageOptions(), reducedEffects = true).scaler)

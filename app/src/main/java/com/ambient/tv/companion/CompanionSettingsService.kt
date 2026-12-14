@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.ambient.tv.data.local.SettingsBackup
 import com.ambient.tv.data.local.SettingsBackupManager
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.KeyStore
@@ -45,7 +46,7 @@ class CompanionSettingsService @Inject constructor(
         saveRollback(before) // Durable encrypted recovery before the first preference write.
         try { backups.importJson(merged) }
         catch (failure: Exception) {
-            runCatching { backups.importJson(before) }
+            runBestEffort { backups.importJson(before) }
             throw IllegalStateException("Settings import failed; recovery retained", failure)
         }
     }
@@ -61,7 +62,7 @@ class CompanionSettingsService @Inject constructor(
         backups.previewJson(raw)
         val current = backups.exportJson(includeCredentials = true)
         try { backups.importJson(raw) } catch (failure: Exception) {
-            runCatching { backups.importJson(current) }
+            runBestEffort { backups.importJson(current) }
             throw IllegalStateException("Recovery failed", failure)
         }
         // Retain the recovery until another successful import replaces it.

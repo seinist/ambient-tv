@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Où souhaitez-vous lancer la lecture ?</string>
+    <string name="companion_play_on">Lire sur %1$s · Connecté</string>
+    <string name="companion_reconnect_play">%1$s · Reconnecter et lire</string>
+    <string name="companion_starting_on">Démarrage de la lecture sur %1$s…</string>
+    <string name="companion_playing_on">Lecture sur %1$s</string>
+    <string name="companion_start_failed">Le téléviseur n’a pas pu démarrer la lecture. Vérifiez la connexion et que cette source est configurée sur le téléviseur. Réessayez ou lancez la lecture sur ce téléphone.</string>
+    <string name="companion_target_start_timeout">Le téléviseur n’a pas confirmé la lecture. Vérifiez si un dialogue de confirmation ou une erreur de lecture apparaît sur le téléviseur avant de réessayer.</string>
+    <string name="companion_source_phone_only">Ce contenu est disponible uniquement sur ce téléphone.</string>
+    <string name="companion_paired">%1$s · Associé</string>
+    <string name="companion_mute">Couper le son</string>
+    <string name="companion_unmute">Rétablir le volume</string>
+    <string name="companion_target_source_missing">Cette source multimédia n’est pas disponible sur le téléviseur. Configurez-la sur celui-ci ou lancez la lecture sur ce téléphone.</string>
+    <string name="companion_choose_device">Choisir l’appareil de lecture</string>
+    <string name="companion_play_here">Lire sur ce téléphone</string>
+</resources>

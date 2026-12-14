@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">สามารถเปิดแอป HbbTV ที่ TVHeadend รายงานได้โดยไม่ต้องเริ่มสตรีมทีวีก่อน บางแอปยังต้องใช้ช่องออกอากาศ หากจำเป็นให้ใช้ ดูช่อง และตัวควบคุม HbbTV ในเครื่องเล่น</string>
+    <string name="tvh_hbbtv_browse_empty">ไม่มีรายงานแอป HbbTV สำหรับช่องเหล่านี้ ตรวจสอบเมทาดาทาของ TVHeadend แล้วรีเฟรช</string>
+    <string name="tvh_hbbtv_watch_channel">ดูช่อง</string>
+    <string name="settings_tvh_htsp_port">พอร์ต HTSP (ค้นหา HbbTV)</string>
+</resources>

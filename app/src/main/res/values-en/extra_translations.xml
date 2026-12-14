@@ -85,11 +85,13 @@
     <string name="notice_service_starting">Machine awake, service starting…</string>
     <string name="notice_awake">Server is reachable</string>
     <string name="notice_wake_failed">Server did not respond to the wake request</string>
+    <string name="notice_wake_not_sent">Wake packet could not be sent – network currently unavailable to the app</string>
     <string name="notice_vpn">WireGuard</string>
     <string name="notice_vpn_connecting">Establishing VPN connection…</string>
     <string name="notice_vpn_connected">VPN connection established</string>
     <string name="wg_test_ok">WireGuard test successful: the server answered the handshake</string>
     <string name="notice_vpn_failed">VPN connection interrupted or unavailable</string>
+    <string name="notice_vpn_config_missing">WireGuard is switched on for these systems but not completely set up (configuration or private key missing, e.g. after a backup without credentials): import the configuration again or switch it off</string>
     <string name="notice_vpn_stopped">VPN disconnected</string>
     <string name="notice_network">Network</string>
     <string name="notice_network_lost">No network connection</string>
@@ -138,8 +140,6 @@
     <string name="next_up_autoplay_off">Autoplay off</string>
     <string name="next_up_confirm">Confirm to continue</string>
     <string name="next_up_episode_starts_in">Next episode starts in %1$d s</string>
-    <string name="next_up_item_starts_in">Next item starts in %1$d s</string>
-    <string name="next_up_runtime_minutes">%1$d min</string>
     <string name="settings_performance_maximum">Maximum performance</string>
     <string name="image_svp_locked">Off in low-power mode. Your choice stays saved.</string>
     <string name="trailers_title">TMDB</string>
@@ -191,7 +191,6 @@
     <string name="vulkan_mpv_api">MPV needs newer graphics.</string>
     <string name="vulkan_decode_unavailable">Not available on this device.</string>
     <string name="vulkan_decoder_hint">Vulkan video needs Automatic or Vulkan output.</string>
-    <string name="vulkan_auto_hint">Direct output until picture filters are needed.</string>
     <string name="vulkan_mpv_output">MPV video output</string>
     <string name="renderer_output_direct">Android Surface (direct)</string>
     <string name="renderer_output_android">Android output (Surface / OpenGL ES)</string>
@@ -199,7 +198,6 @@
     <string name="renderer_output_vulkan">Vulkan</string>
     <string name="renderer_decoder_mediacodec">MediaCodec (hardware)</string>
     <string name="renderer_decoder_vulkan">Vulkan Video (hardware)</string>
-    <string name="renderer_mpv_output_hint">Direct shows the picture without filters; OpenGL and Vulkan allow picture processing.</string>
     <string name="renderer_vlc_output_hint">Android is the normal picture path. Vulkan is the alternative.</string>
     <string name="renderer_media3_hint">Media3 has no Vulkan output.</string>
     <string name="renderer_test_title">Vulkan checks · selected player</string>
@@ -256,8 +254,6 @@
     <string name="companion_sending">Sending to %1$s…</string>
     <string name="companion_sent">Playback requested on %1$s</string>
     <string name="companion_target_removed">This TV target is no longer paired. Please pair it again.</string>
-    <string name="companion_shared_youtube">Shared YouTube video</string>
-    <string name="companion_scan_hint">On the TV, open Settings → Network → Phone &amp; TV → Pair phone. Scan the QR code or enter that TV’s code.</string>
     <string name="companion_qr_hint">Scan with your phone camera, or enter the code below in Ambient TV on the phone. Valid for two minutes. Then compare the codes on both devices.</string>
     <string name="companion_confirm_title">Confirm pairing</string>
     <string name="companion_pair_with">Pair with</string>
@@ -267,9 +263,7 @@
     <string name="companion_cancel">Reject</string>
     <string name="companion_invitation">Scanned invitation</string>
     <string name="companion_pair">Pair device</string>
-    <string name="companion_forget">Forget</string>
     <string name="companion_search">Find TVs</string>
-    <string name="companion_unpaired_device">%1$s · enter the code shown on this TV</string>
     <string name="companion_disable">Disable receiver</string>
     <string name="companion_connecting">Connecting…</string>
     <string name="companion_close">Close</string>
@@ -311,14 +305,15 @@
     <string name="companion_restore_action">Restore</string>
     <string name="companion_restore_hint">Restores settings and credentials from before the last remote import. Current changes will be replaced. Pairings are retained.</string>
     <string name="companion_backup_restored">Local recovery copy restored.</string>
-    <string name="notice_svp_set_to">Motion smoothing was set to %1$s.</string>
+    <string name="notice_svp_set_to">Not enough performance – continuing with %1$s.</string>
     <string name="notice_deinterlace_set_yadif">Deinterlacing was set to Yadif.</string>
     <string name="notice_deinterlace_turned_off">Deinterlacing was turned off.</string>
     <string name="notice_upscaler_set_lanczos">Upscaling was set to Lanczos.</string>
+    <string name="notice_processing_reset_after_crash">The player stopped responding with %1$s. These picture settings were set back to their defaults.</string>
     <string name="notice_progress_not_saved">Resume point not saved on the server</string>
     <string name="notice_watched_not_saved">Could not mark as watched on the server</string>
     <string name="notice_switched_to_vlc">Playback switched to VLC</string>
-    <string name="notice_vulkan_unavailable">Vulkan not available – using the standard video output</string>
+    <string name="notice_vulkan_unavailable">The picture continues on the standard output.</string>
     <string name="notice_sleep_stopped">Sleep timer stopped playback</string>
     <string name="notice_children_failed">Seasons and episodes could not be loaded</string>
     <string name="notice_home_rows_failed">Some home rows could not be loaded</string>
@@ -342,10 +337,10 @@
     <string name="companion_scan_open_settings">Open app settings</string>
     <string name="companion_scan_camera_grant">Allow camera</string>
     <string name="companion_scan_camera_failed">The camera could not be opened. Please enter the code from the TV instead.</string>
-    <string name="renderer_mpv_output_basic_hint">Direct displays video without filters; OpenGL allows image processing.</string>
-    <string name="renderer_vlc_output_basic_hint">Android uses the standard video output.</string>
     <string name="settings_mpv_hdr_gpu">HDR via GPU</string>
     <string name="settings_mpv_hdr_gpu_hint">HDR runs through the graphics so picture filters stay on. Off: HDR goes straight to the TV.</string>
+    <string name="settings_mpv_fragment_fbos">Compressed intermediate images</string>
+    <string name="settings_mpv_fragment_fbos_hint">Arm Mali GPUs: intermediate images of the picture processing stay compressed in memory (AFBC), which saves memory bandwidth with Vulkan output. Calculations that need it still run uncompressed. Applies to the next video. Test it: on some drivers it brings nothing.</string>
     <string name="player_output_hdr_gpu_active">HDR through the graphics. The TV indicator shows it.</string>
     <string name="player_output_hdr_gpu_output_direct">Direct is selected. HDR goes to the TV.</string>
     <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision always goes straight to the TV.</string>
@@ -363,9 +358,13 @@
     <string name="image_mpv_hdr_passthrough">With HDR, sharpening, deband and some scalers apply.</string>
     <string name="player_output_hdr_gpu_no_effects">Without matching filters, HDR goes straight to the TV.</string>
     <string name="settings_mpv_hdr_gpu_direct_hint">HDR runs through the graphics once a filter is selected. Direct in the player sends HDR to the TV.</string>
-    <string name="image_mpv_hdr_shader_hint">With HDR, only sharpening, deband and some scalers apply.</string>
     <string name="player_output_hdr_gpu_surface_unverifiable">GPU path not available, HDR goes straight to the TV.</string>
-    <string name="settings_mpv_zero_copy_locked">An earlier playback failed with this. MPV uses the safer picture path until the app is updated.</string>
+    <string name="settings_mpv_zero_copy_locked">An earlier playback failed with this. MPV uses the safer picture path for affected sources until retry or reset.</string>
     <string name="settings_mpv_zero_copy_reset">Clear the lock</string>
     <string name="settings_mpv_zero_copy_reset_done">The faster picture path is tried again on the next playback.</string>
+    <string name="notice_login_rejected">Sign-in rejected: check user, password or access in the settings. Reconnecting does not help here.</string>
+    <string name="start_status_login_settings">%1$s: check sign-in</string>
+    <string name="wg_key_missing">WireGuard private key is missing (e.g. after a backup without credentials). Import the configuration again.</string>
+    <string name="settings_import_missing_credentials">Settings imported, but without credentials for: %1$s. Sign in there again or import the VPN again.</string>
+    <string name="home_connection_problems_title">Connection problems</string>
 </resources>

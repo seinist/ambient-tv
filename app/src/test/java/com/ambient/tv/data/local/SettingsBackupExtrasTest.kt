@@ -26,6 +26,32 @@ class SettingsBackupExtrasTest {
         lyricsVisible = false
         lyricsOnlineEnabled = true
         frameDropOverlayHistory = true
+        performanceOsdEnabled = true
+        gameFrameDiagnosticsMode = 3
+        performanceOsdPosition = 2
+        setStatisticsCardPosition("nerds", 5)
+        setStatisticsCardLevel("nerds", 4)
+        setStatisticsCardMetricIds("nerds", setOf("video", "audio"))
+        setStatisticsCardLevel("game", 4)
+        setStatisticsCardMetricIds("game", setOf("fps", "audioFormat", "audioQueue", "audioDrops", "audioTiming"))
+        setStatisticsCardMetricIds("drops", emptySet())
+        setStatisticsCardEnabled("threads", false)
+        setStatisticsCardOption("nerds", "offset", 40)
+        setStatisticsCardOption("drops", "window", 30)
+        statisticsCardsCombined = true
+        setStatisticsCardOption("moonlight", "graphMode", 2)
+        setStatisticsCardOption("moonlight", "graph_stream:rtt", 1)
+        setStatisticsCardOption("nerds", "graph_videoBitrate", 0)
+        setStatisticsCardOption("cores", "graph_coreClock", 1)
+        saveStatisticsProfile(2)
+        performanceOsdOpacity = 40
+        performanceGraphWindowSeconds = 120
+        performanceGraphSmooth = false
+        performanceGraphAutoScale = true
+        performanceGraphCpu = true
+        performanceGraphMetric = "gpu"
+        performanceOsdLevel = 2
+        performanceOsdInterval = 2000L
         viewTransitionStyleKey = "cinematic"
         imageCacheMb = 256
         cardImages1080 = true
@@ -48,10 +74,49 @@ class SettingsBackupExtrasTest {
         assertFalse(target.lyricsVisible)
         assertTrue(target.lyricsOnlineEnabled)
         assertTrue(target.frameDropOverlayHistory)
+        assertTrue(target.performanceOsdEnabled)
+        assertEquals(3, target.gameFrameDiagnosticsMode)
+        assertEquals(2, target.performanceOsdPosition)
+        assertEquals(5, target.statisticsCardPosition("nerds"))
+        assertEquals(4, target.statisticsCardLevel("nerds"))
+        assertEquals(setOf("video", "audio"), target.statisticsCardMetricIds("nerds"))
+        assertEquals(4, target.statisticsCardLevel("game"))
+        assertEquals(setOf("fps", "audioFormat", "audioQueue", "audioDrops", "audioTiming"), target.statisticsCardMetricIds("game"))
+        assertEquals(emptySet<String>(), target.statisticsCardMetricIds("drops"))
+        assertFalse(target.statisticsCardEnabled("threads", true))
+        assertEquals(40, target.statisticsCardOption("nerds", "offset", 0))
+        assertEquals(30, target.statisticsGraphWindow("drops"))
+        assertTrue(target.hasStatisticsProfile(2))
+        assertTrue(target.statisticsCardsCombined)
+        assertEquals(2, target.statisticsGraphMode("moonlight", 0))
+        assertTrue(target.statisticsGraphSelected("moonlight", "stream:rtt", false))
+        assertFalse(target.statisticsGraphSelected("nerds", "videoBitrate", true))
+        assertTrue(target.statisticsGraphSelected("cores", "coreClock", false))
+        assertEquals(40, target.performanceOsdOpacity)
+        assertEquals(120, target.performanceGraphWindowSeconds)
+        assertFalse(target.performanceGraphSmooth)
+        assertTrue(target.performanceGraphAutoScale)
+        assertTrue(target.performanceGraphCpu)
+        assertEquals("gpu", target.performanceGraphMetric)
+        assertEquals(2, target.performanceOsdLevel)
+        assertEquals(2000L, target.performanceOsdInterval)
         assertEquals("cinematic", target.viewTransitionStyleKey)
         assertEquals(256, target.imageCacheMb)
         assertTrue(target.cardImages1080)
         assertEquals(10982, target.tvheadendHtspPort)
+    }
+
+    @Test fun performanceDefaultsAndManualModeRoundTrip() {
+        val fresh = AppPreferences(memoryPreferences())
+        assertEquals(0, fresh.performanceOsdMode)
+        assertEquals(-1, fresh.performanceOsdPosition)
+        fresh.performanceOsdEnabled = true
+        assertEquals(2, fresh.performanceOsdMode)
+        fresh.performanceOsdMode = 1
+        assertFalse(fresh.performanceOsdEnabled)
+        assertEquals(1, fresh.performanceOsdMode)
+        val snapshot = manager(fresh).previewJson(manager(fresh).exportJson(includeCredentials = false))
+        assertEquals(1, snapshot.extras?.portable?.performanceOsdMode)
     }
 
     @Test fun completeBackupRestoresActualPreferencesIncludingNonDefaultFalseValues() {
@@ -81,6 +146,30 @@ class SettingsBackupExtrasTest {
             manager(target).importJson(document)
             assertConfigured(target)
         }
+    }
+
+    @Test fun projectMHdrVividTravelsAsDeviceExtraAndOldBackupsKeepTheReceiver() {
+        val source = AppPreferences(memoryPreferences()).apply { projectmHdrVivid = true }
+        val document = manager(source).exportJson()
+        val target = AppPreferences(memoryPreferences())
+        manager(target).importJson(document)
+        assertTrue(target.projectmHdrVivid)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"imageCacheMb":64}}}""")
+        assertTrue(target.projectmHdrVivid)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"projectmHdrVivid":false}}}""")
+        assertFalse(target.projectmHdrVivid)
+    }
+
+    @Test fun maliCompressedIntermediatesTravelAsDeviceExtraAndOldBackupsKeepTheReceiver() {
+        val source = AppPreferences(memoryPreferences()).apply { mpvFragmentFbos = true }
+        val document = manager(source).exportJson()
+        val target = AppPreferences(memoryPreferences())
+        manager(target).importJson(document)
+        assertTrue(target.mpvFragmentFbos)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"imageCacheMb":64}}}""")
+        assertTrue(target.mpvFragmentFbos)
+        manager(target).importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"extras":{"device":{"mpvFragmentFbos":false}}}""")
+        assertFalse(target.mpvFragmentFbos)
     }
 
     @Test fun explicitEmptyZeroAndFalseValuesReplaceTheReceiverWithoutResettingMissingFields() {
@@ -129,6 +218,54 @@ class SettingsBackupExtrasTest {
             extras = SettingsBackupExtras(portable = PortableSettingsExtras(projectmFavorites = favorites)),
         )
         assertEquals(favorites, manager(configured()).previewJson(Json.encodeToString(backup)).extras?.portable?.projectmFavorites)
+    }
+
+    @Test fun moonlightBackupRestoresOnlyHostProfilesNotDeviceIdentity() {
+        val source = configured().apply {
+            moonlightEnabled = true
+            moonlightHosts = listOf(com.ambient.tv.moonlight.MoonlightHost(
+                id = "sunshine-a", host = "gaming-pc.local", port = 47989,
+                name = "Gaming PC", macAddress = "AA:BB:CC:DD:EE:FF",
+            ))
+        }
+        val target = configured()
+        val receiverId = target.moonlightDeviceId
+        manager(target).importJson(manager(source).exportJson(includeCredentials = true, includeSessions = true))
+        assertTrue(target.moonlightEnabled)
+        assertEquals(source.moonlightHosts, target.moonlightHosts)
+        assertEquals(receiverId, target.moonlightDeviceId)
+        assertNotEquals(source.moonlightDeviceId, target.moonlightDeviceId)
+    }
+
+    @Test fun restoreRevokesOnlyChangedMoonlightPairingOwners() {
+        val changed = com.ambient.tv.moonlight.MoonlightHost("changed", "old.local", 47989)
+        val retained = com.ambient.tv.moonlight.MoonlightHost("retained", "same.local", 47989)
+        val target = configured().apply {
+            moonlightEnabled = true
+            moonlightHosts = listOf(changed, retained)
+        }
+        val trust = com.ambient.tv.moonlight.MoonlightHostTrust(memoryPreferences())
+        val changedEpoch = trust.epoch(changed.id)
+        val retainedEpoch = trust.epoch(retained.id)
+        val source = configured().apply {
+            moonlightEnabled = true
+            moonlightHosts = listOf(changed.copy(host = "new.local"), retained)
+        }
+        SettingsBackupManager(target, TokenStore(memoryPreferences(), target), null, moonlightTrust = trust)
+            .importJson(manager(source).exportJson())
+        assertEquals(source.moonlightHosts, target.moonlightHosts)
+        assertTrue(trust.epoch(changed.id) > changedEpoch)
+        assertEquals(retainedEpoch, trust.epoch(retained.id))
+    }
+
+    @Test fun invalidMoonlightHostsRejectBeforeChangingSettings() {
+        val target = configured().apply { moonlightEnabled = false }
+        val invalid = """{"schemaVersion":85,"exportedAtEpochMs":0,
+            "extras":{"connections":{"moonlightEnabled":true,
+             "moonlightHosts":[{"id":"bad","host":"http://attacker.invalid","port":47989}]}}}"""
+        assertThrows(IllegalArgumentException::class.java) { manager(target).importJson(invalid) }
+        assertFalse(target.moonlightEnabled)
+        assertTrue(target.moonlightHosts.isEmpty())
     }
 
     @Test fun receiverActivationPairingTrustAndConsentStayOnTheReceivingDevice() {

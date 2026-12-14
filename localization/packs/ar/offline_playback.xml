@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">جارٍ التحقق من الاتصال</string>
+    <string name="offline_playback_checking_message">جارٍ التحضير للتشغيل…</string>
+    <string name="offline_playback_locked">المصدر غير متاح</string>
+    <string name="offline_playback_auth">سجّل الدخول إلى %1$s مجددًا.</string>
+    <string name="offline_playback_login">تسجيل الدخول</string>
+    <string name="offline_playback_unavailable">%1$s غير متاح حاليًا.</string>
+</resources>

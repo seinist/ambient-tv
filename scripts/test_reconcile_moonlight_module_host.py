@@ -29,9 +29,11 @@ class MoonlightModuleHostTest(unittest.TestCase):
             moonlight.reconcile(root)
             path = root / "app/src/moonlight/java/com/ambient/tv/moonlight/MoonlightSystemTransport.kt"
             text = path.read_text()
-            self.assertEqual(5, text.count("requireAvailable()") - 1)
+            # Five host-id and three owner-scoped operations, plus the helper itself.
+            self.assertEqual(8, text.count("requireAvailable()") - 1)
             self.assertIn("available && backend.quitRemoteApp", text)
-            self.assertIn("else MoonlightPairResult.Unavailable", text)
+            self.assertEqual(2, text.count("else MoonlightPairResult.Unavailable"))
+            self.assertIn("if (available) backend.pairingOwner(hostId) else null", text)
             # Even one regressed guard invalidates the complete build seam.
             path.write_text(text.replace("requireAvailable(); return backend.loadArtwork", "return backend.loadArtwork"))
             with self.assertRaises(ValueError):

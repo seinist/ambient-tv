@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Options du guide</string>
+    <string name="guide_options_hint">Combinez le type de chaîne, la réception et les groupes. Les informations manquantes sont indiquées comme Inconnu.</string>
+    <string name="guide_sort_number">Numéro de chaîne</string>
+    <string name="guide_sort_name">Nom</string>
+    <string name="guide_kind">Type de chaîne</string>
+    <string name="guide_tv">TV</string>
+    <string name="guide_radio">Radio</string>
+    <string name="guide_unknown">Inconnu</string>
+    <string name="guide_access">Réception</string>
+    <string name="guide_fta">En clair (FTA)</string>
+    <string name="guide_encrypted">Crypté</string>
+    <string name="guide_group">Groupe de chaînes</string>
+    <string name="guide_category">Catégorie</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Données des programmes</string>
+    <string name="guide_all_channels">Toutes les chaînes</string>
+    <string name="guide_with_epg">Uniquement avec données des programmes</string>
+    <string name="guide_no_matches">Aucune chaîne ne correspond à ces filtres</string>
+    <string name="guide_count">%1$d chaînes</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Aucune donnée de programme</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

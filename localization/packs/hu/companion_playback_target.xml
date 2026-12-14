@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Hol szeretnéd lejátszani?</string>
+    <string name="companion_play_on">Lejátszás itt: %1$s · Csatlakoztatva</string>
+    <string name="companion_reconnect_play">%1$s · Újracsatlakozás és lejátszás</string>
+    <string name="companion_starting_on">Lejátszás indítása itt: %1$s…</string>
+    <string name="companion_playing_on">Lejátszás itt: %1$s</string>
+    <string name="companion_start_failed">A tévé nem tudta elindítani a lejátszást. Ellenőrizd a kapcsolatot és azt, hogy a forrás be van-e állítva a tévén. Próbáld újra, vagy játszd le ezen a telefonon.</string>
+    <string name="companion_target_start_timeout">A tévé nem erősítette meg a lejátszást. Újrapróbálkozás előtt ellenőrizd, hogy látható-e megerősítő párbeszédablak vagy lejátszási hiba a tévén.</string>
+    <string name="companion_source_phone_only">Ez a tartalom csak ezen a telefonon érhető el.</string>
+    <string name="companion_paired">%1$s · Párosítva</string>
+    <string name="companion_mute">Némítás</string>
+    <string name="companion_unmute">Hangerő visszaállítása</string>
+    <string name="companion_target_source_missing">Ez a médiaforrás nem érhető el a tévén. Állítsd be ott, vagy játszd le ezen a telefonon.</string>
+    <string name="companion_choose_device">Lejátszóeszköz kiválasztása</string>
+    <string name="companion_play_here">Lejátszás ezen a telefonon</string>
+</resources>

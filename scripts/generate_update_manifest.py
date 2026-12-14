@@ -13,12 +13,22 @@ import tempfile
 ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 
 
+def signing_certificates(signature):
+    # Older apksigner prints "Signer #1"; newer versions label the signature
+    # scheme, for example "V3.0 Signer:". Only certificate digests count.
+    matches = re.findall(
+        r"^(?:Signer #\d+|V\d+(?:\.\d+)? Signer(?: #\d+)?:) certificate SHA-256 digest: ([0-9a-fA-F]{64})[ \t]*$",
+        signature, re.M,
+    )
+    return tuple(sorted({digest.lower() for digest in matches}))
+
+
 def inspect_apk(path, aapt2, apksigner):
     if not path.is_file() or not re.fullmatch(r"[A-Za-z0-9._-]+\.apk", path.name):
         raise ValueError(f"Missing or invalid APK: {path}")
     signature = subprocess.run([str(apksigner), "verify", "--print-certs", str(path)],
                                check=True, capture_output=True, text=True).stdout
-    certificates = tuple(sorted(re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$", signature, re.M)))
+    certificates = signing_certificates(signature)
     if not certificates:
         raise ValueError(f"No signing certificate found: {path}")
     result = subprocess.run([str(aapt2), "dump", "badging", str(path)], check=True, capture_output=True, text=True).stdout

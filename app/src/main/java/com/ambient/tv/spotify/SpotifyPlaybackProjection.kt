@@ -16,6 +16,7 @@ internal fun projectSpotifyPlaybackState(
     web: SpotifyWebPlaybackOverlay,
 ): SpotifyPlaybackState = engine.copy(
     queue = web.queue ?: engine.queue,
+    queueKnown = web.queue != null || engine.queueKnown,
     positionMs = web.positionMs ?: engine.positionMs,
     volume = web.volume ?: engine.volume,
     supportsVolume = web.supportsVolume ?: engine.supportsVolume,

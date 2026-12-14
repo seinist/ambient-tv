@@ -21,8 +21,12 @@ class LiveTvBrowseState(private val now: () -> Long = { System.nanoTime() / 1_00
     // Home and the guide can know the current broadcast before a player exists.
     @Volatile private var homeNowEvents: Map<String, LiveTvProgramme> = emptyMap()
 
-    fun rememberNowEvents(events: List<LiveTvProgramme>) {
+    @Volatile internal var homeNowRevision: Long = 0L
+        private set
+
+    @Synchronized fun rememberNowEvents(events: List<LiveTvProgramme>) {
         homeNowEvents = events.associateBy { it.channelUuid }
+        homeNowRevision++
     }
 
     internal fun programmePair(channelId: String, now: Long): Pair<LiveTvProgramme?, LiveTvProgramme?> {
@@ -40,10 +44,15 @@ class LiveTvBrowseState(private val now: () -> Long = { System.nanoTime() / 1_00
 
     fun needsRefresh(): Boolean = loadedAt?.let { now() - it >= 45_000 } ?: true
 
-    fun update(dashboard: LiveTvDashboard, capabilities: LiveTvCapabilities, savedView: Boolean = false) {
+    @Synchronized fun update(dashboard: LiveTvDashboard, capabilities: LiveTvCapabilities, savedView: Boolean = false,
+        completeGuideHomeRevision: Long? = null) {
         this.dashboard = dashboard
         this.capabilities = capabilities
-        if (!savedView && dashboard.warnings.isEmpty() && dashboard.events.isNotEmpty()) {
+        if (!savedView && completeGuideHomeRevision != null) {
+            // A complete all-channel window supersedes earlier Home entries, including
+            // confirmed empty channels, but not a Home publication during this read.
+            if (homeNowRevision == completeGuideHomeRevision) homeNowEvents = emptyMap()
+        } else if (!savedView && dashboard.warnings.isEmpty() && dashboard.events.isNotEmpty()) {
             // Only replace Home evidence for channels actually covered by this dashboard.
             val covered = dashboard.events.asSequence().map { it.channelUuid }.toHashSet()
             homeNowEvents = homeNowEvents.filterKeys { it !in covered }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Zaawansowane</string>
+    <string name="companion_connect">Połącz</string>
+    <string name="companion_detail_connection">Połączenie</string>
+    <string name="companion_detail_connection_hint">VPN, port i Wake-on-LAN dla tego telewizora. Potrzebne tylko wtedy, gdy nie zostanie znaleziony automatycznie lub ma być wybudzany.</string>
+    <string name="companion_details">Szczegóły</string>
+    <string name="companion_empty_body">Sparuj raz ten telefon z telewizorem. Potem możesz nim sterować, wysyłać do niego multimedia i przenosić ustawienia.</string>
+    <string name="companion_empty_title">Brak sparowanego telewizora</string>
+    <string name="companion_overview_connected">Połączono z %1$s</string>
+    <string name="companion_overview_disconnected">Nie połączono</string>
+    <string name="companion_overview_paired_count">Sparowane telewizory: %1$d</string>
+    <string name="companion_pair_tv">Sparuj telewizor</string>
+    <string name="companion_pairing_cant_scan">Nie możesz zeskanować? Wpisz kod</string>
+    <string name="companion_pairing_compare_title">Porównaj kody</string>
+    <string name="companion_pairing_done">Gotowe</string>
+    <string name="companion_pairing_done_body">Możesz teraz sterować telewizorem, wysyłać do niego multimedia i przenosić ustawienia.</string>
+    <string name="companion_pairing_done_title">Sparowano z %1$s</string>
+    <string name="companion_pairing_failed">Parowanie nie powiodło się. Utwórz nowy kod na telewizorze i spróbuj ponownie.</string>
+    <string name="companion_pairing_found">Znaleziono: %1$s</string>
+    <string name="companion_pairing_more">Więcej opcji</string>
+    <string name="companion_pairing_next_scan">Dalej: zeskanuj kod QR</string>
+    <string name="companion_pairing_no_tv_found">Nie znaleziono jeszcze telewizora. Czy na telewizorze jest otwarta opcja „Sparuj telefon”, a oba urządzenia są w tej samej sieci Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Otwórz Ambient TV na telewizorze: Ustawienia › Urządzenia i sieć › Sparuj telefon › „Sparuj telefon”. Telewizor wyświetli wtedy kod QR i kod. Oba urządzenia muszą być w tej samej sieci Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Rozpocznij parowanie na telewizorze</string>
+    <string name="companion_pairing_scan_title">Zeskanuj kod QR na telewizorze</string>
+    <string name="companion_pairing_step">Krok %1$d z 3</string>
+    <string name="companion_pairing_title">Sparuj telewizor</string>
+    <string name="companion_pairing_wait_tv">Oczekiwanie na potwierdzenie na telewizorze…</string>
+    <string name="companion_qr_expires">Ważny jeszcze %1$s</string>
+    <string name="companion_qr_renew">Utwórz nowy kod</string>
+    <string name="companion_tv_controlled">%1$s steruje tym telewizorem</string>
+    <string name="companion_tv_no_phones">Brak sparowanego telefonu.</string>
+    <string name="companion_tv_paired_phones">Sparowane telefony</string>
+    <string name="companion_tv_status_off">Odbiór wyłączony – telefony nie mogą się połączyć. „Sparuj telefon” go włącza.</string>
+    <string name="companion_tv_status_on">Odbiór aktywny · sparowane telefony: %1$d</string>
+</resources>

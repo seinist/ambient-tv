@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">การถ่ายทอดสดยังไม่เริ่ม</string>
+    <string name="youtube_live_planned">กำหนดเวลาแล้ว</string>
+    <string name="youtube_live_start_at">กำหนดเวลา: %1$s</string>
+    <string name="youtube_live_countdown">เริ่มในอีก %1$s</string>
+    <string name="youtube_live_delayed">สตรีมยังไม่เริ่ม เวลาที่กำหนดไว้ผ่านไปแล้ว</string>
+    <string name="youtube_live_unknown_time">สตรีมยังไม่ถ่ายทอดสด ยังไม่มีเวลาเริ่ม</string>
+    <string name="youtube_live_wait">รอให้เริ่ม</string>
+    <string name="youtube_live_stop_waiting">หยุดรอ</string>
+    <string name="youtube_live_check">ตรวจสอบอีกครั้ง</string>
+    <string name="youtube_live_checking">กำลังตรวจสอบสตรีม…</string>
+    <string name="youtube_live_waiting_hint">ขณะเปิดหน้าจอนี้ เราจะตรวจสอบทุก 30 วินาทีและเริ่มเล่นเมื่อสตรีมพร้อมใช้งาน</string>
+    <string name="youtube_live_check_failed">ไม่สามารถตรวจสอบสตรีมได้ โปรดลองอีกครั้ง</string>
+</resources>

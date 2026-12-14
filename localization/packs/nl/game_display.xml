@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Scherm</string>
+    <string name="game_display_rate">Vernieuwingsfrequentie aanpassen</string>
+    <string name="game_display_rate_off">Uit</string>
+    <string name="game_display_rate_on">Bij starten en stoppen</string>
+    <string name="game_display_resolution">Schermresolutie</string>
+    <string name="game_display_system">Systeemstandaard</string>
+    <string name="game_display_display">Automatisch · volledige schermresolutie</string>
+    <string name="game_display_game">Automatisch · spelresolutie</string>
+    <string name="game_display_performance">Automatisch · prestaties (tot 1080p)</string>
+    <string name="game_display_prefer_double">Dubbele vernieuwingsfrequentie verkiezen</string>
+    <string name="game_display_scope">Instellingen toepassen op</string>
+    <string name="game_display_global">Alle games</string>
+    <string name="game_display_core">Core</string>
+    <string name="game_display_game_scope">Game</string>
+    <string name="game_display_inherit">Overgenomen standaardwaarden gebruiken</string>
+    <string name="game_display_source">Game-uitvoer</string>
+    <string name="game_display_output">Schermuitvoer</string>
+    <string name="game_display_unavailable">Opgeslagen modus niet beschikbaar</string>
+    <string name="game_display_failed">Geen compatibele schermmodus beschikbaar.</string>
+    <string name="game_display_hint">Alleen ondersteunde schermmodi zijn beschikbaar. De interne spelresolutie blijft ongewijzigd. De oorspronkelijke schermmodus wordt bij afsluiten hersteld.</string>
+    <string name="game_display_fixed_hint">Een handmatig gekozen modus legt zowel de resolutie als de vernieuwingsfrequentie vast.</string>
+    <string name="game_display_switching">Scherm aanpassen…</string>
+    <string name="game_display_netplay">Schermmoduswisselingen zijn uitgeschakeld tijdens netplay.</string>
+    <string name="game_display_unknown">Onbekend</string>
+    <string name="game_display_prefer_double_on">Aan</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD et informations</string>
+    <string name="player_osd_info_controls">Commandes</string>
+    <string name="player_osd_info_information">Informations</string>
+    <string name="player_osd_info_buttons_summary">Boutons</string>
+    <string name="player_osd_navigation_indicator">Icône de navigation</string>
+    <string name="player_osd_navigation_seek">Déplacement direct</string>
+    <string name="player_osd_navigation_timeline">Barre de progression (Bas ouvre les commandes)</string>
+    <string name="player_osd_navigation_buttons">Commandes</string>
+    <string name="player_osd_navigation_chapters">Chapitres</string>
+    <string name="player_osd_info_duration">Durée d’affichage</string>
+    <string name="player_osd_info_codecs_summary">Barre des codecs</string>
+    <string name="player_osd_header">Titre et illustrations</string>
+    <string name="player_osd_header_hint">Affiche le titre, les illustrations et les détails au-dessus de la barre de progression.</string>
+    <string name="player_frame_drop_overlay">Indicateur d’images perdues</string>
+    <string name="player_frame_drop_overlay_auto">Automatique</string>
+    <string name="player_frame_drop_overlay_always">Toujours afficher</string>
+    <string name="player_frame_drop_presentation">Affichage des images perdues</string>
+    <string name="player_frame_drop_compact">Compact</string>
+    <string name="player_frame_drop_with_history">Avec historique</string>
+    <string name="osd_buttons_section_picture_sound">Image et son</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Affiché</string>
+    <string name="osd_button_hidden">Masqué</string>
+</resources>

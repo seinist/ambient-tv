@@ -37,6 +37,19 @@ def main():
         subprocess.run(command, check=True)
         subprocess.run([str(controls)], check=True)
 
+        fifo = Path(temporary) / "audio-stereo-fifo"
+        oboe = native / "oboe"
+        command = [os.environ.get("CXX", "c++"), "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-pthread",
+                   "-I", str(native), "-I", str(oboe / "include"), "-I", str(oboe / "src"),
+                   str(Path(__file__).with_name("native_game_audio_fifo_test.cpp")),
+                   *[str(oboe / "src/fifo" / name) for name in
+                     ("FifoBuffer.cpp", "FifoController.cpp", "FifoControllerBase.cpp", "FifoControllerIndirect.cpp")],
+                   "-o", str(fifo)]
+        if args.sanitize:
+            command[1:1] = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+        subprocess.run(command, check=True)
+        subprocess.run([str(fifo)], check=True, timeout=30)
+
         gate = Path(temporary) / "audio-processing-gate"
         command = [os.environ.get("CXX", "c++"), "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pthread",
                    "-I", str(native), str(Path(__file__).with_name("native_game_audio_gate_test.cpp")),
@@ -54,6 +67,15 @@ def main():
             command[1:1] = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
         subprocess.run(command, check=True)
         subprocess.run([str(recovery)], check=True, timeout=30)
+
+        telemetry = Path(temporary) / "game-audio-telemetry"
+        command = [os.environ.get("CXX", "c++"), "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pthread",
+                   "-I", str(native), str(Path(__file__).with_name("native_game_audio_telemetry_test.cpp")),
+                   "-o", str(telemetry)]
+        if args.sanitize:
+            command[1:1] = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+        subprocess.run(command, check=True)
+        subprocess.run([str(telemetry)], check=True, timeout=30)
 
 
 if __name__ == "__main__":

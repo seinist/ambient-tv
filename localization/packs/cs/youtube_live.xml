@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Živý přenos ještě nezačal</string>
+    <string name="youtube_live_planned">Naplánováno</string>
+    <string name="youtube_live_start_at">Naplánováno: %1$s</string>
+    <string name="youtube_live_countdown">Začne za %1$s</string>
+    <string name="youtube_live_delayed">Přenos ještě nezačal. Naplánovaný čas zahájení uplynul.</string>
+    <string name="youtube_live_unknown_time">Přenos zatím není živý. Čas zahájení není dostupný.</string>
+    <string name="youtube_live_wait">Čekat na zahájení</string>
+    <string name="youtube_live_stop_waiting">Ukončit čekání</string>
+    <string name="youtube_live_check">Zkontrolovat znovu</string>
+    <string name="youtube_live_checking">Kontrola přenosu…</string>
+    <string name="youtube_live_waiting_hint">Když je tato obrazovka otevřená, kontrolujeme přenos každých 30 sekund a spustíme přehrávání, jakmile bude dostupný.</string>
+    <string name="youtube_live_check_failed">Přenos se nepodařilo zkontrolovat. Zkuste to znovu.</string>
+</resources>

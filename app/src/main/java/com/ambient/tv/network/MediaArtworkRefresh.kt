@@ -9,6 +9,7 @@ import android.util.LruCache
 import com.ambient.tv.backdropImageLoader
 import com.ambient.tv.data.browse.BrowseScopes
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
 import java.util.UUID
@@ -54,10 +55,12 @@ internal fun revisedMediaArtworkDiskKey(baseKey: String, revision: String): Stri
 internal class MediaArtworkRevisionStore(
     context: Context,
     name: String = "media_artwork_revisions.db",
-) : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+) : SQLiteOpenHelper(context.applicationContext, com.ambient.tv.data.local.AppStorage.database(context, name), null, 1) {
     private val known = LruCache<String, String>(512)
     private val memoryOnly = java.util.concurrent.ConcurrentHashMap<String, String>()
     @Volatile private var hasRevisions: Boolean? = null
+
+    init { if (!com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, name)) setWriteAheadLoggingEnabled(false) }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE artwork_revision (image_key TEXT NOT NULL PRIMARY KEY,revision TEXT NOT NULL)")
@@ -139,6 +142,18 @@ internal fun mediaArtworkMemoryKeyMatches(extras: Map<String, String>, identity:
     identity != null && extras[MEDIA_ARTWORK_IDENTITY_EXTRA] == identity.imageKey &&
         extras[MEDIA_ARTWORK_REVISION_EXTRA] == identity.revision
 
+/** Validate the same source generation on both cache hits (including cached null) and misses. */
+internal inline fun <T> resolveArtworkSourceVersion(
+    currentVersion: () -> Long,
+    resolve: (Long) -> T,
+): T {
+    while (true) {
+        val version = currentVersion()
+        val result = resolve(version)
+        if (currentVersion() == version) return result
+    }
+}
+
 /** Shared by both Coil loaders and metadata editing, with exactly the same provider/account scope. */
 @Singleton
 class MediaArtworkRefresh @Inject constructor(
@@ -171,16 +186,17 @@ class MediaArtworkRefresh @Inject constructor(
     /** Pure settings/hash lookup: safe during composition; no SQLite open/read occurs here. */
     internal fun address(url: String, headers: Map<String, String> = emptyMap()): MediaArtworkAddress? {
         val headerKey = mediaArtworkHeadersKey(headers)
-        while (true) {
-            val version = sources.value
+        return resolveArtworkSourceVersion<MediaArtworkAddress?>({ sources.value }) { version ->
             val key = AddressKey(url, headerKey, version)
-            addresses.get(key)?.let { return it.address }
-            val endpoint = url.toHttpUrlOrNull() ?: return null
+            addresses.get(key)?.let { return@resolveArtworkSourceVersion it.address }
+            val endpoint = url.toHttpUrlOrNull() ?: return@resolveArtworkSourceVersion null
             // Explicit Authorization owns the request independently of any automatic account.
             val explicitAuthorization = explicitMediaImageCredential(endpoint, null, headers)
             val provider = if (explicitAuthorization) null else {
                 val configured = synchronized(sourceGuard) {
-                    endpoints?.takeIf { it.first == version }?.second ?: mediaImageEndpoints(preferences).also { endpoints = version to it }
+                    endpoints?.takeIf { it.first == version }?.second ?: mediaImageEndpoints(preferences).also {
+                        if (sources.value == version) endpoints = version to it
+                    }
                 }
                 mediaImageProvider(endpoint, configured)
             }
@@ -192,16 +208,17 @@ class MediaArtworkRefresh @Inject constructor(
                 }
             } else {
                 val providerScope = synchronized(sourceGuard) {
-                    scopeValues[provider]?.takeIf { it.first == version }?.second ?: scopes.forProvider(provider).also { scopeValues[provider] = version to it }
+                    scopeValues[provider]?.takeIf { it.first == version }?.second ?: scopes.forProvider(provider).also {
+                        if (sources.value == version) scopeValues[provider] = version to it
+                    }
                 }
                 val scope = if (headerKey == null) providerScope else "$providerScope:$headerKey"
-                val base = normalizedMediaArtworkDiskKey(url, scope) ?: return null
-                val resource = mediaArtworkResourceUrl(url) ?: return null
+                val base = normalizedMediaArtworkDiskKey(url, scope) ?: return@resolveArtworkSourceVersion null
+                val resource = mediaArtworkResourceUrl(url) ?: return@resolveArtworkSourceVersion null
                 MediaArtworkAddress(base, hash("media-artwork-resource-v1:$scope:$resource"), scope, providerScope)
             }
-            if (sources.value != version) continue
-            addresses.put(key, AddressValue(result))
-            return result
+            if (sources.value == version) addresses.put(key, AddressValue(result))
+            result
         }
     }
 
@@ -252,7 +269,7 @@ class MediaArtworkRefresh @Inject constructor(
                 // Both loaders share one DiskCache in production. A test/fallback loader may not.
                 loaders.mapNotNull { it.diskCache }.distinct().forEach { cache ->
                     affected.forEach { (_, base, id) ->
-                        runCatching { cache.remove(revisedMediaArtworkDiskKey(base, previous.getValue(id))) }
+                        runBestEffort { cache.remove(revisedMediaArtworkDiskKey(base, previous.getValue(id))) }
                     }
                 }
                 update.persisted

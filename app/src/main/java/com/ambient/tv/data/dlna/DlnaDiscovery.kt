@@ -6,6 +6,7 @@ import com.ambient.tv.BuildConfig
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.DatagramPacket
 import java.net.InetAddress
@@ -41,7 +42,7 @@ class DlnaDiscovery @Inject constructor(
         check(LocalNetworkAccess.isGranted(context)) { context.getString(R.string.local_network_missing) }
         val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
         val lock = wifi?.createMulticastLock("ambient-tv-dlna")?.apply { setReferenceCounted(false) }
-        runCatching { lock?.acquire() }
+        runBestEffort { lock?.acquire() }
         try {
             val locations = LinkedHashSet<String>()
             MulticastSocket().use { socket ->
@@ -81,7 +82,7 @@ class DlnaDiscovery @Inject constructor(
                     .distinctBy { it.udn }
             }
         } finally {
-            if (lock?.isHeld == true) runCatching { lock.release() }
+            if (lock?.isHeld == true) runBestEffort { lock.release() }
         }
     }
 
@@ -231,11 +232,11 @@ private fun Element.collectMediaServers(depth: Int, candidates: MutableList<Devi
 internal fun parseXmlDocument(value: String) = DocumentBuilderFactory.newInstance().run {
     require(!value.contains("<!DOCTYPE", ignoreCase = true)) { "DLNA XML document types are not supported" }
     isNamespaceAware = true
-    runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-    runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-    runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-    runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
-    runCatching { isXIncludeAware = false }
+    runBestEffort { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+    runBestEffort { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+    runBestEffort { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+    runBestEffort { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+    runBestEffort { isXIncludeAware = false }
     isExpandEntityReferences = false
     newDocumentBuilder().apply {
         setEntityResolver { _, _ -> InputSource(StringReader("")) }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Sunucunuzda</string>
+    <string name="trailers_play">Fragman</string>
+    <string name="trailers_cinema">Şimdi sinemalarda</string>
+    <string name="trailers_upcoming">Yakında</string>
+    <string name="trailers_movies">Popüler filmler</string>
+    <string name="trailers_series">Popüler diziler</string>
+    <string name="trailers_empty">Oynatılabilir fragman bulunamadı.</string>
+    <string name="trailers_failed">Fragmanlar yüklenemedi. Tekrar deneyin.</string>
+    <string name="trailers_unconfigured">Fragmanları izlemek için kendi TMDB API anahtarınızı ekleyin.</string>
+    <string name="trailers_setup_hint">Kendi TMDB anahtarınızla.</string>
+    <string name="trailers_api_key">TMDB anahtarı veya okuma belirteci</string>
+    <string name="trailers_key_help">themoviedb.org/settings/api adresinde bir anahtar oluşturup buraya yapıştırın; bu uygulamada oturum açmanız gerekmez.</string>
+    <string name="trailers_connect">Kontrol et ve kaydet</string>
+    <string name="trailers_disconnect">API anahtarını kaldır</string>
+    <string name="trailers_connected">TMDB erişimi yapılandırıldı</string>
+    <string name="trailers_key_invalid">TMDB bu anahtarı reddetti. Anahtarı kontrol edip tekrar deneyin.</string>
+    <string name="trailers_settings">Fragman ayarları</string>
+    <string name="trailers_enable">Fragmanları etkinleştir</string>
+    <string name="trailers_language">Tercih edilen fragman dili</string>
+    <string name="trailers_auto">Cihaz dili</string>
+    <string name="trailers_retry">Tekrar dene</string>
+    <string name="trailers_back">Geri</string>
+    <string name="trailers_partial_failure">Bazı içeriklerin fragmanları kontrol edilemedi. Mevcut sonuçlar gösteriliyor.</string>
+    <string name="trailers_empty_filtered">Seçilen fragman filtresiyle eşleşen içerik yok.</string>
+    <string name="trailers_empty_title">TMDB’de bu içerik için oynatılabilir YouTube fragmanı yok.</string>
+    <string name="trailers_rate_limited">TMDB şu anda istekleri sınırlıyor.</string>
+    <string name="trailers_retry_seconds">%1$d sn sonra tekrar deneyin.</string>
+    <string name="trailers_not_found">Bu içerik artık TMDB’de yok.</string>
+    <string name="trailers_service_unavailable">TMDB geçici olarak kullanılamıyor.</string>
+    <string name="trailers_view_landscape">Yatay</string>
+    <string name="trailers_view_poster">Posterler</string>
+    <string name="trailers_view_list">Liste</string>
+    <string name="trailers_sort_default">TMDB sırası</string>
+    <string name="trailers_sort_date">Yayın tarihi</string>
+    <string name="trailers_filter_official">Yalnızca resmî</string>
+    <string name="trailers_filter_trailers">Yalnızca fragmanlar</string>
+    <string name="trailers_filter_teasers">Yalnızca tanıtımlar</string>
+</resources>

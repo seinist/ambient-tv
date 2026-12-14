@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Herní ovladač</string>
+    <string name="companion_gamepad_back">Zpět k ovladači TV</string>
+    <string name="companion_gamepad_player">Hráč %1$d · Připojen</string>
+    <string name="companion_gamepad_menu">Herní nabídka</string>
+    <string name="companion_gamepad_no_game">Spusťte hru na televizoru.</string>
+    <string name="companion_gamepad_not_claimed">Není přiřazen hráč. Zkontrolujte přiřazení hráčů na televizoru.</string>
+    <string name="companion_gamepad_paused">Hra je pozastavena. Pokračujte z herní nabídky.</string>
+    <string name="companion_gamepad_claim">Připojit ovladač</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Dotyk / stylus</string>
+    <string name="companion_gamepad_input_mouse">Myš</string>
+    <string name="companion_gamepad_input_gun">Světelná pistole</string>
+    <string name="companion_gamepad_region_full">Celý obraz</string>
+    <string name="companion_gamepad_region_lower">Dolní obrazovka</string>
+    <string name="companion_gamepad_region_upper">Horní obrazovka</string>
+    <string name="companion_gamepad_region_left">Levá obrazovka</string>
+    <string name="companion_gamepad_region_right">Pravá obrazovka</string>
+    <string name="companion_gamepad_motion_on">Pohyb zapnut</string>
+    <string name="companion_gamepad_motion_off">Pohyb vypnut</string>
+    <string name="companion_gamepad_reload">Přebít</string>
+    <string name="companion_gamepad_touch_hint">Klepáním nebo tažením ovládejte hru</string>
+    <string name="companion_gamepad_mouse_hint">Tažením pohybujte · Klepnutím klikněte</string>
+    <string name="companion_gamepad_gun_hint">Zamiřte a klepnutím vystřelte</string>
+</resources>

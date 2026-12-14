@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">极光</string>
+    <string name="settings_home_hero_cinema">影院灯光</string>
+    <string name="settings_home_hero_prism">棱镜</string>
+    <string name="settings_home_hero_dusk">黄昏</string>
+    <string name="settings_home_hero_ember">余烬</string>
+    <string name="settings_home_hero_tide">潮汐</string>
+    <string name="settings_home_hero_focus">聚焦</string>
+    <string name="settings_home_hero_moon">月光</string>
+    <string name="settings_home_hero_mist">薄雾</string>
+    <string name="settings_home_hero_candle">烛光</string>
+    <string name="settings_home_hero_stardust">星尘</string>
+    <string name="settings_home_hero_projector">投影仪</string>
+    <string name="settings_home_hero_breath">色彩呼吸</string>
+</resources>

@@ -2,11 +2,10 @@
 
 package com.ambient.tv.ui.player
 
-import android.opengl.GLES20
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.effect.BaseGlShaderProgram
+import java.nio.FloatBuffer
 
 /**
  * Shared GL plumbing for SSimDownscaler / SSimSuperRes.
@@ -18,51 +17,118 @@ import androidx.media3.effect.BaseGlShaderProgram
  *
  * Media3 supplies linear BT.709 RGB for SDR GlEffects. No extra gamma transform is applied.
  */
-internal abstract class Media3SsimProgram : BaseGlShaderProgram(
+internal abstract class Media3SsimProgram(
+    private val programs: Media3ShaderResources,
+    internal val resizeMode: SsimResizeMode,
+) : BaseGlShaderProgram(
     /* useHighPrecisionColorComponents= */ false, /* texturePoolCapacity= */ 1,
 ) {
-    private val targets = mutableListOf<Media3Intermediate>()
-    protected fun newTarget(width: Int, height: Int): Media3Intermediate =
-        media3SsimIntermediate(width, height).also { targets.add(it) }
+    private var targets = Media3ShaderResources()
+    private var released = false
+
+    protected fun checkOpen() = check(!released) { "SSim program released" }
+
+    /** Configure-time evidence for the device audit; no per-frame query. */
+    internal open val varianceFormat: Media3IntermediateFormat? get() = null
+
+    protected fun newTarget(
+        width: Int, height: Int, capabilities: Media3GlCapabilities, varianceOnly: Boolean = false,
+    ): Media3Intermediate {
+        checkOpen()
+        return targets.acquire(
+            {
+                if (varianceOnly) media3SsimVarianceIntermediate(width, height, capabilities)
+                else media3SsimIntermediate(width, height, capabilities)
+            },
+            Media3Intermediate::release,
+        )
+    }
 
     protected fun clearTargets() {
-        targets.forEach(Media3Intermediate::release)
-        targets.clear()
+        val old = targets
+        // Detach the old generation even if destruction reports an error.
+        targets = Media3ShaderResources()
+        old.release()
     }
-
-    protected fun focus(target: Media3Intermediate, width: Int, height: Int) =
-        GlUtil.focusFramebufferUsingCurrentContext(target.fbo, width, height)
-
-    protected fun currentFramebuffer(): Int =
-        IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0) }[0]
-
-    protected fun currentViewport(): Pair<Int, Int> {
-        val viewport = IntArray(4)
-        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, viewport, 0)
-        return viewport[2] to viewport[3]
-    }
-
-    protected fun shader(body: String): GlProgram = media3GlProgram(SSIM_FRAGMENT_COMMON + body)
-
-    protected fun draw(
-        shader: GlProgram,
-        textures: List<Pair<String, Int>>,
-        uniforms: List<Pair<String, FloatArray>> = emptyList(),
-    ) {
-        shader.use()
-        textures.forEachIndexed { index, (name, texture) ->
-            shader.setSamplerTexIdUniform(name, texture, index)
-        }
-        uniforms.forEach { (name, values) -> shader.setFloatsUniformIfPresent(name, values) }
-        media3DrawQuad(shader)
-    }
-
-    protected fun dimensions(width: Int, height: Int) = floatArrayOf(width.toFloat(), height.toFloat())
 
     override fun release() {
-        super.release()
-        try { clearTargets() } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
+        if (released) return
+        released = true
+        try {
+            media3ReleaseShaderResources({ super.release() }, { targets.release() }, { programs.release() })
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
     }
+}
+
+/** All SSim programs borrow one vertex buffer and retain their program-local uniforms. */
+internal fun Media3ShaderResources.ssimGraphShader(
+    vertices: FloatBuffer, body: String, names: List<String>, inputUnits: BooleanArray, sizeName: String,
+): Media3GraphPass = Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + body, names, inputUnits,
+    sizeName = sizeName)
+
+internal enum class SsimResizeMode { REFERENCE, DOWN, SUPER }
+
+internal fun media3SsimResizeSource(mode: SsimResizeMode): String = when (mode) {
+    SsimResizeMode.REFERENCE -> SSIM_RESIZE_SHADER
+    SsimResizeMode.DOWN -> SSIM_RESIZE_SHADER.replace("uniform float uVariance;", "const float uVariance = 0.0;")
+    SsimResizeMode.SUPER -> SSIM_RESIZE_SHADER.replace("uniform float uSquare;", "const float uSquare = 0.0;")
+}
+
+/** Try the specialized program first; only retry the original on a clean GL construction failure. */
+internal fun <T> ssimResizeWithFallback(mode: SsimResizeMode, create: (SsimResizeMode) -> T): T =
+    try {
+        create(mode)
+    } catch (failure: VideoFrameProcessingException) {
+        if (mode == SsimResizeMode.REFERENCE || failure.suppressed.isNotEmpty() ||
+            failure.cause?.suppressed?.isNotEmpty() == true) throw failure
+        try {
+            create(SsimResizeMode.REFERENCE)
+        } catch (fallback: Throwable) {
+            if (fallback !== failure) fallback.addSuppressed(failure)
+            throw fallback
+        }
+    }
+
+internal class SsimResizeGraph(
+    val resources: Media3ShaderResources,
+    val program: Media3GraphPass,
+    val mode: SsimResizeMode,
+)
+
+internal fun Media3ShaderResources.ssimResizeGraphShader(
+    vertices: FloatBuffer, mode: SsimResizeMode,
+): SsimResizeGraph = acquire({
+    // A failed specialized compile must not close the parent graph (or its nested scaler).
+    ssimResizeWithFallback(mode) { selected ->
+        Media3ShaderResources().build {
+            val pass = Media3GraphPass.create(this, vertices, SSIM_FRAGMENT_COMMON + media3SsimResizeSource(selected),
+                listOf("uSource"), booleanArrayOf(true), extraUniforms = listOf(
+                    "uInputSize" to 2, "uOutputSize" to 2, "uDirection" to 2, "uBC" to 2,
+                    "uSquare" to 1, "uVariance" to 1,
+                )).also { it.configure(0, 0) }
+            SsimResizeGraph(this, pass, selected)
+        }
+    }
+}, { it.resources.release() })
+
+/** Configuration-owned resize command; null source means the current external frame. */
+internal class SsimResizeCommand(
+    private val source: Media3Intermediate?,
+    private val output: Media3Intermediate,
+    sourceWidth: Int, sourceHeight: Int,
+    private val width: Int, private val height: Int,
+    horizontal: Boolean, b: Float, c: Float, square: Float, variance: Float,
+) {
+    private val packed = floatArrayOf(sourceWidth.toFloat(), sourceHeight.toFloat(), width.toFloat(),
+        height.toFloat(), if (horizontal) 1f else 0f, if (horizontal) 0f else 1f, b, c, square, variance)
+
+    fun draw(frame: Media3FrameTargets, program: Media3GraphPass, external: Int) {
+        frame.focus(output.fbo, width, height)
+        program.draw(source?.texture ?: external, packed)
+    }
+
 }
 
 internal const val SSIM_FRAGMENT_COMMON = """#version 100

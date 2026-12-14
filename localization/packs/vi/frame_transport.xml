@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Ưu tiên Zero-Copy (thử nghiệm)</string>
+    <string name="frame_transport_hint">Cách hình ảnh đi từ lúc giải nén đến màn hình. \"Tự động\" giữ chúng trong bộ đồ họa khi có thể, cách này nhanh nhất. Sao chép chậm hơn nhưng dùng được với nhiều bộ lọc hơn. Lựa chọn cố định cũng áp dụng khi SVP chạy. Có hiệu lực từ lần mở video tiếp theo.</string>
+    <string name="frame_transport_active_resident">Khung hình bộ giải mã và bộ lọc lưu trên GPU</string>
+    <string name="frame_transport_active_copy">Vận chuyển khung hình đang dùng: Copy-back</string>
+    <string name="frame_transport_svp_override">Chọn vận chuyển khung hình trong Đầu ra.</string>
+    <string name="frame_transport_vlc_hint">VLC đưa hình ảnh ra màn hình trực tiếp nhất có thể. \"Sao chép (tiêu chuẩn)\" tắt cách này; chậm hơn nhưng có thể giúp khi có lỗi hiển thị.</string>
+    <string name="frame_transport_media3_gpu">Media3: bề mặt GPU đã khởi tạo; trình phát quản lý vận chuyển khung hình.</string>
+    <string name="frame_transport_media3_auto">Media3: vận chuyển bề mặt tự động; không có công tắc Copy-back thủ công.</string>
+    <string name="frame_transport_gpu_denoise">Khử nhiễu · GPU / dự phòng CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Hình ảnh đến dưới dạng RGB qua đường dẫn này: co giãn và bộ lọc sắc độ không có tác dụng; bộ lọc độ sáng chạy trực tiếp trên GPU.</string>
+</resources>

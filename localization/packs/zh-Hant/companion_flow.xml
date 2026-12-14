@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">選擇電視</string>
+    <string name="companion_add_tv">配對另一部電視</string>
+    <string name="companion_change_tv">選擇其他裝置</string>
+    <string name="sync_loading">正在載入設定…</string>
+    <string name="sync_save_reload">儲存待處理的設定</string>
+    <string name="sync_send_action">傳輸</string>
+    <string name="sync_retry_connection">重新連線</string>
+    <string name="sync_content_label">要傳輸哪些內容？</string>
+    <string name="sync_preferences">僅設定</string>
+    <string name="sync_preferences_hint">傳輸外觀、語言、播放偏好和選單音效。帳號、來源和登入狀態保持不變。</string>
+    <string name="sync_accounts_hint">選擇要在接收裝置上新增或更新的帳號和網路來源。</string>
+    <string name="sync_confirmation_hint">在兩部裝置上保持 Ambient TV 開啟。在電視上確認匯入。</string>
+    <string name="sync_wireguard_hint">已選取 WireGuard。請勿在兩部裝置上同時使用相同的 VPN 金鑰。</string>
+    <string name="sync_credentials_on">包含密碼和金鑰（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、Monogram API）。接收裝置會要求確認。</string>
+    <string name="sync_credentials_off">不包含密碼或金鑰。IPTV 存取需要啟用此選項。</string>
+    <string name="sync_sessions_on">接收裝置將登入 Plex、Jellyfin、Emby、SmartTube 和 Spotify。Telegram（Monogram）需要在該裝置上單獨登入。</string>
+    <string name="sync_sessions_off">不包含登入工作階段：請在接收裝置上重新登入。</string>
+    <string name="companion_include_sessions">包含登入工作階段</string>
+    <string name="sync_more_options">更多選項</string>
+    <string name="sync_reload">重新載入目前設定</string>
+    <string name="companion_setup_phone">電視遙控與配對</string>
+    <string name="companion_setup_tv">使用手機設定</string>
+    <string name="sync_phone_to_tv_only">僅支援從手機傳輸至電視。請在手機上開始，並在此電視上確認。</string>
+</resources>

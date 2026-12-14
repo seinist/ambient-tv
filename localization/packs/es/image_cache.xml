@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Memoria de imágenes</string>
+    <string name="settings_image_cache_hint">Espacio en memoria para las carátulas. Una cantidad mayor conserva más imágenes al retroceder por la lista.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automático (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Los valores muy altos pueden hacer que la aplicación sea inestable en televisores menos potentes.</string>
+    <string name="settings_image_cache_usage">En uso: %1$d de %2$d MB</string>
+    <string name="settings_card_images_1080">Carátulas en 1080p</string>
+    <string name="settings_card_images_1080_hint">En pantallas 4K, conserva hasta cuatro veces más carátulas en memoria. Las carátulas pierden un poco de nitidez.</string>
+</resources>

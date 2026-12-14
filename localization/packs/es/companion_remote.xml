@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Cruceta</string>
+    <string name="remote_tab_mouse">Ratón</string>
+    <string name="remote_tab_keyboard">Teclado</string>
+    <string name="remote_disconnected">TV desconectada</string>
+    <string name="remote_ready">Listo para controlar tu televisor</string>
+    <string name="remote_waiting">Control inactivo</string>
+    <string name="remote_reconnect_hint">Vuelve a conectarte al televisor para seguir controlándolo.</string>
+    <string name="remote_dpad_hint">Navega con las flechas. Confirma con el botón central.</string>
+    <string name="remote_up">Arriba</string>
+    <string name="remote_down">Abajo</string>
+    <string name="remote_left">Izquierda</string>
+    <string name="remote_right">Derecha</string>
+    <string name="remote_ok">OK · Seleccionar</string>
+    <string name="remote_click">Hacer clic en el televisor</string>
+    <string name="remote_mouse_hint">Mueve con un dedo\nToca para hacer clic\nDesplaza con dos dedos</string>
+    <string name="remote_sensitivity">Sensibilidad</string>
+    <string name="remote_keyboard_hint">Selecciona primero un campo de texto en el televisor. Insertar envía tu borrador; borrar y aceptar actúan sobre el campo del televisor.</string>
+    <string name="remote_rewind">Retroceder 10 segundos</string>
+    <string name="remote_forward">Avanzar 10 segundos</string>
+    <string name="remote_player_options">Más opciones del reproductor</string>
+    <string name="remote_tv_back">Atrás en el televisor</string>
+</resources>

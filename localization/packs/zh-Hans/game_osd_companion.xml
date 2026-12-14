@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">电视游戏菜单</string>
+    <string name="companion_gamepad_busy">请稍候…</string>
+    <string name="companion_gamepad_background">请在电视上打开 Ambient TV 以继续。</string>
+</resources>

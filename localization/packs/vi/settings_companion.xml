@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Ghép đôi thiết bị, điều khiển TV, chuyển tài khoản và cài đặt, thiết lập kết nối.</string>
+    <string name="settings_companion_devices">Thiết bị và điều khiển từ xa</string>
+    <string name="settings_companion_receiver">Cho phép kết nối trên TV này</string>
+    <string name="settings_companion_receiver_hint">Thiết bị đã ghép đôi có thể kết nối khi Ambient TV đang mở.</string>
+    <string name="settings_companion_transfer">Chuyển tài khoản và cài đặt</string>
+    <string name="settings_companion_transfer_hint">Gửi tài khoản, cài đặt hoặc âm thanh menu; thiết bị nhận xác nhận việc nhập.</string>
+    <string name="settings_companion_network">Khả dụng và mạng</string>
+    <string name="settings_companion_select_device">Kết nối thiết bị: chọn một thiết bị đã ghép đôi. Áp dụng thay đổi tại đây bằng “Lưu kết nối”.</string>
+</resources>

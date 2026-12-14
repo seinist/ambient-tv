@@ -201,7 +201,7 @@ class ServerConnectionManager @Inject constructor(
     private suspend fun connectService(
         wakeTimeoutMs: Long = 60_000L,
         wakePollMs: Long = 2_500L,
-        wakeRetries: Int = preferences.wolRetryCount,
+        wakeRetries: Int = preferences.wolRetryCountFor(hosts.machine("plex")),
         onConnected: () -> Unit,
         forceNewWake: Boolean = false,
     ): Boolean {
@@ -254,6 +254,8 @@ class ServerConnectionManager @Inject constructor(
                 onAnswered = { wolManager.machineAnswered(mac) },
                 setState = { _state.value = it },
                 unreachableFromHere = unreachableFromHere,
+                machine = hosts.machine("plex"),
+                sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -310,7 +312,7 @@ class ServerConnectionManager @Inject constructor(
         // /identity answers without a token; the library list proves the login (and marks the
         // server verified through PlexLoginStateInterceptor).
         val result = repository.getIdentity().mapCatching { identity ->
-            repository.getLibrarySections().getOrThrow()
+            val _ = repository.getLibrarySections().getOrThrow()
             identity
         }
         result.onSuccess {
@@ -322,7 +324,10 @@ class ServerConnectionManager @Inject constructor(
             hosts.online(hosts.begin("plex"))
             browseReconnects.request("plex")
         }.onFailure {
-            if (com.ambient.tv.notifications.failureHttpCode(it) == 401) preferences.plexLoginVerified = false
+            if (com.ambient.tv.notifications.failureHttpCode(it) == 401) {
+                preferences.plexLoginVerified = false
+                preferences.activeServerId?.let { id -> preferences.setLoginRejected(com.ambient.tv.data.local.plexLoginKey(id), true) }
+            }
             _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${preferences.host}:${preferences.port}"))
         }
         return result

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Ενημερώσεις εφαρμογής</string>
+    <string name="update_automatic">Έλεγχος ενημερώσεων κατά την εκκίνηση της εφαρμογής</string>
+    <string name="update_automatic_hint">Ελέγχει το πολύ μία φορά την ημέρα. Εμφανίζει ειδοποίηση στην Αρχική όταν υπάρχει συμβατή έκδοση. Η λήψη και η εγκατάσταση γίνονται χειροκίνητα.</string>
+    <string name="update_available_notice">Το Ambient TV %1$s είναι διαθέσιμο. Άνοιξε τις Ενημερώσεις στην Αρχική ή στις Ρυθμίσεις → Σχετικά.</string>
+    <string name="update_home">Ambient TV %1$s διαθέσιμο · Άνοιγμα ενημέρωσης</string>
+    <string name="update_installed">Εγκατεστημένο: %1$s (%2$d)</string>
+    <string name="update_checking">Έλεγχος ενημερώσεων…</string>
+    <string name="update_current">Χρησιμοποιείς την τελευταία έκδοση.</string>
+    <string name="update_details">Διαθέσιμο: %1$s · %2$s</string>
+    <string name="update_check">Έλεγχος ενημερώσεων</string>
+    <string name="update_progress">Λήψη: %1$d%%</string>
+    <string name="update_cancel">Ακύρωση λήψης</string>
+    <string name="update_install">Εγκατάσταση τώρα</string>
+    <string name="update_download">Λήψη</string>
+    <string name="update_skip">Παράλειψη αυτής της έκδοσης</string>
+    <string name="update_install_hint">Το Android ζητά επιβεβαίωση εγκατάστασης. Αν χρειάζεται, επέτρεψε στο Ambient TV να εγκαθιστά άγνωστες εφαρμογές και επέστρεψε εδώ. Οι ρυθμίσεις διατηρούνται.</string>
+    <string name="update_manifest_missing">Δεν υπάρχει ακόμη αρχείο δήλωσης ενημέρωσης στην τελευταία έκδοση.</string>
+    <string name="update_incompatible">Αυτή η έκδοση δεν είναι συμβατή με τη συσκευή ή την παραλλαγή της εφαρμογής.</string>
+    <string name="update_rate_limited">Το GitHub περιορίζει προσωρινά τα αιτήματα. Δοκίμασε αργότερα.</string>
+    <string name="update_no_space">Δεν υπάρχει αρκετός ελεύθερος χώρος για την ενημέρωση.</string>
+    <string name="update_invalid_apk">Δεν ήταν δυνατή η επαλήθευση των δεδομένων ενημέρωσης ή του APK. Έλεγξε ξανά ή επανάλαβε τη λήψη.</string>
+    <string name="update_network_error">Δεν ήταν δυνατή η ανάκτηση της ενημέρωσης. Έλεγξε τη σύνδεση και δοκίμασε ξανά.</string>
+    <string name="update_signature_mismatch">Αυτό το APK χρησιμοποιεί διαφορετικό κλειδί υπογραφής και δεν μπορεί να ενημερώσει την εγκατεστημένη εφαρμογή.</string>
+    <string name="update_install_failed">Δεν ήταν δυνατό το άνοιγμα του προγράμματος εγκατάστασης ή δεν δόθηκε άδεια. Επέτρεψε την εγκατάσταση από το Ambient TV και δοκίμασε ξανά.</string>
+    <string name="update_channel">Ενημερώσεις εφαρμογής</string>
+    <string name="update_confirm_title">Η ενημέρωση Ambient TV είναι έτοιμη</string>
+    <string name="update_confirm_text">Επίλεξε για επιβεβαίωση εγκατάστασης.</string>
+</resources>

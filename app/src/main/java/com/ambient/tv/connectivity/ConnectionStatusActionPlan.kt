@@ -22,6 +22,9 @@ internal data class ConnectionRetryPlan(
     val restoreVpn: Boolean = false,
     val systems: Set<String> = emptySet(),
     val manualIds: Set<String> = emptySet(),
+    /** Of [systems]/[manualIds], those that only work through the tunnel; skipped if it fails. */
+    val vpnSystems: Set<String> = emptySet(),
+    val vpnManualIds: Set<String> = emptySet(),
 ) {
     val possible: Boolean get() = checkNetwork || restoreVpn || systems.isNotEmpty() || manualIds.isNotEmpty()
 }
@@ -88,7 +91,11 @@ internal fun planConnectionRetry(
     val restoreVpn = (vpnCause && vpnConfigured) ||
         selected.any { it.blockedBy == ConnectivityDependency.VPN } ||
         (matching.filterNot { it.manual } + manual).any { it.requiresVpn }
-    return ConnectionRetryPlan(networkCause, restoreVpn, systems, manual.mapTo(linkedSetOf()) { it.id })
+    return ConnectionRetryPlan(networkCause, restoreVpn, systems, manual.mapTo(linkedSetOf()) { it.id },
+        vpnSystems = matching.filter { !it.manual && it.requiresVpn }.mapTo(linkedSetOf()) { it.system }
+            // A system that also has a direct target is not tunnel-only.
+            .filterTo(linkedSetOf()) { system -> matching.none { !it.manual && !it.requiresVpn && it.system == system } },
+        vpnManualIds = manual.filter { it.requiresVpn }.mapTo(linkedSetOf()) { it.id })
 }
 
 /** Batch selection includes offline siblings once, without reconnecting healthy machines. */

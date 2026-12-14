@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.navigation
 
+import com.ambient.tv.diagnostics.StartupTrace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ambient.tv.data.files.FileSource
@@ -15,22 +16,23 @@ import com.ambient.tv.data.telegram.TelegramRepository
 import com.ambient.tv.data.local.SystemNameOverrides
 import com.ambient.tv.domain.repository.MediaRepository
 import com.ambient.tv.data.jellyfin.JellyfinRepository
-import com.ambient.tv.server.JellyfinConnectionManager
 import com.ambient.tv.data.emby.EmbyRepository
-import com.ambient.tv.server.EmbyConnectionManager
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.youtube.SmartTubeEngine
 import com.ambient.tv.util.suspendResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,6 +56,10 @@ data class SidebarUiState(
     val radioEnabled: Boolean = false,
     /** RomM signed in and switched on; its platforms come from the device's catalog copy. */
     val rommEnabled: Boolean = false,
+    val moonlightEnabled: Boolean = false,
+    val moonlightHomeEnabled: Boolean = false,
+    val moonlightPairedHosts: Set<String> = emptySet(),
+    val moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost> = emptyList(),
     val rommPlatforms: List<com.ambient.tv.romm.RommMenuPlatform> = emptyList(),
     val weatherEnabled: Boolean = false,
     val telegramEnabled: Boolean = false,
@@ -90,6 +96,7 @@ data class SidebarUiState(
 @HiltViewModel
 class SidebarViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
+    private val connections: com.ambient.tv.connectivity.ServerConnections,
     private val tokens: com.ambient.tv.data.local.TokenStore,
     private val liveTv: com.ambient.tv.livetv.LiveTvRegistry,
     private val tvheadendRepository: com.ambient.tv.tvheadend.data.TvheadendRepository,
@@ -99,15 +106,14 @@ class SidebarViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     val metadataPrefetcher: com.ambient.tv.data.browse.MetadataPrefetcher,
     private val jellyfinRepository: JellyfinRepository,
-    private val jellyfinConnectionManager: JellyfinConnectionManager,
     private val embyRepository: EmbyRepository,
-    private val embyConnectionManager: EmbyConnectionManager,
-    private val smartTubeEngine: SmartTubeEngine,
+    private val smartTube: dagger.Lazy<SmartTubeEngine>,
     private val spotifyProvider: javax.inject.Provider<SpotifyRepository>,
-    private val telegramRepository: TelegramRepository,
+    private val telegram: dagger.Lazy<TelegramRepository>,
     private val photoRepository: com.ambient.tv.data.photos.PhotoRepository,
     private val unreachableServers: UnreachableServerGate,
     private val hosts: HostConnectivity,
+    private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore,
     private val onlineServices: com.ambient.tv.data.browse.OnlineServiceAvailability,
     private val loadCoordinator: BrowseLoadCoordinator,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
@@ -115,40 +121,47 @@ class SidebarViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        SidebarUiState(
-            trailersEnabled = appPreferences.trailersEnabled,
-            trailersConfigured = appPreferences.trailersEnabled && !tokens.tmdbApiKey.isNullOrBlank(),
-            systemOrder = appPreferences.sidebarSystemOrder,
-            filesEnabled = appPreferences.filesEnabled,
-            gamesAvailable = gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
-            gameSystemIds = configuredGameSystemIds(),
-            networkFileSources = networkFileSourcesFromStore(),
-            dlnaServers = dlnaStore.servers(),
-            plexEnabled = appPreferences.isConfigured,
-            jellyfinEnabled = appPreferences.isJellyfinConfigured,
-            embyEnabled = appPreferences.isEmbyConfigured,
-            youtubeEnabled = appPreferences.youtubeEnabled && smartTubeEngine.available,
-            youtubeFeedKeys = appPreferences.youtubeFeedKeys.ifEmpty { listOf("home") },
-            youtubeStartFeedKey = appPreferences.youtubeStartFeedKey,
-            spotifyEnabled = appPreferences.spotifyEnabled,
-            radioEnabled = appPreferences.radioEnabled,
-            weatherEnabled = appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
-            telegramEnabled = com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && appPreferences.telegramEnabled,
-            telegramAuthorized = telegramRepository.available,
-            telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
-            telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
-                appPreferences.youtubeEnabled && smartTubeEngine.available),
-            radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
-            tvheadendEnabled = appPreferences.hasTvheadendEndpoint,
-            tvheadendLoginRejected = appPreferences.tvheadendLoginRejected,
-            spotifySubmenuKeys = appPreferences.spotifySubmenuKeys,
-            radioSubmenuKeys = appPreferences.radioSubmenuKeys,
-            tvheadendSubmenuKeys = appPreferences.tvheadendSubmenuKeys,
-            settingsShortcutHidden = appPreferences.sidebarSettingsShortcutHidden,
-            dividersAfter = appPreferences.sidebarDividersAfter,
-            entryOrder = appPreferences.sidebarEntryOrder,
-            entryDividers = appPreferences.sidebarEntryDividers,
-        ),
+        StartupTrace.section("startup: sidebar initial state") {
+            SidebarUiState(
+                trailersEnabled = appPreferences.trailersEnabled,
+                trailersConfigured = appPreferences.trailersEnabled && !tokens.tmdbApiKey.isNullOrBlank(),
+                systemOrder = appPreferences.sidebarSystemOrder,
+                filesEnabled = appPreferences.filesEnabled,
+                gamesAvailable = gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
+                gameSystemIds = configuredGameSystemIds(),
+                networkFileSources = networkFileSourcesFromStore(),
+                dlnaServers = dlnaStore.servers(),
+                plexEnabled = appPreferences.isConfigured,
+                jellyfinEnabled = appPreferences.isJellyfinConfigured,
+                embyEnabled = appPreferences.isEmbyConfigured,
+                youtubeEnabled = appPreferences.youtubeEnabled && smartTube.get().available,
+                youtubeFeedKeys = appPreferences.youtubeFeedKeys.ifEmpty { listOf("home") },
+                youtubeStartFeedKey = appPreferences.youtubeStartFeedKey,
+                spotifyEnabled = appPreferences.spotifyEnabled,
+                radioEnabled = appPreferences.radioEnabled,
+                moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
+                    moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
+                    moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
+                moonlightHosts = if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
+                    appPreferences.moonlightHosts else emptyList(),
+                weatherEnabled = appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
+                telegramEnabled = com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && appPreferences.telegramEnabled,
+                telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
+                telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
+                telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
+                    appPreferences.youtubeEnabled && smartTube.get().available),
+                radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
+                tvheadendEnabled = appPreferences.hasTvheadendEndpoint,
+                tvheadendLoginRejected = appPreferences.tvheadendLoginRejected,
+                spotifySubmenuKeys = appPreferences.spotifySubmenuKeys,
+                radioSubmenuKeys = appPreferences.radioSubmenuKeys,
+                tvheadendSubmenuKeys = appPreferences.tvheadendSubmenuKeys,
+                settingsShortcutHidden = appPreferences.sidebarSettingsShortcutHidden,
+                dividersAfter = appPreferences.sidebarDividersAfter,
+                entryOrder = appPreferences.sidebarEntryOrder,
+                entryDividers = appPreferences.sidebarEntryDividers,
+            )
+        },
     )
     val uiState: StateFlow<SidebarUiState> = _uiState.asStateFlow()
 
@@ -212,7 +225,7 @@ class SidebarViewModel @Inject constructor(
             if (appPreferences.isEmbyConfigured) add("emby")
             if (appPreferences.hasTvheadendEndpoint) add("tvheadend")
             addAll(liveTv.configured().map { it.source.system })
-            if (appPreferences.youtubeEnabled && smartTubeEngine.available) add("youtube")
+            if (appPreferences.youtubeEnabled && smartTube.get().available) add("youtube")
             if (appPreferences.spotifyEnabled) add("spotify")
             if (appPreferences.radioEnabled) add("radio")
             if (com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && appPreferences.telegramEnabled) add("telegram")
@@ -220,6 +233,7 @@ class SidebarViewModel @Inject constructor(
             if (gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("games")
             if (dlnaStore.servers().isNotEmpty()) add("dlna")
             if (appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
+            if (com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences)) add("moonlight")
         }
 
     init {
@@ -234,9 +248,12 @@ class SidebarViewModel @Inject constructor(
                 .collect { refreshRomm() }
         }
         viewModelScope.launch {
-            telegramRepository.authorized.collect { allowed ->
-                _uiState.update { it.copy(telegramAuthorized = allowed) }
-            }
+            appPreferences.changes().onStart { emit(Unit) }.map { appPreferences.telegramEnabled }
+                .distinctUntilChanged().collectLatest { enabled ->
+                    if (enabled) telegram.get().authorized.collect { allowed ->
+                        _uiState.update { it.copy(telegramAuthorized = allowed) }
+                    } else _uiState.update { it.copy(telegramAuthorized = false) }
+                }
         }
         viewModelScope.launch {
             observeSidebarAvailability(
@@ -245,9 +262,17 @@ class SidebarViewModel @Inject constructor(
                 appPreferences.changes(),
                 fileStore.revision,
                 dlnaStore.serverRevision,
+                moonlightStore.availabilityRevisions,
+                moonlightStore.trustRevisions,
                 com.ambient.tv.data.local.LoginStateSignal.generation,
                 snapshot = ::currentOfflineSources,
             ).collect { offline -> _uiState.update { it.copy(offlineSystems = offline) } }
+        }
+        viewModelScope.launch {
+            moonlightStore.trustRevisions.collect {
+                val paired = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet()
+                _uiState.update { it.copy(moonlightPairedHosts = paired) }
+            }
         }
         viewModelScope.launch {
             combine(gameLibrary.revisions, fileStore.revision) { _, _ -> gameLibrary.revisionSnapshot(includeOverrides = false) }
@@ -285,6 +310,9 @@ class SidebarViewModel @Inject constructor(
         appPreferences.youtubeEnabled,
         appPreferences.spotifyEnabled,
         appPreferences.radioEnabled,
+        appPreferences.moonlightEnabled,
+        appPreferences.moonlightHosts,
+        appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
         appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
         appPreferences.telegramEnabled,
         appPreferences.telegramSubmenuKeys,
@@ -307,20 +335,24 @@ class SidebarViewModel @Inject constructor(
     )
 
     /** Explicit assignments are available immediately; SQLite opens/migrations run on IO. */
-    private fun configuredGameSystemIds(): List<String> =
-        com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
-            fileStore.sources().any { it.id == folder.sourceId }
+    private fun configuredGameSystemIds(): List<String> {
+        val sources = fileStore.sources().mapTo(hashSetOf()) { it.id }
+        return com.ambient.tv.games.GameSystems.sortIdsByName(gameLibrary.folders().filter { folder ->
+            folder.sourceId in sources
         }.map { it.systemId }.filter { it != "auto" })
+    }
 
     private fun refreshGameSystems() {
         gameSystemsJob?.cancel()
         gameSystemsJob = viewModelScope.launch {
             val systems = try {
-                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
-                    com.ambient.tv.games.GameSystems.sortIdsByName(configuredGameSystemIds() + gameLibrary.systemIds())
-                }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { configuredGameSystemIds() }
+                val indexed = gameLibrary.browseSystemIds()
+                com.ambient.tv.games.GameSystems.sortIdsByName(configuredGameSystemIds() + indexed)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                configuredGameSystemIds()
+            } catch (_: Exception) { configuredGameSystemIds() }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             _uiState.update { state -> state.copy(
                 networkFileSources = networkFileSourcesFromStore(),
                 gamesAvailable = gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
@@ -353,19 +385,28 @@ class SidebarViewModel @Inject constructor(
             if (appPreferences.isEmbyConfigured) add("emby")
             if (appPreferences.hasTvheadendEndpoint) add("tvheadend")
             if (appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
+            if (com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences))
+                addAll(appPreferences.moonlightHosts.map { "moonlight:" + it.id })
             if (appPreferences.filesEnabled) addAll(networkFileSourcesFromStore().map { "files:${it.id}" })
             addAll(dlnaStore.servers().map { "dlna:${it.id}" })
         }
         val remote = buildSet {
-            if (appPreferences.youtubeEnabled && smartTubeEngine.available) add("youtube")
+            if (appPreferences.youtubeEnabled && smartTube.get().available) add("youtube")
             if (appPreferences.radioEnabled) add("radio")
             if (appPreferences.weatherSettings.enabled && appPreferences.weatherSettings.showInSidebar) add("weather")
-            if (appPreferences.telegramEnabled && telegramRepository.authorized.value) add("telegram")
+            if (appPreferences.telegramEnabled && telegram.get().authorized.value) add("telegram")
             if (appPreferences.trailersEnabled && !tokens.tmdbApiKey.isNullOrBlank()) add("trailers")
             if (appPreferences.spotifyEnabled) add("spotify")
         }
-        return sidebarOfflineSources(configured, hosts::health) +
-            onlineServices.state.value.unavailableServices(remote)
+        val offline = (sidebarOfflineSources(configured, hosts::health) +
+            onlineServices.state.value.unavailableServices(remote)).toMutableSet()
+        val moonlight = configured.filter { it.startsWith("moonlight:") }
+        moonlight.forEach { key ->
+            val id = key.removePrefix("moonlight:")
+            if (moonlightStore.peerIdentity(id) == null || moonlightStore.isRecentlyOnline(id)) offline.remove(key)
+            else if (moonlightStore.isKnownOffline(id)) offline.add(key)
+        }
+        return if (moonlight.isNotEmpty() && moonlight.all { it in offline }) offline + "moonlight" else offline
     }
 
     private fun observeSpotifyAuthorization() {
@@ -402,7 +443,7 @@ class SidebarViewModel @Inject constructor(
         menuJob = viewModelScope.launch {
             when (system) {
                 "plex" -> if (appPreferences.isConfigured) {
-                    mediaRepository.restoreCache()
+                    mediaRepository.restoreLibraryHeaders()
                     val sections = loadCoordinator.librarySections("plex", BrowseLoadPriority.VISIBLE) {
                         mediaRepository.getLibrarySections()
                     }.getOrElse { mediaRepository.cachedLibrarySections().orEmpty() }
@@ -418,7 +459,7 @@ class SidebarViewModel @Inject constructor(
                     )
                     _uiState.update { it.copy(sections = sections) }
                 }
-                "jellyfin" -> if (appPreferences.isJellyfinConfigured && jellyfinConnectionManager.ensureConnected()) {
+                "jellyfin" -> if (appPreferences.isJellyfinConfigured && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.OPEN)) {
                     val sections = loadCoordinator.librarySections("jellyfin", BrowseLoadPriority.VISIBLE) {
                         jellyfinRepository.getLibrarySections()
                     }.getOrElse { jellyfinRepository.cachedLibrarySections().orEmpty() }
@@ -426,7 +467,7 @@ class SidebarViewModel @Inject constructor(
                         sections, com.ambient.tv.data.photos.PhotoSystem.JELLYFIN
                     ).filterNot { section -> section.key in appPreferences.jellyfinHiddenSectionKeys }) }
                 }
-                "emby" -> if (appPreferences.isEmbyConfigured && embyConnectionManager.ensureConnected()) {
+                "emby" -> if (appPreferences.isEmbyConfigured && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.OPEN)) {
                     val sections = loadCoordinator.librarySections("emby", BrowseLoadPriority.VISIBLE) {
                         embyRepository.getLibrarySections()
                     }.getOrElse { embyRepository.cachedLibrarySections().orEmpty() }
@@ -434,10 +475,10 @@ class SidebarViewModel @Inject constructor(
                         sections, com.ambient.tv.data.photos.PhotoSystem.EMBY
                     ).filterNot { section -> section.key in appPreferences.embyHiddenSectionKeys }) }
                 }
-                "youtube" -> if (appPreferences.youtubeEnabled && smartTubeEngine.available) {
+                "youtube" -> if (appPreferences.youtubeEnabled && smartTube.get().available) {
                     val supported = suspendResult {
                         loadCoordinator.request("youtube", "supported-feeds", BrowseLoadPriority.VISIBLE) {
-                            smartTubeEngine.supportedFeedKeys()
+                            smartTube.get().supportedFeedKeys()
                         }
                     }.getOrDefault(setOf("home"))
                     val keys = appPreferences.youtubeFeedKeys.filter { it in supported }
@@ -487,17 +528,22 @@ class SidebarViewModel @Inject constructor(
                 plexEnabled = appPreferences.isConfigured,
                 jellyfinEnabled = appPreferences.isJellyfinConfigured,
                 embyEnabled = appPreferences.isEmbyConfigured,
-                youtubeEnabled = appPreferences.youtubeEnabled && smartTubeEngine.available,
+                youtubeEnabled = appPreferences.youtubeEnabled && smartTube.get().available,
                 youtubeFeedKeys = appPreferences.youtubeFeedKeys.ifEmpty { listOf("home") },
                 youtubeStartFeedKey = appPreferences.youtubeStartFeedKey,
                 spotifyEnabled = appPreferences.spotifyEnabled,
                 radioEnabled = appPreferences.radioEnabled,
+                moonlightEnabled = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
+                moonlightHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MOONLIGHT },
+                moonlightPairedHosts = appPreferences.moonlightHosts.filter { moonlightStore.peerIdentity(it.id) != null }.map { it.id }.toSet(),
+                moonlightHosts = if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable)
+                    appPreferences.moonlightHosts else emptyList(),
                 weatherEnabled = appPreferences.weatherSettings.let { it.enabled && it.showInSidebar },
             telegramEnabled = com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && appPreferences.telegramEnabled,
-            telegramAuthorized = telegramRepository.available,
+            telegramAuthorized = appPreferences.telegramEnabled && telegram.get().available,
             telegramHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_TELEGRAM },
             telegramSubmenuKeys = telegramUsableSections(appPreferences.telegramSubmenuKeys,
-                appPreferences.youtubeEnabled && smartTubeEngine.available),
+                appPreferences.youtubeEnabled && smartTube.get().available),
                 radioHomeEnabled = appPreferences.homeRows.any { it.enabled && it.system == com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_RADIO },
                 tvheadendEnabled = appPreferences.hasTvheadendEndpoint,
                 tvheadendLoginRejected = appPreferences.tvheadendLoginRejected,
@@ -514,7 +560,11 @@ class SidebarViewModel @Inject constructor(
         unreachableServers.refresh()
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            mediaRepository.restoreCache()
+            kotlinx.coroutines.coroutineScope {
+                launch { mediaRepository.restoreLibraryHeaders() }
+                launch { jellyfinRepository.restoreLibraryHeaders() }
+                launch { embyRepository.restoreLibraryHeaders() }
+            }
             _uiState.update { it.copy(
                 sections = mediaRepository.cachedLibrarySections().orEmpty().filterNot { section -> section.key in appPreferences.plexHiddenSectionKeys },
                 jellyfinSections = jellyfinRepository.cachedLibrarySections().orEmpty().filterNot { section -> section.key in appPreferences.jellyfinHiddenSectionKeys },
@@ -548,7 +598,7 @@ class SidebarViewModel @Inject constructor(
             if (forceLiveTv && youtubeOn) launch {
                 val supported = suspendResult {
                     loadCoordinator.request("youtube", "supported-feeds", BrowseLoadPriority.HOME) {
-                        smartTubeEngine.supportedFeedKeys()
+                        smartTube.get().supportedFeedKeys()
                     }
                 }.getOrDefault(setOf("home"))
                 // Signed out, none of the configured feeds may be available. Falling back to Home
@@ -582,7 +632,7 @@ class SidebarViewModel @Inject constructor(
                 _uiState.update { it.copy(jellyfinSections = emptyList()) }
             } else launch {
                 val hidden = appPreferences.jellyfinHiddenSectionKeys
-                val jellyfinSections = if (forceLiveTv && jellyfinConnectionManager.ensureConnected()) {
+                val jellyfinSections = if (forceLiveTv && connections.ensure("jellyfin", com.ambient.tv.connectivity.ConnectReason.START)) {
                     withPhotoLibraries(
                         loadCoordinator.librarySections("jellyfin", BrowseLoadPriority.HOME) {
                             jellyfinRepository.getLibrarySections()
@@ -596,7 +646,7 @@ class SidebarViewModel @Inject constructor(
                 _uiState.update { it.copy(embySections = emptyList()) }
             } else launch {
                 val hidden = appPreferences.embyHiddenSectionKeys
-                val embySections = if (forceLiveTv && embyConnectionManager.ensureConnected()) {
+                val embySections = if (forceLiveTv && connections.ensure("emby", com.ambient.tv.connectivity.ConnectReason.START)) {
                     withPhotoLibraries(
                         loadCoordinator.librarySections("emby", BrowseLoadPriority.HOME) {
                             embyRepository.getLibrarySections()

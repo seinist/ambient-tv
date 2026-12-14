@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Продолжить с %1$s</string>
+    <string name="settings_accent_pair_hint">Каждый готовый набор сочетает основной цвет и цвет воспроизведения; пользовательский вариант позволяет выбрать оба.</string>
+    <string name="settings_primary_accent">Основной цвет</string>
+    <string name="settings_playback_accent">Цвет воспроизведения</string>
+    <string name="settings_primary_accent_hint">Используется для действий, выбранных параметров и оформления приложения.</string>
+    <string name="settings_playback_accent_hint">Используется для состояния и хода воспроизведения. При смене основного цвета этот выбор сохраняется.</string>
+    <string name="settings_choose_primary_accent">Выбрать основной цвет</string>
+    <string name="settings_choose_playback_accent">Выбрать цвет воспроизведения</string>
+    <string name="settings_artwork_playback_accent_hint">Оттенки обложки действуют только для выбранного произведения. В остальных местах действия золотые, а воспроизведение синее.</string>
+    <string name="settings_accent_single_hint">Один цвет для действий, выбора, состояния и хода воспроизведения.</string>
+    <string name="settings_dual_accent">Отдельный цвет воспроизведения</string>
+    <string name="settings_dual_accent_hint">Использовать второй цвет для состояния и хода воспроизведения. Выкл.: везде используется основной цвет.</string>
+    <string name="settings_accent_style">Стиль акцента</string>
+    <string name="settings_accent_style_satin">Сатин</string>
+    <string name="settings_accent_style_glass">Стекло</string>
+    <string name="settings_accent_style_glow">Свечение</string>
+    <string name="settings_accent_style_pearl">Жемчуг</string>
+    <string name="settings_accent_style_ceramic">Керамика</string>
+    <string name="settings_accent_style_chrome">Металл</string>
+    <string name="settings_accent_style_facet">Грани</string>
+    <string name="settings_accent_style_light">Плоский</string>
+    <string name="settings_accent_style_smoke">Дымчатое стекло</string>
+    <string name="settings_accent_style_lacquer">Лак</string>
+    <string name="settings_accent_style_guilloche">Гильоше</string>
+    <string name="settings_accent_style_velvet">Бархат</string>
+    <string name="settings_accent_style_filigree">Филигрань</string>
+    <string name="settings_accent_style_anodized">Анодированный</string>
+</resources>

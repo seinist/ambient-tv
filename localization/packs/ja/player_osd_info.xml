@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD と情報</string>
+    <string name="player_osd_info_controls">操作</string>
+    <string name="player_osd_info_information">情報</string>
+    <string name="player_osd_info_buttons_summary">ボタン</string>
+    <string name="player_osd_navigation_indicator">ナビゲーションアイコン</string>
+    <string name="player_osd_navigation_seek">直接シーク</string>
+    <string name="player_osd_navigation_timeline">タイムライン（下キーで操作を表示）</string>
+    <string name="player_osd_navigation_buttons">操作</string>
+    <string name="player_osd_navigation_chapters">チャプター</string>
+    <string name="player_osd_info_duration">表示時間</string>
+    <string name="player_osd_info_codecs_summary">コーデック情報バー</string>
+    <string name="player_osd_header">タイトルとアートワーク</string>
+    <string name="player_osd_header_hint">タイムラインの上にタイトル、アートワーク、詳細を表示します。</string>
+    <string name="player_frame_drop_overlay">フレームドロップのオーバーレイ</string>
+    <string name="player_frame_drop_overlay_auto">自動</string>
+    <string name="player_frame_drop_overlay_always">常に表示</string>
+    <string name="player_frame_drop_presentation">フレームドロップ表示</string>
+    <string name="player_frame_drop_compact">コンパクト</string>
+    <string name="player_frame_drop_with_history">履歴付き</string>
+    <string name="osd_buttons_section_picture_sound">映像と音声</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">表示</string>
+    <string name="osd_button_hidden">非表示</string>
+</resources>

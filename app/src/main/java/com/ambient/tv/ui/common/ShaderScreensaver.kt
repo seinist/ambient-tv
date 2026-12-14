@@ -15,10 +15,12 @@ import android.view.TextureView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.viewinterop.AndroidView
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -65,17 +67,24 @@ internal fun ShaderBackground(scene: ShaderScene, quality: ShaderQuality, bright
         return
     }
     // Keyed so a scene or quality change rebuilds the GL program instead of reusing the old view.
-    androidx.compose.runtime.key(scene, quality) { AndroidView(
-        factory = { context -> ShaderSceneView(context, scene, quality) { failed = true } },
-        update = { it.brightness = brightness },
-        modifier = Modifier.fillMaxSize(),
-    ) }
+    androidx.compose.runtime.key(scene, quality) {
+        // Every new GL frame re-draws this node. The TextureView's own invalidation does not
+        // reliably damage the window from inside Compose: the screen was then only repainted
+        // where other UI animated (e.g. the Home hero lights underneath), freezing the rest.
+        val frames = remember { mutableIntStateOf(0) }
+        AndroidView(
+            factory = { context -> ShaderSceneView(context, scene, quality, onFrame = { frames.intValue++ }) { failed = true } },
+            update = { it.brightness = brightness },
+            modifier = Modifier.fillMaxSize().drawWithContent { frames.intValue; drawContent() },
+        )
+    }
 }
 
 private class ShaderSceneView(
     context: Context,
     private val scene: ShaderScene,
     private val quality: ShaderQuality,
+    private val onFrame: () -> Unit,
     private val onFailure: () -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     @Volatile var brightness: Float = 1f
@@ -112,7 +121,7 @@ private class ShaderSceneView(
         return true
     }
 
-    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = onFrame()
 }
 
 private class SceneRenderer(

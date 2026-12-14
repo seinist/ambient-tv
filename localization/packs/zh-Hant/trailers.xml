@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">在你的伺服器上</string>
+    <string name="trailers_play">預告片</string>
+    <string name="trailers_cinema">現正熱映</string>
+    <string name="trailers_upcoming">即將上映</string>
+    <string name="trailers_movies">熱門電影</string>
+    <string name="trailers_series">熱門影集</string>
+    <string name="trailers_empty">找不到可播放的預告片。</string>
+    <string name="trailers_failed">無法載入預告片。請再試一次。</string>
+    <string name="trailers_unconfigured">新增自己的 TMDB API 金鑰以觀看預告片。</string>
+    <string name="trailers_setup_hint">使用自己的 TMDB 金鑰。</string>
+    <string name="trailers_api_key">TMDB 金鑰或讀取權杖</string>
+    <string name="trailers_key_help">在 themoviedb.org/settings/api 建立金鑰並貼到此處；無須登入此應用程式。</string>
+    <string name="trailers_connect">檢查並儲存</string>
+    <string name="trailers_disconnect">移除 API 金鑰</string>
+    <string name="trailers_connected">已設定 TMDB 存取</string>
+    <string name="trailers_key_invalid">TMDB 拒絕了此金鑰。請檢查金鑰並再試一次。</string>
+    <string name="trailers_settings">預告片設定</string>
+    <string name="trailers_enable">啟用預告片</string>
+    <string name="trailers_language">偏好的預告片語言</string>
+    <string name="trailers_auto">裝置語言</string>
+    <string name="trailers_retry">重試</string>
+    <string name="trailers_back">返回</string>
+    <string name="trailers_partial_failure">無法檢查部分標題的預告片。已顯示可用結果。</string>
+    <string name="trailers_empty_filtered">沒有標題符合選取的預告片篩選條件。</string>
+    <string name="trailers_empty_title">TMDB 沒有此標題可播放的 YouTube 預告片。</string>
+    <string name="trailers_rate_limited">TMDB 目前正在限制要求。</string>
+    <string name="trailers_retry_seconds">請在 %1$d 秒後再試一次。</string>
+    <string name="trailers_not_found">TMDB 已不再提供此標題。</string>
+    <string name="trailers_service_unavailable">TMDB 暫時無法使用。</string>
+    <string name="trailers_view_landscape">橫向</string>
+    <string name="trailers_view_poster">海報</string>
+    <string name="trailers_view_list">清單</string>
+    <string name="trailers_sort_default">TMDB 順序</string>
+    <string name="trailers_sort_date">發行日期</string>
+    <string name="trailers_filter_official">僅官方</string>
+    <string name="trailers_filter_trailers">僅預告片</string>
+    <string name="trailers_filter_teasers">僅前導預告</string>
+</resources>

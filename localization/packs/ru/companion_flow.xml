@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Выбрать телевизор</string>
+    <string name="companion_add_tv">Сопрячь другой телевизор</string>
+    <string name="companion_change_tv">Выбрать другое устройство</string>
+    <string name="sync_loading">Загрузка настроек…</string>
+    <string name="sync_save_reload">Сохранить несохранённые настройки</string>
+    <string name="sync_send_action">Перенести</string>
+    <string name="sync_retry_connection">Подключиться снова</string>
+    <string name="sync_content_label">Что вы хотите перенести?</string>
+    <string name="sync_preferences">Только настройки</string>
+    <string name="sync_preferences_hint">Переносит оформление, язык, параметры воспроизведения и звуки меню. Учётные записи, источники и сеансы входа не меняются.</string>
+    <string name="sync_accounts_hint">Выберите учётные записи и сетевые источники для добавления или обновления на принимающем устройстве.</string>
+    <string name="sync_confirmation_hint">Оставьте Ambient TV открытым на обоих устройствах. Подтвердите импорт на телевизоре.</string>
+    <string name="sync_wireguard_hint">Выбран WireGuard. Не используйте один и тот же ключ VPN на обоих устройствах одновременно.</string>
+    <string name="sync_credentials_on">Включает пароли и ключи (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Принимающее устройство запросит подтверждение.</string>
+    <string name="sync_credentials_off">Без паролей и ключей. Для доступа к IPTV требуется эта опция.</string>
+    <string name="sync_sessions_on">На принимающем устройстве выполняется вход в Plex, Jellyfin, Emby, SmartTube и Spotify. В Telegram (Monogram) необходимо войти отдельно на этом устройстве.</string>
+    <string name="sync_sessions_off">Без сеансов входа: войдите повторно на принимающем устройстве.</string>
+    <string name="companion_include_sessions">Включить сеансы входа</string>
+    <string name="sync_more_options">Другие параметры</string>
+    <string name="sync_reload">Перезагрузить текущие настройки</string>
+    <string name="companion_setup_phone">Пульт ТВ и сопряжение</string>
+    <string name="companion_setup_tv">Настроить с помощью телефона</string>
+    <string name="sync_phone_to_tv_only">Перенос доступен только с телефона на телевизор. Начните на телефоне и подтвердите здесь, на телевизоре.</string>
+</resources>

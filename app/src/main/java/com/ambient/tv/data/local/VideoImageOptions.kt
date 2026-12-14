@@ -113,7 +113,12 @@ object VideoImageCatalog {
     val media3Sharpening = setOf("off", "light", "medium", "strong", "cas", "adaptive")
     val media3Deband = strengths
     val toneMapping = setOf("auto", "bt.2390", "reinhard", "hable", "mobius", "clip")
-    val svpModes = setOf("off", "light", "balanced", "quality")
+    val svpModes = setOf("off", "light", "balanced", "quality", "adaptive")
+    /**
+     * Preset SVP starts from when it is off and gets switched on indirectly (custom details,
+     * a deleted profile): the lightest one, which runs smoothly on the most devices (ARM TVs, Shield).
+     */
+    const val svpDefaultMode = "light"
     val colorMatrix = setOf("auto", "601_to_709", "709_to_601")
 }
 
@@ -124,7 +129,12 @@ object VideoImageCatalog {
  */
 @Serializable
 data class SvpOptions(
-    /** 1 display refresh rate, 2 half of it, 3 at most 60 fps (smallest integer divisor of the display rate). */
+    /**
+     * 1 display refresh rate, 2 half of it, 3 at most 60 fps, 4 at most 30 fps (3 and 4: the smallest
+     * integer divisor of the display rate that stays within the limit), 5 "to the source": the
+     * display moves to the cleanest multiple of the source rate with the least synthesis (25 → 50 Hz,
+     * 23.976 → 59.94 Hz) and SVP fills that rate (MPV; elsewhere it acts like 1).
+     */
     val rateDivisor: Int = 1,
     /** 0 off, 2 medium, 3 strong. The old value 1 ("off" with an explicit cover mask) reads as 0. */
     val artifacts: Int = 0,
@@ -142,9 +152,72 @@ data class SvpOptions(
     val maxHeight: Int = 1080,
     /** Interpolate only sources up to 30 fps (film and TV), not 50/60 fps video. */
     val filmOnly: Boolean = true,
+    /** Explicit GPU-only decoder transport (also set by frame transport "resident"). */
+    val hardwareResident: Boolean = false,
+    /** SVP transport "Standard" picked explicitly; otherwise MPV's automatic transport uses zero-copy. */
+    val copyBackChosen: Boolean = false,
+    /** Explicitly opt in to a full first playback followed by automatic HDR10+ replay. */
+    val hdrTwoPass: Boolean = false,
+    /** GPU-resident processing resolution: 0 automatic (half on slow GPUs), 1 full, 2 half. */
+    val processingScale: Int = 0,
+    /**
+     * How SVP's start is handled (MPV): 0 as before (originals play while the engine is built,
+     * then it switches), 1 seamless (start and seek wait until SVP delivers), 2 seamless with a
+     * reserve (SVP and the decoder also run on their own threads), 3 warm-up in the background
+     * (like 2, but playback starts at once with originals while SVP runs along on the same
+     * pictures, then it switches without a pause). Needs the native filter feature; without it
+     * this reads as 0, and 3 as 2 where only the older feature exists.
+     */
+    val seamless: Int = 0,
+    /**
+     * SVP has priority on the GPU (MPV): while SVP interpolates the current source, the
+     * picture extras that compete with it for the GPU (sharpening, deband, denoise, deblock,
+     * super resolution, film grain, expensive scalers) are skipped. The saved choices stay and
+     * apply again without SVP.
+     */
+    val priority: Boolean = false,
+    /**
+     * Parallel computing (MPV): the CPU motion search for the next source pair runs on its own
+     * thread while the GPU renders the current in-between pictures, instead of one after the
+     * other. A frame then costs about the longer of the two. Needs the native option.
+     */
+    val parallel: Boolean = false,
+    /**
+     * Codec vectors (MPV, experimental): H.264 up to 1080p (and [maxHeight]) is decoded in
+     * software so its motion vectors can seed SVP's analysis, which then tests a few candidates
+     * instead of searching. Cheaper analysis, less precise; other codecs are unaffected.
+     */
+    val codecVectors: Boolean = false,
+    /**
+     * GPU motion search (MPV and VLC, experimental): the motion search runs as a Vulkan compute
+     * pass instead of on the CPU. Relieves weak CPUs; the GPU then carries search and rendering.
+     * Excludes [parallel] (which keeps the search on the CPU); the GPU search wins.
+     */
+    val gpuMotion: Boolean = false,
+    /**
+     * Stored value of the former SVP sub-option "mpv smoothing as fallback"; read once into
+     * [MpvImageOptions.smoothing] (its own mode now) and then cleared by [MpvImageOptions.normalized].
+     */
+    val blend: Boolean = false,
+    /**
+     * How many output pictures are synthesized: 0 uniform (every output picture at its exact
+     * time, the most fluid; former behaviour), 1 fewer artifacts ("1m"), 2 fewest ("2m", needs
+     * twice the source rate, otherwise it runs as 1). On the copying route snapped pictures are
+     * copies of originals: no extra load, rather less. The GPU-resident route still renders them.
+     */
+    val frameMode: Int = 0,
+    /** At a scene cut, blend the two pictures instead of repeating one. */
+    val sceneBlend: Boolean = false,
+    /**
+     * Experimental: [frameMode] also on the GPU-resident route (zero-copy); [sceneBlend] stays a
+     * copying-route option. Off, that route keeps its former uniform timing.
+     */
+    val frameModeResident: Boolean = false,
+    /** Linked own SVP profile ([SvpProfile.id]); null when the values are not from a profile. */
+    val profileId: String? = null,
 ) {
     fun normalized() = copy(
-        rateDivisor = rateDivisor.takeIf { it in 1..3 } ?: 1,
+        rateDivisor = rateDivisor.takeIf { it in 1..5 } ?: 1,
         artifacts = artifacts.takeIf { it in setOf(2, 3) } ?: 0,
         scene = scene.takeIf { it in 1..3 } ?: 2,
         algorithm = algorithm.takeIf { it in setOf(0, 13, 21, 23) } ?: 0,
@@ -156,6 +229,9 @@ data class SvpOptions(
         backend = backend.takeIf { it in 0..2 } ?: 0,
         threads = threads.takeIf { it in 0..8 } ?: 0,
         maxHeight = maxHeight.takeIf { it in SVP_MAX_HEIGHTS } ?: 1080,
+        processingScale = processingScale.takeIf { it in 0..2 } ?: 0,
+        seamless = seamless.takeIf { it in 0..3 } ?: 0,
+        frameMode = frameMode.takeIf { it in 0..2 } ?: 0,
     )
 
     /** Analysis values that differ from the preset: the UI shows "custom". */
@@ -166,6 +242,8 @@ data class SvpOptions(
 
     companion object {
         val SVP_MAX_HEIGHTS = setOf(720, 1080, 2160)
+        /** MPV's defaults: target "to the source" (VLC has no display switch and keeps 1). */
+        val MPV_DEFAULT = SvpOptions(rateDivisor = 5)
     }
 }
 
@@ -196,7 +274,11 @@ data class MpvImageOptions(
     val ditherDepth: String = "auto",
     /** Open-SVPFlow motion compensation; effective only in Maximum performance mode. */
     val svpMode: String = "off",
-    val svp: SvpOptions = SvpOptions(),
+    /**
+     * MPV starts SVP with the target "to the source" ([SvpOptions.MPV_DEFAULT]): the cheapest
+     * clean cadence. A stored SVP block keeps its own target (a missing value there reads as 1).
+     */
+    val svp: SvpOptions = SvpOptions.MPV_DEFAULT,
     /** Synthetic film grain on luma, applied after scaling and sharpening. */
     val filmGrain: String = "off",
     /**
@@ -204,6 +286,34 @@ data class MpvImageOptions(
      * decoder/driver converted with the SD matrix (red, too warm), "709_to_601" the reverse.
      */
     val colorMatrix: String = "auto",
+    /** Decoder-to-renderer transport preference; applied when opening playback. */
+    val frameTransport: String = "auto",
+    /**
+     * mpv picture smoothing, a mode of its own beside SVP (default off): mpv blends neighbouring
+     * pictures to the display rate (`interpolation`, `tscale=oversample`, timed with
+     * `video-sync=display-resample`). Without SVP it runs whenever the source is slower than the
+     * display; with SVP it stands in while SVP does not interpolate (overloaded, not possible for
+     * this source or still starting). Not with bitstream audio or live streams (no re-timing).
+     */
+    val smoothing: Boolean = false,
+    /**
+     * mpv's time filter for [smoothing]: "oversample" (Smoothmotion, lightest) or "mitchell"
+     * (softer transitions, more GPU work, slightly blurrier motion).
+     */
+    val smoothingFilter: String = "oversample",
+    /**
+     * Rate the display runs at while [smoothing] is on, since mpv blends to the display's rate:
+     * "display" keeps the current display rate (60 Hz on a 60 Hz UI, like SVP); "double" asks the
+     * display for twice the source rate (24 → 48 Hz) where it offers it; "max60" keeps the display
+     * rate but at most 60 Hz (a 120 Hz screen runs at 60), like SVP's "Max. 60 fps". Rate matching to
+     * the source itself would leave nothing to blend.
+     */
+    val smoothingTarget: String = "display",
+    /**
+     * Blend also when source and display rate nearly match (23.976 on 24 Hz): mpv's
+     * `interpolation-threshold=-1` instead of its default 1 %, which plays such a source unchanged.
+     */
+    val smoothingAlways: Boolean = false,
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -220,13 +330,30 @@ data class MpvImageOptions(
             contrast = contrast.coerceIn(-20, 20), saturation = saturation.coerceIn(-20, 20), gamma = gamma.coerceIn(-20, 20),
             toneMapping = toneMapping.takeIf { it in VideoImageCatalog.toneMapping } ?: "auto",
             ditherDepth = ditherDepth.takeIf { it in setOf("auto", "no", "8", "10") } ?: "auto",
-            svp = svp.normalized(),
+            // The former SVP fallback option becomes the separate smoothing mode.
+            svp = svp.normalized().copy(blend = false),
+            smoothing = smoothing || svp.blend,
+            smoothingFilter = smoothingFilter.takeIf { it in MPV_SMOOTHING_FILTERS } ?: "oversample",
+            smoothingTarget = smoothingTarget.takeIf { it in setOf("display", "double", "max60") } ?: "display",
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
+            frameTransport = normalizeFrameTransport(frameTransport),
         )
     }
 }
+
+internal fun normalizeFrameTransport(value: String): String =
+    value.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto"
+
+/** Auto preserves the user's legacy SVP choice; explicit transport applies to both. */
+/** [autoResident]: under "auto", zero-copy unless SVP's own "Standard" was chosen (MPV only). */
+internal fun SvpOptions.withFrameTransport(transport: String, autoResident: Boolean = false): SvpOptions =
+    when (normalizeFrameTransport(transport)) {
+        "resident" -> copy(hardwareResident = true)
+        "copy" -> copy(hardwareResident = false)
+        else -> if (autoResident && !copyBackChosen) copy(hardwareResident = true) else this
+    }
 
 @Serializable
 data class VlcImageOptions(
@@ -240,8 +367,10 @@ data class VlcImageOptions(
     val gamma: Int = 0,
     val svpMode: String = "off",
     val svp: SvpOptions = SvpOptions(),
+    val frameTransport: String = "auto",
 ) {
     fun normalized() = copy(
+        frameTransport = normalizeFrameTransport(frameTransport),
         svp = svp.normalized(),
         svpMode = normalizeSvpMode(svpMode),
         scaler = scaler.takeIf { it in VideoImageCatalog.vlcScalers } ?: "bilinear",
@@ -318,3 +447,6 @@ data class Media3ImageOptions(
         denoise = denoise.takeIf { it in VideoImageCatalog.strengths } ?: "off",
     )
 }
+
+/** mpv `tscale` filters offered for picture smoothing (lightest first). */
+internal val MPV_SMOOTHING_FILTERS = listOf("oversample", "sphinx", "linear", "mitchell", "catmull_rom")

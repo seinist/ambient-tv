@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">アクセスが拒否されました。アカウントと権限を確認してください。</string>
+    <string name="feedback_connection_hint">サーバーとネットワーク接続を確認して再試行してください。</string>
+    <string name="feedback_retry_hint">操作を完了できませんでした。再試行してください。</string>
+    <string name="feedback_recording_failed">録画操作に失敗しました</string>
+    <string name="feedback_live_load_failed">ライブテレビを読み込めませんでした</string>
+    <string name="feedback_live_partial">一部のライブテレビデータを利用できません</string>
+    <string name="feedback_live_partial_hint">利用可能なチャンネルと録画には引き続きアクセスできます。更新して不足データの取得を試みてください。</string>
+    <string name="feedback_source_removed">このサーバーは設定されていません。別のサーバーを選択してください。</string>
+    <string name="feedback_folder_added">フォルダを追加しました</string>
+    <string name="feedback_folder_updated">フォルダを更新しました</string>
+    <string name="feedback_source_removed_success">ソースを削除しました</string>
+    <string name="feedback_server_added">サーバーを追加しました</string>
+    <string name="feedback_server_removed">サーバーを削除しました</string>
+    <string name="feedback_settings_save_failed">設定を保存できませんでした</string>
+    <string name="feedback_import_refresh_warning">設定をインポートしました。一部のサービスを更新できませんでした。すべての変更を適用するにはアプリを開き直してください。</string>
+    <string name="feedback_playback_command_failed">再生コマンドに失敗しました</string>
+</resources>

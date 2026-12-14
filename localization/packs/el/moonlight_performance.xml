@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Κλήσεις επιστροφής απόδοσης</string>
+    <string name="moonlight_perf_released_fps">Έξοδος αποκωδικοποιητή</string>
+    <string name="moonlight_perf_rtt">RTT δικτύου</string>
+    <string name="moonlight_perf_target_fps">Ρυθμός στόχος</string>
+    <string name="moonlight_perf_received_fps">Ληφθέντα καρέ</string>
+    <string name="moonlight_perf_network_gap">Κενά καρέ δικτύου</string>
+    <string name="moonlight_perf_input_rejected">Απορριφθείσες είσοδοι / διάστημα</string>
+    <string name="moonlight_perf_output_discarded">Απορριφθείσες έξοδοι / διάστημα</string>
+    <string name="moonlight_perf_rtt_variance">Διακύμανση RTT</string>
+    <string name="moonlight_perf_underruns">Ελλείψεις δεδομένων ήχου / διάστημα</string>
+    <string name="moonlight_perf_decoder">Αποκωδικοποιητής</string>
+    <string name="moonlight_perf_input_path">Είσοδος αποκωδικοποιητή</string>
+    <string name="moonlight_perf_assembly">Συναρμολόγηση καρέ p95</string>
+    <string name="moonlight_perf_release">Αποδέσμευση αποκωδικοποιητή p95</string>
+    <string name="moonlight_perf_presentation">Κλήση επιστροφής απόδοσης p95</string>
+    <string name="moonlight_perf_dispatch">Αποστολή εισόδου p95</string>
+    <string name="moonlight_perf_video_queue">Ουρά βίντεο (καρέ)</string>
+    <string name="moonlight_perf_input_queue">Ουρά εισόδου</string>
+    <string name="moonlight_perf_audio_queue">Εκτιμώμενη ουρά ήχου</string>
+    <string name="moonlight_perf_output_discard_share">Ποσοστό απορριφθεισών εξόδων αποκωδικοποιητή</string>
+    <string name="moonlight_perf_callback_deficit">Έλλειμμα ρυθμού κλήσεων επιστροφής απόδοσης</string>
+</resources>

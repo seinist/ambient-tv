@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Θέση αποθήκευσης</string>
+    <string name="settings_page_storage_hint">Τοποθέτησε κρυφές μνήμες, βάσεις δεδομένων και τη βιβλιοθήκη παιχνιδιών σε εξωτερική μονάδα</string>
+    <string name="settings_storage_intro">Μεγάλα δεδομένα που μπορούν να αναδημιουργηθούν μπορούν να αποθηκευτούν σε εξωτερική μονάδα (στικ USB, δίσκο USB, κάρτα SD) όταν μειώνεται ο εσωτερικός χώρος. Ρυθμίσεις, συνδέσεις, αποθηκεύσεις παιχνιδιών και πρόοδος προβολής παραμένουν εσωτερικά.</string>
+    <string name="settings_storage_location">Μονάδα</string>
+    <string name="settings_storage_no_drive">Δεν είναι συνδεδεμένη εξωτερική μονάδα. Σύνδεσε στικ USB ή κάρτα SD και άνοιξε ξανά αυτή τη σελίδα.</string>
+    <string name="settings_storage_internal">Εσωτερικός χώρος (%1$s ελεύθερα)</string>
+    <string name="settings_storage_internal_short">εσωτερικός χώρος</string>
+    <string name="settings_storage_drive">%1$s (%2$s ελεύθερα)</string>
+    <string name="settings_storage_drive_generic">Εξωτερική μονάδα</string>
+    <string name="settings_storage_groups">Τι να μετακινηθεί</string>
+    <string name="settings_storage_groups_hint">Η βιβλιοθήκη παιχνιδιών περιέχει τα συλλεγμένα μεταδεδομένα. Η αποθήκευση στη μονάδα αποτρέπει την εκ νέου σάρωση παιχνιδιών και συλλογή μεταδεδομένων μετά από επανεγκατάσταση.</string>
+    <string name="settings_storage_group_caches">Κρυφές μνήμες και βάσεις δεδομένων (εικόνες, οδηγός προγραμμάτων, κρυφή μνήμη περιήγησης, ετικέτες ήχου, IPTV)</string>
+    <string name="settings_storage_group_games">Βιβλιοθήκη παιχνιδιών και κρυφή μνήμη ROM</string>
+    <string name="settings_storage_app_folder_hint">Χωρίς την άδεια «Πρόσβαση σε όλα τα αρχεία», τα δεδομένα αποθηκεύονται στον φάκελο της εφαρμογής στη μονάδα και διαγράφονται κατά την απεγκατάσταση. Με την άδεια, διατηρούνται στον φάκελο «AmbientTV».</string>
+    <string name="settings_storage_existing">Δεδομένα στη μονάδα</string>
+    <string name="settings_storage_existing_hint">Η μονάδα περιέχει ήδη δεδομένα Ambient TV (τελευταία χρήση: %1$s).</string>
+    <string name="settings_storage_existing_use">Χρήση υπαρχόντων δεδομένων</string>
+    <string name="settings_storage_existing_replace">Αντικατάσταση με τα τρέχοντα δεδομένα</string>
+    <string name="settings_storage_current">Τρέχον: %1$s, σε χρήση %2$s</string>
+    <string name="settings_storage_missing">Η επιλεγμένη μονάδα λείπει. Το Ambient TV λειτουργεί από τον εσωτερικό χώρο· τα δεδομένα στη μονάδα παραμένουν ανέπαφα.</string>
+    <string name="settings_storage_apply">Εφαρμογή και επανεκκίνηση</string>
+    <string name="settings_storage_restart_hint">Το Ambient TV επανεκκινείται και μετακινεί τα δεδομένα πριν ανοιχτούν.</string>
+    <string name="storage_drive_removed">Η μονάδα με τα δεδομένα Ambient TV αφαιρέθηκε. Σύνδεσέ την ξανά· μέχρι τότε ορισμένα περιεχόμενα δεν μπορούν να φορτωθούν.</string>
+</resources>

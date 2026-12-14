@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">De aanbieder staat geen toegang tot deze kaart toe. Kies een andere aanbieder in de weerinstellingen of probeer het later opnieuw.</string>
+    <string name="weather_maps_base_missing">De basiskaart is niet beschikbaar. Het weerbeeld wordt nog wel getoond.</string>
+    <string name="weather_maps_choose_hint">Kies een aanbieder voor deze kaart in de weerinstellingen. Alleen de gekozen aanbieder wordt hier getoond.</string>
+    <string name="weather_maps_choose_provider">Kaartaanbieder</string>
+    <string name="weather_maps_coverage_missing">De radardekking kan niet worden gecontroleerd. Een leeg gebied betekent niet per se droog weer.</string>
+    <string name="weather_maps_daily_time">Dagbeeld: %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">DWD-radarreflectiviteit · Duitsland en omliggende gebieden · beelden per 5 minuten. De dekking kan gaten hebben.</string>
+    <string name="weather_maps_eumetsat_description">Wereldwijde geostationaire infraroodcompositie · beelden per 3 uur. Poolgebieden en satellietranden kunnen gaten hebben.</string>
+    <string name="weather_maps_frame_time">Beeld: %1$s</string>
+    <string name="weather_maps_full_legend">Kleurenlegenda van de aanbieder</string>
+    <string name="weather_maps_image_description">Weerkaart van %1$s bij %2$s. De markering toont de opgeslagen locatie als die in beeld is.</string>
+    <string name="weather_maps_legend_samples">Radarreflectiviteit (dBZ) · geselecteerde kleurwaarden</string>
+    <string name="weather_maps_loading">Kaart laden…</string>
+    <string name="weather_maps_nasa_description">Dagelijks mozaïek in zichtbare kleuren van NOAA-20 (UTC). Dagelijkse satellietbeelden kunnen gaten hebben, ook ’s nachts.</string>
+    <string name="weather_maps_network_disabled">Het weer is uitgeschakeld. Schakel het weer in de instellingen in om kaarten te laden.</string>
+    <string name="weather_maps_next">Later</string>
+    <string name="weather_maps_no_coverage">Deze aanbieder heeft geen gegevens voor dit kaartgebied. Verschuif de kaart of kies een andere aanbieder in de weerinstellingen.</string>
+    <string name="weather_maps_offline">Geen internetverbinding. Opgeslagen beelden blijven zichtbaar met hun oorspronkelijke tijd. Maak opnieuw verbinding en vernieuw om nieuwe beelden te laden.</string>
+    <string name="weather_maps_pause">Pauzeren</string>
+    <string name="weather_maps_play">Afspelen</string>
+    <string name="weather_maps_previous">Eerder</string>
+    <string name="weather_maps_rainviewer_description">Radar uit het verleden · tot 2 uur. Donkere gebieden hebben geen radardekking; het dekkingsmasker kan achterlopen bij storingen.</string>
+    <string name="weather_maps_rate_limited">De aanbieder vraagt ons te wachten. Opgeslagen beelden blijven beschikbaar; probeer het later opnieuw of kies een andere aanbieder in de weerinstellingen.</string>
+    <string name="weather_maps_retry">Vernieuwen</string>
+    <string name="weather_maps_stored">Opgeslagen/oudere gegevens</string>
+    <string name="weather_maps_unavailable">De gekozen aanbieder is momenteel niet beschikbaar. Opgeslagen beelden blijven zichtbaar. Probeer het opnieuw of kies een andere aanbieder in de weerinstellingen.</string>
+    <string name="weather_maps_width">Kaartbreedte: ongeveer %1$d km in het midden</string>
+    <string name="weather_maps_zoom_in">Inzoomen</string>
+    <string name="weather_maps_zoom_out">Uitzoomen</string>
+    <string name="weather_player_eumetsat_product">Infrarood-satellietbeeld</string>
+    <string name="weather_player_frame_counter">Beeld %1$d van %2$d</string>
+    <string name="weather_player_frame_error">Dit kaartbeeld kan niet worden geladen of gedecodeerd. Probeer het opnieuw.</string>
+    <string name="weather_player_fullscreen">Weerspeler openen</string>
+    <string name="weather_player_info">Informatie</string>
+    <string name="weather_player_manifest">Tijdlijn van de kaart bijgewerkt: %1$s</string>
+    <string name="weather_player_nasa_product">Satellietbeeld in zichtbaar licht · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Product: %1$s</string>
+    <string name="weather_player_radar_product">Neerslagradar/reflectiviteit</string>
+    <string name="weather_player_repeat">Herhalen</string>
+    <string name="weather_player_zoom">Zoomniveau %1$d</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Aktualizace aplikace</string>
+    <string name="update_automatic">Kontrolovat aktualizace při spuštění aplikace</string>
+    <string name="update_automatic_hint">Kontroluje nejvýše jednou denně. Na domovské obrazovce upozorní na dostupnou kompatibilní verzi. Stažení a instalace jsou ruční.</string>
+    <string name="update_available_notice">Ambient TV %1$s je k dispozici. Otevřete Aktualizace na domovské obrazovce nebo v Nastavení → O aplikaci.</string>
+    <string name="update_home">Ambient TV %1$s k dispozici · Otevřít aktualizaci</string>
+    <string name="update_installed">Nainstalováno: %1$s (%2$d)</string>
+    <string name="update_checking">Kontrola aktualizací…</string>
+    <string name="update_current">Máte aktuální verzi.</string>
+    <string name="update_details">K dispozici: %1$s · %2$s</string>
+    <string name="update_check">Zkontrolovat aktualizace</string>
+    <string name="update_progress">Stahování: %1$d%%</string>
+    <string name="update_cancel">Zrušit stahování</string>
+    <string name="update_install">Nainstalovat nyní</string>
+    <string name="update_download">Stáhnout</string>
+    <string name="update_skip">Přeskočit tuto verzi</string>
+    <string name="update_install_hint">Android požádá o potvrzení instalace. V případě potřeby povolte aplikaci Ambient TV instalovat neznámé aplikace a vraťte se sem. Nastavení zůstanou zachována.</string>
+    <string name="update_manifest_missing">Nejnovější vydání zatím neobsahuje manifest aktualizace.</string>
+    <string name="update_incompatible">Toto vydání není kompatibilní s tímto zařízením nebo variantou aplikace.</string>
+    <string name="update_rate_limited">GitHub dočasně omezuje požadavky. Zkuste to později.</string>
+    <string name="update_no_space">Pro tuto aktualizaci není dostatek volného místa.</string>
+    <string name="update_invalid_apk">Data aktualizace nebo APK se nepodařilo ověřit. Zkontrolujte je znovu nebo stáhněte znovu.</string>
+    <string name="update_network_error">Aktualizaci se nepodařilo získat. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="update_signature_mismatch">Tento APK používá jiný podpisový klíč a nemůže aktualizovat nainstalovanou aplikaci.</string>
+    <string name="update_install_failed">Instalační program se nepodařilo otevřít nebo nebylo uděleno oprávnění. Povolte instalaci z Ambient TV a zkuste to znovu.</string>
+    <string name="update_channel">Aktualizace aplikace</string>
+    <string name="update_confirm_title">Aktualizace Ambient TV je připravena</string>
+    <string name="update_confirm_text">Výběrem potvrďte instalaci.</string>
+</resources>

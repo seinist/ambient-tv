@@ -55,9 +55,6 @@ internal const val PLAYER_PANEL_EXIT_MS = 210
 internal const val PLAYER_PANEL_SCRIM_ENTER_MS = 190
 internal const val PLAYER_PANEL_SCRIM_EXIT_MS = 180
 internal const val PLAYER_PANEL_REDUCED_MS = 120
-internal const val PLAYER_PANEL_CONTENT_MS = 160
-internal const val PLAYER_PANEL_CONTENT_FADE_MS = 120
-internal const val PLAYER_PANEL_CONTENT_OFFSET_DP = 24
 internal const val PLAYER_PANEL_DRAWER_MIN_ALPHA = 0.86f
 
 internal enum class PlayerPanelContentMotion { FORWARD, BACKWARD, REPLACE }

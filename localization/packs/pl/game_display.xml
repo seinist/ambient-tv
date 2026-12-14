@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Ekran</string>
+    <string name="game_display_rate">Dopasuj częstotliwość odświeżania</string>
+    <string name="game_display_rate_off">Wyłączone</string>
+    <string name="game_display_rate_on">Przy uruchamianiu i zatrzymywaniu</string>
+    <string name="game_display_resolution">Rozdzielczość ekranu</string>
+    <string name="game_display_system">Domyślne systemowe</string>
+    <string name="game_display_display">Automatycznie · pełna rozdzielczość ekranu</string>
+    <string name="game_display_game">Automatycznie · rozdzielczość gry</string>
+    <string name="game_display_performance">Automatycznie · wydajność (do 1080p)</string>
+    <string name="game_display_prefer_double">Preferuj podwójną częstotliwość odświeżania</string>
+    <string name="game_display_scope">Zastosuj ustawienia do</string>
+    <string name="game_display_global">Wszystkie gry</string>
+    <string name="game_display_core">Rdzeń</string>
+    <string name="game_display_game_scope">Gra</string>
+    <string name="game_display_inherit">Użyj dziedziczonych ustawień domyślnych</string>
+    <string name="game_display_source">Wyjście gry</string>
+    <string name="game_display_output">Wyjście obrazu</string>
+    <string name="game_display_unavailable">Zapisany tryb niedostępny</string>
+    <string name="game_display_failed">Brak zgodnego trybu ekranu.</string>
+    <string name="game_display_hint">Dostępne są tylko obsługiwane tryby ekranu. Wewnętrzna rozdzielczość gry pozostaje bez zmian. Przy wyjściu przywracany jest pierwotny tryb ekranu.</string>
+    <string name="game_display_fixed_hint">Ręcznie wybrany tryb ustala rozdzielczość i częstotliwość odświeżania.</string>
+    <string name="game_display_switching">Dostosowywanie ekranu…</string>
+    <string name="game_display_netplay">Zmiany trybu ekranu są wyłączone podczas gry sieciowej.</string>
+    <string name="game_display_unknown">Nieznane</string>
+    <string name="game_display_prefer_double_on">Włączone</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Işık hareketi</string>
+    <string name="settings_accent_gesture_breath">Nefes</string>
+    <string name="settings_accent_gesture_breath_hint">Kenarlık ve yüzey bir kez nefes alır.</string>
+    <string name="settings_accent_gesture_brushed">İnce çizgi bandı</string>
+    <string name="settings_accent_gesture_brushed_hint">Yumuşak bir bant ince çizgilerin üzerinden aşağı doğru ilerler.</string>
+    <string name="settings_accent_gesture_engraving">Gravür ışığı</string>
+    <string name="settings_accent_gesture_engraving_hint">Geçen bir ışık ince oyulmuş dalgaları ortaya çıkarır.</string>
+    <string name="settings_accent_gesture_flash">Parlama</string>
+    <string name="settings_accent_gesture_flash_hint">Hızlı, dar bir parlama.</string>
+    <string name="settings_accent_gesture_glint">Kenar pırıltısı</string>
+    <string name="settings_accent_gesture_glint_hint">Üst kenar boyunca bir pırıltı ilerler.</string>
+    <string name="settings_accent_gesture_gloss">Parlak süzülme</string>
+    <string name="settings_accent_gesture_gloss_hint">Dar bir çizgi üstteki yansıma boyunca süzülür.</string>
+    <string name="settings_accent_gesture_halo">Hale</string>
+    <string name="settings_accent_gesture_halo_hint">Öğenin çevresindeki hale hafifçe titreşir.</string>
+    <string name="settings_accent_gesture_iridescence">Yanardöner</string>
+    <string name="settings_accent_gesture_iridescence_hint">Vurgu renginin komşu tonları kenarlık çevresinde dolaşır.</string>
+    <string name="settings_accent_gesture_lamp">Lamba yansıması</string>
+    <string name="settings_accent_gesture_lamp_hint">Yumuşak bir lamba yansıması üst kısım boyunca gezinir.</string>
+    <string name="settings_accent_gesture_material">Malzemeye uydur</string>
+    <string name="settings_accent_gesture_material_hint">Her malzeme kendi hareketini kullanır, burada: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Kadife dokunuşu</string>
+    <string name="settings_accent_gesture_nap_hint">Kadifeyi fırçalar gibi önce gölge, sonra ışık üzerinden geçer.</string>
+    <string name="settings_accent_gesture_sheen">Işıltı</string>
+    <string name="settings_accent_gesture_sheen_hint">Geniş, yumuşak bir parıltı üzerinden süzülür.</string>
+    <string name="settings_accent_gesture_smoke">Duman perdesi</string>
+    <string name="settings_accent_gesture_smoke_hint">Yumuşak, kenarsız bir perde içinden süzülür.</string>
+    <string name="settings_accent_gesture_spark">Kenar kıvılcımı</string>
+    <string name="settings_accent_gesture_spark_hint">Tek bir kıvılcım kenarlığın çevresinde bir kez dolaşır.</string>
+    <string name="settings_accent_gesture_sparkle">Pırıltı</string>
+    <string name="settings_accent_gesture_sparkle_hint">Köşeler ve yüzeyler art arda parıldar.</string>
+    <string name="settings_accent_motion">Vurgu animasyonları</string>
+    <string name="settings_accent_motion_ambient">Ortam</string>
+    <string name="settings_accent_motion_ambient_hint">Etkin öğelerde daha uzun aralarla yumuşak malzeme efektleri.</string>
+    <string name="settings_accent_motion_focus">Odaklanınca</string>
+    <string name="settings_accent_motion_focus_hint">Odaklanıldığında ve oynatma çubuğu açıldığında tek bir hafif malzeme efekti.</string>
+    <string name="settings_accent_motion_off">Kapalı</string>
+    <string name="settings_accent_motion_off_hint">Ek malzeme animasyonu yok.</string>
+    <string name="settings_accent_motion_unavailable">Arayüz → Maksimum performans ile etkin. Seçiminiz korunur.</string>
+</resources>

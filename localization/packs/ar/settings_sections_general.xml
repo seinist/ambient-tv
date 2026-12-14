@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">التصميم والألوان</string>
+    <string name="settings_section_general_display_size">الحجم وحواف الشاشة</string>
+    <string name="settings_section_general_app_start">بدء التطبيق</string>
+    <string name="settings_section_general_performance">الأداء</string>
+    <string name="settings_section_general_artwork">الصور والإضاءة</string>
+    <string name="settings_section_general_background_video">فيديو الخلفية</string>
+    <string name="settings_section_general_activation">وقت البدء</string>
+    <string name="settings_section_general_motif_quality">المشهد والجودة</string>
+    <string name="settings_section_general_clock_date">الساعة والتاريخ</string>
+    <string name="settings_section_general_brightness">السطوع</string>
+    <string name="settings_section_general_clock_display">العرض والتنسيق</string>
+    <string name="settings_section_general_playback">أثناء التشغيل</string>
+    <string name="settings_section_general_subtitle_selection">الاختيار التلقائي</string>
+    <string name="settings_section_general_subtitle_languages">اللغات</string>
+    <string name="settings_section_general_subtitle_look">المظهر</string>
+    <string name="settings_section_general_subtitle_online">الترجمة النصية عبر الإنترنت</string>
+    <string name="settings_section_general_skipping">التخطي</string>
+    <string name="settings_section_general_next_title">العنوان التالي</string>
+    <string name="settings_section_general_autoplay">التشغيل التلقائي</string>
+    <string name="settings_section_general_sleep">السكون وإيقاف التشغيل</string>
+    <string name="settings_section_general_slideshow">عرض الشرائح</string>
+    <string name="settings_section_general_photo_order">الاختيار والترتيب</string>
+    <string name="settings_section_general_overlays">المعلومات على الشاشة</string>
+    <string name="settings_section_general_presets">الإعدادات المسبقة والانتقالات</string>
+    <string name="settings_section_general_quality_output">الجودة والإخراج</string>
+    <string name="settings_section_general_home_sources">المحتوى والمصادر</string>
+    <string name="settings_section_general_history">السجل</string>
+    <string name="settings_section_general_export">تصدير الإعدادات</string>
+    <string name="settings_section_general_restore">استعادة الإعدادات</string>
+    <string name="settings_section_general_app_updates">التطبيق والتحديثات</string>
+    <string name="settings_section_general_notifications_display">عرض الإشعارات</string>
+    <string name="settings_section_general_connection">الحساب والاتصال</string>
+    <string name="settings_section_general_trailer_behavior">التشغيل واللغة</string>
+    <string name="settings_section_general_sound_general">عام</string>
+    <string name="settings_section_general_sound_event">ضبط كل حدث</string>
+    <string name="settings_section_general_transfer">الاستيراد والتصدير</string>
+    <string name="settings_section_general_renderer">المشغل والملفات الشخصية</string>
+    <string name="settings_section_general_display">الشاشة ومعدل التحديث</string>
+    <string name="settings_section_general_audio_language">لغة الصوت</string>
+    <string name="settings_section_general_preset_filter">اختيار الإعداد المسبق</string>
+</resources>

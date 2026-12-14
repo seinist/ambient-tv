@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Hubungkan ke TV</string>
+    <string name="companion_pair_phone">Pasangkan ponsel</string>
+    <string name="companion_tv_only_hint">Buka Companion di ponsel dan pindai kode QR. TV ini menerima koneksi dan tidak mencari TV lain.</string>
+    <string name="companion_role_required">Peran perangkat tidak didukung. Perbarui aplikasi di kedua perangkat dan hubungkan ponsel ke TV.</string>
+</resources>

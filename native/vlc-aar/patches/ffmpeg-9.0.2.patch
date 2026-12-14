@@ -1,89 +1,6 @@
---- a/contrib/src/ffmpeg/0009-swscale-x86-use-HOSTCPPFLAGS-instead-of-CPPFLAGS-for.patch
-+++ b/contrib/src/ffmpeg/0009-swscale-x86-use-HOSTCPPFLAGS-instead-of-CPPFLAGS-for.patch
-@@ -0,0 +1,22 @@
-+From 03abaac3e22c2e766e9b0bdd11e3150e8dd4dc04 Mon Sep 17 00:00:00 2001
-+From: Steve Lhomme <robux4@ycbcr.xyz>
-+Date: Wed, 5 Aug 2026 11:45:10 +0200
-+Subject: [PATCH] swscale/x86: use HOSTCPPFLAGS instead of CPPFLAGS for native code
-+
-+The generated assembler is compiled with the host compiler. Cross CPPFLAGS
-+point at the Android sysroot and fail that host compile on x86 ABIs.
-+Adapted to the n9.0.2 Makefile context.
-+---
-+ libswscale/x86/Makefile | 2 +-
-+ 1 file changed, 1 insertion(+), 1 deletion(-)
-+
-+diff --git a/libswscale/x86/Makefile b/libswscale/x86/Makefile
-+--- a/libswscale/x86/Makefile
-++++ b/libswscale/x86/Makefile
-+@@ -32,5 +32,5 @@ $(SUBDIR)x86/ops_int.o: $(SUBDIR)x86/uops_macros.gen.asm
-+ $(SUBDIR)x86/ops_float.o: $(SUBDIR)x86/uops_macros.gen.asm
-+ $(SUBDIR)x86/uops_macros.gen.asm: $(SRC_PATH)/libswscale/x86/uops_macros.asm.h \
-+                                   $(SRC_PATH)/libswscale/uops_macros.h
-+-	$(HOSTCC) $(HOSTCC_E) $(CPPFLAGS) $<
-++	$(HOSTCC) $(HOSTCC_E) $(HOSTCPPFLAGS) $<
-+ endif
---- a/contrib/src/ffmpeg/rules.mak
-+++ b/contrib/src/ffmpeg/rules.mak
-@@ -1,10 +1,11 @@
- # FFmpeg
- 
- FFMPEG_HASH=ec47a3b95f88fc3f820b900038ac439e4eb3fede
--FFMPEG_MAJVERSION := 8.1
--FFMPEG_REVISION := 0
--# FFMPEG_VERSION := $(FFMPEG_MAJVERSION).$(FFMPEG_REVISION)
--FFMPEG_VERSION := $(FFMPEG_MAJVERSION)
-+# release/9.0 snapshot; build_vlc_vulkan.sh supplies FFMPEG_HASH from shared pins.
-+FFMPEG_MAJVERSION := 9.0
-+FFMPEG_REVISION := 2
-+FFMPEG_VERSION := $(FFMPEG_MAJVERSION).$(FFMPEG_REVISION)
-+# FFMPEG_VERSION := $(FFMPEG_MAJVERSION)
- FFMPEG_BRANCH=release/$(FFMPEG_MAJVERSION)
- FFMPEG_URL := https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VERSION).tar.xz
- FFMPEG_GITURL := https://code.ffmpeg.org/FFmpeg/FFmpeg.git
-@@ -17,6 +18,8 @@
- 	--extra-ldflags="$(LDFLAGS)" \
- 	--cc="$(CC)" \
- 	--host-cc="$(BUILDCC)" \
-+	--host-cflags="$(BUILDCFLAGS)" \
-+	--host-cppflags="$(BUILDCPPFLAGS)" \
- 	--pkg-config="$(PKG_CONFIG)" \
- 	--disable-doc \
- 	--disable-encoder=vorbis \
-@@ -223,16 +226,11 @@
- $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz:
- 	$(call download_git,$(FFMPEG_GITURL),$(FFMPEG_BRANCH),$(FFMPEG_HASH))
- 
--# .sum-ffmpeg: $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz
--# 	$(call check_githash,$(FFMPEG_HASH))
--# 	touch $@
--
--$(TARBALLS)/ffmpeg-$(FFMPEG_VERSION).tar.xz:
--	$(call download_pkg,$(FFMPEG_URL),ffmpeg)
--
--.sum-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz
--
--ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz .sum-ffmpeg
-+.sum-ffmpeg: $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz
-+	$(call check_githash,$(FFMPEG_HASH))
-+	touch $@
-+
-+ffmpeg: ffmpeg-$(FFMPEG_BASENAME).tar.xz .sum-ffmpeg
- 	$(UNPACK)
- 	$(APPLY) $(SRC)/ffmpeg/dxva_vc1_crash.patch
- 	$(APPLY) $(SRC)/ffmpeg/h264_early_SAR.patch
-@@ -242,6 +240,8 @@
- 	$(APPLY) $(SRC)/ffmpeg/0001-fix-mf_utils-compilation-with-mingw64.patch
- 	$(APPLY) $(SRC)/ffmpeg/0011-avcodec-videotoolboxenc-disable-calls-on-unsupported.patch
- 	$(APPLY) $(SRC)/ffmpeg/avcodec-fix-compilation-visionos.patch
-+	$(APPLY) $(SRC)/ffmpeg/0009-swscale-x86-use-HOSTCPPFLAGS-instead-of-CPPFLAGS-for.patch
-+	$(APPLY) $(SRC)/ffmpeg/0010-restore-v308-v408-v410-decoders.patch
- 	$(MOVE)
- 
- .ffmpeg: ffmpeg
 --- a/contrib/src/ffmpeg/0010-restore-v308-v408-v410-decoders.patch
 +++ b/contrib/src/ffmpeg/0010-restore-v308-v408-v410-decoders.patch
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,398 @@
 +From: ambient-tv
 +Subject: [PATCH] avcodec: restore v308, v408 and v410 decoders
 +
@@ -93,12 +10,12 @@
 +decoders back at the end of the video ID list so existing Lavc 63
 +numbers stay put, and point the MOV/AVI tags at them again.
 +
-+The IDs are appended after AV_CODEC_ID_WEBP_ANIM. Encoders stay out.
++The IDs are appended after AV_CODEC_ID_IMM6 (n9.1). Encoders stay out.
 +---
-+diff -ruN a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
++diff --git a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
 +--- a/libavcodec/allcodecs.c
 ++++ b/libavcodec/allcodecs.c
-+@@ -352,6 +352,9 @@
++@@ -355,6 +355,9 @@ extern const FFCodec ff_utvideo_decoder;
 + extern const FFCodec ff_v210_encoder;
 + extern const FFCodec ff_v210_decoder;
 + extern const FFCodec ff_v210x_decoder;
@@ -108,12 +25,12 @@
 + extern const FFCodec ff_vb_decoder;
 + extern const FFCodec ff_vbn_encoder;
 + extern const FFCodec ff_vbn_decoder;
-+diff -ruN a/libavcodec/codec_desc.c b/libavcodec/codec_desc.c
++diff --git a/libavcodec/codec_desc.c b/libavcodec/codec_desc.c
 +--- a/libavcodec/codec_desc.c
 ++++ b/libavcodec/codec_desc.c
-+@@ -1992,6 +1992,27 @@
-+         .props     = AV_CODEC_PROP_LOSSY | AV_CODEC_PROP_LOSSLESS,
-+         .mime_types= MT("image/webp"),
++@@ -2016,6 +2016,27 @@ static const AVCodecDescriptor codec_descriptors[] = {
++         .long_name = NULL_IF_CONFIG_SMALL("Infinity IMM6"),
++         .props     = AV_CODEC_PROP_LOSSY | AV_CODEC_PROP_REORDER,
 +     },
 ++    {
 ++        .id        = AV_CODEC_ID_V308,
@@ -139,21 +56,22 @@
 + 
 +     /* various PCM "codecs" */
 +     {
-+diff -ruN a/libavcodec/codec_id.h b/libavcodec/codec_id.h
++diff --git a/libavcodec/codec_id.h b/libavcodec/codec_id.h
 +--- a/libavcodec/codec_id.h
 ++++ b/libavcodec/codec_id.h
-+@@ -324,6 +324,9 @@
-+     AV_CODEC_ID_PRORES_RAW,
-+     AV_CODEC_ID_JPEGXS,
-+     AV_CODEC_ID_WEBP_ANIM,
++@@ -327,6 +327,9 @@ enum AVCodecID {
++     AV_CODEC_ID_ASTC,
++     AV_CODEC_ID_RW2,
++     AV_CODEC_ID_IMM6,
 ++    AV_CODEC_ID_V308,
 ++    AV_CODEC_ID_V408,
 ++    AV_CODEC_ID_V410,
 + 
 +     /* various PCM "codecs" */
 +     AV_CODEC_ID_FIRST_AUDIO = 0x10000,     ///< A dummy id pointing at the start of audio codecs
-+diff -ruN a/libavcodec/v308dec.c b/libavcodec/v308dec.c
-+--- a/libavcodec/v308dec.c
++diff --git a/libavcodec/v308dec.c b/libavcodec/v308dec.c
++new file mode 100644
++--- /dev/null
 ++++ b/libavcodec/v308dec.c
 +@@ -0,0 +1,80 @@
 ++/*
@@ -236,8 +154,9 @@
 ++    FF_CODEC_DECODE_CB(v308_decode_frame),
 ++    .p.capabilities = AV_CODEC_CAP_DR1,
 ++};
-+diff -ruN a/libavcodec/v408dec.c b/libavcodec/v408dec.c
-+--- a/libavcodec/v408dec.c
++diff --git a/libavcodec/v408dec.c b/libavcodec/v408dec.c
++new file mode 100644
++--- /dev/null
 ++++ b/libavcodec/v408dec.c
 +@@ -0,0 +1,80 @@
 ++/*
@@ -320,8 +239,9 @@
 ++    FF_CODEC_DECODE_CB(v408_decode_frame),
 ++    .p.capabilities = AV_CODEC_CAP_DR1,
 ++};
-+diff -ruN a/libavcodec/v410dec.c b/libavcodec/v410dec.c
-+--- a/libavcodec/v410dec.c
++diff --git a/libavcodec/v410dec.c b/libavcodec/v410dec.c
++new file mode 100644
++--- /dev/null
 ++++ b/libavcodec/v410dec.c
 +@@ -0,0 +1,123 @@
 ++/*
@@ -447,10 +367,10 @@
 ++    .p.capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_SLICE_THREADS |
 ++                      AV_CODEC_CAP_FRAME_THREADS,
 ++};
-+diff -ruN a/libavformat/isom_tags.c b/libavformat/isom_tags.c
++diff --git a/libavformat/isom_tags.c b/libavformat/isom_tags.c
 +--- a/libavformat/isom_tags.c
 ++++ b/libavformat/isom_tags.c
-+@@ -33,9 +33,9 @@
++@@ -33,9 +33,9 @@ const AVCodecTag ff_codec_movvideo_tags[] = {
 +     { AV_CODEC_ID_RAWVIDEO, MKTAG('y', 'u', 'v', '2') }, /* uncompressed YUV422 */
 +     { AV_CODEC_ID_RAWVIDEO, MKTAG('2', 'v', 'u', 'y') }, /* uncompressed 8-bit 4:2:2 */
 +     { AV_CODEC_ID_RAWVIDEO, MKTAG('y', 'u', 'v', 's') }, /* same as 2VUY but byte-swapped */
@@ -463,10 +383,10 @@
 + 
 +     { AV_CODEC_ID_RAWVIDEO, MKTAG('L', '5', '5', '5') },
 +     { AV_CODEC_ID_RAWVIDEO, MKTAG('L', '5', '6', '5') },
-+diff -ruN a/libavformat/riff.c b/libavformat/riff.c
++diff --git a/libavformat/riff.c b/libavformat/riff.c
 +--- a/libavformat/riff.c
 ++++ b/libavformat/riff.c
-+@@ -300,9 +300,9 @@
++@@ -300,9 +300,9 @@ const AVCodecTag ff_codec_bmp_tags[] = {
 +     { AV_CODEC_ID_RAWVIDEO,     MKTAG('I', '4', 'C', 'B') },
 +     { AV_CODEC_ID_RAWVIDEO,     MKTAG('I', '0', 'F', 'L') },
 +     { AV_CODEC_ID_RAWVIDEO,     MKTAG('I', '0', 'F', 'B') },
@@ -479,3 +399,61 @@
 +     { AV_CODEC_ID_RAWVIDEO,     MKTAG('y', '4', '0', '8') },
 +     { AV_CODEC_ID_FRWU,         MKTAG('F', 'R', 'W', 'U') },
 +     { AV_CODEC_ID_R10K,         MKTAG('R', '1', '0', 'k') },
+--- a/contrib/src/ffmpeg/rules.mak
++++ b/contrib/src/ffmpeg/rules.mak
+@@ -1,10 +1,11 @@
+ # FFmpeg
+ 
+ FFMPEG_HASH=ec47a3b95f88fc3f820b900038ac439e4eb3fede
+-FFMPEG_MAJVERSION := 8.1
+-FFMPEG_REVISION := 0
+-# FFMPEG_VERSION := $(FFMPEG_MAJVERSION).$(FFMPEG_REVISION)
+-FFMPEG_VERSION := $(FFMPEG_MAJVERSION)
++# release snapshot; build_vlc_vulkan.sh supplies FFMPEG_HASH and the version from shared pins.
++FFMPEG_MAJVERSION := 9.1
++FFMPEG_REVISION := 0
++FFMPEG_VERSION := $(FFMPEG_MAJVERSION).$(FFMPEG_REVISION)
++# FFMPEG_VERSION := $(FFMPEG_MAJVERSION)
+ FFMPEG_BRANCH=release/$(FFMPEG_MAJVERSION)
+ FFMPEG_URL := https://ffmpeg.org/releases/ffmpeg-$(FFMPEG_VERSION).tar.xz
+ FFMPEG_GITURL := https://code.ffmpeg.org/FFmpeg/FFmpeg.git
+@@ -17,6 +18,8 @@
+ 	--extra-ldflags="$(LDFLAGS)" \
+ 	--cc="$(CC)" \
+ 	--host-cc="$(BUILDCC)" \
++	--host-cflags="$(BUILDCFLAGS)" \
++	--host-cppflags="$(BUILDCPPFLAGS)" \
+ 	--pkg-config="$(PKG_CONFIG)" \
+ 	--disable-doc \
+ 	--disable-encoder=vorbis \
+@@ -223,25 +226,20 @@
+ $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz:
+ 	$(call download_git,$(FFMPEG_GITURL),$(FFMPEG_BRANCH),$(FFMPEG_HASH))
+ 
+-# .sum-ffmpeg: $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz
+-# 	$(call check_githash,$(FFMPEG_HASH))
+-# 	touch $@
++.sum-ffmpeg: $(TARBALLS)/ffmpeg-$(FFMPEG_BASENAME).tar.xz
++	$(call check_githash,$(FFMPEG_HASH))
++	touch $@
+ 
+-$(TARBALLS)/ffmpeg-$(FFMPEG_VERSION).tar.xz:
+-	$(call download_pkg,$(FFMPEG_URL),ffmpeg)
+-
+-.sum-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz
+-
+-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz .sum-ffmpeg
++ffmpeg: ffmpeg-$(FFMPEG_BASENAME).tar.xz .sum-ffmpeg
+ 	$(UNPACK)
+ 	$(APPLY) $(SRC)/ffmpeg/dxva_vc1_crash.patch
+ 	$(APPLY) $(SRC)/ffmpeg/h264_early_SAR.patch
+-	$(APPLY) $(SRC)/ffmpeg/0001-avcodec-dxva2-add-support-for-HEVC-RExt-DXVA-profile.patch
+ 	$(APPLY) $(SRC)/ffmpeg/0001-avcodec-mpeg12dec-don-t-call-hw-end_frame-when-start.patch
+ 	$(APPLY) $(SRC)/ffmpeg/0002-avcodec-mpeg12dec-don-t-end-a-slice-without-first_sl.patch
+ 	$(APPLY) $(SRC)/ffmpeg/0001-fix-mf_utils-compilation-with-mingw64.patch
+ 	$(APPLY) $(SRC)/ffmpeg/0011-avcodec-videotoolboxenc-disable-calls-on-unsupported.patch
+ 	$(APPLY) $(SRC)/ffmpeg/avcodec-fix-compilation-visionos.patch
++	$(APPLY) $(SRC)/ffmpeg/0010-restore-v308-v408-v410-decoders.patch
+ 	$(MOVE)
+ 
+ .ffmpeg: ffmpeg

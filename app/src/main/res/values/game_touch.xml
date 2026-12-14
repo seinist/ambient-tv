@@ -18,6 +18,10 @@
     <string name="game_touch_hide_gamepad">Hide when a controller is used</string>
     <string name="game_touch_hide_gamepad_hint">Hidden when using a connected controller. Use the gamepad button to show the on-screen controls again.</string>
     <string name="game_touch_show">Show touch controls</string>
-    <string name="game_touch_system_layout">Console layout</string>
-    <string name="game_touch_full_retropad">Full RetroPad</string>
+    <string name="game_touch_system_layout">Original (automatic)</string>
+    <string name="game_touch_full_retropad">Generic (RetroPad)</string>
+    <string name="game_touch_profile_global">Default controller profile</string>
+    <string name="game_touch_profile_system">Controller profile for this system</string>
+    <string name="game_touch_profile_game">Controller profile for this game</string>
+    <string name="game_touch_profile_inherit">Use inherited profile</string>
 </resources>

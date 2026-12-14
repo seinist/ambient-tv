@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Acesso negado. Verifica a tua conta e as permissões.</string>
+    <string name="feedback_connection_hint">Verifica o servidor e a ligação de rede e tenta novamente.</string>
+    <string name="feedback_retry_hint">Não foi possível concluir a operação. Tenta novamente.</string>
+    <string name="feedback_recording_failed">Falha na ação de gravação</string>
+    <string name="feedback_live_load_failed">Não foi possível carregar a TV em direto</string>
+    <string name="feedback_live_partial">Alguns dados da TV em direto estão indisponíveis</string>
+    <string name="feedback_live_partial_hint">Os canais e gravações disponíveis continuam acessíveis. Atualiza para tentar obter os dados em falta.</string>
+    <string name="feedback_source_removed">Este servidor já não está configurado. Seleciona outro servidor.</string>
+    <string name="feedback_folder_added">Pasta adicionada</string>
+    <string name="feedback_folder_updated">Pasta atualizada</string>
+    <string name="feedback_source_removed_success">Fonte removida</string>
+    <string name="feedback_server_added">Servidor adicionado</string>
+    <string name="feedback_server_removed">Servidor removido</string>
+    <string name="feedback_settings_save_failed">Não foi possível guardar as definições</string>
+    <string name="feedback_import_refresh_warning">Definições importadas. Não foi possível atualizar alguns serviços. Volta a abrir a aplicação para aplicar todas as alterações.</string>
+    <string name="feedback_playback_command_failed">Falha no comando de reprodução</string>
+</resources>

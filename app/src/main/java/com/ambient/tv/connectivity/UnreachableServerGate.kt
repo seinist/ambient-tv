@@ -60,6 +60,8 @@ data class UnreachableServerGateState(
     val wakeReady: Set<String> = emptySet(),
     val hostHealth: Map<String, HostHealth> = emptyMap(),
     val serverAddresses: Map<String, String> = emptyMap(),
+    /** Individual checks/wakes, not the global dialog's pending flag. */
+    val pendingSystems: Set<String> = emptySet(),
 ) {
 }
 
@@ -78,6 +80,7 @@ class UnreachableServerGate @Inject constructor(
     private val machines: WakeMachines,
     private val machineWake: MachineWake,
     private val browseReconnects: BrowseReconnects,
+    private val connections: ServerConnections,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val revision = MutableStateFlow(0)
@@ -105,17 +108,20 @@ class UnreachableServerGate @Inject constructor(
                 refresh()
                 // A machine that just came up may still be starting its services (503, refused):
                 // retry briefly instead of leaving them unreachable until the next 30 s round.
-                val startGraceMs = com.ambient.tv.server.CONNECT_RETRY_GRACE_MS
+                // A machine that just came back (e.g. after a wake) gets longer: TVHeadend needed about
+                // 14 s after the machine answered (log 2026-12-13), longer than the usual retry.
+                fun graceFor(system: String) = if (hosts.machine(system) in restored) RESTORED_SERVICE_START_MS
+                    else com.ambient.tv.server.CONNECT_RETRY_GRACE_MS
                 // Refresh actual service identities silently; never manufacture an authenticated state.
                 coroutineScope {
                     if (hosts.health("plex") == HostHealth.ONLINE && (plex.state.value !is ServerConnectionState.Online || hosts.machine("plex") in restored))
-                        launch { plex.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { plex.checkInBackground(force = true, retryForMs = graceFor("plex")) }
                     if (hosts.health("jellyfin") == HostHealth.ONLINE && (jellyfin.state.value !is ServerConnectionState.Online || hosts.machine("jellyfin") in restored))
-                        launch { jellyfin.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { jellyfin.checkInBackground(force = true, retryForMs = graceFor("jellyfin")) }
                     if (hosts.health("emby") == HostHealth.ONLINE && (emby.state.value !is ServerConnectionState.Online || hosts.machine("emby") in restored))
-                        launch { emby.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { emby.checkInBackground(force = true, retryForMs = graceFor("emby")) }
                     if (hosts.health("tvheadend") == HostHealth.ONLINE && (tvheadend.state.value !is ServerConnectionState.Online || hosts.machine("tvheadend") in restored))
-                        launch { tvheadend.checkInBackground(force = true, retryForMs = startGraceMs) }
+                        launch { tvheadend.checkInBackground(force = true, retryForMs = graceFor("tvheadend")) }
                 }
             }
         }
@@ -154,12 +160,16 @@ class UnreachableServerGate @Inject constructor(
      * Only pause in-flight services; healthy providers must remain connected.
      */
     fun cancelStartupWake() {
-        if (!current().waking) return
+        val sessionsRunning = com.ambient.tv.wol.MachineWakeSessions.progress.value.isNotEmpty()
+        if (!current().waking && !sessionsRunning) return
         synchronized(retryLock) { retryJobs.values.toList() }.forEach { it.cancel() }
         if (com.ambient.tv.server.isInFlightConnectState(plex.state.value)) plex.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(jellyfin.state.value)) jellyfin.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(emby.state.value)) emby.cancelStartupWake()
         if (com.ambient.tv.server.isInFlightConnectState(tvheadend.state.value)) tvheadend.cancelStartupWake()
+        // Last: the shared machine wakes run apart from the connects that joined them, and a
+        // joined connect must see its own cancellation, not a wake that merely ended.
+        com.ambient.tv.wol.MachineWakeSessions.cancelAll()
         refresh()
     }
 
@@ -187,6 +197,8 @@ class UnreachableServerGate @Inject constructor(
             tvheadend.cancelStartupWake()
             cancelled = true
         }
+        // Last (see cancelStartupWake): stops the packets and the wait shared by the machine's services.
+        if (com.ambient.tv.wol.MachineWakeSessions.cancel(machine)) cancelled = true
         if (cancelled) refresh()
         return cancelled
     }
@@ -381,13 +393,7 @@ class UnreachableServerGate @Inject constructor(
         else -> false
     }
 
-    private suspend fun reconnectService(system: String): Boolean = when (system) {
-        "plex" -> plex.reconnect()
-        "jellyfin" -> jellyfin.reconnect()
-        "emby" -> emby.reconnect()
-        "tvheadend" -> tvheadend.reconnect()
-        else -> false
-    }
+    private suspend fun reconnectService(system: String): Boolean = connections.ensure(system, ConnectReason.MANUAL)
 
     private fun allowWakeRetryFor(system: String) = when (system) {
         "plex" -> plex.allowWakeRetry()
@@ -440,6 +446,7 @@ class UnreachableServerGate @Inject constructor(
                 it == ServerConnectionState.SendingWakePacket || it is ServerConnectionState.Waking
             },
             offline = offlineNow,
+            pendingSystems = probes.filterValues { it == ServerProbe.PENDING }.keys,
             wakeUnavailable = offlineNow.isNotEmpty() && manualWakeReady.isEmpty(),
             wakeReady = manualWakeReady,
             hostHealth = offlineNow.associateWith { hosts.health(it) },
@@ -485,3 +492,6 @@ class UnreachableServerGate @Inject constructor(
         else -> system
     }
 }
+
+/** Background re-check of services on a machine that just came back: retry this long (ms). */
+internal const val RESTORED_SERVICE_START_MS = 30_000L

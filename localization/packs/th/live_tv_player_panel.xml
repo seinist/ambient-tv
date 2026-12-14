@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">บริการช่องและการเล่น</string>
+    <string name="player_live_tv_timeshift_active">ไทม์ชิฟต์ทำงานอยู่</string>
+    <string name="player_live_tv_timeshift_unavailable">สตรีมนี้ไม่รองรับไทม์ชิฟต์</string>
+    <string name="player_live_tv_timeshift_inactive">เปิดใช้ไทม์ชิฟต์แล้ว แต่ไม่ได้ทำงานกับสตรีมนี้</string>
+    <string name="player_live_tv_timeshift_recording">คุณกำลังเล่นรายการบันทึก ไม่สามารถเปลี่ยนไทม์ชิฟต์ที่นี่ได้</string>
+    <string name="player_live_tv_switching">กำลังเปลี่ยนช่อง…</string>
+    <string name="player_live_tv_buffer_size">ขนาดบัฟเฟอร์</string>
+    <string name="player_live_tv_buffer_hint">การเปลี่ยนขนาดจะเริ่มบัฟเฟอร์ไทม์ชิฟต์ใหม่</string>
+    <string name="player_live_tv_record_now">บันทึกรายการปัจจุบัน</string>
+    <string name="player_live_tv_record_unavailable">ไม่สามารถบันทึกรายการปัจจุบันได้</string>
+</resources>

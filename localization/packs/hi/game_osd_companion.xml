@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">टीवी गेम मेनू</string>
+    <string name="companion_gamepad_busy">कृपया प्रतीक्षा करें…</string>
+    <string name="companion_gamepad_background">जारी रखने के लिए टीवी पर Ambient TV खोलें।</string>
+</resources>

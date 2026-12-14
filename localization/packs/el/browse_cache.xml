@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Μη διαθέσιμη πηγή · εμφανίζεται αποθηκευμένο περιεχόμενο</string>
+    <string name="browse_playback_unavailable">Αυτή η πηγή δεν είναι διαθέσιμη. Η αναπαραγωγή δεν μπορεί να ξεκινήσει.</string>
+    <string name="browse_item_removed">Αυτό το στοιχείο δεν είναι πλέον διαθέσιμο.</string>
+</resources>

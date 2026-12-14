@@ -6,6 +6,7 @@ import com.ambient.tv.data.iptv.IptvPlaylist
 import com.ambient.tv.data.iptv.IptvSource
 import com.ambient.tv.data.iptv.M3uParser
 import com.ambient.tv.data.iptv.XmltvParser
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +143,7 @@ class IptvLiveTvRepository(
             val loaded = parse(text)
             currentCoroutineContext().ensureActive()
             check(isCurrent()) { "IPTV source changed" }
-            runCatching { cacheDir.mkdirs(); cache.writeText(text) }
+            runBestEffort { cacheDir.mkdirs(); cache.writeText(text) }
             loaded
         }
             // Offline or provider hiccup: the last good playlist keeps the channel list usable.

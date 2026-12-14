@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Không xác định</string>
+    <string name="game_audio_format_metric">Định dạng âm thanh trò chơi</string>
+    <string name="game_audio_queue_metric">Bộ đệm âm thanh trò chơi</string>
+    <string name="game_audio_drops_metric">Mất khung âm thanh trò chơi</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d kênh</string>
+    <string name="game_audio_device_line">Thiết bị %1$s · khối %2$s · callback %3$s khung</string>
+    <string name="game_audio_queue_line">Hàng đợi ứng dụng: %1$.1f ms (%2$d/%3$d khung)</string>
+    <string name="game_audio_sink_buffer_line">Kích thước bộ đệm đầu ra: %1$.1f ms (không phải độ trễ đầu ra)</string>
+    <string name="game_audio_drops_line">Thiếu %1$d · loại bỏ %2$d khung PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Thời gian âm thanh trò chơi</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Độ trễ đầu ra ước tính %1$s · tỷ lệ lấy mẫu lại %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d mẫu)</string>
+</resources>

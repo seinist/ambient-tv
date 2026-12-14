@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">موقع التخزين</string>
+    <string name="settings_page_storage_hint">ضع ذاكرات التخزين المؤقت وقواعد البيانات ومكتبة الألعاب على وحدة خارجية</string>
+    <string name="settings_storage_intro">يمكن تخزين البيانات الكبيرة القابلة لإعادة الإنشاء على وحدة خارجية (ذاكرة USB أو قرص USB أو بطاقة SD) عند انخفاض مساحة التخزين الداخلي. تبقى الإعدادات وجلسات الدخول وحفظ الألعاب وتقدم المشاهدة داخليًا.</string>
+    <string name="settings_storage_location">وحدة التخزين</string>
+    <string name="settings_storage_no_drive">لا توجد وحدة خارجية متصلة. صِل ذاكرة USB أو بطاقة SD وافتح هذه الصفحة مجددًا.</string>
+    <string name="settings_storage_internal">التخزين الداخلي (المتاح %1$s)</string>
+    <string name="settings_storage_internal_short">التخزين الداخلي</string>
+    <string name="settings_storage_drive">%1$s (المتاح %2$s)</string>
+    <string name="settings_storage_drive_generic">وحدة تخزين خارجية</string>
+    <string name="settings_storage_groups">ما تريد نقله</string>
+    <string name="settings_storage_groups_hint">تحتوي مكتبة الألعاب على البيانات الوصفية المجمّعة. حفظها على الوحدة يغني عن إعادة فحص الألعاب وجمع بياناتها بعد إعادة التثبيت.</string>
+    <string name="settings_storage_group_caches">ذاكرات التخزين المؤقت وقواعد البيانات (الصور ودليل البرامج وذاكرة التصفح وعلامات الصوت وIPTV)</string>
+    <string name="settings_storage_group_games">مكتبة الألعاب وذاكرة ROM المؤقتة</string>
+    <string name="settings_storage_app_folder_hint">دون إذن «الوصول إلى جميع الملفات»، تُحفظ البيانات في مجلد التطبيق على الوحدة وتُحذف عند إلغاء تثبيته. مع الإذن تُحفظ في مجلد «AmbientTV» وتبقى محفوظة.</string>
+    <string name="settings_storage_existing">البيانات على الوحدة</string>
+    <string name="settings_storage_existing_hint">تحتوي الوحدة بالفعل على بيانات Ambient TV (آخر استخدام: %1$s).</string>
+    <string name="settings_storage_existing_use">استخدام البيانات الموجودة</string>
+    <string name="settings_storage_existing_replace">الكتابة فوقها بالبيانات الحالية</string>
+    <string name="settings_storage_current">حاليًا: %1$s، المستخدم: %2$s</string>
+    <string name="settings_storage_missing">الوحدة المحددة غير موجودة. يعمل Ambient TV من التخزين الداخلي؛ وتبقى بيانات الوحدة دون تغيير.</string>
+    <string name="settings_storage_apply">تطبيق وإعادة تشغيل</string>
+    <string name="settings_storage_restart_hint">يعيد Ambient TV التشغيل وينقل البيانات قبل فتحها.</string>
+    <string name="storage_drive_removed">أُزيلت الوحدة التي تحتوي على بيانات Ambient TV. أعد توصيلها؛ حتى ذلك الحين يتعذر تحميل بعض المحتوى.</string>
+</resources>

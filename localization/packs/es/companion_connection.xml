@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">Dirección IPv4 del televisor en la red remota</string>
+    <string name="companion_connection_broadcast">Dirección IPv4 de difusión (vacío: automático)</string>
+    <string name="companion_connection_detected_mac">Volver a cargar la dirección MAC guardada</string>
+    <string name="companion_connection_failed">Error en los ajustes de conexión o en la prueba para %1$s</string>
+    <string name="companion_connection_invalid">Comprueba la dirección IPv4 privada, la dirección MAC y los puertos.</string>
+    <string name="companion_connection_mac">Dirección MAC (automática si está disponible)</string>
+    <string name="companion_connection_port">Puerto del televisor (vacío: %1$d)</string>
+    <string name="companion_connection_save">Guardar conexión</string>
+    <string name="companion_connection_saved">Ajustes de conexión guardados para %1$s</string>
+    <string name="companion_connection_settings">Ajustes de conexión del televisor</string>
+    <string name="companion_connection_test">Guardar y probar la conexión</string>
+    <string name="companion_connection_test_wake">Guardar y probar la activación</string>
+    <string name="companion_connection_vpn">Conectando mediante WireGuard…</string>
+    <string name="companion_connection_vpn_hint">Conéctate desde este teléfono al televisor en la red remota. El televisor no necesita su propia VPN. Vincúlalos primero en local.</string>
+    <string name="companion_connection_vpn_permission">Permitir la conexión VPN</string>
+    <string name="companion_connection_vpn_toggle">Usar WireGuard integrado</string>
+    <string name="companion_connection_wake_hint">Solo con una solicitud de conexión explícita. Requiere compatibilidad del dispositivo y la red; para la activación por VPN deben permitirse las difusiones enrutadas.</string>
+    <string name="companion_connection_wake_port">Puerto UDP de WOL</string>
+    <string name="companion_connection_wake_toggle">Activar con Wake-on-LAN si es necesario</string>
+    <string name="companion_connection_waking">Activando el televisor y esperando al receptor…</string>
+    <string name="companion_launch_permission">El inicio automático de la aplicación no está disponible. Activa el receptor y el permiso para mostrar sobre otras aplicaciones en los ajustes del televisor.</string>
+    <string name="companion_launch_timeout">La aplicación del televisor no estuvo lista a tiempo. Comprueba el inicio automático en los ajustes del televisor.</string>
+    <string name="companion_receiver_background">Permitir que los dispositivos vinculados abran esta aplicación del televisor</string>
+    <string name="companion_receiver_hint">Mantiene el receptor disponible en segundo plano y tras reiniciar el televisor. Para abrir la aplicación se necesita el permiso para mostrar sobre otras aplicaciones.</string>
+    <string name="companion_receiver_ready">Listo para recibir solicitudes de reproducción de dispositivos vinculados</string>
+    <string name="companion_wake_failed">No se pudo enviar el paquete de activación a %1$s</string>
+    <string name="companion_wake_sent">Señal de activación enviada a %1$s.</string>
+</resources>

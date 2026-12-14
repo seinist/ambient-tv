@@ -58,6 +58,11 @@
 # service descriptor is excluded by Android packaging (see app/build.gradle.kts).
 -dontwarn java.net.spi.InetAddressResolverProvider
 -dontwarn org.xbill.DNS.spi.DnsjavaInetAddressResolverProvider
+# dnsjava's NameService SPI references JDK-internal classes absent on Android.
+# Keep the implementation class so R8 does not prune it via the service file.
+-keep class org.xbill.DNS.spi.DNSJavaNameServiceDescriptor { *; }
+-keep class org.xbill.DNS.spi.DNSJavaNameService { *; }
+-dontwarn sun.net.spi.nameservice.**
 
 # GameArchives rejects Zstandard ZIP methods before Commons Compress can call its optional decoder.
 -dontwarn com.github.luben.zstd.ZstdInputStream
@@ -186,22 +191,6 @@
 -keep class org.brotli.** { *; }
 -keep class org.objectweb.asm.** { *; }
 
-# VLC pre-R8 adapter ABI and reflective bundled fallback.
--keep class com.ambient.tv.ui.player.backend.VlcNativeEngine { *; }
--keep class com.ambient.tv.ui.player.backend.VlcModuleAdapter { *; }
--keep class com.ambient.tv.ui.player.backend.Vlc*Port { *; }
--keep interface com.ambient.tv.ui.player.backend.Vlc*Port { *; }
--keep interface com.ambient.tv.ui.player.backend.VlcOutputPort$* { *; }
--keep class com.ambient.tv.ui.player.backend.VlcEvent* { *; }
--keep class com.ambient.tv.ui.player.backend.VlcChapter { *; }
--keep class com.ambient.tv.ui.player.backend.VlcEqualizer { *; }
--keep class com.ambient.tv.ui.player.backend.Vlc*Track { *; }
--keep class com.ambient.tv.ui.player.backend.VlcRuntimeStats { *; }
--keep class com.ambient.tv.ui.player.backend.ReflectiveMembers { *; }
--keep class com.ambient.tv.ui.player.backend.VlcStreamInfoKt { *; }
--keep class androidx.legacy.** { *; }
--keep class androidx.fragment.** { *; }
--keep class org.videolan.libvlc.R$* { *; }
 
 # Libretro frontend DEX shares only the host-owned ABI and Android lifecycle.
 -keep class com.ambient.tv.ui.games.BundledRetroCore { *; }

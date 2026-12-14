@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Dokunmatik düzen</string>
+    <string name="game_touch_customization_hint">Telefonda oyun oynamak ve TV’deki oyunları kontrol etmek için.</string>
+    <string name="game_touch_size">Kontrol boyutu</string>
+    <string name="game_touch_opacity">Kontrol opaklığı</string>
+    <string name="game_touch_button_haptics">Düğme titreşimi</string>
+    <string name="game_touch_button_haptics_hint">Yön tuşları ve analog çubuklar dışında düğmelere basıldığında hafif titreşim.</string>
+    <string name="game_touch_portrait_position">Dikey konum</string>
+    <string name="game_touch_landscape_position">Yatay konum</string>
+    <string name="game_touch_position_upper">Daha yukarı</string>
+    <string name="game_touch_position_middle">Orta</string>
+    <string name="game_touch_position_lower">Daha aşağı</string>
+    <string name="game_touch_deadzone">Analog çubuk ölü bölgesi</string>
+    <string name="game_touch_diagonals">Yön tuşu çaprazları</string>
+    <string name="game_touch_diagonals_narrow">Dar</string>
+    <string name="game_touch_diagonals_equal">Dengeli</string>
+    <string name="game_touch_diagonals_wide">Geniş</string>
+    <string name="game_touch_hide_gamepad">Kontrolcü kullanılırken gizle</string>
+    <string name="game_touch_hide_gamepad_hint">Bağlı kontrolcü kullanılırken gizlenir. Ekran kontrollerini tekrar göstermek için oyun kumandası düğmesini kullanın.</string>
+    <string name="game_touch_show">Dokunmatik kontrolleri göster</string>
+    <string name="game_touch_system_layout">Özgün (otomatik)</string>
+    <string name="game_touch_full_retropad">Genel (RetroPad)</string>
+    <string name="game_touch_profile_global">Varsayılan kontrolcü profili</string>
+    <string name="game_touch_profile_system">Bu sistem için kontrolcü profili</string>
+    <string name="game_touch_profile_game">Bu oyun için kontrolcü profili</string>
+    <string name="game_touch_profile_inherit">Devralınan profili kullan</string>
+</resources>

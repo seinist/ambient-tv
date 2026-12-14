@@ -1,5 +1,6 @@
 package dev.rusty.app.audio
 
+import com.ambient.tv.util.runBestEffort
 import dev.rusty.app.SpotifyService
 import java.util.concurrent.ArrayBlockingQueue
 
@@ -42,7 +43,7 @@ object PcmTap {
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
-                if (enabled && next.generation == generation) runCatching { SpotifyService.onNativePcm(next.samples, PcmOutput.SAMPLE_RATE) }
+                if (enabled && next.generation == generation) runBestEffort { SpotifyService.onNativePcm(next.samples, PcmOutput.SAMPLE_RATE) }
             }
         }, "spotify-pcm-tap").apply {
             isDaemon = true
@@ -51,7 +52,9 @@ object PcmTap {
     }
 
     fun setEnabled(value: Boolean) {
-        if (value) worker.value
+        if (value) {
+            val _ = worker.value
+        }
         enabled = value
         if (!value) queue.clear()
     }

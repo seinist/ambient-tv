@@ -12,6 +12,7 @@ import com.ambient.tv.ui.display.SdrToHdrRequest
 import com.ambient.tv.ui.display.SdrToHdrStatus
 import timber.log.Timber
 import com.ambient.tv.ui.player.backend.VulkanNativeProbe
+import com.ambient.tv.util.runBestEffort
 
 /** Main-thread owner shared by VLC and Media3. No decoder settings, media URL or audio changes. */
 internal class SdrHdrSurfaceOutput(
@@ -28,6 +29,11 @@ internal class SdrHdrSurfaceOutput(
     private val readGenerationId: (Surface) -> Int? = { null },
     /** Read on every update, so lowering the budget stops an active larger session. */
     private val budget: () -> SdrHdrSizeBudget = { SdrHdrSizeBudget.FULL_HD },
+    /**
+     * Whether the panel is really in HDR while PQ is sent (true/false), or null when Android
+     * cannot tell. Same signal as MPV's [com.ambient.tv.ui.player.backend.SdrToHdrDisplayWatch].
+     */
+    private val displayHdr: (SurfaceView) -> Boolean? = ::sdrHdrPanelInHdr,
     private val factory: SdrHdrSessionFactory = SdrHdrSessionFactory { request, width, height, fps, ready, presented, failed ->
         if (Build.VERSION.SDK_INT >= 34) SdrHdrGlSession(request, width, height, fps, ready, presented, failed, budget())
         else error("HDR output requires Android 14")
@@ -51,6 +57,7 @@ internal class SdrHdrSurfaceOutput(
     private var failed = false
     private var status = SdrToHdrStatus.OFF
     private val afterStop = mutableListOf<() -> Unit>()
+    private val displayWatch = com.ambient.tv.ui.player.backend.SdrToHdrDisplayWatch()
     val active: Boolean get() = status == SdrToHdrStatus.ACTIVE
     /** Never offer conversion for unknown/HDR input or a surface that already failed. */
     val canOfferConversion: Boolean get() = unavailableReason == null
@@ -106,7 +113,12 @@ internal class SdrHdrSurfaceOutput(
         return true
     }
 
-    fun update(request: SdrToHdrRequest?, eligible: Boolean, width: Int, height: Int, fps: Float): SdrToHdrStatus {
+    /**
+     * [playing] is steady playback (no pause, seek or output transition). Only then may a display
+     * that keeps reporting SDR revoke the conversion, exactly like the MPV path.
+     */
+    fun update(request: SdrToHdrRequest?, eligible: Boolean, width: Int, height: Int, fps: Float,
+        playing: Boolean = true): SdrToHdrStatus {
         check(Looper.myLooper() == Looper.getMainLooper())
         if (request == null) {
             stop(SdrToHdrStatus.OFF)
@@ -134,7 +146,15 @@ internal class SdrHdrSurfaceOutput(
             candidate = config
             candidateSince = clock()
         }
-        if (session != null) return status
+        if (session != null) {
+            if (status != SdrToHdrStatus.ACTIVE) {
+                displayWatch.reset()
+            } else if (displayWatch.update(runCatching { displayHdr(target) }.getOrNull(), playing, clock())) {
+                // PQ code values shown by a TV that stayed in SDR look washed out: back to SDR.
+                fail(IllegalStateException("display stayed SDR while PQ was sent"))
+            }
+            return status
+        }
         status = SdrToHdrStatus.WAITING
         if (clock() - candidateSince < 1000L) return status
         // Verify the existing output BEFORE redirecting it. In particular VLC's Java track API
@@ -187,6 +207,7 @@ internal class SdrHdrSurfaceOutput(
     private fun stop(nextStatus: SdrToHdrStatus) {
         status = nextStatus
         candidate = null
+        displayWatch.reset()
         val old = session ?: return
         session = null
         generation++
@@ -209,7 +230,7 @@ internal class SdrHdrSurfaceOutput(
                 failed = true
                 status = SdrToHdrStatus.FAILED
                 afterStop.clear()
-                if (wasRouted && !released) runCatching(unsafeRestore)
+                if (wasRouted && !released) runBestEffort(unsafeRestore)
             }
         }, 2500L)
         val finished: (Boolean) -> Unit = { clean -> main.post {
@@ -221,7 +242,7 @@ internal class SdrHdrSurfaceOutput(
                 status = SdrToHdrStatus.FAILED
                 quarantinedSurface = oldSurface
                 quarantinedGeneration = oldSurfaceGeneration
-                if (!released) runCatching(unsafeRestore)
+                if (!released) runBestEffort(unsafeRestore)
             } else if (wasRouted) {
                 runCatching {
                     // Even a detached live window needs its original colours before reuse.
@@ -236,7 +257,7 @@ internal class SdrHdrSurfaceOutput(
                     status = SdrToHdrStatus.FAILED
                     quarantinedSurface = oldSurface
                     quarantinedGeneration = oldSurfaceGeneration
-                    if (!released) runCatching(unsafeRestore)
+                    if (!released) runBestEffort(unsafeRestore)
                 }
             }
             val pending = afterStop.toList()
@@ -279,4 +300,13 @@ internal class SdrHdrSurfaceOutput(
         return expected != null && current == expected
     }
 
+}
+
+/** The panel's HDR state from the display's HDR/SDR ratio; an SDR reading counts once reliable. */
+private fun sdrHdrPanelInHdr(view: SurfaceView): Boolean? {
+    val display = view.display ?: return null
+    val ratio = com.ambient.tv.ui.display.displayHdrSdrRatio(display)
+    com.ambient.tv.ui.display.DisplayHdrRatioEvidence.note(display, ratio, hdrOutput = true)
+    return com.ambient.tv.ui.display.displayHdrModeFromRatio(ratio,
+        com.ambient.tv.ui.display.DisplayHdrRatioEvidence.reliable(display))
 }

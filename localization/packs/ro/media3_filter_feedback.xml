@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Filtrele de imagine sunt dezactivate pentru Dolby Vision pentru a păstra procesarea nativă și metadatele dinamice.</string>
+    <string name="image_media3_source_hdr">Filtrele de imagine actuale Media3 acceptă SDR. Rămân dezactivate pentru video HDR.</string>
+    <string name="image_media3_source_protected">Această pistă video este protejată prin DRM. Efectele de imagine nu sunt disponibile.</string>
+    <string name="image_media3_source_unknown_color">Formatul de culoare SDR nu a putut fi detectat. Efectele de imagine rămân dezactivate.</string>
+    <string name="image_media3_source_waiting">Se așteaptă detaliile pistei video pentru a verifica efectele de imagine disponibile.</string>
+    <string name="image_media3_effects_failed">Efectele de imagine au fost dezactivate după o eroare. Alegerile filtrelor au fost păstrate.</string>
+    <string name="image_media3_filter_budget_detail">%1$s este omis: %2$d × %3$d la aproximativ %4$s fps este prea solicitant pentru acest filtru.</string>
+    <string name="image_media3_scaler_fallback">%1$s: se utilizează %3$s în loc de %2$s pentru acest video. Setarea selectată este păstrată.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes este inactiv pentru această sarcină video. Setarea selectată este păstrată.</string>
+    <string name="image_media3_antiring_reduced">Reducerea halourilor: selectat %1$d%%, aplicat %2$d%% cu %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Scalarea sigmoidă nu este disponibilă cu procesarea actuală a imaginii. Alegerea ta este păstrată.</string>
+    <string name="image_media3_stage_not_applied">%1$s este inactiv pentru acest video. Setarea selectată este păstrată.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Reducerea zgomotului</string>
+</resources>

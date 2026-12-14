@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Callback rendering</string>
+    <string name="moonlight_perf_released_fps">Keluaran dekoder</string>
+    <string name="moonlight_perf_rtt">RTT jaringan</string>
+    <string name="moonlight_perf_target_fps">Irama target</string>
+    <string name="moonlight_perf_received_fps">Frame diterima</string>
+    <string name="moonlight_perf_network_gap">Celah frame jaringan</string>
+    <string name="moonlight_perf_input_rejected">Masukan ditolak / interval</string>
+    <string name="moonlight_perf_output_discarded">Keluaran dibuang / interval</string>
+    <string name="moonlight_perf_rtt_variance">Varians RTT</string>
+    <string name="moonlight_perf_underruns">Kekurangan buffer audio / interval</string>
+    <string name="moonlight_perf_decoder">Dekoder</string>
+    <string name="moonlight_perf_input_path">Masukan dekoder</string>
+    <string name="moonlight_perf_assembly">Perakitan frame p95</string>
+    <string name="moonlight_perf_release">Pelepasan dekoder p95</string>
+    <string name="moonlight_perf_presentation">Callback rendering p95</string>
+    <string name="moonlight_perf_dispatch">Pengiriman masukan p95</string>
+    <string name="moonlight_perf_video_queue">Antrean video (frame)</string>
+    <string name="moonlight_perf_input_queue">Antrean masukan</string>
+    <string name="moonlight_perf_audio_queue">Perkiraan antrean audio</string>
+    <string name="moonlight_perf_output_discard_share">Proporsi keluaran dekoder yang dibuang</string>
+    <string name="moonlight_perf_callback_deficit">Defisit irama callback rendering</string>
+</resources>

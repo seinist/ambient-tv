@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">TV에 연결</string>
+    <string name="companion_pair_phone">휴대전화 페어링</string>
+    <string name="companion_tv_only_hint">휴대전화에서 Companion을 열고 QR 코드를 스캔하세요. 이 TV는 연결을 수신하며 다른 TV를 검색하지 않습니다.</string>
+    <string name="companion_role_required">지원되지 않는 기기 역할입니다. 두 기기에서 앱을 업데이트하고 휴대전화를 TV에 연결하세요.</string>
+</resources>

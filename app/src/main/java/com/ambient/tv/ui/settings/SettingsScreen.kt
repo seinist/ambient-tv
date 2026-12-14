@@ -1,7 +1,10 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.ui.common.describesSection
 import com.ambient.tv.ui.theme.animatedFocusBorder
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.data.local.LanguagePreferences
 import com.ambient.tv.data.radio.radioLanguageDisplayName
 import com.ambient.tv.ui.common.withTvFocusInsets
 
@@ -20,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -76,6 +80,7 @@ import com.ambient.tv.BuildConfig
 import com.ambient.tv.branding.BrandMark
 import com.ambient.tv.branding.BrandWordmark
 import com.ambient.tv.R
+import com.ambient.tv.ui.theme.gesture
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.HomeHeroStyle
 import com.ambient.tv.data.local.IntroAnimation
@@ -111,6 +116,8 @@ import com.ambient.tv.ui.theme.AccentOptions
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.vpn.WireGuardRouteState
+import com.ambient.tv.util.runBestEffort
+import com.ambient.tv.ui.common.describesSetting
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -121,7 +128,7 @@ fun SettingsScreen(
     onDone: () -> Unit,
     initialCategoryKey: String? = null,
     onExitGuardChanged: (SettingsExitGuard?) -> Unit = {},
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
     onPerformanceModePreview: (String, String) -> Unit = { _, _ -> },
     onVisibleBackgroundVideoPlaybackPreview: (Boolean, Int) -> Unit = { _, _ -> },
     onUiLanguageSaved: () -> Unit = {},
@@ -136,8 +143,8 @@ fun SettingsScreen(
     val displayContext = LocalContext.current
     val supportedDisplayModes = com.ambient.tv.ui.player.rememberAvailableDisplayModes(displayContext)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshStoredSettings() }
-    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
-        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey)
+    LaunchedEffect(uiState.uiScale, uiState.accentColorKey, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits) {
+        onUiPreferencesPreview(uiState.uiScale, uiState.accentColorKey, uiState.customAccentHex, uiState.customPlaybackAccentHex, uiState.dualAccentEnabled, uiState.displayThemeModeKey, uiState.uiHdrModeKey, uiState.sdrToHdrEnabled, uiState.sdrToHdrPeakNits, uiState.sdrToHdrReferenceWhiteNits, uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
     }
     LaunchedEffect(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey) {
         onPerformanceModePreview(uiState.uiPerformanceModeKey, uiState.playbackPerformanceModeKey)
@@ -145,7 +152,7 @@ fun SettingsScreen(
     androidx.compose.runtime.DisposableEffect(viewModel) {
         onDispose {
             val saved = viewModel.savedAppearance
-            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey)
+            onUiPreferencesPreview(saved.uiScale, saved.accentColorKey, saved.customAccentHex, saved.customPlaybackAccentHex, saved.dualAccentEnabled, saved.displayThemeModeKey, saved.uiHdrModeKey, saved.sdrToHdrEnabled, saved.sdrToHdrPeakNits, saved.sdrToHdrReferenceWhiteNits, saved.accentStyleKey, saved.accentMotionKey, saved.accentGestureKey)
             onPerformanceModePreview(saved.uiPerformanceModeKey, saved.playbackPerformanceModeKey)
             onVisibleBackgroundVideoPlaybackPreview(saved.visibleBackgroundVideoPlayback, saved.backgroundVideoDimPercent)
         }
@@ -174,6 +181,7 @@ fun SettingsScreen(
     var showDiagnosticViewer by remember { mutableStateOf(false) }
     val openSettingsPage = LocalOpenSettingsPage.current
     var savedProfiles by remember { mutableStateOf<List<SavedProfileEntry>?>(null) }
+    var widthProfiles by remember { mutableStateOf<Pair<PlaybackOverviewSnapshot, String?>?>(null) }
     var liveProfiles by remember { mutableStateOf<PlaybackOverviewSnapshot?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -185,12 +193,14 @@ fun SettingsScreen(
         else passphrase?.fill('\u0000')
     }
     // Android TV often has no document picker: tell the user instead of crashing.
-    val pickerUnavailableMessage = stringResource(R.string.settings_backup_picker_unavailable)
     val launchBackupPicker: (() -> Unit) -> Unit = { launch ->
         if (runCatching(launch).isFailure) {
             exportWithCredentials = false
             exportWithSessions = false
-            android.widget.Toast.makeText(displayContext, pickerUnavailableMessage, android.widget.Toast.LENGTH_LONG).show()
+            com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                key = "backup-picker-unavailable", message = R.string.settings_backup_picker_unavailable,
+                phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.SETTINGS,
+            ))
         }
     }
     if (askExportPassphrase) {
@@ -246,11 +256,11 @@ fun SettingsScreen(
         )
     }
     val diagnosticShareUrl by viewModel.diagnosticShareUrl.collectAsState()
-    diagnosticShareUrl?.let { url ->
+    diagnosticShareUrl?.let { share ->
         com.ambient.tv.ui.common.QrCodeDialog(
-            title = stringResource(R.string.diagnostics_share_title),
-            hint = stringResource(R.string.diagnostics_share_hint),
-            payload = url,
+            title = stringResource(if (share.crash) R.string.diagnostics_crash_share_title else R.string.diagnostics_share_title),
+            hint = stringResource(if (share.crash) R.string.diagnostics_crash_share_hint else R.string.diagnostics_share_hint),
+            payload = share.url,
             onDismiss = viewModel::stopDiagnosticShare,
         ) {
             TvActionButton(stringResource(R.string.diagnostics_share_stop), viewModel::stopDiagnosticShare)
@@ -276,6 +286,7 @@ fun SettingsScreen(
                 TvActionButton(
                     text = stringResource(R.string.settings_link_cancel),
                     onClick = viewModel::cancelAccountLinking,
+                    modifier = Modifier.dialogFooterStart(),
                 )
             },
         )
@@ -290,7 +301,7 @@ fun SettingsScreen(
         lastProbe = uiState.performanceProbe
         if (uiState.performanceProbe != null || finished == null) return@LaunchedEffect
         androidx.compose.runtime.withFrameNanos { }
-        runCatching {
+        runBestEffort {
             if (finished == com.ambient.tv.ui.performance.PerformanceProbeTarget.UI) checkUiFocus.requestFocus()
             else checkPlaybackFocus.requestFocus()
         }
@@ -311,7 +322,7 @@ fun SettingsScreen(
             ),
             scrollable = false,
             captureInitialFocus = true,
-            footer = { TvActionButton(stringResource(R.string.player_cancel), viewModel::cancelPerformanceProbe) },
+            footer = { TvActionButton(stringResource(R.string.player_cancel), viewModel::cancelPerformanceProbe, modifier = Modifier.dialogFooterStart()) },
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
@@ -352,8 +363,11 @@ fun SettingsScreen(
             }
         }
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap)) {
-            // Handheld already names this page in its toolbar; TV keeps the title in the content pane.
-            if (!handheldUi) SettingsPageTitle(settingsCategoryTitle(selectedCategory))
+            // The shell names the open page in its head (TV) or toolbar (phone).
+            // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
+            // Television lists the area's pages in the settings menu; the tab row is the phone's way to its siblings.
+            if ((selectedCategory.area == SettingsArea.AV || selectedCategory.area == SettingsArea.PLAYBACK) &&
+                com.ambient.tv.ui.mobile.LocalHandheldUi.current) PlaybackPageTabs(selectedCategory)
             if (selectedCategory == SettingsCategory.RECEIVER) {
                 Text(stringResource(R.string.settings_network_receiver_save_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -388,16 +402,28 @@ fun SettingsScreen(
             }
             val scrollbarContentFocus = remember { FocusRequester() }
             val itemIndex = LocalSettingsItemIndex.current
+            val rowLevel = com.ambient.tv.ui.common.rememberSettingsLevel()
+            var sourceTab by androidx.compose.runtime.saveable.rememberSaveable(selectedCategory) { mutableStateOf<SourceTab?>(null) }
+            var openSections by androidx.compose.runtime.saveable.rememberSaveable(selectedCategory) { mutableStateOf(emptyList<String>()) }
             val listOverflow = listState.canScrollForward || listState.canScrollBackward
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxSize().wrapFocusDownToTop(listState).padding(end = if (listOverflow) 16.dp else 0.dp),
+                    modifier = Modifier.focusRequester(scrollbarContentFocus).focusGroup().fillMaxSize().wrapFocusDownToTop(listState, LocalSettingsPageChipFocus.current).padding(end = if (listOverflow) 16.dp else 0.dp),
                     contentPadding = PaddingValues(bottom = 24.dp).withTvFocusInsets(),
                     verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
                 ) {
                   indexedSettingsItems(itemIndex) {
-                    when (selectedCategory) {
+                   // Playback pages: the first section open, later ones closed until opened.
+                   foldedSettingsSections(openSections.toSet(), { key ->
+                       openSections = if (key in openSections) openSections - key else openSections + key
+                   }, itemIndex, summary = { title -> playbackSectionSummary(title, uiState) }) {
+                   // A host page shows its merged pages below its own rows, each as a section of its own.
+                   for (shownPage in listOf(selectedCategory) + settingsMergedPages(selectedCategory).filter { rowLevel.shows(it.level) }) {
+                    if (shownPage != selectedCategory && settingsMergedOwnHeading(shownPage) == null) {
+                        item(key = settingsMergedSectionKey(shownPage)) { SettingsSubheader(stringResource(shownPage.titleRes)) }
+                    }
+                    when (shownPage) {
                         SettingsCategory.NAV_SOUNDS -> Unit // Full-page editor above.
                         SettingsCategory.WEATHER -> Unit // Full-page weather settings above.
                         SettingsCategory.KEY_BINDINGS -> {
@@ -453,12 +479,17 @@ fun SettingsScreen(
                             }
                             item(key = "appearance:accent-style") {
                                 SettingsGroup {
+                                    val collator = rememberLabelCollator()
+                                    val currentStyle = com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey)
+                                    val styleOptions = sortedByLabel(
+                                        com.ambient.tv.ui.theme.AccentStyle.entries.map { it to accentStyleLabel(it) }, collator,
+                                    )
                                     SettingsSelect(
                                         label = stringResource(R.string.settings_accent_style),
-                                        description = stringResource(accentStyleHintRes(com.ambient.tv.ui.theme.AccentStyle.fromKey(uiState.accentStyleKey))),
-                                        options = com.ambient.tv.ui.theme.AccentStyle.entries.map { style ->
+                                        description = stringResource(accentStyleHintRes(currentStyle)),
+                                        options = styleOptions.map { (style, label) ->
                                             SettingsSelectOption(
-                                                text = accentStyleLabel(style),
+                                                text = label,
                                                 selected = uiState.accentStyleKey == style.key,
                                                 onClick = { viewModel.onAccentStyleChanged(style.key) },
                                             )
@@ -479,7 +510,32 @@ fun SettingsScreen(
                                             )
                                         },
                                     )
-                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey)
+                                    // The gesture is a choice of its own; "match material" stays first, the rest alphabetical.
+                                    if (motion != com.ambient.tv.ui.theme.AccentMotionMode.OFF) {
+                                        val gestureChoice = com.ambient.tv.ui.theme.AccentGesture.choiceFromKey(uiState.accentGestureKey)
+                                        val matchedGesture = accentGestureLabel(currentStyle.gesture)
+                                        val gestureOptions = sortedByLabel(
+                                            com.ambient.tv.ui.theme.AccentGesture.entries.map { it to accentGestureLabel(it) }, collator,
+                                        )
+                                        SettingsSelect(
+                                            label = stringResource(R.string.settings_accent_gesture),
+                                            description = if (gestureChoice == null)
+                                                stringResource(R.string.settings_accent_gesture_material_hint, matchedGesture)
+                                            else stringResource(accentGestureHintRes(gestureChoice)),
+                                            options = listOf(SettingsSelectOption(
+                                                text = stringResource(R.string.settings_accent_gesture_material),
+                                                selected = gestureChoice == null,
+                                                onClick = { viewModel.onAccentGestureChanged(com.ambient.tv.ui.theme.AccentGesture.MATCH_MATERIAL) },
+                                            )) + gestureOptions.map { (gesture, label) ->
+                                                SettingsSelectOption(
+                                                    text = label,
+                                                    selected = gestureChoice == gesture,
+                                                    onClick = { viewModel.onAccentGestureChanged(gesture.key) },
+                                                )
+                                            },
+                                        )
+                                    }
+                                    AccentStylePreview(uiState.accentStyleKey, uiState.accentMotionKey, uiState.accentGestureKey)
                                 }
                             }
                             item(key = "appearance:accent") {
@@ -627,19 +683,33 @@ fun SettingsScreen(
 
                         SettingsCategory.LANGUAGE -> {
                             item {
+                                val context = androidx.compose.ui.platform.LocalContext.current
+                                val packRevision by com.ambient.tv.data.l10n.LanguagePackStore.revision.collectAsState()
+                                val installedPacks = remember(packRevision) {
+                                    com.ambient.tv.data.l10n.LanguagePackStore.installed(context)
+                                }
+                                val activeTag = com.ambient.tv.ui.UiLocaleContext.effectiveTag(
+                                    uiState.uiLanguageKey, LanguagePreferences.systemLocale())
+                                val outdated = installedPacks.any { it.tag == activeTag && !it.current }
                                 LanguageChoiceRow(
                                     label = stringResource(R.string.settings_ui_language),
-                                    description = stringResource(R.string.settings_ui_language_hint),
+                                    description = stringResource(R.string.settings_ui_language_hint) +
+                                        if (outdated) "\n" + stringResource(R.string.settings_language_pack_outdated) else "",
                                     selected = uiState.uiLanguageKey,
                                     onSelected = viewModel::onUiLanguageChanged,
+                                    supportedTags = LanguagePreferences.UI_LANGUAGE_TAGS,
+                                    installedPacks = installedPacks.mapTo(HashSet()) { it.tag },
+                                    downloading = uiState.languagePackDownload,
                                 )
                             }
+                            item(key = "language:pack-file") { LanguagePackFileAction(viewModel) }
                             item {
                                 LanguageChoiceRow(
                                     label = stringResource(R.string.settings_metadata_language),
                                     description = MediaSystem.renamedAll(stringResource(R.string.settings_metadata_language_hint)),
                                     selected = uiState.metadataLanguageKey,
                                     onSelected = viewModel::onMetadataLanguageChanged,
+                                    supportedTags = LanguagePreferences.METADATA_LANGUAGE_TAGS,
                                 )
                             }
                         }
@@ -844,6 +914,7 @@ fun SettingsScreen(
                         }
                         SettingsCategory.DLNA,
                         SettingsCategory.ROMM,
+                        SettingsCategory.MOONLIGHT,
                         SettingsCategory.FILES,
                         SettingsCategory.WIREGUARD,
                         SettingsCategory.PLEX,
@@ -854,25 +925,30 @@ fun SettingsScreen(
                         SettingsCategory.RADIO,
                         SettingsCategory.YOUTUBE,
                         SettingsCategory.TELEGRAM -> {
-                            settingsSystemCategoryItems(
-                                category = selectedCategory,
-                                handheldUi = handheldUi,
-                                uiState = uiState,
-                                viewModel = viewModel,
-                                focusContent = focusContent,
-                                requestExit = requestExit,
-                                onOpenFiles = onOpenFiles,
-                                onOpenDlna = onOpenDlna,
-                                projectmAvailable = projectmAvailable,
-                                mpvAvailable = mpvAvailable,
-                                vlcAvailable = vlcAvailable,
-                            )
+                            // A source page shows its sections as tabs (connection, content, playback).
+                            sourcePageTabs(sourceTab, { sourceTab = it }, itemIndex) {
+                                settingsSystemCategoryItems(
+                                    category = selectedCategory,
+                                    handheldUi = handheldUi,
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    focusContent = focusContent,
+                                    requestExit = requestExit,
+                                    onOpenFiles = onOpenFiles,
+                                    onOpenDlna = onOpenDlna,
+                                    projectmAvailable = projectmAvailable,
+                                    mpvAvailable = mpvAvailable,
+                                    vlcAvailable = vlcAvailable,
+                                )
+                            }
                         }
 
                         SettingsCategory.PLAYBACK -> {
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_playback), firstInContent = true) }
+                            // Rows by level, as in Kodi: a hidden row keeps its value.
+                            val rows = { row: String -> rowLevel.shows(com.ambient.tv.ui.common.playbackRowLevel(row)) }
+                            item(key = "fold:" + R.string.settings_section_general_playback) { SettingsSubheader(stringResource(R.string.settings_section_general_playback), firstInContent = true) }
                             item(key = "playback:back") { PlayerBackSettingsGroup() }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_performance)) }
+                            item(key = "fold:" + R.string.settings_section_general_performance) { SettingsSubheader(stringResource(R.string.settings_section_general_performance)) }
                             item {
                                 SettingsGroup {
                                     PerformanceModeSelect(
@@ -884,7 +960,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            item(key = "playback:test-duration") {
+                            if (rows("test-duration")) item(key = "playback:test-duration") {
                                 SettingsSelect(label = stringResource(R.string.settings_frame_drop_duration), description = stringResource(R.string.settings_frame_drop_duration_hint), options = listOf(0, 2, 5, 6, 10, 15, 30, 60).map { seconds ->
                                     SettingsSelectOption(
                                         text = if (seconds == 0) stringResource(R.string.player_automatic) else stringResource(R.string.unit_seconds, seconds),
@@ -893,7 +969,7 @@ fun SettingsScreen(
                                     )
                                 })
                             }
-                            item {
+                            if (rows("check")) item {
                                 SettingsSingleAction(
                                     text = stringResource(R.string.settings_check_playback),
                                     onClick = viewModel::checkPlaybackPerformance,
@@ -902,8 +978,8 @@ fun SettingsScreen(
                                 )
                             }
 
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
-                            item(key = "playback:renderer") {
+                            if (rows("player")) item(key = "fold:" + R.string.settings_section_general_renderer) { SettingsSubheader(stringResource(R.string.settings_section_general_renderer)) }
+                            if (rows("player")) item(key = "playback:renderer") {
                                 SettingsGroup {
                                     SettingsSelect(
                                         label = stringResource(R.string.settings_playback_backend),
@@ -928,7 +1004,7 @@ fun SettingsScreen(
                                     SettingsPageLink(SettingsCategory.IMAGE, "player-gpu-output", R.string.settings_gpu_output_link)
                                 }
                             }
-                            item {
+                            if (rows("overview")) item {
                                 SettingsNavigationRow(
                                     title = stringResource(R.string.settings_playback_overview),
                                     onClick = { playbackOverview = viewModel.savedPlaybackOverview() },
@@ -947,7 +1023,7 @@ fun SettingsScreen(
                                 item { Text(stringResource(R.string.player_backend_mpv_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (handheldUi) {
-                                item { SettingsSubheader(stringResource(R.string.settings_auto_pip_title)) }
+                                item(key = "fold:" + R.string.settings_auto_pip_title) { SettingsSubheader(stringResource(R.string.settings_auto_pip_title)) }
                                 item(key = "playback:picture-in-picture") {
                                     SettingsGroup {
                                         TvSettingRow(
@@ -959,7 +1035,7 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_display)) }
+                            item(key = "fold:" + R.string.settings_section_general_display) { SettingsSubheader(stringResource(R.string.settings_section_general_display)) }
                             if (supportedDisplayModes.size > 1) {
                                 item {
                                     SettingsGroup {
@@ -981,29 +1057,33 @@ fun SettingsScreen(
                                             }
                                         })
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-notifications"),
                                             title = stringResource(R.string.settings_display_change_notifications),
                                             body = stringResource(R.string.settings_display_change_notifications_hint),
                                             checked = uiState.displayChangeNotificationsEnabled,
                                             onCheckedChange = viewModel::onDisplayChangeNotificationsChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-double"),
                                             title = stringResource(R.string.settings_display_allow_double),
                                             checked = uiState.allowDoubleRefreshRate,
                                             onCheckedChange = viewModel::onAllowDoubleRefreshRateChanged,
                                         )
-                                        if (uiState.allowDoubleRefreshRate) HighRefreshDoublingRow(uiState, viewModel)
+                                        if (uiState.allowDoubleRefreshRate && rows("display-double")) HighRefreshDoublingRow(uiState, viewModel)
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-3-2"),
                                             title = stringResource(R.string.settings_display_allow_3_2),
                                             checked = uiState.allowThreeTwoPulldown,
                                             onCheckedChange = viewModel::onAllowThreeTwoPulldownChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.playbackRowLevel("display-sync"),
                                             title = stringResource(R.string.settings_display_sync_playback),
                                             body = stringResource(R.string.settings_display_sync_playback_hint),
                                             checked = uiState.syncPlaybackToDisplay,
                                             onCheckedChange = viewModel::onSyncPlaybackToDisplayChanged,
                                         )
-                                        if (com.ambient.tv.ui.player.displaySwitchPauseVisible(supportedDisplayModes.size,
+                                        if (rows("display-pause") && com.ambient.tv.ui.player.displaySwitchPauseVisible(supportedDisplayModes.size,
                                                 uiState.displayRefreshAdjustmentKey, uiState.preferredDisplayModeKey)) {
                                             com.ambient.tv.ui.player.DisplaySwitchPauseSlider(
                                                 valueMs = uiState.displaySwitchPauseMs,
@@ -1012,7 +1092,7 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                                item {
+                                if (rows("display-mode")) item {
                                     SettingsGroup {
                                         SettingsSelect(
                                             label = stringResource(R.string.settings_display_mode_title),
@@ -1046,7 +1126,7 @@ fun SettingsScreen(
                                         if (supportedDisplayModes.isEmpty()) {
                                             Text(stringResource(R.string.settings_display_modes_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         } else {
-                                            SettingsSelect(label = stringResource(R.string.settings_display_modes_allowed), description = stringResource(R.string.settings_display_modes_allowed_hint), multiple = true, options = buildList {
+                                            SettingsSelect(level = com.ambient.tv.ui.common.playbackRowLevel("display-modes-allowed"), label = stringResource(R.string.settings_display_modes_allowed), description = stringResource(R.string.settings_display_modes_allowed_hint), multiple = true, options = buildList {
                                                 run {
                                                     add(SettingsSelectOption(
                                                         text = stringResource(R.string.settings_display_modes_all),
@@ -1073,7 +1153,7 @@ fun SettingsScreen(
                             }
                             item { TvSettingRow(stringResource(R.string.settings_auto_display_version), stringResource(R.string.settings_auto_display_version_hint), uiState.autoSelectDisplayVersion, viewModel::onAutoSelectDisplayVersionToggled) }
                             item { PlayerOsdSettingsGroup() }
-                            item { NetworkBufferSettingsGroup() }
+                            if (rows("network-buffer")) item { NetworkBufferSettingsGroup() }
                         }
 
                         SettingsCategory.LIVE_TV -> {
@@ -1152,10 +1232,10 @@ fun SettingsScreen(
                             }
                         }
 
-                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged)
+                        SettingsCategory.CLOCK -> clockSettingsItems(uiState.clock, viewModel::onClockChanged, viewModel::setNetworkIconMode)
 
                         SettingsCategory.SUBTITLES -> {
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_selection) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_selection)) }
                             item {
                                 SettingsGroup {
                                     SettingsSelect(label = stringResource(R.string.subtitle_mode), description = stringResource(R.string.subtitle_policy_hint), options = buildList {
@@ -1177,7 +1257,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_languages)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_languages) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_languages)) }
                             item {
                                 SettingsGroup {
                                     SubtitleLanguageChoice(uiState.subtitleLanguageKey, false, viewModel::onSubtitleLanguageChanged)
@@ -1186,7 +1266,7 @@ fun SettingsScreen(
                                 }
                             }
                             subtitleAppearanceItems(uiState.subtitleAppearance, viewModel::onSubtitleAppearanceChanged)
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_online)) }
+                            item(key = "fold:" + R.string.settings_section_general_subtitle_online) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_online)) }
                             item {
                                 com.ambient.tv.ui.player.OpenSubtitlesSettingsGroup { title, subtitle, body ->
                                     SettingsGroup(title = title, subtitle = subtitle, card = true) { body() }
@@ -1195,7 +1275,7 @@ fun SettingsScreen(
                         }
 
                         SettingsCategory.NEXT_UP -> {
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_skipping)) }
+                            item(key = "fold:" + R.string.settings_section_general_skipping) { SettingsSubheader(stringResource(R.string.settings_section_general_skipping)) }
                             item {
                                 SettingsSelect(label = stringResource(R.string.settings_intro_skip), description = stringResource(R.string.settings_intro_skip_hint), options = listOf(
                                     SettingsSelectOption(text = stringResource(R.string.intro_skip_off), selected = uiState.introSkipMode == "off", onClick = { viewModel.onIntroSkipModeChanged("off") }),
@@ -1210,10 +1290,11 @@ fun SettingsScreen(
                                     SettingsSelectOption(text = stringResource(R.string.credits_skip_auto), selected = uiState.creditsSkipMode == "auto", onClick = { viewModel.onCreditsSkipModeChanged("auto") }),
                                 ))
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_next_title)) }
+                            item(key = "fold:" + R.string.settings_section_general_next_title) { SettingsSubheader(stringResource(R.string.settings_section_general_next_title)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_subtitle)),
+                                    title = MediaSystem.renamedAll(stringResource(R.string.settings_next_up_library_group)),
+                                    subtitle = stringResource(R.string.settings_next_up_subtitle), explains = true,
                                 ) {
                                     TvSettingRow(
                                         title = stringResource(R.string.settings_next_up_enabled),
@@ -1229,19 +1310,20 @@ fun SettingsScreen(
                                             onCheckedChange = viewModel::onNextUpOverlayEnabledChanged,
                                         )
                                         TvSettingRow(
+                                            level = com.ambient.tv.ui.common.settingRowLevel("next-up:minimal"),
                                             title = stringResource(R.string.settings_next_up_minimal),
                                             body = stringResource(R.string.settings_next_up_minimal_hint),
                                             checked = uiState.nextUpMinimalEnabled,
                                             onCheckedChange = viewModel::onNextUpMinimalEnabledChanged,
                                         )
-                                        SettingsSelect(label = stringResource(R.string.settings_next_up_credits_delay), description = stringResource(R.string.settings_next_up_credits_delay_hint), options = listOf(0, 5, 10, 15, 30).map { seconds ->
+                                        SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:credits-delay"), label = stringResource(R.string.settings_next_up_credits_delay), description = stringResource(R.string.settings_next_up_credits_delay_hint), options = listOf(0, 5, 10, 15, 30).map { seconds ->
                                             SettingsSelectOption(
                                                 text = if (seconds == 0) stringResource(R.string.credits_skip_off) else stringResource(R.string.settings_next_up_seconds, seconds),
                                                 selected = uiState.nextUpCreditsDelaySeconds == seconds,
                                                 onClick = { viewModel.onNextUpCreditsDelaySecondsChanged(seconds) },
                                             )
                                         })
-                                        SettingsSelect(label = stringResource(R.string.settings_next_up_lead_time), options = buildList {
+                                        SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:lead-time"), label = stringResource(R.string.settings_next_up_lead_time), options = buildList {
                                             listOf(10, 20, 30, 60).forEach { seconds ->
                                                 add(SettingsSelectOption(
                                                     text = stringResource(R.string.settings_next_up_seconds, seconds),
@@ -1264,7 +1346,7 @@ fun SettingsScreen(
                                             onCheckedChange = viewModel::onNextUpAutoplayCollectionsChanged,
                                         )
                                         if (uiState.nextUpAutoplayEpisodes || uiState.nextUpAutoplayCollections) {
-                                            SettingsSelect(label = stringResource(R.string.settings_next_up_still_watching), options = buildList {
+                                            SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:still-watching"), label = stringResource(R.string.settings_next_up_still_watching), options = buildList {
                                                 listOf(0, 2, 3, 5).forEach { advances ->
                                                     add(SettingsSelectOption(
                                                         text = if (advances == 0) stringResource(R.string.settings_next_up_off)
@@ -1275,13 +1357,27 @@ fun SettingsScreen(
                                                 }
                                             })
                                         }
+                                        if ((uiState.nextUpAutoplayEpisodes || uiState.nextUpAutoplayCollections) && uiState.nextUpStillWatchingEpisodes > 0) {
+                                            SettingsSelect(
+                                                level = com.ambient.tv.ui.common.settingRowLevel("next-up:confirmation-timeout"),
+                                                label = stringResource(R.string.settings_next_up_confirmation_timeout),
+                                                options = listOf(10, 30, 60, 120, 0).map { seconds ->
+                                                    SettingsSelectOption(
+                                                        text = if (seconds == 0) stringResource(R.string.settings_next_up_confirmation_unlimited)
+                                                            else stringResource(R.string.settings_next_up_confirmation_seconds, seconds),
+                                                        selected = uiState.nextUp.confirmationTimeoutSeconds == seconds,
+                                                        onClick = { viewModel.onNextUpConfirmationTimeoutChanged(seconds) },
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_sleep)) }
+                            item(key = "fold:" + R.string.settings_section_general_sleep) { SettingsSubheader(stringResource(R.string.settings_section_general_sleep)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = stringResource(R.string.settings_sleep_timer_hint),
+                                    subtitle = stringResource(R.string.settings_sleep_timer_hint), explains = true,
                                 ) {
                                     SettingsSelect(label = stringResource(R.string.settings_sleep_auto_start), options = AppPreferences.SLEEP_AUTO_START_KEYS.map { key ->
                                         SettingsSelectOption(
@@ -1303,7 +1399,7 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (!handheldUi) TvSleepStandbySettings()
-                                    SettingsSelect(label = stringResource(R.string.settings_sleep_warning), options = AppPreferences.SLEEP_WARNING_VALUES.map { minutes ->
+                                    SettingsSelect(level = com.ambient.tv.ui.common.settingRowLevel("next-up:sleep-warning"), label = stringResource(R.string.settings_sleep_warning), options = AppPreferences.SLEEP_WARNING_VALUES.map { minutes ->
                                         SettingsSelectOption(
                                             text = if (minutes == 0) stringResource(R.string.settings_next_up_off)
                                             else stringResource(R.string.settings_sleep_minutes, minutes),
@@ -1357,9 +1453,9 @@ fun SettingsScreen(
                                 }
                             }
                             if (uiState.audioVisualizerModeKey == "projectm" && projectmAvailable) {
-                                item { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
+                                item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
                                 item {
-                                    SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint)) {
+                                    SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint), explains = true) {
                                         TvSettingRow(
                                             title = stringResource(R.string.settings_projectm_show_preset_name),
                                             body = stringResource(R.string.settings_projectm_show_preset_name_hint),
@@ -1434,6 +1530,14 @@ fun SettingsScreen(
                                                 onCheckedChange = viewModel::onProjectmHdr4kChanged,
                                             )
                                         }
+                                        if (projectmHdrSupported) {
+                                            TvSettingRow(
+                                                title = stringResource(R.string.settings_projectm_hdr_vivid),
+                                                body = stringResource(R.string.settings_projectm_hdr_vivid_hint),
+                                                checked = uiState.projectmHdrVivid,
+                                                onCheckedChange = viewModel::onProjectmHdrVividChanged,
+                                            )
+                                        }
 
                                     }
                                 }
@@ -1461,7 +1565,7 @@ fun SettingsScreen(
                             if (uiState.plexThemeMusicEnabled || uiState.jellyfinThemeMusicEnabled || uiState.embyThemeMusicEnabled) themeMusicVolumeItems(uiState, viewModel)
                             item { SettingsAudioDefaults(uiState, viewModel) }
                             nightScheduleItems(uiState.nightSchedule, viewModel::onNightScheduleChanged)
-                            item { SettingsSubheader(stringResource(R.string.settings_section_general_audio_language)) }
+                            item(key = "fold:" + R.string.settings_section_general_audio_language) { SettingsSubheader(stringResource(R.string.settings_section_general_audio_language)) }
                             item { AudioLanguageChoice(uiState.audioLanguageKey, viewModel::onAudioLanguageChanged) }
                         }
 
@@ -1474,7 +1578,7 @@ fun SettingsScreen(
                                 var included by remember { mutableStateOf(viewModel.allContinueSystems()) }
                                 SettingsGroup(
                                     title = stringResource(R.string.settings_home_all_continue_systems),
-                                    subtitle = stringResource(R.string.settings_home_all_continue_systems_hint),
+                                    subtitle = stringResource(R.string.settings_home_all_continue_systems_hint), explains = true,
                                 ) {
                                     listOf(SettingsCategory.PLEX to HomeRowDefinition.SYSTEM_PLEX,
                                         SettingsCategory.JELLYFIN to HomeRowDefinition.SYSTEM_JELLYFIN,
@@ -1506,7 +1610,7 @@ fun SettingsScreen(
                             item { SettingsSubheader(stringResource(R.string.settings_home_editor_title)) }
                             item {
                                 SettingsGroup(
-                                    subtitle = stringResource(R.string.settings_home_editor_hint),
+                                    subtitle = stringResource(R.string.settings_home_editor_hint), explains = true,
                                 ) {
                                     uiState.homeRows.forEachIndexed { index, row ->
                                         HomeRowEditorItem(
@@ -1526,7 +1630,7 @@ fun SettingsScreen(
                             }
                             item { SettingsSubheader(stringResource(R.string.settings_home_add_row)) }
                             item {
-                                SettingsGroup(subtitle = stringResource(R.string.settings_home_add_row_hint)) {
+                                SettingsGroup(subtitle = stringResource(R.string.settings_home_add_row_hint), explains = true) {
                                     HomeRowAddButtons(
                                         uiState,
                                         viewModel::addHomeRow,
@@ -1619,6 +1723,7 @@ fun SettingsScreen(
                             item { Text(stringResource(R.string.settings_import_draft_hint), style = MaterialTheme.typography.bodySmall) }
                         }
 
+                        SettingsCategory.STORAGE -> storageSettingsItems()
                         SettingsCategory.DIAGNOSTICS -> {
                             item { SettingsSubheader(stringResource(R.string.diagnostics_log_title)) }
                             item {
@@ -1635,6 +1740,26 @@ fun SettingsScreen(
                                             enabled = it
                                             viewModel.setDiagnosticLogEnabled(it)
                                             sizeBytes = viewModel.diagnosticLogSizeBytes()
+                                        },
+                                    )
+                                    var verboseLeftMs by remember { mutableStateOf(com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()) }
+                                    LaunchedEffect(enabled, verboseLeftMs > 0L) {
+                                        // Refresh the remaining time while the detailed log runs.
+                                        verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        while (verboseLeftMs > 0L) {
+                                            kotlinx.coroutines.delay(30_000L)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
+                                        }
+                                    }
+                                    TvSettingRow(
+                                        title = stringResource(R.string.diagnostics_log_verbose),
+                                        body = if (verboseLeftMs > 0L) stringResource(R.string.diagnostics_log_verbose_remaining,
+                                            ((verboseLeftMs + 59_999L) / 60_000L).toInt()) else stringResource(R.string.diagnostics_log_verbose_hint),
+                                        checked = enabled && verboseLeftMs > 0L,
+                                        enabled = enabled,
+                                        onCheckedChange = {
+                                            com.ambient.tv.diagnostics.DiagnosticLog.setVerbose(it)
+                                            verboseLeftMs = com.ambient.tv.diagnostics.DiagnosticLog.verboseRemainingMs()
                                         },
                                     )
                                     Text(
@@ -1667,6 +1792,8 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                            item { SettingsSubheader(stringResource(R.string.device_caps_title)) }
+                            item { DeviceCapabilitiesGroup() }
                             item { SettingsSubheader(stringResource(R.string.diagnostics_crash_title)) }
                             item {
                                 val crash = remember { viewModel.lastCrash() }
@@ -1683,6 +1810,7 @@ fun SettingsScreen(
                                                 stringResource(when (it.kind) {
                                                     "crash_native" -> R.string.diagnostics_crash_kind_native
                                                     "anr" -> R.string.diagnostics_crash_kind_anr
+                                                    "player_hang" -> R.string.diagnostics_crash_kind_player_hang
                                                     else -> R.string.diagnostics_crash_kind_crash
                                                 }),
                                                 it.headline.ifBlank { "–" })
@@ -1698,6 +1826,11 @@ fun SettingsScreen(
                                                     runCatching { context.startActivity(intent) }.isSuccess
                                                 }
                                             },
+                                        )
+                                        // TV: no share target or reachable folder; offer it on the home network instead.
+                                        TvActionButton(
+                                            text = stringResource(R.string.diagnostics_share_network),
+                                            onClick = viewModel::shareCrashReportOnNetwork,
                                         )
                                     }
                                 }
@@ -1735,9 +1868,18 @@ fun SettingsScreen(
                             item { AboutGameIconsCard() }
                             item { AboutInputControllerArtworkCard() }
                             item { AboutRommLogoCard() }
+                            item { AboutMoonlightLogoCard() }
+                        }
+                    }
+                   }
+                    // Rows above the chosen level: say so at the end of the page, so nothing seems missing.
+                    selectedCategory.hiddenRowsLevel(rowLevel)?.let { more ->
+                        item(key = "level:more-rows") {
+                            com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.settings_level_more_rows, stringResource(more.labelRes)))
                         }
                     }
                 }
+                   }
                   }
                 if (listOverflow) {
                     OverlayLazyScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight(), contentFocus = scrollbarContentFocus)
@@ -1753,6 +1895,7 @@ fun SettingsScreen(
                 val launched = runCatching { diagnosticExportLauncher.launch(viewModel.diagnosticZipName()) }.isSuccess
                 if (!launched) viewModel.exportDiagnosticLog(null)
             },
+            onShareNetwork = viewModel::shareDiagnosticLogOnNetwork,
             onDismiss = { showDiagnosticViewer = false },
         )
     }
@@ -1763,13 +1906,25 @@ fun SettingsScreen(
         SavedProfilesDialog(entries, onDelete = { entry ->
             viewModel.deleteSavedProfile(entry)
             savedProfiles = viewModel.savedProfileEntries()
-        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditDefaults = {
+        }, onEditLive = { liveProfiles = viewModel.savedPlaybackOverview() }, onEditWidth = { key ->
+            widthProfiles = viewModel.savedPlaybackOverview() to key
+        }, onEditDefaults = {
             savedProfiles = null
             openSettingsPage(SettingsCategory.PLAYBACK, "player-playback-defaults")
         }, onForgetRememberTarget = { entry ->
             viewModel.forgetRememberTarget(entry)
             savedProfiles = viewModel.savedProfileEntries()
         }, onDismiss = { savedProfiles = null })
+    }
+    widthProfiles?.let { (snapshot, key) ->
+        val live = key?.startsWith("live:") == true
+        WidthProfileDialog(snapshot, live = live,
+            startResolution = key?.removePrefix("live:") ?: snapshot.profiles.keys.firstOrNull { it.startsWith("width:") } ?: "width:1920",
+            save = if (live) viewModel::saveLiveResolutionProfile else viewModel::saveResolutionProfile,
+            onDismiss = {
+                widthProfiles = null
+                if (savedProfiles != null) savedProfiles = viewModel.savedProfileEntries()
+            })
     }
     liveProfiles?.let { snapshot ->
         LiveTvProfileDialog(snapshot, save = viewModel::saveLiveResolutionProfile, onDismiss = {
@@ -1800,6 +1955,7 @@ fun SettingsScreen(
                 TvActionButton(
                     text = stringResource(R.string.settings_link_cancel),
                     onClick = { showExitConfirmation = false },
+                    modifier = Modifier.dialogFooterStart(),
                 )
                 TvActionButton(
                     text = stringResource(R.string.settings_exit_app_action),
@@ -1871,6 +2027,8 @@ private fun aboutServiceComponents() = listOf(
         "SerafiniJose/rusty / GitHub").takeIf { BuildConfig.SPOTIFY_ENABLED },
     AboutComponent("MG", "Monogram", BuildConfig.MONOGRAM_VERSION, R.string.settings_about_role_telegram,
         "monogram-android / GitHub", BuildConfig.MONOGRAM_REF.shortRef()).takeIf { BuildConfig.MONOGRAM_NATIVE },
+    AboutComponent("ML", "Moonlight", BuildConfig.MOONLIGHT_UPSTREAM_REF.shortRef(), R.string.moonlight_about_role,
+        "moonlight-stream / GitHub · GPL-3.0", BuildConfig.MOONLIGHT_UPSTREAM_REF.shortRef()).takeIf { BuildConfig.MOONLIGHT_NATIVE },
 )
 
 @Composable
@@ -2005,54 +2163,98 @@ private fun LanguageChoiceRow(
     description: String?,
     selected: String,
     onSelected: (String) -> Unit,
+    supportedTags: List<String>,
+    /** UI languages: installed packs; other pack languages are marked for download. */
+    installedPacks: Set<String>? = null,
+    downloading: String? = null,
 ) {
     SettingsSelect(label = label, description = description, options = buildList {
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_auto),
-                selected = selected == "auto",
-                onClick = { onSelected("auto") },
-            ))
-        }
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_german),
-                selected = selected == "de",
-                onClick = { onSelected("de") },
-            ))
-        }
-        run {
-            add(SettingsSelectOption(
-                text = stringResource(R.string.settings_language_english),
-                selected = selected == "en",
-                onClick = { onSelected("en") },
-            ))
-        }
-        if (selected !in setOf("auto", "de", "en")) {
-            run {
-                add(SettingsSelectOption(
-                    text = selected.uppercase(),
-                    selected = true,
-                    onClick = { onSelected(selected) },
-                ))
+        add(SettingsSelectOption(
+            text = stringResource(R.string.settings_language_auto),
+            selected = selected == LanguagePreferences.AUTO,
+            onClick = { onSelected(LanguagePreferences.AUTO) },
+        ))
+        supportedTags.forEach { tag ->
+            val name = when (tag) {
+                "de" -> stringResource(R.string.settings_language_german)
+                "en" -> stringResource(R.string.settings_language_english)
+                else -> LanguagePreferences.uiLanguageLabel(tag)
             }
+            val packMissing = installedPacks != null && com.ambient.tv.data.l10n.LanguagePackStore.isPackLanguage(tag) &&
+                tag !in installedPacks
+            add(SettingsSelectOption(
+                text = when {
+                    downloading == tag -> stringResource(R.string.settings_language_downloading, name)
+                    packMissing -> stringResource(R.string.settings_language_download, name)
+                    else -> name
+                },
+                selected = selected == tag,
+                onClick = { onSelected(tag) },
+            ))
+        }
+        // Preserve imported/older choices without silently replacing their stored value.
+        if (selected != LanguagePreferences.AUTO && selected !in supportedTags) {
+            add(SettingsSelectOption(
+                text = selected.uppercase(java.util.Locale.ROOT),
+                selected = true,
+                onClick = { onSelected(selected) },
+            ))
         }
     })
 }
 
-/** Automatic wake can only be switched while a usable MAC address is entered for that system. */
+/**
+ * Installs a language pack file (ambient-tv-lang-<tag>.zip from GitHub or `./build.sh lang-packs`)
+ * from device/USB storage, a Files source or the system document picker, without any download.
+ */
 @Composable
-internal fun AutoWakeRow(title: String, hint: String?, macAddress: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val macValid = remember(macAddress) { isUsableWakeMac(macAddress) }
-    TvSettingRow(
-        title,
-        if (macValid) hint else stringResource(R.string.settings_auto_wake_needs_mac),
-        checked && macValid,
-        onCheckedChange,
-        enabled = macValid,
+private fun LanguagePackFileAction(viewModel: SettingsViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var picking by remember { mutableStateOf(false) }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.installLanguagePackUri(uri)
+    }
+    val hasDocumentPicker = remember {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/zip")
+        // Android TV registers a stub that only shows "no app can do this"; it is not a picker.
+        context.packageManager.queryIntentActivities(intent, 0)
+            .any { it.activityInfo.packageName != "com.android.tv.frameworkpackagestubs" }
+    }
+    SettingsSingleAction(
+        text = stringResource(R.string.settings_language_pack_file),
+        onClick = { picking = true },
+        modifier = Modifier.describesSetting(stringResource(R.string.settings_language_pack_file_hint)),
     )
+    if (picking) {
+        val source = remember {
+            TextFileImportSource(
+                sources = viewModel.languagePackFileSources(),
+                deviceRoots = viewModel.languagePackDeviceRoots(),
+                hasDeviceAccess = viewModel::hasLanguagePackDeviceAccess,
+                root = viewModel::languagePackFileRoot,
+                listDevice = viewModel::listLanguagePackDeviceFiles,
+                listRemote = viewModel::listLanguagePackFiles,
+                pickDevice = { picking = false; viewModel.installLanguagePackDeviceFile(it) },
+                pickRemote = { fileSource, path -> picking = false; viewModel.installLanguagePackFile(fileSource, path) },
+            )
+        }
+        TextFileImportDialog(
+            source,
+            stringResource(R.string.settings_language_pack_file_title),
+            stringResource(R.string.settings_language_pack_file_empty),
+            onSystemPicker = if (hasDocumentPicker) {
+                {
+                    picking = false
+                    runBestEffort { documentPicker.launch(arrayOf("application/zip", "application/octet-stream")) }
+                }
+            } else null,
+            onDismiss = { picking = false },
+        )
+    }
 }
 
+/** Automatic wake can only be switched while a usable MAC address is entered for that system. */
 internal fun isUsableWakeMac(macAddress: String): Boolean =
     runCatching { com.ambient.tv.data.files.WakeOnLan.packet(macAddress.trim()) }.isSuccess
 
@@ -2068,11 +2270,17 @@ internal fun SettingsGroup(
     card: Boolean = false,
     /** Starts folded behind a header chip (lists of shown sections); the open state lasts the session. */
     collapsible: Boolean = false,
+    /**
+     * The subtitle says what the group's settings are for: where a description field exists it shows
+     * there while the focus is in the group. Only for groups with controls; facts stay a line.
+     */
+    explains: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val sectionText = subtitle.takeIf { explains }
     if (collapsible && title != null) {
         var expanded by androidx.compose.runtime.saveable.rememberSaveable(title) { mutableStateOf(false) }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
+        Column(Modifier.fillMaxWidth().describesSection(sectionText), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
             com.ambient.tv.ui.common.TvChip(
                 text = title,
                 selected = expanded,
@@ -2080,7 +2288,7 @@ internal fun SettingsGroup(
                 onClick = { expanded = !expanded },
             )
             if (expanded) {
-                if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
+                if (explains) com.ambient.tv.ui.common.SettingsSectionIntro(subtitle) else if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
                 content()
             }
         }
@@ -2091,11 +2299,11 @@ internal fun SettingsGroup(
         .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), RoundedCornerShape(10.dp))
         .padding(14.dp) else Modifier
     Column(
-        modifier = Modifier.fillMaxWidth().then(surface),
+        modifier = Modifier.fillMaxWidth().describesSection(sectionText).then(surface),
         verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
     ) {
         if (title != null) SettingsGroupHeader(title)
-        if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
+        if (explains) com.ambient.tv.ui.common.SettingsSectionIntro(subtitle) else if (subtitle != null) com.ambient.tv.ui.common.SettingsHint(subtitle)
         content()
     }
 }
@@ -2194,6 +2402,9 @@ private fun HomeRowAddButtons(
         stringResource(R.string.game_library_home_recent) to (HomeRowDefinition.SYSTEM_ROMM to HomeRowDefinition.GAMES_RECENT),
         stringResource(R.string.game_library_home_favorites) to (HomeRowDefinition.SYSTEM_ROMM to HomeRowDefinition.GAMES_FAVORITES),
         stringResource(R.string.game_library_all) to (HomeRowDefinition.SYSTEM_ROMM to HomeRowDefinition.GAMES_ALL),
+        stringResource(R.string.game_library_all) to (HomeRowDefinition.SYSTEM_MOONLIGHT to HomeRowDefinition.GAMES_ALL),
+        stringResource(R.string.game_library_home_favorites) to (HomeRowDefinition.SYSTEM_MOONLIGHT to HomeRowDefinition.GAMES_FAVORITES),
+        stringResource(R.string.game_library_home_recent) to (HomeRowDefinition.SYSTEM_MOONLIGHT to HomeRowDefinition.GAMES_RECENT),
         stringResource(R.string.settings_home_source_photos_recent) to (HomeRowDefinition.SYSTEM_PHOTOS to "recent"),
         stringResource(R.string.trailers_cinema) to (HomeRowDefinition.SYSTEM_TRAILERS to "CINEMA"),
         stringResource(R.string.trailers_upcoming) to (HomeRowDefinition.SYSTEM_TRAILERS to "UPCOMING"),
@@ -2231,6 +2442,7 @@ private fun HomeRowAddButtons(
             HomeRowDefinition.SYSTEM_RADIO,
             HomeRowDefinition.SYSTEM_GAMES,
             HomeRowDefinition.SYSTEM_ROMM,
+            HomeRowDefinition.SYSTEM_MOONLIGHT,
             HomeRowDefinition.SYSTEM_PHOTOS,
             HomeRowDefinition.SYSTEM_TRAILERS,
         )
@@ -2634,5 +2846,54 @@ private fun ImageCacheSettings() {
             checked = cardImages1080,
             onCheckedChange = { cardImages1080 = it; preferences.cardImages1080 = it },
         )
+    }
+}
+
+/** The pages of the playback area as tabs above each of them; the chosen level decides which exist. */
+@Composable
+private fun PlaybackPageTabs(selected: SettingsCategory) {
+    val level = com.ambient.tv.ui.common.rememberSettingsLevel()
+    val openPage = LocalOpenSettingsPage.current
+    val pages = SettingsCategory.entries.filter { it.area == selected.area && it.mergedInto() == null && level.shows(it.level) }
+    if (pages.size < 2) return
+    SettingsSegmentedTabs(pages.map { stringResource(it.titleRes) }, pages.indexOf(selected)) { index ->
+        if (pages[index] != selected) openPage(pages[index], "")
+    }
+}
+
+/** One line for a closed playback section: its main values, as the settings inside it show them. */
+@Composable
+private fun playbackSectionSummary(titleRes: Int, ui: SettingsUiState): String? {
+    val on = stringResource(R.string.player_on)
+    val off = stringResource(R.string.player_off)
+    val autoLanguage = stringResource(R.string.settings_language_auto)
+    // As the language choice names them: "auto" is Automatic, "none" (no fallback) adds nothing.
+    fun language(key: String): String = when (key) {
+        "", "none" -> ""
+        "auto" -> autoLanguage
+        else -> java.util.Locale.forLanguageTag(key).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { key.uppercase() }
+    }
+    return when (titleRes) {
+        R.string.settings_section_general_performance -> performanceModeLabel(ui.playbackPerformanceModeKey)
+        R.string.settings_section_general_renderer -> com.ambient.tv.ui.player.rendererLabel(ui.playbackBackendKey)
+        R.string.settings_auto_pip_title -> if (ui.autoPictureInPicture) on else off
+        R.string.settings_section_general_display -> stringResource(R.string.settings_display_adjustment_title) + ": " +
+            stringResource(when (ui.displayRefreshAdjustmentKey) {
+                "always" -> R.string.settings_display_adjustment_always
+                "start_stop" -> R.string.settings_display_adjustment_start_stop
+                "start" -> R.string.settings_display_adjustment_start
+                else -> R.string.settings_display_adjustment_off
+            })
+        R.string.settings_section_general_subtitle_languages ->
+            listOf(language(ui.subtitleLanguageKey), language(ui.subtitleFallbackLanguageKey)).filter { it.isNotBlank() }
+                .joinToString(" · ").ifBlank { autoLanguage }
+        R.string.settings_section_general_next_title -> if (ui.nextUpEnabled) on else off
+        R.string.settings_section_general_sleep -> stringResource(R.string.settings_sleep_auto_start) + ": " + when (ui.sleepAutoStartKey) {
+            AppPreferences.SLEEP_AUTO_START_OFF -> off
+            AppPreferences.SLEEP_AUTO_START_END -> stringResource(R.string.settings_sleep_end_item)
+            AppPreferences.SLEEP_AUTO_START_INACTIVITY -> stringResource(R.string.settings_sleep_inactivity, 60)
+            else -> ui.sleepAutoStartKey.toIntOrNull()?.let { stringResource(R.string.settings_sleep_minutes, it) } ?: off
+        }
+        else -> null
     }
 }

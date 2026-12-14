@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">Έλεγχος σύνδεσης</string>
+    <string name="offline_playback_checking_message">Προετοιμασία αναπαραγωγής…</string>
+    <string name="offline_playback_locked">Η πηγή δεν είναι διαθέσιμη</string>
+    <string name="offline_playback_auth">Συνδέσου ξανά στο %1$s.</string>
+    <string name="offline_playback_login">Σύνδεση</string>
+    <string name="offline_playback_unavailable">Το %1$s δεν είναι διαθέσιμο αυτήν τη στιγμή.</string>
+</resources>

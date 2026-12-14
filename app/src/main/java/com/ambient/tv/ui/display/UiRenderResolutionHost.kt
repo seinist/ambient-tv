@@ -21,6 +21,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
+import androidx.navigationevent.setViewTreeNavigationEventDispatcherOwner
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.ui.platform.ComposeView
@@ -150,11 +153,19 @@ internal class UiRenderResolutionHost(
             ?: contentView.findViewTreeSavedStateRegistryOwner() ?: activity
         val backOwner = (window.callback as? OnBackPressedDispatcherOwner) ?: ownerView?.findViewTreeOnBackPressedDispatcherOwner()
             ?: contentView.findViewTreeOnBackPressedDispatcherOwner() ?: activity
+        // Back handling in current AndroidX (NavHost, BackHandler) resolves a
+        // NavigationEventDispatcherOwner from the view tree. This root is its own ViewRoot, so
+        // without it the first handler composed here throws "No NavigationEventDispatcher was
+        // provided" and the app cannot start with a custom UI resolution.
+        val navigationOwner = (window.callback as? NavigationEventDispatcherOwner)
+            ?: ownerView?.findViewTreeNavigationEventDispatcherOwner()
+            ?: contentView.findViewTreeNavigationEventDispatcherOwner() ?: activity
         for (view in listOf(embeddedRoot, contentView)) {
             view.setViewTreeLifecycleOwner(contentLifecycle)
             view.setViewTreeViewModelStoreOwner(viewModelOwner)
             view.setViewTreeSavedStateRegistryOwner(savedStateOwner)
             view.setViewTreeOnBackPressedDispatcherOwner(backOwner)
+            view.setViewTreeNavigationEventDispatcherOwner(navigationOwner)
         }
         contentView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         contentView.setParentCompositionContext(

@@ -1,7 +1,10 @@
 package com.ambient.tv.data.local
 
+import com.ambient.tv.games.library.GameLibraryViewModes
 import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import androidx.core.content.edit
 import com.ambient.tv.domain.model.ServerProfile
 import com.ambient.tv.domain.model.JellyfinServerProfile
@@ -12,6 +15,8 @@ import com.ambient.tv.vpn.WireGuardProfile
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -22,6 +27,23 @@ class AppPreferences @Inject constructor(
     @TitleSettingsPrefs private val titlePrefs: SharedPreferences = prefs,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+
+    // Settings that store exactly what they are given, under one key. Anything that validates,
+    // normalizes or migrates keeps its own getter and setter below.
+    // These are created in declaration order: an init block may only read the ones declared above it.
+    private fun booleanPref(key: String, default: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): Boolean = prefs.getBoolean(key, default)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) = prefs.edit { putBoolean(key, value) }
+    }
+    private fun stringPref(key: String, default: String) = object : ReadWriteProperty<Any?, String> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): String = prefs.getString(key, default) ?: default
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) = prefs.edit { putString(key, value) }
+    }
+    private fun nullableStringPref(key: String) = object : ReadWriteProperty<Any?, String?> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): String? = prefs.getString(key, null)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String?) = prefs.edit { putString(key, value) }
+    }
+
     /** Optional game catalogue provider; secrets are in TokenStore, never this JSON. */
     var gameMetadataOptions: com.ambient.tv.games.metadata.GameMetadataOptions
         get() = runCatching {
@@ -45,19 +67,13 @@ class AppPreferences @Inject constructor(
      * YouTube "Watch on TV": linked phones may send YouTube videos to this app (off by default).
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var youtubeTvLinkEnabled: Boolean
-        get() = prefs.getBoolean("youtube_tv_link_enabled", false)
-        set(value) = prefs.edit { putBoolean("youtube_tv_link_enabled", value) }
+    var youtubeTvLinkEnabled: Boolean by booleanPref("youtube_tv_link_enabled", false)
 
     /** Show the filter bar on library pages. */
-    var filterBarShown: Boolean
-        get() = prefs.getBoolean("filter_bar_shown", true)
-        set(value) = prefs.edit { putBoolean("filter_bar_shown", value) }
+    var filterBarShown: Boolean by booleanPref("filter_bar_shown", true)
 
     /** Diagnostic log for release builds (Settings → Diagnostics); off by default, device-local. */
-    var diagnosticLogEnabled: Boolean
-        get() = prefs.getBoolean("diagnostic_log_enabled", false)
-        set(value) = prefs.edit { putBoolean("diagnostic_log_enabled", value) }
+    var diagnosticLogEnabled: Boolean by booleanPref("diagnostic_log_enabled", false)
 
     /** Receiver identity is device-local, like its UDN and trusted senders. */
     var dlnaRendererName: String
@@ -68,16 +84,12 @@ class AppPreferences @Inject constructor(
      * DLNA MediaRenderer: other apps on the LAN may send media to this app (off by default).
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var dlnaRendererEnabled: Boolean
-        get() = prefs.getBoolean("dlna_renderer_enabled", false)
-        set(value) = prefs.edit { putBoolean("dlna_renderer_enabled", value) }
+    var dlnaRendererEnabled: Boolean by booleanPref("dlna_renderer_enabled", false)
     /**
      * Ask before playing from a sender not marked "always".
      * Device-local receiver permission; not transferred by backup or settings sharing.
      */
-    var dlnaRendererAsk: Boolean
-        get() = prefs.getBoolean("dlna_renderer_ask", true)
-        set(value) = prefs.edit { putBoolean("dlna_renderer_ask", value) }
+    var dlnaRendererAsk: Boolean by booleanPref("dlna_renderer_ask", true)
     /** Senders (app and address, as the renderer prompt shows them) allowed without asking. */
     var dlnaRendererTrusted: Set<String>
         get() = prefs.getStringSet("dlna_renderer_trusted", emptySet()).orEmpty().toSet()
@@ -89,13 +101,9 @@ class AppPreferences @Inject constructor(
         }
 
     /** Watch Next and preview channels on the Android TV home screen. */
-    var launcherIntegrationEnabled: Boolean
-        get() = prefs.getBoolean("launcher_integration_enabled", true)
-        set(value) = prefs.edit { putBoolean("launcher_integration_enabled", value) }
+    var launcherIntegrationEnabled: Boolean by booleanPref("launcher_integration_enabled", true)
 
-    var trailersEnabled: Boolean
-        get() = prefs.getBoolean("trailers_enabled", true)
-        set(value) = prefs.edit { putBoolean("trailers_enabled", value) }
+    var trailersEnabled: Boolean by booleanPref("trailers_enabled", true)
     var trailerLanguage: String
         get() = prefs.getString("trailer_language", "auto").orEmpty().takeIf { it in setOf("auto", "de", "en") } ?: "auto"
         set(value) = prefs.edit { putString("trailer_language", value) }
@@ -164,9 +172,7 @@ class AppPreferences @Inject constructor(
         }
         set(value) = prefs.edit { putString("sidebar_system_order", value.distinct().joinToString(",")) }
 
-    var filesEnabled: Boolean
-        get() = prefs.getBoolean("files_enabled", false)
-        set(value) = prefs.edit { putBoolean("files_enabled", value) }
+    var filesEnabled: Boolean by booleanPref("files_enabled", false)
 
     // Photo viewer / slideshow (all systems).
     var photoSlideshowIntervalSeconds: Int
@@ -176,38 +182,30 @@ class AppPreferences @Inject constructor(
     var photoTransitionKey: String
         get() = prefs.getString("photo_transition", "fade").orEmpty().ifBlank { "fade" }
         set(value) = prefs.edit { putString("photo_transition", value) }
-    var photoKenBurns: Boolean
-        get() = prefs.getBoolean("photo_ken_burns", false)
-        set(value) = prefs.edit { putBoolean("photo_ken_burns", value) }
-    var photoShuffle: Boolean
-        get() = prefs.getBoolean("photo_shuffle", false)
-        set(value) = prefs.edit { putBoolean("photo_shuffle", value) }
-    var photoIncludeSubfolders: Boolean
-        get() = prefs.getBoolean("photo_include_subfolders", false)
-        set(value) = prefs.edit { putBoolean("photo_include_subfolders", value) }
+    var photoKenBurns: Boolean by booleanPref("photo_ken_burns", false)
+    var photoShuffle: Boolean by booleanPref("photo_shuffle", false)
+    var photoIncludeSubfolders: Boolean by booleanPref("photo_include_subfolders", false)
     var photoSortKey: String
         get() = prefs.getString("photo_sort", "date_desc").orEmpty().ifBlank { "date_desc" }
         set(value) = prefs.edit { putString("photo_sort", value) }
-    var photoShowInfo: Boolean
-        get() = prefs.getBoolean("photo_show_info", false)
-        set(value) = prefs.edit { putBoolean("photo_show_info", value) }
+    var photoShowInfo: Boolean by booleanPref("photo_show_info", false)
     /** Album key used by the "photos" screensaver mode; blank = recent photos of all libraries. */
-    var screensaverPhotoAlbumKey: String
-        get() = prefs.getString("screensaver_photo_album", "").orEmpty()
-        set(value) = prefs.edit { putString("screensaver_photo_album", value) }
-    var screensaverPhotoAlbumTitle: String
-        get() = prefs.getString("screensaver_photo_album_title", "").orEmpty()
-        set(value) = prefs.edit { putString("screensaver_photo_album_title", value) }
+    var screensaverPhotoAlbumKey: String by stringPref("screensaver_photo_album", "")
+    var screensaverPhotoAlbumTitle: String by stringPref("screensaver_photo_album_title", "")
+
+    /** Settings pages the user last changed something on, most recent first (comma separated page keys). */
+    var settingsRecentPages: String by stringPref(KEY_SETTINGS_RECENT_PAGES, "")
 
     internal val fileSourceLock = Any()
 
     /** Device-local incarnations of file sources; never part of settings backup/TV sync. */
     internal val filePlaybackScopes: Map<String, String>
-        get() = runCatching {
-            decodeCached("file_playback_scopes", prefs.getString("file_playback_scopes", "{}") ?: "{}") {
-                json.decodeFromString<Map<String, String>>(it)
-            }
-        }.getOrDefault(emptyMap())
+        get() = runCatching { decodeFilePlaybackScopes(prefs.getString("file_playback_scopes", "{}") ?: "{}") }
+            .getOrDefault(emptyMap())
+
+    internal fun decodeFilePlaybackScopes(raw: String): Map<String, String> = runCatching {
+        decodeCached("file_playback_scopes", raw) { json.decodeFromString<Map<String, String>>(it) }
+    }.getOrDefault(emptyMap())
 
     /** Seed old installations without treating their existing sources as newly imported ones. */
     internal fun ensureFilePlaybackScopes(): Map<String, String> = synchronized(fileSourceLock) {
@@ -221,6 +219,8 @@ class AppPreferences @Inject constructor(
      * Profiles, Home rows and file sources are JSON lists read on many UI paths. Decoding is
      * reused while the stored string is unchanged; the parsed lists are immutable.
      */
+    // Each entry is keyed by the exact stored string, including direct writes and backup imports.
+    // Profile/source readers cache normalized, read-only snapshots, not just decoded JSON.
     private val decodedLists = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Any?>>()
 
     @Suppress("UNCHECKED_CAST")
@@ -240,56 +240,82 @@ class AppPreferences @Inject constructor(
         get() = mapOf(
             "view" to (prefs.getString("game_library_view_style", "grid") ?: "grid"),
             "title" to (prefs.getString("game_library_title_style", "auto") ?: "auto"),
-            "grid" to prefs.getInt("game_library_grid_columns", 8).toString(),
+            "grid" to prefs.getInt(GameLibraryViewModes.COVER_DENSITY_KEY, 8).toString(),
+            "landscapeGrid" to prefs.getInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, 8).toString(),
             "list" to prefs.getInt("game_library_list_rows", 7).toString(),
             "sort" to (prefs.getString("game_library_sort", "name") ?: "name"),
             "descending" to prefs.getBoolean("game_library_descending", false).toString(),
-        )
+        ) + prefs.all.entries.asSequence().mapNotNull { (key, value) ->
+            val section = key.removePrefix("${GameLibraryViewModes.VIEW_KEY}.")
+            if (GameLibraryViewModes.scopedKey(section) != key || value !is String || value !in GameLibraryViewModes.values) null
+            else "view.$section" to value
+        }.take(1000).toMap()
         set(settings) {
             prefs.edit {
-                settings["view"]?.takeIf { it in setOf("grid", "list", "rows") }?.let { putString("game_library_view_style", it) }
+                settings["view"]?.takeIf { it in GameLibraryViewModes.values }?.let { putString(GameLibraryViewModes.VIEW_KEY, it) }
+                settings.asSequence().filter { it.key.startsWith("view.") }.take(1000).forEach { (key, value) ->
+                    val scoped = GameLibraryViewModes.scopedKey(key.removePrefix("view."))
+                    if (scoped != null && value in GameLibraryViewModes.values) putString(scoped, value)
+                }
                 settings["title"]?.takeIf { it in setOf("auto", "internal", "filename") }?.let { putString("game_library_title_style", it) }
-                settings["grid"]?.toIntOrNull()?.let { putInt("game_library_grid_columns", it.coerceIn(4, 12)) }
+                settings["grid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.COVER_DENSITY_KEY, it.coerceIn(4, 12)) }
+                settings["landscapeGrid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, it.coerceIn(4, 12)) }
                 settings["list"]?.toIntOrNull()?.let { putInt("game_library_list_rows", it.coerceIn(4, 10)) }
                 settings["sort"]?.takeIf { it in setOf("name", "system", "recent") }?.let { putString("game_library_sort", it) }
                 settings["descending"]?.toBooleanStrictOrNull()?.let { putBoolean("game_library_descending", it) }
             }
         }
 
+    /** Decode exactly the captured raw catalog inputs, including during a concurrent import. */
+    internal fun decodeGameLibraryOverrides(raw: String): List<com.ambient.tv.games.library.GamePortableState> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(raw) }
+            .getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
+            .map { it.copy(metadata = it.metadata?.bounded()) }
+
     /** Portable user changes; scanner metadata and ROM payloads remain on each device. */
     var gameLibraryOverrides: List<com.ambient.tv.games.library.GamePortableState>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GamePortableState>>(
-                prefs.getString("game_library_overrides", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).distinctBy { it.sourceId to it.path }.takeLast(5000)
-            .map { it.copy(metadata = it.metadata?.bounded()) }
-        set(value) = prefs.edit {
-            putString("game_library_overrides", json.encodeToString(
-                value.distinctBy { it.sourceId to it.path }.takeLast(5000)
-                    .map { it.copy(metadata = it.metadata?.bounded()) }))
+        get() = runCatching { decodeGameLibraryOverrides(prefs.getString("game_library_overrides", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit {
+                putString("game_library_overrides", json.encodeToString(
+                    value.distinctBy { it.sourceId to it.path }.takeLast(5000)
+                        .map { it.copy(metadata = it.metadata?.bounded()) }))
+            }
         }
+
+    internal fun decodeGameLibraryFolders(raw: String): List<com.ambient.tv.games.library.GameLibraryFolder> =
+        runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(raw) }
+            .getOrDefault(emptyList()).take(200)
 
     /** Game collections refer to existing FileSource IDs: never duplicate NAS logins/WOL. */
     var gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>
-        get() = runCatching {
-            json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(
-                prefs.getString("game_library_folders", "[]") ?: "[]")
-        }.getOrDefault(emptyList()).take(200)
-        set(value) = prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        get() = runCatching { decodeGameLibraryFolders(prefs.getString("game_library_folders", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
+        set(value) = synchronized(fileSourceLock) {
+            prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+        }
+
+    internal fun decodeFileSources(raw: String): List<com.ambient.tv.data.files.FileSource> = runCatching {
+        decodeCached("file_sources", raw) {
+            java.util.Collections.unmodifiableList(json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it)
+                .mapNotNull { source -> runCatching { source.validated() }.getOrNull() }.distinctBy { source -> source.id }.take(50))
+        }
+    }.getOrDefault(emptyList())
 
     var fileSources: List<com.ambient.tv.data.files.FileSource>
-        get() = runCatching { decodeCached("file_sources", prefs.getString("file_sources", "[]")!!) { json.decodeFromString<List<com.ambient.tv.data.files.FileSource>>(it) } }
-            .getOrDefault(emptyList()).mapNotNull { runCatching { it.validated() }.getOrNull() }.distinctBy { it.id }.take(50)
+        get() = runCatching { decodeFileSources(prefs.getString("file_sources", "[]") ?: "[]") }
+            .getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
             val next = value.map { it.validated() }.distinctBy { it.id }.take(50)
             val previous = fileSources.associateBy { it.id }
-            val reusable = next.filter { previous[it.id]?.sameLocation(it) == true }.map { it.id }.toSet()
+            val reusable = next.filter { previous[it.id]?.sameAccessIdentity(it) == true }.map { it.id }.toSet()
             val oldScopes = filePlaybackScopes
             val scopes = next.associate { source -> source.id to (
                 oldScopes[source.id]?.takeIf { source.id in reusable && it.isNotBlank() } ?: UUID.randomUUID().toString()
             ) }
-            // A source ID can survive an edit/import while its NAS/share/root changes. Never
-            // apply the old path's favorite or playback position to a different filesystem.
+            // A source ID can survive an edit/import while its root, principal or peer changes.
+            // Never apply old favorites, resume points or game state to a different access identity.
             val favorites = if (prefs.contains("file_favorites")) runCatching {
                 json.decodeFromString<List<com.ambient.tv.data.files.FileEntry>>(prefs.getString("file_favorites", "[]")!!)
             }.getOrNull()?.filter { it.sourceId in reusable }?.takeLast(300) else null
@@ -318,13 +344,9 @@ class AppPreferences @Inject constructor(
             }
         }
 
-    var plexEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PLEX_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_PLEX_ENABLED, value) }
+    var plexEnabled: Boolean by booleanPref(KEY_PLEX_ENABLED, true)
 
-    var jellyfinEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_ENABLED, value) }
+    var jellyfinEnabled: Boolean by booleanPref(KEY_JELLYFIN_ENABLED, false)
 
     var jellyfinHost: String
         get() = prefs.getString(KEY_JELLYFIN_HOST, "") ?: ""
@@ -334,34 +356,24 @@ class AppPreferences @Inject constructor(
         get() = NetworkEndpoint.validPortOrDefault(prefs.getInt(KEY_JELLYFIN_PORT, DEFAULT_JELLYFIN_PORT), DEFAULT_JELLYFIN_PORT)
         set(value) = prefs.edit { putInt(KEY_JELLYFIN_PORT, NetworkEndpoint.validPortOrDefault(value, DEFAULT_JELLYFIN_PORT)) }
 
-    var jellyfinUseHttps: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_HTTPS, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_HTTPS, value) }
+    var jellyfinUseHttps: Boolean by booleanPref(KEY_JELLYFIN_HTTPS, false)
 
     var jellyfinBasePath: String
         get() = prefs.getString(KEY_JELLYFIN_BASE_PATH, "") ?: ""
         set(value) = prefs.edit { putString(KEY_JELLYFIN_BASE_PATH, normalizeBasePath(value)) }
 
-    var wireGuardEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_ENABLED, value) }
+    var wireGuardEnabled: Boolean by booleanPref(KEY_WG_ENABLED, false)
 
     fun wireGuardProfile(): WireGuardProfile? =
         prefs.getString(KEY_WG_PROFILE, null)?.let { raw ->
             runCatching { json.decodeFromString<WireGuardProfile>(raw).normalized() }.getOrNull()
         }?.takeIf { it.ready() }
 
-    var wireGuardPlexEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_PLEX, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_PLEX, value) }
+    var wireGuardPlexEnabled: Boolean by booleanPref(KEY_WG_PLEX, false)
 
-    var wireGuardJellyfinEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_JELLYFIN, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_JELLYFIN, value) }
+    var wireGuardJellyfinEnabled: Boolean by booleanPref(KEY_WG_JELLYFIN, false)
 
-    var wireGuardTvheadendEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_TVHEADEND, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_TVHEADEND, value) }
+    var wireGuardTvheadendEnabled: Boolean by booleanPref(KEY_WG_TVHEADEND, false)
 
     fun setWireGuardProfile(profile: WireGuardProfile?) {
         prefs.edit {
@@ -373,13 +385,9 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_JELLYFIN_MAC, null)
         set(value) = prefs.edit { putString(KEY_JELLYFIN_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var jellyfinAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_AUTO_WAKE, value) }
+    var jellyfinAutoWakeEnabled: Boolean by booleanPref(KEY_JELLYFIN_AUTO_WAKE, true)
 
-    var activeJellyfinServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_JELLYFIN_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_JELLYFIN_SERVER_ID, value) }
+    var activeJellyfinServerId: String? by nullableStringPref(KEY_ACTIVE_JELLYFIN_SERVER_ID)
 
     var jellyfinUserId: String?
         get() = prefs.getString(KEY_JELLYFIN_USER_ID, null)
@@ -418,9 +426,7 @@ class AppPreferences @Inject constructor(
                 "jellyfin:${profile.id}" !in loginRejected
         }
 
-    var embyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_ENABLED, value) }
+    var embyEnabled: Boolean by booleanPref(KEY_EMBY_ENABLED, false)
 
     var embyHost: String
         get() = prefs.getString(KEY_EMBY_HOST, "") ?: ""
@@ -430,29 +436,21 @@ class AppPreferences @Inject constructor(
         get() = NetworkEndpoint.validPortOrDefault(prefs.getInt(KEY_EMBY_PORT, DEFAULT_EMBY_PORT), DEFAULT_EMBY_PORT)
         set(value) = prefs.edit { putInt(KEY_EMBY_PORT, NetworkEndpoint.validPortOrDefault(value, DEFAULT_EMBY_PORT)) }
 
-    var embyUseHttps: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_HTTPS, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_HTTPS, value) }
+    var embyUseHttps: Boolean by booleanPref(KEY_EMBY_HTTPS, false)
 
     var embyBasePath: String
         get() = prefs.getString(KEY_EMBY_BASE_PATH, "") ?: ""
         set(value) = prefs.edit { putString(KEY_EMBY_BASE_PATH, normalizeBasePath(value)) }
 
-    var wireGuardEmbyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WG_EMBY, false)
-        set(value) = prefs.edit { putBoolean(KEY_WG_EMBY, value) }
+    var wireGuardEmbyEnabled: Boolean by booleanPref(KEY_WG_EMBY, false)
 
     var embyMacAddress: String?
         get() = prefs.getString(KEY_EMBY_MAC, null)
         set(value) = prefs.edit { putString(KEY_EMBY_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var embyAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_AUTO_WAKE, value) }
+    var embyAutoWakeEnabled: Boolean by booleanPref(KEY_EMBY_AUTO_WAKE, true)
 
-    var activeEmbyServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_EMBY_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_EMBY_SERVER_ID, value) }
+    var activeEmbyServerId: String? by nullableStringPref(KEY_ACTIVE_EMBY_SERVER_ID)
 
     var embyUserId: String?
         get() = prefs.getString(KEY_EMBY_USER_ID, null)
@@ -483,9 +481,7 @@ class AppPreferences @Inject constructor(
                 "emby:${profile.id}" !in loginRejected
         }
 
-    var youtubeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_ENABLED, value) }
+    var youtubeEnabled: Boolean by booleanPref(KEY_YOUTUBE_ENABLED, false)
 
     /** Persist the user's choice independently of the current APK's installed engine. */
     val spotifyRequestedEnabled: Boolean
@@ -495,14 +491,131 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered && spotifyRequestedEnabled
         set(value) = prefs.edit { putBoolean(KEY_SPOTIFY_ENABLED, value) }
 
-    var radioEnabled: Boolean
-        get() = prefs.getBoolean(KEY_RADIO_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_RADIO_ENABLED, value) }
+    var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
+
+    /** Serialize host replacement with pairing admission/commit. Never hold across network I/O. */
+    internal val moonlightHostLock = Any()
+
+    /** Experimental Moonlight host addresses only; TLS keys/certificates stay device-local. */
+    var moonlightEnabled: Boolean
+        get() = prefs.getBoolean("moonlight_enabled", false)
+        set(value) = synchronized(moonlightHostLock) { prefs.edit { putBoolean("moonlight_enabled", value) } }
+
+    var moonlightHosts: List<com.ambient.tv.moonlight.MoonlightHost>
+        get() = runCatching {
+            json.decodeFromString<List<com.ambient.tv.moonlight.MoonlightHost>>(
+                prefs.getString("moonlight_hosts", "[]") ?: "[]")
+        }.getOrDefault(emptyList())
+            .mapNotNull { runCatching { it.validated() }.getOrNull() }
+            .distinctBy { it.host to it.port }.take(16)
+        set(value) = synchronized(moonlightHostLock) {
+            prefs.edit {
+                putString("moonlight_hosts", json.encodeToString(value.map { it.validated() }
+                    .distinctBy { it.host to it.port }.take(16)))
+            }
+        }
+
+    /** Streaming resolution, FPS, bitrate, codec and audio; no auth material. */
+    var moonlightStreamProfile: com.ambient.tv.moonlight.MoonlightStreamProfile
+        get() = runCatching {
+            json.decodeFromString<com.ambient.tv.moonlight.MoonlightStreamProfile>(
+                prefs.getString("moonlight_stream_profile", "") ?: "").validated()
+        }.getOrDefault(com.ambient.tv.moonlight.MoonlightStreamProfile())
+        set(value) = prefs.edit {
+            putString("moonlight_stream_profile", json.encodeToString(value.validated()))
+        }
+
+    /** Host-specific settings are local to a saved PC, never pairing credentials. */
+    var moonlightHostProfiles: Map<String, com.ambient.tv.moonlight.MoonlightStreamProfile>
+        get() = runCatching {
+            val ids = moonlightHosts.map { it.id }.toSet()
+            json.decodeFromString<Map<String, com.ambient.tv.moonlight.MoonlightStreamProfile>>(
+                prefs.getString("moonlight_host_profiles", "{}") ?: "{}")
+                .filterKeys { it in ids }.mapNotNull { (id, profile) ->
+                    runCatching { id to profile.validated() }.getOrNull()
+                }.toMap()
+        }.getOrDefault(emptyMap())
+        set(value) = synchronized(moonlightHostLock) {
+            val ids = moonlightHosts.map { it.id }.toSet()
+            val validated = value.filterKeys { it in ids }.mapValues { it.value.validated() }
+            prefs.edit { putString("moonlight_host_profiles", json.encodeToString(validated)) }
+        }
+
+    fun moonlightProfileFor(hostId: String) = moonlightHostProfiles[hostId] ?: moonlightStreamProfile
+
+    fun setMoonlightHostProfile(hostId: String, profile: com.ambient.tv.moonlight.MoonlightStreamProfile?) =
+        synchronized(moonlightHostLock) {
+            require(moonlightHosts.any { it.id == hostId })
+            moonlightHostProfiles = if (profile == null) moonlightHostProfiles - hostId
+                else moonlightHostProfiles + (hostId to profile.validated())
+        }
+
+    var moonlightLibraryView: String
+        get() = prefs.getString("moonlight_library_view", "grid")?.takeIf { it in setOf("grid", "list", "rows") } ?: "grid"
+        set(value) { if (value in setOf("grid", "list", "rows")) prefs.edit { putString("moonlight_library_view", value) } }
+
+    var moonlightGridColumns: Int
+        get() = prefs.getInt("moonlight_grid_columns", 8).coerceIn(4, 12)
+        set(value) = prefs.edit { putInt("moonlight_grid_columns", value.coerceIn(4, 12)) }
+    var moonlightListRows: Int
+        get() = prefs.getInt("moonlight_list_rows", 7).coerceIn(4, 10)
+        set(value) = prefs.edit { putInt("moonlight_list_rows", value.coerceIn(4, 10)) }
+    var moonlightSortKey: String
+        get() = prefs.getString("moonlight_sort", "name")?.takeIf { it in setOf("name", "recent", "system") } ?: "name"
+        set(value) { if (value in setOf("name", "recent", "system")) prefs.edit { putString("moonlight_sort", value) } }
+    var moonlightSortDescending: Boolean by booleanPref("moonlight_sort_descending", false)
+
+    val hasMoonlightHosts: Boolean get() = moonlightEnabled && moonlightHosts.isNotEmpty()
+
+    /** Per-install GameStream client ID; never replicated to other TVs/phones. */
+    val moonlightDeviceId: String get() = synchronized(prefs) { prefs.getString("moonlight_device_id", null)
+        ?.takeIf { it.length == 16 && it.all { ch -> ch in '0'..'9' || ch in 'A'..'F' } }
+        ?: UUID.randomUUID().toString().replace("-", "").take(16).uppercase().also { id ->
+            prefs.edit { putString("moonlight_device_id", id) }
+        }
+    }
+
+    fun resetMoonlightDeviceId() = synchronized(prefs) {
+        prefs.edit { remove("moonlight_device_id") }
+    }
+
+    /** Device-local identity binding; deliberately absent from portable settings backups. */
+    internal val rommIdentityLock = Any()
+    internal val rommIdentityRevision = MutableStateFlow(0L)
+
+    internal fun notifyRommIdentityChanged() { rommIdentityRevision.update { it + 1L } }
+
+    internal fun initializeRommLegacyNamespaceOwner(candidate: () -> Pair<String, String?>): String = synchronized(rommIdentityLock) {
+        val key = "romm_legacy_namespace_owner_v2"
+        prefs.getString(key, null)?.let { return@synchronized it }
+        val (owner, endpointToReauthenticate) = candidate()
+        // Persist the legacy owner and any endpoint/admission correction together,
+        // before any account replacement. Never leave a credential enabled for
+        // an endpoint interpreted differently by the upgraded client.
+        val previousEndpoint = rommServerUrl
+        val previousMode = rommAuthMode
+        val editor = prefs.edit().putString(key, owner)
+        if (endpointToReauthenticate != null) {
+            editor.putString("romm_server_url", endpointToReauthenticate.trimEnd('/'))
+            editor.putString("romm_auth_mode", "")
+        }
+        if (!editor.commit()) {
+            // SharedPreferences can update memory even when the disk commit fails.
+            // Roll back the complete candidate so the next attempt binds the same
+            // original identity rather than an already cleared admission.
+            prefs.edit().remove(key).apply {
+                if (endpointToReauthenticate != null) {
+                    putString("romm_server_url", previousEndpoint)
+                    putString("romm_auth_mode", previousMode)
+                }
+            }.apply()
+            throw java.io.IOException("Could not persist the RomM legacy namespace owner")
+        }
+        owner
+    }
 
     /** RomM game server (Settings › RomM). Its secret (token or password) lives in TokenStore. */
-    var rommEnabled: Boolean
-        get() = prefs.getBoolean("romm_enabled", false)
-        set(value) = prefs.edit { putBoolean("romm_enabled", value) }
+    var rommEnabled: Boolean by booleanPref("romm_enabled", false)
 
     /** The address the RomM web interface is reached at, without "/api". */
     var rommServerUrl: String
@@ -515,14 +628,10 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("romm_username", value.trim()) }
 
     /** "token" (client/device token) or "basic" (user name and password); empty while signed out. */
-    var rommAuthMode: String
-        get() = prefs.getString("romm_auth_mode", "") ?: ""
-        set(value) = prefs.edit { putString("romm_auth_mode", value) }
+    var rommAuthMode: String by stringPref("romm_auth_mode", "")
 
     /** Version the server reported when signing in (heartbeat), for the settings page. */
-    var rommServerVersion: String
-        get() = prefs.getString("romm_server_version", "") ?: ""
-        set(value) = prefs.edit { putString("romm_server_version", value) }
+    var rommServerVersion: String by stringPref("romm_server_version", "")
 
     /** Stable identity of this device towards RomM (device pairing, save origin). Never exported. */
     val rommDeviceId: String
@@ -534,9 +643,7 @@ class AppPreferences @Inject constructor(
         get() = rommEnabled && rommServerUrl.isNotBlank() && rommAuthMode.isNotBlank()
 
     /** An opt-in system: browsing requires a separately authorized MTProto session. */
-    var telegramEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TELEGRAM_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_TELEGRAM_ENABLED, value) }
+    var telegramEnabled: Boolean by booleanPref(KEY_TELEGRAM_ENABLED, false)
 
     var telegramSubmenuKeys: List<String>
         get() = prefs.getString(KEY_TELEGRAM_SUBMENU_KEYS, null)
@@ -601,8 +708,6 @@ class AppPreferences @Inject constructor(
         prefs.edit { putString(KEY_RADIO_RECENT, json.encodeToString(next)) }
     }
 
-    fun clearRecentRadioStations() = prefs.edit { remove(KEY_RADIO_RECENT) }
-
     var spotifyClientId: String
         get() = BuiltInKeys.spotifyClientId ?: prefs.getString(KEY_SPOTIFY_CLIENT_ID, "") ?: ""
         set(value) = prefs.edit { putString(KEY_SPOTIFY_CLIENT_ID, value.trim()) }
@@ -624,9 +729,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_SPOTIFY_BITRATE, 320).takeIf { it in setOf(96, 160, 320) } ?: 320
         set(value) = prefs.edit { putInt(KEY_SPOTIFY_BITRATE, value.takeIf { it in setOf(96, 160, 320) } ?: 320) }
 
-    var spotifyVisualizerModeKey: String
-        get() = prefs.getString(KEY_SPOTIFY_VISUALIZER, "cover") ?: "cover"
-        set(value) = prefs.edit { putString(KEY_SPOTIFY_VISUALIZER, value) }
+    var spotifyVisualizerModeKey: String by stringPref(KEY_SPOTIFY_VISUALIZER, "cover")
 
     var spotifySubmenuKeys: List<String>
         get() {
@@ -719,7 +822,8 @@ class AppPreferences @Inject constructor(
     }
 
     val needsInitialSetup: Boolean
-        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured
+        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
+            !(com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && hasMoonlightHosts)
 
     var host: String
         get() = prefs.getString(KEY_HOST, "") ?: ""
@@ -745,13 +849,9 @@ class AppPreferences @Inject constructor(
             prefs.edit { putBoolean(KEY_PLEX_HTTPS, value) }
         }
 
-    var macAddress: String?
-        get() = prefs.getString(KEY_MAC, null)
-        set(value) = prefs.edit { putString(KEY_MAC, value) }
+    var macAddress: String? by nullableStringPref(KEY_MAC)
 
-    var autoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_AUTO_WAKE, value) }
+    var autoWakeEnabled: Boolean by booleanPref(KEY_AUTO_WAKE, true)
 
     /**
      * Media services to wake only when their offline view is opened, never on Home startup.
@@ -767,9 +867,33 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.wol.normalizedWolRetryCount(prefs.getInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.WOL_RETRY_COUNT_DEFAULT))
         set(value) = prefs.edit { putInt(KEY_WOL_RETRY_COUNT, com.ambient.tv.wol.normalizedWolRetryCount(value)) }
 
-    var activeServerId: String?
-        get() = prefs.getString(KEY_ACTIVE_SERVER_ID, null)
-        set(value) = prefs.edit { putString(KEY_ACTIVE_SERVER_ID, value) }
+    /** Extra wake cycles per server (machine key); a server without its own value uses [wolRetryCount]. */
+    var wolRetryCounts: Map<String, Int>
+        get() = prefs.getString(KEY_WOL_RETRY_COUNTS, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, Int>>(raw) }.getOrNull()
+        }.orEmpty().filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }
+        set(value) = prefs.edit {
+            putString(KEY_WOL_RETRY_COUNTS, Json.encodeToString(value.filterValues { it in com.ambient.tv.wol.WOL_RETRY_COUNTS }))
+        }
+
+    /** The wake cycles for [machine]: its own value, else the default for all servers. */
+    fun wolRetryCountFor(machine: String?): Int = machine?.let { wolRetryCounts[it] } ?: wolRetryCount
+
+    /** User-chosen server (machine) names, keyed by the shared machine key; blank = reported name. */
+    var serverNames: Map<String, String>
+        get() = prefs.getString(KEY_SERVER_NAMES, null)?.let { raw ->
+            runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+        }.orEmpty().filterValues(String::isNotBlank)
+        set(value) = prefs.edit {
+            putString(KEY_SERVER_NAMES, Json.encodeToString(value.mapValues { it.value.trim().take(80) }.filterValues(String::isNotBlank)))
+        }
+
+    /** The network icon beside clock and weather: always, only when something is off, or never. */
+    var networkIconMode: String
+        get() = prefs.getString(KEY_NETWORK_ICON_MODE, NETWORK_ICON_ALWAYS)?.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS
+        set(value) = prefs.edit { putString(KEY_NETWORK_ICON_MODE, value.takeIf { it in NETWORK_ICON_MODES } ?: NETWORK_ICON_ALWAYS) }
+
+    var activeServerId: String? by nullableStringPref(KEY_ACTIVE_SERVER_ID)
 
     var uiLanguageKey: String
         get() = LanguagePreferences.normalizeKey(prefs.getString(KEY_UI_LANGUAGE, LanguagePreferences.AUTO))
@@ -795,17 +919,11 @@ class AppPreferences @Inject constructor(
         get() = audioLanguageKey.takeUnless { it == LanguagePreferences.AUTO }
         set(value) { audioLanguageKey = value ?: LanguagePreferences.AUTO }
 
-    var preferredSubtitleLanguage: String?
-        get() = prefs.getString(KEY_SUBTITLE_LANGUAGE, null)
-        set(value) = prefs.edit { putString(KEY_SUBTITLE_LANGUAGE, value) }
+    var preferredSubtitleLanguage: String? by nullableStringPref(KEY_SUBTITLE_LANGUAGE)
 
-    var subtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SUBTITLES_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_SUBTITLES_ENABLED, value) }
+    var subtitlesEnabled: Boolean by booleanPref(KEY_SUBTITLES_ENABLED, false)
 
-    var forcedSubtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_FORCED_SUBTITLES_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_FORCED_SUBTITLES_ENABLED, value) }
+    var forcedSubtitlesEnabled: Boolean by booleanPref(KEY_FORCED_SUBTITLES_ENABLED, false)
 
     var subtitleModeKey: String
         get() = prefs.getString("subtitle_mode", null)?.let { SubtitleMode.fromKey(it).key }
@@ -825,40 +943,26 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString("subtitle_fallback_language", "none") ?: "none"
         set(value) = prefs.edit { putString("subtitle_fallback_language", value.takeIf { it != "auto" && it.isNotBlank() } ?: "none") }
 
-    var fullSubtitlesOnForeignAudio: Boolean
-        get() = prefs.getBoolean("full_subtitles_on_foreign_audio", false)
-        set(value) = prefs.edit { putBoolean("full_subtitles_on_foreign_audio", value) }
+    var fullSubtitlesOnForeignAudio: Boolean by booleanPref("full_subtitles_on_foreign_audio", false)
 
-    var forcedSubtitlesInUiLanguage: Boolean
-        get() = prefs.getBoolean("forced_subtitles_in_ui_language", false)
-        set(value) = prefs.edit { putBoolean("forced_subtitles_in_ui_language", value) }
+    var forcedSubtitlesInUiLanguage: Boolean by booleanPref("forced_subtitles_in_ui_language", false)
 
     val subtitlePreferences: SubtitlePreferences
         get() = SubtitlePreferences(SubtitleMode.fromKey(subtitleModeKey), subtitleLanguageKey,
             subtitleFallbackLanguageKey, fullSubtitlesOnForeignAudio, audioLanguageKey, forcedSubtitlesInUiLanguage, uiLanguageKey)
 
-    var chooseServerOnStartup: Boolean
-        get() = prefs.getBoolean(KEY_CHOOSE_SERVER_ON_STARTUP, true)
-        set(value) = prefs.edit { putBoolean(KEY_CHOOSE_SERVER_ON_STARTUP, value) }
+    var chooseServerOnStartup: Boolean by booleanPref(KEY_CHOOSE_SERVER_ON_STARTUP, true)
 
 
     /** Restricts configured media-server connections; public online services use their own switches. */
-    var localNetworkOnly: Boolean
-        get() = prefs.getBoolean(KEY_LOCAL_NETWORK_ONLY, true)
-        set(value) = prefs.edit { putBoolean(KEY_LOCAL_NETWORK_ONLY, value) }
+    var localNetworkOnly: Boolean by booleanPref(KEY_LOCAL_NETWORK_ONLY, true)
 
     /** Detail pages play the item's theme song; one switch per system that serves theme music. */
-    var plexThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PLEX_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_PLEX_THEME_MUSIC, value) }
+    var plexThemeMusicEnabled: Boolean by booleanPref(KEY_PLEX_THEME_MUSIC, false)
 
-    var jellyfinThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_JELLYFIN_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_JELLYFIN_THEME_MUSIC, value) }
+    var jellyfinThemeMusicEnabled: Boolean by booleanPref(KEY_JELLYFIN_THEME_MUSIC, false)
 
-    var embyThemeMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_EMBY_THEME_MUSIC, false)
-        set(value) = prefs.edit { putBoolean(KEY_EMBY_THEME_MUSIC, value) }
+    var embyThemeMusicEnabled: Boolean by booleanPref(KEY_EMBY_THEME_MUSIC, false)
 
     /**
      * Shared theme-music volume for the singleton ThemeMusicPlayer (0–1).
@@ -868,18 +972,12 @@ class AppPreferences @Inject constructor(
         get() = prefs.getFloat(KEY_THEME_MUSIC_VOLUME, DEFAULT_THEME_MUSIC_VOLUME).coerceIn(0f, 1f)
         set(value) = prefs.edit { putFloat(KEY_THEME_MUSIC_VOLUME, value.coerceIn(0f, 1f)) }
 
-    var autoSelectDisplayVersion: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_SELECT_DISPLAY_VERSION, true)
-        set(value) = prefs.edit { putBoolean(KEY_AUTO_SELECT_DISPLAY_VERSION, value) }
+    var autoSelectDisplayVersion: Boolean by booleanPref(KEY_AUTO_SELECT_DISPLAY_VERSION, true)
 
     /** Global SVP gate: off keeps the filter out even where a preset saved an SVP mode. */
-    var svpAvailable: Boolean
-        get() = prefs.getBoolean(KEY_SVP_AVAILABLE, false)
-        set(value) = prefs.edit { putBoolean(KEY_SVP_AVAILABLE, value) }
+    var svpAvailable: Boolean by booleanPref(KEY_SVP_AVAILABLE, false)
 
-    var displayChangeNotificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DISPLAY_CHANGE_NOTIFICATIONS, false)
-        set(value) = prefs.edit { putBoolean(KEY_DISPLAY_CHANGE_NOTIFICATIONS, value) }
+    var displayChangeNotificationsEnabled: Boolean by booleanPref(KEY_DISPLAY_CHANGE_NOTIFICATIONS, false)
 
     /** Kodi-style: off, always, start_stop, or start. */
     var displayRefreshAdjustmentKey: String
@@ -912,23 +1010,15 @@ class AppPreferences @Inject constructor(
             }
         }
 
-    var allowDoubleRefreshRate: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_DOUBLE_REFRESH_RATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_DOUBLE_REFRESH_RATE, value) }
+    var allowDoubleRefreshRate: Boolean by booleanPref(KEY_ALLOW_DOUBLE_REFRESH_RATE, true)
 
-    var allowThreeTwoPulldown: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_THREE_TWO_PULLDOWN, true)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_THREE_TWO_PULLDOWN, value) }
+    var allowThreeTwoPulldown: Boolean by booleanPref(KEY_ALLOW_THREE_TWO_PULLDOWN, true)
 
     /** Double rate even when the native one exists (30→60 Hz instead of 30 Hz); on by default, off keeps native first. */
-    var preferDoubleRefreshRate: Boolean
-        get() = prefs.getBoolean(KEY_PREFER_DOUBLE_REFRESH_RATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PREFER_DOUBLE_REFRESH_RATE, value) }
+    var preferDoubleRefreshRate: Boolean by booleanPref(KEY_PREFER_DOUBLE_REFRESH_RATE, true)
 
     /** 50→100 / 60→120 Hz doubling; off by default because it doubles 4K GPU/composition work. */
-    var allowHighRefreshDoubling: Boolean
-        get() = prefs.getBoolean(KEY_ALLOW_HIGH_REFRESH_DOUBLING, false)
-        set(value) = prefs.edit { putBoolean(KEY_ALLOW_HIGH_REFRESH_DOUBLING, value) }
+    var allowHighRefreshDoubling: Boolean by booleanPref(KEY_ALLOW_HIGH_REFRESH_DOUBLING, false)
 
     /**
      * MPV/VLC GPU render buffer: auto | panel | ui. Panel renders at the physical HDMI mode (4K),
@@ -947,9 +1037,13 @@ class AppPreferences @Inject constructor(
      * The user picked an SVP mode in an SVP menu. Under playback mode Auto SVP runs only then;
      * a legacy stored value (e.g. old "auto" → light) must not start interpolation by itself.
      */
-    var svpExplicitChoice: Boolean
-        get() = prefs.getBoolean(KEY_SVP_EXPLICIT_CHOICE, false)
-        set(value) = prefs.edit { putBoolean(KEY_SVP_EXPLICIT_CHOICE, value) }
+    var svpExplicitChoice: Boolean by booleanPref(KEY_SVP_EXPLICIT_CHOICE, false)
+
+    /**
+     * Device state, not a setting: SVP quality presets that already held on this device (see
+     * SvpSessionMemory), so a seamless start begins at the final preset after an app restart too.
+     */
+    var svpQualityHeldKeys: String by stringPref("svp_quality_held_keys", "")
 
     /**
      * The user picked an MPV scaler, chroma/downscaler, sigmoid or deband value in an image menu.
@@ -957,9 +1051,7 @@ class AppPreferences @Inject constructor(
      * no longer replace these fields, so Lanczos or Deband can be chosen deliberately even though
      * they equal the defaults. Reset with the global playback profile.
      */
-    var mpvImageExplicitChoice: Boolean
-        get() = prefs.getBoolean(KEY_MPV_IMAGE_EXPLICIT_CHOICE, false)
-        set(value) = prefs.edit { putBoolean(KEY_MPV_IMAGE_EXPLICIT_CHOICE, value) }
+    var mpvImageExplicitChoice: Boolean by booleanPref(KEY_MPV_IMAGE_EXPLICIT_CHOICE, false)
 
     /**
      * MPV zero-copy (hwdec=mediacodec on vo=gpu) failed on this device; use mediacodec-copy.
@@ -975,11 +1067,57 @@ class AppPreferences @Inject constructor(
             else remove(KEY_MPV_ZERO_COPY_FAILED_VERSION)
         }
 
+    /**
+     * Static HDR10/HLG as raw planes on Vulkan ("Automatisch") failed on this device: later plans
+     * keep HDR on copy-back. Separate from [mpvRawPlanesFailed] so an HDR-only limit (10-bit
+     * planes) does not move SDR plane shaders to the RGB import. Bound to the app version.
+     */
+    var mpvHdrPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_HDR_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_HDR_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_HDR_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_HDR_PLANES_FAILED_VERSION)
+        }
+
+    /**
+     * Video formats (mpv's video-format, e.g. "h264") whose zero-copy route on vo=gpu
+     * (MediaCodec frames through AImageReader) froze the player on this device while it played.
+     * Later starts of these formats reopen on copy-back right after loading: still MediaCodec
+     * hardware decoding, never the CPU. Written synchronously, because a frozen player ends in a
+     * process restart. Bound to the app version like [mpvZeroCopyFailed]; Settings clears it.
+     */
+    var mpvZeroCopyHangFormats: Set<String>
+        get() = if (prefs.getInt(KEY_MPV_ZERO_COPY_HANG_VERSION, -1) != com.ambient.tv.BuildConfig.VERSION_CODE) emptySet()
+            else prefs.getStringSet(KEY_MPV_ZERO_COPY_HANG_FORMATS, emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit(commit = true) {
+            if (value.isEmpty()) {
+                remove(KEY_MPV_ZERO_COPY_HANG_FORMATS)
+                remove(KEY_MPV_ZERO_COPY_HANG_VERSION)
+            } else {
+                putStringSet(KEY_MPV_ZERO_COPY_HANG_FORMATS, value.toSet())
+                putInt(KEY_MPV_ZERO_COPY_HANG_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            }
+        }
+
+    /**
+     * MPV's raw-plane AHB import (Y/UV images) failed on this device, e.g. MediaTek NV21 buffers
+     * that Mali exposes only as an Android external format. Later plans keep zero-copy on the
+     * RGB import instead. Bound to the app version like [mpvZeroCopyFailed]; Settings clears both.
+     */
+    var mpvRawPlanesFailed: Boolean
+        get() = mpvZeroCopyLockActive(prefs.getBoolean(KEY_MPV_RAW_PLANES_FAILED, false),
+            prefs.getInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, -1), com.ambient.tv.BuildConfig.VERSION_CODE)
+        set(value) = prefs.edit {
+            putBoolean(KEY_MPV_RAW_PLANES_FAILED, value)
+            if (value) putInt(KEY_MPV_RAW_PLANES_FAILED_VERSION, com.ambient.tv.BuildConfig.VERSION_CODE)
+            else remove(KEY_MPV_RAW_PLANES_FAILED_VERSION)
+        }
+
     /** Kodi-style pause after an app-requested display mode change; 0 is off, 0.5 s steps up to 20 s. */
     /** Kodi's "Sync playback to display": mpv video-sync=display-resample on GPU outputs. */
-    var syncPlaybackToDisplay: Boolean
-        get() = prefs.getBoolean(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
-        set(value) = prefs.edit { putBoolean(KEY_SYNC_PLAYBACK_TO_DISPLAY, value) }
+    var syncPlaybackToDisplay: Boolean by booleanPref(KEY_SYNC_PLAYBACK_TO_DISPLAY, false)
 
     var displaySwitchPauseMs: Int
         get() = normalizeDisplaySwitchPauseMs(prefs.getInt(KEY_DISPLAY_SWITCH_PAUSE_MS, 0))
@@ -990,21 +1128,13 @@ class AppPreferences @Inject constructor(
         get() = MediaSelectionPreferences.normalize(prefs.getString(KEY_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.DETAILS))
         set(value) = prefs.edit { putString(KEY_MEDIA_SELECTION_BEHAVIOR, MediaSelectionPreferences.normalize(value)) }
 
-    var showLibraryRowsOnHome: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_LIBRARY_ROWS_ON_HOME, false)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_LIBRARY_ROWS_ON_HOME, value) }
+    var showLibraryRowsOnHome: Boolean by booleanPref(KEY_SHOW_LIBRARY_ROWS_ON_HOME, false)
 
-    var showContinueWatchingRow: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_CONTINUE_HUB, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_CONTINUE_HUB, value) }
+    var showContinueWatchingRow: Boolean by booleanPref(KEY_SHOW_CONTINUE_HUB, true)
 
-    var showRecentHomeRows: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_RECENT_HUBS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_RECENT_HUBS, value) }
+    var showRecentHomeRows: Boolean by booleanPref(KEY_SHOW_RECENT_HUBS, true)
 
-    var showCollectionHomeRows: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_COLLECTION_HUBS, true)
-        set(value) = prefs.edit { putBoolean(KEY_SHOW_COLLECTION_HUBS, value) }
+    var showCollectionHomeRows: Boolean by booleanPref(KEY_SHOW_COLLECTION_HUBS, true)
 
     /** 0 disables periodic Plex refresh. Non-zero values are seconds. */
     var plexAutoRefreshIntervalSeconds: Int
@@ -1039,9 +1169,7 @@ class AppPreferences @Inject constructor(
      * Requests larger artwork from media providers for 4K/high-density TV UIs.
      * Kept opt-in because the larger images increase network traffic, server work and disk cache use.
      */
-    var highQualityAssetsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_HIGH_QUALITY_ASSETS, false)
-        set(value) = prefs.edit { putBoolean(KEY_HIGH_QUALITY_ASSETS, value) }
+    var highQualityAssetsEnabled: Boolean by booleanPref(KEY_HIGH_QUALITY_ASSETS, false)
 
     /** Card image memory in MB; 0 keeps the automatic budget. Read once when the app starts. */
     var imageCacheMb: Int
@@ -1049,9 +1177,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("image_cache_mb", value.takeIf { it in IMAGE_CACHE_CHOICES_MB } ?: 0) }
 
     /** Card images decode at most at a 1080p UI's pixel size, also on 4K UIs. */
-    var cardImages1080: Boolean
-        get() = prefs.getBoolean("card_images_1080", false)
-        set(value) = prefs.edit { putBoolean("card_images_1080", value) }
+    var cardImages1080: Boolean by booleanPref("card_images_1080", false)
 
     /** Seed once before composition; explicit and restored values always win. */
     fun initializeUiScale(isTelevision: Boolean, displayWidth: Int, displayHeight: Int) {
@@ -1101,6 +1227,11 @@ class AppPreferences @Inject constructor(
         get() = com.ambient.tv.ui.theme.AccentMotionMode.fromKey(prefs.getString(KEY_ACCENT_MOTION, null)).key
         set(value) = prefs.edit { putString(KEY_ACCENT_MOTION, com.ambient.tv.ui.theme.AccentMotionMode.fromKey(value).key) }
 
+    /** The motion's light gesture, independent of the material; "material" keeps each material's own. */
+    var accentGestureKey: String
+        get() = com.ambient.tv.ui.theme.AccentGesture.normalizedKey(prefs.getString(KEY_ACCENT_GESTURE, null))
+        set(value) = prefs.edit { putString(KEY_ACCENT_GESTURE, com.ambient.tv.ui.theme.AccentGesture.normalizedKey(value)) }
+
     var accentColorKey: String
         get() = normalizedAccentKey(prefs.getString(KEY_ACCENT_COLOR, "gold") ?: "gold")
         set(value) = prefs.edit { putString(KEY_ACCENT_COLOR, value) }
@@ -1118,13 +1249,9 @@ class AppPreferences @Inject constructor(
         }
 
     /** Off by default: playback status reuses the main accent until a second color is opted into. */
-    var dualAccentEnabled: Boolean
-        get() = prefs.getBoolean(KEY_DUAL_ACCENT_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_DUAL_ACCENT_ENABLED, value) }
+    var dualAccentEnabled: Boolean by booleanPref(KEY_DUAL_ACCENT_ENABLED, false)
 
-    var themeModeKey: String
-        get() = prefs.getString(KEY_THEME_MODE, "dark") ?: "dark"
-        set(value) = prefs.edit { putString(KEY_THEME_MODE, value) }
+    var themeModeKey: String by stringPref(KEY_THEME_MODE, "dark")
 
     var uiHdrModeKey: String
         get() = com.ambient.tv.ui.display.normalizedUiHdrMode(prefs.getString("ui_hdr_mode", "auto"))
@@ -1141,9 +1268,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("sdr_to_hdr_reference_white_nits", com.ambient.tv.ui.display.normalizedSdrReferenceWhiteNits(value)) }
 
     /** Stored opt-in; the HDR mode and output capabilities gate its runtime effect. */
-    var sdrToHdrEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SDR_TO_HDR_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_SDR_TO_HDR_ENABLED, value) }
+    var sdrToHdrEnabled: Boolean by booleanPref(KEY_SDR_TO_HDR_ENABLED, false)
 
     /**
      * Legacy single performance switch: auto | balanced | maximum | low.
@@ -1176,27 +1301,56 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt("frame_drop_test_seconds", if (value in 2..60) value else 0) }
 
     /** The frame-drop overlay shows its history graph instead of the compact bar. */
-    var frameDropOverlayHistory: Boolean
-        get() = prefs.getBoolean("frame_drop_overlay_history", false)
-        set(value) = prefs.edit { putBoolean("frame_drop_overlay_history", value) }
+    var frameDropOverlayHistory: Boolean by booleanPref("frame_drop_overlay_history", false)
 
     fun effectiveUiPerformanceModeKey(): String = uiPerformanceModeKey ?: performanceModeKey
 
     fun effectivePlaybackPerformanceModeKey(): String = playbackPerformanceModeKey ?: performanceModeKey
 
-    var homeBackgroundEverywhere: Boolean
-        get() = prefs.getBoolean(KEY_HOME_BACKGROUND_EVERYWHERE, false)
-        set(value) = prefs.edit { putBoolean(KEY_HOME_BACKGROUND_EVERYWHERE, value) }
+    var homeBackgroundEverywhere: Boolean by booleanPref(KEY_HOME_BACKGROUND_EVERYWHERE, false)
 
-    var focusArtworkBackdrop: Boolean
-        get() = prefs.getBoolean(KEY_FOCUS_ARTWORK_BACKDROP, true)
-        set(value) = prefs.edit { putBoolean(KEY_FOCUS_ARTWORK_BACKDROP, value) }
+    var focusArtworkBackdrop: Boolean by booleanPref(KEY_FOCUS_ARTWORK_BACKDROP, true)
+
+    /** Emits the key of every preference write (null when all were cleared). */
+    fun keyChanges(): kotlinx.coroutines.flow.Flow<String?> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> trySend(key) }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
 
     /** Emits on every preference write; callers derive and de-duplicate what they care about. */
     fun changes(): kotlinx.coroutines.flow.Flow<Unit> =
         kotlinx.coroutines.flow.callbackFlow {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
             prefs.registerOnSharedPreferenceChangeListener(listener)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
+    /** Subscribe before the first read; unrelated preference writes do not wake Moonlight. */
+    internal fun moonlightConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == null || key == "moonlight_enabled" || key == "moonlight_hosts") trySend(Unit)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+
+    /** Subscribe before the first read so enable/import cannot race the startup guide gate. */
+    internal fun tvheadendConfigurationChanges(): kotlinx.coroutines.flow.Flow<Unit> =
+        kotlinx.coroutines.flow.callbackFlow {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                when (key) {
+                    null, KEY_TVH_ENABLED, KEY_TVH_HOST, KEY_TVH_LOGIN_STATE, KEY_TVH_LOGIN_VERIFIED,
+                    KEY_TVH_PORT, KEY_TVH_HTSP_PORT, KEY_TVH_HTTPS, KEY_TVH_USERNAME,
+                    KEY_METADATA_LANGUAGE -> trySend(Unit)
+                    else -> Unit
+                }
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(Unit)
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
@@ -1248,9 +1402,7 @@ class AppPreferences @Inject constructor(
         }
 
     /** Kodi-like menu/navigation clicks. Opt-in; hard-off under Sparsam via PerformanceProfile. */
-    var navSoundsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NAV_SOUNDS_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_NAV_SOUNDS_ENABLED, value) }
+    var navSoundsEnabled: Boolean by booleanPref(KEY_NAV_SOUNDS_ENABLED, false)
 
     /** 0f..1f linear gain for [navSoundsEnabled]; default ~30%. */
     var navSoundsVolume: Float
@@ -1278,15 +1430,257 @@ class AppPreferences @Inject constructor(
             playerOsdModeIconRevision.intValue++
         }
 
+    /** Artwork, title and details above the timeline; off keeps a minimal OSD. Reactive like the mode icon. */
+    private val playerOsdHeaderRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    var playerOsdHeaderVisible: Boolean
+        get() {
+            playerOsdHeaderRevision.intValue
+            return prefs.getBoolean("player_osd_header_visible", true)
+        }
+        set(value) {
+            prefs.edit { putBoolean("player_osd_header_visible", value) }
+            playerOsdHeaderRevision.intValue++
+        }
+
     /** OSD row with renderer, codec, HDR and similar stream badges. */
-    var playerTechBadgesVisible: Boolean
-        get() = prefs.getBoolean(KEY_PLAYER_TECH_BADGES_VISIBLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PLAYER_TECH_BADGES_VISIBLE, value) }
+    var playerTechBadgesVisible: Boolean by booleanPref(KEY_PLAYER_TECH_BADGES_VISIBLE, true)
 
     /** Action-bar buttons hidden per player, as "PLAYER/BUTTON"; new buttons start visible. */
     var osdHiddenButtons: Set<String>
         get() = prefs.getStringSet(KEY_OSD_HIDDEN_BUTTONS, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
+
+    private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    private val performanceActivationRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val performanceActivationRevision: Int get() = performanceActivationRevisionState.intValue
+    /** 0 = off, 1 = manual, 2 = always. Legacy enabled settings migrate to always. */
+    var performanceOsdMode: Int
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getInt("performance_osd_activation", if (prefs.getBoolean("performance_osd_enabled", false)) 2 else 0).coerceIn(0, 2)
+        }
+        set(value) {
+            val mode = value.coerceIn(0, 2)
+            if (mode == performanceOsdMode) return
+            prefs.edit { putInt("performance_osd_activation", mode); putBoolean("performance_osd_enabled", mode == 2) }
+            performanceActivationRevisionState.intValue++
+            performanceOsdRevision.intValue++
+        }
+    /** Compatibility with older backups and clients. Never represents a temporary session override. */
+    var performanceOsdEnabled: Boolean
+        get() = performanceOsdMode == 2
+        set(value) { performanceOsdMode = if (value) 2 else 0 }
+    var gameFrameDiagnosticsMode: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdPosition: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", -1).coerceIn(-1, 5) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(-1, 5)) }; performanceOsdRevision.intValue++ }
+    /** Stable per-card anchor keys, independent of activation and renderer. */
+    var statisticsCardPositions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_positions", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardPosition(card: String): Int =
+        if (card == "hardware") performanceOsdPosition
+        else statisticsCardPositions.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in -1..5 } ?: -1
+    fun setStatisticsCardPosition(card: String, anchor: Int) {
+        if (card == "hardware") { performanceOsdPosition = anchor; return }
+        statisticsCardPositions = statisticsCardPositions.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${anchor.coerceIn(-1, 5)}"
+    }
+    var statisticsCardLevels: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_levels", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardLevel(card: String): Int =
+        statisticsCardLevels.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..4 } ?: when (card) {
+            "fps", "nerds" -> 3
+            "drops" -> 0
+            "game" -> when (performanceOsdLevel) { 0 -> 1; 1 -> 2; else -> 3 }
+            "pacing", "transport" -> 3
+            else -> if (performanceOsdLevel == 2) 3 else performanceOsdLevel
+        }
+    fun setStatisticsCardLevel(card: String, level: Int) {
+        statisticsCardLevels = statisticsCardLevels.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${level.coerceIn(0, 4)}"
+        // Older clients and dedicated engine integrations still understand three collection levels.
+        if (card == "hardware") performanceOsdLevel = level.coerceIn(0, 2)
+    }
+    var statisticsCardMetrics: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
+            }.toSet()
+            prefs.edit { putStringSet("statistics_card_metrics", valid) }
+            performanceOsdRevision.intValue++
+        }
+    /** Empty set is explicit; absent card means the normal preset initializes Custom. */
+    fun statisticsCardMetricIds(card: String): Set<String>? {
+        val entries = statisticsCardMetrics.filter { it.substringBefore('=') == card }
+        return if (entries.isEmpty()) null else entries.map { it.substringAfter('=') }.filter { it.isNotEmpty() }.toSet()
+    }
+    fun setStatisticsCardMetricIds(card: String, ids: Set<String>) {
+        statisticsCardMetrics = statisticsCardMetrics.filterNot { it.substringBefore('=') == card }.toSet() +
+            ids.map { "$card=$it" } + "$card="
+    }
+    var statisticsCardActivation: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_activation", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                it.substringAfter('=', "") in setOf("0", "1") }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_activation", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardEnabled(card: String, default: Boolean): Boolean =
+        statisticsCardActivation.firstOrNull { it.substringBefore('=') == card }?.substringAfter('=')?.let { it == "1" } ?: default
+    fun setStatisticsCardEnabled(card: String, enabled: Boolean) {
+        statisticsCardActivation = statisticsCardActivation.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${if (enabled) 1 else 0}"
+    }
+    // Optional per-card overrides. Missing entries retain the earlier shared defaults.
+    var statisticsCardOptions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_options", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                val key = entry.substringBefore('=')
+                val card = key.substringBefore(':')
+                val option = key.substringAfter(':', "")
+                val number = entry.substringAfter('=', "").toIntOrNull()
+                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    number != null && when (option) {
+                        "priority" -> number in 0..9
+                        "offset" -> number in -120..120
+                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "graphMode" -> number in 0..4
+                        "graphHeight" -> number in setOf(48, 76, 104)
+                        "interval" -> number in setOf(500, 1000, 2000, 5000)
+                        "window" -> number in setOf(15, 30, 60, 120)
+                        else -> option.matches(Regex("graph_[A-Za-z0-9_:]{1,48}")) && number in 0..1
+                    }
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_options", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardOption(card: String, option: String, fallback: Int): Int =
+        statisticsCardOptions.firstOrNull { it.substringBefore('=') == "$card:$option" }
+            ?.substringAfter('=')?.toIntOrNull() ?: fallback
+    fun setStatisticsCardOption(card: String, option: String, value: Int) {
+        val key = "$card:$option"
+        statisticsCardOptions = statisticsCardOptions.filterNot { it.substringBefore('=') == key }.toSet() + "$key=$value"
+    }
+    var statisticsCardsCombined: Boolean
+        get() = statisticsCardOption("hardware", "joined", 0) != 0
+        set(value) { setStatisticsCardOption("hardware", "joined", if (value) 1 else 0) }
+    fun statisticsGraphSelected(card: String, metric: String, fallback: Boolean): Boolean =
+        statisticsCardOption(card, "graph_$metric", if (fallback) 1 else 0) != 0
+    fun statisticsGraphMode(card: String, fallback: Int): Int = statisticsCardOption(card, "graphMode", fallback)
+    fun statisticsGraphHeight(card: String): Int = statisticsCardOption(card, "graphHeight", 76)
+    fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =
+        statisticsCardOption(card, "interval", fallback.toInt()).toLong()
+    fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
+    fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
+
+    /** Save slots only contain statistics configuration, never credentials or runtime measurements. */
+    var statisticsProfiles: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_profiles", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.length <= 2048 &&
+                (it.substringBefore('|').toIntOrNull()?.let { slot -> slot in 1..3 } == true) &&
+                it.split('|', limit = 3).size == 3 }.sorted().take(4096).toSet()
+            prefs.edit { putStringSet("statistics_profiles", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun hasStatisticsProfile(slot: Int): Boolean = "$slot|saved|1" in statisticsProfiles
+    fun saveStatisticsProfile(slot: Int) {
+        if (slot !in 1..3) return
+        val groups = mapOf("position" to statisticsCardPositions, "level" to statisticsCardLevels,
+            "metric" to statisticsCardMetrics, "activation" to statisticsCardActivation, "option" to statisticsCardOptions)
+        val scalar = listOf("hardwarePosition=$performanceOsdPosition", "hardwareLevel=$performanceOsdLevel",
+            "mode=$performanceOsdMode", "gameMode=$gameFrameDiagnosticsMode", "opacity=$performanceOsdOpacity",
+            "interval=$performanceOsdInterval", "window=$performanceGraphWindowSeconds",
+            "smooth=${if (performanceGraphSmooth) 1 else 0}", "scale=${if (performanceGraphAutoScale) 1 else 0}",
+            "history=${if (performanceGraphCpu) 1 else 0}", "graphMetric=$performanceGraphMetric",
+            "dropHistory=${if (frameDropOverlayHistory) 1 else 0}")
+        statisticsProfiles = statisticsProfiles.filterNot { it.startsWith("$slot|") }.toSet() +
+            groups.flatMap { (group, entries) -> entries.map { "$slot|$group|$it" } } +
+            scalar.map { "$slot|scalar|$it" } + "$slot|saved|1"
+    }
+    fun loadStatisticsProfile(slot: Int) {
+        if (!hasStatisticsProfile(slot)) return
+        val entries = statisticsProfiles.filter { it.startsWith("$slot|") }.map { it.split('|', limit = 3) }
+        fun group(name: String) = entries.filter { it[1] == name }.map { it[2] }.toSet()
+        val scalar = group("scalar").sorted().associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        statisticsCardPositions = group("position")
+        statisticsCardLevels = group("level")
+        statisticsCardMetrics = group("metric")
+        statisticsCardActivation = group("activation")
+        statisticsCardOptions = group("option")
+        scalar["hardwarePosition"]?.toIntOrNull()?.let { performanceOsdPosition = it }
+        scalar["hardwareLevel"]?.toIntOrNull()?.let { performanceOsdLevel = it }
+        scalar["mode"]?.toIntOrNull()?.let { performanceOsdMode = it }
+        scalar["gameMode"]?.toIntOrNull()?.let { gameFrameDiagnosticsMode = it }
+        scalar["opacity"]?.toIntOrNull()?.let { performanceOsdOpacity = it }
+        scalar["interval"]?.toLongOrNull()?.let { performanceOsdInterval = it }
+        scalar["window"]?.toIntOrNull()?.let { performanceGraphWindowSeconds = it }
+        scalar["smooth"]?.let { performanceGraphSmooth = it == "1" }
+        scalar["scale"]?.let { performanceGraphAutoScale = it == "1" }
+        scalar["history"]?.let { performanceGraphCpu = it == "1" }
+        scalar["graphMetric"]?.let { performanceGraphMetric = it }
+        scalar["dropHistory"]?.let { frameDropOverlayHistory = it == "1" }
+    }
+    var performanceOsdOpacity: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
+        set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
+    var performanceGraphWindowSeconds: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_graph_window", 60).takeIf { it in listOf(15, 30, 60, 120) } ?: 60 }
+        set(value) { prefs.edit { putInt("performance_graph_window", value.takeIf { it in listOf(15, 30, 60, 120) } ?: 60) }; performanceOsdRevision.intValue++ }
+    var performanceGraphSmooth: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_smooth", true) }
+        set(value) { prefs.edit { putBoolean("performance_graph_smooth", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphAutoScale: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_auto_scale", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_auto_scale", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphMetric: String
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getString("performance_graph_metric", "app_cpu")?.takeIf(::validPerformanceGraphMetric) ?: "app_cpu"
+        }
+        set(value) {
+            prefs.edit { putString("performance_graph_metric", value.takeIf(::validPerformanceGraphMetric) ?: "app_cpu") }
+            performanceOsdRevision.intValue++
+        }
+    private fun validPerformanceGraphMetric(value: String): Boolean =
+        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram",
+            "stream:network_gap", "stream:output_discard", "stream:callback_deficit",
+            "stream:rtt", "stream:release_latency", "stream:input_dispatch") ||
+            (value.startsWith("core:") && value.substringAfter(':').toIntOrNull()?.let { it in 0..255 } == true)
+    var performanceGraphCpu: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_cpu", value) }; performanceOsdRevision.intValue++ }
+    var performanceOsdLevel: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
+        set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdInterval: Long
+        get() { performanceOsdRevision.intValue; return prefs.getLong("performance_osd_interval", 1000L).takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L }
+        set(value) { prefs.edit { putLong("performance_osd_interval", value.takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L) }; performanceOsdRevision.intValue++ }
 
     private val liveTvOptionsRevision = androidx.compose.runtime.mutableIntStateOf(0)
     var liveTimeshiftEnabled: Boolean
@@ -1317,13 +1711,9 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_TVH_PLAYBACK_BACKEND, value.takeIf { it in PLAYBACK_BACKENDS } ?: "media3") }
 
     /** Android system PiP on phones when the user leaves while video is playing. */
-    var autoPictureInPicture: Boolean
-        get() = prefs.getBoolean(KEY_HANDHELD_AUTO_PIP, true)
-        set(value) = prefs.edit { putBoolean(KEY_HANDHELD_AUTO_PIP, value) }
+    var autoPictureInPicture: Boolean by booleanPref(KEY_HANDHELD_AUTO_PIP, true)
 
-    var visibleBackgroundVideoPlayback: Boolean
-        get() = prefs.getBoolean(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, false)
-        set(value) = prefs.edit { putBoolean(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, value) }
+    var visibleBackgroundVideoPlayback: Boolean by booleanPref(KEY_VISIBLE_BACKGROUND_VIDEO_PLAYBACK, false)
 
     var backgroundVideoDimPercent: Int
         get() = prefs.getInt("background_video_dim_percent", 75).coerceIn(60, 90)
@@ -1338,9 +1728,14 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("mpv_video_decoder", value.takeIf { it in MPV_VIDEO_DECODERS } ?: "auto") }
 
     /** MPV: HDR10 on an HDR10 display through gpu-next/Vulkan so shaders run (off = direct surface). */
-    var mpvHdrGpuEnabled: Boolean
-        get() = prefs.getBoolean("mpv_hdr_gpu", false)
-        set(value) = prefs.edit { putBoolean("mpv_hdr_gpu", value) }
+    var mpvHdrGpuEnabled: Boolean by booleanPref("mpv_hdr_gpu", false)
+
+    /** MPV Vulkan on Arm Mali: intermediate images without storage usage so AFBC keeps them compressed (expert, off). */
+    var mpvFragmentFbos: Boolean by booleanPref("mpv_fragment_fbos", false)
+
+    var vlcHdrGpuEnabled: Boolean by booleanPref("vlc_hdr_gpu", false)
+
+    var vlcExperimentalFeaturesEnabled: Boolean by booleanPref("vlc_experimental_features_enabled", false)
 
     var vlcVideoOutputModeKey: String
         get() = prefs.getString("vlc_video_output_mode", "auto").takeIf { it in VLC_VIDEO_OUTPUT_MODES } ?: "auto"
@@ -1388,13 +1783,73 @@ class AppPreferences @Inject constructor(
         } ?: emptyMap()
         set(value) { titlePrefs.edit { putString("video_scope_choices_v1", json.encodeToString(value)) } }
 
+    /** Only renderer selection inputs, not unrelated settings/progress writes.
+     * Raw snapshots are private and never leave preferences or appear in playback diagnostics.
+     * Comparing the values also catches imports/resets that bypass individual setters.
+     */
+    private data class RendererPolicyInputs(
+        val backend: String,
+        val title: String?,
+        val scoped: String?,
+        val resolution: String?,
+    )
+    private var rendererPolicyInputs: RendererPolicyInputs? = null
+    private var rendererPolicyRevision = 0L
+
+    @Synchronized
+    internal fun rendererPolicyVersion(): Long {
+        val inputs = RendererPolicyInputs(playbackBackendKey,
+            titlePrefs.getString("title_video_settings_v1", null),
+            titlePrefs.getString("scoped_video_settings_v1", null),
+            prefs.getString("resolution_video_profiles_width_v2", null)
+                ?: prefs.getString("resolution_video_profiles_v1", null))
+        if (inputs != rendererPolicyInputs) {
+            rendererPolicyInputs = inputs
+            rendererPolicyRevision++
+        }
+        return rendererPolicyRevision
+    }
+
+    /**
+     * Own SVP profiles (see [SvpProfile]). A fresh install starts with the templates; once the
+     * list was stored (also emptied), it is used as is.
+     */
+    var svpProfiles: List<SvpProfile>
+        get() = prefs.getString(KEY_SVP_PROFILES, null)?.let { raw ->
+            runCatching { decodeCached(KEY_SVP_PROFILES, raw) { json.decodeFromString<List<SvpProfile>>(it) } }.getOrNull()
+        }?.map(SvpProfile::normalized)?.distinctBy(SvpProfile::id)?.take(SvpProfile.MAX_PROFILES)
+            ?: SvpProfile.templates
+        set(value) = prefs.edit {
+            putString(KEY_SVP_PROFILES, json.encodeToString(value.map(SvpProfile::normalized).distinctBy(SvpProfile::id)
+                .take(SvpProfile.MAX_PROFILES)))
+        }
+
+    /**
+     * After [id] was updated or deleted: every stored place linked to it (both players, title,
+     * series/season and resolution profiles) takes the profile's current values.
+     */
+    fun relinkSvpProfile(id: String) {
+        val profiles = svpProfiles
+        mpvImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { mpvImageOptions = it } }
+        vlcImageOptions.let { old -> old.relinkedSvp(profiles, id).takeIf { it != old }?.let { vlcImageOptions = it } }
+        fun TitleVideoSettings.relinked() = copy(mpv = mpv?.relinkedSvp(profiles, id), vlc = vlc?.relinkedSvp(profiles, id))
+        titleVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { titleVideoSettings = it } }
+        scopedVideoSettings.let { old -> old.mapValues { it.value.relinked() }.takeIf { it != old }?.let { scopedVideoSettings = it } }
+        resolutionVideoProfiles.let { old ->
+            old.mapValues { it.value.copy(mpv = it.value.mpv?.relinkedSvp(profiles, id), vlc = it.value.vlc?.relinkedSvp(profiles, id)) }
+                .takeIf { it != old }?.let { resolutionVideoProfiles = it }
+        }
+    }
+
     /** Width presets use a new storage key; preserve v1 so collapsed height variants can be recovered. */
     var resolutionVideoProfiles: Map<String, ResolutionVideoProfile>
         get() {
             val current = prefs.getString("resolution_video_profiles_width_v2", null)
             val raw = current ?: prefs.getString("resolution_video_profiles_v1", null) ?: return emptyMap()
             val profiles = runCatching {
-                VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(raw))
+                decodeCached("resolution_video_profiles_width_v2", raw) {
+                    VideoResolutionClass.migrateProfiles(json.decodeFromString<Map<String, ResolutionVideoProfile>>(it))
+                }
             }.getOrNull() ?: return emptyMap()
             if (current == null) prefs.edit { putString("resolution_video_profiles_width_v2", json.encodeToString(profiles)) }
             return profiles
@@ -1434,9 +1889,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_MPV_SCALING_FILTER, "lanczos").takeIf { it in MPV_SCALING_FILTERS } ?: "lanczos"
         set(value) = prefs.edit { putString(KEY_MPV_SCALING_FILTER, value.takeIf { it in MPV_SCALING_FILTERS } ?: "lanczos") }
 
-    var mpvDebandEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MPV_DEBAND, true)
-        set(value) = prefs.edit { putBoolean(KEY_MPV_DEBAND, value) }
+    var mpvDebandEnabled: Boolean by booleanPref(KEY_MPV_DEBAND, true)
 
     var vlcScalingFilterKey: String
         get() = prefs.getString(KEY_VLC_SCALING_FILTER, "bilinear").takeIf { it in VLC_SCALING_FILTERS } ?: "bilinear"
@@ -1475,17 +1928,11 @@ class AppPreferences @Inject constructor(
         }
     }
 
-    var audioVisualizerModeKey: String
-        get() = prefs.getString(KEY_AUDIO_VISUALIZER_MODE, "projectm") ?: "projectm"
-        set(value) = prefs.edit { putString(KEY_AUDIO_VISUALIZER_MODE, value) }
+    var audioVisualizerModeKey: String by stringPref(KEY_AUDIO_VISUALIZER_MODE, "projectm")
 
-    var projectmShowPresetName: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_SHOW_PRESET_NAME, true)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_SHOW_PRESET_NAME, value) }
+    var projectmShowPresetName: Boolean by booleanPref(KEY_PROJECTM_SHOW_PRESET_NAME, true)
 
-    var projectmPresetShuffle: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_PRESET_SHUFFLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_PRESET_SHUFFLE, value) }
+    var projectmPresetShuffle: Boolean by booleanPref(KEY_PROJECTM_PRESET_SHUFFLE, true)
 
     var projectmPresetIntervalSeconds: Int
         get() = prefs.getInt(KEY_PROJECTM_PRESET_INTERVAL, 60).coerceIn(10, 600)
@@ -1495,26 +1942,21 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_PROJECTM_TRANSITION_SECONDS, 2).coerceIn(0, 10)
         set(value) = prefs.edit { putInt(KEY_PROJECTM_TRANSITION_SECONDS, value.coerceIn(0, 10)) }
 
-    var projectmQualityKey: String
-        get() = prefs.getString(KEY_PROJECTM_QUALITY, "balanced") ?: "balanced"
-        set(value) = prefs.edit { putString(KEY_PROJECTM_QUALITY, value) }
+    var projectmQualityKey: String by stringPref(KEY_PROJECTM_QUALITY, "balanced")
 
     var projectmResolutionKey: String
         get() = com.ambient.tv.ui.common.projectm.ProjectMRenderResolution.normalize(prefs.getString(KEY_PROJECTM_RESOLUTION, null))
         set(value) = prefs.edit { putString(KEY_PROJECTM_RESOLUTION, com.ambient.tv.ui.common.projectm.ProjectMRenderResolution.normalize(value)) }
 
-    var projectmHdr4kAllowed: Boolean
-        get() = prefs.getBoolean(KEY_PROJECTM_HDR_4K, false)
-        set(value) = prefs.edit { putBoolean(KEY_PROJECTM_HDR_4K, value) }
+    var projectmHdr4kAllowed: Boolean by booleanPref(KEY_PROJECTM_HDR_4K, false)
 
-    var projectmPresetCategoryKey: String
-        get() = prefs.getString(KEY_PROJECTM_CATEGORY, "all") ?: "all"
-        set(value) = prefs.edit { putString(KEY_PROJECTM_CATEGORY, value) }
+    /** projectM HDR only: widen BT.709 preset colours towards P3 (stylistic, off by default). */
+    var projectmHdrVivid: Boolean by booleanPref(KEY_PROJECTM_HDR_VIVID, false)
+
+    var projectmPresetCategoryKey: String by stringPref(KEY_PROJECTM_CATEGORY, "all")
 
 
-    var youtubeSponsorBlockEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_SPONSORBLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_SPONSORBLOCK, value) }
+    var youtubeSponsorBlockEnabled: Boolean by booleanPref(KEY_YOUTUBE_SPONSORBLOCK, true)
 
     /** SponsorBlock action per category (see SponsorBlockCategories). */
     var youtubeSponsorBlockModes: Map<String, String>
@@ -1522,34 +1964,22 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString("youtube_sponsorblock_modes", com.ambient.tv.youtube.SponsorBlockCategories.format(value)) }
 
     /** SmartTube: offer YouTube's automatically generated captions. */
-    var youtubeAutoCaptions: Boolean
-        get() = prefs.getBoolean("youtube_auto_captions", true)
-        set(value) = prefs.edit { putBoolean("youtube_auto_captions", value) }
+    var youtubeAutoCaptions: Boolean by booleanPref("youtube_auto_captions", true)
 
     /** SmartTube: no watch history and positions are sent to YouTube. */
-    var youtubeHistoryPaused: Boolean
-        get() = prefs.getBoolean("youtube_history_paused", false)
-        set(value) = prefs.edit { putBoolean("youtube_history_paused", value) }
+    var youtubeHistoryPaused: Boolean by booleanPref("youtube_history_paused", false)
 
     /** SmartTube: Shorts are left out of Home, Subscriptions, channels and search (not the Shorts section). */
-    var youtubeHideShorts: Boolean
-        get() = prefs.getBoolean("youtube_hide_shorts", false)
-        set(value) = prefs.edit { putBoolean("youtube_hide_shorts", value) }
+    var youtubeHideShorts: Boolean by booleanPref("youtube_hide_shorts", false)
 
     /** SmartTube: live and upcoming streams are left out of Subscriptions. */
-    var youtubeHideLiveInSubscriptions: Boolean
-        get() = prefs.getBoolean("youtube_hide_live_subscriptions", false)
-        set(value) = prefs.edit { putBoolean("youtube_hide_live_subscriptions", value) }
+    var youtubeHideLiveInSubscriptions: Boolean by booleanPref("youtube_hide_live_subscriptions", false)
 
     /** SmartTube: DeArrow community titles and thumbnails instead of clickbait. */
-    var youtubeDeArrow: Boolean
-        get() = prefs.getBoolean("youtube_dearrow", false)
-        set(value) = prefs.edit { putBoolean("youtube_dearrow", value) }
+    var youtubeDeArrow: Boolean by booleanPref("youtube_dearrow", false)
 
     /** False: no SponsorBlock marks or buttons; every category not set to "off" is skipped automatically. */
-    var youtubeSponsorBlockShowSegments: Boolean
-        get() = prefs.getBoolean("youtube_sponsorblock_show_segments", true)
-        set(value) = prefs.edit { putBoolean("youtube_sponsorblock_show_segments", value) }
+    var youtubeSponsorBlockShowSegments: Boolean by booleanPref("youtube_sponsorblock_show_segments", true)
 
     /** What the player does per category, with [youtubeSponsorBlockShowSegments] applied. */
     val youtubeSponsorBlockEffectiveModes: Map<String, String>
@@ -1561,13 +1991,9 @@ class AppPreferences @Inject constructor(
      * SmartTube's own subtitle switch, independent of the app-wide subtitle mode (whose default
      * is off): on shows captions in the viewer's language, off hides them for SmartTube only.
      */
-    var youtubeSubtitlesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_SUBTITLES, true)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_SUBTITLES, value) }
+    var youtubeSubtitlesEnabled: Boolean by booleanPref(KEY_YOUTUBE_SUBTITLES, false)
 
-    var youtubeAutoplayNextEnabled: Boolean
-        get() = prefs.getBoolean(KEY_YOUTUBE_AUTOPLAY_NEXT, false)
-        set(value) = prefs.edit { putBoolean(KEY_YOUTUBE_AUTOPLAY_NEXT, value) }
+    var youtubeAutoplayNextEnabled: Boolean by booleanPref(KEY_YOUTUBE_AUTOPLAY_NEXT, false)
 
     /** Monogram's own choice, like SmartTube's; the post page stays the default. */
     var telegramMediaSelectionBehaviorKey: String
@@ -1603,9 +2029,7 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString("intro_skip_mode", "button")?.takeIf { it in listOf("off", "button", "auto") } ?: "button"
         set(value) = prefs.edit { putString("intro_skip_mode", value.takeIf { it in listOf("off", "button", "auto") } ?: "button") }
 
-    var nextUpEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_ENABLED, value) }
+    var nextUpEnabled: Boolean by booleanPref(KEY_NEXT_UP_ENABLED, true)
 
     var nextUpLeadSeconds: Int
         get() = prefs.getInt(KEY_NEXT_UP_LEAD_SECONDS, 30).takeIf { it in NEXT_UP_LEAD_SECONDS } ?: 30
@@ -1616,25 +2040,77 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt("next_up_credits_delay_seconds", 0).takeIf { it in listOf(0, 5, 10, 15, 30) } ?: 0
         set(value) = prefs.edit { putInt("next_up_credits_delay_seconds", value.takeIf { it in listOf(0, 5, 10, 15, 30) } ?: 0) }
 
-    var nextUpAutoplayEpisodes: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_AUTOPLAY_EPISODES, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_AUTOPLAY_EPISODES, value) }
+    var nextUpAutoplayEpisodes: Boolean by booleanPref(KEY_NEXT_UP_AUTOPLAY_EPISODES, false)
 
-    var nextUpAutoplayCollections: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, value) }
+    var nextUpAutoplayCollections: Boolean by booleanPref(KEY_NEXT_UP_AUTOPLAY_COLLECTIONS, false)
 
-    var nextUpOverlayEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_OVERLAY_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_OVERLAY_ENABLED, value) }
+    var nextUpOverlayEnabled: Boolean by booleanPref(KEY_NEXT_UP_OVERLAY_ENABLED, true)
 
-    var nextUpMinimalEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NEXT_UP_MINIMAL_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_NEXT_UP_MINIMAL_ENABLED, value) }
+    var nextUpMinimalEnabled: Boolean by booleanPref(KEY_NEXT_UP_MINIMAL_ENABLED, false)
 
     var nextUpStillWatchingEpisodes: Int
         get() = prefs.getInt(KEY_NEXT_UP_STILL_WATCHING, 3).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3
         set(value) = prefs.edit { putInt(KEY_NEXT_UP_STILL_WATCHING, value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3) }
+
+    var youtubeNextUpStillWatching: Int
+        get() = prefs.getInt("youtube_next_up_still_watching", 0).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0
+        set(value) = prefs.edit { putInt("youtube_next_up_still_watching", value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0) }
+
+    var nextUpConfirmationTimeoutSeconds: Int
+        get() = prefs.getInt("next_up_confirmation_timeout_seconds", 60).takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60
+        set(value) = prefs.edit { putInt("next_up_confirmation_timeout_seconds", value.takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60) }
+
+    private fun legacySourceNextUp() = SourceNextUpSettings(
+        enabled = nextUpEnabled, overlayEnabled = nextUpOverlayEnabled,
+        minimalEnabled = nextUpMinimalEnabled, leadSeconds = nextUpLeadSeconds,
+        confirmationTimeoutSeconds = nextUpConfirmationTimeoutSeconds,
+    )
+
+    var smartTubeNextUp: SourceNextUpSettings
+        get() = runCatching { json.decodeFromString<SourceNextUpSettings>(prefs.getString("smarttube_next_up", "{}") ?: "{}") }
+            .getOrDefault(SourceNextUpSettings()).normalized()
+        set(value) = prefs.edit { putString("smarttube_next_up", json.encodeToString(value.normalized())) }
+
+    var monogramNextUp: MonogramNextUpSettings
+        get() = runCatching { json.decodeFromString<MonogramNextUpSettings>(prefs.getString("monogram_next_up", "{}") ?: "{}") }
+            .getOrDefault(MonogramNextUpSettings()).normalized()
+        set(value) = prefs.edit { putString("monogram_next_up", json.encodeToString(value.normalized())) }
+
+    init {
+        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
+
+    fun nextUpPanelSettings(source: String): NextUpPanelSettings = when (source) {
+        "youtube" -> smartTubeNextUp.let { NextUpPanelSettings(it.overlayEnabled, it.minimalEnabled, it.leadSeconds) }
+        "telegram" -> monogramNextUp.presentation.let { NextUpPanelSettings(it.overlayEnabled, it.minimalEnabled, it.leadSeconds) }
+        else -> NextUpPanelSettings(nextUpOverlayEnabled, nextUpMinimalEnabled, nextUpLeadSeconds, nextUpCreditsDelaySeconds)
+    }
+
+    /** Writes only the panel's fields; every other option of that source keeps its value. */
+    fun setNextUpPanelSettings(source: String, value: NextUpPanelSettings) {
+        fun SourceNextUpSettings.edited() = copy(overlayEnabled = value.overlayEnabled,
+            minimalEnabled = value.minimalEnabled, leadSeconds = value.leadSeconds)
+        when (source) {
+            "youtube" -> smartTubeNextUp = smartTubeNextUp.edited()
+            "telegram" -> monogramNextUp = monogramNextUp.let { it.copy(presentation = it.presentation.edited()) }
+            else -> {
+                nextUpOverlayEnabled = value.overlayEnabled
+                nextUpMinimalEnabled = value.minimalEnabled
+                nextUpLeadSeconds = value.leadSeconds
+                value.creditsDelaySeconds?.let { nextUpCreditsDelaySeconds = it }
+            }
+        }
+    }
+
+    fun nextUpMinimalForSource(source: String): Boolean = when (source) {
+        "youtube" -> smartTubeNextUp.minimalEnabled
+        "telegram" -> monogramNextUp.presentation.minimalEnabled
+        else -> nextUpMinimalEnabled
+    }
 
     /** Sleep timer armed at the start of every playback session (not on zapping/next episode). */
     var sleepAutoStartKey: String
@@ -1756,25 +2232,17 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_RESUME_IGNORE_END_PERCENT, 8).takeIf { it in RESUME_IGNORE_END_PERCENT } ?: 8
         set(value) = prefs.edit { putInt(KEY_RESUME_IGNORE_END_PERCENT, value.takeIf { it in RESUME_IGNORE_END_PERCENT } ?: 8) }
 
-    var screensaverEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_ENABLED, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_ENABLED, value) }
+    var screensaverEnabled: Boolean by booleanPref(KEY_SCREENSAVER_ENABLED, true)
 
     var screensaverTimeoutMinutes: Int
         get() = prefs.getInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, 10).coerceIn(1, 120)
         set(value) = prefs.edit { putInt(KEY_SCREENSAVER_TIMEOUT_MINUTES, value.coerceIn(1, 120)) }
 
-    var screensaverModeKey: String
-        get() = prefs.getString(KEY_SCREENSAVER_MODE, "ambient") ?: "ambient"
-        set(value) = prefs.edit { putString(KEY_SCREENSAVER_MODE, value) }
+    var screensaverModeKey: String by stringPref(KEY_SCREENSAVER_MODE, "ambient")
 
-    var screensaverShowClock: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_SHOW_CLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_SHOW_CLOCK, value) }
+    var screensaverShowClock: Boolean by booleanPref(KEY_SCREENSAVER_SHOW_CLOCK, true)
 
-    var screensaverShowDate: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_SHOW_DATE, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_SHOW_DATE, value) }
+    var screensaverShowDate: Boolean by booleanPref(KEY_SCREENSAVER_SHOW_DATE, true)
 
     /** Before [clockSettings] existed only the screensaver had a clock; its 24-hour choice seeds the new format. */
     var clockSettings: ClockSettings
@@ -1784,9 +2252,7 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_CLOCK_SETTINGS, clockJson.encodeToString(ClockSettings.serializer(), value.normalized())) }
 
     /** Songs follow each other without a gap (Media3, direct play). */
-    var gaplessMusicEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GAPLESS_MUSIC, true)
-        set(value) = prefs.edit { putBoolean(KEY_GAPLESS_MUSIC, value) }
+    var gaplessMusicEnabled: Boolean by booleanPref(KEY_GAPLESS_MUSIC, true)
 
     /** Network buffer level for Media3, MPV and VLC (SmartTube's Media3 player has its own). */
     var networkBufferKey: String
@@ -1794,9 +2260,15 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_NETWORK_BUFFER, com.ambient.tv.ui.player.normalizeNetworkBufferKey(value)) }
 
     /** Remote Back in a player (OSD hidden) minimizes and keeps playing instead of stopping. */
-    var playerBackMinimizes: Boolean
-        get() = prefs.getBoolean(KEY_PLAYER_BACK_MINIMIZES, false)
-        set(value) = prefs.edit { putBoolean(KEY_PLAYER_BACK_MINIMIZES, value) }
+    var playerBackMinimizes: Boolean by booleanPref(KEY_PLAYER_BACK_MINIMIZES, false)
+
+    var handheldVideoZoomGestures: Boolean by booleanPref("handheld_video_zoom_gestures", true)
+
+    var handheldVideoZoomSnap: Boolean by booleanPref("handheld_video_zoom_snap", true)
+
+    var handheldVideoAutoFill: Boolean by booleanPref("handheld_video_auto_fill", false)
+
+    var handheldVideoKeepZoom: Boolean by booleanPref("handheld_video_keep_zoom", false)
 
     /** Live TV teletext subtitles: "off", "auto" or a decimal page such as "150". */
     var teletextSubtitleChoice: String
@@ -1804,19 +2276,13 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putString(KEY_TELETEXT_SUBTITLES, value) }
 
     /** The HbbTV privacy notice was accepted (applications load content and tracking from the broadcaster). */
-    var hbbtvConsent: Boolean
-        get() = prefs.getBoolean(KEY_HBBTV_CONSENT, false)
-        set(value) = prefs.edit { putBoolean(KEY_HBBTV_CONSENT, value) }
+    var hbbtvConsent: Boolean by booleanPref(KEY_HBBTV_CONSENT, false)
 
     /** Lyrics over the music player's visualizer. */
-    var lyricsVisible: Boolean
-        get() = prefs.getBoolean(KEY_LYRICS_VISIBLE, true)
-        set(value) = prefs.edit { putBoolean(KEY_LYRICS_VISIBLE, value) }
+    var lyricsVisible: Boolean by booleanPref(KEY_LYRICS_VISIBLE, true)
 
     /** Lyrics the server lacks are looked up on lrclib.net (sends artist, title, album, length). */
-    var lyricsOnlineEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LYRICS_ONLINE, false)
-        set(value) = prefs.edit { putBoolean(KEY_LYRICS_ONLINE, value) }
+    var lyricsOnlineEnabled: Boolean by booleanPref(KEY_LYRICS_ONLINE, false)
 
     /** Night mode by the clock for every player. */
     var nightSchedule: NightSchedule
@@ -1847,13 +2313,9 @@ class AppPreferences @Inject constructor(
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
 
-    var screensaverUse24HourClock: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_24H_CLOCK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_24H_CLOCK, value) }
+    var screensaverUse24HourClock: Boolean by booleanPref(KEY_SCREENSAVER_24H_CLOCK, true)
 
-    var screensaverUseArtwork: Boolean
-        get() = prefs.getBoolean(KEY_SCREENSAVER_USE_ARTWORK, true)
-        set(value) = prefs.edit { putBoolean(KEY_SCREENSAVER_USE_ARTWORK, value) }
+    var screensaverUseArtwork: Boolean by booleanPref(KEY_SCREENSAVER_USE_ARTWORK, true)
 
     var screensaverArtworkIntervalSeconds: Int
         get() = prefs.getInt(KEY_SCREENSAVER_ARTWORK_INTERVAL_SECONDS, 30).coerceIn(10, 300)
@@ -1865,13 +2327,9 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putInt(KEY_SCREENSAVER_DIM_PERCENT, value.coerceIn(20, 100)) }
 
     /** Render quality of the GPU screensaver scenes: economy, balanced or high. */
-    var screensaverQualityKey: String
-        get() = prefs.getString(KEY_SCREENSAVER_QUALITY, "balanced") ?: "balanced"
-        set(value) = prefs.edit { putString(KEY_SCREENSAVER_QUALITY, value) }
+    var screensaverQualityKey: String by stringPref(KEY_SCREENSAVER_QUALITY, "balanced")
 
-    var tvheadendEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TVH_ENABLED, false)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_ENABLED, value) }
+    var tvheadendEnabled: Boolean by booleanPref(KEY_TVH_ENABLED, false)
 
     var tvheadendHost: String
         get() = prefs.getString(KEY_TVH_HOST, "") ?: ""
@@ -1947,21 +2405,13 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_TVH_MAC, null)
         set(value) = prefs.edit { putString(KEY_TVH_MAC, value?.trim()?.takeIf { it.isNotBlank() }) }
 
-    var tvheadendAutoWakeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_TVH_AUTO_WAKE, true)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_AUTO_WAKE, value) }
+    var tvheadendAutoWakeEnabled: Boolean by booleanPref(KEY_TVH_AUTO_WAKE, true)
 
-    var tvheadendShowOnHome: Boolean
-        get() = prefs.getBoolean(KEY_TVH_SHOW_ON_HOME, true)
-        set(value) = prefs.edit { putBoolean(KEY_TVH_SHOW_ON_HOME, value) }
+    var tvheadendShowOnHome: Boolean by booleanPref(KEY_TVH_SHOW_ON_HOME, true)
 
-    var tvheadendDeinterlaceModeKey: String
-        get() = prefs.getString(KEY_TVH_DEINTERLACE_MODE, "off") ?: "off"
-        set(value) = prefs.edit { putString(KEY_TVH_DEINTERLACE_MODE, value) }
+    var tvheadendDeinterlaceModeKey: String by stringPref(KEY_TVH_DEINTERLACE_MODE, "off")
 
-    var tvheadendDeinterlaceFilterKey: String
-        get() = prefs.getString(KEY_TVH_DEINTERLACE_FILTER, "auto") ?: "auto"
-        set(value) = prefs.edit { putString(KEY_TVH_DEINTERLACE_FILTER, value) }
+    var tvheadendDeinterlaceFilterKey: String by stringPref(KEY_TVH_DEINTERLACE_FILTER, "auto")
 
     var tvheadendMpvDeinterlaceFilterKey: String
         get() = prefs.getString("tvh_mpv_deinterlace_filter", null)
@@ -2164,12 +2614,14 @@ class AppPreferences @Inject constructor(
     val serverProfiles: List<ServerProfile>
         get() {
             val raw = prefs.getString(KEY_SERVER_PROFILES, null) ?: return migrateLegacyProfile()
-            return runCatching { decodeCached(KEY_SERVER_PROFILES, raw) { json.decodeFromString<List<ServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeServerProfile)
+            return runCatching {
+                decodeCached(KEY_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<ServerProfile>>(it).map(::normalizeServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
-    /** Server profiles ("jellyfin:<id>", "emby:<id>") whose session the server last rejected (401). */
+    /** Server profiles ("plex:<id>", "jellyfin:<id>", "emby:<id>") whose login the server last rejected (401). */
     val loginRejected: Set<String>
         get() = prefs.getStringSet(KEY_LOGIN_REJECTED, null)?.toSet().orEmpty()
 
@@ -2214,9 +2666,11 @@ class AppPreferences @Inject constructor(
     val jellyfinServerProfiles: List<JellyfinServerProfile>
         get() {
             val raw = prefs.getString(KEY_JELLYFIN_SERVER_PROFILES, null) ?: return emptyList()
-            return runCatching { decodeCached(KEY_JELLYFIN_SERVER_PROFILES, raw) { json.decodeFromString<List<JellyfinServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeJellyfinServerProfile)
+            return runCatching {
+                decodeCached(KEY_JELLYFIN_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<JellyfinServerProfile>>(it).map(::normalizeJellyfinServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
     fun upsertJellyfinServerProfile(profile: JellyfinServerProfile, makeActive: Boolean = true) {
@@ -2248,9 +2702,9 @@ class AppPreferences @Inject constructor(
                 port == jellyfinPort &&
                 useHttps == jellyfinUseHttps &&
                 basePath == jellyfinBasePath
-        return jellyfinServerProfiles
-            .firstOrNull { it.id == activeJellyfinServerId && it.matchesCurrentEndpoint() }
-            ?: jellyfinServerProfiles.firstOrNull { it.matchesCurrentEndpoint() }
+        val profiles = jellyfinServerProfiles
+        return profiles.firstOrNull { it.id == activeJellyfinServerId && it.matchesCurrentEndpoint() }
+            ?: profiles.firstOrNull { it.matchesCurrentEndpoint() }
     }
 
     fun removeJellyfinServerProfile(profileId: String): JellyfinServerProfile? {
@@ -2302,9 +2756,11 @@ class AppPreferences @Inject constructor(
     val embyServerProfiles: List<EmbyServerProfile>
         get() {
             val raw = prefs.getString(KEY_EMBY_SERVER_PROFILES, null) ?: return emptyList()
-            return runCatching { decodeCached(KEY_EMBY_SERVER_PROFILES, raw) { json.decodeFromString<List<EmbyServerProfile>>(it) } }
-                .getOrDefault(emptyList())
-                .map(::normalizeEmbyServerProfile)
+            return runCatching {
+                decodeCached(KEY_EMBY_SERVER_PROFILES, raw) {
+                    java.util.Collections.unmodifiableList(json.decodeFromString<List<EmbyServerProfile>>(it).map(::normalizeEmbyServerProfile))
+                }
+            }.getOrDefault(emptyList())
         }
 
     fun upsertEmbyServerProfile(profile: EmbyServerProfile, makeActive: Boolean = true) {
@@ -2336,9 +2792,9 @@ class AppPreferences @Inject constructor(
                 port == embyPort &&
                 useHttps == embyUseHttps &&
                 basePath == embyBasePath
-        return embyServerProfiles
-            .firstOrNull { it.id == activeEmbyServerId && it.matchesCurrentEndpoint() }
-            ?: embyServerProfiles.firstOrNull { it.matchesCurrentEndpoint() }
+        val profiles = embyServerProfiles
+        return profiles.firstOrNull { it.id == activeEmbyServerId && it.matchesCurrentEndpoint() }
+            ?: profiles.firstOrNull { it.matchesCurrentEndpoint() }
     }
 
     fun removeEmbyServerProfile(profileId: String): EmbyServerProfile? {
@@ -2541,6 +2997,7 @@ class AppPreferences @Inject constructor(
     }
 
     companion object {
+        const val KEY_SETTINGS_RECENT_PAGES = "settings_recent_pages"
         val WAKE_ON_OPEN_SYSTEMS = setOf("plex", "jellyfin", "emby", "tvheadend")
         const val DEFAULT_PORT = 32400
         const val KEY_PLEX_ENABLED = "plex_enabled"
@@ -2618,6 +3075,7 @@ class AppPreferences @Inject constructor(
             HomeRowDefinition.SYSTEM_TRAILERS,
             HomeRowDefinition.SYSTEM_GAMES,
             HomeRowDefinition.SYSTEM_ROMM,
+            HomeRowDefinition.SYSTEM_MOONLIGHT,
         )
         const val KEY_INITIAL_SETUP_COMPLETED = "initial_setup_completed"
         const val KEY_TELEGRAM_ENABLED = "telegram_enabled"
@@ -2670,11 +3128,20 @@ class AppPreferences @Inject constructor(
         const val KEY_SVP_EXPLICIT_CHOICE = "svp_explicit_choice"
         const val KEY_MPV_IMAGE_EXPLICIT_CHOICE = "mpv_image_explicit_choice"
         const val KEY_MPV_ZERO_COPY_FAILED = "mpv_zero_copy_failed"
+        const val KEY_SVP_PROFILES = "svp_profiles_v1"
         const val KEY_MPV_ZERO_COPY_FAILED_VERSION = "mpv_zero_copy_failed_version"
+        const val KEY_MPV_RAW_PLANES_FAILED = "mpv_raw_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED = "mpv_hdr_planes_failed"
+        const val KEY_MPV_HDR_PLANES_FAILED_VERSION = "mpv_hdr_planes_failed_version"
+        const val KEY_MPV_RAW_PLANES_FAILED_VERSION = "mpv_raw_planes_failed_version"
+        const val KEY_MPV_ZERO_COPY_HANG_FORMATS = "mpv_zero_copy_hang_formats"
+        const val KEY_MPV_ZERO_COPY_HANG_VERSION = "mpv_zero_copy_hang_version"
         const val GPU_RENDER_AUTO = "auto"
         const val GPU_RENDER_PANEL = "panel"
         const val GPU_RENDER_UI = "ui"
-        val GPU_RENDER_RESOLUTIONS = listOf(GPU_RENDER_AUTO, GPU_RENDER_PANEL, GPU_RENDER_UI)
+        /** GPU output at the video's own resolution; the display/TV scales it up. */
+        const val GPU_RENDER_VIDEO = "video"
+        val GPU_RENDER_RESOLUTIONS = listOf(GPU_RENDER_AUTO, GPU_RENDER_PANEL, GPU_RENDER_UI, GPU_RENDER_VIDEO)
         const val MPV_SDR_CURVE_AUTO = "auto"
         const val MPV_SDR_CURVE_GAMMA22 = "gamma2.2"
         const val MPV_SDR_CURVE_BT1886 = "bt.1886"
@@ -2712,6 +3179,7 @@ class AppPreferences @Inject constructor(
         const val KEY_ACCENT_COLOR = "accent_color"
         const val KEY_ACCENT_STYLE = "accent_style"
         const val KEY_ACCENT_MOTION = "accent_motion"
+        const val KEY_ACCENT_GESTURE = "accent_gesture"
         const val KEY_VIEW_TRANSITION_STYLE = "view_transition_style"
         const val KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
         const val KEY_CUSTOM_PLAYBACK_ACCENT_HEX = "custom_playback_accent_hex"
@@ -2728,6 +3196,13 @@ class AppPreferences @Inject constructor(
         const val KEY_HOME_HERO_INTENSITY = "home_hero_intensity"
         const val KEY_HOME_HERO_SPREAD = "home_hero_spread"
         const val KEY_NOTIFICATION_DISPLAY_DURATION = "notification_display_duration"
+        const val KEY_SERVER_NAMES = "server_names"
+        const val KEY_WOL_RETRY_COUNTS = "wol_retry_counts"
+        const val KEY_NETWORK_ICON_MODE = "network_icon_mode"
+        const val NETWORK_ICON_ALWAYS = "always"
+        const val NETWORK_ICON_ISSUES = "issues"
+        const val NETWORK_ICON_OFF = "off"
+        val NETWORK_ICON_MODES = listOf(NETWORK_ICON_ALWAYS, NETWORK_ICON_ISSUES, NETWORK_ICON_OFF)
         const val KEY_NAV_SOUNDS_ENABLED = "nav_sounds_enabled"
         const val KEY_NAV_SOUNDS_VOLUME = "nav_sounds_volume"
         const val DEFAULT_NAV_SOUNDS_VOLUME = 0.3f
@@ -2765,6 +3240,7 @@ class AppPreferences @Inject constructor(
         const val KEY_PROJECTM_QUALITY = "projectm_quality"
         const val KEY_PROJECTM_RESOLUTION = "projectm_resolution"
         const val KEY_PROJECTM_HDR_4K = "projectm_hdr_4k"
+        const val KEY_PROJECTM_HDR_VIVID = "projectm_hdr_vivid"
         const val KEY_PROJECTM_CATEGORY = "projectm_category"
         const val KEY_BIG_SEEK_JUMP_SECONDS = "big_seek_jump_seconds"
         const val KEY_PAUSE_REWIND_SECONDS = "pause_rewind_seconds"
@@ -2786,6 +3262,7 @@ class AppPreferences @Inject constructor(
         const val KEY_NEXT_UP_STILL_WATCHING = "next_up_still_watching_episodes"
         val NEXT_UP_LEAD_SECONDS = setOf(10, 20, 30, 60)
         val NEXT_UP_STILL_WATCHING_VALUES = setOf(0, 2, 3, 5)
+        val NEXT_UP_CONFIRMATION_TIMEOUT_VALUES = setOf(10, 30, 60, 120, 0)
         const val KEY_SLEEP_AUTO_START = "sleep_auto_start"
         const val KEY_SLEEP_WARNING_MINUTES = "sleep_warning_minutes"
         const val KEY_SLEEP_DAILY_STOP = "sleep_daily_stop_minute"
@@ -2867,3 +3344,6 @@ internal fun mpvZeroCopyLockActive(failed: Boolean, recordedVersionCode: Int, cu
 
 /** The overview has no list view: its rows are artwork rows only. */
 internal val OVERVIEW_VIEW_MODES = setOf(HomeRowDefinition.DISPLAY_POSTER, HomeRowDefinition.DISPLAY_LANDSCAPE)
+
+/** [AppPreferences.loginRejected] key of a Plex server profile. */
+fun plexLoginKey(serverId: String): String = "plex:$serverId"

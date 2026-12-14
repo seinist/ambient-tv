@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Wznów od %1$s</string>
+    <string name="settings_accent_pair_hint">Każde ustawienie łączy kolor główny z kolorem odtwarzania; opcja Własne pozwala wybrać oba.</string>
+    <string name="settings_primary_accent">Kolor główny</string>
+    <string name="settings_playback_accent">Kolor odtwarzania</string>
+    <string name="settings_primary_accent_hint">Używany dla akcji, wybranych opcji i identyfikacji aplikacji.</string>
+    <string name="settings_playback_accent_hint">Używany dla stanu i postępu odtwarzania. Zmiana koloru głównego zachowuje ten wybór.</string>
+    <string name="settings_choose_primary_accent">Wybierz kolor główny</string>
+    <string name="settings_choose_playback_accent">Wybierz kolor odtwarzania</string>
+    <string name="settings_artwork_playback_accent_hint">Barwy grafiki dotyczą tylko danego tytułu. W innych miejscach akcje są złote, a odtwarzanie niebieskie.</string>
+    <string name="settings_accent_single_hint">Jeden kolor dla akcji, wyboru, stanu i postępu odtwarzania.</string>
+    <string name="settings_dual_accent">Osobny kolor odtwarzania</string>
+    <string name="settings_dual_accent_hint">Użyj drugiego koloru dla stanu i postępu odtwarzania. Wyłączone: wszystko używa koloru głównego.</string>
+    <string name="settings_accent_style">Styl akcentu</string>
+    <string name="settings_accent_style_satin">Satyna</string>
+    <string name="settings_accent_style_glass">Szkło</string>
+    <string name="settings_accent_style_glow">Poświata</string>
+    <string name="settings_accent_style_pearl">Perła</string>
+    <string name="settings_accent_style_ceramic">Ceramika</string>
+    <string name="settings_accent_style_chrome">Metal</string>
+    <string name="settings_accent_style_facet">Fasetowanie</string>
+    <string name="settings_accent_style_light">Płaski</string>
+    <string name="settings_accent_style_smoke">Szkło przydymione</string>
+    <string name="settings_accent_style_lacquer">Lakier</string>
+    <string name="settings_accent_style_guilloche">Gilosz</string>
+    <string name="settings_accent_style_velvet">Aksamit</string>
+    <string name="settings_accent_style_filigree">Filigran</string>
+    <string name="settings_accent_style_anodized">Anodowany</string>
+</resources>

@@ -1,3 +1,4 @@
+diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
 --- a/libavcodec/mediacodecdec.c
 +++ b/libavcodec/mediacodecdec.c
 @@ -27,6 +27,7 @@
@@ -8,15 +9,15 @@
  #include "libavutil/mem.h"
  #include "libavutil/opt.h"
  #include "libavutil/intreadwrite.h"
-@@ -57,6 +58,7 @@
+@@ -58,6 +59,7 @@ typedef struct MediaCodecContext {
      int amlogic_mpeg2_api23_workaround;
  
      int use_ndk_codec;
 +    int dolbyvision;
      // Ref. MediaFormat KEY_OPERATING_RATE
      int operating_rate;
- } MediaCodecH264DecContext;
-@@ -351,6 +353,29 @@
+ } MediaCodecContext;
+@@ -353,6 +355,29 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
          ret = hevc_set_extradata(avctx, format);
          if (ret < 0)
              goto done;
@@ -46,8 +47,8 @@
          break;
  #endif
  #if CONFIG_MPEG2_MEDIACODEC_DECODER
-@@ -594,6 +619,8 @@
- #define OFFSET(x) offsetof(MediaCodecH264DecContext, x)
+@@ -596,6 +621,8 @@ static const AVCodecHWConfigInternal *const mediacodec_hw_configs[] = {
+ #define OFFSET(x) offsetof(MediaCodecContext, x)
  #define VD AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_DECODING_PARAM
  static const AVOption ff_mediacodec_vdec_options[] = {
 +    { "dolbyvision", "Use single-layer Dolby Vision decoder for a direct display surface",
@@ -55,9 +56,10 @@
      { "delay_flush", "Delay flush until hw output buffers are returned to the decoder",
                       OFFSET(delay_flush), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
      { "ndk_codec", "Use MediaCodec from NDK",
+diff --git a/libavcodec/mediacodecdec_common.c b/libavcodec/mediacodecdec_common.c
 --- a/libavcodec/mediacodecdec_common.c
 +++ b/libavcodec/mediacodecdec_common.c
-@@ -773,6 +773,11 @@
+@@ -783,6 +783,11 @@ static int mediacodec_dec_get_video_codec(AVCodecContext *avctx, MediaCodecDecCo
      }
  
      profile = ff_AMediaCodecProfile_getProfileFromAVCodecContext(avctx);

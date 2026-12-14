@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">La diretta non è iniziata</string>
+    <string name="youtube_live_planned">Programmata</string>
+    <string name="youtube_live_start_at">Programmata: %1$s</string>
+    <string name="youtube_live_countdown">Inizia tra %1$s</string>
+    <string name="youtube_live_delayed">La diretta non è ancora iniziata. L’orario di inizio previsto è passato.</string>
+    <string name="youtube_live_unknown_time">Il flusso non è ancora in diretta. Non è disponibile un orario di inizio.</string>
+    <string name="youtube_live_wait">Attendi l’inizio</string>
+    <string name="youtube_live_stop_waiting">Interrompi attesa</string>
+    <string name="youtube_live_check">Controlla di nuovo</string>
+    <string name="youtube_live_checking">Verifica del flusso…</string>
+    <string name="youtube_live_waiting_hint">Finché questa schermata è aperta, controlliamo ogni 30 secondi e avviamo la riproduzione quando il flusso è disponibile.</string>
+    <string name="youtube_live_check_failed">Impossibile controllare il flusso. Riprova.</string>
+</resources>

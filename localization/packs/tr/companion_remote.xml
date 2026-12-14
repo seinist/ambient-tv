@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Yön tuşları</string>
+    <string name="remote_tab_mouse">Fare</string>
+    <string name="remote_tab_keyboard">Klavye</string>
+    <string name="remote_disconnected">TV bağlantısı kesildi</string>
+    <string name="remote_ready">TV’nizi kontrol etmeye hazır</string>
+    <string name="remote_waiting">Kontrol etkin değil</string>
+    <string name="remote_reconnect_hint">Kontrol etmeye devam etmek için TV’ye yeniden bağlanın.</string>
+    <string name="remote_dpad_hint">Oklarla gezinin. Ortadaki düğmeyle onaylayın.</string>
+    <string name="remote_up">Yukarı</string>
+    <string name="remote_down">Aşağı</string>
+    <string name="remote_left">Sol</string>
+    <string name="remote_right">Sağ</string>
+    <string name="remote_ok">OK · Seç</string>
+    <string name="remote_click">TV’de tıkla</string>
+    <string name="remote_mouse_hint">Bir parmakla hareket ettirin\nTıklamak için dokunun\nİki parmakla kaydırın</string>
+    <string name="remote_sensitivity">Hassasiyet</string>
+    <string name="remote_keyboard_hint">Önce TV’de bir metin alanı seçin. Ekle, taslağınızı gönderir; silme ve Enter TV’deki alanda çalışır.</string>
+    <string name="remote_rewind">10 saniye geri</string>
+    <string name="remote_forward">10 saniye ileri</string>
+    <string name="remote_player_options">Diğer oynatıcı seçenekleri</string>
+    <string name="remote_tv_back">TV’de geri</string>
+</resources>

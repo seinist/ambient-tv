@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Kezdőlap háttere minden képernyőn</string>
+    <string name="settings_home_background_everywhere_hint">Más képernyők mögött is megjeleníti a kezdőlap effektjét; alacsony teljesítményű módban kikapcsolva.</string>
+    <string name="settings_focus_artwork_backdrop">Tartalomkép háttérként</string>
+    <string name="settings_focus_artwork_backdrop_hint">A kijelölt cím képét jeleníti meg a kezdőlap, a médiatárak és a YouTube mögött.</string>
+</resources>

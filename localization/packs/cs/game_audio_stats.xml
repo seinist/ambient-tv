@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Neznámé</string>
+    <string name="game_audio_format_metric">Formát zvuku hry</string>
+    <string name="game_audio_queue_metric">Vyrovnávací paměť zvuku hry</string>
+    <string name="game_audio_drops_metric">Ztracené rámce zvuku hry</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d kan.</string>
+    <string name="game_audio_device_line">Zařízení %1$s · blok %2$s · callback %3$s rámců</string>
+    <string name="game_audio_queue_line">Fronta aplikace: %1$.1f ms (%2$d/%3$d rámců)</string>
+    <string name="game_audio_sink_buffer_line">Velikost výstupní vyrovnávací paměti: %1$.1f ms (nikoli zpoždění výstupu)</string>
+    <string name="game_audio_drops_line">Chybí %1$d · zahozeno %2$d rámců PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Časování zvuku hry</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Odhad zpoždění výstupu %1$s · poměr převzorkování %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d vzorků)</string>
+</resources>

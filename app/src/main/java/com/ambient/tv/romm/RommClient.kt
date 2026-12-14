@@ -1,6 +1,7 @@
 package com.ambient.tv.romm
 
 import com.ambient.tv.connectivity.HostConnectivity
+import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.di.SharedOkHttp
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +120,7 @@ class RommClient @Inject constructor(
     suspend fun pollDevicePairing(base: HttpUrl, deviceCode: String): RommDevicePoll = io {
         val payload = json.encodeToString(RommDeviceTokenRequest.serializer(), RommDeviceTokenRequest(deviceCode))
         val request = Request.Builder().url(api(base, "auth/device/token")).post(payload.toRequestBody(JSON)).build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(request).useCancellableResponse { response ->
             val text = response.body.string()
             when {
                 response.isSuccessful -> RommDevicePoll.Approved(
@@ -162,11 +163,12 @@ class RommClient @Inject constructor(
         var offset = 0
         while (true) {
             currentCoroutineContext().ensureActive()
+            val limit = minOf(PAGE, MAX_ROMS - offset)
             val url = api(account.baseUrl, "roms").newBuilder()
                 // platform_ids is the RomM 4.4+ name; older versions read platform_id.
                 .addQueryParameter("platform_id", platformId.toString())
                 .addQueryParameter("platform_ids", platformId.toString())
-                .addQueryParameter("limit", PAGE.toString())
+                .addQueryParameter("limit", limit.toString())
                 .addQueryParameter("offset", offset.toString())
                 .addQueryParameter("order_by", "name")
                 .addQueryParameter("order_dir", "asc")
@@ -176,14 +178,18 @@ class RommClient @Inject constructor(
                 .addQueryParameter("with_provider_metadata", "false")
                 .build()
             val root = json.parseToJsonElement(execute(transfers, get(url), account.auth))
-            val page = items(root).mapNotNull { runCatching { json.decodeFromJsonElement(RommRom.serializer(), it) }.getOrNull() }
-                .filter { it.platformId == 0L || it.platformId == platformId }
-            result += page
+            val records = items(root)
             val total = (root as? JsonObject)?.get("total")?.jsonPrimitive?.contentOrNull?.toIntOrNull()
-            // RomM 3 answers with one unpaged list.
-            if (root is JsonArray || page.size < PAGE || (total != null && result.size >= total) ||
-                result.size >= MAX_ROMS) break
-            offset += PAGE
+            val plan = rommCatalogPagePlan(offset, limit, MAX_ROMS, records.size, total, root is JsonArray)
+            // Progress is based on server rows, not just decoded/matching games.
+            // Keep the existing display-only tolerance for individual malformed entries.
+            val context = currentCoroutineContext()
+            for (index in 0 until plan.count) {
+                context.ensureActive()
+                val rom = runCatching { json.decodeFromJsonElement(RommRom.serializer(), records[index]) }.getOrNull()
+                if (rom != null && (rom.platformId == 0L || rom.platformId == platformId)) result += rom
+            }
+            offset = plan.nextOffset ?: break
         }
         result
     }
@@ -204,12 +210,34 @@ class RommClient @Inject constructor(
         download(account, url, target, maxBytes, rom.fsSizeBytes.takeIf { !rom.zipped && it > 0 }, onProgress)
     }
 
-    suspend fun firmware(account: RommAccount, platformId: Long): List<RommFirmware> = io {
-        val url = api(account.baseUrl, "firmware").newBuilder()
-            .addQueryParameter("platform_id", platformId.toString()).build()
-        items(json.parseToJsonElement(execute(http, get(url), account.auth))).mapNotNull {
-            runCatching { json.decodeFromJsonElement(RommFirmware.serializer(), it) }.getOrNull()
-        }.filter { it.platformId == 0L || it.platformId == platformId }
+    internal suspend fun firmware(account: RommAccount, platformId: Long): RommFirmwareListing.Snapshot = io {
+        RommFirmwareListing.collect(platformId) { offset ->
+            currentCoroutineContext().ensureActive()
+            val url = api(account.baseUrl, "firmware").newBuilder()
+                .addQueryParameter("platform_id", platformId.toString())
+                .apply {
+                    // Preserve the original unpaged request on older RomM servers.
+                    if (offset > 0) {
+                        addQueryParameter("offset", offset.toString())
+                        addQueryParameter("limit", PAGE.toString())
+                    }
+                }.build()
+            val root = json.parseToJsonElement(execute(http, get(url), account.auth))
+            val records = when (root) {
+                is JsonArray -> root
+                is JsonObject -> root["items"] as? JsonArray
+                    ?: throw IOException("Missing firmware listing")
+                else -> throw IOException("Invalid firmware listing")
+            }
+            val total = (root as? JsonObject)?.get("total")?.let {
+                (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.toLongOrNull()
+                    ?: throw IOException("Invalid firmware listing total")
+            }
+            // Unlike display-only catalogs, a firmware listing can cause deletions.
+            // A malformed entry must fail the entire fetch, not silently disappear.
+            val files = records.map { json.decodeFromJsonElement(RommFirmware.serializer(), it) }
+            RommFirmwareListing.Page(files, total, unpaged = root is JsonArray)
+        }
     }
 
     suspend fun downloadFirmware(account: RommAccount, firmware: RommFirmware, target: File) = io {
@@ -218,46 +246,78 @@ class RommClient @Inject constructor(
         download(account, url, target, MAX_FIRMWARE_BYTES, firmware.sizeBytes.takeIf { it > 0 }) { }
     }
 
-    suspend fun states(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "states", romId)
+    suspend fun states(account: RommAccount, romId: Long): List<RommAsset> =
+        stateAssets(account, romId).assets
 
-    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "saves", romId)
+    internal suspend fun stateAssets(account: RommAccount, romId: Long): RommSaveAssetListing.Snapshot =
+        assets(account, "states", romId)
 
-    private suspend fun assets(account: RommAccount, kind: String, romId: Long): List<RommAsset> = io {
-        val url = api(account.baseUrl, kind).newBuilder().addQueryParameter("rom_id", romId.toString()).build()
-        val root = try {
-            json.parseToJsonElement(execute(http, get(url), account.auth))
-        } catch (error: RommHttpException) {
-            if (error is RommAuthException || (error.code != 404 && error.code != 405)) throw error
-            // Older RomM versions list them only in the game's details.
-            val detail = json.parseToJsonElement(execute(http, get(api(account.baseUrl, "roms/$romId")), account.auth))
-            (detail as? JsonObject)?.get("user_$kind") ?: JsonArray(emptyList())
+    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> =
+        assets(account, "saves", romId).assets
+
+    private suspend fun assets(account: RommAccount, kind: String, romId: Long): RommSaveAssetListing.Snapshot = io {
+        val context = currentCoroutineContext()
+        // Destructive synchronization cannot treat malformed records as missing records.
+        val strict = Json { ignoreUnknownKeys = true }
+        suspend fun listing(url: HttpUrl): JsonElement {
+            val bytes = assetBytes(account, url.toString(), 8L * 1024 * 1024)
+            context.ensureActive()
+            val text = bytes.decodeToString(throwOnInvalidSequence = true)
+            validateRommSaveJson(text) { context.ensureActive() }
+            return strict.parseToJsonElement(text)
         }
-        items(root).mapNotNull {
-            runCatching { json.decodeFromJsonElement(RommAsset.serializer(), it) }.getOrNull()
-        }.filter { it.romId == 0L || it.romId == romId }
+        RommSaveAssetListing.collect(romId) { offset ->
+            val url = api(account.baseUrl, kind).newBuilder()
+                .addQueryParameter("rom_id", romId.toString())
+                .apply {
+                    if (offset > 0) {
+                        addQueryParameter("offset", offset.toString())
+                        addQueryParameter("limit", PAGE.toString())
+                    }
+                }.build()
+            val root = try {
+                listing(url)
+            } catch (error: RommHttpException) {
+                if (offset != 0 || error is RommAuthException || (error.code != 404 && error.code != 405)) throw error
+                val detail = listing(api(account.baseUrl, "roms/$romId"))
+                (detail as? JsonObject)?.get("user_$kind") as? JsonArray
+                    ?: throw IOException("Missing legacy save asset listing")
+            }
+            val records = when (root) {
+                is JsonArray -> root
+                is JsonObject -> root["items"] as? JsonArray ?: throw IOException("Missing save asset listing")
+                else -> throw IOException("Invalid save asset listing")
+            }
+            if (records.size > RommSaveAssetListing.MAX_RECORDS)
+                throw IOException("Save asset listing exceeds limit")
+            val total = (root as? JsonObject)?.get("total")
+                ?.takeUnless { it == kotlinx.serialization.json.JsonNull }?.let {
+                val value = it as? kotlinx.serialization.json.JsonPrimitive
+                if (value == null || value.isString) throw IOException("Invalid save asset listing total")
+                value.contentOrNull?.toLongOrNull() ?: throw IOException("Invalid save asset listing total")
+            }
+            RommSaveAssetListing.Page(records.map {
+                context.ensureActive()
+                strict.decodeFromJsonElement(RommAsset.serializer(), it)
+            }, total, unpaged = root is JsonArray)
+        }
     }
 
     /** The bytes of a save, state or screenshot, by the path the server gave for it. */
     suspend fun assetBytes(account: RommAccount, downloadPath: String, maxBytes: Long): ByteArray = io {
+        val context = currentCoroutineContext()
         val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
-        http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+        context.ensureActive()
+        val bytes = http.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
             check(response, account.auth)
-            val length = response.body.contentLength()
-            if (length > maxBytes) throw IOException("Asset exceeds the size limit")
+            if (response.code != 200 || response.header("Content-Range") != null)
+                throw IOException("Partial asset response")
             response.body.byteStream().use { input ->
-                val out = java.io.ByteArrayOutputStream(length.coerceIn(0, 1L shl 20).toInt())
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > maxBytes) throw IOException("Asset exceeds the size limit")
-                    out.write(buffer, 0, count)
-                }
-                out.toByteArray()
+                readRommAssetBytes(input, response.body.contentLength(), maxBytes) { context.ensureActive() }
             }
         }
+        context.ensureActive()
+        bytes
     }
 
     suspend fun uploadState(account: RommAccount, romId: Long, emulator: String, fileName: String,
@@ -348,7 +408,7 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
+    private suspend fun collectionRoms(account: RommAccount, id: Long, romIds: Collection<Long>, adding: Boolean): RommCollection {
         val payload = romIds.joinToString(",", "{\"rom_ids\":[", "]}").toRequestBody(JSON)
         val builder = Request.Builder().url(api(account.baseUrl, "collections/$id/roms"))
         val request = if (adding) builder.post(payload).build() else builder.delete(payload).build()
@@ -368,31 +428,14 @@ class RommClient @Inject constructor(
                                  expected: Long?, onProgress: (Float?) -> Unit) {
         target.parentFile?.mkdirs()
         try {
-            transfers.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+            transfers.newCall(get(url).withAuth(account.auth)).useCancellableResponse { response ->
                 check(response, account.auth)
                 if (response.code == 202) throw IOException("RomM is still preparing this file")
-                val total = response.body.contentLength().takeIf { it > 0 } ?: expected
-                if (total != null && total > maxBytes) throw IOException("File exceeds the available space")
+                val total = rommTransferLength(response.body.contentLength(), expected, maxBytes)
+                val transferContext = currentCoroutineContext()
                 response.body.byteStream().use { input ->
                     target.outputStream().buffered(256 * 1024).use { out ->
-                        val buffer = ByteArray(256 * 1024)
-                        var written = 0L
-                        var reported = -1
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            written += count
-                            if (written > maxBytes) throw IOException("File exceeds the available space")
-                            out.write(buffer, 0, count)
-                            if (total != null) {
-                                val percent = (written * 100 / total).toInt()
-                                if (percent != reported) { reported = percent; onProgress((written.toFloat() / total).coerceIn(0f, 1f)) }
-                            } else onProgress(null)
-                        }
-                        if (written == 0L) throw IOException("Empty download")
-                        val declared = response.body.contentLength()
-                        if (declared > 0 && written != declared) throw IOException("Incomplete download")
+                        copyRommDownload(input, out, total, maxBytes, { transferContext.ensureActive() }, onProgress)
                     }
                 }
             }
@@ -402,13 +445,20 @@ class RommClient @Inject constructor(
         }
     }
 
-    private fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
+    private suspend fun execute(client: OkHttpClient, request: Request, auth: RommAuth?): String {
         val call = client.newCall(if (auth != null) request.withAuth(auth) else request)
-        call.execute().use { response ->
+        return call.useCancellableResponse { response ->
             check(response, auth)
-            return response.body.string()
+            response.body.string()
         }
     }
+
+    /** Keep cancellation attached until the response body has been consumed and closed. */
+    private suspend fun <T> okhttp3.Call.useCancellableResponse(block: suspend (Response) -> T): T =
+        withBlockingHttpCancellation(::cancel) {
+            checkRommRequestCurrent()
+            execute().use { block(it) }.also { checkRommRequestCurrent() }
+        }
 
     private fun check(response: Response, auth: RommAuth?) {
         if (response.isSuccessful) return

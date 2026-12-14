@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Mémoire des images</string>
+    <string name="settings_image_cache_hint">Espace mémoire consacré aux pochettes. Une valeur plus élevée garde davantage d’images chargées lorsque vous revenez en arrière.</string>
+    <string name="settings_image_cache_mb">%1$d Mo</string>
+    <string name="settings_image_cache_auto">Automatique (%1$d Mo)</string>
+    <string name="settings_image_cache_large_warning">Des valeurs très élevées peuvent rendre l’application instable sur les téléviseurs moins puissants.</string>
+    <string name="settings_image_cache_usage">Utilisé : %1$d sur %2$d Mo</string>
+    <string name="settings_card_images_1080">Pochettes en 1080p</string>
+    <string name="settings_card_images_1080_hint">Sur les écrans 4K, conserve jusqu’à quatre fois plus de pochettes en mémoire. Les pochettes sont légèrement moins nettes.</string>
+</resources>

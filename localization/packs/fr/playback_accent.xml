@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Reprendre à %1$s</string>
+    <string name="settings_accent_pair_hint">Chaque préréglage associe une couleur principale et une couleur de lecture ; Personnalisé permet de choisir les deux.</string>
+    <string name="settings_primary_accent">Couleur principale</string>
+    <string name="settings_playback_accent">Couleur de lecture</string>
+    <string name="settings_primary_accent_hint">Utilisée pour les actions, les options sélectionnées et l’identité de l’application.</string>
+    <string name="settings_playback_accent_hint">Utilisée pour l’état et la progression de la lecture. Changer la couleur principale conserve ce choix.</string>
+    <string name="settings_choose_primary_accent">Choisir la couleur principale</string>
+    <string name="settings_choose_playback_accent">Choisir la couleur de lecture</string>
+    <string name="settings_artwork_playback_accent_hint">Les teintes des illustrations restent propres au titre. Ailleurs, les actions utilisent le doré et la lecture le bleu.</string>
+    <string name="settings_accent_single_hint">Une couleur pour les actions, la sélection, l’état et la progression de la lecture.</string>
+    <string name="settings_dual_accent">Couleur de lecture distincte</string>
+    <string name="settings_dual_accent_hint">Utiliser une seconde couleur pour l’état et la progression de la lecture. Désactivé : tout utilise la couleur principale.</string>
+    <string name="settings_accent_style">Style d’accentuation</string>
+    <string name="settings_accent_style_satin">Satin</string>
+    <string name="settings_accent_style_glass">Verre</string>
+    <string name="settings_accent_style_glow">Lueur</string>
+    <string name="settings_accent_style_pearl">Nacre</string>
+    <string name="settings_accent_style_ceramic">Céramique</string>
+    <string name="settings_accent_style_chrome">Métal</string>
+    <string name="settings_accent_style_facet">Facettes</string>
+    <string name="settings_accent_style_light">Plat</string>
+    <string name="settings_accent_style_smoke">Verre fumé</string>
+    <string name="settings_accent_style_lacquer">Laque</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Velours</string>
+    <string name="settings_accent_style_filigree">Filigrane</string>
+    <string name="settings_accent_style_anodized">Anodisé</string>
+</resources>

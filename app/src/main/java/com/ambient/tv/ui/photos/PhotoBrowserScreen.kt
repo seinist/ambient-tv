@@ -154,6 +154,10 @@ fun PhotoBrowserScreen(
         restoreInitialTarget = focusFolder != folder,
     )
     SideEffect { focusFolder = folder }
+    // The grid's slots in order (null: a month header), for loading thumbnails ahead.
+    val gridEntries = remember(state.timeline, state.timelineGroups, state.entries) {
+        if (state.timeline) state.timelineGroups.flatMap { listOf<PhotoEntry?>(null) + it.entries } else state.entries
+    }
     val focusSlots = remember(state.timeline, state.timelineGroups, state.entries) {
         buildList {
             var index = 0
@@ -240,7 +244,6 @@ fun PhotoBrowserScreen(
                     }
                     TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                         iconOnly = true, loading = state.loading || state.refreshing,
-                        loadingOnlyAfterClick = true,
                         onClick = { filterFocusState.keepControls(); viewModel.reload() })
                     // Timeline is fixed to chronological month groups; it has no sort/layout options.
                     if (!state.timeline) ViewOptionsChip(0, {
@@ -253,7 +256,7 @@ fun PhotoBrowserScreen(
                         style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (state.refreshFailed) Text(stringResource(R.string.photos_error), color = MaterialTheme.colorScheme.error)
+                if (state.refreshFailed) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.photos_error), com.ambient.tv.ui.common.StatusTone.ERROR)
                 // The timeline needs a date index, which only the media servers provide.
                 // Do not register an empty chip row for Files: its Up path goes straight to the header.
                 if (timelineAvailable) {
@@ -282,7 +285,7 @@ fun PhotoBrowserScreen(
                         onAction = viewModel::retry,
                     )
                     visible.isEmpty() -> com.ambient.tv.ui.common.BrowseStatusPanel(stringResource(R.string.photos_empty))
-                    else -> LazyVerticalGrid(
+                    else -> com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { gridEntries.getOrNull(it)?.thumbModel() }) { LazyVerticalGrid(
                         columns = GridCells.Adaptive(220.dp),
                         state = gridState,
                         modifier = Modifier.fillMaxSize().pageContentUp(focusChain) {
@@ -316,7 +319,7 @@ fun PhotoBrowserScreen(
                                 PhotoTile(entry, Modifier.focusRequester(requester(entry.id))) { open(entry) }
                             }
                         }
-                    }
+                    } }
                 }
             }
             if (showOptions) {

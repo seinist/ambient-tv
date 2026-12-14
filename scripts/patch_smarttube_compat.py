@@ -460,8 +460,8 @@ def patch_logger_quiet(path: Path, check: bool) -> bool:
     return True
 
 
-def patch_youtubeapi_okhttp_kotlin(msc: Path, check: bool) -> list[Path]:
-    """Patch Kotlin API migrations for the host OkHttp version."""
+def patch_youtubeapi_kotlin(msc: Path, check: bool) -> list[Path]:
+    """Adapt YouTube API Kotlin sources to the host dependencies and compiler."""
     base = msc / "youtubeapi/src/main/java"
     changed: list[Path] = []
 
@@ -476,6 +476,12 @@ def patch_youtubeapi_okhttp_kotlin(msc: Path, check: bool) -> list[Path]:
         changed.append(ytcfg)
 
     patches: dict[str, list[tuple[str, str]]] = {
+        "com/liskovsoft/youtubeapi/innertube/core/Player.kt": [
+            (
+                "val clientInfo = formatInfo.getClientInfo() ?: return null",
+                "val clientInfo = formatInfo.getClientInfo()",
+            ),
+        ],
         "com/liskovsoft/googlecommon/common/helpers/RetrofitOkHttpHelper.kt": [
             (".headers()", ".headers"),
             (".url()", ".url"),
@@ -1009,7 +1015,7 @@ def patch_upcoming_streams(msc: Path, check: bool) -> list[Path]:
             ('    private String mPlayabilityStatus;', '    private String mPlayabilityStatus;\n\n    @JsonPath("$.playabilityStatus.liveStreamability.liveStreamabilityRenderer.offlineSlate.liveStreamOfflineSlateRenderer.scheduledStartTime")\n    private String mScheduledStartTime;\n\n    public boolean isLiveOffline() { return STATUS_OFFLINE.equals(mPlayabilityStatus); }\n    public String getScheduledStartTime() { return mScheduledStartTime; }')],
         base + "service/data/YouTubeMediaItemFormatInfo.java": [
             ('    private String mPlayabilityStatus;', '    private String mPlayabilityStatus;\n    private boolean mLiveOffline;\n    private String mScheduledStartTime;\n    @Override public boolean isLiveOffline() { return mLiveOffline; }\n    @Override public String getScheduledStartTime() { return mScheduledStartTime; }'),
-            ('        formatInfo.mPlayabilityStatus = videoInfo.getPlayabilityStatus();', '        formatInfo.mPlayabilityStatus = videoInfo.getPlayabilityStatus();\n        formatInfo.mLiveOffline = videoInfo.isLiveOffline();\n        formatInfo.mScheduledStartTime = videoInfo.getScheduledStartTime();')],
+            ('        formatInfo.mIsStreamSeekable = videoInfo.isHfr() || videoInfo.isStreamSeekable();', '        formatInfo.mLiveOffline = videoInfo.isLiveOffline();\n        formatInfo.mScheduledStartTime = videoInfo.getScheduledStartTime();\n        formatInfo.mIsStreamSeekable = videoInfo.isHfr() || videoInfo.isStreamSeekable();')],
         base + "innertube/models/PlayerResult.kt": [
             ('        val errorScreen: ErrorScreen?', '        val liveStreamability: LiveStreamability? = null,\n        val errorScreen: ErrorScreen?'),
             ('        data class ErrorScreen(', '        data class LiveStreamability(val liveStreamabilityRenderer: Renderer?) {\n            data class Renderer(val offlineSlate: OfflineSlate?)\n            data class OfflineSlate(val liveStreamOfflineSlateRenderer: Slate?)\n            data class Slate(val scheduledStartTime: String?)\n        }\n        data class ErrorScreen(')],
@@ -1065,13 +1071,22 @@ def patch_disable_unused_cronet(msc: Path, shared: Path, check: bool) -> list[Pa
     if check and dormant:
         die(f"unused embedded Cronet sources must not be compiled: {dormant}")
 
-    # Reject new upstream dependencies before modifying any files.
+    # ConnectionErrors classifies exceptions from the host's Cronet API.
+    # Reject other new Cronet imports before modifying any files.
+    connection_errors = msc / (
+        "youtubeapi/src/main/java/com/liskovsoft/googlecommon/common/helpers/ConnectionErrors.java"
+    )
+    cronet_import = re.compile(
+        r"(?m)^[ \t]*import[ \t]+(?:static[ \t]+)?"
+        r"((?:org\.chromium\.net|com\.google\.net\.cronet|com\.liskovsoft\.sharedutils\.cronet)\b[^;\s]*)"
+    )
     for source_root in (shared / "sharedutils/src/main", msc / "youtubeapi/src/main"):
         for path in source_root.rglob("*"):
             if path.suffix not in (".java", ".kt") or path in dormant or path.name == "RetrofitOkHttpHelper.kt":
                 continue
-            if re.search(r"(?m)^\s*import\s+(?:org\.chromium\.net|com\.google\.net\.cronet|com\.liskovsoft\.sharedutils\.cronet)\b", path.read_text(encoding="utf-8")):
-                die(f"Unexpected SmartTube Cronet dependency: {path}")
+            for imported in cronet_import.findall(path.read_text(encoding="utf-8")):
+                if path != connection_errors or imported != "org.chromium.net.NetworkException":
+                    die(f"Unexpected SmartTube Cronet dependency: {path}: {imported}")
 
     helper = msc / "youtubeapi/src/main/java/com/liskovsoft/googlecommon/common/helpers/RetrofitOkHttpHelper.kt"
     if not helper.is_file():
@@ -1258,10 +1273,23 @@ def patch_auth_header_snapshots(msc: Path, check: bool) -> list[Path]:
             ("        }\n    }\n\n    @Override\n    public void addOnAccountChange",
              "        }\n        if (java.util.Objects.equals(mCachedAuthKey, authKey(getSelectedAccount()))) {\n            RetrofitOkHttpHelper.publishAuthHeaders(generation, headers);\n        }\n    }\n\n    @Override\n    public void addOnAccountChange"),
             ("            mAccountManager.init();",
-             "            reloadStoredAccounts();"),
+             "            ensureInitialAccountRestore();"),
             ("    public void checkAuth() {",
-             """    public synchronized void reloadStoredAccounts() {
+             """    private boolean mInitialAccountRestoreDone;
+
+    // The host can restore local account storage immediately on its IO thread.
+    // The asynchronous GlobalPreferences callback joins the same once-only operation.
+    public synchronized void ensureInitialAccountRestore() {
+        if (!mInitialAccountRestoreDone) reloadStoredAccounts();
+    }
+
+    public synchronized void reloadStoredAccounts() {
+        boolean replacingAccountState = mInitialAccountRestoreDone;
         mAccountManager.init();
+        mInitialAccountRestoreDone = true;
+        if (replacingAccountState) {
+            com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper.resetClient();
+        }
     }
 
     public void checkAuth() {"""),
@@ -1410,13 +1438,101 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
             ("    private var mCachedFormatInfo: MediaItemFormatInfo? = null",
              """    private data class CachedFormat(val generation: Long, val info: MediaItemFormatInfo)
     private val formatGeneration = java.util.concurrent.atomic.AtomicLong()
+    // Never hold the network/format lock while an account change holds the auth monitor.
+    private val selectorLock = Any()
     @Volatile private var mCachedFormatInfo: CachedFormat? = null"""),
             ("                checkSigned()\n\n                val formatInfo",
              "                val generation = formatGeneration.get()\n                checkSigned()\n\n                val formatInfo"),
-            ("                setCachedFormatInfo(formatInfo, clickTrackingParams)",
-             "                setCachedFormatInfo(formatInfo, clickTrackingParams, generation)"),
-            ("    fun invalidateCache() {\n        mCachedFormatInfo = null",
-             "    fun invalidateCache() {\n        formatGeneration.incrementAndGet()\n        mCachedFormatInfo = null"),
+            ("""                val formatInfo = firstPlayable(videoId, clickTrackingParams)
+
+                mIsUnplayable = formatInfo?.isUnplayable ?: true
+
+                setCachedFormatInfo(formatInfo, clickTrackingParams)
+
+                return formatInfo""",
+             """                val formatInfo = firstPlayable(videoId, clickTrackingParams, generation)
+
+                synchronized(selectorLock) {
+                    if (generation != formatGeneration.get()) return null
+                    mIsUnplayable = formatInfo?.isUnplayable ?: true
+                    setCachedFormatInfo(formatInfo, clickTrackingParams, generation)
+                    return formatInfo
+                }"""),
+            ("""    fun invalidateCache() {
+        mCachedFormatInfo = null
+    }""",
+             """    fun invalidateCache() = synchronized(selectorLock) {
+        formatGeneration.incrementAndGet()
+        mCachedFormatInfo = null
+    }"""),
+            ("""    private var mActualClient: Pair<AppClient, ProviderType>? = null
+    private var mNextClient: Pair<AppClient, ProviderType>? = null
+    private var mIsUnplayable: Boolean = false""",
+             """    @Volatile private var mActualClient: Pair<AppClient, ProviderType>? = null
+    @Volatile private var mNextClient: Pair<AppClient, ProviderType>? = null
+    @Volatile private var mIsUnplayable: Boolean = false"""),
+            ("""    private fun firstPlayable(videoId: String, clickTrackingParams: String?): MediaItemFormatInfo? {
+        return firstInfoWith(videoId, clickTrackingParams) { !it.isUnplayable() }
+            ?: firstInfoWith(videoId, clickTrackingParams) { it.urlFormats != null } // fallback to regular formats (480p)
+            ?: firstInfoWith(videoId, clickTrackingParams) { true } // fallback to error result
+    }""",
+             """    private fun firstPlayable(videoId: String, clickTrackingParams: String?, generation: Long): MediaItemFormatInfo? {
+        return firstInfoWith(videoId, clickTrackingParams, generation) { !it.isUnplayable() }
+            ?: firstInfoWith(videoId, clickTrackingParams, generation) { it.urlFormats != null } // fallback to regular formats (480p)
+            ?: firstInfoWith(videoId, clickTrackingParams, generation) { true } // fallback to error result
+    }"""),
+            ("    private fun firstInfoWith(videoId: String, clickTrackingParams: String?, infoTester:",
+             "    private fun firstInfoWith(videoId: String, clickTrackingParams: String?, generation: Long, infoTester:"),
+            ("""        do {
+            // NOTE: History fix. CPN should be unique per each /player fetch""",
+             """        do {
+            if (generation != formatGeneration.get()) return null
+            // NOTE: History fix. CPN should be unique per each /player fetch"""),
+            ("""            if (result != null && infoTester(result)) {
+                persistRecentTypeIfNeeded(nextClient, result)""",
+             """            if (generation != formatGeneration.get()) return null
+            if (result != null && infoTester(result)) {
+                persistRecentTypeIfNeeded(nextClient, result, generation)"""),
+            ("""    private fun switchNextClientInt() {
+        mNextClient = Helpers.getNextValue(CLIENT_LIST, mActualClient)
+    }""",
+             """    private fun switchNextClientInt() = synchronized(selectorLock) {
+        mNextClient = Helpers.getNextValue(CLIENT_LIST, mActualClient)
+    }"""),
+            ("""    private fun resetClientInt() {
+        mNextClient = null
+        mActualClient = CLIENT_LIST[0]
+        persistClient()
+    }""",
+             """    private fun resetClientInt() = synchronized(selectorLock) {
+        // Reset and invalidate together, including calls not preceded by invalidateCache().
+        formatGeneration.incrementAndGet()
+        mCachedFormatInfo = null
+        mNextClient = null
+        mActualClient = CLIENT_LIST[0]
+        persistClient()
+    }"""),
+            ("""    private fun persistRecentTypeIfNeeded(client: Pair<AppClient, ProviderType>, videoInfo: MediaItemFormatInfo?) {
+        if (videoInfo == null || videoInfo.isUnplayable() || client == mActualClient) {
+            return
+        }
+
+        mActualClient = client
+        persistClient()
+    }""",
+             """    private fun persistRecentTypeIfNeeded(client: Pair<AppClient, ProviderType>, videoInfo: MediaItemFormatInfo?, generation: Long) {
+        if (videoInfo == null || videoInfo.isUnplayable()) return
+        synchronized(selectorLock) {
+            if (generation != formatGeneration.get()) return
+            // The upstream scan may have succeeded on a later client. Reuse that
+            // client instead of starting the next request at the same failed one.
+            mNextClient = client
+            if (client != mActualClient) {
+                mActualClient = client
+                persistClient()
+            }
+        }
+    }"""),
             ("        return mCachedFormatInfo?.takeIf { videoId != null && it.getVideoId() == videoId && it.isCacheActual() }",
              """        val cached = mCachedFormatInfo ?: return null
         return cached.info.takeIf {
@@ -1430,7 +1546,7 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
              "        formatInfo.setClickTrackingParams(clickTrackingParams)\n        mCachedFormatInfo = CachedFormat(generation, formatInfo)"),
             ("    @JvmStatic\n    fun switchNextClient(force: Boolean) {",
              """    @JvmStatic
-    fun restoreSavedClient(ordinal: Int): Boolean = synchronized(lock) {
+    fun restoreSavedClient(ordinal: Int): Boolean = synchronized(selectorLock) {
         if (mActualClient != null || mNextClient != null) return@synchronized false
         val saved = CLIENT_LIST.firstOrNull { it.first.ordinal == ordinal } ?: return@synchronized false
         mActualClient = saved
@@ -1440,6 +1556,75 @@ def patch_format_client_restoration(msc: Path, check: bool) -> list[Path]:
 
     @JvmStatic
     fun switchNextClient(force: Boolean) {"""),
+        ],
+    }
+    return patch_exact_sources(edits, check)
+
+
+def patch_home_section_paging(msc: Path, check: bool) -> list[Path]:
+    """Expose Home's section-list pages so the host loads further sections on scroll.
+
+    getHomeObserve walks every section continuation before completing. These two calls
+    return one page each (chip sections expanded like emitGroupsPartial) plus the next
+    section-list key; a null key ends Home.
+    """
+    service = msc / "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java"
+    edits = {
+        service: [
+            ("    @Override\n    public Observable<List<MediaGroup>> getTrendingObserve() {",
+             """    public kotlin.Pair<List<MediaGroup>, String> getHomeSectionsFirstPage() {
+        checkSigned();
+
+        return expandHomeSectionPage(getBrowseService2().getHome());
+    }
+
+    public kotlin.Pair<List<MediaGroup>, String> continueHomeSections(String nextPageKey) {
+        checkSigned();
+
+        if (nextPageKey == null) {
+            return null;
+        }
+
+        return expandHomeSectionPage(getBrowseService2().continueSectionList(nextPageKey, MediaGroup.TYPE_HOME));
+    }
+
+    private kotlin.Pair<List<MediaGroup>, String> expandHomeSectionPage(kotlin.Pair<List<MediaGroup>, String> page) {
+        if (page == null) {
+            return null;
+        }
+
+        List<MediaGroup> groups = page.getFirst();
+        List<MediaGroup> result = new ArrayList<>();
+
+        if (groups != null) {
+            for (MediaGroup group : groups) {
+                if (group == null) {
+                    continue;
+                }
+
+                if (group.isEmpty()) { // Contains Chips (nested sections)?
+                    List<MediaGroup> sections = getBrowseService2().continueEmptyGroup(group);
+
+                    if (sections != null) {
+                        for (MediaGroup section : sections) {
+                            if (section != null) {
+                                result.add(section);
+                            }
+                        }
+                    }
+                } else {
+                    result.add(group);
+                }
+            }
+        }
+
+        // Same end condition as emitGroupsPartial: an empty page ends the section list.
+        boolean ended = groups == null || groups.isEmpty();
+        return new kotlin.Pair<>(result, ended ? null : page.getSecond());
+    }
+
+    @Override
+    public Observable<List<MediaGroup>> getTrendingObserve() {"""),
         ],
     }
     return patch_exact_sources(edits, check)
@@ -1489,6 +1674,7 @@ def main() -> int:
     changed.extend(patch_auth_header_snapshots(msc, args.check))
     changed.extend(patch_account_changes(msc, args.check))
     changed.extend(patch_format_client_restoration(msc, args.check))
+    changed.extend(patch_home_section_paging(msc, args.check))
 
     v8_utils = shared / "j2v8/src/main/java/com/eclipsesource/v8/utils/V8ObjectUtils.java"
     if patch_v8_object_utils_double(v8_utils, args.check):
@@ -1499,7 +1685,7 @@ def main() -> int:
         changed.append(logger)
 
     changed.extend(patch_sharedutils_java(shared, args.check))
-    changed.extend(patch_youtubeapi_okhttp_kotlin(msc, args.check))
+    changed.extend(patch_youtubeapi_kotlin(msc, args.check))
 
     json_path_adapter = msc / (
         "youtubeapi/src/main/java/com/liskovsoft/googlecommon/common/converters/"

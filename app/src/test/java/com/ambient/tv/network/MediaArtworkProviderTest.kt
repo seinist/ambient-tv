@@ -1,6 +1,8 @@
 package com.ambient.tv.network
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -33,6 +35,51 @@ class MediaArtworkProviderTest {
         assertEquals("jellyfin", mediaImageProvider(request, endpoints))
         assertEquals("jellyfin", mediaImageProvider(request, endpoints.map { it.copy(basePath = "/Meine%20Filme/%C3%B6ffentliche") }))
         assertNull(mediaImageProvider(request.newBuilder().encodedPath("/Meine Filme/öffentliche2/Items/42").build(), endpoints))
+    }
+
+    private fun originalProvider(url: HttpUrl, endpoints: List<MediaImageEndpoint>): String? {
+        val matches = endpoints.mapNotNull { endpoint ->
+            val host = NetworkEndpoint.normalizeHost(endpoint.host)
+            val base = endpoint.basePath.trim().trim('/').let {
+                if (it.isEmpty()) "" else HttpUrl.Builder().scheme("http").host("path.invalid").encodedPath("/$it").build().encodedPath.trimEnd('/')
+            }
+            if (host.isBlank() || url.scheme != (if (endpoint.https) "https" else "http") ||
+                !NetworkEndpoint.sameEndpoint(url.host, url.port, host, endpoint.port) ||
+                (base.isNotEmpty() && url.encodedPath != base && !url.encodedPath.startsWith("$base/"))) null
+            else endpoint.provider to base.length
+        }
+        val longest = matches.maxOfOrNull { it.second } ?: return null
+        val best = matches.filter { it.second == longest }.map { it.first }.distinct()
+        if (best.size == 1) return best.single()
+        val plexRoute = url.encodedPath.startsWith("/photo/:/transcode") || url.encodedPath.startsWith("/library/")
+        return if (plexRoute) "plex".takeIf(best::contains) else best.filterNot { it == "plex" }.singleOrNull()
+    }
+
+    @Test fun singlePassMatchesOriginalAcrossTiesDuplicateEndpointsAndEncodedPaths() {
+        val random = Random(642)
+        val providers = listOf("plex", "jellyfin", "emby", "tvheadend", "other")
+        val bases = listOf("", "/", "/jellyfin", " /emby/ ", "/jellyfin/nested", "/Meine Filme", "/Meine%20Filme")
+        val hosts = listOf("proxy.test", "https://proxy.test", "PROXY.test", "other.test", "")
+        val urls = listOf(
+            "https://proxy.test/library/metadata/42/thumb", "https://proxy.test/photo/:/transcode?url=42",
+            "https://proxy.test/Items/42", "https://proxy.test/jellyfin", "https://proxy.test/jellyfin-other/Items",
+            "https://proxy.test/jellyfin/nested/Items", "https://proxy.test/emby/Items",
+            "https://proxy.test/Meine%20Filme/Items", "http://proxy.test:8096/Items",
+        ).map { it.toHttpUrl() }
+        repeat(5_000) {
+            val endpoints = buildList {
+                repeat(random.nextInt(20)) {
+                    add(MediaImageEndpoint(providers.random(random), hosts.random(random),
+                        listOf(443, 443, 80, 8096).random(random), random.nextBoolean(), bases.random(random)))
+                    if (random.nextInt(4) == 0) add(last())
+                }
+            }
+            for (url in urls) {
+                val expected = originalProvider(url, endpoints)
+                assertEquals(expected, mediaImageProvider(url, endpoints))
+                assertEquals(expected, mediaImageProvider(url, endpoints.reversed()))
+            }
+        }
     }
 
     @Test fun everyResizeVariantSharesTheResourceButOtherImagesAndTagsDoNot() {

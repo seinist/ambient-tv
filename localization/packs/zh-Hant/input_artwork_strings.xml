@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">上</string>
+    <string name="input_artwork_down">下</string>
+    <string name="input_artwork_left">左</string>
+    <string name="input_artwork_right">右</string>
+    <string name="input_artwork_space">空白鍵</string>
+    <string name="input_artwork_power">電源</string>
+    <string name="input_artwork_menu">選單</string>
+    <string name="input_artwork_home">首頁</string>
+    <string name="input_artwork_back">返回</string>
+    <string name="input_artwork_play_pause">播放/暫停</string>
+    <string name="input_artwork_red">紅色</string>
+    <string name="input_artwork_green">綠色</string>
+    <string name="input_artwork_yellow">黃色</string>
+    <string name="input_artwork_blue">藍色</string>
+</resources>

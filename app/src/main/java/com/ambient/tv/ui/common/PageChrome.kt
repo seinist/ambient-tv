@@ -1,9 +1,10 @@
 package com.ambient.tv.ui.common
 
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -82,6 +84,7 @@ import androidx.compose.animation.fadeOut
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 fun PageBackground(modifier: Modifier = Modifier) {
@@ -97,59 +100,59 @@ fun AppBackground(modifier: Modifier = Modifier) {
     val surface = MaterialTheme.colorScheme.surface
     val raised = MaterialTheme.colorScheme.surfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    val isOled = background == Color.Black
+    Spacer(modifier.appBackgroundDrawing(background, surface, raised, accent))
+}
 
-    Canvas(modifier = modifier) {
-        drawRect(background)
-        if (!isOled) {
-            val longestEdge = maxOf(size.width, size.height)
-
-            // A restrained tonal lift prevents the upper content area from reading as a flat
-            // grey slab while preserving the dark-room character of the application.
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        raised.copy(alpha = 0.24f),
-                        surface.copy(alpha = 0.10f),
-                        background.copy(alpha = 0.04f),
-                        Color.Black.copy(alpha = 0.28f),
-                    ),
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.13f),
-                        accent.copy(alpha = 0.045f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.84f, size.height * 0.04f),
-                    radius = longestEdge * 0.68f,
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        raised.copy(alpha = 0.20f),
-                        surface.copy(alpha = 0.06f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.12f, size.height * 0.92f),
-                    radius = longestEdge * 0.52f,
-                ),
-            )
-            // Gentle edge falloff gives large panels depth and keeps the visual emphasis on
-            // the content rather than on the background treatment itself.
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
-                    center = Offset(size.width * 0.52f, size.height * 0.43f),
-                    radius = longestEdge * 0.78f,
-                ),
-            )
+/** Cache the four size-dependent shaders on the draw node, not on every recorded frame. */
+internal fun Modifier.appBackgroundDrawing(
+    background: Color, surface: Color, raised: Color, accent: Color,
+): Modifier = drawWithCache {
+    if (background == Color.Black || size.width <= 0f || size.height <= 0f) {
+        onDrawBehind { drawRect(background) }
+    } else {
+        val longestEdge = maxOf(size.width, size.height)
+        val tonalLift = Brush.verticalGradient(
+            colors = listOf(
+                raised.copy(alpha = 0.24f), surface.copy(alpha = 0.10f),
+                background.copy(alpha = 0.04f), Color.Black.copy(alpha = 0.28f),
+            ),
+        )
+        val upperLight = Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.13f), accent.copy(alpha = 0.045f), Color.Transparent),
+            center = Offset(size.width * 0.84f, size.height * 0.04f),
+            radius = longestEdge * 0.68f,
+        )
+        val lowerLight = Brush.radialGradient(
+            colors = listOf(raised.copy(alpha = 0.20f), surface.copy(alpha = 0.06f), Color.Transparent),
+            center = Offset(size.width * 0.12f, size.height * 0.92f),
+            radius = longestEdge * 0.52f,
+        )
+        val edgeFalloff = Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
+            center = Offset(size.width * 0.52f, size.height * 0.43f),
+            radius = longestEdge * 0.78f,
+        )
+        onDrawBehind {
+            drawRect(background)
+            drawRect(tonalLift)
+            drawRect(upperLight)
+            drawRect(lowerLight)
+            drawRect(edgeFalloff)
         }
     }
 }
+
+/** Inner top padding that keeps a focused first row's ring inside the viewport of [scrollsBelowUtilityBar]. */
+val UtilityBarClipInset = 8.dp
+
+/**
+ * The viewport of a detail page's scrolling content. [PageUtilityBar] lies over the page; content
+ * that scrolled up used to slide under its Back and Settings buttons (a heading behind the Back
+ * button). The viewport ends below the bar instead, so scrolled content leaves at its lower edge.
+ * [top] is where the content starts at rest; give the content [UtilityBarClipInset] as top padding.
+ */
+fun Modifier.scrollsBelowUtilityBar(top: androidx.compose.ui.unit.Dp): Modifier =
+    padding(top = (top - UtilityBarClipInset).coerceAtLeast(0.dp)).clipToBounds()
 
 /** Compact utility rail for nested screens. It makes Back and Settings discoverable on a TV
  * remote without consuming the hero/content area. */
@@ -157,7 +160,8 @@ fun AppBackground(modifier: Modifier = Modifier) {
 fun PageUtilityBar(
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    onDown: (() -> Unit)? = null,
+    /** True when focus moved or an explicit asynchronous content-entry request was accepted. */
+    onDown: (() -> Boolean)? = null,
     requestInitialFocus: Boolean = false,
     leftNavigatesBack: Boolean = true,
     modifier: Modifier = Modifier,
@@ -207,7 +211,9 @@ fun PageUtilityBar(
             iconOnly = true,
             onClick = onBack,
         )
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Top) {
+        // Phone: Settings, network icon and clock share one centre line like the row around them.
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End,
+            verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             TvChip(
                 stringResource(R.string.nav_settings),
                 modifier = Modifier.testTag("utility-header-settings").focusRequester(settingsFocus).downAction(onDown),
@@ -215,12 +221,15 @@ fun PageUtilityBar(
                 iconOnly = true,
                 onClick = { restoreSettings = true; onSettings() },
             )
+            com.ambient.tv.notifications.NetworkStatusIcon(Modifier.downAction(onDown), clockShown = clockVisible)
             // Detail pages use this rail instead of PageHeader. They follow the same
             // clock setting, while the buttons keep their full touch/focus targets.
             if (clockVisible) {
                 // A real, fixed gap keeps tall date/weather layouts from crowding the controls.
                 if (!handheld) Spacer(Modifier.width(HeaderActionClockGapTv))
                 HeaderClock(Modifier.testTag("utility-header-clock"), leadingPadding = if (handheld) 8.dp else 0.dp)
+                com.ambient.tv.notifications.NetworkStatusIcon(Modifier.padding(start = 8.dp).downAction(onDown),
+                    slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
             }
         }
     }
@@ -234,11 +243,14 @@ fun Modifier.leftKeyAction(action: () -> Unit): Modifier = onPreviewKeyEvent { e
     }
 }
 
-private fun Modifier.downAction(onDown: (() -> Unit)?): Modifier =
+private fun Modifier.downAction(onDown: (() -> Boolean)?): Modifier =
     if (onDown == null) this else onPreviewKeyEvent { event ->
-        if (event.key != Key.DirectionDown) false else {
-            if (event.type == KeyEventType.KeyDown) onDown()
-            true
+        if (event.key != Key.DirectionDown) false else when (event.type) {
+            // A disappearing action must not trap the remote in the utility bar. Let Compose
+            // search for another visible focus target if the explicit request could not move.
+            KeyEventType.KeyDown -> onDown()
+            KeyEventType.KeyUp -> true
+            else -> false
         }
     }
 
@@ -250,6 +262,9 @@ private fun Modifier.downAction(onDown: (() -> Unit)?): Modifier =
  */
 /** Distance of a TV page header from the screen top, where the clock and Home's floating clock sit too. */
 val PageHeaderTopTv = 24.dp
+
+/** Focus target height of a TV header chip; the network icon centres itself in a slot this tall. */
+val TvChipTargetHeight = 52.dp
 
 /** Consistent visible gap between the last TV header action and the clock/weather widget. */
 internal val HeaderActionClockGapTv = 20.dp
@@ -282,17 +297,27 @@ fun PageHeader(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // On a phone the full-width clock row keeps long dates and large type away from
         // page actions. It is real layout space, so it never covers the first content row.
-        if (handheld && clockVisible) HeaderClock(Modifier.align(Alignment.End))
+        // The network icon sits in this row beside the clock, on the side the clock settings choose.
+        if (handheld && clockVisible) Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            com.ambient.tv.notifications.NetworkStatusIcon()
+            HeaderClock()
+            com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
+        }
         DeviceActionRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = if (handheld) Alignment.CenterVertically else Alignment.Top) {
             // The title yields to the actions, so a long library or folder name ellipsizes instead of pushing them out.
-            Column(if (handheld) Modifier else Modifier.weight(1f).padding(end = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp), content = title)
-            // On handheld the actions never wrap among themselves: they sit beside the title or move as one block to the next line, right-aligned.
-            // Offline status sits beside the existing actions: no extra row, no focus target.
+            // The state of the page's source stands under its title, on every library alike.
             val offlineStatus = LocalPageOfflineStatus.current
+            Column(if (handheld) Modifier else Modifier.weight(1f).padding(end = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                title()
+                offlineStatus?.let { OfflineStatusLabel(it) }
+            }
+            // On handheld the actions never wrap among themselves: they sit beside the title or move as one block to the next line, right-aligned.
             val actionsWithStatus: @Composable RowScope.() -> Unit = {
-                offlineStatus?.let { OfflineStatusLabel(it, Modifier.padding(end = 6.dp)) }
                 actions()
+                // Last header action, beside clock and weather: opens the network panel. On a phone
+                // with a clock row it lives there instead.
+                if (!(handheld && clockVisible)) com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockVisible)
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalPageHeaderActions provides true) {
             if (handheld) Row(Modifier.weight(1f).focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)
@@ -303,6 +328,8 @@ fun PageHeader(
             if (!handheld && clockVisible) {
                 Spacer(Modifier.width(HeaderActionClockGapTv))
                 HeaderClock(Modifier.align(Alignment.Top).testTag("page-header-clock"), leadingPadding = 0.dp)
+                com.ambient.tv.notifications.NetworkStatusIcon(Modifier.align(Alignment.Top).padding(start = 8.dp).downTo(focusChain),
+                    slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
             }
         }
     }
@@ -423,7 +450,7 @@ fun Modifier.pageContentUp(chain: PageFocusChain, target: () -> FocusRequester =
             if (requestedFocusDirection == FocusDirection.Up) {
                 cancelFocusChange()
                 if (!chain.requestPrevious(PageFocusLevel.CONTENT))
-                    runCatching { target().requestFocus() }
+                    runBestEffort { target().requestFocus() }
             }
         }
     }
@@ -547,7 +574,7 @@ fun PageChipRow(
             if (!focusHold.confirmedChipHasFocus && (focusHold.hasConfirmedChip || !chipsFocused)) {
                 if (!focusHold.restoreConfirmedChip() &&
                     !runCatching { chain.chips.requestFocus() }.getOrDefault(false)) {
-                    runCatching { chain.selectedChip.requestFocus() }
+                    runBestEffort { chain.selectedChip.requestFocus() }
                 }
             }
             withFrameNanos { }

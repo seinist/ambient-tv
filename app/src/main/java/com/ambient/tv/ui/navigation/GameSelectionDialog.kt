@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
@@ -58,8 +60,10 @@ internal fun GameSelectionDialog(
         footer = {
             when (phase) {
                 GameSelectionPhase.OPTIONS -> {
-                    TvActionButton(stringResource(R.string.game_detail_play), onClick = onPlay,
-                        selected = true, icon = Icons.Filled.PlayArrow)
+                    // A game played before continues from its last state; "Start over" begins without it.
+                    val played = (state.game?.lastPlayed ?: 0L) > 0L
+                    TvActionButton(stringResource(if (played) R.string.game_continue else R.string.game_detail_play), onClick = onPlay,
+                        prominent = true, icon = Icons.Filled.PlayArrow)
                     if ((state.game?.lastPlayed ?: 0L) > 0L) TvActionButton(stringResource(R.string.game_reset),
                         onClick = onPlayFresh, icon = Icons.Filled.RestartAlt)
                     TvActionButton(stringResource(R.string.media_selection_details), onClick = onDetails,
@@ -68,8 +72,9 @@ internal fun GameSelectionDialog(
                 GameSelectionPhase.WAKE -> {
                     TvActionButton(stringResource(R.string.home_retry), onClick = onPlay,
                         icon = Icons.Filled.Refresh)
+                    // Waking is what the dialog asks for: the main action.
                     TvActionButton(stringResource(R.string.game_library_wake), onClick = onWake,
-                        icon = Icons.Filled.PowerSettingsNew)
+                        icon = Icons.Filled.PowerSettingsNew, prominent = true)
                 }
                 GameSelectionPhase.FAILED -> if (state.failure != GameSelectionFailure.MISSING) {
                     TvActionButton(stringResource(R.string.home_retry), onClick = onPlay,
@@ -77,7 +82,20 @@ internal fun GameSelectionDialog(
                 }
                 else -> Unit
             }
-            TvActionButton(stringResource(R.string.back), onClick = onDismiss)
+            // Back on the left, as in every dialog.
+            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
+        // Only a played game has something to show between head and foot; without it the dialog
+        // is head and foot with one line between them.
+        content = if (phase == GameSelectionPhase.OPTIONS && (state.game?.lastPlayed ?: 0L) > 0L) ({
+            val lastPlayed = state.game?.lastPlayed ?: 0L
+            // Before playing again: when it was last played, so "Continue" says what it continues.
+            com.ambient.tv.ui.common.StepSummaryRow(
+                stringResource(R.string.game_selection_last_played),
+                android.text.format.DateUtils.getRelativeTimeSpanString(lastPlayed, System.currentTimeMillis(),
+                    android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(),
+                null,
+            )
+        }) else null,
     )
 }

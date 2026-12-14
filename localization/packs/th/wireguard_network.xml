@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">อินเทอร์เน็ตไม่พร้อมใช้งาน จึงไม่ได้เริ่มการเชื่อมต่อ WireGuard</string>
+</resources>

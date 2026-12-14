@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Đang chờ VPN</string>
+    <string name="notice_waiting_for_network">Đang chờ mạng</string>
+    <string name="notice_wake_cancelled">Đã hủy thao tác đánh thức</string>
+    <string name="notice_vpn_failed_reason">Kết nối VPN thất bại: %1$s</string>
+</resources>

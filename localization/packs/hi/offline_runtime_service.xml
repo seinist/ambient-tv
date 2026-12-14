@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_open_to_retry">जारी रखने के लिए प्लेयर खोलें।</string>
+    <string name="offline_playback_open_player">प्लेयर खोलें</string>
+</resources>

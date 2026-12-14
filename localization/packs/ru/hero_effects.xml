@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Северное сияние</string>
+    <string name="settings_home_hero_cinema">Киносвет</string>
+    <string name="settings_home_hero_prism">Призма</string>
+    <string name="settings_home_hero_dusk">Сумерки</string>
+    <string name="settings_home_hero_ember">Тлеющие угли</string>
+    <string name="settings_home_hero_tide">Прилив</string>
+    <string name="settings_home_hero_focus">Фокус</string>
+    <string name="settings_home_hero_moon">Лунный свет</string>
+    <string name="settings_home_hero_mist">Туман</string>
+    <string name="settings_home_hero_candle">Свет свечей</string>
+    <string name="settings_home_hero_stardust">Звёздная пыль</string>
+    <string name="settings_home_hero_projector">Проектор</string>
+    <string name="settings_home_hero_breath">Пульсация цвета</string>
+</resources>

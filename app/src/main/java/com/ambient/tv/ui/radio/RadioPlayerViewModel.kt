@@ -78,6 +78,8 @@ class RadioPlayerViewModel @Inject constructor(
         }
     }
 
+    internal val queueState = queue.queueState
+
     fun currentStation(): RadioStation? = queue.current()
 
     fun hasPrevious(): Boolean {

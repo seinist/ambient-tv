@@ -2,6 +2,7 @@
 
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.ui.common.playerOverlaySurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,10 +43,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-/**
- * Compact live FPS + display refresh overlay. Non-focusable so OSD / panels keep input.
- * Hidden while the full Stats-for-Nerds panel is open ([nerdStatsVisible]).
- */
+/** Compact live FPS + display refresh overlay. Independent of other diagnostics. */
 @Composable
 fun BoxScope.PlaybackFpsOverlay(
     enabled: Boolean,
@@ -56,8 +55,9 @@ fun BoxScope.PlaybackFpsOverlay(
     cadenceFps: Double? = fps,
     sourceFps: Double? = null,
     svpStatus: String? = null,
+    svpTargetFps: Double? = null,
 ) {
-    if (!enabled || nerdStatsVisible || playerDetailsOpen()) return
+    if (!enabled || playerDetailsOpen()) return
     val display = rememberPlaybackDisplayOutput()
     val video = rememberPlaybackVideoResolution(enabled)
     val hz = display.refreshHz ?: refreshHz
@@ -66,34 +66,47 @@ fun BoxScope.PlaybackFpsOverlay(
         androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_cadence_double),
         androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_cadence_pulldown),
     )
-    val text = formatPlaybackFpsOverlay(fps, hz, video, display.resolution, cadence, sourceFps, svpStatus) ?: return
-    // Publish the window bounds so the dropped-frames popup can stack below instead of overlapping.
-    val token = remember { Any() }
-    DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clear(token) } }
-    Text(
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.FPS)
+    val text = if (selection.level == 3) formatPlaybackFpsOverlay(fps, hz, video, display.resolution, cadence, sourceFps, svpStatus)
+        else listOfNotNull(
+            listOfNotNull(video?.takeIf { selection.shows("video") }?.let { "Video $it" },
+                formatNerdFpsChange(sourceFps.takeIf { selection.shows("source") }, fps.takeIf { selection.shows("output") }))
+                .joinToString(" · ").takeIf { it.isNotBlank() },
+            listOfNotNull(display.resolution?.takeIf { selection.shows("display") }?.let { "Display $it" },
+                formatNerdHz(hz).takeIf { selection.shows("refresh") }, cadence.takeIf { selection.shows("cadence") && svpStatus == null })
+                .joinToString(" · ").takeIf { it.isNotBlank() },
+            svpStatus?.takeIf { selection.shows("svp") }?.let { "SVP $it" },
+        ).joinToString("\n").takeIf { it.isNotBlank() }
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.FPS, BackgroundPlaybackSession.activeHandle()) {
+        listOf(
+            StatisticsGraphValue("output", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.statistics_graph_reported_fps), unit = "FPS", value = fps, estimated = true),
+            StatisticsGraphValue("source", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.performance_media_source_fps), unit = "FPS", value = sourceFps),
+            StatisticsGraphValue("refresh", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_nerd_display_refresh), unit = "Hz", value = hz, issue = hz != null && sourceFps != null && hz + 0.1 < sourceFps),
+            StatisticsGraphValue("svp", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.statistics_graph_svp_fps), unit = "FPS", value = svpTargetFps),
+        )
+    }
+    if (text == null && series.isEmpty()) return
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.FPS, prefs.statisticsCardPosition("fps"))
+    StatisticsPagedColumn(maxHeight = placement.maxHeight, visible = placement.position != null,
+        modifier = modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
+            .zIndex(NERD_STATS_OVERLAY_Z_INDEX).then(placement.modifier())
+            .focusProperties { canFocus = false }.focusable(false).clearAndSetSemantics { }
+            .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
+    ) {
+    StatisticsCardTitle(StatisticsCardKind.FPS)
+    if (text != null) Text(
         text = text,
         color = Color.White.copy(alpha = 0.92f),
-        fontSize = 13.sp,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         fontFamily = FontFamily.Monospace,
-        modifier = modifier
-            .align(alignment)
-            .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp)
-            .focusProperties { canFocus = false }
-            .focusable(false)
-            .clearAndSetSemantics { }
-            .onGloballyPositioned { coordinates ->
-                val origin = coordinates.positionInWindow()
-                PlaybackStatsOverlayLayout.publish(token, IntRect(
-                    origin.x.roundToInt(), origin.y.roundToInt(),
-                    origin.x.roundToInt() + coordinates.size.width, origin.y.roundToInt() + coordinates.size.height,
-                ))
-            }
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+
     )
+    StatisticsAdditionalGraphs(series, StatisticsCardKind.FPS, placement)
+    }
 }
 
 /** "23.976 fps · 59.940 Hz" — either part alone is fine; null when both missing. */
@@ -124,17 +137,21 @@ internal fun formatPlaybackFpsOverlay(
 @Composable
 fun rememberMedia3PlaybackFps(player: ExoPlayer, enabled: Boolean): Double? {
     var measured by remember(player) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(player, enabled) {
+    val frameSource = rememberSharedFrameDropSource()
+    LaunchedEffect(player, enabled, frameSource) {
         if (!enabled) {
             measured = null
             return@LaunchedEffect
         }
         val tracker = RateTracker()
         while (isActive) {
-            val counters = player.videoDecoderCounters
-            counters?.ensureUpdated()
-            val rendered = counters?.renderedOutputBufferCount?.toLong()
-            val now = android.os.SystemClock.elapsedRealtime()
+            val handle = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
+            val shared = handle?.takeIf { it.player === player }?.let(frameSource::read)
+            val rendered = if (shared != null) shared.rendered else player.videoDecoderCounters?.let {
+                it.ensureUpdated()
+                it.renderedOutputBufferCount.toLong()
+            }
+            val now = shared?.realtimeMs ?: android.os.SystemClock.elapsedRealtime()
             val rate = tracker.observe(rendered, now)
             val container = player.videoFormat?.frameRate?.toDouble()?.takeIf { it.isFinite() && it > 0.0 }
             measured = rate?.takeIf { it > 0.5 } ?: container
@@ -211,6 +228,8 @@ internal object PlaybackStatsOverlayLayout {
     private var owner: Any? = null
     var fpsBounds by mutableStateOf<IntRect?>(null)
         private set
+    var nerdBounds by mutableStateOf<IntRect?>(null)
+        private set
 
     fun publish(token: Any, bounds: IntRect) {
         owner = token
@@ -243,3 +262,8 @@ internal fun stackedStatsPopupOffset(
     }
     return IntOffset(x, y.coerceAtMost((windowSize.height - popupSize.height).coerceAtLeast(0)))
 }
+
+/** Common passive diagnostic surface; the caller owns placement and size constraints. */
+internal fun Modifier.statisticsCardSurface(opacity: Int, combined: Boolean = false): Modifier = this
+    .playerOverlaySurface(opacity.coerceIn(0, 100) / 100f, flush = combined)
+    .padding(horizontal = 10.dp, vertical = 8.dp)

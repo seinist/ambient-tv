@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Gidsopties</string>
+    <string name="guide_options_hint">Combineer zendertype, ontvangst en groepen. Ontbrekende informatie wordt weergegeven als Onbekend.</string>
+    <string name="guide_sort_number">Zendernummer</string>
+    <string name="guide_sort_name">Naam</string>
+    <string name="guide_kind">Zendertype</string>
+    <string name="guide_tv">Tv</string>
+    <string name="guide_radio">Radio</string>
+    <string name="guide_unknown">Onbekend</string>
+    <string name="guide_access">Ontvangst</string>
+    <string name="guide_fta">Ongecodeerd (FTA)</string>
+    <string name="guide_encrypted">Gecodeerd</string>
+    <string name="guide_group">Zendergroep</string>
+    <string name="guide_category">Categorie</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Programmagegevens</string>
+    <string name="guide_all_channels">Alle zenders</string>
+    <string name="guide_with_epg">Alleen met programmagegevens</string>
+    <string name="guide_no_matches">Geen zenders komen overeen met deze filters</string>
+    <string name="guide_count">%1$d zenders</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Geen programmagegevens</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

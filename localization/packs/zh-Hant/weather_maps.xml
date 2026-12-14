@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">供應商不允許存取此地圖。請在天氣設定中選擇其他供應商，或稍後再試。</string>
+    <string name="weather_maps_base_missing">底圖無法使用。天氣圖像仍會顯示。</string>
+    <string name="weather_maps_choose_hint">請在天氣設定中為此地圖選擇供應商。此處只會顯示您選取的供應商。</string>
+    <string name="weather_maps_choose_provider">地圖供應商</string>
+    <string name="weather_maps_coverage_missing">無法檢查雷達涵蓋範圍。空白區域不一定代表天氣乾燥。</string>
+    <string name="weather_maps_daily_time">每日圖像：%1$s（UTC）</string>
+    <string name="weather_maps_dwd_description">DWD 雷達回波 · 德國及鄰近地區 · 每 5 分鐘一張圖像。涵蓋範圍可能有缺口。</string>
+    <string name="weather_maps_eumetsat_description">全球同步衛星紅外線合成圖 · 每 3 小時一張圖像。極區與衛星視野邊緣可能有缺口。</string>
+    <string name="weather_maps_frame_time">圖像：%1$s</string>
+    <string name="weather_maps_full_legend">供應商色彩圖例</string>
+    <string name="weather_maps_image_description">%2$s 附近的%1$s天氣圖。標記在可見範圍內時會顯示已儲存的位置。</string>
+    <string name="weather_maps_legend_samples">雷達回波 (dBZ) · 部分色彩值</string>
+    <string name="weather_maps_loading">正在載入地圖…</string>
+    <string name="weather_maps_nasa_description">NOAA-20 可見光每日拼接圖（UTC）。每日衛星影像可能有缺口，包括夜間。</string>
+    <string name="weather_maps_network_disabled">天氣功能已停用。請在設定中啟用天氣以載入地圖。</string>
+    <string name="weather_maps_next">較晚</string>
+    <string name="weather_maps_no_coverage">此供應商沒有此地圖區域的資料。請移動地圖，或在天氣設定中選擇其他供應商。</string>
+    <string name="weather_maps_offline">沒有網際網路連線。已儲存的圖像仍會以原始時間顯示。請重新連線並重新整理以載入新圖像。</string>
+    <string name="weather_maps_pause">暫停</string>
+    <string name="weather_maps_play">播放</string>
+    <string name="weather_maps_previous">較早</string>
+    <string name="weather_maps_rainviewer_description">過去的雷達資料 · 最長 2 小時。深色區域沒有雷達涵蓋；涵蓋範圍遮罩可能晚於故障更新。</string>
+    <string name="weather_maps_rate_limited">供應商要求我們稍候。已儲存的圖像仍可使用；請稍後再試，或在天氣設定中選擇其他供應商。</string>
+    <string name="weather_maps_retry">重新整理</string>
+    <string name="weather_maps_stored">已儲存／較舊的資料</string>
+    <string name="weather_maps_unavailable">所選供應商目前無法使用。已儲存的圖像仍會顯示。請再試一次，或在天氣設定中選擇其他供應商。</string>
+    <string name="weather_maps_width">地圖寬度：中心處約 %1$d 公里</string>
+    <string name="weather_maps_zoom_in">放大</string>
+    <string name="weather_maps_zoom_out">縮小</string>
+    <string name="weather_player_eumetsat_product">紅外線衛星影像</string>
+    <string name="weather_player_frame_counter">第 %1$d 張，共 %2$d 張</string>
+    <string name="weather_player_frame_error">無法載入或解碼此地圖圖像。請再試一次。</string>
+    <string name="weather_player_fullscreen">開啟天氣播放器</string>
+    <string name="weather_player_info">資訊</string>
+    <string name="weather_player_manifest">地圖時間軸已更新：%1$s</string>
+    <string name="weather_player_nasa_product">可見光衛星影像 · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">產品：%1$s</string>
+    <string name="weather_player_radar_product">降水雷達／回波</string>
+    <string name="weather_player_repeat">重複</string>
+    <string name="weather_player_zoom">縮放等級 %1$d</string>
+</resources>

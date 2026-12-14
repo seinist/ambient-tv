@@ -180,6 +180,29 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
             patcher.patch_disable_unused_cronet(msc, shared, check=True)
         self.assertIn("CronetManager", helper.read_text())
 
+    def test_only_connection_errors_can_import_cronet_network_exception(self) -> None:
+        root = Path(self.temporary.name)
+        msc = root / "MediaServiceCore"
+        shared = root / "SharedModules"
+        helpers = msc / "youtubeapi/src/main/java/com/liskovsoft/googlecommon/common/helpers"
+        helpers.mkdir(parents=True)
+        (helpers / "RetrofitOkHttpHelper.kt").write_text("")
+        connection_errors = helpers / "ConnectionErrors.java"
+        exception_import = "import org.chromium.net.NetworkException;\n"
+        connection_errors.write_text(exception_import)
+        self.assertEqual([], patcher.patch_disable_unused_cronet(msc, shared, check=False))
+        self.assertEqual([], patcher.patch_disable_unused_cronet(msc, shared, check=True))
+
+        other = helpers / "Other.java"
+        other.write_text(exception_import)
+        with self.assertRaises(SystemExit):
+            patcher.patch_disable_unused_cronet(msc, shared, check=False)
+        other.unlink()
+
+        connection_errors.write_text(exception_import + "import org.chromium.net.CronetEngine;\n")
+        with self.assertRaises(SystemExit):
+            patcher.patch_disable_unused_cronet(msc, shared, check=True)
+
     def test_active_cronet_adapter_is_not_modified(self) -> None:
         root = Path(self.temporary.name)
         msc = root / "MediaServiceCore"
@@ -491,6 +514,11 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
             self.assertIn("syncWithRetrofit(account, generation);", path.read_text())
             self.assertNotIn("Account selectedAccount = getSelectedAccount();", path.read_text())
         self.assertIn("authKey(getSelectedAccount())", paths[1].read_text())
+        sign_in = paths[1].read_text()
+        self.assertIn("ensureInitialAccountRestore();", sign_in)
+        self.assertIn("public synchronized void ensureInitialAccountRestore()", sign_in)
+        self.assertIn("if (!mInitialAccountRestoreDone) reloadStoredAccounts();", sign_in)
+        self.assertIn("mAccountManager.init();\n        mInitialAccountRestoreDone = true;", sign_in)
         self.assertIn("if (account != getSelectedAccount())", paths[2].read_text())
         for path in paths:
             raw = path.read_bytes()

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Suoni del menu</string>
+    <string name="settings_nav_sounds_page_hint">Suoni del menu, volume ed editor audio</string>
+    <string name="settings_nav_sounds_draft_hint">Le modifiche vengono salvate con le impostazioni. L’anteprima funziona anche quando i suoni del menu sono disattivati.</string>
+</resources>

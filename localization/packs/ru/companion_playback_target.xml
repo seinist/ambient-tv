@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">Где вы хотите начать воспроизведение?</string>
+    <string name="companion_play_on">Воспроизвести на %1$s · Подключено</string>
+    <string name="companion_reconnect_play">%1$s · Переподключиться и воспроизвести</string>
+    <string name="companion_starting_on">Запуск воспроизведения на %1$s…</string>
+    <string name="companion_playing_on">Воспроизведение на %1$s</string>
+    <string name="companion_start_failed">Телевизору не удалось начать воспроизведение. Проверьте подключение и настройку этого источника на телевизоре. Повторите попытку или воспроизведите на этом телефоне.</string>
+    <string name="companion_target_start_timeout">Телевизор не подтвердил воспроизведение. Перед повторной попыткой проверьте, нет ли на телевизоре диалога подтверждения или ошибки воспроизведения.</string>
+    <string name="companion_source_phone_only">Этот контент доступен только на этом телефоне.</string>
+    <string name="companion_paired">%1$s · Сопряжено</string>
+    <string name="companion_mute">Выключить звук</string>
+    <string name="companion_unmute">Восстановить громкость</string>
+    <string name="companion_target_source_missing">Этот источник мультимедиа недоступен на телевизоре. Настройте его там или воспроизведите на этом телефоне.</string>
+    <string name="companion_choose_device">Выбрать устройство воспроизведения</string>
+    <string name="companion_play_here">Воспроизвести на этом телефоне</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Preferir Zero-Copy (experimental)</string>
+    <string name="frame_transport_hint">Como as imagens vão da descompactação até a tela. \"Automático\" as mantém na unidade gráfica quando possível, o que é mais rápido. Copiar é mais lento, mas funciona com mais filtros. Uma escolha fixa também vale enquanto o SVP roda. Vale a partir da próxima vez que um vídeo for aberto.</string>
+    <string name="frame_transport_active_resident">Quadros do decodificador e dos filtros residentes na GPU</string>
+    <string name="frame_transport_active_copy">Transporte de quadros ativo: Copy-back</string>
+    <string name="frame_transport_svp_override">O transporte de quadros é selecionado em Saída.</string>
+    <string name="frame_transport_vlc_hint">O VLC entrega as imagens à tela da forma mais direta possível. \"Padrão (copy-back)\" desativa isso; é mais lento, mas pode ajudar com erros de exibição.</string>
+    <string name="frame_transport_media3_gpu">Media3: superfície GPU inicializada; o player gerencia o transporte de quadros.</string>
+    <string name="frame_transport_media3_auto">Media3: transporte automático por superfície; sem opção manual Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Redução de ruído · GPU / alternativa CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">A imagem chega como RGB por esta rota: escalonamento e filtros de crominância não têm efeito; filtros de luminância são executados diretamente na GPU.</string>
+</resources>

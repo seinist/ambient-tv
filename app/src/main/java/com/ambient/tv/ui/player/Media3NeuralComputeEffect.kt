@@ -7,7 +7,6 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import android.opengl.GLES31
 import androidx.media3.common.VideoFrameProcessingException
-import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
@@ -52,12 +51,17 @@ internal data class Media3ComputePass(
     val widthMultiplier: Int,
     val heightMultiplier: Int,
     val source: String,
+    val sharedMemoryBytes: Long = 0L,
 )
 
-private fun media3ComputeDimension(meta: String?, axis: String): Int? {
+private val MEDIA3_COMPUTE_WIDTH = Regex("""LUMA\.w(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
+private val MEDIA3_COMPUTE_HEIGHT = Regex("""LUMA\.h(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
+private val MEDIA3_COMPUTE_MARKER = Regex("(?m)^//!DESC ")
+private val MEDIA3_COMPUTE_WHITESPACE = Regex("\\s+")
+
+private fun media3ComputeDimension(meta: String?, pattern: Regex): Int? {
     if (meta == null) return 1
-    val m = Regex("""LUMA\.""" + axis + """(?:\s+(\d+(?:\.0+)?)\s+\*)?""")
-        .matchEntire(meta.trim()) ?: return null
+    val m = pattern.matchEntire(meta.trim()) ?: return null
     return m.groupValues[1].takeIf(String::isNotBlank)?.toDoubleOrNull()?.toInt() ?: 1
 }
 
@@ -69,36 +73,31 @@ internal fun media3ComputePasses(key: String, text: String): List<Media3ComputeP
     if (key in MEDIA3_CUNNY_QUANTIZED_SCALERS &&
         ("GL_EXT_spirv_intrinsics" !in text || "spirv_instruction" !in text)) return null
     val expectedCount = if (key in MEDIA3_ARTCNN_SCALERS) 8 else 4
-    val marks = Regex("(?m)^//!DESC ").findAll(text).map { it.range.first }.toList()
+    val marks = MEDIA3_COMPUTE_MARKER.findAll(text).map { it.range.first }.toList()
     if (marks.size != expectedCount) return null
     val known = mutableSetOf("LUMA")
     val parsed = mutableListOf<Media3ComputePass>()
     marks.forEachIndexed { index, at ->
-        val lines = text.substring(at, marks.getOrNull(index + 1) ?: text.length).lines()
-        val description = lines.firstOrNull()?.removePrefix("//!DESC ")?.trim() ?: return null
-        val compute = lines.firstOrNull { it.startsWith("//!COMPUTE ") }
-            ?.removePrefix("//!COMPUTE ")?.trim()?.split(Regex("\\s+"))
+        val block = media3HookBlock(text, at, marks.getOrNull(index + 1) ?: text.length,
+            readComputeMetadata = true)
+        val metadata = checkNotNull(block.computeMetadata)
+        val description = block.firstLine.removePrefix("//!DESC ").trim()
+        val compute = metadata.compute?.trim()?.split(MEDIA3_COMPUTE_WHITESPACE)
             ?.mapNotNull(String::toIntOrNull) ?: return null
         if (compute.size != 4 || compute.any { it <= 0 } ||
             compute[2].toLong() * compute[3] > 1024) return null
-        val binds = lines.filter { it.startsWith("//!BIND ") }
-            .map { it.removePrefix("//!BIND ").trim() }
-        val saves = lines.filter { it.startsWith("//!SAVE ") }
-            .map { it.removePrefix("//!SAVE ").trim() }
+        val binds = block.bindings
+        val saves = block.saves
         val out = saves.singleOrNull()
         val last = index == marks.lastIndex
-        if (!lines.any { it == "//!HOOK LUMA" } || binds.isEmpty() ||
+        if (!metadata.hasLumaHook || binds.isEmpty() ||
             binds.distinct().size != binds.size || binds.any { it !in known } ||
             (last && out != null) || (!last && out == null) ||
             (out != null && (out in known || out in binds))) return null
-        val w = media3ComputeDimension(
-            lines.firstOrNull { it.startsWith("//!WIDTH ") }?.removePrefix("//!WIDTH "),
-            "w") ?: return null
-        val h = media3ComputeDimension(
-            lines.firstOrNull { it.startsWith("//!HEIGHT ") }?.removePrefix("//!HEIGHT "),
-            "h") ?: return null
+        val w = media3ComputeDimension(metadata.width, MEDIA3_COMPUTE_WIDTH) ?: return null
+        val h = media3ComputeDimension(metadata.height, MEDIA3_COMPUTE_HEIGHT) ?: return null
         if (w !in 1..4 || h !in 1..2) return null
-        val body = lines.filterNot { it.startsWith("//!") }.joinToString("\n").trim()
+        val body = block.body
         if (!body.contains("void hook()") || "#version" in body) return null
         parsed += Media3ComputePass(description, binds, out,
             compute[0], compute[1], compute[2], compute[3], w, h, body)
@@ -191,6 +190,36 @@ internal fun media3NeuralComputeBudgetAllows(
     return width.toLong() * height * rate <= maxPixels * 24L
 }
 
+private val preparedNeuralModels = Media3PreparedComputeCache()
+
+/** Snapshot once per linked program's current GL context, using compute-stage limits. */
+private fun media3CurrentNeuralLimits(): Media3NeuralLimits {
+    val value = IntArray(1)
+    fun integer(name: Int): Int {
+        GLES20.glGetIntegerv(name, value, 0)
+        return value[0]
+    }
+    fun axis(name: Int, index: Int): Int {
+        GLES30.glGetIntegeri_v(name, index, value, 0)
+        return value[0]
+    }
+    return Media3NeuralLimits(
+        textureSize = integer(GLES20.GL_MAX_TEXTURE_SIZE),
+        samplerUnits = minOf(integer(GLES31.GL_MAX_COMPUTE_TEXTURE_IMAGE_UNITS),
+            integer(GLES20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS)),
+        imageUniforms = minOf(integer(GLES31.GL_MAX_COMPUTE_IMAGE_UNIFORMS),
+            integer(GLES31.GL_MAX_IMAGE_UNITS)),
+        localX = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 0),
+        localY = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 1),
+        localZ = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_SIZE, 2),
+        invocations = integer(GLES31.GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS),
+        groupsX = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 0),
+        groupsY = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 1),
+        groupsZ = axis(GLES31.GL_MAX_COMPUTE_WORK_GROUP_COUNT, 2),
+        sharedMemoryBytes = integer(GLES31.GL_MAX_COMPUTE_SHARED_MEMORY_SIZE),
+    ).also { GlUtil.checkGlError() }
+}
+
 internal class Media3NeuralComputeEffect(
     private val key: String,
     private val targetWidth: Int,
@@ -208,11 +237,18 @@ internal class Media3NeuralComputeEffect(
         media3RequireFragmentHighp("Neural compute")
         val res = MPV_IMAGE_SHADERS[key]?.resourceId
             ?: throw VideoFrameProcessingException("Missing compute shader model " + key)
-        val source = context.resources.openRawResource(res)
-            .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val passes = media3ComputePasses(key, source)
-            ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
-        return Media3NeuralComputeProgram(passes, targetWidth, targetHeight)
+        val model = preparedNeuralModels.getOrLoad(key, res) {
+            val source = context.resources.openRawResource(res)
+                .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val passes = media3ComputePasses(key, source) ?: return@getOrLoad null
+            media3PrepareComputeModel(passes)
+        } ?: throw VideoFrameProcessingException("Unsupported MPV compute model " + key)
+        val limits = media3CurrentNeuralLimits()
+        if (!media3NeuralModelFits(model.passes, limits))
+            throw VideoFrameProcessingException("Insufficient neural compute GPU limits")
+        return Media3ShaderResources().build {
+            Media3NeuralComputeProgram(model.passes, targetWidth, targetHeight, limits, this, createNeuralPrograms(model))
+        }
     }
 }
 
@@ -231,6 +267,9 @@ internal class Media3ComputeDispatch(
     val output: Media3ComputeTexture,
     val groupsX: Int,
     val groupsY: Int,
+    // Texture bindings are context state, not program state. Only the units
+    // whose texture differs from the preceding dispatch need a new bind.
+    val bindUnits: IntArray,
 )
 
 /** Resolve the model's names and dispatch geometry once for the newly allocated targets. */
@@ -238,29 +277,93 @@ internal fun media3ComputeDispatches(
     passes: List<Media3ComputePass>,
     textures: Map<String, Media3ComputeTexture>,
     finalImage: Media3ComputeTexture,
-): Array<Media3ComputeDispatch> = passes.map { pass ->
-    val output = pass.save?.let(textures::getValue) ?: finalImage
-    Media3ComputeDispatch(
-        pass.bindings.map(textures::getValue).toTypedArray(), output,
-        ceil(output.width.toDouble() / pass.tileWidth).toInt(),
-        ceil(output.height.toDouble() / pass.tileHeight).toInt(),
-    )
-}.toTypedArray()
+): Array<Media3ComputeDispatch> {
+    // Start unknown for every frame: prepareLuma and other Media3 effects may
+    // have changed any binding since the previous frame. This plan is valid
+    // only inside the uninterrupted compute loop.
+    val bound = IntArray(passes.maxOfOrNull { it.bindings.size } ?: 0) { -1 }
+    return passes.map { pass ->
+        val output = pass.save?.let(textures::getValue) ?: finalImage
+        val inputs = pass.bindings.map(textures::getValue).toTypedArray()
+        val bindUnits = inputs.indices.filter { unit ->
+            val texture = inputs[unit].texture
+            val changed = bound[unit] != texture
+            bound[unit] = texture
+            changed
+        }.toIntArray()
+        Media3ComputeDispatch(
+            inputs, output,
+            ceil(output.width.toDouble() / pass.tileWidth).toInt(),
+            ceil(output.height.toDouble() / pass.tileHeight).toInt(),
+            bindUnits,
+        )
+    }.toTypedArray()
+}
+
+/** A physical RGBA16F slot has one immutable size for the entire configuration. */
+internal class Media3NeuralTargetPlan(val slotByPass: IntArray, val slotSizes: List<Pair<Int, Int>>)
+
+/**
+ * The admitted compute models have unique named outputs and no cross-frame feedback.
+ * Reuse the shared lifetime planner separately for each extent; keep all consumers
+ * (including the final pass and consumers at other extents) in every projection.
+ * LUMA and the final prediction have separate storage.
+ */
+internal fun media3NeuralTargetPlan(passes: List<Media3ComputePass>): Media3NeuralTargetPlan {
+    val slots = IntArray(passes.size) { -1 }
+    val sizes = mutableListOf<Pair<Int, Int>>()
+    val extents = passes.filter { it.save != null }
+        .map { it.widthMultiplier to it.heightMultiplier }.distinct()
+    for (extent in extents) {
+        val plan = media3TextureSlotPlan(passes.map { pass ->
+            Media3TexturePass(pass.bindings, pass.save.takeIf {
+                (pass.widthMultiplier to pass.heightMultiplier) == extent
+            })
+        })
+        val offset = sizes.size
+        for (i in slots.indices) {
+            if (plan.slotByPass[i] >= 0) slots[i] = offset + plan.slotByPass[i]
+        }
+        repeat(plan.slotCount) { sizes += extent }
+    }
+    return Media3NeuralTargetPlan(slots, sizes)
+}
+
+/** Compute outputs are storage images and samplers, never framebuffer attachments. */
+private class Media3NeuralStorage private constructor(val texture: Int) {
+    fun release() = GlUtil.deleteTexture(texture)
+
+    companion object {
+        fun create(width: Int, height: Int): Media3NeuralStorage {
+            val texture = media3CreateHalfFloatStorage(width, height)
+            try {
+                return Media3NeuralStorage(texture)
+            } catch (failure: Throwable) {
+                media3ShaderRollback(failure) { GlUtil.deleteTexture(texture) }
+                throw failure
+            }
+        }
+    }
+}
 
 private class Media3LinkedComputeProgram(val id: Int, val uniforms: Media3ComputeUniformLocations)
 
-private class Media3NeuralComputeProgram(
-    private val passes: List<Media3ComputePass>,
-    private val targetWidth: Int,
-    private val targetHeight: Int,
-) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
-    private val compute = passes.map { pass ->
-        val id = compileCompute(media3ComputeShader(pass))
+private class Media3NeuralPrograms(
+    val compute: Array<Media3LinkedComputeProgram>,
+    val prepareLuma: Media3GraphPass,
+    val combineLuma: Media3GraphPass,
+)
+
+private fun Media3ShaderResources.createNeuralPrograms(model: Media3PreparedComputeModel): Media3NeuralPrograms {
+    val compute = Array(model.passes.size) { index ->
+        val pass = model.passes[index]
+        val id = acquire({ compileCompute(model.sources[index]) }, { GLES31.glDeleteProgram(it) })
         Media3LinkedComputeProgram(id, Media3ComputeUniformLocations(pass.bindings) { name ->
             GLES20.glGetUniformLocation(id, name)
-        })
-    }.toTypedArray()
-    private val prepareLuma: GlProgram = media3GlProgram(
+        }).also { GlUtil.checkGlError() }
+    }
+    val vertices = GlUtil.createBuffer(GlUtil.getNormalizedCoordinateBounds())
+    val prepare = Media3GraphPass.create(this, vertices,
         """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
@@ -270,9 +373,8 @@ void main() {
     vec3 encoded = pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
     float y = dot(encoded, vec3(0.2126, 0.7152, 0.0722));
     gl_FragColor = vec4(y, 0.0, 0.0, 1.0);
-}"""
-    )
-    private val combineLuma: GlProgram = media3GlProgram(
+}""", listOf("uRgb"), booleanArrayOf(true))
+    val combine = Media3GraphPass.create(this, vertices,
         """#version 100
 precision highp float;
 varying vec2 vTexSamplingCoord;
@@ -285,49 +387,90 @@ void main() {
     float enhancedY = texture2D(uPrediction, vTexSamplingCoord).r;
     vec3 corrected = clamp(encoded + vec3(enhancedY - originalY), 0.0, 1.0);
     gl_FragColor = vec4(pow(corrected, vec3(2.2)), 1.0);
-}"""
-    )
-    private val targets = mutableMapOf<String, Media3Intermediate>()
+}""", listOf("uRgb", "uPrediction"), booleanArrayOf(true, false))
+    return Media3NeuralPrograms(compute, prepare, combine)
+}
+
+private class Media3NeuralComputeProgram(
+    private val passes: List<Media3ComputePass>,
+    private val targetWidth: Int,
+    private val targetHeight: Int,
+    private val limits: Media3NeuralLimits,
+    private val shaderResources: Media3ShaderResources,
+    programs: Media3NeuralPrograms,
+) : BaseGlShaderProgram(false, /* texturePoolCapacity= */ 1) {
+    private val compute = programs.compute
+    private val prepareLuma = programs.prepareLuma
+    private val combineLuma = programs.combineLuma
+    private val targetPlan = media3NeuralTargetPlan(passes)
+    private var targetResources: Media3ShaderResources? = null
+    private var released = false
     private var dispatches = emptyArray<Media3ComputeDispatch>()
     private var width = 1
     private var height = 1
     private var luma: Media3Intermediate? = null
-    private var finalImage: Media3Intermediate? = null
+    private var finalImage: Media3NeuralStorage? = null
+    // BaseGlShaderProgram invokes the GL lifecycle on its processing thread.
+    private val frameTargets = Media3FrameTargets()
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        check(!released) { "Neural compute program released" }
+        // A linked shader program owns one GL context. Media3 recreates the
+        // program on context replacement; repeated configuration of this
+        // instance with the same geometry needs no new immutable textures.
+        if (dispatches.isNotEmpty() && width == inputWidth && height == inputHeight) {
+            val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
+            return Size(outW, outH)
+        }
         clearBuffers()
+        val allocation = media3NeuralAllocation(passes, targetPlan, inputWidth, inputHeight, limits)
+            ?: throw VideoFrameProcessingException("Insufficient neural compute geometry or GPU limits")
         width = inputWidth
         height = inputHeight
-        val maxSize = media3MaxTextureSize()
-        val units = IntArray(1).also { GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_IMAGE_UNITS, it, 0) }[0]
-        val invocations = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES31.GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, it, 0)
-        }[0]
-        if (passes.any { it.localWidth * it.localHeight > invocations || it.bindings.size > units } ||
-            passes.any { width.toLong() * it.widthMultiplier > maxSize ||
-                height.toLong() * it.heightMultiplier > maxSize })
-            throw VideoFrameProcessingException("Insufficient neural compute GPU limits")
+        val owner = Media3ShaderResources()
+        targetResources = owner
         try {
             val textures = mutableMapOf<String, Media3ComputeTexture>()
-            val lumaTarget = media3SsimIntermediate(width, height)
-            targets["LUMA"] = lumaTarget
+            val lumaTarget = owner.acquire({ media3NeuralLumaIntermediate(width, height) }) { target ->
+                media3ReleaseShaderResources(
+                    { GlUtil.deleteFbo(target.fbo) },
+                    { GlUtil.deleteTexture(target.texture) },
+                )
+            }
             luma = lumaTarget
             textures["LUMA"] = Media3ComputeTexture(lumaTarget.texture, width, height)
-            var finalTexture: Media3ComputeTexture? = null
-            passes.forEach { pass ->
-                val w = width * pass.widthMultiplier
-                val h = height * pass.heightMultiplier
-                val target = media3SsimIntermediate(w, h)
-                val texture = Media3ComputeTexture(target.texture, w, h)
-                pass.save?.let { name ->
-                    targets[name] = target
-                    textures[name] = texture
-                } ?: run { finalImage = target; finalTexture = texture }
+            // The existing image-access + texture-fetch barrier after each
+            // dispatch orders all previous readers/writers before the next
+            // dispatch overwrites a dead slot. No pass aliases its own inputs.
+            val targets = allocation.slots.map { (w, h) ->
+                owner.acquire({ Media3NeuralStorage.create(w, h) }, Media3NeuralStorage::release)
             }
-            val configured = media3ComputeDispatches(passes, textures, checkNotNull(finalTexture))
+            passes.forEachIndexed { index, pass ->
+                pass.save?.let { name ->
+                    val target = targets[targetPlan.slotByPass[index]]
+                    textures[name] = Media3ComputeTexture(target.texture,
+                        width * pass.widthMultiplier, height * pass.heightMultiplier)
+                }
+            }
+            val finalWidth = allocation.finalWidth
+            val finalHeight = allocation.finalHeight
+            val prediction = owner.acquire({ Media3NeuralStorage.create(finalWidth, finalHeight) },
+                Media3NeuralStorage::release)
+            finalImage = prediction
+            val configured = media3ComputeDispatches(passes, textures,
+                Media3ComputeTexture(prediction.texture, finalWidth, finalHeight))
             configureUniforms(configured)
+            prepareLuma.configure(width, height)
+            combineLuma.configure(width, height)
+            combineLuma.setTexture(1, prediction.texture)
             dispatches = configured
-        } catch (t: Throwable) { clearBuffers(); throw t }
+        } catch (t: Throwable) {
+            media3ShaderRollback(t) { clearBuffers() }
+            if (t is GlUtil.GlException || t is VideoFrameProcessingException)
+                throw VideoFrameProcessingException(
+                    "Neural compute configuration failed (RGBA16F payload upper bound ${allocation.rgba16fPayloadBytes} bytes)", t)
+            throw t
+        }
         val (outW, outH) = media3FitSize(width, height, targetWidth, targetHeight)
         return Size(outW, outH)
     }
@@ -359,86 +502,106 @@ void main() {
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val framebuffer = IntArray(1).also {
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, it, 0)
-        }[0]
-        val viewport = IntArray(4).also { GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, it, 0) }
+        check(!released && dispatches.isNotEmpty()) { "Neural compute program not configured" }
         try {
-            val lumaTarget = checkNotNull(luma)
-            val prediction = checkNotNull(finalImage)
-            GlUtil.focusFramebufferUsingCurrentContext(lumaTarget.fbo, width, height)
-            prepareLuma.use()
-            prepareLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-            media3DrawQuad(prepareLuma)
-            for (i in dispatches.indices) {
-                val dispatch = dispatches[i]
-                GLES31.glUseProgram(compute[i].id)
-                for (unit in dispatch.inputs.indices) {
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dispatch.inputs[unit].texture)
+            // Neural compute requires GLES 3.1+. Keep the independent read FBO
+            // untouched and restore the caller's exact viewport on every exit.
+            frameTargets.render(es3 = true) {
+                val lumaTarget = checkNotNull(luma)
+                val prediction = checkNotNull(finalImage)
+                focus(lumaTarget.fbo, width, height)
+                prepareLuma.draw(inputTexId)
+                var activeUnit = -1
+                for (i in dispatches.indices) {
+                    val dispatch = dispatches[i]
+                    GLES31.glUseProgram(compute[i].id)
+                    for (unit in dispatch.bindUnits) {
+                        if (activeUnit != unit) {
+                            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+                            activeUnit = unit
+                        }
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dispatch.inputs[unit].texture)
+                    }
+                    GLES31.glBindImageTexture(0, dispatch.output.texture, 0, false, 0,
+                        GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+                    GLES31.glDispatchCompute(dispatch.groupsX, dispatch.groupsY, 1)
+                    GLES31.glMemoryBarrier(GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
+                        GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
+                    GlUtil.checkGlError()
                 }
-                GLES31.glBindImageTexture(0, dispatch.output.texture, 0, false, 0,
-                    GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
-                GLES31.glDispatchCompute(dispatch.groupsX, dispatch.groupsY, 1)
-                GLES31.glMemoryBarrier(GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or
-                    GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
-                GlUtil.checkGlError()
+                // Preserve the previous loop's final active texture unit for the
+                // following fragment pass, even when its last bind was redundant.
+                val lastUnit = dispatches.lastOrNull()?.inputs?.lastIndex ?: -1
+                if (lastUnit >= 0 && activeUnit != lastUnit) {
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + lastUnit)
+                }
+                output()
+                media3LinearFilter(prediction.texture)
+                combineLuma.draw(inputTexId)
             }
-            GlUtil.focusFramebufferUsingCurrentContext(framebuffer, viewport[2], viewport[3])
-            media3LinearFilter(prediction.texture)
-            combineLuma.use()
-            combineLuma.setSamplerTexIdUniform("uRgb", inputTexId, 0)
-            combineLuma.setSamplerTexIdUniform("uPrediction", prediction.texture, 1)
-            media3DrawQuad(combineLuma)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e, presentationTimeUs)
         } finally {
             GLES31.glUseProgram(0)
-            GlUtil.focusFramebufferUsingCurrentContext(framebuffer, viewport[2], viewport[3])
         }
     }
 
+    // Detach ownership before disposal: a failed delete may already have consumed
+    // the name and a subsequent allocation could reuse that name.
     private fun clearBuffers() {
         dispatches = emptyArray()
         luma = null
-        targets.values.forEach(Media3Intermediate::release)
-        targets.clear()
-        finalImage?.release()
         finalImage = null
+        val old = targetResources
+        targetResources = null
+        old?.release()
     }
 
     override fun release() {
-        super.release()
+        if (released) return
+        released = true
         try {
-            clearBuffers()
-            compute.forEach { GLES31.glDeleteProgram(it.id) }
-            prepareLuma.delete()
-            combineLuma.delete()
+            media3ReleaseShaderResources({ super.release() }, { clearBuffers() }, { shaderResources.release() })
         } catch (e: GlUtil.GlException) { throw VideoFrameProcessingException(e) }
     }
 }
 
 private fun compileCompute(source: String): Int {
-    val shader = GLES31.glCreateShader(GLES31.GL_COMPUTE_SHADER)
-    if (shader == 0) throw VideoFrameProcessingException("Compute shader allocation failed")
-    GLES31.glShaderSource(shader, source)
-    GLES31.glCompileShader(shader)
-    val ok = IntArray(1)
-    GLES31.glGetShaderiv(shader, GLES31.GL_COMPILE_STATUS, ok, 0)
-    if (ok[0] == 0) {
-        val info = GLES31.glGetShaderInfoLog(shader).take(1200)
+    var shader = 0
+    var program = 0
+    try {
+        shader = GLES31.glCreateShader(GLES31.GL_COMPUTE_SHADER)
+        GlUtil.checkGlError()
+        if (shader == 0) throw VideoFrameProcessingException("Compute shader allocation failed")
+        GLES31.glShaderSource(shader, source)
+        GLES31.glCompileShader(shader)
+        val ok = IntArray(1)
+        GLES31.glGetShaderiv(shader, GLES31.GL_COMPILE_STATUS, ok, 0)
+        GlUtil.checkGlError()
+        if (ok[0] == 0) {
+            val info = GLES31.glGetShaderInfoLog(shader).take(1200)
+            throw VideoFrameProcessingException("Neural compute compile failed: " + info)
+        }
+        program = GLES31.glCreateProgram()
+        GlUtil.checkGlError()
+        if (program == 0) throw VideoFrameProcessingException("Compute program allocation failed")
+        GLES31.glAttachShader(program, shader)
+        GLES31.glLinkProgram(program)
+        GLES31.glGetProgramiv(program, GLES31.GL_LINK_STATUS, ok, 0)
+        GlUtil.checkGlError()
+        if (ok[0] == 0) {
+            val info = GLES31.glGetProgramInfoLog(program).take(1200)
+            throw VideoFrameProcessingException("Neural compute link failed: " + info)
+        }
+        // Deleting an attached shader marks it for deletion; the linked program
+        // keeps it alive until the program is deleted, as before.
         GLES31.glDeleteShader(shader)
-        throw VideoFrameProcessingException("Neural compute compile failed: " + info)
+        shader = 0
+        GlUtil.checkGlError()
+        return program
+    } catch (failure: Throwable) {
+        if (program != 0) media3ShaderRollback(failure) { GLES31.glDeleteProgram(program) }
+        if (shader != 0) media3ShaderRollback(failure) { GLES31.glDeleteShader(shader) }
+        throw failure
     }
-    val program = GLES31.glCreateProgram()
-    GLES31.glAttachShader(program, shader)
-    GLES31.glLinkProgram(program)
-    GLES31.glGetProgramiv(program, GLES31.GL_LINK_STATUS, ok, 0)
-    GLES31.glDeleteShader(shader)
-    if (ok[0] == 0) {
-        val info = GLES31.glGetProgramInfoLog(program).take(1200)
-        GLES31.glDeleteProgram(program)
-        throw VideoFrameProcessingException("Neural compute link failed: " + info)
-    }
-    return program
 }

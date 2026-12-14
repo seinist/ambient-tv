@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">存储位置</string>
+    <string name="settings_page_storage_hint">将缓存、数据库和游戏库放在外部驱动器上</string>
+    <string name="settings_storage_intro">内部存储空间不足时，可将可重新生成的大型数据存放在外部驱动器（U 盘、USB 硬盘、SD 卡）上。设置、登录状态、游戏存档和观看进度仍保存在内部存储中。</string>
+    <string name="settings_storage_location">驱动器</string>
+    <string name="settings_storage_no_drive">未连接外部驱动器。请插入 U 盘或 SD 卡，然后重新打开此页面。</string>
+    <string name="settings_storage_internal">内部存储（剩余 %1$s）</string>
+    <string name="settings_storage_internal_short">内部存储</string>
+    <string name="settings_storage_drive">%1$s（剩余 %2$s）</string>
+    <string name="settings_storage_drive_generic">外部驱动器</string>
+    <string name="settings_storage_groups">要移动的数据</string>
+    <string name="settings_storage_groups_hint">游戏库包含已采集的元数据。存放在驱动器上可避免重新安装后再次扫描游戏和采集元数据。</string>
+    <string name="settings_storage_group_caches">缓存和数据库（图片、节目指南、浏览缓存、音频标签、IPTV）</string>
+    <string name="settings_storage_group_games">游戏库和 ROM 缓存</string>
+    <string name="settings_storage_app_folder_hint">没有“访问所有文件”权限时，数据存放在驱动器上的应用文件夹中，卸载应用时会被删除。授予权限后，数据存放在“AmbientTV”文件夹中并得以保留。</string>
+    <string name="settings_storage_existing">驱动器上的数据</string>
+    <string name="settings_storage_existing_hint">驱动器已包含 Ambient TV 数据（上次使用：%1$s）。</string>
+    <string name="settings_storage_existing_use">使用现有数据</string>
+    <string name="settings_storage_existing_replace">用当前数据覆盖</string>
+    <string name="settings_storage_current">当前：%1$s，已使用 %2$s</string>
+    <string name="settings_storage_missing">所选驱动器未连接。Ambient TV 正在使用内部存储，驱动器上的数据保持不变。</string>
+    <string name="settings_storage_apply">应用并重启</string>
+    <string name="settings_storage_restart_hint">Ambient TV 将重启并在打开数据前完成迁移。</string>
+    <string name="storage_drive_removed">包含 Ambient TV 数据的驱动器已被移除。请重新连接；在此之前部分内容无法加载。</string>
+</resources>

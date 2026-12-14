@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -90,7 +89,10 @@ fun YouTubeSignInBrowserActions(code: String, modifier: Modifier = Modifier) {
             // The code is prefilled via user_code; keep it ready to paste in case it is not.
             copySignInCode(context, code, toast = false)
             if (!openInBrowser(context, YouTubeSignInLink.browserUrl(code))) {
-                Toast.makeText(context, R.string.youtube_sign_in_no_browser, Toast.LENGTH_LONG).show()
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "youtube-sign-in-browser", message = R.string.youtube_sign_in_no_browser,
+                    phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.LOGIN,
+                ))
             }
         })
         TvActionButton(stringResource(R.string.youtube_sign_in_copy_code), icon = Icons.Filled.ContentCopy, onClick = {
@@ -102,7 +104,10 @@ fun YouTubeSignInBrowserActions(code: String, modifier: Modifier = Modifier) {
 private fun copySignInCode(context: Context, code: String, toast: Boolean) {
     val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("YouTube", code))
-    if (toast) Toast.makeText(context, R.string.youtube_sign_in_code_copied, Toast.LENGTH_SHORT).show()
+    if (toast) com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+        key = "youtube-sign-in-code", message = R.string.youtube_sign_in_code_copied,
+        phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.LOGIN,
+    ))
 }
 
 /** Restrict the URL intent to browser packages, including the chooser and every fallback. */

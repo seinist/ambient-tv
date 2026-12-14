@@ -119,6 +119,21 @@ class CompanionGamepadMenuInputTest {
         assertEquals(3, gameplay.size)
     }
 
+    @Test fun portReassignmentRequiresHeldControlsToBeReleasedEvenInSameGameContext() {
+        input.update(GameInputMode.RUNNING, 1, "same", 0)
+        input.onEvent(key(KeyEvent.KEYCODE_BUTTON_A, true))
+        input.update(GameInputMode.RUNNING, 1, "same", 1)
+        input.onEvent(key(KeyEvent.KEYCODE_BUTTON_A, true, repeat = 1))
+        input.onEvent(key(KeyEvent.KEYCODE_BUTTON_A, false))
+        assertEquals(1, gameplay.size)
+        clock.advance(10)
+        tap(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(3, gameplay.size)
+        input.update(GameInputMode.RUNNING, 1, "same", 1)
+        tap(KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(5, gameplay.size)
+    }
+
     @Test fun confirmBackAndResumeDoNotRepeatThroughSeveralDialogs() {
         input.update(GameInputMode.MENU, 1)
         for (code in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_MODE)) {

@@ -252,4 +252,14 @@ class ServiceConnectTest {
             lastWakeAtMs = { 0L }, nowMs = Clock()::read, unreachableFromHere = true)
         assertEquals(ServerConnectionState.Offline, result.failure)
     }
+
+    @Test
+    fun `a machine that answered a probe is asked even when its address looks home-only`() = runBlocking {
+        var asked = 0
+        val result = waitForService({ asked++; true }, { true }, { HostHealth.ONLINE }, canWake = false,
+            send = { error("no wake") }, retries = 1, windowMs = 5_000L, pollMs = 1L, setState = {},
+            lastWakeAtMs = { 0L }, nowMs = Clock()::read, unreachableFromHere = true)
+        assertEquals(null, result.failure)
+        assertEquals(1, asked)
+    }
 }

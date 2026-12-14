@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Onbekend</string>
+    <string name="game_audio_format_metric">Game-audioformaat</string>
+    <string name="game_audio_queue_metric">Game-audiobuffering</string>
+    <string name="game_audio_drops_metric">Verloren game-audioframes</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d kanalen</string>
+    <string name="game_audio_device_line">Apparaat %1$s · burst %2$s · callback %3$s frames</string>
+    <string name="game_audio_queue_line">App-wachtrij: %1$.1f ms (%2$d/%3$d frames)</string>
+    <string name="game_audio_sink_buffer_line">Grootte uitvoerbuffer: %1$.1f ms (geen uitvoervertraging)</string>
+    <string name="game_audio_drops_line">Ontbrekend %1$d · %2$d PCM-frames weggegooid · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Game-audiotiming</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Geschatte uitvoervertraging %1$s · resampleverhouding %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d samples)</string>
+</resources>

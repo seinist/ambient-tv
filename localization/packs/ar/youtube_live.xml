@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">لم يبدأ البث المباشر</string>
+    <string name="youtube_live_planned">مجدول</string>
+    <string name="youtube_live_start_at">مجدول: %1$s</string>
+    <string name="youtube_live_countdown">يبدأ خلال %1$s</string>
+    <string name="youtube_live_delayed">لم يبدأ البث بعد. مرّ وقت البدء المجدول.</string>
+    <string name="youtube_live_unknown_time">البث غير مباشر بعد. لا يتوفر وقت للبدء.</string>
+    <string name="youtube_live_wait">انتظار البدء</string>
+    <string name="youtube_live_stop_waiting">إيقاف الانتظار</string>
+    <string name="youtube_live_check">التحقق مجددًا</string>
+    <string name="youtube_live_checking">جارٍ التحقق من البث…</string>
+    <string name="youtube_live_waiting_hint">ما دامت هذه الشاشة مفتوحة، نتحقق كل 30 ثانية ونبدأ التشغيل عند توفر البث.</string>
+    <string name="youtube_live_check_failed">تعذر التحقق من البث. حاول مجددًا.</string>
+</resources>

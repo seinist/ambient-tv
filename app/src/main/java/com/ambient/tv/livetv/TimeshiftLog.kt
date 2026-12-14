@@ -1,5 +1,7 @@
 package com.ambient.tv.livetv
 
+import com.ambient.tv.util.runBestEffort
+
 /** Logcat tag for timeshift events: `adb logcat -s timeshift`. */
 internal const val TIMESHIFT_LOG_TAG = "timeshift"
 
@@ -13,8 +15,8 @@ internal const val TIMESHIFT_LOG_TAG = "timeshift"
  */
 internal fun logTimeshiftLine(line: String) {
     timeshiftLogSink?.invoke(line)
-    runCatching { android.util.Log.i(TIMESHIFT_LOG_TAG, line) }
-    runCatching {
+    runBestEffort { android.util.Log.i(TIMESHIFT_LOG_TAG, line) }
+    runBestEffort {
         com.ambient.tv.diagnostics.DiagnosticLog.log(com.ambient.tv.diagnostics.DiagnosticLevel.INFO, TIMESHIFT_LOG_TAG, line,
             deduplicate = false)
     }

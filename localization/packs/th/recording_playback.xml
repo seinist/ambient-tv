@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">การเล่นรายการบันทึก</string>
+    <string name="live_recording_playback_failed">การบันทึกยังดำเนินต่อไป ไม่สามารถเล่นระหว่างการบันทึกได้ ต้องใช้ MPEG-TS และสิทธิ์ในการเล่นรายการบันทึก</string>
+    <string name="live_recording_seek_failed">ไม่สามารถเลื่อนตำแหน่งในรายการบันทึกได้</string>
+    <string name="tvh_recording_started">เริ่มการบันทึกแล้ว</string>
+</resources>

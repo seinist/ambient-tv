@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">查找本地网络上的媒体服务器，并添加要浏览的服务器。</string>
+    <string name="dlna_search">搜索 DLNA 服务器</string>
+    <string name="dlna_saved_servers">已保存的服务器</string>
+    <string name="dlna_found_servers">找到的服务器</string>
+    <string name="dlna_no_servers_found">未找到新的 DLNA 服务器。</string>
+    <string name="dlna_notification_search_failed">DLNA 服务器搜索失败</string>
+    <string name="dlna_notification_browse_failed">无法加载 DLNA 文件夹</string>
+    <string name="dlna_remove">移除 %1$s</string>
+    <string name="dlna_remove_confirm">要从侧边栏移除 %1$s 并删除其本地播放进度吗？</string>
+    <string name="dlna_servers">服务器</string>
+    <string name="dlna_root">媒体</string>
+    <string name="dlna_empty">此文件夹没有可播放的媒体或子文件夹。</string>
+    <string name="settings_page_dlna_hint">本地网络上的 DLNA 和 UPnP 媒体服务器</string>
+    <string name="dlna_view_hint">选择媒体的显示方式。</string>
+    <string name="dlna_loading_more">正在加载更多项目…</string>
+    <string name="dlna_page_failed">无法加载更多项目。</string>
+</resources>

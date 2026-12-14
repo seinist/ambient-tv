@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general_design">Ontwerp en kleuren</string>
+    <string name="settings_section_general_display_size">Grootte en schermranden</string>
+    <string name="settings_section_general_app_start">App starten</string>
+    <string name="settings_section_general_performance">Prestaties</string>
+    <string name="settings_section_general_artwork">Afbeeldingen en verlichting</string>
+    <string name="settings_section_general_background_video">Achtergrondvideo</string>
+    <string name="settings_section_general_activation">Wanneer starten</string>
+    <string name="settings_section_general_motif_quality">Scène en kwaliteit</string>
+    <string name="settings_section_general_clock_date">Klok en datum</string>
+    <string name="settings_section_general_brightness">Helderheid</string>
+    <string name="settings_section_general_clock_display">Weergave en indeling</string>
+    <string name="settings_section_general_playback">Tijdens afspelen</string>
+    <string name="settings_section_general_subtitle_selection">Automatische selectie</string>
+    <string name="settings_section_general_subtitle_languages">Talen</string>
+    <string name="settings_section_general_subtitle_look">Uiterlijk</string>
+    <string name="settings_section_general_subtitle_online">Online ondertiteling</string>
+    <string name="settings_section_general_skipping">Overslaan</string>
+    <string name="settings_section_general_next_title">Volgende titel</string>
+    <string name="settings_section_general_autoplay">Automatisch afspelen</string>
+    <string name="settings_section_general_sleep">Slaapstand en uitschakelen</string>
+    <string name="settings_section_general_slideshow">Diavoorstelling</string>
+    <string name="settings_section_general_photo_order">Selectie en volgorde</string>
+    <string name="settings_section_general_overlays">Informatie op het scherm</string>
+    <string name="settings_section_general_presets">Voorinstellingen en overgangen</string>
+    <string name="settings_section_general_quality_output">Kwaliteit en uitvoer</string>
+    <string name="settings_section_general_home_sources">Inhoud en bronnen</string>
+    <string name="settings_section_general_history">Geschiedenis</string>
+    <string name="settings_section_general_export">Instellingen exporteren</string>
+    <string name="settings_section_general_restore">Instellingen herstellen</string>
+    <string name="settings_section_general_app_updates">App en updates</string>
+    <string name="settings_section_general_notifications_display">Meldingen weergeven</string>
+    <string name="settings_section_general_connection">Account en verbinding</string>
+    <string name="settings_section_general_trailer_behavior">Afspelen en taal</string>
+    <string name="settings_section_general_sound_general">Algemeen</string>
+    <string name="settings_section_general_sound_event">Afstemmen per gebeurtenis</string>
+    <string name="settings_section_general_transfer">Importeren en exporteren</string>
+    <string name="settings_section_general_renderer">Speler en profielen</string>
+    <string name="settings_section_general_display">Scherm en vernieuwingsfrequentie</string>
+    <string name="settings_section_general_audio_language">Audiotaal</string>
+    <string name="settings_section_general_preset_filter">Voorinstelling kiezen</string>
+</resources>

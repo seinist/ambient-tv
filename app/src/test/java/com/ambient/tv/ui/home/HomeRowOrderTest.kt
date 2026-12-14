@@ -23,9 +23,6 @@ class HomeRowOrderTest {
         val keys = orderedHomeRowKeys(definitions, ids, emptyList(), hasLive = true,
             hasRecent = false, offlineSystems = listOf("plex"))
         assertEquals(listOf("offline:plex", "jellyfin.recentlyAdded", "live-tv"), keys)
-        assertEquals(keys, revealHomeRowsInOrder(definitions, keys,
-            homeRowKeySources(ids, emptyList(), true, false, offlineSystems = listOf("plex"),
-                definitions = definitions), pendingSystems = emptySet()))
     }
 
     @Test fun savedRowsKeepTheirEditorOrderWithoutAdditionalRecoveryFocusRows() {
@@ -38,8 +35,6 @@ class HomeRowOrderTest {
         assertTrue(fallback.isEmpty())
         val keys = orderedHomeRowKeys(definitions, cachedIds, emptyList(), true, true, offlineSystems = fallback)
         assertEquals(cachedIds.take(4) + listOf("live-tv", "recent-tv", "radio.favorites"), keys)
-        assertEquals(keys, revealHomeRowsInOrder(definitions, keys,
-            homeRowKeySources(cachedIds, emptyList(), true, true, definitions = definitions), pendingSystems = emptySet()))
     }
 
     @Test fun anEntirelyOfflineHomeKeepsEachConfiguredProvidersRetryInEditorOrder() {

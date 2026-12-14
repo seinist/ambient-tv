@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Kinerja maksimum</string>
+    <string name="image_svp_locked">Nonaktif dalam mode daya rendah. Pilihan Anda tetap tersimpan.</string>
+    <string name="settings_svp_available">Penghalusan gerakan (SVP) tersedia</string>
+    <string name="settings_svp_available_hint">Risiko ditanggung sendiri: perangkat ARM seperti TV dan Shield biasanya tidak sanggup menjalankan SVP dengan mulus. \"Penghalusan\" di pemutar berjalan hampir di mana saja.</string>
+</resources>

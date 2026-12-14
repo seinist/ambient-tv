@@ -22,7 +22,7 @@ internal class ForegroundTrimMemoryCache(
     private val delegate: MemoryCache,
     private val trimLevel: () -> Int,
 ) : MemoryCache by delegate {
-    private var configuredMaxSize = delegate.maxSize
+    @Volatile private var configuredMaxSize = delegate.maxSize
 
     /** Coil restores this size when the app returns from the background. */
     override val initialMaxSize: Long get() = configuredMaxSize

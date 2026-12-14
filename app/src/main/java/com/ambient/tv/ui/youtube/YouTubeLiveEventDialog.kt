@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.youtube
 
 import androidx.compose.runtime.*
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -10,6 +11,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.youtube.youtubeLiveCountdown
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -31,7 +33,7 @@ internal fun YouTubeLiveEventDialog(
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { firstFocus.requestFocus() }
+        runBestEffort { firstFocus.requestFocus() }
     }
     CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides androidx.tv.material3.MaterialTheme.colorScheme.onSurface) {
         AppDialog(
@@ -48,7 +50,10 @@ internal fun YouTubeLiveEventDialog(
                     modifier = Modifier.focusRequester(firstFocus),
                 )
                 TvActionButton(text = stringResource(R.string.youtube_live_check), onClick = onRetry)
-                TvActionButton(text = stringResource(R.string.common_back), onClick = onBack)
+                // The remote's Back key closes the dialog; handhelds have no such key.
+                if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                    TvActionButton(text = stringResource(R.string.common_back), onClick = onBack, modifier = Modifier.dialogFooterStart())
+                }
             },
         ) {
             if (event.title.isNotBlank()) Text(event.title)

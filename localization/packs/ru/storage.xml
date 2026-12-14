@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Место хранения</string>
+    <string name="settings_page_storage_hint">Разместите кэш, базы данных и библиотеку игр на внешнем накопителе</string>
+    <string name="settings_storage_intro">Крупные восстанавливаемые данные можно хранить на внешнем накопителе (USB-флешке, USB-диске, SD-карте), если внутренней памяти мало. Настройки, сеансы входа, сохранения игр и прогресс просмотра остаются во внутренней памяти.</string>
+    <string name="settings_storage_location">Накопитель</string>
+    <string name="settings_storage_no_drive">Внешний накопитель не подключён. Подключите USB-флешку или SD-карту и снова откройте страницу.</string>
+    <string name="settings_storage_internal">Внутренняя память (свободно %1$s)</string>
+    <string name="settings_storage_internal_short">внутренняя память</string>
+    <string name="settings_storage_drive">%1$s (свободно %2$s)</string>
+    <string name="settings_storage_drive_generic">Внешний накопитель</string>
+    <string name="settings_storage_groups">Что перенести</string>
+    <string name="settings_storage_groups_hint">Библиотека игр содержит собранные метаданные. Хранение на накопителе избавляет от повторного сканирования игр и загрузки метаданных после переустановки.</string>
+    <string name="settings_storage_group_caches">Кэш и базы данных (изображения, телегид, кэш просмотра, аудиотеги, IPTV)</string>
+    <string name="settings_storage_group_games">Библиотека игр и кэш ROM</string>
+    <string name="settings_storage_app_folder_hint">Без разрешения «Доступ ко всем файлам» данные находятся в папке приложения на накопителе и удаляются при удалении приложения. С разрешением данные хранятся в папке «AmbientTV» и сохраняются.</string>
+    <string name="settings_storage_existing">Данные на накопителе</string>
+    <string name="settings_storage_existing_hint">На накопителе уже есть данные Ambient TV (последнее использование: %1$s).</string>
+    <string name="settings_storage_existing_use">Использовать существующие данные</string>
+    <string name="settings_storage_existing_replace">Перезаписать текущими данными</string>
+    <string name="settings_storage_current">Сейчас: %1$s, занято %2$s</string>
+    <string name="settings_storage_missing">Выбранный накопитель отсутствует. Ambient TV работает из внутренней памяти; данные на накопителе не изменяются.</string>
+    <string name="settings_storage_apply">Применить и перезапустить</string>
+    <string name="settings_storage_restart_hint">Ambient TV перезапустится и перенесёт данные до их открытия.</string>
+    <string name="storage_drive_removed">Накопитель с данными Ambient TV отключён. Подключите его снова; до этого часть содержимого не загрузится.</string>
+</resources>

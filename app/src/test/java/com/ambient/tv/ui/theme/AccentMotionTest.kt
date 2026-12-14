@@ -22,7 +22,10 @@ class AccentMotionTest {
     @Test fun movingMaterialFadesFromLastPaintedFrameOnFocusExit() {
         val history = AccentMotionFrameRetention()
         val moving = AccentMotionFrame(.45f, .8f)
-        assertEquals(moving, transitionedAccentMotionFrame(moving, history, 1f))
+        assertTrue(moving === transitionedAccentMotionFrame(moving, history, 1f))
+        assertTrue(moving === transitionedAccentMotionFrame(null, history, 1.2f))
+        assertEquals(null, transitionedAccentMotionFrame(moving, history, Float.NaN))
+        assertEquals(null, transitionedAccentMotionFrame(moving, history, Float.POSITIVE_INFINITY))
         val fade = transitionedAccentMotionFrame(null, history, .5f)
         assertEquals(.45f, fade!!.phase, 0f)
         assertEquals(.4f, fade.strength, .0001f)

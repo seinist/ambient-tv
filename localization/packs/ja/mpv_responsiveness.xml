@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">プレーヤーが応答しません</string>
+    <string name="mpv_unresponsive_body">動画の処理に予想以上の時間がかかっています。待機するか再生を閉じることができます。プレーヤーは応答が戻るとリソースを解放します。</string>
+    <string name="mpv_unresponsive_wait">待機</string>
+</resources>

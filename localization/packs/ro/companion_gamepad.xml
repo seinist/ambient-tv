@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Controler de joc</string>
+    <string name="companion_gamepad_back">Înapoi la telecomanda TV</string>
+    <string name="companion_gamepad_player">Jucător %1$d · Conectat</string>
+    <string name="companion_gamepad_menu">Meniu joc</string>
+    <string name="companion_gamepad_no_game">Pornește un joc pe televizor.</string>
+    <string name="companion_gamepad_not_claimed">Niciun jucător atribuit. Verifică atribuirile de jucători pe televizor.</string>
+    <string name="companion_gamepad_paused">Joc în pauză. Reia din meniul jocului.</string>
+    <string name="companion_gamepad_claim">Conectează controlerul</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Atingere / stylus</string>
+    <string name="companion_gamepad_input_mouse">Mouse</string>
+    <string name="companion_gamepad_input_gun">Pistol optic</string>
+    <string name="companion_gamepad_region_full">Cadru complet</string>
+    <string name="companion_gamepad_region_lower">Ecran inferior</string>
+    <string name="companion_gamepad_region_upper">Ecran superior</string>
+    <string name="companion_gamepad_region_left">Ecran stâng</string>
+    <string name="companion_gamepad_region_right">Ecran drept</string>
+    <string name="companion_gamepad_motion_on">Mișcare activată</string>
+    <string name="companion_gamepad_motion_off">Mișcare dezactivată</string>
+    <string name="companion_gamepad_reload">Reîncarcă</string>
+    <string name="companion_gamepad_touch_hint">Atinge sau trage pentru a controla jocul</string>
+    <string name="companion_gamepad_mouse_hint">Trage pentru deplasare · Atinge pentru clic</string>
+    <string name="companion_gamepad_gun_hint">Țintește și atinge pentru a trage</string>
+</resources>

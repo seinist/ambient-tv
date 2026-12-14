@@ -38,10 +38,12 @@ import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.theme.AccentMotionScope
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 internal fun isGameHomeTile(item: MediaItem): Boolean =
-    item.ratingKey.startsWith(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX)
+    item.ratingKey.startsWith(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX) ||
+        item.ratingKey.startsWith(com.ambient.tv.ui.home.MOONLIGHT_HOME_ITEM_PREFIX)
 
 /** Title, then system and year, as on the game library's cards. */
 internal fun gameHomeCardMeta(item: MediaItem): String =
@@ -91,7 +93,7 @@ internal fun GameHomeCard(
         if (browseFocus?.managesInitialFocus == true) return@LaunchedEffect
         if (requestInitialFocus && filterFocus?.allowContentAutoFocus != false && !handheld) {
             delay(120)
-            if (filterFocus?.allowContentAutoFocus != false) runCatching { focusRequester.requestFocus() }
+            if (filterFocus?.allowContentAutoFocus != false) runBestEffort { focusRequester.requestFocus() }
         }
     }
 
@@ -128,22 +130,20 @@ internal fun GameHomeCard(
                         .clip(BrowseCardArtworkShape)
                         .testTag("game-home-cover:${item.ratingKey}"),
                 ) {
+                    val moonlight = com.ambient.tv.ui.home.parseMoonlightHomeKey(item.ratingKey)
                     GameCoverArtwork(
                         cover = mediaTileImageUrl(item, MediaTileStyle.POSTER),
                         title = item.title,
                         systemId = item.ratingKey.substringAfterLast('|', ""),
                         modifier = Modifier.fillMaxSize(),
                         focused = focused,
-                        fileId = Uri.decode(item.ratingKey.removePrefix(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX)
+                        fileId = moonlight?.let { "moonlight:${it.first}:${it.second}" } ?: Uri.decode(item.ratingKey.removePrefix(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX)
                             .substringBeforeLast('|')),
+                        systemIcon = if (moonlight != null) com.ambient.tv.R.drawable.system_moonlight else null,
                     )
                 }
                 if (!heroRow) {
-                    CenteredMarqueeTitle(
-                        text = item.title,
-                        focused = focused,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    com.ambient.tv.ui.games.GameCenteredCardTitle(item.title)
                     // Always one line, so a row of cards keeps one height.
                     CenteredMarqueeTitle(
                         text = gameHomeCardMeta(item),

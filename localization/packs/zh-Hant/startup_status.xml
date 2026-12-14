@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">連線狀態</string>
+    <string name="start_status_details">詳細資料</string>
+    <string name="start_status_empty">此工作階段沒有連線活動。</string>
+    <string name="start_status_connecting">正在準備連線</string>
+    <string name="start_status_connecting_vpn">正在連線至 VPN</string>
+    <string name="start_status_waking_server">正在喚醒伺服器</string>
+    <string name="start_status_waking_servers">正在喚醒多部伺服器</string>
+    <string name="start_status_starting_services">正在等待服務</string>
+    <string name="start_status_ready">連線已就緒</string>
+    <string name="start_status_unavailable">連線無法使用</string>
+    <string name="start_status_vpn_unavailable">VPN 無法使用</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d 項已就緒</string>
+    <string name="start_status_service_detail">%1$s：%2$s</string>
+    <string name="start_status_retry">重試</string>
+    <string name="start_status_vpn_settings">VPN 設定</string>
+    <string name="start_status_technical_details">技術詳細資料</string>
+    <string name="start_status_hide_technical_details">隱藏技術詳細資料</string>
+    <string name="start_status_packets">已傳送喚醒封包：%1$d / %2$d</string>
+    <string name="start_status_wait_remaining">最長剩餘等待時間：%1$d 秒</string>
+    <string name="start_status_retry_in">將在 %1$d 秒後再次嘗試喚醒</string>
+    <string name="start_status_time_budget_hint">時間限制是可用的等待時間，而非伺服器啟動進度。</string>
+    <string name="start_status_login_settings">%1$s：檢查登入</string>
+</resources>

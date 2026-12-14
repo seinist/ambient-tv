@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">İptal</string>
+    <string name="companion_accounts_only">Yalnızca hesaplar</string>
+    <string name="companion_accounts_settings">Hesaplar + ayarlar</string>
+    <string name="companion_add_accounts">Hesap ekle</string>
+    <string name="companion_backup_applied">Ayarlar uygulandı: %1$s</string>
+    <string name="companion_backup_declined">Ayar aktarımı reddedildi veya süresi doldu: %1$s</string>
+    <string name="companion_backup_failed">Ayar aktarımı başarısız oldu. Yedeği, bağlantıyı ve kaydedilmiş değişiklikleri kontrol edin.</string>
+    <string name="companion_backup_received">Ayarlar %1$s cihazından alındı – alıcı cihazda onay gerekli</string>
+    <string name="companion_backup_restored">Yerel kurtarma kopyası geri yüklendi.</string>
+    <string name="companion_backup_sent">%1$s cihazına aktarıldı – alıcı cihazda onay bekleniyor</string>
+    <string name="companion_backup_wait">İçe aktarmadan önce oynatmayı durdurun ve bekleyen ayarları kaydedin. Ardından tekrar onaylayın.</string>
+    <string name="companion_choose_backup">Yedek dosyası seç</string>
+    <string name="companion_control_active">Uzaktan kontrol: %1$s</string>
+    <string name="companion_control_failed">Giriş kullanılamıyor. TV’de odaklanılan alanı, bekleyen bir onayı veya etkin başka bir kumandayı kontrol edin.</string>
+    <string name="companion_control_started">Uzaktan kontrol başladı: %1$s</string>
+    <string name="companion_control_stopped">Uzaktan kontrol sona erdi: %1$s</string>
+    <string name="companion_control_unavailable">Kontrol izni verilmedi. Etkin gönderen: %1$s</string>
+    <string name="companion_credentials_preserved">Kimlik bilgileri olmadan. Cihazdaki mevcut kimlik bilgileri korunur; yeni hesaplar için oturum açmak gerekebilir.</string>
+    <string name="companion_credentials_received">Onaylanan kimlik bilgilerini içerir. Aynı hesaplar için eksik kimlik bilgileri alıcı cihazda korunur.</string>
+    <string name="companion_current_settings">Şu anda kayıtlı ayarlar</string>
+    <string name="companion_delete_character">Karakteri sil</string>
+    <string name="companion_end_control">Kontrolü sonlandır</string>
+    <string name="companion_enter">Enter</string>
+    <string name="companion_import_cancelled">Reddedildi veya süresi doldu. Hiçbir şey içe aktarılmadı.</string>
+    <string name="companion_import_counts">%1$d medya sunucusu hesabı · %2$d ağ/DLNA kaynağı\nSpotify ve YouTube oturumları cihaza özel kalır.</string>
+    <string name="companion_import_done">Alıcı cihazda uygulandı.</string>
+    <string name="companion_import_safety">Bu cihazdaki diğer hesaplar korunur. Önce oynatmayı durdurun ve bekleyen düzenlemeleri kaydedin. Alıcı cihazda onaylayın.</string>
+    <string name="companion_import_sender">Gönderen: %1$s</string>
+    <string name="companion_import_title">Ayarlar alındı</string>
+    <string name="companion_include_credentials">Parolaları ve anahtarları dahil et</string>
+    <string name="companion_include_hardware">Ekran, ses ve cihaz ayarlarının da üzerine yaz</string>
+    <string name="companion_insert_text">Metin ekle</string>
+    <string name="companion_overwrite">Üzerine yaz</string>
+    <string name="companion_overwrite_accounts">Mevcut hesapların üzerine yaz</string>
+    <string name="companion_overwrite_question">Mevcut ayarların üzerine yazılsın mı?</string>
+    <string name="companion_remote_control">Uzaktan kumanda</string>
+    <string name="companion_remote_target">Kontrol edilen: %1$s</string>
+    <string name="companion_restore_action">Geri yükle</string>
+    <string name="companion_restore_backup">Önceki TV ayarlarını geri yükle</string>
+    <string name="companion_restore_hint">Son uzaktan içe aktarmadan önceki ayarları ve kimlik bilgilerini geri yükler. Geçerli değişikliklerin yerini alır. Eşleştirmeler korunur.</string>
+    <string name="companion_selected_backup">Seçilen yedek dosyası</string>
+    <string name="companion_take_control">Kontrol iste</string>
+    <string name="companion_transfer_running">Güvenli şekilde aktarılıyor…</string>
+    <string name="companion_type_text">TV’de odaklanılan alan için metin</string>
+</resources>

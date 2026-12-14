@@ -260,6 +260,167 @@ class RetroPadInputTest {
         assertFalse(press(3, KeyEvent.KEYCODE_F12))
     }
 
+    @Test fun movingHeldControllerClearsPreviousPortAndReleasesAutomaticSlot() {
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        press(2, KeyEvent.KEYCODE_BUTTON_B)
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        assertEquals(RetroPadButton.A.mask, input.buttons(1))
+        config = config.withPort("dev-1", 3)
+        // An identical virtual frame is sufficient to reconcile routing.
+        input.touchState(RetroTouchFrame())
+        assertEquals(0, input.buttons(0))
+        assertEquals(RetroPadButton.A.mask, input.buttons(1))
+        assertEquals(RetroPadButton.B.mask, input.buttons(3))
+        assertEquals(0, input.port(RetroInputDevice(5, RetroInputKind.GAMEPAD, "dev-5", "Third")))
+        config = config.withPort("dev-1", RetroPorts.OFF)
+        input.touchState(RetroTouchFrame())
+        assertEquals(0, input.buttons(3))
+        config = config.withPort("dev-1", 3)
+        input.touchState(RetroTouchFrame())
+        assertEquals(0, input.buttons(3))
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(RetroPadButton.B.mask, input.buttons(3))
+    }
+
+    @Test fun unchangedTouchFrameReconcilesDpadAsStickSetting() {
+        press(4, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(0, input.analog(0, 0, 0))
+        config = config.copy(dpadAsStick = true)
+        input.touchState(RetroTouchFrame())
+        assertEquals(-32767, input.analog(0, 0, 0))
+        config = config.copy(dpadAsStick = false)
+        input.touchState(RetroTouchFrame())
+        assertEquals(0, input.analog(0, 0, 0))
+        assertEquals(RetroPadButton.LEFT.mask, input.buttons(0))
+    }
+
+    @Test fun aControllerDisplacedByPhoneReservationCannotResurrectOldInput() {
+        for (port in 1..3) input.reserveRemotePort(port, true)
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        input.reserveRemotePort(0, true)
+        assertEquals(0, input.buttons(0))
+        input.reserveRemotePort(0, false)
+        assertEquals(0, input.buttons(0))
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+    }
+
+    @Test fun changingPhysicalProfileInvalidatesAlreadyQueuedHoldAndConsumesRelease() {
+        press(4, KeyEvent.KEYCODE_BACK)
+        val oldHold = tasks.last().second
+        config = config.withProfile(RetroInputKind.REMOTE,
+            defaultRetroProfile(RetroInputKind.REMOTE)
+                .assign(RetroInputTarget.Menu(RetroMenuTrigger.HOLD), KeyEvent.KEYCODE_INFO))
+        oldHold()
+        assertEquals(0, menus)
+        release(4, KeyEvent.KEYCODE_BACK)
+        assertEquals(0, input.buttons(0))
+        // A fresh press retains the emergency menu path.
+        press(4, KeyEvent.KEYCODE_BACK)
+        advance(RetroPadInput.EMERGENCY_MENU_HOLD_MS)
+        assertEquals(1, menus)
+        release(4, KeyEvent.KEYCODE_BACK)
+    }
+
+    @Test fun metadataPollingCannotHideCompanionProfileChangeFromInputReconciliation() {
+        val profile = defaultRetroProfile(RetroInputKind.COMPANION)
+        config = config.withProfile(RetroInputKind.COMPANION,
+            profile.copy(menu = profile.menu + (RetroMenuTrigger.HOLD to
+                listOf(companionControllerKey(RetroPadButton.B)))))
+        input.reserveRemotePort(1, true, companionControllerDescriptor("profile-phone"))
+        fun send(mask: Int) = input.remoteState(1, mask, 0f, 0f, 0f, 0f)
+        send(RetroPadButton.B.mask)
+        val oldHold = tasks.last().second
+        config = config.withProfile(RetroInputKind.COMPANION, profile)
+        input.remoteInputDescriptions(1, mapOf("1:${RetroPadButton.B.id}" to "B"))
+        oldHold()
+        assertEquals(0, menus)
+        send(RetroPadButton.B.mask)
+        assertEquals(0, input.buttons(1))
+        send(0)
+        send(RetroPadButton.B.mask)
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+    }
+
+    @Test fun overlappingPhysicalTapsRetainTheLatestPulseDespiteStaleCallbacks() {
+        val back = KeyEvent.KEYCODE_BACK
+        press(4, back)
+        release(4, back)
+        val oldPulse = tasks.last().second
+        advance(40)
+        press(4, back)
+        release(4, back)
+        oldPulse()
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        advance(39)
+        assertEquals(RetroPadButton.B.mask, input.buttons(0))
+        advance(41)
+        assertEquals(0, input.buttons(0))
+        assertEquals(0, menus)
+    }
+
+    @Test fun openingOsdCancelsOtherDevicesPendingHoldsAndSwallowsTheirRelease() {
+        press(4, KeyEvent.KEYCODE_BACK)
+        val oldHold = tasks.last().second
+        press(3, KeyEvent.KEYCODE_ESCAPE)
+        assertEquals(1, menus)
+        oldHold()
+        advance(2000)
+        release(4, KeyEvent.KEYCODE_BACK)
+        assertEquals(1, menus)
+        assertEquals(0, input.buttons(0))
+    }
+
+    @Test fun companionPortReassignmentCannotReuseOldHoldOrPulse() {
+        val profile = defaultRetroProfile(RetroInputKind.COMPANION)
+        config = config.withProfile(RetroInputKind.COMPANION,
+            profile.copy(menu = profile.menu + (RetroMenuTrigger.HOLD to
+                listOf(companionControllerKey(RetroPadButton.B)))))
+        val first = companionControllerDescriptor("first-phone")
+        val second = companionControllerDescriptor("second-phone")
+        fun send(buttons: Int) = input.remoteState(1, buttons, 0f, 0f, 0f, 0f)
+        input.reserveRemotePort(1, true, first)
+        send(RetroPadButton.B.mask)
+        val oldHold = tasks.last().second
+        send(0)
+        val oldPulse = tasks.last().second
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        input.reserveRemotePort(1, true, second)
+        assertEquals(0, input.buttons(1))
+        advance(40)
+        send(RetroPadButton.B.mask)
+        send(0)
+        oldHold()
+        oldPulse()
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        advance(40)
+        assertEquals(RetroPadButton.B.mask, input.buttons(1))
+        advance(40)
+        assertEquals(0, input.buttons(1))
+        assertEquals(0, menus)
+    }
+
+    @Test fun rewindRemainsHeldUntilEveryPhysicalAndCompanionSourceReleases() {
+        val descriptor = companionControllerDescriptor("rewind-phone")
+        config = config.assignDevice(RetroInputKind.COMPANION, descriptor,
+            RetroInputTarget.Menu(RetroMenuTrigger.REWIND), companionControllerKey(RetroPadButton.B))
+        input.reserveRemotePort(1, true, descriptor)
+        fun send(mask: Int) = input.remoteState(1, mask, 0f, 0f, 0f, 0f)
+        press(3, KeyEvent.KEYCODE_DEL)
+        send(RetroPadButton.B.mask)
+        release(3, KeyEvent.KEYCODE_DEL)
+        assertEquals(listOf(true), rewinds)
+        send(0)
+        assertEquals(listOf(true, false), rewinds)
+        send(RetroPadButton.B.mask)
+        press(3, KeyEvent.KEYCODE_DEL)
+        input.deviceRemoved(3)
+        assertEquals(listOf(true, false, true), rewinds)
+        input.releaseAll()
+        assertEquals(listOf(true, false, true, false), rewinds)
+    }
+
     @Test fun remoteBackIsBWhenTappedAndTheMenuWhenHeld() {
         press(4, KeyEvent.KEYCODE_BACK)
         assertEquals(0, input.buttons(0))
@@ -832,4 +993,86 @@ class RetroPadInputTest {
         assertEquals(1, input.port(RetroInputDevice(2, RetroInputKind.GAMEPAD, "dev-2", "Remaining")))
     }
 
+
+    @Test fun wholeTouchFrameNotifiesNativeOnceAndRetainsPhysicalInput() {
+        config = config.withPort("dev-1", 0)
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        val physical = input.buttons(0)
+        assertTrue(physical != 0)
+        val publications = mutableListOf<List<Int>>()
+        input.onPortChanged = { port ->
+            assertEquals(0, port)
+            publications += listOf(input.buttons(port), input.analog(port, 0, 0),
+                input.analog(port, 0, 1), input.analog(port, 1, 0), input.analog(port, 1, 1),
+                input.trigger(port, 0), input.trigger(port, 1))
+        }
+        val touch = RetroTouchFrame(RetroPadButton.L2.mask or RetroPadButton.UP.mask,
+            1f, -1f, -.5f, .5f)
+        input.touchState(touch)
+        input.touchState(touch)
+        assertEquals(1, publications.size)
+        assertEquals(listOf(physical or touch.buttons, 32767, -32767, -16383, 16384, 32767, 0),
+            publications.single())
+        input.touchState(touch.copy(buttons = RetroPadButton.RIGHT.mask,
+            leftX = Float.NaN, leftY = Float.POSITIVE_INFINITY, rightX = 0f, rightY = 1f))
+        assertEquals(2, publications.size)
+        assertEquals(listOf(physical or RetroPadButton.RIGHT.mask, 0, 0, 0, 32767, 0, 0),
+            publications.last())
+        input.touchState(RetroTouchFrame())
+        assertEquals(3, publications.size)
+        assertEquals(listOf(physical, 0, 0, 0, 0, 0, 0), publications.last())
+    }
+
+    @Test fun nativePortCallbackReadsCompleteSampleAndUnchangedFramesDoNotPublish() {
+        val samples = mutableListOf<Pair<Int, RetroPortSnapshot>>()
+        var changed = 0
+        input.onPortChanged = { port ->
+            val snapshot = input.snapshot(port)
+            check(snapshot.buttons == input.buttons(port))
+            check(snapshot.leftX == input.analog(port, 0, 0))
+            check(snapshot.rightY == input.analog(port, 1, 1))
+            check(snapshot.leftTrigger == input.trigger(port, 0))
+            samples += port to snapshot
+        }
+        input.onChanged = { changed++ }
+        val touch = RetroTouchFrame(RetroPadButton.A.mask, .25f, -.5f, .75f, -1f)
+        input.touchState(touch)
+        val first = input.snapshot(0)
+        check(samples.size == 1 && samples.single().first == 0 && samples.single().second === first)
+        check(changed == 1 && first.buttons == RetroPadButton.A.mask)
+        check(first.leftX > 0 && first.leftY < 0 && first.rightX > 0 && first.rightY == -32767)
+        repeat(10) { input.touchState(touch) }
+        check(samples.size == 1 && changed == 1 && input.snapshot(0) === first)
+        input.releaseAll()
+        check(samples.size == 2 && changed == 2)
+        check(samples.last().second === RetroPortSnapshot.NEUTRAL)
+        check(first.buttons == RetroPadButton.A.mask && first.rightY == -32767)
+    }
+
+    @Test fun normalizedMotionNoOpsStillReconcileTriggerDiscoveryAndPortChanges() {
+        var changed = 0
+        input.onChanged = { changed++ }
+        repeat(10) { motion(1, mapOf(MotionEvent.AXIS_X to (.001f * it))) }
+        check(changed == 0 && input.snapshot(0) === RetroPortSnapshot.NEUTRAL)
+        press(1, KeyEvent.KEYCODE_BUTTON_L2)
+        check(input.trigger(0, 0) == 32767)
+        val digital = input.snapshot(0)
+        motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f))
+        val analog = input.snapshot(0)
+        check(analog !== digital && analog.leftTrigger == 8192)
+        check(analog.buttons and RetroPadButton.L2.mask == 0)
+        val count = changed
+        repeat(20) { motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f, MotionEvent.AXIS_X to .01f)) }
+        check(changed == count && input.snapshot(0) === analog)
+        config = config.withPort("dev-1", 2)
+        motion(1, mapOf(MotionEvent.AXIS_LTRIGGER to .25f))
+        check(input.snapshot(0) === RetroPortSnapshot.NEUTRAL)
+        check(input.snapshot(2) == analog)
+        motion(1, emptyMap())
+        check(input.snapshot(2) === RetroPortSnapshot.NEUTRAL)
+        release(1, KeyEvent.KEYCODE_BUTTON_L2)
+        input.deviceRemoved(1)
+        press(1, KeyEvent.KEYCODE_BUTTON_L2)
+        check(input.trigger(2, 0) == 32767)
+    }
 }

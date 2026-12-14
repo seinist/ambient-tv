@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Vị trí lưu trữ</string>
+    <string name="settings_page_storage_hint">Đặt bộ nhớ đệm, cơ sở dữ liệu và thư viện trò chơi trên ổ ngoài</string>
+    <string name="settings_storage_intro">Dữ liệu lớn có thể tái tạo được lưu trên ổ ngoài (USB, ổ đĩa USB, thẻ SD) khi bộ nhớ trong sắp đầy. Cài đặt, phiên đăng nhập, bản lưu trò chơi và tiến độ xem vẫn ở bộ nhớ trong.</string>
+    <string name="settings_storage_location">Ổ đĩa</string>
+    <string name="settings_storage_no_drive">Chưa kết nối ổ ngoài. Cắm USB hoặc thẻ SD rồi mở lại trang này.</string>
+    <string name="settings_storage_internal">Bộ nhớ trong (còn trống %1$s)</string>
+    <string name="settings_storage_internal_short">bộ nhớ trong</string>
+    <string name="settings_storage_drive">%1$s (còn trống %2$s)</string>
+    <string name="settings_storage_drive_generic">Ổ ngoài</string>
+    <string name="settings_storage_groups">Dữ liệu cần chuyển</string>
+    <string name="settings_storage_groups_hint">Thư viện trò chơi chứa siêu dữ liệu đã thu thập. Lưu trên ổ đĩa giúp tránh quét lại trò chơi và thu thập lại siêu dữ liệu sau khi cài đặt lại.</string>
+    <string name="settings_storage_group_caches">Bộ nhớ đệm và cơ sở dữ liệu (hình ảnh, hướng dẫn chương trình, bộ nhớ đệm duyệt, thẻ âm thanh, IPTV)</string>
+    <string name="settings_storage_group_games">Thư viện trò chơi và bộ nhớ đệm ROM</string>
+    <string name="settings_storage_app_folder_hint">Nếu không có quyền “Truy cập tất cả tệp”, dữ liệu nằm trong thư mục ứng dụng trên ổ đĩa và bị xóa khi gỡ cài đặt. Khi có quyền, dữ liệu nằm trong thư mục “AmbientTV” và được giữ lại.</string>
+    <string name="settings_storage_existing">Dữ liệu trên ổ đĩa</string>
+    <string name="settings_storage_existing_hint">Ổ đĩa đã chứa dữ liệu Ambient TV (lần dùng cuối: %1$s).</string>
+    <string name="settings_storage_existing_use">Dùng dữ liệu hiện có</string>
+    <string name="settings_storage_existing_replace">Ghi đè bằng dữ liệu hiện tại</string>
+    <string name="settings_storage_current">Hiện tại: %1$s, đang dùng %2$s</string>
+    <string name="settings_storage_missing">Không tìm thấy ổ đĩa đã chọn. Ambient TV chạy từ bộ nhớ trong; dữ liệu trên ổ đĩa không bị thay đổi.</string>
+    <string name="settings_storage_apply">Áp dụng và khởi động lại</string>
+    <string name="settings_storage_restart_hint">Ambient TV khởi động lại và chuyển dữ liệu trước khi dữ liệu được mở.</string>
+    <string name="storage_drive_removed">Ổ đĩa chứa dữ liệu Ambient TV đã bị tháo. Hãy kết nối lại; cho đến lúc đó, một số nội dung không thể tải.</string>
+</resources>

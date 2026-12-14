@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.files
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.leftKeyAction
 import com.ambient.tv.ui.common.BrowseFocusKey
 import com.ambient.tv.ui.common.BrowseFocusSlot
@@ -73,6 +75,7 @@ import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.accessibleAccent
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** List key and focus id of the ".." row; entry ids start with "files:", sources with "source:". */
@@ -164,7 +167,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
         if (index >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
         delay(60)
         val requester = if (state.error != null && ids.isEmpty()) retryFocus else if (onUp) upFocus else id?.let { requesters[it] } ?: top
-        if (!runCatching { requester.requestFocus() }.getOrDefault(false)) runCatching { top.requestFocus() }
+        if (!runCatching { requester.requestFocus() }.getOrDefault(false)) runBestEffort { top.requestFocus() }
     }
     LaunchedEffect(state.editorSaved) { if (state.editorSaved > 0) editor = null }
     val focusChain = com.ambient.tv.ui.common.rememberPageFocusChain()
@@ -174,7 +177,9 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
     val openNetworkSource = state.sources.firstOrNull { it.id == sourceId }?.takeIf { it.kind != "local" }
     val hostOffline = com.ambient.tv.ui.home.rememberHostOffline(openNetworkSource?.let { "files:${it.id}" })
     val savedOffline = hostOffline && ids.isNotEmpty()
-    val filesOfflineStatus = if (savedOffline) openNetworkSource?.let { com.ambient.tv.ui.common.offlineTitle(it.name) } else null
+    val filesOfflineStatus = if (savedOffline) openNetworkSource?.let {
+        com.ambient.tv.ui.common.pageSourceStatus(it.name, listOf("files:${it.id}"))
+    } else null
     Column(Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides filesOfflineStatus) {
         PageHeader(focusChain = focusChain, actions = {
@@ -185,7 +190,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
             TvChip(stringResource(R.string.action_folder), icon = Icons.Default.CreateNewFolder, iconOnly = true) { pickFolder() }
             TvChip(stringResource(R.string.action_nas), icon = Icons.Default.Storage, iconOnly = true) { viewModel.resetEditor(); editor = FileSource(name = "", kind = "smb") }
             TvChip(stringResource(R.string.action_reload), icon = Icons.Default.Refresh,
-                loading = state.loading || state.refreshing, loadingOnlyAfterClick = true, iconOnly = true,
+                loading = state.loading || state.refreshing, iconOnly = true,
                 onClick = { keepHeaderFocus = true; viewModel.reload() })
             // A folder with BIOS or core files: copy it (with subfolders) into the app for games.
             if (state.folders.isNotEmpty() && state.entries.any { it.bios || it.core }) {
@@ -296,6 +301,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
                             icon = when {
                                 entry.directory -> Icons.Default.Folder
                                 entry.image -> Icons.Default.Image
+                                viewModel.shaderArchives[entry.id] == true -> Icons.Default.Extension
                                 entry.game -> Icons.Default.SportsEsports
                                 entry.bios -> Icons.Default.Memory
                                 entry.core -> Icons.Default.Extension
@@ -362,14 +368,15 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
             keyChallenge = state.keyChallenge, sshKeys = sshKeys)
     }
     deleteSource?.let { source ->
-        // Cancel is first in the footer so a stray OK never removes the source.
+        // Cancel sits on the right but takes the first focus, so a stray OK never removes the source.
         AppDialog(
             onDismiss = { deleteSource = null },
             title = source.name,
             hint = stringResource(R.string.files_remove_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null })
                 TvActionButton(stringResource(R.string.files_remove_source), { deleteSource = null; viewModel.remove(source) })
+                TvActionButton(stringResource(R.string.files_cancel), { deleteSource = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }
@@ -436,6 +443,7 @@ private fun gameSystemLabel(entry: com.ambient.tv.data.files.FileEntry, viewMode
         return com.ambient.tv.games.GameSystems.forFile(entry.name)?.shortName.orEmpty()
     }
     LaunchedEffect(entry.id) { viewModel.inspectArchive(entry) }
+    if (viewModel.shaderArchives[entry.id] == true) return stringResource(R.string.games_shader_pack_file)
     val archive = stringResource(R.string.files_archive, extension.uppercase())
     return viewModel.archiveSystems[entry.id]?.takeIf { it.isNotEmpty() }?.let { "$it · $archive" } ?: archive
 }

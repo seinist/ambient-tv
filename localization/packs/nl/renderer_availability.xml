@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">Deze Dolby Vision-video vereist Media3. VLC en MPV kunnen niet worden geselecteerd. Automatisch gebruikt ook Media3.</string>
+</resources>

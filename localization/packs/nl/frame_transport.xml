@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy verkiezen (experimenteel)</string>
+    <string name="frame_transport_hint">Hoe beelden van het uitpakken naar het scherm gaan. ‘Automatisch’ houdt ze waar mogelijk in de grafische eenheid, wat het snelst is. Kopiëren is trager, maar werkt met meer filters. Een vaste keuze geldt ook als SVP draait. Werkt vanaf de volgende keer dat een video wordt geopend.</string>
+    <string name="frame_transport_active_resident">Decoder- en filterframes op de GPU</string>
+    <string name="frame_transport_active_copy">Actief frametransport: Copy-back</string>
+    <string name="frame_transport_svp_override">Frametransport wordt geselecteerd onder Uitvoer.</string>
+    <string name="frame_transport_vlc_hint">VLC geeft de beelden zo direct mogelijk aan het scherm door. ‘Standaard (terugkopiëren)’ zet dit uit; dat is trager, maar kan helpen bij weergavefouten.</string>
+    <string name="frame_transport_media3_gpu">Media3: GPU-oppervlak geïnitialiseerd; de speler beheert het frametransport.</string>
+    <string name="frame_transport_media3_auto">Media3: automatisch oppervlaktetransport; geen handmatige Copy-back-schakelaar.</string>
+    <string name="frame_transport_gpu_denoise">Ruisonderdrukking · GPU / CPU-terugval</string>
+    <string name="frame_transport_rgb_chroma_idle">Het beeld komt via deze route als RGB binnen: chromaschaling en chromafilters hebben geen effect; lumafilters draaien rechtstreeks op de GPU.</string>
+</resources>

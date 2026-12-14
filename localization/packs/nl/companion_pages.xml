@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Geavanceerd</string>
+    <string name="companion_connect">Verbinden</string>
+    <string name="companion_detail_connection">Verbinding</string>
+    <string name="companion_detail_connection_hint">VPN, poort en Wake-on-LAN voor deze tv. Alleen nodig als de tv niet automatisch wordt gevonden of moet worden gewekt.</string>
+    <string name="companion_details">Details</string>
+    <string name="companion_empty_body">Koppel deze telefoon één keer met je tv. Daarna kun je de tv bedienen, er media naartoe sturen en instellingen overzetten.</string>
+    <string name="companion_empty_title">Nog geen tv gekoppeld</string>
+    <string name="companion_overview_connected">Verbonden met %1$s</string>
+    <string name="companion_overview_disconnected">Niet verbonden</string>
+    <string name="companion_overview_paired_count">Gekoppelde tv’s: %1$d</string>
+    <string name="companion_pair_tv">Tv koppelen</string>
+    <string name="companion_pairing_cant_scan">Scannen lukt niet? Voer de code in</string>
+    <string name="companion_pairing_compare_title">Vergelijk de codes</string>
+    <string name="companion_pairing_done">Klaar</string>
+    <string name="companion_pairing_done_body">Je kunt de tv nu bedienen, er media naartoe sturen en instellingen overzetten.</string>
+    <string name="companion_pairing_done_title">Gekoppeld met %1$s</string>
+    <string name="companion_pairing_failed">Koppelen mislukt. Maak een nieuwe code aan op de tv en probeer het opnieuw.</string>
+    <string name="companion_pairing_found">Gevonden: %1$s</string>
+    <string name="companion_pairing_more">Meer opties</string>
+    <string name="companion_pairing_next_scan">Volgende: scan de QR-code</string>
+    <string name="companion_pairing_no_tv_found">Nog geen tv gevonden. Is ‘Telefoon koppelen’ geopend op de tv en zitten beide apparaten op hetzelfde Wi-Fi-netwerk?</string>
+    <string name="companion_pairing_prepare_body">Open Ambient TV op de tv: Instellingen › Apparaten en netwerk › Telefoon koppelen › ‘Telefoon koppelen’. De tv toont dan een QR-code en een code. Beide apparaten moeten op hetzelfde Wi-Fi-netwerk zitten.</string>
+    <string name="companion_pairing_prepare_title">Start het koppelen op de tv</string>
+    <string name="companion_pairing_scan_title">Scan de QR-code op de tv</string>
+    <string name="companion_pairing_step">Stap %1$d van 3</string>
+    <string name="companion_pairing_title">Tv koppelen</string>
+    <string name="companion_pairing_wait_tv">Wachten op bevestiging op de tv…</string>
+    <string name="companion_qr_expires">Nog %1$s geldig</string>
+    <string name="companion_qr_renew">Nieuwe code aanmaken</string>
+    <string name="companion_tv_controlled">%1$s bedient deze tv</string>
+    <string name="companion_tv_no_phones">Nog geen telefoon gekoppeld.</string>
+    <string name="companion_tv_paired_phones">Gekoppelde telefoons</string>
+    <string name="companion_tv_status_off">Ontvangen staat uit – telefoons kunnen geen verbinding maken. ‘Telefoon koppelen’ schakelt het in.</string>
+    <string name="companion_tv_status_on">Ontvangen aan · Gekoppelde telefoons: %1$d</string>
+</resources>

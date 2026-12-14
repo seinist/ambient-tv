@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Разрешение интерфейса</string>
+    <string name="settings_ui_render_resolution_system">По умолчанию в системе</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Разрешение экрана</string>
+    <string name="settings_ui_render_resolution_system_hint">Использует разрешение интерфейса, заданное системой.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Ограничивает разрешение интерфейса до 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Отображает интерфейс в разрешении экрана.</string>
+    <string name="settings_ui_render_resolution_restart">Применяется со следующего запуска приложения.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR интерфейса требует системного разрешения.</string>
+    <string name="settings_ui_render_resolution_unavailable">Отдельное разрешение интерфейса требует Android 12 или новее.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Вызовы рендеринга</string>
+    <string name="moonlight_perf_released_fps">Выход декодера</string>
+    <string name="moonlight_perf_rtt">RTT сети</string>
+    <string name="moonlight_perf_target_fps">Целевой темп</string>
+    <string name="moonlight_perf_received_fps">Полученные кадры</string>
+    <string name="moonlight_perf_network_gap">Пропуски кадров в сети</string>
+    <string name="moonlight_perf_input_rejected">Отклонённый ввод / интервал</string>
+    <string name="moonlight_perf_output_discarded">Отброшенный вывод / интервал</string>
+    <string name="moonlight_perf_rtt_variance">Дисперсия RTT</string>
+    <string name="moonlight_perf_underruns">Нехватка аудиоданных / интервал</string>
+    <string name="moonlight_perf_decoder">Декодер</string>
+    <string name="moonlight_perf_input_path">Вход декодера</string>
+    <string name="moonlight_perf_assembly">Сборка кадра p95</string>
+    <string name="moonlight_perf_release">Освобождение декодера p95</string>
+    <string name="moonlight_perf_presentation">Вызов рендеринга p95</string>
+    <string name="moonlight_perf_dispatch">Отправка ввода p95</string>
+    <string name="moonlight_perf_video_queue">Очередь видео (кадры)</string>
+    <string name="moonlight_perf_input_queue">Очередь ввода</string>
+    <string name="moonlight_perf_audio_queue">Оценка очереди звука</string>
+    <string name="moonlight_perf_output_discard_share">Доля отброшенного вывода декодера</string>
+    <string name="moonlight_perf_callback_deficit">Дефицит темпа вызовов рендеринга</string>
+</resources>

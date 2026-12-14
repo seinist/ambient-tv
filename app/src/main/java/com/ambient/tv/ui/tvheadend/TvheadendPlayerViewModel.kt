@@ -136,7 +136,10 @@ class TvheadendPlayerViewModel @Inject constructor(
     internal fun knownArtwork(event: TvhEpgEvent, channel: TvhChannel): LiveTvArt? =
         liveTvProgrammeArt(event, listOf(channel), artwork.titleArt.value)
     private var pendingProgramme: Pair<String, Pair<TvhEpgEvent?, TvhEpgEvent?>>? = null
-    private var channels: List<TvhChannel> = emptyList()
+    private var channels by androidx.compose.runtime.mutableStateOf<List<TvhChannel>>(emptyList())
+    // An unknown list must still allow the existing lazy retry on a zap.
+    val canZap: Boolean get() = kind == "channel" && !changingChannel &&
+        (channels.isEmpty() || zapChannels(channels, zapOrder).any { it.uuid != currentChannelUuid })
     /** Started from Live TV or the Guide: zapping stays within that view's filtered channels. */
     private var zapOrder: List<String>? = if (kind != "channel") null else {
         val cached = BackgroundPlaybackSession.cached(Destinations.tvhPlayer(kind, initialId, sourceId))
@@ -298,11 +301,16 @@ class TvheadendPlayerViewModel @Inject constructor(
                         isRecordingConfirmed = entry?.isActivelyRecording() == true,
                     )
                 }
-                android.widget.Toast.makeText(context, context.getString(
-                    if (result.isSuccess) {
+                // Shown over the running player: the user just pressed Record or Stop.
+                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                    key = "tvh-recording-control",
+                    message = if (result.isSuccess) {
                         if (stopping) com.ambient.tv.R.string.player_record_stopped else com.ambient.tv.R.string.tvh_recording_started
                     } else if (stopping) com.ambient.tv.R.string.player_record_stop_failed
-                    else com.ambient.tv.R.string.player_record_failed), android.widget.Toast.LENGTH_LONG).show()
+                    else com.ambient.tv.R.string.player_record_failed,
+                    phase = if (result.isSuccess) com.ambient.tv.notifications.NoticePhase.SUCCESS else com.ambient.tv.notifications.NoticePhase.ERROR,
+                    kind = com.ambient.tv.notifications.NoticeKind.RECORDING, interruptPlayback = true,
+                ))
             } finally {
                 recordingRequestBusy = false
                 if (_recordingControl.value.busy) _recordingControl.value = _recordingControl.value.copy(busy = false)
@@ -389,8 +397,10 @@ class TvheadendPlayerViewModel @Inject constructor(
                             val result = suspendResult { playGrowingRecording(ready, entry) }
                             if (result.getOrNull() == true) return@collectLatest
                             if (++attempts >= 20 || result.exceptionOrNull() is UnsupportedOperationException) {
-                                android.widget.Toast.makeText(context, context.getString(com.ambient.tv.R.string.live_recording_playback_failed),
-                                    android.widget.Toast.LENGTH_LONG).show()
+                                com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                                    key = "tvh-recording-playback", message = com.ambient.tv.R.string.live_recording_playback_failed,
+                                    phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                                ))
                                 return@collectLatest
                             }
                         }
@@ -485,7 +495,6 @@ class TvheadendPlayerViewModel @Inject constructor(
         fallbackAttempted = false
         localFallbackBackends.clear()
         videoFailureConfirmed = false
-        com.ambient.tv.ui.player.AudioCodecRejects.clear()
         try {
             when (kind) {
                 "recording" -> {
@@ -699,8 +708,10 @@ class TvheadendPlayerViewModel @Inject constructor(
                     if (wallMs == null) buffer.liveUrl() else buffer.urlAt(wallMs)
                 } }
                 val (url, anchor) = result.getOrElse {
-                    android.widget.Toast.makeText(context, context.getString(com.ambient.tv.R.string.live_recording_seek_failed),
-                        android.widget.Toast.LENGTH_LONG).show()
+                    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                        key = "tvh-recording-seek", message = com.ambient.tv.R.string.live_recording_seek_failed,
+                        phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                    ))
                     return@launch
                 }
                 val latest = _uiState.value as? TvheadendPlayerState.Ready ?: return@launch
@@ -1139,7 +1150,7 @@ class TvheadendPlayerViewModel @Inject constructor(
     }
 
     fun zap(delta: Int) {
-        if (kind != "channel" || delta == 0 || changingChannel) return
+        if (delta == 0 || !canZap) return
         cancelRecovery()
         loadingJob?.cancel()
         val outgoingOwner = BackgroundPlaybackSession.recoveryOwner()
@@ -1189,7 +1200,6 @@ class TvheadendPlayerViewModel @Inject constructor(
                 fallbackAttempted = false
                 localFallbackBackends.clear()
                 videoFailureConfirmed = false
-                com.ambient.tv.ui.player.AudioCodecRejects.clear()
                 // Replace global metadata *before* acquiring the new stream. Otherwise
                 // mini-player, external controls and notifications still show the old channel.
                 val pendingArt = nowEvent?.let { liveTvProgrammeArt(it, listOf(channel), artwork.titleArt.value) }

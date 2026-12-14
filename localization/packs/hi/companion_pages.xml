@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">उन्नत</string>
+    <string name="companion_connect">कनेक्ट करें</string>
+    <string name="companion_detail_connection">कनेक्शन</string>
+    <string name="companion_detail_connection_hint">इस टीवी के लिए VPN, पोर्ट और Wake-on-LAN। सिर्फ़ तब ज़रूरी है जब यह अपने आप न मिले या इसे जगाना हो।</string>
+    <string name="companion_details">विवरण</string>
+    <string name="companion_empty_body">इस फ़ोन को एक बार अपने टीवी से पेयर करें। इसके बाद आप उसे नियंत्रित कर सकते हैं, उस पर मीडिया भेज सकते हैं और सेटिंग्स ट्रांसफ़र कर सकते हैं।</string>
+    <string name="companion_empty_title">अभी कोई टीवी पेयर नहीं है</string>
+    <string name="companion_overview_connected">%1$s से कनेक्ट है</string>
+    <string name="companion_overview_disconnected">कनेक्ट नहीं है</string>
+    <string name="companion_overview_paired_count">पेयर किए गए टीवी: %1$d</string>
+    <string name="companion_pair_tv">टीवी पेयर करें</string>
+    <string name="companion_pairing_cant_scan">स्कैन नहीं कर पा रहे? कोड दर्ज करें</string>
+    <string name="companion_pairing_compare_title">कोड मिलाएँ</string>
+    <string name="companion_pairing_done">हो गया</string>
+    <string name="companion_pairing_done_body">अब आप टीवी को नियंत्रित कर सकते हैं, उस पर मीडिया भेज सकते हैं और सेटिंग्स ट्रांसफ़र कर सकते हैं।</string>
+    <string name="companion_pairing_done_title">%1$s से पेयर हो गया</string>
+    <string name="companion_pairing_failed">पेयरिंग विफल रही। टीवी पर नया कोड बनाएँ और फिर से कोशिश करें।</string>
+    <string name="companion_pairing_found">मिला: %1$s</string>
+    <string name="companion_pairing_more">और विकल्प</string>
+    <string name="companion_pairing_next_scan">अगला: QR कोड स्कैन करें</string>
+    <string name="companion_pairing_no_tv_found">अभी तक कोई टीवी नहीं मिला। क्या टीवी पर “फ़ोन पेयर करें” खुला है और क्या दोनों डिवाइस एक ही Wi-Fi पर हैं?</string>
+    <string name="companion_pairing_prepare_body">टीवी पर Ambient TV खोलें: सेटिंग्स › डिवाइस और नेटवर्क › फ़ोन पेयर करें › “फ़ोन पेयर करें”। इसके बाद टीवी एक QR कोड और एक कोड दिखाता है। दोनों डिवाइस एक ही Wi-Fi पर होने चाहिए।</string>
+    <string name="companion_pairing_prepare_title">टीवी पर पेयरिंग शुरू करें</string>
+    <string name="companion_pairing_scan_title">टीवी पर दिख रहा QR कोड स्कैन करें</string>
+    <string name="companion_pairing_step">चरण %1$d / 3</string>
+    <string name="companion_pairing_title">टीवी पेयर करें</string>
+    <string name="companion_pairing_wait_tv">टीवी पर पुष्टि का इंतज़ार है…</string>
+    <string name="companion_qr_expires">%1$s तक मान्य</string>
+    <string name="companion_qr_renew">नया कोड बनाएँ</string>
+    <string name="companion_tv_controlled">%1$s इस टीवी को नियंत्रित कर रहा है</string>
+    <string name="companion_tv_no_phones">अभी कोई फ़ोन पेयर नहीं है।</string>
+    <string name="companion_tv_paired_phones">पेयर किए गए फ़ोन</string>
+    <string name="companion_tv_status_off">प्राप्त करना बंद है – फ़ोन कनेक्ट नहीं हो सकते। “फ़ोन पेयर करें” इसे चालू करता है।</string>
+    <string name="companion_tv_status_on">प्राप्त कर रहा है · पेयर किए गए फ़ोन: %1$d</string>
+</resources>

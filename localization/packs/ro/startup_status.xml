@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">Starea conexiunii</string>
+    <string name="start_status_details">Detalii</string>
+    <string name="start_status_empty">Nu există activitate de conectare în această sesiune.</string>
+    <string name="start_status_connecting">Se pregătesc conexiunile</string>
+    <string name="start_status_connecting_vpn">Se conectează VPN-ul</string>
+    <string name="start_status_waking_server">Se trezește serverul</string>
+    <string name="start_status_waking_servers">Se trezesc serverele</string>
+    <string name="start_status_starting_services">Se așteaptă serviciile</string>
+    <string name="start_status_ready">Conexiunile sunt pregătite</string>
+    <string name="start_status_unavailable">Conexiune indisponibilă</string>
+    <string name="start_status_vpn_unavailable">VPN indisponibil</string>
+    <string name="start_status_source_and_ready">%1$s · pregătite: %2$d</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">Încearcă din nou</string>
+    <string name="start_status_vpn_settings">Setări VPN</string>
+    <string name="start_status_technical_details">Detalii tehnice</string>
+    <string name="start_status_hide_technical_details">Ascunde detaliile tehnice</string>
+    <string name="start_status_packets">Pachete de trezire trimise: %1$d din %2$d</string>
+    <string name="start_status_wait_remaining">Timp maxim de așteptare rămas: %1$d s</string>
+    <string name="start_status_retry_in">Următoarea încercare de trezire în %1$d s</string>
+    <string name="start_status_time_budget_hint">Limita de timp reprezintă timpul disponibil pentru așteptare, nu progresul pornirii serverului.</string>
+    <string name="start_status_login_settings">%1$s: verifică autentificarea</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">मेनू की ध्वनियाँ</string>
+    <string name="settings_nav_sounds_page_hint">मेनू की ध्वनियाँ, वॉल्यूम और ध्वनि एडिटर</string>
+    <string name="settings_nav_sounds_draft_hint">बदलाव आपकी सेटिंग्स के साथ सहेजे जाते हैं। मेनू की ध्वनियाँ बंद होने पर भी पूर्वावलोकन काम करता है।</string>
+</resources>

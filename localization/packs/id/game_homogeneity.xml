@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · uji</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · uji</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · uji</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">Opsi</string>
+    <string name="game_info_diagnostics">Detail renderer dan HDR</string>
+    <string name="game_info_diagnostics_hint">Periksa Vulkan dan keluaran HDR</string>
+    <string name="game_picture_effect">Efek tambahan</string>
+    <string name="game_picture_effect_hint">Diterapkan pada gambar asli sebelum filter, misalnya sinyal warna dengan Sharp Bilinear atau kisi LCD</string>
+    <string name="game_picture_effect_none">Tidak ada</string>
+    <string name="game_picture_hdr_steps">Dengan masukan HDR10, keluaran HDR core juga diaktifkan. Untuk mendapatkan sinyal HDR nyata di TV, uji keluaran native di Info → Detail renderer dan HDR; tanpanya gambar dipetakan ke SDR.</string>
+    <string name="game_picture_integer_auto">Otomatis</string>
+    <string name="game_picture_integer_auto_hint">Faktor bilangan bulat hanya ketika bingkai tetap kecil, seperti pada layar 4K; jika tidak, gambar memenuhi layar</string>
+    <string name="game_picture_integer_off">Nonaktif</string>
+    <string name="game_picture_integer_on">Selalu</string>
+    <string name="game_picture_scope_game_hint">Filter, kekuatan, bentuk, dan penskalaan hanya berlaku pada gim ini</string>
+    <string name="game_picture_sdr_to_hdr">SDR sebagai HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">Untuk semua gim di TV HDR; gim dimulai ulang. Putih SDR menggunakan kecerahan yang dipilih, seperti video SDR dalam HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">Keluarkan gim sebagai HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">Perangkat ini tidak menyediakan surface HDR10 untuk OpenGL ES; gambar tetap SDR.</string>
+    <string name="game_reset_confirm_hint">Kemajuan sejak penyimpanan terakhir dipertahankan untuk pemulihan.</string>
+    <string name="game_reset_confirm_title">Mulai ulang gim ini dari awal?</string>
+    <string name="game_shader_recommended">Cocok untuk sistem ini</string>
+    <string name="game_touch_companion">Kontroler ponsel</string>
+    <string name="games_bios_import">Tambahkan firmware</string>
+    <string name="games_bios_import_hint">Buka folder yang berisi file BIOS dan pilih “Impor data gim”. File diperiksa secara otomatis.</string>
+    <string name="games_bios_remove">Pilih untuk menghapus</string>
+    <string name="games_remove_confirm">Hapus %1$s?</string>
+</resources>

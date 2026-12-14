@@ -209,6 +209,7 @@ private fun rememberInteractionColorState(
     prominent: Boolean = false,
     pressed: Boolean = false,
     osd: Boolean = false,
+    fill: ControlFill = ControlFill.NONE,
 ): InteractionColorState {
     val scheme = MaterialTheme.colorScheme
     val materialStyle = LocalAccentStyle.current
@@ -238,7 +239,16 @@ private fun rememberInteractionColorState(
             materialAccent = materialAccent,
         )
     }
-    val target = palette.colors(focused, selected, enabled, prominent, pressed, focusedAccent)
+    val base = palette.colors(focused, selected, enabled, prominent, pressed, focusedAccent)
+    // Chosen and focused used to differ only by 85 % against 94 % of the same ring. The chosen
+    // control keeps its look (tinted surface, slimmer ring) with the ring held back; the full,
+    // bright ring is the focus alone.
+    val target = if (!enabled || fill == ControlFill.NONE || focused) base else ControlColors(
+        container = base.container,
+        content = base.content,
+        outline = base.outline.copy(alpha = base.outline.alpha * ChosenRingStrength),
+        washOpacity = base.washOpacity,
+    )
     val animationSpec = if (animate == false) snap<Color>() else focusColorSpec(focused, osd)
     // Brightness changes must settle together: fading an old HDR surface after its
     // content has already returned to SDR could briefly reduce the text contrast.
@@ -259,6 +269,16 @@ private fun rememberInteractionColorState(
     }
 }
 
+/** Share of the ring's strength a chosen, unfocused control keeps. */
+internal const val ChosenRingStrength = 0.5f
+
+/** How a control is filled beyond the usual tinted surface. */
+enum class ControlFill {
+    NONE,
+    /** The chosen chip, tab, option button or main action: its tinted surface with the ring held back. */
+    SELECTION,
+}
+
 /**
  * Animated colors are read only in the draw phase, so a focus fade redraws the surface
  * without recomposing the row on every frame.
@@ -275,17 +295,20 @@ fun Modifier.appControlSurface(
     selectionIndicator: SelectionIndicator = SelectionIndicator.NONE,
     /** The shared OSD controls use slightly faster fades than normal buttons. */
     osd: Boolean = false,
+    /** How a chosen control sets itself apart from the focused one. */
+    fill: ControlFill = ControlFill.NONE,
 ): Modifier = composed {
     val colors = rememberInteractionColorState(
-        focused, selected, enabled, animate, focusedAccent, prominent, pressed, osd,
+        focused, selected, enabled, animate, focusedAccent, prominent, pressed, osd, fill,
     )
     val materialStyle = LocalAccentStyle.current
+    val gesture = currentAccentGesture
     val reducedEffects = LocalPerformanceProfile.current.reducedEffects
     val borderWidth = LocalUiTokens.current.focusBorder
     // A parent may own the shared clock (e.g. the whole OSD). Only its actually
     // focused child may paint a moving outline; selected-only/idle remain stable.
     val motion = rememberAccentMotionState(focused && enabled).takeIf { focused && enabled }
-    val motionHistory = remember(materialStyle) { AccentMotionFrameRetention() }
+    val motionHistory = remember(materialStyle, gesture) { AccentMotionFrameRetention() }
     val focusReveal = animateFloatAsState(
         targetValue = if (focused && enabled) 1f else 0f,
         animationSpec = controlFocusFadeSpec<Float>(focused, osd),
@@ -303,6 +326,10 @@ fun Modifier.appControlSurface(
         )
         // Keep selected-only outlines slimmer than the active focus boundary.
         val selectedStrokePx = strokePx * .70f
+        val stroke = Stroke(strokePx)
+        // Preserve the original interpolation at both endpoints (including float rounding).
+        val selectedRestStroke = if (selected) Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * 0f) else stroke
+        val selectedFocusStroke = if (selected) Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * 1f) else stroke
         val motionStroke = Stroke(strokePx * 2f)
         val material = colors.palette.materialBrush()
         val focusBorder = colors.palette.focusBorderBrush()
@@ -310,27 +337,32 @@ fun Modifier.appControlSurface(
             true, size, selectionIndicator, 1.dp.toPx(),
             layoutDirection == LayoutDirection.Rtl,
         )
-        val glowStroke = if (materialStyle == AccentStyle.GLOW && !reducedEffects && enabled)
+        val glowStroke = if (accentHaloDrawn(materialStyle, gesture) && !reducedEffects && enabled)
             Stroke(strokePx * 2.5f) else null
+        val innerRim = accentInnerRim(materialStyle, shape, strokePx)
         val motionPaints = if (enabled && (motion != null || motionHistory.lastFrame.strength > 0f))
-            AccentMotionPaints(colors.palette.input.materialAccent, materialStyle) else null
+            AccentMotionPaints(colors.palette.input.materialAccent, gesture) else null
         onDrawBehind {
             val frame = transitionedAccentMotionFrame(motion?.value, motionHistory, focusReveal.value)
-            val stroke = Stroke(if (selected)
-                selectedStrokePx + (strokePx - selectedStrokePx) * focusReveal.value else strokePx)
             drawOutline(fill, colors.container.value)
             val wash = colors.washOpacity.value
             if (wash > 0f) {
                 drawOutline(fill, material, alpha = wash)
             }
             // The palette reserves this additional wash before any draw-time animation.
-            motionPaints?.drawOutline(this, fill, frame, emphasis = CONTROL_ACCENT_MOTION_EMPHASIS)
+            motionPaints?.drawOutline(this, fill, frame, emphasis = controlAccentMotionEmphasis(materialStyle, gesture))
             val outline = colors.outline.value
             if (outline.alpha > 0f && strokePx > 0f) {
+                val drawStroke = if (!selected) stroke else when (val fraction = focusReveal.value) {
+                    0f -> selectedRestStroke
+                    1f -> selectedFocusStroke
+                    else -> Stroke(selectedStrokePx + (strokePx - selectedStrokePx) * fraction)
+                }
                 translate(inset, inset) {
                     if (glowStroke != null) {
                         drawOutline(strokeOutline, material,
-                            alpha = outline.alpha * (.10f + .10f * (frame?.strength ?: 0f)) * focusReveal.value,
+                            alpha = outline.alpha * accentHaloAlpha(materialStyle, gesture, .10f, .10f, frame?.strength ?: 0f) *
+                                focusReveal.value,
                             style = glowStroke)
                     }
                     // Draw the chosen material *before* the motion. Previously the
@@ -340,9 +372,9 @@ fun Modifier.appControlSurface(
                     if (enabled && materialStyle != AccentStyle.LIGHT) {
                         // Keep the material brush while the focus fades out; a direct
                         // switch to the plain stroke visibly cut off the transition.
-                        drawOutline(strokeOutline, focusBorder, alpha = outline.alpha, style = stroke)
+                        drawOutline(strokeOutline, focusBorder, alpha = outline.alpha, style = drawStroke)
                     } else {
-                        drawOutline(strokeOutline, outline, style = stroke)
+                        drawOutline(strokeOutline, outline, style = drawStroke)
                     }
                     if (materialStyle != AccentStyle.LIGHT) {
                         // A narrow traveling halo makes the opt-in gesture readable
@@ -351,8 +383,9 @@ fun Modifier.appControlSurface(
                             emphasis = outline.alpha * .30f, drawStyle = motionStroke)
                     }
                     motionPaints?.drawOutline(this, strokeOutline, frame,
-                        emphasis = outline.alpha, drawStyle = stroke)
+                        emphasis = outline.alpha, drawStyle = drawStroke)
                 }
+                if (enabled) drawAccentInnerRim(innerRim, focusBorder, outline.alpha * focusReveal.value)
             }
             // The selection marker expands/collapses inside its fixed geometry; its animation
             // only invalidates drawing, never the control's layout or the focus boundary.
@@ -438,8 +471,9 @@ fun Modifier.animatedFocusBorder(
     val strokeWidth = width ?: LocalUiTokens.current.focusBorder
     val reduced = LocalPerformanceProfile.current.reducedEffects
     val materialStyle = LocalAccentStyle.current
+    val gesture = currentAccentGesture
     val motion = rememberAccentMotionState(focused).takeIf { focused }
-    val motionHistory = remember(materialStyle) { AccentMotionFrameRetention() }
+    val motionHistory = remember(materialStyle, gesture) { AccentMotionFrameRetention() }
     val materialAccent = materialAccentFor(focusedColor)
     val focusEasing = if (reduced) LinearOutSlowInEasing else FastOutSlowInEasing
     // The outline's opacity fades on focus hops; its hue also crossfades when the user
@@ -470,9 +504,10 @@ fun Modifier.animatedFocusBorder(
         val motionStroke = Stroke(strokePx * 2f)
         val material = accentBrush(materialAccent, materialStyle)
         val focusBorder = accentFocusBorderBrush(materialAccent, materialStyle)
-        val glowStroke = if (materialStyle == AccentStyle.GLOW && !reduced) Stroke(strokePx * 2.6f) else null
+        val glowStroke = if (accentHaloDrawn(materialStyle, gesture) && !reduced) Stroke(strokePx * 2.6f) else null
+        val innerRim = accentInnerRim(materialStyle, shape, strokePx)
         val motionPaints = if (motion != null || motionHistory.lastFrame.strength > 0f)
-            AccentMotionPaints(materialAccent, materialStyle) else null
+            AccentMotionPaints(materialAccent, gesture) else null
         onDrawWithContent {
             drawContent()
             if (strokePx > 0f) {
@@ -484,7 +519,8 @@ fun Modifier.animatedFocusBorder(
                             drawOutline(outline, color, style = stroke)
                         } else {
                             if (glowStroke != null) {
-                                drawOutline(outline, material, alpha = color.alpha * (.13f + .11f * (frame?.strength ?: 0f)),
+                                drawOutline(outline, material,
+                                    alpha = color.alpha * accentHaloAlpha(materialStyle, gesture, .13f, .11f, frame?.strength ?: 0f),
                                     style = glowStroke)
                             }
                             drawOutline(outline, focusBorder, alpha = color.alpha, style = stroke)
@@ -493,6 +529,7 @@ fun Modifier.animatedFocusBorder(
                         }
                         motionPaints?.drawOutline(this, outline, frame, emphasis = color.alpha, drawStyle = stroke)
                     }
+                    drawAccentInnerRim(innerRim, focusBorder, color.alpha)
                 }
             }
         }
@@ -522,8 +559,9 @@ fun Modifier.animatedFocusSurface(
     val materialStyle = LocalAccentStyle.current
     val primaryAccent = MaterialTheme.colorScheme.primary
     val materialAccent = materialAccentFor(primaryAccent)
+    val gesture = currentAccentGesture
     val motion = rememberAccentMotionState(focused).takeIf { focused }
-    val motionHistory = remember(materialStyle) { AccentMotionFrameRetention() }
+    val motionHistory = remember(materialStyle, gesture) { AccentMotionFrameRetention() }
     val focusBorderAccent = materialAccentFor(focusedBorder.copy(alpha = 1f))
     val selectedBorderAccent = materialAccentFor(unfocusedBorder.copy(alpha = 1f))
     val focusEasing = if (reduced) LinearOutSlowInEasing else FastOutSlowInEasing
@@ -566,17 +604,20 @@ fun Modifier.animatedFocusSurface(
         val selectedBorder = accentFocusBorderBrush(selectedBorderAccent, materialStyle)
         val accentOutline = focusBorderMaterial
         val stroke = Stroke(strokePx)
+        val selectedRestStroke = if (selected) Stroke(strokePx * .70f) else stroke
+        val selectedFocusStroke = if (selected) Stroke(strokePx * (.70f + .30f * 1f)) else stroke
         val motionStroke = Stroke(strokePx * 2f)
-        val glowStroke = if (materialStyle == AccentStyle.GLOW && !reduced) Stroke(strokePx * 2.5f) else null
+        val glowStroke = if (accentHaloDrawn(materialStyle, gesture) && !reduced) Stroke(strokePx * 2.5f) else null
+        val innerRim = if (accentOutline) accentInnerRim(materialStyle, shape, strokePx) else null
         val motionPaints = if (motion != null || motionHistory.lastFrame.strength > 0f)
-            AccentMotionPaints(materialAccent, materialStyle) else null
+            AccentMotionPaints(materialAccent, gesture) else null
         onDrawWithContent {
             val frame = transitionedAccentMotionFrame(motion?.value, motionHistory, materialReveal.value)
             drawOutline(full, fill.value)
             if (materialStyle != AccentStyle.LIGHT && materialReveal.value > 0f) {
                 drawOutline(full, material, alpha = accentWashOpacity(materialStyle) * materialReveal.value)
             }
-            motionPaints?.drawOutline(this, full, frame, emphasis = CONTROL_ACCENT_MOTION_EMPHASIS * materialReveal.value)
+            motionPaints?.drawOutline(this, full, frame, emphasis = controlAccentMotionEmphasis(materialStyle, gesture) * materialReveal.value)
             drawContent()
             if (strokePx > 0f && strokeColor.value.alpha > 0f) {
                 translate(inset, inset) {
@@ -589,17 +630,17 @@ fun Modifier.animatedFocusSurface(
                         if (fraction < 1f) {
                             if (selected) drawOutline(inner, selectedBorder,
                                 alpha = strokeColor.value.alpha * (1f - fraction),
-                                style = Stroke(strokePx * .70f))
+                                style = selectedRestStroke)
                             else drawOutline(inner, strokeColor.value,
                                 alpha = 1f - fraction, style = stroke)
                         }
                         if (fraction > 0f) {
-                            val focusStroke = Stroke(strokePx *
-                                (if (selected) .70f + .30f * fraction else 1f))
+                            val focusStroke = if (!selected) stroke else if (fraction == 1f) selectedFocusStroke
+                                else Stroke(strokePx * (.70f + .30f * fraction))
                             if (glowStroke != null) {
                                 drawOutline(inner, material,
                                     alpha = strokeColor.value.alpha *
-                                        (.12f + .11f * (frame?.strength ?: 0f)) * fraction,
+                                        accentHaloAlpha(materialStyle, gesture, .12f, .11f, frame?.strength ?: 0f) * fraction,
                                     style = glowStroke)
                             }
                             drawOutline(inner, focusBorder,
@@ -611,6 +652,7 @@ fun Modifier.animatedFocusSurface(
                         }
                     }
                 }
+                drawAccentInnerRim(innerRim, focusBorder, strokeColor.value.alpha * materialReveal.value)
             }
         }
     }

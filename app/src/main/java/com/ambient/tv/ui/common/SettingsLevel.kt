@@ -52,9 +52,51 @@ fun rememberSettingsLevel(): SettingsLevel {
     return SettingsLevels.current(preferences)
 }
 
+/**
+ * Rows of the "Standard-Player" settings page by level. Simple keeps the everyday choices (back
+ * behaviour, performance mode, saved settings, refresh rate matching, OSD); Advanced adds the
+ * player choice, its check and the display mode; Expert adds the fine tuning. Unknown rows are
+ * Simple, so a row never disappears by accident.
+ */
+internal fun playbackRowLevel(row: String): SettingsLevel = when (row) {
+    "check", "player", "overview", "display-notifications", "display-double", "display-mode", "network-buffer" ->
+        SettingsLevel.ADVANCED
+    "test-duration", "display-3-2", "display-sync", "display-pause", "display-modes-allowed" -> SettingsLevel.EXPERT
+    else -> SettingsLevel.SIMPLE
+}
+
+/** Every row [playbackRowLevel] assigns above Simple; the test keeps them reachable. */
+internal val playbackLeveledRows = listOf("check", "player", "overview", "display-notifications", "display-double",
+    "display-mode", "network-buffer", "test-duration", "display-3-2", "display-sync", "display-pause", "display-modes-allowed")
+
+/**
+ * Rows above Simple on the other pages, as "page:row". Everyday choices stay Simple; Advanced adds
+ * timing and thresholds; Expert adds rarely needed fine tuning. A row that is not listed is Simple.
+ */
+internal val settingRowLevels: Map<String, SettingsLevel> = mapOf(
+    "next-up:minimal" to SettingsLevel.ADVANCED,
+    "next-up:credits-delay" to SettingsLevel.ADVANCED,
+    "next-up:lead-time" to SettingsLevel.ADVANCED,
+    "next-up:still-watching" to SettingsLevel.ADVANCED,
+    "next-up:confirmation-timeout" to SettingsLevel.EXPERT,
+    "next-up:sleep-warning" to SettingsLevel.ADVANCED,
+    "seek:min-pause" to SettingsLevel.ADVANCED,
+    "seek:watched-threshold" to SettingsLevel.ADVANCED,
+    "seek:ignore-end" to SettingsLevel.EXPERT,
+    "live-tv:timeshift-size" to SettingsLevel.ADVANCED,
+    // Audio profiles (settings page and player panel share the editor).
+    "audio:pcm-channels" to SettingsLevel.ADVANCED,
+    "audio:unsupported" to SettingsLevel.ADVANCED,
+    "audio:mix-details" to SettingsLevel.ADVANCED,
+    "audio:replaygain" to SettingsLevel.ADVANCED,
+    "video:frame-handoff" to SettingsLevel.EXPERT,
+)
+
+internal fun settingRowLevel(id: String): SettingsLevel = settingRowLevels[id] ?: SettingsLevel.SIMPLE
+
 /** Areas of the player's video panel: what a level shows. */
 internal fun videoSectionLevel(key: String): SettingsLevel = when (key) {
     "scaling", "motion" -> SettingsLevel.SIMPLE
-    "renderer", "filters", "color" -> SettingsLevel.ADVANCED
-    else -> SettingsLevel.EXPERT
+    // Output (display mode, HDR, frame handoff) joins the engine areas; its expert rows carry their own level.
+    else -> SettingsLevel.ADVANCED
 }

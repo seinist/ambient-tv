@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">%1$s부터 재생 재개</string>
+    <string name="settings_accent_pair_hint">각 프리셋은 기본 색상과 재생 색상을 조합합니다. 사용자 지정에서 두 색상을 선택할 수 있습니다.</string>
+    <string name="settings_primary_accent">기본 색상</string>
+    <string name="settings_playback_accent">재생 색상</string>
+    <string name="settings_primary_accent_hint">동작, 선택된 옵션 및 앱 정체성에 사용됩니다.</string>
+    <string name="settings_playback_accent_hint">재생 상태와 진행률에 사용됩니다. 기본 색상을 변경해도 이 선택은 유지됩니다.</string>
+    <string name="settings_choose_primary_accent">기본 색상 선택</string>
+    <string name="settings_choose_playback_accent">재생 색상 선택</string>
+    <string name="settings_artwork_playback_accent_hint">콘텐츠 이미지의 색조는 해당 콘텐츠에만 적용됩니다. 그 외에는 동작에 금색, 재생에 파란색을 사용합니다.</string>
+    <string name="settings_accent_single_hint">동작, 선택, 재생 상태 및 진행률에 한 색상을 사용합니다.</string>
+    <string name="settings_dual_accent">별도의 재생 색상</string>
+    <string name="settings_dual_accent_hint">재생 상태 및 진행률에 두 번째 색상을 사용합니다. 끄면 모두 기본 색상을 사용합니다.</string>
+    <string name="settings_accent_style">강조 스타일</string>
+    <string name="settings_accent_style_satin">새틴</string>
+    <string name="settings_accent_style_glass">유리</string>
+    <string name="settings_accent_style_glow">광채</string>
+    <string name="settings_accent_style_pearl">진주</string>
+    <string name="settings_accent_style_ceramic">세라믹</string>
+    <string name="settings_accent_style_chrome">금속</string>
+    <string name="settings_accent_style_facet">다면체</string>
+    <string name="settings_accent_style_light">평면</string>
+    <string name="settings_accent_style_smoke">스모크 유리</string>
+    <string name="settings_accent_style_lacquer">래커</string>
+    <string name="settings_accent_style_guilloche">기요셰</string>
+    <string name="settings_accent_style_velvet">벨벳</string>
+    <string name="settings_accent_style_filigree">필리그리</string>
+    <string name="settings_accent_style_anodized">양극 산화</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">เกมแพด</string>
+    <string name="companion_gamepad_title">ตัวควบคุมเกม</string>
+    <string name="companion_gamepad_back">กลับไปยังรีโมตทีวี</string>
+    <string name="companion_gamepad_player">ผู้เล่น %1$d · เชื่อมต่อแล้ว</string>
+    <string name="companion_gamepad_menu">เมนูเกม</string>
+    <string name="companion_gamepad_no_game">เริ่มเกมบนทีวี</string>
+    <string name="companion_gamepad_not_claimed">ยังไม่ได้กำหนดผู้เล่น ตรวจสอบการกำหนดผู้เล่นบนทีวี</string>
+    <string name="companion_gamepad_paused">เกมหยุดชั่วคราว เล่นต่อจากเมนูเกม</string>
+    <string name="companion_gamepad_claim">เชื่อมต่อตัวควบคุม</string>
+    <string name="companion_gamepad_input_pad">เกมแพด</string>
+    <string name="companion_gamepad_input_touch">สัมผัส / ปากกา</string>
+    <string name="companion_gamepad_input_mouse">เมาส์</string>
+    <string name="companion_gamepad_input_gun">ปืนแสง</string>
+    <string name="companion_gamepad_region_full">เต็มเฟรม</string>
+    <string name="companion_gamepad_region_lower">จอล่าง</string>
+    <string name="companion_gamepad_region_upper">จอบน</string>
+    <string name="companion_gamepad_region_left">จอซ้าย</string>
+    <string name="companion_gamepad_region_right">จอขวา</string>
+    <string name="companion_gamepad_motion_on">เปิดการควบคุมด้วยการเคลื่อนไหว</string>
+    <string name="companion_gamepad_motion_off">ปิดการควบคุมด้วยการเคลื่อนไหว</string>
+    <string name="companion_gamepad_reload">บรรจุกระสุนใหม่</string>
+    <string name="companion_gamepad_touch_hint">แตะหรือลากเพื่อควบคุมเกม</string>
+    <string name="companion_gamepad_mouse_hint">ลากเพื่อเคลื่อนที่ · แตะเพื่อคลิก</string>
+    <string name="companion_gamepad_gun_hint">เล็งแล้วแตะเพื่อยิง</string>
+</resources>

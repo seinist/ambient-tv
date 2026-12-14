@@ -14,12 +14,18 @@ internal suspend fun updateYouTubePlayerMetadata(
     state: MutableStateFlow<YouTubePlayerState>,
     loadMetadata: suspend () -> YouTubeMetadata?,
     loadChannel: suspend (YouTubeMetadata) -> YouTubeChannelInfo?,
+    accountCurrent: () -> Boolean = { true },
 ) {
+    val initial = state.value.playback?.takeIf { it.videoId == videoId } ?: return
+    if (!accountCurrent()) return
     val detail = suspendResult { loadMetadata() }.getOrNull()
+    if (!accountCurrent() || state.value.playback?.accountStateVersion != initial.accountStateVersion ||
+        state.value.playback?.videoId != videoId) return
     val channel = if (isTrailer) null else detail?.let { loadChannel(it) }
     state.update { current ->
         val playback = current.playback ?: return@update current
-        if (playback.videoId != videoId) return@update current
+        if (!accountCurrent() || playback.videoId != videoId ||
+            playback.accountStateVersion != initial.accountStateVersion) return@update current
         current.copy(
             // A resolved start (zero for trailers) stays final. New progress reports belong
             // to the running session, not to the historical start supplied by late metadata.

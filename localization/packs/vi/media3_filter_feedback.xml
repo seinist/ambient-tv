@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">Bộ lọc hình ảnh bị tắt cho Dolby Vision để giữ nguyên xử lý gốc và siêu dữ liệu động.</string>
+    <string name="image_media3_source_hdr">Các bộ lọc hình ảnh Media3 hiện tại hỗ trợ SDR. Chúng vẫn tắt đối với video HDR.</string>
+    <string name="image_media3_source_protected">Luồng video này được bảo vệ bằng DRM. Không thể dùng hiệu ứng hình ảnh.</string>
+    <string name="image_media3_source_unknown_color">Không phát hiện được định dạng màu SDR. Hiệu ứng hình ảnh vẫn tắt.</string>
+    <string name="image_media3_source_waiting">Đang chờ chi tiết luồng video để kiểm tra các hiệu ứng hình ảnh khả dụng.</string>
+    <string name="image_media3_effects_failed">Hiệu ứng hình ảnh bị tắt sau lỗi. Các lựa chọn bộ lọc của bạn được giữ nguyên.</string>
+    <string name="image_media3_filter_budget_detail">Bỏ qua %1$s: %2$d × %3$d với khoảng %4$s fps quá nặng cho bộ lọc này.</string>
+    <string name="image_media3_scaler_fallback">%1$s: dùng %3$s thay cho %2$s với video này. Cài đặt đã chọn được giữ nguyên.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes không hoạt động với tải xử lý video này. Cài đặt đã chọn được giữ nguyên.</string>
+    <string name="image_media3_antiring_reduced">Giảm viền giả: chọn %1$d%%, áp dụng %2$d%% với %3$s.</string>
+    <string name="image_media3_sigmoid_reduced">Không thể nâng độ phân giải sigmoid với xử lý hình ảnh hiện tại. Lựa chọn của bạn được giữ nguyên.</string>
+    <string name="image_media3_stage_not_applied">%1$s không hoạt động cho video này. Cài đặt đã chọn được giữ nguyên.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">Khử nhiễu</string>
+</resources>

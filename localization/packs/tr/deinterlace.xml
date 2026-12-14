@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Çok yüksek yük ve sabit alan sırası. Canlı TV için çoğu zaman fazla yavaştır.</string>
+    <string name="deint_group_auto">Otomatik · değişken yük</string>
+    <string name="deint_group_light">Düşük yük · daha basit görüntü</string>
+    <string name="deint_group_balanced">Dengeli · orta yük</string>
+    <string name="deint_group_double">Daha akıcı hareket · iki kat kare hızı</string>
+    <string name="deint_group_expert">Özel yöntemler · notları okuyun</string>
+    <string name="deint_group_film">Film · yalnızca sinema</string>
+    <string name="deint_hint_auto">Yöntemi oynatıcı seçer. Donanımsal tarama giderme garanti edilmez.</string>
+    <string name="deint_hint_discard">Çok hafif. Bir alan atılır, dikey ayrıntı azalır.</string>
+    <string name="deint_hint_mean">Çok hafif. Alan satırlarının ortalaması alınır, dikey ayrıntı azalır.</string>
+    <string name="deint_hint_blend">Hafif. Hareketli nesnelerde çift kenarlar oluşabilir.</string>
+    <string name="deint_hint_bob">Akıcı hareket. İnce çizgiler titreyebilir.</string>
+    <string name="deint_hint_balanced">Orta yük, kararlı görüntü.</string>
+    <string name="deint_hint_double">Daha ağır ve akıcı, spor için yararlı.</string>
+    <string name="deint_hint_w3fdif">Orta yük. Çift hızlı çeşidi daha akıcı ve ağırdır.</string>
+    <string name="deint_hint_estdif">Yüksek yük. Cihazınızda deneyin.</string>
+    <string name="deint_hint_nnedi">Çok yüksek yük. HD canlı TV için çoğu zaman fazla yavaştır.</string>
+    <string name="deint_hint_kernel">Sabit alan sırası. Hareket takılıyorsa başka bir yöntem seçin.</string>
+    <string name="deint_hint_phosphor">Hareket izleri bırakabilir.</string>
+    <string name="deint_hint_ivtc">Yalnızca 3:2 pulldown içeren filmler, normal canlı TV değil.</string>
+    <string name="deint_hint_x">Hafif ila orta yük. Bazı görüntülerde başka bir yöntem kullanılabilir.</string>
+    <string name="deint_low_override">Düşük güç modu %1$s kullanıyor. Seçiminiz kayıtlı kalır.</string>
+    <string name="deint_failure">Yöntem uygulanamadı. Otomatik veya başka bir yöntem deneyin.</string>
+</resources>

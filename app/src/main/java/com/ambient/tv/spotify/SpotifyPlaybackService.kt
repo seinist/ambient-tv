@@ -23,6 +23,7 @@ import com.ambient.tv.spotify.playback.SpotifyPlaybackEngine
 import com.ambient.tv.ui.MainActivity
 import com.ambient.tv.ui.mobile.HandheldActivity
 import com.ambient.tv.ui.mobile.isTelevision
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,11 @@ import timber.log.Timber
 /** Keeps user-started native Connect playback eligible for Android 17 background audio. */
 @AndroidEntryPoint
 class SpotifyPlaybackService : Service() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var engine: SpotifyPlaybackEngine
     @Inject lateinit var repository: SpotifyRepository
     @Inject lateinit var preferences: com.ambient.tv.data.local.AppPreferences
@@ -272,7 +278,7 @@ class SpotifyPlaybackService : Service() {
         if (engine.state.value.connected && engine.state.value.playing) engine.pause()
         abandonFocus()
         scope.cancel()
-        runCatching { unregisterReceiver(noisy) }
+        runBestEffort { unregisterReceiver(noisy) }
         session.release()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">พื้นหลังหน้าหลักบนทุกหน้าจอ</string>
+    <string name="settings_home_background_everywhere_hint">แสดงเอฟเฟกต์หน้าหลักด้านหลังหน้าจออื่นด้วย ปิดในโหมดประสิทธิภาพต่ำ</string>
+    <string name="settings_focus_artwork_backdrop">ภาพเนื้อหาเป็นพื้นหลัง</string>
+    <string name="settings_focus_artwork_backdrop_hint">แสดงภาพของรายการที่เลือกด้านหลังหน้าหลัก คลังสื่อ และ YouTube</string>
+</resources>

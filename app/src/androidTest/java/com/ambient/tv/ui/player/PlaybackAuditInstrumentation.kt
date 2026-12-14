@@ -40,7 +40,7 @@ class PlaybackAuditInstrumentation : Instrumentation() {
         error("$label: timeout; ${main { BackgroundPlaybackSession.snapshot.value }}")
     }
     private fun shell(command: String) {
-        uiAutomation.executeShellCommand(command).use { descriptor ->
+        val _ = uiAutomation.executeShellCommand(command).use { descriptor ->
             android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).readBytes()
         }
     }
@@ -305,6 +305,25 @@ class PlaybackAuditInstrumentation : Instrumentation() {
     override fun onStart() {
         thread(name = "playback-audit") {
             try {
+                if (arguments.getString("coreDevice") == "true") {
+                    com.ambient.tv.ui.player.CoreDeviceAudit(this, ::log).run(arguments)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "CORE APP PROCESS AUDIT PASSED\n" + results)
+                    })
+                    return@thread
+                }
+                if (arguments.getString("vlcMetadataSocket") == "true") {
+                    auditVlcMetadataSocket(::log)
+                    finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "VLC METADATA SOCKET AUDIT PASSED\n$results") })
+                    return@thread
+                }
+                if (arguments.getString("media3SinglePassShaders") == "true") {
+                    auditMedia3SinglePassShaders(::log)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "MEDIA3 SINGLE-PASS GPU AUDIT FINISHED\n" + results)
+                    })
+                    return@thread
+                }
                 if (arguments.getString("media3SsimShaders") == "true") {
                     auditMedia3SsimShaders(targetContext, ::log)
                     finish(Activity.RESULT_OK, Bundle().apply {
@@ -331,6 +350,13 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                         full = arguments.getString("nnediFull") == "true")
                     finish(Activity.RESULT_OK, Bundle().apply {
                         putString("stream", "MEDIA3 NNEDI3 GPU AUDIT FINISHED\n" + results)
+                    })
+                    return@thread
+                }
+                if (arguments.getString("media3LutResources") == "true") {
+                    auditMedia3LutResources(targetContext, ::log)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "MEDIA3 LUT GPU AUDIT FINISHED\n" + results)
                     })
                     return@thread
                 }
@@ -372,6 +398,20 @@ class PlaybackAuditInstrumentation : Instrumentation() {
                 if (arguments.getString("liveProfiles") == "true") {
                     com.ambient.tv.ui.settings.LiveTvProfileAudit(this, ::log).run()
                     finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "LIVE TV PROFILE AUDIT PASSED\n$results") })
+                    return@thread
+                }
+                arguments.getString("settingsScreens")?.let { mode ->
+                    val activity = startActivitySync(android.content.Intent(targetContext,
+                        com.ambient.tv.ui.catalog.UiCatalogActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        as com.ambient.tv.ui.catalog.UiCatalogActivity
+                    try {
+                        val pages = (arguments.getString("pages") ?: "PLEX,JELLYFIN,TVHEADEND,YOUTUBE,PLAYBACK,SUBTITLES,NEXT_UP,AUDIO,IMAGE,APPEARANCE,GAMES")
+                            .split(',').filter { it.isNotBlank() }
+                        com.ambient.tv.ui.settings.SettingsScreenshotAudit(this, ::log).run(activity, mode == "phone", pages)
+                    } finally {
+                        runOnMainSync { activity.finish() }
+                    }
+                    finish(Activity.RESULT_OK, Bundle().apply { putString("stream", "SETTINGS SCREENS SAVED\n$results") })
                     return@thread
                 }
                 if (arguments.getString("appearance") == "true") {

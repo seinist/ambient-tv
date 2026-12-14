@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Emparelha dispositivos, controla a TV, transfere contas e definições e configura ligações.</string>
+    <string name="settings_companion_devices">Dispositivos e controlo remoto</string>
+    <string name="settings_companion_receiver">Permitir ligações nesta TV</string>
+    <string name="settings_companion_receiver_hint">Os dispositivos emparelhados podem ligar-se enquanto o Ambient TV estiver aberto.</string>
+    <string name="settings_companion_transfer">Transferir contas e definições</string>
+    <string name="settings_companion_transfer_hint">Envia contas, definições ou sons do menu; o dispositivo recetor confirma a importação.</string>
+    <string name="settings_companion_network">Disponibilidade e rede</string>
+    <string name="settings_companion_select_device">Ligação do dispositivo: seleciona um dispositivo emparelhado. Aplica as alterações aqui com «Guardar ligação».</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">कनेक्शन आवश्यक है</string>
+    <string name="offline_detail_connection_description">प्लेबैक और अधिक जानकारी के लिए फिर से कनेक्ट करें।</string>
+    <string name="offline_detail_retry">फिर कोशिश करें</string>
+    <string name="offline_detail_checking">कनेक्शन जाँचा जा रहा है…</string>
+    <string name="offline_detail_waking">जगाया जा रहा है…</string>
+    <string name="offline_detail_wake_description">सर्वर स्लीप मोड में है। सामग्री चलाने और अधिक जानकारी देखने के लिए उसे जगाएँ।</string>
+</resources>

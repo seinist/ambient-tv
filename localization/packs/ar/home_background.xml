@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">خلفية الرئيسية في جميع الشاشات</string>
+    <string name="settings_home_background_everywhere_hint">يعرض تأثير الرئيسية خلف الشاشات الأخرى أيضًا؛ يتوقف في وضع الأداء المنخفض.</string>
+    <string name="settings_focus_artwork_backdrop">خلفية صورة المحتوى</string>
+    <string name="settings_focus_artwork_backdrop_hint">يعرض صورة العنوان المحدد خلف الرئيسية والمكتبات وYouTube.</string>
+</resources>

@@ -10,14 +10,15 @@ internal data class PlayerTimelineDuration(
         durationMs: Long,
         retainDuration: Boolean = true,
         fallbackDurationMs: Long = 0L,
-    ): PlayerTimelineDuration =
-        PlayerTimelineDuration(
-            sourceIdentity = sourceIdentity,
-            durationMs = when {
-                durationMs > 0L -> durationMs
-                retainDuration && this.sourceIdentity == sourceIdentity && this.durationMs > 0L -> this.durationMs
-                retainDuration && fallbackDurationMs > 0L -> fallbackDurationMs
-                else -> 0L
-            },
-        )
+    ): PlayerTimelineDuration {
+        val nextDuration = when {
+            durationMs > 0L -> durationMs
+            retainDuration && this.sourceIdentity == sourceIdentity && this.durationMs > 0L -> this.durationMs
+            retainDuration && fallbackDurationMs > 0L -> fallbackDurationMs
+            else -> 0L
+        }
+        // Normal position ticks do not change the retained timeline identity.
+        if (this.sourceIdentity == sourceIdentity && this.durationMs == nextDuration) return this
+        return PlayerTimelineDuration(sourceIdentity, nextDuration)
+    }
 }

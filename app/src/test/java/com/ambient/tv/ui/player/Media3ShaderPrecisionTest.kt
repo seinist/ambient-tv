@@ -14,9 +14,10 @@ class Media3ShaderPrecisionTest {
         assertTrue(media3HalfFloatPasses(passCount = 4, lowEndDevice = false, reducedPlayback = false))
         assertFalse(media3HalfFloatPasses(passCount = 3, lowEndDevice = true, reducedPlayback = false))
         assertFalse(media3HalfFloatPasses(passCount = 3, lowEndDevice = false, reducedPlayback = true))
-        // Media3's own HDR request always wins, whatever the chain flag says.
-        Media3ChainPrecision.halfFloatPasses = false
-        assertTrue(media3IntermediatePrecision(useHdr = true))
+        // Media3's own HDR request always wins, whatever the captured policy says.
+        Media3EffectPrecision.withPolicy(false) {
+            assertTrue(media3IntermediatePrecision(useHdr = true))
+        }
     }
 
     @Test fun lightGles2ShadersKeepTheMediumpFallbackAndSamplerParametersFollowIt() {

@@ -234,7 +234,7 @@ data class SettingsBackup(
     val mpvDebandEnabled: Boolean = true,
     val vlcScalingFilterKey: String = "bilinear",
     val youtubeAutoplayNextEnabled: Boolean = false,
-    val youtubeSubtitlesEnabled: Boolean = true,
+    val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeMediaSelectionBehaviorKey: String = MediaSelectionPreferences.PLAY,
     val telegramMediaSelectionBehaviorKey: String = MediaSelectionPreferences.DETAILS,
     val introSkipMode: String = "button",
@@ -329,6 +329,8 @@ class SettingsBackupManager @Inject constructor(
     private val smartTube: com.ambient.tv.youtube.SmartTubeEngine? = null,
     /** Live TV reminders keep their lead time in their own preferences file (read by the alarm receiver). */
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context? = null,
+    private val moonlightTrust: com.ambient.tv.moonlight.MoonlightHostTrust? = null,
+    private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore? = null,
 ) {
     /** Kept for pure preference tests and small tools that do not install Hilt. */
     constructor(preferences: AppPreferences, tokenStore: TokenStore) : this(preferences, tokenStore, null)
@@ -338,6 +340,14 @@ class SettingsBackupManager @Inject constructor(
         encodeDefaults = true
     }
 
+    private data class FileSourceBackupSnapshot(
+        val sources: List<com.ambient.tv.data.files.FileSource>,
+        val passwords: Map<String, String>,
+        val keys: Map<String, String>,
+        val folders: List<com.ambient.tv.games.library.GameLibraryFolder>,
+        val overrides: List<com.ambient.tv.games.library.GamePortableState>,
+    )
+
     /**
      * [includeSessions]: sign-in sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify
      * tokens), so the restored device is signed in. [includeCredentials]: passwords and keys.
@@ -345,7 +355,8 @@ class SettingsBackupManager @Inject constructor(
      */
     fun exportJson(includeCredentials: Boolean = false, includeSessions: Boolean = includeCredentials): String {
         val profiles = preferences.serverProfiles
-        val (fileSources, smbPasswords, sshKeys) = synchronized(preferences.fileSourceLock) {
+        val (fileSources, smbPasswords, sshKeys, gameLibraryFolders, gameLibraryOverrides) =
+            synchronized(preferences.fileSourceLock) {
             val sources = preferences.fileSources
             val passwords = if (includeCredentials) sources.filter { it.usesPassword }.mapNotNull { source ->
                 tokenStore.smbPasswordForSource(source.id)?.let { source.id to it }
@@ -353,7 +364,15 @@ class SettingsBackupManager @Inject constructor(
             val keys = if (includeCredentials) sources.filter { it.kind == com.ambient.tv.data.files.FileKinds.SFTP }.mapNotNull { source ->
                 tokenStore.sshKeyForSource(source.id)?.let { source.id to it }
             }.toMap() else emptyMap()
-            Triple(sources, passwords, keys)
+            // Bind source-linked records to the same observed source list as credentials.
+            // Source replacement is serialized by fileSourceLock; unrelated settings are not.
+            val ids = sources.mapTo(hashSetOf()) { it.id }
+            FileSourceBackupSnapshot(sources, passwords, keys,
+                preferences.gameLibraryFolders.filter { it.sourceId in ids },
+                preferences.gameLibraryOverrides.filter { it.sourceId in ids })
+        }
+        val (moonlightEnabled, moonlightHosts, moonlightHostProfiles) = synchronized(preferences.moonlightHostLock) {
+            Triple(preferences.moonlightEnabled, preferences.moonlightHosts, preferences.moonlightHostProfiles)
         }
         val backup = SettingsBackup(
             trailersEnabled = preferences.trailersEnabled,
@@ -623,6 +642,10 @@ class SettingsBackupManager @Inject constructor(
             networkBufferKey = preferences.networkBufferKey,
             extras = SettingsBackupExtras(
                 portable = PortableSettingsExtras(
+                    handheldVideoZoomGestures = preferences.handheldVideoZoomGestures,
+                    handheldVideoZoomSnap = preferences.handheldVideoZoomSnap,
+                    handheldVideoAutoFill = preferences.handheldVideoAutoFill,
+                    handheldVideoKeepZoom = preferences.handheldVideoKeepZoom,
                     allContinueSystems = preferences.allContinueSystems,
                     filterBarShown = preferences.filterBarShown,
                     launcherIntegrationEnabled = preferences.launcherIntegrationEnabled,
@@ -635,10 +658,38 @@ class SettingsBackupManager @Inject constructor(
                     lyricsVisible = preferences.lyricsVisible,
                     lyricsOnlineEnabled = preferences.lyricsOnlineEnabled,
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
+                    performanceOsdEnabled = preferences.performanceOsdEnabled,
+                    performanceOsdMode = preferences.performanceOsdMode,
+                    performanceOsdLevel = preferences.performanceOsdLevel,
+                    gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
+                    performanceOsdPosition = preferences.performanceOsdPosition,
+                    statisticsCardPositions = preferences.statisticsCardPositions,
+                    statisticsCardLevels = preferences.statisticsCardLevels,
+                    statisticsCardMetrics = preferences.statisticsCardMetrics,
+                    statisticsCardActivation = preferences.statisticsCardActivation,
+                    statisticsCardOptions = preferences.statisticsCardOptions,
+                    statisticsProfiles = preferences.statisticsProfiles,
+                    performanceOsdOpacity = preferences.performanceOsdOpacity,
+                    performanceGraphWindowSeconds = preferences.performanceGraphWindowSeconds,
+                    performanceGraphSmooth = preferences.performanceGraphSmooth,
+                    performanceGraphAutoScale = preferences.performanceGraphAutoScale,
+                    performanceGraphCpu = preferences.performanceGraphCpu,
+                    performanceGraphMetric = preferences.performanceGraphMetric,
+                    performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
+                    playerOsdHeaderVisible = preferences.playerOsdHeaderVisible,
+                    youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
+                    nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
+                    accentGestureKey = preferences.accentGestureKey,
+                    smartTubeNextUp = preferences.smartTubeNextUp,
+                    monogramNextUp = preferences.monogramNextUp,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
                     mousePointerHideSeconds = preferences.mousePointerHideSeconds,
                     liveTvReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it) },
+                    youtubeReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it, youtube = true) },
+                    youtubeReminderLeadMinutes = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.leadMinutes(it, youtube = true) },
+                    liveTvRemindersOnHome = context?.let { com.ambient.tv.livetv.LiveTvReminderStore.homeVisible(it) },
+                    playbackBookmarks = runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(preferences.playbackBookmarksJson) }.getOrNull(),
                     autoUpdateCheck = context?.let { com.ambient.tv.update.AppUpdater.automaticUpdatesEnabled(it) },
                     projectmFavorites = context?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(it).all().toSortedSet() },
                     keyBindings = preferences.keyBindings,
@@ -646,22 +697,42 @@ class SettingsBackupManager @Inject constructor(
                     retroInputSettings = preferences.retroInputSettings,
                     gameSettings = preferences.gameSettings,
                     gameLibraryOptions = preferences.gameLibraryOptions,
-                    gameLibraryOverrides = preferences.gameLibraryOverrides,
-                    gameLibraryFolders = preferences.gameLibraryFolders,
+                    gameLibraryOverrides = gameLibraryOverrides,
+                    gameLibraryFolders = gameLibraryFolders,
                     gameMetadataOptions = preferences.gameMetadataOptions,
+                    moonlightStreamProfile = preferences.moonlightStreamProfile,
+                    moonlightLibraryView = preferences.moonlightLibraryView,
+                    moonlightGridColumns = preferences.moonlightGridColumns,
+                    moonlightListRows = preferences.moonlightListRows,
+                    moonlightSortKey = preferences.moonlightSortKey,
+                    moonlightSortDescending = preferences.moonlightSortDescending,
                 ),
                 device = DeviceSettingsExtras(
                     imageCacheMb = preferences.imageCacheMb,
                     cardImages1080 = preferences.cardImages1080,
+                    vlcExperimentalFeaturesEnabled = preferences.vlcExperimentalFeaturesEnabled,
+                    vlcHdrGpuEnabled = preferences.vlcHdrGpuEnabled,
+                    mpvFragmentFbos = preferences.mpvFragmentFbos,
+                    projectmHdrVivid = preferences.projectmHdrVivid,
+                    svpProfiles = preferences.svpProfiles,
                 ),
                 connections = ConnectionSettingsExtras(
                     tvheadendHtspPort = preferences.tvheadendHtspPort,
                     rommEnabled = preferences.rommEnabled,
                     rommServerUrl = preferences.rommServerUrl.takeIf(String::isNotBlank),
                     rommUsername = preferences.rommUsername.takeIf(String::isNotBlank),
+                    moonlightEnabled = moonlightEnabled,
+                    moonlightHosts = moonlightHosts,
+                    moonlightHostProfiles = moonlightHostProfiles,
+                    serverNames = preferences.serverNames,
+                    networkIconMode = preferences.networkIconMode,
+                    wolRetryCounts = preferences.wolRetryCounts,
                 ),
-                credentials = if (includeCredentials) tokenStore.exportGameMetadataCredentials()?.let {
-                    CredentialSettingsExtras(gameMetadata = it)
+                credentials = if (includeCredentials) {
+                    val gameMetadata = tokenStore.exportGameMetadataCredentials()
+                    // Built-in keys of a private build never leave the device.
+                    val fanart = tokenStore.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }
+                    if (gameMetadata != null || fanart != null) CredentialSettingsExtras(gameMetadata = gameMetadata, fanartApiKey = fanart) else null
                 } else null,
             ),
         )
@@ -676,7 +747,23 @@ class SettingsBackupManager @Inject constructor(
         }
         validateAccountBackup(backup)
         backup.smartTubeAccounts?.let { smartTube?.validateAccounts(it) }
+        require(backup.fileSources.map { it.id }.toSet().size == backup.fileSources.size) {
+            "Backup contains ambiguous file source IDs"
+        }
         backup.fileSources.filter { it.kind in com.ambient.tv.data.files.FileKinds.ALL }.forEach { it.validated() }
+        backup.extras?.portable?.moonlightStreamProfile?.validated()
+        backup.extras?.portable?.playbackBookmarks?.let { require(it.length <= 256 * 1024) { "Bookmarks too large" } }
+        backup.extras?.portable?.youtubeReminderLeadMinutes?.let { require(it in 0..15) }
+        backup.extras?.credentials?.fanartApiKey?.let { require(it.length in 1..256) }
+        backup.extras?.connections?.moonlightHostProfiles?.let { profiles ->
+            require(profiles.size <= 16 && profiles.keys.all { com.ambient.tv.moonlight.validMoonlightHostId(it) })
+            profiles.values.forEach { it.validated() }
+        }
+        backup.extras?.connections?.moonlightHosts?.let { hosts ->
+            require(hosts.size <= 16) { "Too many Moonlight hosts in backup" }
+            hosts.forEach { it.validated() } // reject malformed profiles before any settings change
+            require(hosts.map { it.id }.distinct().size == hosts.size) { "Duplicate Moonlight host IDs" }
+        }
         backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
             require(overrides.size <= 5000)
             require(overrides.distinctBy { it.sourceId to it.path }.size == overrides.size)
@@ -756,10 +843,8 @@ class SettingsBackupManager @Inject constructor(
         val dlnaServers = backup.dlnaServers.map { it.validated() }.distinctBy { it.udn }.take(30)
         synchronized(preferences.fileSourceLock) {
             val previous = preferences.fileSources.associateBy { it.id }
-            fun sameAccount(source: com.ambient.tv.data.files.FileSource) = previous[source.id]?.let { old ->
-                old.kind == source.kind && old.host.equals(source.host, ignoreCase = true) &&
-                    old.port == source.port && old.share == source.share && old.username == source.username
-            } == true
+            fun sameAccount(source: com.ambient.tv.data.files.FileSource) =
+                previous[source.id]?.sameCredentialIdentity(source) == true
             // Keep a local password/key only for the very same share and account when the backup has none.
             val keptIds = fileSources.filter { source ->
                 source.usesPassword && backup.smbPasswords[source.id] == null && sameAccount(source)
@@ -767,14 +852,21 @@ class SettingsBackupManager @Inject constructor(
             val keptKeyIds = fileSources.filter { source ->
                 source.kind == com.ambient.tv.data.files.FileKinds.SFTP && backup.sshKeys[source.id] == null && sameAccount(source)
             }.map { it.id }.toSet()
-            previous.keys.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
-            previous.keys.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
+            // New IDs can still have orphaned local secrets from an interrupted older import.
+            // Only a confirmed previous identity is eligible for implicit credential reuse.
+            val affectedIds = previous.keys + fileSources.map { it.id }
+            affectedIds.filterNot { it in keptIds }.forEach { tokenStore.setSmbPassword(it, null) }
+            affectedIds.filterNot { it in keptKeyIds }.forEach { tokenStore.setSshKey(it, null) }
             preferences.fileSources = fileSources
-            // Restore folder links only to known sources; old backups do not clear them.
+            // Restore the entire source-linked game graph inside the same source lock.
+            // A concurrent source edit cannot redirect incoming paths to a different share
+            // between the source replacement and the portable override write.
+            val restoredSourceIds = fileSources.mapTo(hashSetOf()) { it.id }
             backup.extras?.portable?.gameLibraryFolders?.let { folders ->
-                preferences.gameLibraryFolders = folders.filter { folder ->
-                    fileSources.any { it.id == folder.sourceId }
-                }
+                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds }
+            }
+            backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
+                preferences.gameLibraryOverrides = overrides.filter { it.sourceId in restoredSourceIds }.takeLast(5000)
             }
             preferences.filesEnabled = backup.filesEnabled
             fileSources.filter { it.usesPassword }.forEach { source ->
@@ -1159,6 +1251,9 @@ class SettingsBackupManager @Inject constructor(
             }
         }
         backup.extras?.credentials?.gameMetadata?.let(tokenStore::importGameMetadataCredentials)
+        backup.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }?.let {
+            tokenStore.fanartApiKey = it.trim().take(256)
+        }
     }
 
     private fun applyExtras(extras: SettingsBackupExtras?) {
@@ -1177,18 +1272,52 @@ class SettingsBackupManager @Inject constructor(
             settings.teletextSubtitleChoice?.let { preferences.teletextSubtitleChoice = it }
             settings.lyricsVisible?.let { preferences.lyricsVisible = it }
             settings.lyricsOnlineEnabled?.let { preferences.lyricsOnlineEnabled = it }
+            settings.handheldVideoZoomGestures?.let { preferences.handheldVideoZoomGestures = it }
+            settings.handheldVideoZoomSnap?.let { preferences.handheldVideoZoomSnap = it }
+            settings.handheldVideoAutoFill?.let { preferences.handheldVideoAutoFill = it }
+            settings.handheldVideoKeepZoom?.let { preferences.handheldVideoKeepZoom = it }
             settings.frameDropOverlayHistory?.let { preferences.frameDropOverlayHistory = it }
+            if (settings.performanceOsdMode != null) preferences.performanceOsdMode = settings.performanceOsdMode
+            else settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }
+            settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
+            settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
+            settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }
+            settings.statisticsCardPositions?.let { preferences.statisticsCardPositions = it }
+            settings.statisticsCardLevels?.let { preferences.statisticsCardLevels = it }
+            settings.statisticsCardMetrics?.let { preferences.statisticsCardMetrics = it }
+            settings.statisticsCardActivation?.let { preferences.statisticsCardActivation = it }
+            settings.statisticsCardOptions?.let { preferences.statisticsCardOptions = it }
+            settings.statisticsProfiles?.let { preferences.statisticsProfiles = it }
+            settings.performanceOsdOpacity?.let { preferences.performanceOsdOpacity = it }
+            settings.performanceGraphWindowSeconds?.let { preferences.performanceGraphWindowSeconds = it }
+            settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }
+            settings.performanceGraphAutoScale?.let { preferences.performanceGraphAutoScale = it }
+            settings.performanceGraphCpu?.let { preferences.performanceGraphCpu = it }
+            settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
+            settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
+            settings.playerOsdHeaderVisible?.let { preferences.playerOsdHeaderVisible = it }
+            settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
+            settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
+            settings.accentGestureKey?.let { preferences.accentGestureKey = it }
+            settings.smartTubeNextUp?.let { preferences.smartTubeNextUp = it }
+            settings.monogramNextUp?.let { preferences.monogramNextUp = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }
             settings.mousePointerHideSeconds?.let { preferences.mousePointerHideSeconds = it }
             settings.gameLibraryOptions?.let { preferences.gameLibraryOptions = it }
             settings.gameMetadataOptions?.let { preferences.gameMetadataOptions = it }
-            settings.gameLibraryOverrides?.let { preferences.gameLibraryOverrides = it.filter { row ->
-                row.sourceId in preferences.fileSources.map { source -> source.id }
-            }.takeLast(5000) }
+            settings.moonlightStreamProfile?.let { preferences.moonlightStreamProfile = it.validated() }
+            settings.moonlightLibraryView?.let { preferences.moonlightLibraryView = it }
+            settings.moonlightGridColumns?.let { preferences.moonlightGridColumns = it }
+            settings.moonlightListRows?.let { preferences.moonlightListRows = it }
+            settings.moonlightSortKey?.let { preferences.moonlightSortKey = it }
+            settings.moonlightSortDescending?.let { preferences.moonlightSortDescending = it }
             settings.gameSettings?.let {
-                preferences.gameSettings = it
-                com.ambient.tv.games.GameSettings.reload(it)
+                // Canonicalize in the receiving store even before MainActivity attaches
+                // the process-wide GameSettings persistence callback (e.g. background sync).
+                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().foldGlobalCoreSource().values
+                preferences.gameSettings = migrated
+                com.ambient.tv.games.GameSettings.reload(migrated)
             }
             settings.retroInputSettings?.let {
                 preferences.retroInputSettings = it
@@ -1211,35 +1340,85 @@ class SettingsBackupManager @Inject constructor(
             }
             context?.let { appContext ->
                 settings.liveTvReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it) }
+                settings.youtubeReminderAutoSwitch?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setAutoSwitch(appContext, it, youtube = true) }
+                settings.youtubeReminderLeadMinutes?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.setLeadMinutes(appContext, it, youtube = true) }
+                settings.liveTvRemindersOnHome?.let { com.ambient.tv.livetv.LiveTvReminderStore.restoreHomeVisible(appContext, it) }
                 settings.autoUpdateCheck?.let { com.ambient.tv.update.AppUpdater.restoreAutomaticUpdates(appContext, it) }
                 settings.projectmFavorites?.let { com.ambient.tv.ui.common.projectm.ProjectMFavorites(appContext).replace(it) }
             }
         }
+        extras?.portable?.playbackBookmarks?.let { raw ->
+            runCatching { com.ambient.tv.ui.player.PlaybackBookmarks.backupJson(raw) }.getOrNull()?.let {
+                preferences.playbackBookmarksJson = it
+                com.ambient.tv.ui.player.PlaybackBookmarks.markChanged()
+            }
+        }
         extras?.device?.let { settings ->
+            settings.svpProfiles?.let { preferences.svpProfiles = it }
             settings.imageCacheMb?.let {
                 preferences.imageCacheMb = it
                 (context?.applicationContext as? com.ambient.tv.AmbientTvApplication)?.applyImageCacheMb(preferences.imageCacheMb)
             }
             settings.cardImages1080?.let { preferences.cardImages1080 = it }
+            settings.vlcExperimentalFeaturesEnabled?.let { preferences.vlcExperimentalFeaturesEnabled = it }
+            settings.vlcHdrGpuEnabled?.let { preferences.vlcHdrGpuEnabled = it }
+            settings.mpvFragmentFbos?.let { preferences.mpvFragmentFbos = it }
+            settings.projectmHdrVivid?.let { preferences.projectmHdrVivid = it }
         }
         extras?.connections?.tvheadendHtspPort?.let { preferences.tvheadendHtspPort = it }
+        extras?.connections?.serverNames?.let { preferences.serverNames = it }
+        extras?.connections?.networkIconMode?.let { preferences.networkIconMode = it }
+        extras?.connections?.wolRetryCounts?.let { preferences.wolRetryCounts = it }
         extras?.connections?.let { connections ->
-            connections.rommServerUrl?.let { url ->
-                // A sign-in belongs to its server: another address needs this device to sign in again.
-                if (!com.ambient.tv.romm.RommKeys.sameAddress(url, preferences.rommServerUrl)) preferences.rommAuthMode = ""
-                preferences.rommServerUrl = url
+            val rommIdentityChanged = synchronized(preferences.rommIdentityLock) {
+                if (connections.rommServerUrl != null || connections.rommUsername != null) {
+                    com.ambient.tv.romm.initializeRommLegacyNamespace(preferences, tokenStore)
+                }
+                val endpointChanged = connections.rommServerUrl?.let {
+                    !com.ambient.tv.romm.RommKeys.sameAddress(it, preferences.rommServerUrl)
+                } == true
+                val accountChanged = connections.rommUsername?.let { it.trim() != preferences.rommUsername } == true
+                val enabledChanged = connections.rommEnabled?.let { it != preferences.rommEnabled } == true
+                // Clear the credential's admission before replacing either identity field.
+                if (endpointChanged || accountChanged) preferences.rommAuthMode = ""
+                connections.rommServerUrl?.let { preferences.rommServerUrl = it }
+                connections.rommUsername?.let { preferences.rommUsername = it }
+                connections.rommEnabled?.let { preferences.rommEnabled = it }
+                endpointChanged || accountChanged || enabledChanged
             }
-            connections.rommUsername?.let { name ->
-                // ... and to its account: another user's name would file this account's data under theirs.
-                if (!name.equals(preferences.rommUsername, ignoreCase = true)) preferences.rommAuthMode = ""
-                preferences.rommUsername = name
+            if (rommIdentityChanged) preferences.notifyRommIdentityChanged()
+            // A pairing may be in flight while an imported host ID is redirected.
+            // Retire its trust epoch and replace its profile under one admission lock.
+            synchronized(preferences.moonlightHostLock) {
+                connections.moonlightHosts?.let { profiles ->
+                    val restored = profiles.map { it.validated() }.distinctBy { it.host to it.port }.take(16)
+                    val old = preferences.moonlightHosts.associateBy { it.id }
+                    val next = restored.associateBy { it.id }
+                    // Never carry trust across a removed, newly restored or redirected host ID.
+                    (old.keys + next.keys).forEach { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        if (before == null || after == null || before.host != after.host || before.port != after.port) {
+                            moonlightTrust?.clear(id)
+                            moonlightStore?.clearHost(id)
+                        }
+                    }
+                    val retainedProfiles = preferences.moonlightHostProfiles.filterKeys { id ->
+                        val before = old[id]
+                        val after = next[id]
+                        before != null && after != null && before.host == after.host && before.port == after.port
+                    }
+                    preferences.moonlightHosts = restored
+                    preferences.moonlightHostProfiles = retainedProfiles
+                }
+                connections.moonlightHostProfiles?.let { preferences.moonlightHostProfiles = it }
+                connections.moonlightEnabled?.let { preferences.moonlightEnabled = it }
             }
-            connections.rommEnabled?.let { preferences.rommEnabled = it }
         }
     }
 
     internal companion object {
-        const val CURRENT_SCHEMA_VERSION = 84
+        const val CURRENT_SCHEMA_VERSION = 87
         val PORTABLE_DISPLAY_MODES = setOf("system", AppPreferences.DISPLAY_MODE_AUTO_CONTENT, AppPreferences.DISPLAY_MODE_AUTO_DISPLAY)
     }
 }

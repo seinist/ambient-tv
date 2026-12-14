@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Direcional</string>
+    <string name="remote_tab_mouse">Mouse</string>
+    <string name="remote_tab_keyboard">Teclado</string>
+    <string name="remote_disconnected">TV desconectada</string>
+    <string name="remote_ready">Pronto para controlar sua TV</string>
+    <string name="remote_waiting">Controle inativo</string>
+    <string name="remote_reconnect_hint">Reconecte-se à TV para continuar controlando-a.</string>
+    <string name="remote_dpad_hint">Navegue com as setas. Confirme com o botão central.</string>
+    <string name="remote_up">Para cima</string>
+    <string name="remote_down">Para baixo</string>
+    <string name="remote_left">Esquerda</string>
+    <string name="remote_right">Direita</string>
+    <string name="remote_ok">OK · Selecionar</string>
+    <string name="remote_click">Clicar na TV</string>
+    <string name="remote_mouse_hint">Mova com um dedo\nToque para clicar\nRole com dois dedos</string>
+    <string name="remote_sensitivity">Sensibilidade</string>
+    <string name="remote_keyboard_hint">Primeiro selecione um campo de texto na TV. Inserir envia seu rascunho; apagar e Enter atuam no campo da TV.</string>
+    <string name="remote_rewind">Voltar 10 segundos</string>
+    <string name="remote_forward">Avançar 10 segundos</string>
+    <string name="remote_player_options">Mais opções do player</string>
+    <string name="remote_tv_back">Voltar na TV</string>
+</resources>

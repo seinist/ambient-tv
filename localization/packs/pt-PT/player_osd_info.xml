@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD e informações</string>
+    <string name="player_osd_info_controls">Controlos</string>
+    <string name="player_osd_info_information">Informações</string>
+    <string name="player_osd_info_buttons_summary">Botões</string>
+    <string name="player_osd_navigation_indicator">Ícone de navegação</string>
+    <string name="player_osd_navigation_seek">Avanço e retrocesso diretos</string>
+    <string name="player_osd_navigation_timeline">Barra temporal (Baixo abre os controlos)</string>
+    <string name="player_osd_navigation_buttons">Controlos</string>
+    <string name="player_osd_navigation_chapters">Capítulos</string>
+    <string name="player_osd_info_duration">Tempo de apresentação</string>
+    <string name="player_osd_info_codecs_summary">Barra de codecs</string>
+    <string name="player_osd_header">Título e imagens</string>
+    <string name="player_osd_header_hint">Apresenta o título, as imagens e os detalhes acima da barra temporal.</string>
+    <string name="player_frame_drop_overlay">Indicador de fotogramas perdidos</string>
+    <string name="player_frame_drop_overlay_auto">Automático</string>
+    <string name="player_frame_drop_overlay_always">Mostrar sempre</string>
+    <string name="player_frame_drop_presentation">Apresentação de fotogramas perdidos</string>
+    <string name="player_frame_drop_compact">Compacta</string>
+    <string name="player_frame_drop_with_history">Com histórico</string>
+    <string name="osd_buttons_section_picture_sound">Imagem e som</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Visível</string>
+    <string name="osd_button_hidden">Oculto</string>
+</resources>

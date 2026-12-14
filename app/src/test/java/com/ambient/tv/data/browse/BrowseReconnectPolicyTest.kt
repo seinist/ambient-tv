@@ -70,4 +70,13 @@ class BrowseReconnectPolicyTest {
         assertTrue(recovery.update("wifi", false).isEmpty())
         assertEquals(setOf("*"), recovery.update("wifi", true))
     }
+
+    @Test fun aTargetedReconnectNamesOnlyTheRecoveredWatchedSources() {
+        val before = mapOf("plex" to 1L, "radio" to 2L)
+        assertEquals(setOf("plex"), browseRecoveredSources(before, before + ("plex" to 3L) + ("jellyfin" to 3L), setOf("plex", "radio")))
+        assertEquals(setOf("tvheadend"), browseRecoveredSources(before, before + ("tvheadend" to 4L), setOf("tvheadend", "plex")))
+        // A network change or an unknown cause still reloads everything.
+        assertEquals(setOf("*"), browseRecoveredSources(before, before + ("*" to 5L), setOf("plex")))
+        assertEquals(setOf("*"), browseRecoveredSources(before, before, setOf("plex")))
+    }
 }

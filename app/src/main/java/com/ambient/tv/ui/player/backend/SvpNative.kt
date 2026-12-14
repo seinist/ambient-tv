@@ -1,6 +1,9 @@
 package com.ambient.tv.ui.player.backend
 
 import androidx.annotation.Keep
+import android.content.Context
+import android.system.Os
+import java.io.File
 
 /**
  * Native configuration ABI shared by libambientsvp, the mpv/VLC adapters and this JNI check
@@ -14,10 +17,7 @@ internal const val SVP_NATIVE_ABI = 2
 internal object SvpNative {
     private var loaded = false
     private var attempted = false
-    private var selectedPath: String? = null
-
-    @Synchronized
-    fun sharedNativePath(): String? = if (probe()) selectedPath else null
+    private var cacheAttempted = false
 
     /** Probe the selected engine without enabling frame interpolation. */
     @Synchronized
@@ -33,7 +33,6 @@ internal object SvpNative {
                         return@runCatching false
                     System.loadLibrary("ambientsvp")
                 }
-                selectedPath = selected?.nativeDirectory?.resolve("libambientsvp.so")?.absolutePath ?: "libambientsvp.so"
                 val native = abi()
                 if (native != SVP_NATIVE_ABI) {
                     timber.log.Timber.w("SVP disabled: libambientsvp ABI %d, app expects %d (rebuild native libs together)", native, SVP_NATIVE_ABI)
@@ -48,12 +47,27 @@ internal object SvpNative {
     }
 
     @Synchronized
-    fun updateGate(allowed: Boolean): Boolean {
+    fun updateGate(allowed: Boolean, context: Context? = null): Boolean {
+        // Ordinary playback never loads this optional native library.
         if (allowed && !attempted) probe()
+        if (allowed && loaded && context != null && !cacheAttempted) {
+            cacheAttempted = true
+            // Never use external storage or accept an imported pipeline blob.
+            // Older ABI-compatible engines may lack the optional JNI method.
+            runCatching {
+                val dir = File(context.applicationContext.cacheDir.canonicalFile, "svp-pipelines-v1")
+                if (!dir.exists()) dir.mkdir()
+                if (dir.isDirectory && dir.canonicalFile == dir.absoluteFile) {
+                    Os.chmod(dir.path, 448) // 0700
+                    setCacheDirectory(dir.path.toByteArray(Charsets.UTF_8))
+                }
+            }.onFailure { timber.log.Timber.d(it, "SVP disk pipeline cache unavailable") }
+        }
         if (loaded) setEnabled(allowed)
         return allowed && loaded
     }
 
+    private external fun setCacheDirectory(path: ByteArray): Boolean
     private external fun abi(): Int
     @Synchronized
     fun isEnabledAndAvailable(): Boolean = loaded && enabled()
@@ -62,9 +76,26 @@ internal object SvpNative {
     /** Process-wide diagnostics; called only after updateGate confirmed the library. */
     external fun enabled(): Boolean
     external fun interpolatedFrames(): Long
+    private external fun settledCount(): Long
+    private external fun hostTargetOutputs(): Long
     external fun gpuFrames(): Long
+    private external fun residentOutputs(): Long
+    private external fun hdrResidentOutputs(): Long
+    private external fun dynamicSceneCapability(): Int
+    @Synchronized fun dynamicSceneAvailable():Boolean = loaded&&runCatching { dynamicSceneCapability()==1 }.getOrDefault(false)
+
+    /** Missing entry means an older engine; never enable its experimental transport. */
+    @Synchronized
+    fun residentOutputsOrNull(): Long? = if (loaded) runCatching { residentOutputs() }.getOrNull() else null
+    fun hdrResidentOutputsOrNull(): Long? = if (loaded) runCatching { hdrResidentOutputs() }.getOrNull() else null
 
     /** Process-wide synthesized frames, or null while the library is not loaded. */
     @Synchronized
     fun interpolatedFramesOrNull(): Long? = if (loaded) runCatching { interpolatedFrames() }.getOrNull() else null
+
+    /** Process-wide target-cadence outputs; static source copies count, bypass does not. */
+    @Synchronized fun hostTargetOutputsOrNull(): Long? = if (loaded) runCatching { hostTargetOutputs() }.getOrNull() else null
+
+    /** Process-wide count of SVP engines that settled; null without the library or on older builds. */
+    fun settledCountOrNull(): Long? = if (loaded) runCatching { settledCount() }.getOrNull() else null
 }

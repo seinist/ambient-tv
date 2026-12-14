@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Buton direcțional</string>
+    <string name="remote_tab_mouse">Mouse</string>
+    <string name="remote_tab_keyboard">Tastatură</string>
+    <string name="remote_disconnected">Televizor deconectat</string>
+    <string name="remote_ready">Gata să controlezi televizorul</string>
+    <string name="remote_waiting">Control inactiv</string>
+    <string name="remote_reconnect_hint">Reconectează-te la televizor pentru a continua controlul.</string>
+    <string name="remote_dpad_hint">Navighează cu săgețile. Confirmă cu butonul central.</string>
+    <string name="remote_up">Sus</string>
+    <string name="remote_down">Jos</string>
+    <string name="remote_left">Stânga</string>
+    <string name="remote_right">Dreapta</string>
+    <string name="remote_ok">OK · Selectează</string>
+    <string name="remote_click">Clic pe televizor</string>
+    <string name="remote_mouse_hint">Deplasează cu un deget\nAtinge pentru clic\nDerulează cu două degete</string>
+    <string name="remote_sensitivity">Sensibilitate</string>
+    <string name="remote_keyboard_hint">Mai întâi selectează un câmp de text pe televizor. Inserarea trimite textul pregătit; ștergerea și Enter acționează asupra câmpului de pe televizor.</string>
+    <string name="remote_rewind">Înapoi 10 secunde</string>
+    <string name="remote_forward">Înainte 10 secunde</string>
+    <string name="remote_player_options">Mai multe opțiuni ale playerului</string>
+    <string name="remote_tv_back">Înapoi pe televizor</string>
+</resources>

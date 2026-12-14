@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Hozzáférés megtagadva. Ellenőrizd a fiókodat és a jogosultságokat.</string>
+    <string name="feedback_connection_hint">Ellenőrizd a kiszolgálót és a hálózati kapcsolatot, majd próbáld újra.</string>
+    <string name="feedback_retry_hint">A művelet nem fejezhető be. Próbáld újra.</string>
+    <string name="feedback_recording_failed">A felvételi művelet sikertelen</string>
+    <string name="feedback_live_load_failed">Nem sikerült betölteni az élő TV-t</string>
+    <string name="feedback_live_partial">Néhány élő TV-adat nem érhető el</string>
+    <string name="feedback_live_partial_hint">Az elérhető csatornák és felvételek továbbra is hozzáférhetők. Frissíts a hiányzó adatok lekéréséhez.</string>
+    <string name="feedback_source_removed">Ez a kiszolgáló már nincs beállítva. Válassz másik kiszolgálót.</string>
+    <string name="feedback_folder_added">Mappa hozzáadva</string>
+    <string name="feedback_folder_updated">Mappa frissítve</string>
+    <string name="feedback_source_removed_success">Forrás eltávolítva</string>
+    <string name="feedback_server_added">Kiszolgáló hozzáadva</string>
+    <string name="feedback_server_removed">Kiszolgáló eltávolítva</string>
+    <string name="feedback_settings_save_failed">A beállításokat nem sikerült menteni</string>
+    <string name="feedback_import_refresh_warning">Beállítások importálva. Néhány szolgáltatást nem sikerült frissíteni. Nyisd meg újra az alkalmazást az összes módosítás alkalmazásához.</string>
+    <string name="feedback_playback_command_failed">Lejátszási parancs sikertelen</string>
+</resources>

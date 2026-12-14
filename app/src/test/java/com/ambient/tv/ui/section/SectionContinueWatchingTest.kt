@@ -37,6 +37,46 @@ class SectionContinueWatchingTest {
         assertTrue(sectionContinueWatching(listOf(started), emptyList()).isEmpty())
     }
 
+
+    @Test fun boundedResumePreservesFirstMatchingOccurrenceAndLimit() {
+        val movie = item("movie")
+        val unmatched = movie.copy(ratingKey = "other")
+        val linked = unmatched.copy(linkedRatingKeys = listOf("movie"))
+        val next = movie.copy(ratingKey = "next", type = "episode", grandparentRatingKey = "movie")
+        val feed = listOf(unmatched, linked, linked.copy(title = "Duplicate"), next, movie)
+        assertEquals(listOf(linked, next), sectionContinueWatching(feed, listOf(movie), limit = 2))
+        assertEquals(listOf(linked, next, movie), sectionContinueWatching(feed, listOf(movie)))
+        assertTrue(sectionContinueWatching(feed, listOf(movie), limit = 0).isEmpty())
+    }
+
+    @Test fun boundedRankingPreservesStableSortIncludingSpecialDoubleValues() {
+        data class Candidate(val id: Int, val rating: Double?, val date: String?, val added: Long?)
+        val random = kotlin.random.Random(642)
+        val ratings = listOf(null, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -0.0, 0.0, 1.0, 5.0)
+        val dates = listOf(null, "", " ", "2024", "2025-01-01", "2025-01-02")
+        repeat(500) {
+            val candidates = List(random.nextInt(200)) { index ->
+                Candidate(index, ratings.random(random), dates.random(random),
+                    if (random.nextBoolean()) null else random.nextLong(-10, 11))
+            }
+            for (limit in listOf(0, 1, 24, 200)) {
+                assertEquals(candidates.sortedByDescending { it.added ?: 0L }.take(limit),
+                    sectionTopRanked(candidates, limit) { it.added ?: 0L })
+                assertEquals(candidates.filter { !it.date.isNullOrBlank() }.sortedByDescending { it.date }.take(limit),
+                    sectionTopRanked(candidates, limit) { it.date?.takeIf(String::isNotBlank) })
+                assertEquals(candidates.filter { it.rating != null }.sortedByDescending { it.rating }.take(limit),
+                    sectionTopRanked(candidates, limit) { it.rating })
+            }
+        }
+    }
+
+    @Test fun rankingReadsEachKeyOnceAndKeepsEarliestTiesAtTheCutoff() {
+        val input = (0 until 10_000).toList()
+        var evaluations = 0
+        assertEquals(input.take(24), sectionTopRanked(input, 24) { evaluations++; 1L })
+        assertEquals(input.size, evaluations)
+    }
+
     private fun item(key: String) = MediaItem(ratingKey = key, title = key, type = "movie",
         index = null, thumbUrl = null, artUrl = "art-$key", year = null, summary = null,
         tagline = null, durationMs = null, viewOffsetMs = null, parentTitle = null,

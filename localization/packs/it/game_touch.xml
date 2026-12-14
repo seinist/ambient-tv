@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Disposizione touch</string>
+    <string name="game_touch_customization_hint">Per giocare sul telefono e controllare i giochi sulla TV.</string>
+    <string name="game_touch_size">Dimensione dei controlli</string>
+    <string name="game_touch_opacity">Opacità dei controlli</string>
+    <string name="game_touch_button_haptics">Vibrazione dei pulsanti</string>
+    <string name="game_touch_button_haptics_hint">Una leggera vibrazione alla pressione dei pulsanti, esclusi croce direzionale e stick analogici.</string>
+    <string name="game_touch_portrait_position">Posizione verticale</string>
+    <string name="game_touch_landscape_position">Posizione orizzontale</string>
+    <string name="game_touch_position_upper">Più in alto</string>
+    <string name="game_touch_position_middle">Centro</string>
+    <string name="game_touch_position_lower">Più in basso</string>
+    <string name="game_touch_deadzone">Zona morta dello stick</string>
+    <string name="game_touch_diagonals">Diagonali della croce direzionale</string>
+    <string name="game_touch_diagonals_narrow">Strette</string>
+    <string name="game_touch_diagonals_equal">Bilanciate</string>
+    <string name="game_touch_diagonals_wide">Larghe</string>
+    <string name="game_touch_hide_gamepad">Nascondi quando si usa un controller</string>
+    <string name="game_touch_hide_gamepad_hint">Nascosti durante l’uso di un controller connesso. Usa il pulsante del gamepad per mostrare di nuovo i controlli sullo schermo.</string>
+    <string name="game_touch_show">Mostra controlli touch</string>
+    <string name="game_touch_system_layout">Originale (automatico)</string>
+    <string name="game_touch_full_retropad">Generico (RetroPad)</string>
+    <string name="game_touch_profile_global">Profilo controller predefinito</string>
+    <string name="game_touch_profile_system">Profilo controller per questo sistema</string>
+    <string name="game_touch_profile_game">Profilo controller per questo gioco</string>
+    <string name="game_touch_profile_inherit">Usa profilo ereditato</string>
+</resources>

@@ -131,7 +131,7 @@ data class StreamDto(
             return when {
                 doviPresent == true || doviProfile != null -> {
                     val profileLabel = when {
-                        doviProfile == 8 && doviBlCompatId != null -> " P8.${doviBlCompatId}"
+                        doviProfile in setOf(8, 10) && doviBlCompatId != null -> " P${doviProfile}.${doviBlCompatId}"
                         doviProfile != null -> " P${doviProfile}"
                         else -> ""
                     }

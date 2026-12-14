@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">螢幕選單與資訊</string>
+    <string name="player_osd_info_controls">控制</string>
+    <string name="player_osd_info_information">資訊</string>
+    <string name="player_osd_info_buttons_summary">按鈕</string>
+    <string name="player_osd_navigation_indicator">導覽圖示</string>
+    <string name="player_osd_navigation_seek">直接快轉與倒轉</string>
+    <string name="player_osd_navigation_timeline">時間軸（向下鍵開啟控制）</string>
+    <string name="player_osd_navigation_buttons">控制</string>
+    <string name="player_osd_navigation_chapters">章節</string>
+    <string name="player_osd_info_duration">顯示時間</string>
+    <string name="player_osd_info_codecs_summary">編解碼器資訊列</string>
+    <string name="player_osd_header">標題與圖像</string>
+    <string name="player_osd_header_hint">在時間軸上方顯示標題、圖像和詳細資料。</string>
+    <string name="player_frame_drop_overlay">掉幀資訊浮層</string>
+    <string name="player_frame_drop_overlay_auto">自動</string>
+    <string name="player_frame_drop_overlay_always">一律顯示</string>
+    <string name="player_frame_drop_presentation">掉幀顯示</string>
+    <string name="player_frame_drop_compact">精簡</string>
+    <string name="player_frame_drop_with_history">含歷史記錄</string>
+    <string name="osd_buttons_section_picture_sound">畫面與聲音</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">已顯示</string>
+    <string name="osd_button_hidden">已隱藏</string>
+</resources>

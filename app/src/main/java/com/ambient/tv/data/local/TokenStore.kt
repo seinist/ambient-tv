@@ -168,9 +168,12 @@ class TokenStore @Inject constructor(
     fun tokenForServer(serverId: String): String? = prefs.getString(keyForServer(serverId), null)
 
     fun setTokenForServer(serverId: String, token: String?) {
+        val changed = tokenForServer(serverId) != token?.takeUnless(String::isBlank)
         prefs.edit {
             if (token.isNullOrBlank()) remove(keyForServer(serverId)) else putString(keyForServer(serverId), token)
         }
+        // A new sign-in is not rejected until the server says so again.
+        if (changed) appPreferences.setLoginRejected(plexLoginKey(serverId), false)
     }
 
     fun removeTokenForServer(serverId: String) {

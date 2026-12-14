@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · 测试</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · 测试</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · 测试</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">选项</string>
+    <string name="game_info_diagnostics">渲染器和 HDR 详情</string>
+    <string name="game_info_diagnostics_hint">检查 Vulkan 和 HDR 输出</string>
+    <string name="game_picture_effect">额外效果</string>
+    <string name="game_picture_effect_hint">在滤镜之前应用于原始图像，例如搭配 Sharp Bilinear 的色彩信号或 LCD 网格</string>
+    <string name="game_picture_effect_none">无</string>
+    <string name="game_picture_hdr_steps">输入 HDR10 时也会启用核心自身的 HDR 输出。要在电视上获得真正的 HDR 信号，请在信息 → 渲染器和 HDR 详情中测试原生输出；否则图像将映射为 SDR。</string>
+    <string name="game_picture_integer_auto">自动</string>
+    <string name="game_picture_integer_auto_hint">仅在边框较小时使用整数缩放，例如 4K 屏幕；否则图像填满屏幕</string>
+    <string name="game_picture_integer_off">关闭</string>
+    <string name="game_picture_integer_on">始终</string>
+    <string name="game_picture_scope_game_hint">滤镜、强度、形状和缩放仅应用于此游戏</string>
+    <string name="game_picture_sdr_to_hdr">将 SDR 作为 HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">适用于 HDR 电视上的所有游戏；游戏将重启。SDR 白色使用选定的亮度，与 HDR 中的 SDR 视频相同。</string>
+    <string name="game_picture_sdr_to_hdr_switch">以 HDR10 输出游戏</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">此设备不提供适用于 OpenGL ES 的 HDR10 表面；图像保持 SDR。</string>
+    <string name="game_reset_confirm_hint">上次保存后的进度将保留以供恢复。</string>
+    <string name="game_reset_confirm_title">重新开始此游戏？</string>
+    <string name="game_shader_recommended">适合此系统</string>
+    <string name="game_touch_companion">手机控制器</string>
+    <string name="games_bios_import">添加固件</string>
+    <string name="games_bios_import_hint">打开包含 BIOS 文件的文件夹并选择“导入游戏数据”。系统会自动检查文件。</string>
+    <string name="games_bios_remove">选择以移除</string>
+    <string name="games_remove_confirm">移除 %1$s？</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Layanan saluran dan pemutaran</string>
+    <string name="player_live_tv_timeshift_active">Timeshift aktif</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift tidak tersedia untuk aliran ini.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift diaktifkan, tetapi tidak aktif untuk aliran ini.</string>
+    <string name="player_live_tv_timeshift_recording">Anda sedang memutar rekaman. Timeshift tidak dapat diubah di sini.</string>
+    <string name="player_live_tv_switching">Mengganti saluran…</string>
+    <string name="player_live_tv_buffer_size">Ukuran buffer</string>
+    <string name="player_live_tv_buffer_hint">Mengubah ukuran akan memulai ulang buffer timeshift.</string>
+    <string name="player_live_tv_record_now">Rekam program saat ini</string>
+    <string name="player_live_tv_record_unavailable">Perekaman tidak tersedia untuk program saat ini.</string>
+</resources>

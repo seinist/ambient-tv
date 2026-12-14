@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.domain.model.VideoChapter
 import com.ambient.tv.ui.theme.LocalAccentStyle
 import com.ambient.tv.ui.theme.LocalPlaybackAccent
 import com.ambient.tv.ui.theme.accentBrush
@@ -66,7 +69,16 @@ private fun playerTimelineMotionMs(): Int =
  * composition used to remove the Canvas immediately, skipping the exit animation.
  * Changing opacity only never changes the seekbar's measured height or focus targets.
  */
-internal data class SeekPlayheadVisual(val fraction: Float, val alpha: Float)
+internal class SeekPlayheadVisual(
+    val fraction: Float,
+    private val opacity: State<Float>,
+    private val positiveOpacity: State<Boolean>,
+) {
+    // Read only in Canvas; intermediate animation frames never invalidate composition.
+    val alpha: Float get() = opacity.value
+    // TV needs a composition change only at the two visibility boundaries.
+    val hasAlpha: Boolean get() = positiveOpacity.value
+}
 
 /**
  * The current-position mark is a quiet notch: exactly as tall as the track it sits in (never
@@ -93,8 +105,32 @@ internal fun rememberSeekPlayheadVisual(fraction: Float?): SeekPlayheadVisual {
             ),
         )
     }
-    return SeekPlayheadVisual(seekBarPlayheadDrawFraction(fraction, lastPosition.floatValue), opacity.value)
+    val hasAlpha = remember(opacity) {
+        derivedStateOf(structuralEqualityPolicy()) { opacity.value > 0f }
+    }
+    return SeekPlayheadVisual(
+        seekBarPlayheadDrawFraction(fraction, lastPosition.floatValue),
+        opacity.asState(),
+        hasAlpha,
+    )
 }
+
+/** Precompute the original chapter gap fractions once for the current media and duration. */
+internal fun seekChapterGapFractions(chapters: List<VideoChapter>, durationMs: Long): FloatArray {
+    if (durationMs <= 0L || chapters.isEmpty()) return FloatArray(0)
+    val fractions = FloatArray(chapters.size)
+    var count = 0
+    for (chapter in chapters) {
+        // Preserve the rounded ends, list order and the original Double -> Float rounding.
+        if (chapter.startMs <= 0L || chapter.startMs >= durationMs) continue
+        fractions[count++] = (chapter.startMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f)
+    }
+    return if (count == fractions.size) fractions else fractions.copyOf(count)
+}
+
+@Composable
+internal fun rememberSeekChapterGapFractions(chapters: List<VideoChapter>, durationMs: Long): FloatArray =
+    remember(chapters, durationMs) { seekChapterGapFractions(chapters, durationMs) }
 
 /** Passive live/radio OSD timeline: same accent material and track geometry as the seekbar. */
 internal fun playerOsdProgressFraction(value: Float): Float =
@@ -102,14 +138,39 @@ internal fun playerOsdProgressFraction(value: Float): Float =
 
 @Composable
 internal fun PlayerOsdProgressTrack(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+    PlayerOsdProgressTrackContent(Modifier.fillMaxWidth(playerOsdProgressFraction(progress)), modifier, height)
+}
+
+/** Width calculation matches fillMaxWidth(fraction), including minimum constraints and rounding. */
+internal fun playerOsdProgressWidth(minWidth: Int, maxWidth: Int, progress: Float): Int =
+    (maxWidth * playerOsdProgressFraction(progress)).roundToInt().coerceIn(minWidth, maxWidth)
+
+/** Animation frames invalidate only the inner fill's measurement, not the NextUp card. */
+@Composable
+internal fun PlayerOsdProgressTrack(progress: State<Float>, modifier: Modifier = Modifier, height: Dp = 4.dp) {
+    val progressLayout = remember(progress) {
+        Modifier.layout { measurable, constraints ->
+            val fillConstraints = if (constraints.hasBoundedWidth) {
+                val width = playerOsdProgressWidth(constraints.minWidth, constraints.maxWidth, progress.value)
+                constraints.copy(minWidth = width, maxWidth = width)
+            } else constraints
+            val placeable = measurable.measure(fillConstraints)
+            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }
+    }
+    PlayerOsdProgressTrackContent(progressLayout, modifier, height)
+}
+
+/** Both paths retain the exact same rounded shapes, material and child alignment. */
+@Composable
+private fun PlayerOsdProgressTrackContent(fillWidth: Modifier, modifier: Modifier, height: Dp) {
     val accent = LocalPlaybackAccent.current.indicator
     val style = LocalAccentStyle.current
     val fill = remember(accent, style) { accentBrush(accent, style) }
-    val shape = RoundedCornerShape(50)
+    val shape = remember { RoundedCornerShape(50) }
     Box(modifier.fillMaxWidth().height(height)
         .clip(shape).background(Color.White.copy(alpha = .24f), shape)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(playerOsdProgressFraction(progress))
-            .background(fill, shape))
+        Box(Modifier.fillMaxHeight().then(fillWidth).background(fill, shape))
     }
 }
 
@@ -202,3 +263,55 @@ internal fun PlayerTimelineTimeText(
         )
     }
 }
+
+/**
+ * The seek bar's fill while it is drawn. Not live (paused, aiming at a seek target, no duration):
+ * exactly [progress]. Live: driven by display frames with [NextUpCountdownClock] counting down
+ * the remaining time, so it moves smoothly between transport samples, never backwards except for
+ * a real jump (more than 1.5 s, a seek), and holds 1.5 s after the last changing sample if the
+ * transport stops without a pause signal. Read it in the draw phase: no recomposition per frame.
+ *
+ * A timeline whose duration changes while it is shown (live timeshift, a live DVR window, a
+ * duration still being refined) is drawn exactly as before for that item: extrapolating the
+ * remaining time is wrong when the end moves with the playhead.
+ * Uses the infinite-animation frame clock, so UI tests and "remove animations" settle at once.
+ */
+@Composable
+internal fun rememberSmoothSeekFill(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    live: Boolean,
+    key: Any?,
+): androidx.compose.runtime.State<Float> {
+    val fill = remember { androidx.compose.runtime.mutableFloatStateOf(progress) }
+    val running = remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Sticky per timeline: once the end has moved, this timeline is not smoothed.
+    val firstDuration = remember(key) { longArrayOf(durationMs) }
+    val movingEnd = remember(key) { androidx.compose.runtime.mutableStateOf(false) }
+    if (durationMs > 0L && firstDuration[0] <= 0L) firstDuration[0] = durationMs
+    if (durationMs > 0L && durationMs != firstDuration[0]) movingEnd.value = true
+    val smooth = live && !movingEnd.value
+    val clock = remember(key, durationMs, smooth) {
+        if (smooth) NextUpCountdownClock(durationMs - positionMs, snapMs = 1_500.0, maxExtrapolationMs = 1_500.0) else null
+    }
+    androidx.compose.runtime.SideEffect {
+        clock?.sample((durationMs - positionMs).coerceAtLeast(0L))
+        if (clock == null || !running.value) fill.floatValue = progress
+    }
+    LaunchedEffect(clock) {
+        if (clock == null || durationMs <= 0L) return@LaunchedEffect
+        clock.restart()
+        running.value = true
+        try {
+            while (true) {
+                val remaining = androidx.compose.animation.core.withInfiniteAnimationFrameNanos(clock::frame)
+                fill.floatValue = ((durationMs - remaining) / durationMs).toFloat().coerceIn(0f, 1f)
+            }
+        } finally {
+            running.value = false
+        }
+    }
+    return fill
+}
+

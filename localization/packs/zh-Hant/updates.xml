@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">應用程式更新</string>
+    <string name="update_automatic">啟動應用程式時檢查更新</string>
+    <string name="update_automatic_hint">每天最多檢查一次。有相容版本時在首頁通知。下載與安裝需手動進行。</string>
+    <string name="update_available_notice">Ambient TV %1$s 已推出。請在首頁或設定 → 關於中開啟更新。</string>
+    <string name="update_home">Ambient TV %1$s 已推出 · 開啟更新</string>
+    <string name="update_installed">已安裝：%1$s（%2$d）</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_current">已是最新版本。</string>
+    <string name="update_details">可用版本：%1$s · %2$s</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_progress">正在下載：%1$d%%</string>
+    <string name="update_cancel">取消下載</string>
+    <string name="update_install">立即安裝</string>
+    <string name="update_download">下載</string>
+    <string name="update_skip">略過此版本</string>
+    <string name="update_install_hint">Android 會要求確認安裝。如有需要，請允許 Ambient TV 安裝未知應用程式，然後返回此處。設定將保留。</string>
+    <string name="update_manifest_missing">最新版本尚未提供更新資訊清單。</string>
+    <string name="update_incompatible">此版本與目前裝置或應用程式變體不相容。</string>
+    <string name="update_rate_limited">GitHub 暫時限制了要求次數。請稍後再試。</string>
+    <string name="update_no_space">可用空間不足，無法更新。</string>
+    <string name="update_invalid_apk">無法驗證更新資料或 APK。請重新檢查或下載。</string>
+    <string name="update_network_error">無法取得更新。請檢查網路連線後再試。</string>
+    <string name="update_signature_mismatch">此 APK 使用不同的簽署金鑰，無法更新已安裝的應用程式。</string>
+    <string name="update_install_failed">無法開啟安裝程式或未授予權限。請允許從 Ambient TV 安裝應用程式後再試。</string>
+    <string name="update_channel">應用程式更新</string>
+    <string name="update_confirm_title">Ambient TV 更新已就緒</string>
+    <string name="update_confirm_text">選取以確認安裝。</string>
+</resources>

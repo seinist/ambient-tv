@@ -3,7 +3,7 @@
     <string name="companion_pairing_title">Pair a TV</string>
     <string name="companion_pairing_step">Step %1$d of 3</string>
     <string name="companion_pairing_prepare_title">Start pairing on the TV</string>
-    <string name="companion_pairing_prepare_body">Open Ambient TV on the TV: Settings › Devices &amp; network › Pair phone › “Pair phone”. The TV then shows a QR code and a code. Both devices must be on the same Wi-Fi.</string>
+    <string name="companion_pairing_prepare_body">Open Ambient TV on the TV: Settings › System › Pair phone › “Pair phone”. The TV then shows a QR code and a code. Both devices must be on the same Wi-Fi.</string>
     <string name="companion_pairing_found">Found: %1$s</string>
     <string name="companion_pairing_next_scan">Next: scan the QR code</string>
     <string name="companion_pairing_scan_title">Scan the QR code on the TV</string>

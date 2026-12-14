@@ -45,6 +45,7 @@ import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.car.CarAudioIds
 import com.ambient.tv.data.telegram.playerMetadata
 import com.ambient.tv.car.CarAudioCatalog
+import com.ambient.tv.car.carSpotifyAccount
 import com.ambient.tv.car.CarAudioSelection
 import com.ambient.tv.car.PlaybackLibraryCallback
 import com.ambient.tv.car.applyCarRadioMetadata
@@ -83,6 +84,11 @@ import java.io.ByteArrayOutputStream
 
 @AndroidEntryPoint
 class PlaybackService : MediaLibraryService() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var files: com.ambient.tv.data.files.FilesRepository
     @Inject lateinit var dlna: com.ambient.tv.data.dlna.DlnaRepository
     @Inject lateinit var repository: MediaRepository
@@ -110,8 +116,27 @@ class PlaybackService : MediaLibraryService() {
     private var destroying = false
     private val carSpotifySelection = CarSpotifySelection()
     private val carSpotifySelected: Boolean get() = carSpotifySelection.active
+
+    private fun carSpotifyControlScope() = "car-playback"
+
+    /** A command targeting a retired Spotify selection is consumed, not redirected
+     * to the replacement account or to a different background source. */
+    private fun withCarSpotifyControl(action: (com.ambient.tv.spotify.SpotifyBrowseOwner) -> Unit): Boolean {
+        if (!carSpotifySelected) return false
+        val owner = spotify.captureBrowseOwner(::carSpotifyControlScope)
+        if (!preferences.spotifyEnabled || !carSpotifySelection.ownsAccount(owner.accountGeneration, owner.authorized)) return true
+        spotify.publishBrowseOwner(owner, ::carSpotifyControlScope) {
+            if (preferences.spotifyEnabled && carSpotifySelection.ownsAccount(owner.accountGeneration, owner.authorized)) action(owner)
+        }
+        return true
+    }
+
     private var carSpotifyStartGeneration = -1L
-    private data class PendingSpotifyStart(val request: CarSpotifySelection.Request, val operation: Job)
+    private data class PendingSpotifyStart(
+        val request: CarSpotifySelection.Request,
+        val operation: Job,
+        val selection: CarAudioSelection.Spotify,
+    )
     private var pendingSpotifyStart: PendingSpotifyStart? = null
     private val sponsorSkip = BackgroundSponsorSkipPolicy()
     private var carMusicQueue: List<String> = emptyList()
@@ -129,9 +154,14 @@ class PlaybackService : MediaLibraryService() {
     private var wakeLockRenewedAt = 0L
     private lateinit var audioManager: AudioManager
     private var focusRequest: AudioFocusRequest? = null
-    private var resumeOnFocus = false
+    private var focusResumeOwner: Pair<Long, Long>? = null
+    private var resumeOnFocus: Boolean
+        get() = focusResumeOwner == BackgroundPlaybackSession.audioFocusResumeOwner()
+        set(value) {
+            focusResumeOwner = if (value) BackgroundPlaybackSession.audioFocusResumeOwner() else null
+        }
     private var focusRetries = 0
-    private var focusRetryPending = false
+    private var focusRetryJob: Job? = null
     private var lastStartId = 0
     private var lastReport = 0L
     private var lastNotification: Triple<Long, PlaybackStatus, Int?>? = null
@@ -169,6 +199,7 @@ class PlaybackService : MediaLibraryService() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.background_playback), NotificationManager.IMPORTANCE_LOW))
         sessionPlayer = SessionPlaybackPlayer(Looper.getMainLooper(), object : SessionPlaybackPlayer.Actions {
+            override val retiresSelectionOnPause = true
             override fun onPauseRequested() {
                 libraryCallback.cancelPendingSelections()
                 // Backends start when selected. Cancel an unfinished handoff before pausing
@@ -176,15 +207,21 @@ class PlaybackService : MediaLibraryService() {
                 cancelCarSelection()
             }
             override fun play() {
-                if (carSpotifySelected) {
+                if (!withCarSpotifyControl { owner ->
                     carPlaybackError = null
-                    spotify.play()
-                } else playSessionPlayback()
+                    spotify.playForGeneration(owner.requestGeneration)
+                }) playSessionPlayback()
             }
             override fun pause() {
                 libraryCallback.cancelPendingSelections()
                 resumeOnFocus = false
-                if (carSpotifySelected) spotify.pause() else BackgroundPlaybackSession.userPause()
+                val pendingSpotifyHandled = cancelCarSelection()
+                // If an unfinished Spotify start was retired, its cleanup already
+                // paused/stopped the original authorized receiver (or refused a retired
+                // account). Do not send an unguarded second Spotify command.
+                if (carSpotifySelected) {
+                    if (!pendingSpotifyHandled) withCarSpotifyControl { spotify.pause() }
+                } else BackgroundPlaybackSession.userPause()
             }
             override fun stop() = stopSessionPlayback()
             override fun seekTo(positionMs: Long) = seekSessionPlayback(positionMs)
@@ -246,6 +283,18 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
+            spotify.authState.collect {
+                val auth = spotify.authState.value
+                if (carSpotifySelected && !carSpotifySelection.ownsAccount(auth.accountGeneration, auth.authorized)) {
+                    // Do not cancel an independent, still-resolving non-Spotify source.
+                    if (pendingSpotifyStart != null) cancelCarSelection()
+                    carSpotifySelection.clear()
+                    carPlaybackError = null
+                    updateSessionState(BackgroundPlaybackSession.snapshot.value)
+                }
+            }
+        }
+        scope.launch {
             for (signal in reports) {
                 while (true) {
                     val queued = reportQueue.take() ?: break
@@ -290,7 +339,7 @@ class PlaybackService : MediaLibraryService() {
                         playback.generation, youtubeState.sponsorSegments, playback.status.positionMs,
                         duration, playback.playing, preferences.youtubeSponsorBlockEffectiveModes,
                     )?.let { BackgroundPlaybackSession.seekTo(it, automatic = true) }
-                }
+                } else sponsorSkip.releasePreparedRanges()
                 for (finished in BackgroundPlaybackSession.takeCompleted()) enqueueReport(finished, stopped = true)
                 val state = BackgroundPlaybackSession.snapshot.value
                 if (!state.active) {
@@ -407,7 +456,11 @@ class PlaybackService : MediaLibraryService() {
                     val reportedPosition = if (stopped && clearResume) 0L else position
                     val reported = repository.reportProgress(metadata.mediaId, reportedPosition,
                         if (stopped) "stopped" else if (state.playing) "playing" else "paused")
-                    if (stopped && reported.isFailure) notifyNotSaved(metadata)
+                    if (stopped && reported.isFailure) {
+                        // The reason belongs in the log: the notice alone does not say why.
+                        Timber.w(reported.exceptionOrNull(), "Resume point not saved on %s", metadata.source)
+                        notifyNotSaved(metadata)
+                    }
                     // Launcher "Continue watching": updated when playback stops, not on every report.
                     // Videos only: a stopped song or audiobook is not something to "watch" next.
                     if (stopped && metadata.source != "dlna" && metadata.hasVideo) launcher.onPlaybackStopped(
@@ -426,9 +479,13 @@ class PlaybackService : MediaLibraryService() {
                     )
                     if ((completed || (!metadata.hasVideo && duration > 0 && position.toDouble() / duration >= .9)) &&
                         state.generation !in markedWatched) {
-                        if (repository.markWatched(metadata.mediaId).isSuccess) markedWatched.add(state.generation)
+                        val marked = repository.markWatched(metadata.mediaId)
+                        if (marked.isSuccess) markedWatched.add(state.generation)
                         // Retried with every report; announced once per playback.
-                        else if (watchedFailureNotified.add(state.generation)) notifyNotSaved(metadata, watched = true)
+                        else if (watchedFailureNotified.add(state.generation)) {
+                            Timber.w(marked.exceptionOrNull(), "Watched mark not saved on %s", metadata.source)
+                            notifyNotSaved(metadata, watched = true)
+                        }
                     }
                 }
                 "dlna" -> dlna.reportPlaybackProgress(metadata.mediaId,
@@ -452,7 +509,8 @@ class PlaybackService : MediaLibraryService() {
                         completedByNavigation = state.completedByNavigation,
                     )?.let { progress ->
                         youtube.updateHistory(metadata.mediaId, progress.positionMs, duration, progress.completed,
-                            flush = stopped || !state.playing)
+                            flush = stopped || !state.playing,
+                            accountVersion = (metadata.resumeState as? YouTubePlayback)?.accountStateVersion)
                     }
                 }
                 // Telegram keeps its resume point on the device and needs only the final position;
@@ -488,19 +546,37 @@ class PlaybackService : MediaLibraryService() {
     // Legacy browser binds initially carry a synthetic controller with no useful UID. Actual
     // controller authorization belongs to PlaybackLibraryCallback.onConnectAsync/onGetLibraryRoot.
 
-    private fun cancelCarSelection() {
+    private fun cleanupRolledBackSpotifyStart(
+        request: CarSpotifySelection.Request,
+        selection: CarAudioSelection.Spotify,
+        stopRequested: Boolean = false,
+    ): Boolean = cleanupPendingCarSpotify(
+        stopRequested = stopRequested,
+        previouslyConfirmed = request.previousActive,
+        withCurrentOwner = { action -> carCatalog.withCurrentSpotifySelection(selection, action) },
+        stop = { spotify.stop() },
+        pause = { spotify.pause() },
+    )
+
+    private fun cancelCarSelection(stopSpotify: Boolean = false): Boolean {
         cancelSourceRecovery()
         carSelectionVersion++
         val spotifyStart = pendingSpotifyStart
         pendingSpotifyStart = null
         // The repository launches Spotify work in its own scope. Cancel it and restore the
         // owner synchronously: coroutine cancellation can unwind after the next Pause/Stop.
-        spotifyStart?.operation?.cancel()
+        // Restore ownership first: cancelling the operation can complete the callback bridge
+        // synchronously and resume its waiter before this method returns.
         val restoredOwner = spotifyStart?.takeIf { carSpotifySelection.rollbackFailed(it.request) }
+        spotifyStart?.operation?.cancel()
         if (restoredOwner != null) {
             // An accepted Connect command can outlive its HTTP coroutine. Silence that receiver
             // as well; a stale request must never stop a newer confirmed Spotify selection.
-            if (restoredOwner.request.previousActive) spotify.pause() else spotify.stop()
+            val cleaned = cleanupRolledBackSpotifyStart(restoredOwner.request, restoredOwner.selection, stopSpotify)
+            if (!cleaned) {
+                // A retired authorization must never pause/stop a replacement account.
+                carSpotifySelection.clear()
+            }
         }
         val result = carPlaybackResult
         val job = carPlaybackJob
@@ -517,6 +593,7 @@ class PlaybackService : MediaLibraryService() {
             else updateSessionState(BackgroundPlaybackSession.snapshot.value)
         }
         if (!destroying && !BackgroundPlaybackSession.snapshot.value.active) clearPlaybackNotification()
+        return spotifyStart != null
     }
 
     private fun matchesCarSelection(state: BackgroundPlaybackSession.Snapshot): Boolean {
@@ -675,22 +752,23 @@ class PlaybackService : MediaLibraryService() {
     private fun stopSessionPlayback() {
         val wasSpotifySelected = carSpotifySelected
         libraryCallback.cancelPendingSelections()
-        cancelCarSelection()
+        val pendingSpotifyHandled = cancelCarSelection(stopSpotify = true)
         resumeOnFocus = false
         carPlaybackError = null
         if (wasSpotifySelected || carSpotifySelected) {
+            // The pending path already performed (or deliberately refused) the
+            // account-bound Stop. Never follow it with an unguarded second command.
+            if (!pendingSpotifyHandled) withCarSpotifyControl { spotify.stop() }
             carSpotifySelection.clear()
-            spotify.stop()
         }
         BackgroundPlaybackSession.stop()
         updateSessionState(BackgroundPlaybackSession.snapshot.value)
     }
 
     private fun seekSessionPlayback(positionMs: Long) {
-        if (carSpotifySelected) {
-            spotify.seek(positionMs.coerceAtLeast(0L))
-            return
-        }
+        if (withCarSpotifyControl { owner ->
+            spotify.seekForGeneration(positionMs.coerceAtLeast(0L), owner.requestGeneration)
+        }) return
         if (!BackgroundPlaybackSession.canSeekFromMediaSession()) return
         BackgroundPlaybackSession.userSeek()
         val offset = BackgroundPlaybackSession.snapshot.value.metadata?.timelineOffsetMs ?: 0L
@@ -712,8 +790,13 @@ class PlaybackService : MediaLibraryService() {
         if (mediaItems.size != 1 || startIndex !in listOf(0, C.INDEX_UNSET)) {
             return Futures.immediateFailedFuture(IllegalArgumentException("Select one audio item"))
         }
-        return launchCarSelection(mediaItems[0].mediaId) { version, generation ->
-            val resolved = carCatalog.resolve(mediaItems[0].mediaId)
+        val selected = mediaItems.single()
+        val account = if (CarAudioIds.spotifyTrackId(selected.mediaId) != null) {
+            selected.carSpotifyAccount() ?: return Futures.immediateFailedFuture(
+                IllegalArgumentException("Spotify selection has no account admission"))
+        } else null
+        return launchCarSelection(selected.mediaId) { version, generation ->
+            val resolved = carCatalog.resolve(selected.mediaId, expectedSpotifyAccount = account)
                 ?: throw IllegalArgumentException("Unavailable audio item")
             // Next/Previous retains the originating group even beyond the currently browsed page.
             val selection = if (resolved is CarAudioSelection.Live && liveQueue != null &&
@@ -788,7 +871,7 @@ class PlaybackService : MediaLibraryService() {
         carLiveMetadataJob = null
         when (selection) {
             is CarAudioSelection.Radio -> {
-                if (carSpotifySelected) spotify.pause()
+                withCarSpotifyControl { spotify.pause() }
                 carSpotifySelection.clear()
                 carMusicQueue = emptyList()
                 carLiveQueue = emptyList()
@@ -798,8 +881,9 @@ class PlaybackService : MediaLibraryService() {
                 mediaSession.notifyChildrenChanged(CarAudioIds.RADIO_RECENT, Int.MAX_VALUE, null)
             }
             is CarAudioSelection.Spotify -> {
+                carCatalog.requireSpotifySelection(selection)
                 carSpotifyStartGeneration = BackgroundPlaybackSession.snapshot.value.generation
-                val start = carSpotifySelection.begin()
+                val start = carSpotifySelection.begin(selection.owner.accountGeneration)
                 carMusicQueue = emptyList()
                 carLiveQueue = emptyList()
                 carTelegramQueue = emptyList()
@@ -811,18 +895,35 @@ class PlaybackService : MediaLibraryService() {
                     buffering = true,
                 ))
                 val completed = CompletableDeferred<Boolean>()
-                val operation = spotify.playUri(selection.uri) { success -> completed.complete(success) }
-                val pending = PendingSpotifyStart(start, operation)
+                val operation = spotify.playUriForGeneration(selection.uri, generation = selection.owner.requestGeneration) {
+                    success -> completed.complete(success)
+                }
+                val pending = PendingSpotifyStart(start, operation, selection)
                 pendingSpotifyStart = pending
                 try {
-                    if (completed.await()) carSpotifySelection.confirm(start)
-                    else {
-                        carSpotifySelection.rollbackFailed(start)
-                        throw IllegalStateException("Spotify playback could not start")
+                    val success = awaitCarSpotifyStart(operation, completed)
+                    carCatalog.requireSpotifySelection(selection) {
+                        if (version != carSelectionVersion) throw CancellationException("Playback selection replaced")
+                        check(success) { "Spotify playback could not start" }
+                        carSpotifySelection.confirm(start)
                     }
-                } catch (cancelled: CancellationException) {
-                    carSpotifySelection.rollbackFailed(start)
-                    throw cancelled
+                } catch (error: Exception) {
+                    if (carSpotifySelection.rollbackFailed(start)) {
+                        // Cancellation of the returned Future bypasses cancelCarSelection.
+                        // A Connect start may already have reached the receiver; use the
+                        // same owner-bound cleanup. The explicit cancellation path has
+                        // already rolled back the generation and cannot enter this block.
+                        val ownerCurrent = if (error is CancellationException && version == carSelectionVersion)
+                            cleanupRolledBackSpotifyStart(start, selection)
+                        else carCatalog.isCurrentSpotifySelection(selection)
+                        if (!ownerCurrent) carSpotifySelection.clear()
+                        // The outer selection handler does not republish on cancellation.
+                        if (error is CancellationException && !destroying && version == carSelectionVersion) {
+                            if (carSpotifySelected) publishCarSpotify(spotify.playback.value)
+                            else updateSessionState(BackgroundPlaybackSession.snapshot.value)
+                        }
+                    }
+                    throw error
                 } finally {
                     if (pendingSpotifyStart === pending) pendingSpotifyStart = null
                     if (!completed.isCompleted) operation.cancel()
@@ -835,7 +936,7 @@ class PlaybackService : MediaLibraryService() {
                 val physicalSource = selection.item.mediaVersions.firstOrNull()?.sourceRatingKey ?: mediaId
                 check(playbackAvailability.media(physicalSource)) { "Media source unavailable" }
                 checkCarSelection(version, generation)
-                if (carSpotifySelected) spotify.pause()
+                withCarSpotifyControl { spotify.pause() }
                 carSpotifySelection.clear()
                 val item = selection.item
                 val url = item.streamUrl ?: return
@@ -877,7 +978,7 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
             is CarAudioSelection.Telegram -> {
-                if (carSpotifySelected) spotify.pause()
+                withCarSpotifyControl { spotify.pause() }
                 carSpotifySelection.clear()
                 carMusicQueue = emptyList()
                 carLiveQueue = emptyList()
@@ -904,7 +1005,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                     throw error
                 }
-                if (carSpotifySelected) spotify.pause()
+                withCarSpotifyControl { spotify.pause() }
                 carSpotifySelection.clear()
                 carMusicQueue = emptyList()
                 carLiveQueue = selection.queue
@@ -998,10 +1099,7 @@ class PlaybackService : MediaLibraryService() {
     private fun skipCarAudio(next: Boolean) {
         libraryCallback.cancelPendingSelections()
         cancelCarSelection()
-        if (carSpotifySelected) {
-            if (next) spotify.next() else spotify.previous()
-            return
-        }
+        if (withCarSpotifyControl { if (next) spotify.next() else spotify.previous() }) return
         val current = BackgroundPlaybackSession.snapshot.value.metadata
         if (!serviceQueueSourceCurrent(current, current?.route?.let(playbackAvailability::routeIdentity))) {
             carPlaybackError = getString(R.string.offline_playback_open_to_retry)
@@ -1034,30 +1132,32 @@ class PlaybackService : MediaLibraryService() {
     /** Spotify owns the actual Connect audio engine; the Auto browser mirrors its state, not a
      * competing decoder. Spotify's own foreground service remains responsible for its audio focus. */
     private fun publishCarSpotify(state: SpotifyPlaybackState) {
-        if (!carSpotifySelected || destroying) return
-        val track = state.current
-        val metadata = MediaMetadata.Builder()
-            .setTitle(track?.name.orEmpty())
-            .setArtist(track?.artists?.joinToString(", ") { it.name }.orEmpty())
-            .setIsBrowsable(false)
-            .setIsPlayable(true)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
-            .apply {
-                track?.album?.images?.firstOrNull()?.url?.takeIf { it.startsWith("https://") }
-                    ?.let { setArtworkUri(android.net.Uri.parse(it)) }
-            }.build()
-        val id = track?.id?.let(CarAudioIds::spotifyTrack) ?: CarAudioIds.SPOTIFY_ROOT
-        sessionPlayer.update(SessionPlaybackState(
-            mediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build(),
-            uid = id,
-            positionMs = state.positionMs,
-            durationMs = (track?.durationMs ?: state.durationMs).takeIf { it > 0 } ?: C.TIME_UNSET,
-            playWhenReady = state.playing,
-            error = carPlaybackError ?: state.error,
-            canSeek = (track?.durationMs ?: state.durationMs) > 0,
-            hasPrevious = true,
-            hasNext = true,
-        ))
+        if (destroying) return
+        withCarSpotifyControl {
+            val track = state.current
+            val metadata = MediaMetadata.Builder()
+                .setTitle(track?.name.orEmpty())
+                .setArtist(track?.artists?.joinToString(", ") { it.name }.orEmpty())
+                .setIsBrowsable(false)
+                .setIsPlayable(true)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                .apply {
+                    track?.album?.images?.firstOrNull()?.url?.takeIf { it.startsWith("https://") }
+                        ?.let { setArtworkUri(android.net.Uri.parse(it)) }
+                }.build()
+            val id = track?.id?.let(CarAudioIds::spotifyTrack) ?: CarAudioIds.SPOTIFY_ROOT
+            sessionPlayer.update(SessionPlaybackState(
+                mediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(metadata).build(),
+                uid = id,
+                positionMs = state.positionMs,
+                durationMs = (track?.durationMs ?: state.durationMs).takeIf { it > 0 } ?: C.TIME_UNSET,
+                playWhenReady = state.playing,
+                error = carPlaybackError ?: state.error,
+                canSeek = (track?.durationMs ?: state.durationMs) > 0,
+                hasPrevious = true,
+                hasNext = true,
+            ))
+        }
     }
 
     // Media-session notifications are exempt from Android 13's notification permission.
@@ -1073,6 +1173,9 @@ class PlaybackService : MediaLibraryService() {
         // Media3 already handles audio focus. The native backends use the same policy here.
         // Focus belongs to the listening session, not to a decoder generation. Rebuffering and
         // native renderer/source hand-offs retain it; Stop, user Pause and Media3 release it.
+        // A pending request from an explicitly paused or replaced owner is not a held
+        // focus grant for the next stream. Retire its listener and retry before planning.
+        if (focusResumeOwner != null && !resumeOnFocus) abandonFocus()
         when (audioFocusAction(state.active, state.backend, state.wantsToPlay, resumeOnFocus, focusRequest != null)) {
             AudioFocusAction.REQUEST -> requestFocus()
             AudioFocusAction.KEEP -> Unit
@@ -1293,6 +1396,8 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
             .setAcceptsDelayedFocusGain(true)
+            // Same policy as Media3 and as before this audit: the system ducks a short
+            // interruption itself; playback is paused only for a real transient loss.
             .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener { change ->
                 if (epoch != focusEpoch) return@setOnAudioFocusChangeListener
@@ -1306,13 +1411,14 @@ class PlaybackService : MediaLibraryService() {
                     AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                         Timber.i("Playback paused: audio focus lost for a moment, resuming when it returns")
                         resumeOnFocus = resumeOnFocus || BackgroundPlaybackSession.snapshot.value.wantsToPlay
-                        BackgroundPlaybackSession.pause()
+                        BackgroundPlaybackSession.pauseForAudioFocus()
                     }
                     AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) {
                         Timber.i("Audio focus back: resuming playback")
+                        val owner = focusResumeOwner
                         resumeOnFocus = false
                         focusRetries = 0
-                        resumeAfterAudioFocus()
+                        if (owner != null) resumeAfterAudioFocus(owner)
                     }
                 }
             }.build()
@@ -1327,7 +1433,7 @@ class PlaybackService : MediaLibraryService() {
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 Timber.i("Playback paused: audio focus delayed, waiting for it")
                 resumeOnFocus = true
-                BackgroundPlaybackSession.pause()
+                BackgroundPlaybackSession.pauseForAudioFocus()
             }
             else -> {
                 // Refused outright: nothing will call back, so ask again shortly.
@@ -1335,7 +1441,7 @@ class PlaybackService : MediaLibraryService() {
                 focusRequest?.let(audioManager::abandonAudioFocusRequest)
                 focusRequest = null
                 resumeOnFocus = true
-                BackgroundPlaybackSession.pause()
+                BackgroundPlaybackSession.pauseForAudioFocus()
                 scheduleFocusRetry()
             }
         }
@@ -1343,33 +1449,34 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun scheduleFocusRetry() {
-        if (focusRetryPending || focusRetries >= MAX_FOCUS_RETRIES) return
-        focusRetryPending = true
+        if (focusRetryJob?.isActive == true || focusRetries >= MAX_FOCUS_RETRIES) return
+        val owner = focusResumeOwner ?: return
         focusRetries++
-        scope.launch {
+        focusRetryJob = scope.launch {
             kotlinx.coroutines.delay(FOCUS_RETRY_MS)
-            focusRetryPending = false
+            focusRetryJob = null
             val state = BackgroundPlaybackSession.snapshot.value
-            if (!state.active || state.backend == "media3" || !resumeOnFocus || focusRequest != null) return@launch
-            // requestFocus() clears the flag once focus is granted, so keep the intent here.
-            val resume = resumeOnFocus
-            if (requestFocus() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED && resume) {
-                resumeAfterAudioFocus()
+            if (!state.active || state.backend == "media3" || !resumeOnFocus ||
+                focusResumeOwner != owner || focusRequest != null) return@launch
+            if (requestFocus() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                resumeAfterAudioFocus(owner)
             }
         }
     }
 
     /** Focus returning is not a fresh Retry command for an errored stream or another account. */
-    private fun resumeAfterAudioFocus() {
+    private fun resumeAfterAudioFocus(owner: Pair<Long, Long>) {
         val state = BackgroundPlaybackSession.snapshot.value
         val metadata = state.metadata
         if (hasServerPlaybackRoute(metadata) && (state.status.error != null ||
                 metadata?.sourceAccessIdentity != metadata?.route?.let(playbackAvailability::routeIdentity))) return
-        BackgroundPlaybackSession.play()
+        BackgroundPlaybackSession.resumeAfterAudioFocus(owner)
     }
 
     private fun abandonFocus() {
         ++focusEpoch
+        focusRetryJob?.cancel()
+        focusRetryJob = null
         focusRequest?.let(audioManager::abandonAudioFocusRequest)
         focusRequest = null
         resumeOnFocus = false

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Transferă date</string>
+    <string name="sync_no_devices">Nu există încă dispozitive asociate. Asociază mai întâi cele două dispozitive.</string>
+    <string name="sync_accounts">Doar conturi și surse</string>
+    <string name="sync_all">Setări + conturi și surse</string>
+    <string name="sync_sounds">Doar sunete de meniu</string>
+    <string name="sync_select_all">Totul în afară de WireGuard</string>
+    <string name="sync_select_none">Deselectează tot</string>
+    <string name="sync_save_first">Salvează mai întâi setările în așteptare. Configurația salvată este transferată.</string>
+    <string name="sync_waiting">Se așteaptă confirmarea pe dispozitivul receptor.</string>
+    <string name="sync_profiles_omitted">Profilurile de imagine ale titlurilor și serialelor au fost prea mari pentru transfer și au rămas pe acest dispozitiv; dispozitivul receptor își păstrează propriile profiluri.</string>
+    <string name="sync_another">Alt transfer</string>
+</resources>

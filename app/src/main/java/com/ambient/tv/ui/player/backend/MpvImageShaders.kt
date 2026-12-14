@@ -28,6 +28,7 @@ internal data class MpvShaderAsset(
     val casBlend: String? = null,
     /** Custom strength for an original MPV RGB GPU deblock shader (medium source pinned). */
     val deblockStrength: String? = null,
+    val denoiseStrength: String? = null,
     /** Film grain only: hook OUTPUT (after tone mapping, RGB) instead of source LUMA. */
     val outputHook: Boolean = false,
 )
@@ -129,6 +130,11 @@ internal val MPV_IMAGE_SHADERS = mapOf(
     "matrix_709_to_601" to MpvShaderAsset(R.raw.quality_matrix_709_to_601_71e99fba, "quality_matrix_709_to_601_71e99fba.glsl", false),
     // One pinned MAIN (source-size RGB) shader with cache-distinct strength variants.
     // MAIN runs before scaling, and needs no extra YUV readback on a GPU VO.
+    "denoise_light" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false,
+        cacheFileName = "quality_denoise_gpu_light.glsl", denoiseStrength = "0.25"),
+    "denoise_medium" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false),
+    "denoise_strong" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false,
+        cacheFileName = "quality_denoise_gpu_strong.glsl", denoiseStrength = "0.85"),
     "deblock_light" to MpvShaderAsset(R.raw.quality_deblock_gpu, "quality_deblock_gpu.glsl", false,
         cacheFileName = "quality_deblock_gpu_light.glsl", deblockStrength = "0.25"),
     "deblock_medium" to MpvShaderAsset(R.raw.quality_deblock_gpu, "quality_deblock_gpu.glsl", false),
@@ -234,8 +240,8 @@ internal fun mpvCasSourceValid(source: String, profile: MpvCasTransferProfile, b
 /**
  * Text written to the shader cache: CAS gets its transfer curve (and Light/Medium blend; the HDR
  * single-pass variant also its range), ArtCNN/CuNNy/NIS their OpenGL variants, Anime4K/FSRCNNX their portable
- * GLES hooks, OUTPUT grain its hook change.
- * Other sources stay byte-identical.
+ * GLES hooks, CfL its per-input gather guard, OUTPUT grain its hook change. Luma shaders
+ * also get their RGB twins appended. Other sources stay byte-identical.
  */
 internal fun mpvShaderSourceFor(
     shader: MpvShaderAsset,
@@ -244,7 +250,7 @@ internal fun mpvShaderSourceFor(
     openGl: Boolean,
 ): String {
     val openGlAdapter = if (openGl) mpvOpenGlShaderAdapter(shader) else null
-    return when {
+    val prepared = when {
         transferProfile != null -> source
             .replace("#define SOURCE_TRC 4", "#define SOURCE_TRC " + transferProfile.sourceTrc)
             .replace("#define TARGET_TRC 4", "#define TARGET_TRC " + transferProfile.targetTrc)
@@ -254,12 +260,26 @@ internal fun mpvShaderSourceFor(
         openGlAdapter != null -> openGlAdapter(source)
         shader.fileName.startsWith("quality_anime4k_") -> anime4kGlesSource(source)
         shader.fileName.startsWith("quality_fsrcnnx") -> fsrcnnxGlesSource(source)
+        // libplacebo declares gather per texture format, not per shader.
+        // Keep the original fast gather path only when BOTH inputs support it.
+        shader.fileName == "quality_cfl_lite_159c1dad.glsl" -> source.replace(
+            "#ifdef HOOKED_gather", "#if defined(HOOKED_gather) && defined(LUMA_LOWRES_gather)",
+        )
+        shader.fileName == "quality_cfl_f9d12d38.glsl" -> source.replace(
+            "#ifdef HOOKED_gather", "#if defined(HOOKED_gather) && defined(LUMA_LR_gather)",
+        )
         shader.outputHook -> mpvOutputGrainSource(source)
+        shader.denoiseStrength != null -> source.replace(
+            "#define DENOISE_STRENGTH 0.50", "#define DENOISE_STRENGTH ${shader.denoiseStrength}",
+        )
         shader.deblockStrength != null -> source.replace(
             "#define DEBLOCK_STRENGTH 0.50", "#define DEBLOCK_STRENGTH ${shader.deblockStrength}",
         )
         else -> source
     }
+    // One RGB plane (Vulkan AHB import, SVP resident, OpenGL MediaCodec zero-copy): the RGB twins
+    // run there, the original LUMA passes everywhere else (see MpvRgbShaderAdapter.kt).
+    return mpvRgbTwinSource(shader, prepared, transferProfile)
 }
 
 /** A separate cache variant keeps gpu-next's original precision/extensions intact. */

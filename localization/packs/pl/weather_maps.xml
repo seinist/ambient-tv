@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">Dostawca nie zezwala na dostęp do tej mapy. Wybierz innego dostawcę w ustawieniach pogody lub spróbuj ponownie później.</string>
+    <string name="weather_maps_base_missing">Mapa bazowa jest niedostępna. Obraz pogody jest nadal wyświetlany.</string>
+    <string name="weather_maps_choose_hint">Wybierz dostawcę tej mapy w ustawieniach pogody. Wyświetlany jest tu tylko wybrany dostawca.</string>
+    <string name="weather_maps_choose_provider">Dostawca mapy</string>
+    <string name="weather_maps_coverage_missing">Nie udało się sprawdzić zasięgu radaru. Pusty obszar nie musi oznaczać braku opadów.</string>
+    <string name="weather_maps_daily_time">Obraz dzienny: %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">Odbiciowość radarowa DWD · Niemcy i okolice · obrazy co 5 minut. W zasięgu mogą występować luki.</string>
+    <string name="weather_maps_eumetsat_description">Globalny kompozyt podczerwieni z satelitów geostacjonarnych · obrazy co 3 godziny. Na obszarach polarnych i krawędziach zasięgu satelitów mogą występować luki.</string>
+    <string name="weather_maps_frame_time">Obraz: %1$s</string>
+    <string name="weather_maps_full_legend">Legenda kolorów dostawcy</string>
+    <string name="weather_maps_image_description">Mapa pogody %1$s w pobliżu %2$s. Znacznik pokazuje zapisaną lokalizację, gdy jest w widoku.</string>
+    <string name="weather_maps_legend_samples">Odbiciowość radarowa (dBZ) · wybrane wartości kolorów</string>
+    <string name="weather_maps_loading">Wczytywanie mapy…</string>
+    <string name="weather_maps_nasa_description">Dzienna mozaika NOAA-20 w barwach widzialnych (UTC). Dzienne zdjęcia satelitarne mogą mieć luki, także w nocy.</string>
+    <string name="weather_maps_network_disabled">Pogoda jest wyłączona. Włącz pogodę w ustawieniach, aby wczytywać mapy.</string>
+    <string name="weather_maps_next">Później</string>
+    <string name="weather_maps_no_coverage">Ten dostawca nie ma danych dla tego obszaru mapy. Przesuń mapę lub wybierz innego dostawcę w ustawieniach pogody.</string>
+    <string name="weather_maps_offline">Brak połączenia z internetem. Zapisane obrazy pozostają widoczne z pierwotnym czasem. Połącz się ponownie i odśwież, aby wczytać nowe obrazy.</string>
+    <string name="weather_maps_pause">Wstrzymaj</string>
+    <string name="weather_maps_play">Odtwórz</string>
+    <string name="weather_maps_previous">Wcześniej</string>
+    <string name="weather_maps_rainviewer_description">Radar z przeszłości · do 2 godzin. Ciemne obszary nie mają zasięgu radaru; maska zasięgu może z opóźnieniem uwzględniać awarie.</string>
+    <string name="weather_maps_rate_limited">Dostawca poprosił o odczekanie. Zapisane obrazy pozostają dostępne; spróbuj ponownie później lub wybierz innego dostawcę w ustawieniach pogody.</string>
+    <string name="weather_maps_retry">Odśwież</string>
+    <string name="weather_maps_stored">Dane zapisane / starsze</string>
+    <string name="weather_maps_unavailable">Wybrany dostawca jest obecnie niedostępny. Zapisane obrazy pozostają widoczne. Spróbuj ponownie lub wybierz innego dostawcę w ustawieniach pogody.</string>
+    <string name="weather_maps_width">Szerokość mapy: około %1$d km w środku</string>
+    <string name="weather_maps_zoom_in">Powiększ</string>
+    <string name="weather_maps_zoom_out">Pomniejsz</string>
+    <string name="weather_player_eumetsat_product">Satelitarny obraz w podczerwieni</string>
+    <string name="weather_player_frame_counter">Obraz %1$d z %2$d</string>
+    <string name="weather_player_frame_error">Nie udało się wczytać lub zdekodować tego obrazu mapy. Spróbuj ponownie.</string>
+    <string name="weather_player_fullscreen">Otwórz odtwarzacz pogody</string>
+    <string name="weather_player_info">Informacje</string>
+    <string name="weather_player_manifest">Zaktualizowano oś czasu mapy: %1$s</string>
+    <string name="weather_player_nasa_product">Satelitarny obraz w zakresie widzialnym · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Produkt: %1$s</string>
+    <string name="weather_player_radar_product">Radar opadów / odbiciowość</string>
+    <string name="weather_player_repeat">Powtarzaj</string>
+    <string name="weather_player_zoom">Poziom powiększenia %1$d</string>
+</resources>

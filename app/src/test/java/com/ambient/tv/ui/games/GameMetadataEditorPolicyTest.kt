@@ -24,6 +24,16 @@ class GameMetadataEditorPolicyTest {
         assertEquals("Game", gameMetadataSearchTitle(game.copy(verifiedTitle = null), GameMetadata()))
     }
 
+    @Test fun numberedDsSearchSuggestionIsCleanAcrossProviders() {
+        val game = LibraryGame("game", "folder", "source", "0123 - Mario Kart DS.nds",
+            "0123 - Mario Kart DS (Europe).nds", "nds", "Mario Kart DS", null, 4096, 1, false, 0,
+            metadataTitle = "0123 - Mario Kart DS (Europe)")
+        val metadata = GameMetadata(provider = "libretro", canonicalTitle = "0123 - Mario Kart DS (Europe)")
+        for (provider in listOf("libretro", "screenscraper", "thegamesdb")) {
+            assertEquals("Mario Kart DS", gameMetadataSearchTitle(game, metadata, provider))
+        }
+    }
+
     @Test fun switchingToLibretroUsesTheDatNameAndSwitchingBackRestoresTheProviderDefault() {
         val game = LibraryGame("game", "folder", "source", "Zelda.zip", "Zelda.zip", "nes",
             "The Legend of Zelda", null, 4096, 1, false, 0,
@@ -54,7 +64,7 @@ class GameMetadataEditorPolicyTest {
         val metadata = GameMetadata(provider = "libretro", canonicalTitle = canonical,
             providerGameId = "Nintendo - Super Nintendo Entertainment System|$canonical", matchLocked = true,
             coverUrl = "https://thumbnails.libretro.com/canonical-region-name.png")
-        assertEquals("Game (The Lost Levels) (Rev 1)", gameMetadataSearchTitle(game, metadata))
+        assertEquals("Game (The Lost Levels)", gameMetadataSearchTitle(game, metadata))
         assertEquals(canonical, metadata.canonicalTitle)
         assertEquals("Nintendo - Super Nintendo Entertainment System|$canonical", metadata.providerGameId)
         assertEquals("https://thumbnails.libretro.com/canonical-region-name.png", metadata.coverUrl)

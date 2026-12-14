@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD và thông tin</string>
+    <string name="player_osd_info_controls">Điều khiển</string>
+    <string name="player_osd_info_information">Thông tin</string>
+    <string name="player_osd_info_buttons_summary">Nút</string>
+    <string name="player_osd_navigation_indicator">Biểu tượng điều hướng</string>
+    <string name="player_osd_navigation_seek">Tua trực tiếp</string>
+    <string name="player_osd_navigation_timeline">Dòng thời gian (phím Xuống mở điều khiển)</string>
+    <string name="player_osd_navigation_buttons">Điều khiển</string>
+    <string name="player_osd_navigation_chapters">Chương</string>
+    <string name="player_osd_info_duration">Thời gian hiển thị</string>
+    <string name="player_osd_info_codecs_summary">Thanh thông tin codec</string>
+    <string name="player_osd_header">Tiêu đề và hình ảnh</string>
+    <string name="player_osd_header_hint">Hiển thị tiêu đề, hình ảnh và chi tiết phía trên dòng thời gian.</string>
+    <string name="player_frame_drop_overlay">Lớp hiển thị khung hình bị bỏ qua</string>
+    <string name="player_frame_drop_overlay_auto">Tự động</string>
+    <string name="player_frame_drop_overlay_always">Luôn hiển thị</string>
+    <string name="player_frame_drop_presentation">Hiển thị khung hình bị bỏ qua</string>
+    <string name="player_frame_drop_compact">Gọn</string>
+    <string name="player_frame_drop_with_history">Có lịch sử</string>
+    <string name="osd_buttons_section_picture_sound">Hình ảnh và âm thanh</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Hiển thị</string>
+    <string name="osd_button_hidden">Ẩn</string>
+</resources>

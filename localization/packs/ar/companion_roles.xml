@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">الاتصال بالتلفزيون</string>
+    <string name="companion_pair_phone">اقتران الهاتف</string>
+    <string name="companion_tv_only_hint">افتح Companion على هاتفك وامسح رمز QR. يستقبل هذا التلفزيون الاتصالات ولا يبحث عن أجهزة تلفزيون أخرى.</string>
+    <string name="companion_role_required">دور الجهاز غير مدعوم. حدّث التطبيق على الجهازين وصِل الهاتف بالتلفزيون.</string>
+</resources>

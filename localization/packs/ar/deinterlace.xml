@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">حمل مرتفع جدًا وترتيب حقول ثابت. غالبًا ما يكون بطيئًا جدًا للتلفزيون المباشر.</string>
+    <string name="deint_group_auto">تلقائي · حمل متغير</string>
+    <string name="deint_group_light">حمل منخفض · صورة أبسط</string>
+    <string name="deint_group_balanced">متوازن · حمل متوسط</string>
+    <string name="deint_group_double">حركة أكثر سلاسة · ضعف معدل الإطارات</string>
+    <string name="deint_group_expert">طرق خاصة · اقرأ الملاحظات</string>
+    <string name="deint_group_film">فيلم · للسينما فقط</string>
+    <string name="deint_hint_auto">يختار المشغل الطريقة. لا تُضمن إزالة التشابك بالأجهزة.</string>
+    <string name="deint_hint_discard">خفيف جدًا. يُستبعد أحد الحقلين فتقل التفاصيل العمودية.</string>
+    <string name="deint_hint_mean">خفيف جدًا. يُحسب متوسط خطوط الحقول فتقل التفاصيل العمودية.</string>
+    <string name="deint_hint_blend">خفيف. قد تظهر حواف مزدوجة للأجسام المتحركة.</string>
+    <string name="deint_hint_bob">حركة سلسة. قد تومض الخطوط الدقيقة.</string>
+    <string name="deint_hint_balanced">حمل متوسط وصورة مستقرة.</string>
+    <string name="deint_hint_double">حمل أكبر وحركة أسلس، مفيد للرياضة.</string>
+    <string name="deint_hint_w3fdif">حمل متوسط. النسخة ذات المعدل المزدوج أسلس وأكثر تطلبًا.</string>
+    <string name="deint_hint_estdif">حمل مرتفع. جرّبه على جهازك.</string>
+    <string name="deint_hint_nnedi">حمل مرتفع جدًا. غالبًا ما يكون بطيئًا جدًا للتلفزيون المباشر عالي الدقة.</string>
+    <string name="deint_hint_kernel">ترتيب حقول ثابت. إذا تقطعت الحركة فاختر طريقة أخرى.</string>
+    <string name="deint_hint_phosphor">قد يترك آثارًا للحركة.</string>
+    <string name="deint_hint_ivtc">للأفلام بتقنية 3:2 pulldown فقط، وليس للتلفزيون المباشر العادي.</string>
+    <string name="deint_hint_x">حمل خفيف إلى متوسط. قد تستخدم بعض الصور طريقة أخرى.</string>
+    <string name="deint_low_override">يستخدم وضع الطاقة المنخفضة %1$s. يبقى اختيارك محفوظًا.</string>
+    <string name="deint_failure">تعذر تطبيق تلك الطريقة. جرّب الوضع التلقائي أو طريقة أخرى.</string>
+</resources>

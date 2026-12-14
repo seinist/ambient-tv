@@ -75,3 +75,34 @@ internal fun jumpToLiveAvailable(isLive: Boolean, positionMs: Long): Boolean {
     }
     return canJumpToLive(isLive, anchor, positionMs, window.first, LiveTimeshift.seekHandler != null, window.second)
 }
+
+/** One visible live OSD clock for both the EPG and the growing buffer. */
+internal data class TvhLiveClock(val wallMs: Long, val edgeMs: Long?, val finished: Boolean)
+
+internal fun tvhLiveClockSample(anchor: Long?, nowMs: Long, buffer: com.ambient.tv.livetv.SeekableLiveBuffer?): TvhLiveClock =
+    TvhLiveClock(nowMs, if (anchor != null) buffer?.liveWallMs else null, anchor != null && buffer?.finished == true)
+
+@Composable
+internal fun rememberTvhLiveClock(
+    sourceUrl: String,
+    anchor: Long?,
+    readTime: () -> Long = System::currentTimeMillis,
+    readBuffer: () -> com.ambient.tv.livetv.SeekableLiveBuffer? = { LiveTimeshift.current },
+): State<TvhLiveClock> {
+    val currentTime by rememberUpdatedState(readTime)
+    val currentBuffer by rememberUpdatedState(readBuffer)
+    fun sample() = tvhLiveClockSample(anchor, readTime(), if (anchor != null) readBuffer() else null)
+    // Reset synchronously when the anchor/source changes: never retain the previous
+    // channel's sampled buffer edge for the first frame of a zap or timeshift seek.
+    val clock = remember(sourceUrl, anchor) { mutableStateOf(sample()) }
+    LaunchedEffect(sourceUrl, anchor) {
+        while (true) {
+            val now = currentTime()
+            clock.value = tvhLiveClockSample(anchor, now, if (anchor != null) currentBuffer() else null)
+            kotlinx.coroutines.delay(tvhLiveClockDelayMs(now))
+        }
+    }
+    return clock
+}
+
+internal fun tvhLiveClockDelayMs(nowMs: Long): Long = 1_000L - Math.floorMod(nowMs, 1_000L)

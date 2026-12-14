@@ -1,6 +1,8 @@
 package com.ambient.tv.livetv
 
 import android.app.AlarmManager
+import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.dialogFooterStart
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -32,6 +34,7 @@ import com.ambient.tv.launcher.LauncherIntents
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.navigation.Destinations
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -237,11 +240,20 @@ class LiveTvReminderStore @Inject constructor(@ApplicationContext private val co
         return saved
     }
 
-    private companion object {
-        const val KEY = "reminders"
-        val lock = Any()
-        val shared = MutableStateFlow<List<LiveTvReminder>>(emptyList())
-        val sharedHomeVisible = MutableStateFlow(true)
+    internal companion object {
+        private const val KEY = "reminders"
+        private val lock = Any()
+        private val shared = MutableStateFlow<List<LiveTvReminder>>(emptyList())
+        private val sharedHomeVisible = MutableStateFlow(true)
+
+        /** Settings backup: whether the reminders row shows on Home. */
+        fun homeVisible(context: Context): Boolean =
+            context.getSharedPreferences("live_tv_reminders", Context.MODE_PRIVATE).getBoolean("home_visible", true)
+
+        fun restoreHomeVisible(context: Context, visible: Boolean) {
+            context.getSharedPreferences("live_tv_reminders", Context.MODE_PRIVATE).edit().putBoolean("home_visible", visible).apply()
+            sharedHomeVisible.value = visible
+        }
     }
 }
 
@@ -359,7 +371,7 @@ class LiveTvReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(context, reminder.id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .build()
-        runCatching { manager.notify(reminder.id, 0, notification) }
+        runBestEffort { manager.notify(reminder.id, 0, notification) }
     }
 
     private companion object { const val CHANNEL = "live_tv_reminders" }
@@ -493,11 +505,11 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
                         if (reminder.youtube) store.snooze(reminder.id) else store.remove(reminder.id)
                         LauncherIntents.post(reminder.route())
                     }
-                }, selected = true, enabled = moduleReady(reminder))
+                }, prominent = true, enabled = moduleReady(reminder))
                 TvActionButton(stringResource(R.string.programme_reminder_snooze), { closeSelection(); store.snooze(reminder.id) })
             }
             TvActionButton(stringResource(R.string.reminder_remove), { closeSelection(); store.remove(reminder.id) })
-            if (!reminder.due) TvActionButton(stringResource(R.string.common_back), closeSelection)
+            if (!reminder.due) TvActionButton(stringResource(R.string.common_back), closeSelection, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (reminder.youtube && reminder.due) Text(stringResource(

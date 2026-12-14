@@ -1,0 +1,25 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2033,7 +2033,8 @@
+     // True means EGL can safely publish this source, not necessarily that
+     // WSI succeeded. Never publish an image with unretired Vulkan reads.
+     invalidateNativeFrame();
++    // Even a disabled/detached WSI cannot authorize publication after failure.
++    if (hasFatalError() || shutdownReady) return false;
+     if (!softwarePresentation || !isStarted() || !nativeSdrWindow || nativeSdrDisabled)
+         return true;
+-    if (hasFatalError() || shutdownReady) return false;
+     // The software ABI supplies its own provenance; do not rely on a
+@@ -2300,7 +2301,10 @@
+     }
+     // On device loss, keep the imported source pinned until shutdown.
+     if (hasFatalError()) return false;
+-    if (!waitForSlotFrame(slot) || !source->retireRead(true)) return false;
++    if (!waitForSlotFrame(slot)) return false;
++    // A completed fence alone does not establish foreign ownership.
++    if (!source->retireRead(true))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retire software Vulkan source");
+     if (!recorded || (presented != VK_SUCCESS && presented != VK_SUBOPTIMAL_KHR)) {
+         disableNativeSdrSwapchain("software Vulkan shader or present failed; GLES retained");
+         return !hasFatalError();

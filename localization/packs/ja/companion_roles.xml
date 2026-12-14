@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">テレビに接続</string>
+    <string name="companion_pair_phone">スマートフォンをペアリング</string>
+    <string name="companion_tv_only_hint">スマートフォンで Companion を開き、QR コードを読み取ってください。このテレビは接続を受け付け、他のテレビは検索しません。</string>
+    <string name="companion_role_required">端末の役割がサポートされていません。両方の端末でアプリを更新し、スマートフォンをテレビに接続してください。</string>
+</resources>

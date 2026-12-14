@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">Internet indisponibil – conexiunea WireGuard nu a fost pornită</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">ค่าเริ่มต้นส่วนกลาง</string>
+    <string name="moonlight_profile_scope">การตั้งค่าสำหรับ</string>
+    <string name="moonlight_profile_override">ใช้โปรไฟล์เฉพาะ</string>
+    <string name="moonlight_profile_override_hint">แทนที่ค่าเริ่มต้นส่วนกลางสำหรับพีซีเครื่องนี้ การเปลี่ยนแปลงจะมีผลในการเชื่อมต่อครั้งถัดไป</string>
+</resources>

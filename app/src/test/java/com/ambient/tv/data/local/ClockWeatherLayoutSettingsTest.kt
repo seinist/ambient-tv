@@ -24,9 +24,11 @@ class ClockWeatherLayoutSettingsTest {
         val defaults = ClockSettings()
         assertEquals(ClockSettings.WEATHER_LAYOUT_INTEGRATED, defaults.resolvedWeatherLayout())
         assertEquals(ClockSettings.WEATHER_LAYOUT_BELOW, defaults.resolvedWeatherLayout(screensaver = true))
+        assertEquals(ClockSettings.WEATHER_LAYOUT_BELOW, defaults.resolvedWeatherLayout(tv = true))
         val explicit = defaults.copy(weatherLayout = ClockSettings.WEATHER_LAYOUT_RIGHT)
         assertEquals(ClockSettings.WEATHER_LAYOUT_RIGHT, explicit.resolvedWeatherLayout())
         assertEquals(ClockSettings.WEATHER_LAYOUT_RIGHT, explicit.resolvedWeatherLayout(screensaver = true))
+        assertEquals(ClockSettings.WEATHER_LAYOUT_RIGHT, explicit.resolvedWeatherLayout(tv = true))
     }
 
     @Test fun oldBackupsAndInvalidLayoutsRemainSafe() {

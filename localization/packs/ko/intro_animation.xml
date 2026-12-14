@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">시작 애니메이션</string>
+    <string name="settings_intro_animation_hint">시작할 때 선택한 색상으로 최대 5초 동안 표시합니다. 연결은 백그라운드에서 계속됩니다.</string>
+    <string name="settings_intro_off">끄기</string>
+    <string name="settings_intro_bloom">빛의 장</string>
+    <string name="settings_intro_horizon">새벽</string>
+    <string name="settings_intro_signature">시그니처</string>
+    <string name="settings_intro_prism">프리즘</string>
+    <string name="settings_intro_preview">미리 보기</string>
+    <string name="intro_skip_hint">아무 키나 눌러 계속</string>
+    <string name="intro_skip_touch_hint">탭하여 계속</string>
+</resources>

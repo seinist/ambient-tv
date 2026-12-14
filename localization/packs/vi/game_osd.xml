@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Kết thúc trò chơi</string>
+    <string name="game_rewind">Tua lại</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f giây</string>
+    <string name="game_rewind_hold">Giữ để tua lại</string>
+    <string name="game_rewind_timeline_live">Hiện tại</string>
+    <string name="game_rewind_timeline_back">%1$.1f giây trước</string>
+    <string name="game_reset_failed">Không thể khởi động lại trò chơi</string>
+    <string name="game_netplay_synchronizing">Đang đồng bộ hóa trạng thái trò chơi…</string>
+</resources>

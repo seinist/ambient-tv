@@ -61,6 +61,11 @@ internal object SystemModuleAvailability {
     val smartTubeOffered: Boolean get() = state(SystemModule.SMARTTUBE).usable
     val monogramOffered: Boolean get() = state(SystemModule.MONOGRAM).usable
     val spotifyOffered: Boolean get() = state(SystemModule.SPOTIFY).usable
+    /** Lazily loaded engines (SVP loads only when interpolation is used): offered while
+     * installed or bundled and not failed, so a missing module leaves no visible control. */
+    val svpOffered: Boolean get() = state(SystemModule.SVP).runtime.let {
+        it != ModuleRuntimeState.MISSING && it != ModuleRuntimeState.FAILED
+    }
 }
 
 internal class ModuleAvailabilityRegistry(private val bundled: (SystemModule) -> Boolean) {

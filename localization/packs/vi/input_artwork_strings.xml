@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Lên</string>
+    <string name="input_artwork_down">Xuống</string>
+    <string name="input_artwork_left">Trái</string>
+    <string name="input_artwork_right">Phải</string>
+    <string name="input_artwork_space">Dấu cách</string>
+    <string name="input_artwork_power">Nguồn</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Trang chủ</string>
+    <string name="input_artwork_back">Quay lại</string>
+    <string name="input_artwork_play_pause">Phát/tạm dừng</string>
+    <string name="input_artwork_red">Đỏ</string>
+    <string name="input_artwork_green">Xanh lá</string>
+    <string name="input_artwork_yellow">Vàng</string>
+    <string name="input_artwork_blue">Xanh dương</string>
+</resources>

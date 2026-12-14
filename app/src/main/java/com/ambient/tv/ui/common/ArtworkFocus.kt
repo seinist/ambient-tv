@@ -26,6 +26,8 @@ import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import com.ambient.tv.network.ArtworkNetworkState
+import com.ambient.tv.network.artworkNetworkAccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,19 +71,22 @@ data class ArtworkFocusCrop(val alignment: Alignment, val ready: Boolean)
  * revisited artwork is ready as soon as it has loaded.
  */
 @Composable
-fun rememberArtworkFocusCrop(model: String?, headers: Map<String, String>, visibleFraction: Float?, imageRevision: String? = null): ArtworkFocusCrop {
+fun rememberArtworkFocusCrop(
+    model: String?, headers: Map<String, String>, visibleFraction: Float?, imageRevision: String? = null,
+    cacheOnly: Boolean = false,
+): ArtworkFocusCrop {
     val context = LocalContext.current.applicationContext
     val identity = remember(model, headers, imageRevision) { model?.let { artworkFocusKey(it, headers, imageRevision) } }
     var focus by remember(identity) { mutableStateOf(identity?.let { ArtworkFocusStore.cachedMemory(it) }) }
     var detectionDone by remember(identity) { mutableStateOf(false) }
     val worthDetecting = model != null && visibleFraction != null && visibleFraction < 0.85f
-    LaunchedEffect(identity, worthDetecting) {
+    LaunchedEffect(identity, worthDetecting, cacheOnly) {
         if (!worthDetecting || focus != null) return@LaunchedEffect
         val imageKey = identity ?: return@LaunchedEffect
         // Database open/read and selective pruning must not block TV focus.
         focus = withContext(Dispatchers.IO) { ArtworkFocusStore.cached(context, imageKey) }
         // A slow device shows the default crop rather than holding the image back.
-        if (focus == null) focus = withTimeoutOrNull(1_500) { ArtworkFocusStore.detect(context, model, headers, imageKey) }
+        if (focus == null) focus = withTimeoutOrNull(1_500) { ArtworkFocusStore.detect(context, model, headers, imageKey, cacheOnly) }
         detectionDone = true
     }
     val target = focus?.takeIf { it.isSpecified } ?: DefaultArtworkFocus
@@ -100,7 +105,6 @@ fun cropVisibleFraction(image: Size, container: IntSize): Float? {
 /** Per-image focus points. [Offset.Unspecified] records "analyzed, no faces". Keys are hashes,
  * so the image URLs (which can carry access tokens) never reach disk. */
 private object ArtworkFocusStore {
-    private const val ANALYSIS_SIZE = 640
     private val memory = LruCache<String, Offset>(256)
     private val analysisGate = Mutex()
     @Volatile private var disk: ArtworkFocusCache? = null
@@ -122,12 +126,13 @@ private object ArtworkFocusStore {
         return focus
     }
 
-    suspend fun detect(context: Context, url: String, headers: Map<String, String>, key: String): Offset? = analysisGate.withLock {
+    suspend fun detect(context: Context, url: String, headers: Map<String, String>, key: String,
+        cacheOnly: Boolean): Offset? = analysisGate.withLock {
         // Several visible layers can request one image. Do not decode/analyze it twice, and keep
         // face detection from competing with the two visible-artwork decoder slots.
         memory.get(key)?.let { return@withLock it }
         val focus = try {
-            val bitmap = loadAnalysisBitmap(context, url, headers) ?: return@withLock null
+            val bitmap = loadAnalysisBitmap(context, url, headers, cacheOnly) ?: return@withLock null
             withContext(Dispatchers.Default) { faceFocus(bitmap) }
         } catch (e: CancellationException) {
             throw e
@@ -146,54 +151,97 @@ private object ArtworkFocusStore {
         focus
     }
 
-    private suspend fun loadAnalysisBitmap(context: Context, url: String, headers: Map<String, String>): Bitmap? {
-        // Runs after the banner itself loaded, so this is served from Coil's disk cache.
-        val request = ImageRequest.Builder(context)
-            .data(url)
-            .size(ANALYSIS_SIZE)
-            .allowHardware(false)
-            .bitmapConfig(Bitmap.Config.RGB_565)
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .requestHeaders(headers)
-            .build()
+    private suspend fun loadAnalysisBitmap(context: Context, url: String, headers: Map<String, String>,
+        cacheOnly: Boolean): Bitmap? {
+        // The visible banner normally populated Coil's disk cache, but it may
+        // have been served from memory or evicted. A locked preview must never
+        // turn that miss into a remote fetch through the analysis path.
+        val request = artworkFocusAnalysisRequest(context, url, headers, cacheOnly)
         val result = context.imageLoader.execute(request) as? SuccessResult ?: return null
         return (result.image as? coil3.BitmapImage)?.bitmap
     }
 
     /** Weighted center of the dominant faces, or [Offset.Unspecified] when there are none. */
-    private fun faceFocus(source: Bitmap): Offset {
-        // FaceDetector only accepts RGB_565 bitmaps of even width.
-        val evenWidth = source.width and 1.inv()
-        val bitmap = when {
-            evenWidth < 2 || source.height < 2 -> return Offset.Unspecified
-            source.config == Bitmap.Config.RGB_565 && evenWidth == source.width -> source
-            else -> Bitmap.createBitmap(source, 0, 0, evenWidth, source.height)
-                .copy(Bitmap.Config.RGB_565, false)
-        }
-        val faces = arrayOfNulls<FaceDetector.Face>(8)
-        val count = FaceDetector(bitmap.width, bitmap.height, faces.size).findFaces(bitmap, faces)
-        val found = faces.take(count).filterNotNull()
-            .filter { it.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD }
-        val largest = found.maxOfOrNull { it.eyesDistance() } ?: return Offset.Unspecified
-        // Background faces would pull the crop away from the leads.
-        val dominant = found.filter { it.eyesDistance() >= largest * 0.45f }
-        val point = android.graphics.PointF()
-        var weightSum = 0f
-        var x = 0f
-        var y = 0f
-        dominant.forEach { face ->
-            face.getMidPoint(point)
-            val eyes = face.eyesDistance()
-            val weight = eyes * eyes
-            x += point.x * weight
-            // The midpoint lies between the eyes; the face's center is a bit lower.
-            y += (point.y + eyes * 0.35f) * weight
-            weightSum += weight
-        }
-        return Offset(
-            (x / weightSum / bitmap.width).coerceIn(0f, 1f),
-            (y / weightSum / bitmap.height).coerceIn(0f, 1f),
-        )
-    }
+    private fun faceFocus(source: Bitmap): Offset =
+        withArtworkFaceBitmap(source) { bitmap ->
+            val faces = arrayOfNulls<FaceDetector.Face>(8)
+            val count = FaceDetector(bitmap.width, bitmap.height, faces.size).findFaces(bitmap, faces)
+            // Compact the detector's own fixed-size array instead of allocating three lists.
+            // Keep the original enumeration order, confidence threshold and floating-point max.
+            require(count >= 0)
+            var eligible = 0
+            var largest = Float.NEGATIVE_INFINITY
+            for (index in 0 until minOf(count, faces.size)) {
+                val face = faces[index] ?: continue
+                if (face.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD) {
+                    val eyes = face.eyesDistance()
+                    largest = if (eligible == 0) eyes else maxOf(largest, eyes)
+                    faces[eligible++] = face
+                }
+            }
+            if (eligible == 0) return@withArtworkFaceBitmap Offset.Unspecified
+            // Background faces would pull the crop away from the leads.
+            val threshold = largest * 0.45f
+            val point = android.graphics.PointF()
+            var weightSum = 0f
+            var x = 0f
+            var y = 0f
+            for (index in 0 until eligible) {
+                val face = checkNotNull(faces[index])
+                if (face.eyesDistance() >= threshold) {
+                    face.getMidPoint(point)
+                    val eyes = face.eyesDistance()
+                    val weight = eyes * eyes
+                    x += point.x * weight
+                    // The midpoint lies between the eyes; the face's center is a bit lower.
+                    y += (point.y + eyes * 0.35f) * weight
+                    weightSum += weight
+                }
+            }
+            Offset(
+                (x / weightSum / bitmap.width).coerceIn(0f, 1f),
+                (y / weightSum / bitmap.height).coerceIn(0f, 1f),
+            )
+        } ?: Offset.Unspecified
+}
 
+/** Same bounded software decode as the visible-art analysis, with the caller's network policy. */
+internal fun artworkFocusAnalysisRequest(context: Context, url: String, headers: Map<String, String>,
+    cacheOnly: Boolean): ImageRequest = ImageRequest.Builder(context)
+    .data(url)
+    .size(640)
+    .allowHardware(false)
+    .bitmapConfig(Bitmap.Config.RGB_565)
+    .memoryCachePolicy(CachePolicy.DISABLED)
+    .requestHeaders(headers)
+    .artworkNetworkAccess(ArtworkNetworkState(), cacheOnly)
+    .build()
+
+/**
+ * FaceDetector requires RGB_565 and even width. Reuse an already suitable input or crop;
+ * release only temporary bitmaps created here, never Coil's decoded source (even on failure).
+ * The supplied block is synchronous and must not retain the analysis bitmap.
+ */
+internal fun <T> withArtworkFaceBitmap(source: Bitmap, analyze: (Bitmap) -> T): T? {
+    val evenWidth = source.width and 1.inv()
+    if (evenWidth < 2 || source.height < 2) return null
+    if (source.config == Bitmap.Config.RGB_565 && evenWidth == source.width) return analyze(source)
+
+    val cropped = Bitmap.createBitmap(source, 0, 0, evenWidth, source.height)
+    val bitmap = if (cropped.config == Bitmap.Config.RGB_565) {
+        cropped
+    } else {
+        // copy() with a different config returns a new bitmap. The intermediate
+        // crop is no longer needed during the native detector's allocation/work.
+        try {
+            checkNotNull(cropped.copy(Bitmap.Config.RGB_565, false))
+        } finally {
+            if (cropped !== source) cropped.recycle()
+        }
+    }
+    try {
+        return analyze(bitmap)
+    } finally {
+        if (bitmap !== source) bitmap.recycle()
+    }
 }

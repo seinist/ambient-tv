@@ -21,22 +21,18 @@ object VlcBackendAvailability {
             val module = if (SystemModule.VLC in SystemModuleHost.supported)
                 SystemModuleHost.loadSelected(SystemModule.VLC) else null
             external = module != null
-            if (module != null && module.entrypoint == null) {
+            if (module != null) {
                 val native = checkNotNull(module.nativeDirectory)
                 check(native.resolve("libvlc.so").isFile && native.resolve("libvlcjni.so").isFile)
                 // The patched Java loader uses precisely the already verified,
                 // host-classloader-owned libraries. No APK copy may be loaded.
                 System.setProperty("ambient.vlc.native.directory", native.absolutePath)
-            } else if (module == null) {
+            } else {
                 if (!SystemModuleAvailability.bundled(SystemModule.VLC)) return false
                 System.clearProperty("ambient.vlc.native.directory")
             }
-            VlcEngineRuntime.bind(module)
-            // A DEX entrypoint already performs its cold-start linkage probe.
-            if (module?.entrypoint == null) {
-                val instance = VlcEngineRuntime.engine.createLibrary(context.applicationContext, arrayListOf("--verbose=0"))
-                instance.release()
-            }
+            // Cold-start linkage probe of the selected native libraries.
+            org.videolan.libvlc.LibVLC(context.applicationContext, arrayListOf("--verbose=0")).release()
             ready = true
             return true
         } catch (e: Exception) {

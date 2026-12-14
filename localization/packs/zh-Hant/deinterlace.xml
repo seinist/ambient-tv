@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">負載很高，圖場順序固定。通常對直播電視來說太慢。</string>
+    <string name="deint_group_auto">自動 · 可變負載</string>
+    <string name="deint_group_light">低負載 · 較簡單的畫面</string>
+    <string name="deint_group_balanced">均衡 · 中等負載</string>
+    <string name="deint_group_double">動態更流暢 · 雙倍影格率</string>
+    <string name="deint_group_expert">特殊方法 · 請閱讀說明</string>
+    <string name="deint_group_film">電影 · 僅限電影</string>
+    <string name="deint_hint_auto">播放器選擇方法。不保證使用硬體去交錯。</string>
+    <string name="deint_hint_discard">負載很低。捨棄一個圖場，因此垂直細節減少。</string>
+    <string name="deint_hint_mean">負載很低。對圖場掃描線取平均值，因此垂直細節減少。</string>
+    <string name="deint_hint_blend">低負載。移動物體可能出現雙重邊緣。</string>
+    <string name="deint_hint_bob">動態流暢。細線可能閃爍。</string>
+    <string name="deint_hint_balanced">中等負載，畫面穩定。</string>
+    <string name="deint_hint_double">負載更高，動態更流暢，適合體育節目。</string>
+    <string name="deint_hint_w3fdif">中等負載。雙倍影格率版本更流暢，負載也更高。</string>
+    <string name="deint_hint_estdif">高負載。請在你的裝置上試用。</string>
+    <string name="deint_hint_nnedi">負載很高。通常對高畫質直播電視來說太慢。</string>
+    <string name="deint_hint_kernel">圖場順序固定。如果動態出現頓挫，請選擇其他方法。</string>
+    <string name="deint_hint_phosphor">可能留下移動殘影。</string>
+    <string name="deint_hint_ivtc">僅適用於採用 3:2 pulldown 的電影，不適用於一般直播電視。</string>
+    <string name="deint_hint_x">低至中等負載。部分畫面可能使用其他方法。</string>
+    <string name="deint_low_override">低耗電模式正在使用 %1$s。你的選擇仍會儲存。</string>
+    <string name="deint_failure">無法套用該方法。請嘗試自動或其他方法。</string>
+</resources>

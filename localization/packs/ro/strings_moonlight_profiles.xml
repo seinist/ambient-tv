@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Valori implicite globale</string>
+    <string name="moonlight_profile_scope">Setări pentru</string>
+    <string name="moonlight_profile_override">Folosește profil individual</string>
+    <string name="moonlight_profile_override_hint">Înlocuiește valorile implicite globale pentru acest PC. Modificările se aplică la următoarea conexiune.</string>
+</resources>

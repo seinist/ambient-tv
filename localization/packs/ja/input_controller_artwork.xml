@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">コントローラーのイラスト</string>
+    <string name="input_controller_artwork_credit">コントローラーのイラスト：Kieran McClung。</string>
+    <string name="input_controller_artwork_details">出典、変更内容、ライセンス</string>
+    <string name="input_controller_artwork_modifications">元の SVG パスを Android ベクターに変換し、余白を切り詰め、縦横比を保持してテーマ色を適用しました。</string>
+</resources>

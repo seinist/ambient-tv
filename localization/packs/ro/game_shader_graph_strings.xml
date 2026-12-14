@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Acest filtru necesită ieșire Vulkan nativă. Până la activare se afișează imaginea originală.</string>
+    <string name="game_shader_hdr_guided">Reconstrucție experimentală ghidată de HDR. Culorile HDR originale rămân o referință separată; modelul nu a fost antrenat nativ în HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Scalare cu precizie la nivel de pixel</string>
+    <string name="game_shader_pack_pixel_art">Upscalere pentru pixel art</string>
+    <string name="game_shader_pack_general">Upscalere generale și 3D</string>
+    <string name="game_shader_pack_neural">Upscalere neuronale</string>
+    <string name="game_shader_pack_interpolation">Interpolare</string>
+    <string name="game_shader_pack_classic">Filtre clasice de pixeli</string>
+    <string name="game_shader_pack_vulkan_only">Doar Vulkan</string>
+    <string name="game_shader_pack_optional">Opțional</string>
+    <string name="game_shader_pack_test_output">Testează ieșirea Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Reia jocul pentru a testa filtrul selectat înainte de a activa ieșirea pe tot ecranul.</string>
+    <string name="game_shader_pack_use_native">Folosește ieșirea Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Afișează filtrul nativ verificat pe tot ecranul la reluarea redării.</string>
+    <string name="game_shader_pack_native_unavailable">Ieșirea nativă nu este disponibilă pentru filtrul și setările de ecran curente.</string>
+</resources>

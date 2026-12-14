@@ -1,0 +1,64 @@
+diff --git a/modules/video_chroma/swscale.c b/modules/video_chroma/swscale.c
+--- a/modules/video_chroma/swscale.c
++++ b/modules/video_chroma/swscale.c
+@@ -610,10 +610,16 @@
+ {
+     plane_t *d = &p_dst->p[0];
+     const plane_t *s = &p_src->p[0];
+-
+-    for( unsigned y = 0; y < p_dst->format.i_height; y++ )
+-        for( unsigned x = 0; x < p_dst->format.i_width; x++ )
+-            d->p_pixels[y*d->i_pitch+x] = s->p_pixels[y*s->i_pitch+4*x+offset];
++    const unsigned width = p_dst->format.i_width;
++    if (!width)
++        return;
++    /* The alpha scratch picture has independent storage. */
++    for (unsigned y = 0; y < p_dst->format.i_height; y++) {
++        uint8_t *restrict out = d->p_pixels + (size_t)y * d->i_pitch;
++        const uint8_t *restrict in = s->p_pixels + (size_t)y * s->i_pitch + offset;
++        for (unsigned x = 0; x < width; x++)
++            out[x] = in[4*x];
++    }
+ }
+ 
+ static void InjectA( picture_t *p_dst, const picture_t *restrict p_src,
+@@ -621,14 +627,35 @@
+ {
+     plane_t *d = &p_dst->p[0];
+     const plane_t *s = &p_src->p[0];
+-
+-    for( unsigned y = 0; y < p_src->format.i_height; y++ )
+-        for( unsigned x = 0; x < p_src->format.i_width; x++ )
+-            d->p_pixels[y*d->i_pitch+4*x+offset] = s->p_pixels[y*s->i_pitch+x];
++    const unsigned width = p_src->format.i_width;
++    if (!width)
++        return;
++    /* The alpha scratch picture has independent storage. */
++    for (unsigned y = 0; y < p_src->format.i_height; y++) {
++        uint8_t *restrict out = d->p_pixels + (size_t)y * d->i_pitch + offset;
++        const uint8_t *restrict in = s->p_pixels + (size_t)y * s->i_pitch;
++        for (unsigned x = 0; x < width; x++)
++            out[4*x] = in[x];
++    }
+ }
+ 
+ static void FillA( plane_t *d, unsigned i_offset )
+ {
++    if (d->i_visible_pitch <= 0 || d->i_visible_lines <= 0)
++        return;
++    if (d->i_pixel_pitch == 1 && i_offset == 0) {
++        for (int y = 0; y < d->i_visible_lines; y++)
++            memset(d->p_pixels + (size_t)y * d->i_pitch, 0xff, d->i_visible_pitch);
++        return;
++    }
++    if (d->i_pixel_pitch == 4) {
++        for (int y = 0; y < d->i_visible_lines; y++) {
++            uint8_t *out = d->p_pixels + (size_t)y * d->i_pitch + i_offset;
++            for (int x = 0; x < d->i_visible_pitch; x += 4)
++                out[x] = 0xff;
++        }
++        return;
++    }
+     for( int y = 0; y < d->i_visible_lines; y++ )
+         for( int x = 0; x < d->i_visible_pitch; x += d->i_pixel_pitch )
+             d->p_pixels[y*d->i_pitch+x+i_offset] = 0xff;

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Umístění úložiště</string>
+    <string name="settings_page_storage_hint">Přesuňte mezipaměti, databáze a knihovnu her na externí disk</string>
+    <string name="settings_storage_intro">Velká obnovitelná data lze uložit na externí disk (USB flash disk, USB disk, karta SD), když dochází vnitřní úložiště. Nastavení, přihlášení, uložené hry a průběh sledování zůstávají uvnitř.</string>
+    <string name="settings_storage_location">Disk</string>
+    <string name="settings_storage_no_drive">Není připojen externí disk. Připojte USB flash disk nebo kartu SD a znovu otevřete tuto stránku.</string>
+    <string name="settings_storage_internal">Vnitřní úložiště (volné: %1$s)</string>
+    <string name="settings_storage_internal_short">vnitřní úložiště</string>
+    <string name="settings_storage_drive">%1$s (volné: %2$s)</string>
+    <string name="settings_storage_drive_generic">Externí disk</string>
+    <string name="settings_storage_groups">Co přesunout</string>
+    <string name="settings_storage_groups_hint">Knihovna her obsahuje získaná metadata. Uložení na disk zabrání opakovanému načítání her a získávání metadat po přeinstalaci.</string>
+    <string name="settings_storage_group_caches">Mezipaměti a databáze (obrázky, programový průvodce, mezipaměť procházení, zvukové štítky, IPTV)</string>
+    <string name="settings_storage_group_games">Knihovna her a mezipaměť ROM</string>
+    <string name="settings_storage_app_folder_hint">Bez oprávnění „Přístup ke všem souborům“ jsou data ve složce aplikace na disku a při odinstalaci se odstraní. S oprávněním jsou uložena ve složce „AmbientTV“ a zůstanou zachována.</string>
+    <string name="settings_storage_existing">Data na disku</string>
+    <string name="settings_storage_existing_hint">Disk již obsahuje data Ambient TV (naposledy použito: %1$s).</string>
+    <string name="settings_storage_existing_use">Použít stávající data</string>
+    <string name="settings_storage_existing_replace">Přepsat aktuálními daty</string>
+    <string name="settings_storage_current">Aktuálně: %1$s, využito %2$s</string>
+    <string name="settings_storage_missing">Vybraný disk chybí. Ambient TV běží z vnitřního úložiště; data na disku zůstávají nedotčena.</string>
+    <string name="settings_storage_apply">Použít a restartovat</string>
+    <string name="settings_storage_restart_hint">Ambient TV se restartuje a přesune data před jejich otevřením.</string>
+    <string name="storage_drive_removed">Disk s daty Ambient TV byl odpojen. Připojte jej znovu; do té doby nelze načíst část obsahu.</string>
+</resources>

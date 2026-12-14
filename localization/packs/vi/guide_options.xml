@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">Tùy chọn hướng dẫn chương trình</string>
+    <string name="guide_options_hint">Kết hợp loại kênh, cách thu và nhóm. Thông tin thiếu được hiển thị là Không xác định.</string>
+    <string name="guide_sort_number">Số kênh</string>
+    <string name="guide_sort_name">Tên</string>
+    <string name="guide_kind">Loại kênh</string>
+    <string name="guide_tv">TV</string>
+    <string name="guide_radio">Radio</string>
+    <string name="guide_unknown">Không xác định</string>
+    <string name="guide_access">Thu sóng</string>
+    <string name="guide_fta">Phát sóng miễn phí (FTA)</string>
+    <string name="guide_encrypted">Mã hóa</string>
+    <string name="guide_group">Nhóm kênh</string>
+    <string name="guide_category">Danh mục</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">Dữ liệu chương trình</string>
+    <string name="guide_all_channels">Tất cả kênh</string>
+    <string name="guide_with_epg">Chỉ kênh có dữ liệu chương trình</string>
+    <string name="guide_no_matches">Không có kênh nào khớp với bộ lọc này</string>
+    <string name="guide_count">%1$d kênh</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">Không có dữ liệu chương trình</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

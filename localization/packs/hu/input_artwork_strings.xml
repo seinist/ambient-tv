@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Fel</string>
+    <string name="input_artwork_down">Le</string>
+    <string name="input_artwork_left">Balra</string>
+    <string name="input_artwork_right">Jobbra</string>
+    <string name="input_artwork_space">Szóköz</string>
+    <string name="input_artwork_power">Bekapcsolás</string>
+    <string name="input_artwork_menu">Menü</string>
+    <string name="input_artwork_home">Kezdőlap</string>
+    <string name="input_artwork_back">Vissza</string>
+    <string name="input_artwork_play_pause">Lejátszás/szünet</string>
+    <string name="input_artwork_red">Piros</string>
+    <string name="input_artwork_green">Zöld</string>
+    <string name="input_artwork_yellow">Sárga</string>
+    <string name="input_artwork_blue">Kék</string>
+</resources>

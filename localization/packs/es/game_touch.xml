@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Diseño táctil</string>
+    <string name="game_touch_customization_hint">Para jugar en el teléfono y controlar juegos en el televisor.</string>
+    <string name="game_touch_size">Tamaño de los controles</string>
+    <string name="game_touch_opacity">Opacidad de los controles</string>
+    <string name="game_touch_button_haptics">Vibración de botones</string>
+    <string name="game_touch_button_haptics_hint">Vibración suave al pulsar botones, excepto la cruceta y los sticks analógicos.</string>
+    <string name="game_touch_portrait_position">Posición en vertical</string>
+    <string name="game_touch_landscape_position">Posición en horizontal</string>
+    <string name="game_touch_position_upper">Más arriba</string>
+    <string name="game_touch_position_middle">Centro</string>
+    <string name="game_touch_position_lower">Más abajo</string>
+    <string name="game_touch_deadzone">Zona muerta del stick</string>
+    <string name="game_touch_diagonals">Diagonales de la cruceta</string>
+    <string name="game_touch_diagonals_narrow">Estrechas</string>
+    <string name="game_touch_diagonals_equal">Equilibradas</string>
+    <string name="game_touch_diagonals_wide">Anchas</string>
+    <string name="game_touch_hide_gamepad">Ocultar al usar un mando</string>
+    <string name="game_touch_hide_gamepad_hint">Se oculta al usar un mando conectado. Usa el botón del mando para volver a mostrar los controles en pantalla.</string>
+    <string name="game_touch_show">Mostrar controles táctiles</string>
+    <string name="game_touch_system_layout">Original (automático)</string>
+    <string name="game_touch_full_retropad">Genérico (RetroPad)</string>
+    <string name="game_touch_profile_global">Perfil de mando predeterminado</string>
+    <string name="game_touch_profile_system">Perfil de mando para este sistema</string>
+    <string name="game_touch_profile_game">Perfil de mando para este juego</string>
+    <string name="game_touch_profile_inherit">Usar perfil heredado</string>
+</resources>

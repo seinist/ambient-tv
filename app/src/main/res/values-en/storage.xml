@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Storage location</string>
+    <string name="settings_page_storage_hint">Put caches, databases and the game library on an external drive</string>
+    <string name="settings_storage_intro">Large, rebuildable data can live on an external drive (USB stick, USB disk, SD card) when internal storage runs low. Settings, sign-ins, save games and watch progress stay internal.</string>
+    <string name="settings_storage_location">Drive</string>
+    <string name="settings_storage_no_drive">No external drive connected. Plug in a USB stick or SD card and open this page again.</string>
+    <string name="settings_storage_internal">Internal storage (%1$s free)</string>
+    <string name="settings_storage_internal_short">internal storage</string>
+    <string name="settings_storage_drive">%1$s (%2$s free)</string>
+    <string name="settings_storage_drive_generic">External drive</string>
+    <string name="settings_storage_groups">What to move</string>
+    <string name="settings_storage_groups_hint">The game library holds the scraped metadata. On the drive it means games are not read in and scraped again after a reinstall.</string>
+    <string name="settings_storage_group_caches">Caches and databases (images, programme guide, browse cache, audio tags, IPTV)</string>
+    <string name="settings_storage_group_games">Game library and ROM cache</string>
+    <string name="settings_storage_app_folder_hint">Without the "All files access" permission the data lives in the app\'s folder on the drive and is deleted when the app is uninstalled. With the permission it lives in the "AmbientTV" folder and is kept.</string>
+    <string name="settings_storage_existing">Data on the drive</string>
+    <string name="settings_storage_existing_hint">The drive already holds Ambient TV data (last used %1$s).</string>
+    <string name="settings_storage_existing_use">Use the existing data</string>
+    <string name="settings_storage_existing_replace">Overwrite with the current data</string>
+    <string name="settings_storage_current">Current: %1$s, using %2$s</string>
+    <string name="settings_storage_missing">The chosen drive is missing. Ambient TV is running from internal storage; the data on the drive is left untouched.</string>
+    <string name="settings_storage_apply">Apply and restart</string>
+    <string name="settings_storage_restart_hint">Ambient TV restarts and moves the data before anything opens it.</string>
+    <string name="storage_drive_removed">The drive with Ambient TV\'s data was removed. Plug it back in; until then some content cannot load.</string>
+</resources>

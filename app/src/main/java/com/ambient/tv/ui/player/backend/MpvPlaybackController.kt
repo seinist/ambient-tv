@@ -38,20 +38,31 @@ class MpvPlaybackController(
     nativeHdrPreferred: Boolean = false,
     liveStream: Boolean = false,
     declaredHdr: com.ambient.tv.ui.player.HdrStandard? = null,
+    /** [declaredHdr] comes from the stream's codec string ([mpvDeclaredColourOptions]). */
+    declaredColourFromCodec: Boolean = false,
     val audioOnly: Boolean = false,
     private val preferOriginalAudio: Boolean = false,
     reopeningTimeshift: Boolean = false,
     broadcastSource: Boolean = liveStream,
     /** gpu-next/Vulkan HDR passthrough chosen by [mpvHdrGpuDecision]. */
     val hdrGpuPassthrough: Boolean = false,
+    zeroCopyScope: String? = null,
+    expectedLibraryVideo: Boolean = false,
+    internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, SubtitleDelayTarget, com.ambient.tv.ui.player.FrameStepTarget {
     val audioSession = AudioSession(videoImagePreferences(context), "mpv", audioPassthroughEnabled, audioOnly = audioOnly)
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("mpv-control").apply { start() }
     private val worker = Handler(thread.looper)
     private var engine: MpvPlaybackEngine? = null // owner thread only
+    // Declared before the owner thread can start and construct the engine.
+    private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
     private var ownedSurface: Surface? = null // independent Surface reference; owner thread only
+    private var ownedHdrSurfaceGeneration: Long? = null // owner thread, set only after native attach
+    @Volatile private var hdrSurfaceObservation: MpvHdrSurfaceSample? = null // not Compose telemetry
     private var surfaceIdentity: Surface? = null // UI's SurfaceHolder identity
+    private var retiringSurfaceIdentity: Surface? = null // last requested detach, UI thread only
+    @Volatile private var surfaceGeneration = 0L // main writes, owner validates before attaching
     private val surfaceGate = MpvSurfaceDetachGate()
     @Volatile private var released = false
     @Volatile private var lastProgress = SystemClock.elapsedRealtime()
@@ -75,7 +86,7 @@ class MpvPlaybackController(
     private val expectedGpuFilters = runCatching {
         initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions, nativeHdrPreferred,
             hdrGpuPassthrough, declaredHdr != null &&
-                !nativeHdrSurfacePreferred(declaredHdr, HdrSupport.displayStandards(context))).gpu
+                !nativeHdrSurfacePreferred(declaredHdr, HdrSupport.displayStandards(context)), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr).gpu
     }.getOrDefault(false)
     private var state by mutableStateOf(MpvEngineState(imageOptions = initialImageOptions.normalized(),
         status = PlaybackStatus(positionMs = initialStartPositionMs), supportsGpuFilters = expectedGpuFilters))
@@ -94,10 +105,12 @@ class MpvPlaybackController(
     }
     private val queries = ConcurrentHashMap<String, Query>()
     private val sampledValues = mutableMapOf<String, Any?>() // owner thread only
+    private var publishedReadings: Map<String, Any?> = emptyMap() // owner thread only
+    private var lastTickSampleAt = 0L // main thread only
     private var sampledMediaInfoGeneration = -1 // owner thread only
     private val previousAudioRelease = nativeAudioReleases.snapshot()
     private val createdAt = SystemClock.elapsedRealtime()
-    /** Completed once the previous player closed, failed to close, or [PREVIOUS_RELEASE_LIMIT_MS] passed. */
+    /** Completed only once ownership settles or this controller is cancelled. */
     private val ownerReady = java.util.concurrent.CompletableFuture<PreviousReleaseOutcome>()
     /**
      * The previous player (MPV, VLC or live Media3) is still closing its output. Shown as a short
@@ -138,9 +151,28 @@ class MpvPlaybackController(
                 Timber.w(report)
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("playback", report)
                 com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", report)
+                // Where mpv, the codec and the GPU driver wait right now (a lock, a driver call).
+                Thread({
+                    com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
+                        "MPV unresponsive, " + com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
+                }, "mpv-stall-snapshot").start()
+                // Heavy picture processing that stalls the player is reset for every later
+                // start now, even if this player still closes cleanly afterwards.
+                com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context, "mpv")
+                // A freeze while the zero-copy route plays: later starts of this format use
+                // copy-back (still hardware). Opening stalls can be the network, not the route.
+                if (!openingPhase) ownerStep.zeroCopyFormat?.let { format ->
+                    if (recordMpvZeroCopyHang(com.ambient.tv.ui.player.videoImagePreferences(context), format))
+                        Timber.w("MPV froze on zero-copy %s; later starts of %s use copy-back", format, format)
+                }
             }
             backendUnresponsive = stalled
-            mailbox.submit("sample") { sample() }
+            val fast = openingPhase || playIntent || pendingSeek.isPending || stalled ||
+                queries.values.any { now - it.requested <= 2_500L }
+            if (fast || now - lastTickSampleAt >= 1_000L) {
+                lastTickSampleAt = now
+                mailbox.submit("sample") { sample() }
+            }
             main.postDelayed(this, 250L)
         }
     }
@@ -148,22 +180,43 @@ class MpvPlaybackController(
     init {
         audioSession.apply = { _, _ -> main.post { command("audio") { applyAudioOptions() } } }
         audioSession.routeChanged = { _, _ -> main.post { command("audio") { applyAudioOptions() } } }
+        audioSession.routeDeviceChanged = { _, _ -> main.post { command("audio-route") { reopenAudioOutput() } } }
         audioSession.startRouteMonitoring(context)
         previousAudioRelease.whenSettled(delay = { ms, block -> main.postDelayed(block, ms) }) { outcome ->
             // Construction can happen inside remember(). Cross the main queue once so that
             // composition commits before the owner reads AudioSession's Compose state.
             main.post {
+                if (released) return@post
                 waitingForPreviousPlayer = false
-                ownerReady.complete(outcome)
+                if (outcome == PreviousReleaseOutcome.TIMED_OUT) {
+                    failure = context.getString(com.ambient.tv.R.string.audio_output_release_failed)
+                    // Keep the initialization and queued transport commands pending. A late
+                    // release is not a permanent failure of this controller.
+                    val weak = java.lang.ref.WeakReference(this@MpvPlaybackController)
+                    val previous = previousAudioRelease
+                    val handler = main
+                    previous.future.whenComplete { _, _ ->
+                        handler.post {
+                            val target = weak.get() ?: return@post
+                            if (!target.released) {
+                                if (!previous.blocked) target.failure = null
+                                target.ownerReady.complete(requireNotNull(previousReleaseOutcome(true, previous.failed, 0L, blocked = previous.blocked)))
+                            }
+                        }
+                    }
+                } else ownerReady.complete(outcome)
             }
         }
         mailbox.submit("initialize") {
             // Already settled: the mailbox only runs once ownerReady completed. Never blocks.
-            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT)
+            if (released) return@submit
+            val outcome = ownerReady.getNow(PreviousReleaseOutcome.TIMED_OUT) ?: PreviousReleaseOutcome.TIMED_OUT
             val waited = SystemClock.elapsedRealtime() - createdAt
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "release_gate_settled", startupTraceNs,
+                "outcome=$outcome stage_ms=$waited")
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "previous player $outcome after $waited ms")
             when (outcome) {
-                PreviousReleaseOutcome.TIMED_OUT -> {
+                PreviousReleaseOutcome.BLOCKED, PreviousReleaseOutcome.TIMED_OUT -> {
                     Timber.w("MPV start: previous player still closing after %d ms; not starting", waited)
                     main.post { if (!released) failure = context.getString(com.ambient.tv.R.string.audio_output_release_failed) }
                     return@submit
@@ -178,7 +231,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
             ownerStep.mark("initialize:first_sample")
             sample()
         }
@@ -225,17 +278,21 @@ class MpvPlaybackController(
         val generation = player.mediaInfoGeneration
         if (mpvMediaInfoChanged(sampledMediaInfoGeneration, generation)) queries.values.forEach { it.sampled = 0L }
         sampledMediaInfoGeneration = generation
-        for ((key, query) in queries) {
-            if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
-                sampledValues[key] = query.read(player)
-                query.sampled = now
+        // The independently demanded cadence/SVP getters can nest the same native reads.
+        // Scope sharing to these read-only owner queries, never status/watchdogs or commands.
+        player.sampleTelemetry {
+            for ((key, query) in queries) {
+                if (now - query.requested <= 2_500L && (query.sampled == 0L || now - query.sampled >= query.spacing)) {
+                    sampledValues[key] = query.read(player)
+                    query.sampled = now
+                }
             }
         }
         val next = MpvEngineState(
             confirmed = true,
-            status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
+            status = status, wantsToPlay = player.wantsToPlay(), seekable = player.canSeekNow(), supportsGpuFilters = player.supportsGpuFilters, gpuRenderAtPanel = player.gpuRenderAtPanel, gpuLowEndPlainOutput = player.gpuLowEndPlainOutput, sdrSurfaceDataSpace = player.sdrSurfaceDataSpace,
             renderSurfaceSize = player.renderSurfaceSize,
-            usesFrameInterpolation = player.usesFrameInterpolation, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
+            usesFrameInterpolation = player.usesFrameInterpolation, displayRateMultiplier = player.displayRateMultiplier, displayRateCap = player.displayRateCap, interpolationFollowsSource = player.interpolationFollowsSource, smoothingState = player.smoothingState, smoothingRates = player.smoothingRates, accelerationFallback = player.accelerationFallback, shieldSoftwareStatus = player.shieldSoftwareStatus,
             imageOptions = player.imageOptions, imageOptionWarnings = player.imageOptionWarnings.toList(),
             deinterlaceModeKey = player.deinterlaceModeKey, deinterlaceFilterKey = player.deinterlaceFilterKey,
             deinterlaceBackoffGeneration = player.deinterlaceBackoffGeneration, deinterlaceFailed = player.deinterlaceFailed,
@@ -250,7 +307,8 @@ class MpvPlaybackController(
             restoredOutputAudioSelection = player.restoredOutputAudioSelection,
             restoreOutput = player.captureOutputRestartState(),
         )
-        val readings = sampledValues.toMap()
+        if (publishedReadings != sampledValues) publishedReadings = sampledValues.toMap()
+        val readings = publishedReadings
         val completed = appliedRevision
         lastProgress = SystemClock.elapsedRealtime()
         main.post {
@@ -280,10 +338,16 @@ class MpvPlaybackController(
     val engineConfirmed get() = state.confirmed
     /** The GPU output uses panel coordinates; Auto may otherwise keep the original window. */
     val gpuRenderAtPanel get() = state.gpuRenderAtPanel
+    val gpuLowEndPlainOutput get() = state.gpuLowEndPlainOutput
     val renderSurfaceSize get() = state.renderSurfaceSize
     val sdrSurfaceDataSpace get() = state.sdrSurfaceDataSpace
     override val usesRendererScaling get() = supportsGpuFilters
     override val usesFrameInterpolation get() = state.usesFrameInterpolation
+    override val displayRateMultiplier get() = state.displayRateMultiplier
+    override val displayRateCap get() = state.displayRateCap
+    override val interpolationFollowsSource get() = state.interpolationFollowsSource
+    val smoothingState get() = state.smoothingState
+    val smoothingRates get() = state.smoothingRates
     val accelerationFallback get() = state.accelerationFallback
     val shieldSoftwareStatus get() = state.shieldSoftwareStatus
     val imageOptions get() = pendingImage?.second ?: state.imageOptions
@@ -348,6 +412,10 @@ class MpvPlaybackController(
         pendingImage = (revision + 1) to next
         command("image-options") { updateImageOptions(next) }
     }
+    /** LOGCAT_DIAGNOSTICS benchmarking only (DiagnosticImageReceiver): one raw mpv property. */
+    internal fun diagnosticProperty(name: String, value: String) {
+        command("diag-property-$name") { diagnosticProperty(name, value) }
+    }
     fun setDeinterlace(enabled: Boolean, filter: String = "auto", automatic: Boolean = false) {
         pendingDeinterlace = (revision + 1) to ((if (!enabled) "off" else if (automatic) "auto" else "on") to filter)
         command("deinterlace") { setDeinterlace(enabled, filter, automatic) }
@@ -379,6 +447,18 @@ class MpvPlaybackController(
     fun durationMs() = state.status.durationMs
     fun isPlaying() = !released && state.status.playing
     fun isPaused() = !isPlaying()
+    override fun preparation(): com.ambient.tv.ui.player.PlaybackPreparation? =
+        preparationState.current.takeUnless { released }
+
+    /** The engine re-checks the hold on its owner thread; a finished analysis ignores this. */
+    override fun skipPreparation(): Boolean {
+        if (released || preparationState.current == null) return false
+        hostRequestedPlay = true
+        playIntent = true
+        preparationState.clear()
+        command("hdr-preparation") { this.skipPreparation() }
+        return true
+    }
     override fun play() { hostRequestedPlay = true; playIntent = true; command("play-state") { play() } }
     override fun pause() { hostRequestedPlay = false; playIntent = false; command("play-state") { pause() } }
     override fun setOutputMuted(muted: Boolean) { command("output-mute") { setOutputMuted(muted) } }
@@ -417,7 +497,15 @@ class MpvPlaybackController(
         command("presentation") { applyVideoPresentation(presentation) }
     }
     fun surfaceSizeChanged(width: Int, height: Int) { command("surface-size") { surfaceSizeChanged(width, height) } }
-    fun displayRefreshRateChanged(refreshRate: Float) { command("display-rate") { displayRefreshRateChanged(refreshRate) } }
+    /**
+     * Called from every layout pass of the video host. It reaches whichever engine is current
+     * (the engine ignores an unchanged rate) but neither samples nor publishes a state: as a
+     * regular [command] each pass published a new snapshot, which recomposed and re-laid out
+     * the player, which reported the rate again, so the UI redrew on every display frame.
+     */
+    fun displayRefreshRateChanged(refreshRate: Float) {
+        if (!released) mailbox.submit("display-rate") { engine?.displayRefreshRateChanged(refreshRate) }
+    }
     fun selectVideo(id: Int?) { command("video-track") { selectVideo(id) } }
     fun selectAudio(id: Int?) { command("audio-track") { selectAudio(id) } }
     fun selectSubtitle(id: Int?) { command("subtitle-track") { selectSubtitle(id) } }
@@ -452,33 +540,63 @@ class MpvPlaybackController(
             Surface.CREATOR.createFromParcel(parcel)
         } finally { parcel.recycle() }
         surfaceIdentity = surface
+        val generation = ++surfaceGeneration
         // A queued detach must not be overwritten by a foreground reattach: retire
         // the previous VO before binding the (possibly surviving) SurfaceView again.
-        mailbox.submit("surface-attach", discard = { copy.release() }) {
+        val accepted = mailbox.submit("surface-attach", discard = { copy.release() }) {
             val player = engine
-            if (player == null) copy.release()
+            if (player == null || !copy.isValid || generation != surfaceGeneration || released) copy.release()
             else {
-                player.detachSurface()
-                ownedSurface?.release()
-                ownedSurface = copy
-                surfaceGate.attaching()
-                player.attachSurface(copy, width, height)
-                sample()
+                // Until ownership is transferred, the new reference must be released even
+                // if retiring the old VO throws. After transfer, retain it until confirmed detach.
+                var transferred = false
+                try {
+                    ownedHdrSurfaceGeneration = null
+                    player.detachSurface()
+                    ownedSurface?.release()
+                    // Detach may have blocked while a new Surface generation was requested.
+                    if (generation != surfaceGeneration || released || !copy.isValid) {
+                        ownedSurface = null
+                        return@submit
+                    }
+                    ownedSurface = copy
+                    transferred = true
+                    fun attachOwnedSurface() {
+                        if (generation != surfaceGeneration || released || !copy.isValid || ownedSurface !== copy) return
+                        surfaceGate.attaching()
+                        player.attachSurface(copy, width, height)
+                        ownedHdrSurfaceGeneration = generation
+                        queries["uiHdrStandard"]?.sampled = 0L
+                        sample()
+                    }
+                    // The mailbox already retired the prior window. Do not
+                    // bind a new decoder until cancelled HDR analysis settles.
+                    // The generation check also rejects a destroyed window.
+                    if (!player.deferSurfaceAttach(::attachOwnedSurface)) attachOwnedSurface()
+                } finally {
+                    if (!transferred) copy.release()
+                }
             }
         }
+        if (!accepted && surfaceIdentity === surface) surfaceIdentity = null
     }
     fun detachSurface(surface: Surface? = null) {
         if (surface != null && surfaceIdentity !== surface) return
+        if (surfaceIdentity != null) retiringSurfaceIdentity = surfaceIdentity
         surfaceIdentity = null
+        surfaceGeneration++
         // Kept across close(): Stop's release() must not drop the detach queued just before it.
         if (!released) {
             val ticket = surfaceGate.requestDetach()
             mailbox.submit("surface-detach", keepOnClose = true) {
-                try {
-                    engine?.detachSurface()
-                    ownedSurface?.release()
-                    ownedSurface = null
-                } finally { surfaceGate.detached(ticket) }
+                ownedHdrSurfaceGeneration = null
+                engine?.detachSurface()
+                // An exception is not evidence that the VO has stopped. Only acknowledge
+                // the detach after the native operation succeeds; release can settle it later.
+                surfaceGate.detached(ticket)
+                val previous = ownedSurface
+                ownedSurface = null
+                previous?.release()
                 sample()
             }
         }
@@ -490,9 +608,12 @@ class MpvPlaybackController(
      */
     fun detachSurfaceAndWait(surface: Surface, timeoutMs: Long = SURFACE_DETACH_WAIT_MS) {
         val owner = surfaceIdentity === surface
-        detachSurface(surface)
-        if (!owner && !released) return
-        if (Looper.myLooper() === thread.looper) return
+        val retiring = surfaceIdentity == null && retiringSurfaceIdentity === surface
+        if (!owner && !retiring && !released) return
+        if (owner) detachSurface(surface)
+        // ON_STOP or detachVideoOutput may already have enqueued retirement. A later
+        // surfaceDestroyed must still wait for that operation rather than return early.
+        if (!ownerReady.isDone || Looper.myLooper() === thread.looper) return
         val started = SystemClock.elapsedRealtime()
         val detached = surfaceGate.await(timeoutMs)
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("mpv", "surface detach " +
@@ -510,25 +631,49 @@ class MpvPlaybackController(
         hostRequestedPlay = false
         backendUnresponsive = false
         surfaceIdentity = null
+        surfaceGeneration++
         main.removeCallbacks(tick)
-        audioSession.release()
         val audioRelease = nativeAudioReleases.beginRelease()
+        // The deadline covers the entire queued owner operation, including
+        // a native call already stuck before close() can be dispatched.
+        armNativeRetirementDeadline(audioRelease, delay = { ms, block -> main.postDelayed({ block() }, ms) }) {
+            MpvRetainedOwners.retain(this)
+            Timber.e("MPV native owner did not retire; playback quarantined until process restart")
+        }
+        runCatching { audioSession.release() }.onFailure { Timber.w(it, "MPV audio session release failed") }
         mailbox.close {
-            // Never interrupt or destroy a handle concurrently with an in-flight native call.
+            // Keep the worker dispatcher alive until cancelled image/analysis
+            // coroutines have completed their non-cancellable native cleanup.
+            val completion = engine?.analysisScopeCompletion()
+            var nativeFailure: Throwable? = null
             try {
                 engine?.release()
-                audioRelease.complete(Unit)
                 engine = null
-                ownedSurface?.release()
-                ownedSurface = null
-            } catch (error: Throwable) {
-                audioRelease.completeExceptionally(error)
-                throw error
-            } finally {
                 surfaceGate.closed()
-                thread.quitSafely()
+                // The native handle is gone; a Java Surface cleanup failure is ancillary.
+                val previous = ownedSurface
+                ownedSurface = null
+                runCatching { previous?.release() }.onFailure { Timber.w(it, "MPV Surface release failed") }
+            } catch (error: Throwable) {
+                nativeFailure = error
+                MpvRetainedOwners.retain(this)
+                audioRelease.completeExceptionally(NativeOutputReleaseUncertain(error))
+                Timber.e(error, "MPV native release uncertain; owner retained")
+            } finally {
+                fun finish() {
+                    if (nativeFailure == null) {
+                        if (nativeAudioReleases.hasUncertainOwnership())
+                            audioRelease.completeExceptionally(NativeOutputReleaseUncertain(IllegalStateException("HDR analysis retirement uncertain")))
+                        else audioRelease.complete(Unit)
+                    }
+                    thread.quitSafely()
+                }
+                if (completion == null) finish() else completion.invokeOnCompletion { finish() }
             }
         }
+        // If still waiting for a previous owner, discard initialization and release this
+        // controller immediately. The earlier owner's gate entry remains independent.
+        ownerReady.complete(PreviousReleaseOutcome.TIMED_OUT)
     }
     fun loadedImageShaders(): List<String> = read("loadedImageShaders", emptyList(), 750L) { loadedImageShaders() }
     fun activeBuiltinSharpen(): String? = read("activeBuiltinSharpen", null, 750L) { activeBuiltinSharpen() }
@@ -551,20 +696,32 @@ class MpvPlaybackController(
     /** Nominal output cadence; the caller applies [currentSpeed] to its wall-clock sample. */
     fun targetVideoFps(): Double? = read("targetVideoFps", null, 750L) { targetVideoFps() }
     fun decoder(): String? = read("decoder", null, 750L) { decoder() }
+    fun svpEngineShare(): Double? = read("svpEngineShare", null, 750L) { svpEngineShare() }
+    fun svpSearchMsPerPicture(): Double? = read("svpSearchMsPerPicture", null, 750L) { svpSearchMsPerPicture() }
+    fun svpSourceFrameMs(): Double? = read("svpSourceFrameMs", null, 750L) { svpSourceFrameMs() }
+    fun svpProfileSimplified(): Boolean = read("svpProfileSimplified", false, 750L) { svpProfileSimplified() }
+    fun renderGpuMsPerFrame(): Double? = read("renderGpuMsPerFrame", null, 750L) { renderGpuMsPerFrame() }
     fun videoBitrateBitsPerSecond(): Long? = read("videoBitrateBitsPerSecond", null, 750L) { videoBitrateBitsPerSecond() }
     fun audioBitrateBitsPerSecond(): Long? = read("audioBitrateBitsPerSecond", null, 750L) { audioBitrateBitsPerSecond() }
     fun cacheDurationSeconds(): Double? = read("cacheDurationSeconds", null, 750L) { cacheDurationSeconds() }
     fun cacheSpeedBytesPerSecond(): Long? = read("cacheSpeedBytesPerSecond", null, 750L) { cacheSpeedBytesPerSecond() }
     fun avSyncSeconds(): Double? = read("avSyncSeconds", null, 750L) { avSyncSeconds() }
     fun frameDropCount(): Long? = read("frameDropCount", null, 750L) { frameDropCount() }
+    fun outputDropCount(): Long? = read("outputDropCount", null, 750L) { outputDropCount() }
+    fun smoothingCountsVsyncs(): Boolean = read("smoothingCountsVsyncs", false, 750L) { smoothingCountsVsyncs() }
+    fun smoothingChipRates(): Pair<Double, Double>? = read("smoothingChipRates", null, 750L) { smoothingChipRates() }
     internal fun isMuted(): Boolean? = read("isMuted", null, 100L) { isMuted() }
     fun decoderFrameDropCount(): Long? = read("decoderFrameDropCount", null, 750L) { decoderFrameDropCount() }
     fun displayFps(): Double? = read("displayFps", null, 750L) { displayFps() }
     fun pixelFormat(): String? = read("pixelFormat", null, 750L) { pixelFormat() }
+    fun hardwarePixelFormat(): String? = read("hardwarePixelFormat", null, 750L) { hardwarePixelFormat() }
+    fun frameTransportEvidence(): String? = read("frameTransportEvidence", null, 750L) { frameTransportEvidence() }
+    fun renderingPasses(): String? = read("renderingPasses", null, 750L) { renderingPasses() }
+    fun rgbPlaneRoute(): Boolean = read("rgbPlaneRoute", false, 750L) { rgbPlaneRoute() }
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }
-    fun svpStatus(): String? = read("svpStatus", null, 750L) { svpStatus() }
+    fun svpStatus(): String? = formatSvpStatus(svpState())
     fun svpState(): SvpState? = read("svpState", null, 750L) { svpState() }
     fun activeScaler(): String? = read("activeScaler", null, 750L) { activeScaler() }
     fun activeUpscaling(): Boolean? = read("activeUpscaling", null, 750L) { activeUpscaling() }
@@ -574,7 +731,20 @@ class MpvPlaybackController(
     fun configuredVideoOutput(): String? = read("configuredVideoOutput", null, 750L) { configuredVideoOutput() }
     fun audioOutputFormat(): String? = read("audioOutputFormat", null, 750L) { audioOutputFormat() }
     fun audioOutputDriver(): String? = read("audioOutputDriver", null, 750L) { audioOutputDriver() }
-    override fun uiHdrStandard(): HdrStandard? = read("uiHdrStandard", null, 250L) { uiHdrStandard() }
+    override fun uiHdrStandard(): HdrStandard? {
+        if (released || audioOnly || surfaceIdentity?.isValid != true ||
+            state.status.ended || state.status.error != null || backendUnresponsive) return null
+        read<HdrStandard?>("uiHdrStandard", null, 250L) {
+            // Keep freshness out of Compose's readings map. Equal transfers must
+            // not advance valuesRevision on every background timestamp.
+            val observation = ownedHdrSurfaceGeneration?.let {
+                MpvHdrSurfaceSample(it, SystemClock.elapsedRealtime(), uiHdrStandard())
+            }
+            hdrSurfaceObservation = observation
+            observation?.standard
+        }
+        return hdrSurfaceObservation?.current(surfaceGeneration, SystemClock.elapsedRealtime())
+    }
     override fun sdrToHdrPath(): SdrToHdrPath = read("sdrToHdrPath", SdrToHdrPath(SdrToHdrPlayerKind.MPV_UNSUPPORTED, blocked = true), 250L) { sdrToHdrPath() }
 }
 
@@ -586,9 +756,15 @@ private data class MpvEngineState(
     val seekable: Boolean = false,
     val supportsGpuFilters: Boolean = false,
     val gpuRenderAtPanel: Boolean = false,
+    val gpuLowEndPlainOutput: Boolean = false,
     val renderSurfaceSize: Pair<Int, Int>? = null,
     val sdrSurfaceDataSpace: Int? = null,
     val usesFrameInterpolation: Boolean = false,
+    val displayRateMultiplier: Float = 1f,
+    val displayRateCap: Float? = null,
+    val interpolationFollowsSource: Boolean = false,
+    val smoothingState: MpvSmoothingState = MpvSmoothingState.OFF,
+    val smoothingRates: Pair<Double, Double>? = null,
     val accelerationFallback: String? = null,
     val shieldSoftwareStatus: String? = null,
     val imageOptions: MpvImageOptions = MpvImageOptions(),
@@ -617,6 +793,12 @@ private data class MpvEngineState(
     val restoredOutputAudioSelection: Boolean = false,
     val restoreOutput: List<String?>? = null,
 )
+
+/** A cached transfer must belong to the currently attached producer, and remain fresh. */
+internal data class MpvHdrSurfaceSample(val generation: Long, val sampledAtMs: Long, val standard: HdrStandard?) {
+    fun current(surfaceGeneration: Long, nowMs: Long): HdrStandard? =
+        standard.takeIf { generation == surfaceGeneration && nowMs >= sampledAtMs && nowMs - sampledAtMs <= 1_000L }
+}
 
 /** Media info must be re-read when mpv reported a load/reconfigure since the last sample. */
 internal fun mpvMediaInfoChanged(sampledGeneration: Int, currentGeneration: Int): Boolean =

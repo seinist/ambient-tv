@@ -59,9 +59,9 @@ internal fun nerdSettingRows(
     audio: NerdAudioSettings?,
 ): Pair<List<NerdStatsOverlayRow>, List<NerdStatsOverlayRow>> {
     val video = buildList {
-        hdr?.takeIf { it.isNotBlank() }?.let { add(NerdStatsOverlayRow(labels.hdr, it)) }
+        hdr?.takeIf { it.isNotBlank() }?.let { add(statsNerdRow("hdr", labels.hdr, it)) }
         mode?.let {
-            add(NerdStatsOverlayRow(labels.streamMode, when (it) {
+            add(statsNerdRow("streamMode", labels.streamMode, when (it) {
                 PlaybackMode.DIRECT_PLAY -> labels.directPlay
                 PlaybackMode.DIRECT_STREAM -> labels.directStream
                 PlaybackMode.TRANSCODE -> labels.transcode
@@ -75,16 +75,16 @@ internal fun nerdSettingRows(
             else -> labels.fit
         }
         val zoom = p.zoom.takeIf { kotlin.math.abs(it - 1f) > 0.001f }?.let { "${(it * 100).toInt()} %" }
-        add(NerdStatsOverlayRow(labels.picture, listOfNotNull(fit, zoom).joinToString(" · ")))
+        add(statsNerdRow("picture", labels.picture, listOfNotNull(fit, zoom).joinToString(" · ")))
         speed?.takeIf { kotlin.math.abs(it - 1f) > 0.001f }?.let {
-            add(NerdStatsOverlayRow(labels.speed, "%.2f×".format(java.util.Locale.ROOT, it).replace(".00×", "×")))
+            add(statsNerdRow("speed", labels.speed, "%.2f×".format(java.util.Locale.ROOT, it).replace(".00×", "×")))
         }
     }
     val sound = buildList {
         audio ?: return@buildList
-        add(NerdStatsOverlayRow(labels.profile, audio.profileName))
+        add(statsNerdRow("profile", labels.profile, audio.profileName))
         val delay = audio.options.delayMs
-        add(NerdStatsOverlayRow(labels.delay,
+        add(statsNerdRow("delay", labels.delay,
             (if (delay > 0) "+" else "") + "$delay ms" + if (audio.titleDelay) " (${labels.titleScope})" else ""))
         val o = audio.options
         val parts = if (audio.dspSuspended) listOf(labels.suspended) else listOfNotNull(
@@ -96,7 +96,7 @@ internal fun nerdSettingRows(
             if (o.replayGain != "off" && audio.backend == "mpv") "${labels.replayGain} ${o.replayGain}" else null,
             if (o.upmix) labels.upmix else null,
         )
-        add(NerdStatsOverlayRow(labels.sound, parts.joinToString(" · ").ifEmpty { labels.off }))
+        add(statsNerdRow("sound", labels.sound, parts.joinToString(" · ").ifEmpty { labels.off }))
     }
     return video to sound
 }

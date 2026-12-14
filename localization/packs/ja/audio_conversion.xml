@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">音声変換</string>
+    <string name="audio_conversion_local">この端末でローカル変換</string>
+    <string name="audio_conversion_server">メディアサーバーで変換</string>
+    <string name="audio_badge_dts_core">DTS コア</string>
+    <string name="audio_badge_server">サーバー</string>
+    <string name="audio_route_confirmed">出力で確認済み：%1$s</string>
+    <string name="audio_route_unconfirmed">未確認：%1$s</string>
+    <string name="audio_route_none">この出力は直接出力できる形式に対応していません。音声を変換します。</string>
+</resources>

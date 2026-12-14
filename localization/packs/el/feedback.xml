@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Δεν επιτρέπεται η πρόσβαση. Έλεγξε τον λογαριασμό και τα δικαιώματά σου.</string>
+    <string name="feedback_connection_hint">Έλεγξε τον διακομιστή και τη σύνδεση δικτύου και δοκίμασε ξανά.</string>
+    <string name="feedback_retry_hint">Η λειτουργία δεν ολοκληρώθηκε. Δοκίμασε ξανά.</string>
+    <string name="feedback_recording_failed">Αποτυχία ενέργειας εγγραφής</string>
+    <string name="feedback_live_load_failed">Δεν ήταν δυνατή η φόρτωση της ζωντανής τηλεόρασης</string>
+    <string name="feedback_live_partial">Ορισμένα δεδομένα ζωντανής τηλεόρασης δεν είναι διαθέσιμα</string>
+    <string name="feedback_live_partial_hint">Τα διαθέσιμα κανάλια και οι εγγραφές παραμένουν προσβάσιμα. Ανανέωσε για να προσπαθήσεις να ανακτήσεις τα δεδομένα που λείπουν.</string>
+    <string name="feedback_source_removed">Αυτός ο διακομιστής δεν είναι πλέον ρυθμισμένος. Επίλεξε άλλον διακομιστή.</string>
+    <string name="feedback_folder_added">Ο φάκελος προστέθηκε</string>
+    <string name="feedback_folder_updated">Ο φάκελος ενημερώθηκε</string>
+    <string name="feedback_source_removed_success">Η πηγή αφαιρέθηκε</string>
+    <string name="feedback_server_added">Ο διακομιστής προστέθηκε</string>
+    <string name="feedback_server_removed">Ο διακομιστής αφαιρέθηκε</string>
+    <string name="feedback_settings_save_failed">Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων</string>
+    <string name="feedback_import_refresh_warning">Οι ρυθμίσεις εισήχθησαν. Ορισμένες υπηρεσίες δεν ενημερώθηκαν. Άνοιξε ξανά την εφαρμογή για να εφαρμοστούν όλες οι αλλαγές.</string>
+    <string name="feedback_playback_command_failed">Αποτυχία εντολής αναπαραγωγής</string>
+</resources>

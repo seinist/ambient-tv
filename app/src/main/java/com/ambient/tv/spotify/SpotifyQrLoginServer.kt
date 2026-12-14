@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -69,8 +70,8 @@ internal class SpotifyQrLoginServer private constructor(
                 return
             }
             // Busy (all workers in use): drop this connection instead of queueing without bound.
-            val handed = runCatching { workers.execute { runCatching { socket.use(::serve) } } }.isSuccess
-            if (!handed) runCatching { socket.close() }
+            val handed = runCatching { workers.execute { runBestEffort { socket.use(::serve) } } }.isSuccess
+            if (!handed) runBestEffort { socket.close() }
         }
     }
 
@@ -116,7 +117,7 @@ internal class SpotifyQrLoginServer private constructor(
     }
 
     override fun close() {
-        runCatching { server.close() }
+        runBestEffort { server.close() }
         workers.shutdown()
     }
 

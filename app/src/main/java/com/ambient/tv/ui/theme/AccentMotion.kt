@@ -1,23 +1,16 @@
 package com.ambient.tv.ui.theme
 
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,41 +65,60 @@ internal fun transitionedAccentMotionFrame(
     }
     val frame = current ?: retained.lastFrame
     if (!frame.phase.isFinite() || !frame.strength.isFinite() || frame.strength <= 0f) return null
-    return frame.copy(strength = frame.strength * focusOpacity.coerceIn(0f, 1f))
+    // Stable focused controls share their owner's immutable frame. Only a genuine
+    // focus fade needs a new strength projection for this draw consumer.
+    if (focusOpacity >= 1f) return frame
+    return frame.copy(strength = frame.strength * focusOpacity)
 }
 
 internal fun accentMotionAllowed(mode: AccentMotionMode, profile: PerformanceProfile): Boolean =
     mode != AccentMotionMode.OFF && profile.allowAccentMaterialMotion
 
-/** Each style's own gesture length: breathing is slow, the metal flash is quick. */
-internal fun accentMotionDurationMs(style: AccentStyle): Long = when (style) {
-    AccentStyle.LIGHT -> 2_800L
-    AccentStyle.SATIN -> 2_600L
-    AccentStyle.GLASS -> 1_300L
-    AccentStyle.CHROME -> 620L
-    AccentStyle.GLOW -> 3_000L
-    AccentStyle.PEARL -> 4_200L
-    AccentStyle.CERAMIC -> 2_600L
-    AccentStyle.FACET -> 1_300L
+/** Each gesture's own length: breathing is slow, the metal flash is quick. */
+internal fun accentMotionDurationMs(gesture: AccentGesture): Long = when (gesture) {
+    AccentGesture.BREATH -> 2_800L
+    AccentGesture.SHEEN -> 2_600L
+    AccentGesture.GLINT -> 1_300L
+    AccentGesture.FLASH -> 620L
+    AccentGesture.HALO -> 3_000L
+    AccentGesture.IRIDESCENCE -> 4_200L
+    AccentGesture.LAMP -> 2_600L
+    AccentGesture.SPARKLE -> 1_300L
+    AccentGesture.SMOKE -> 3_200L
+    AccentGesture.GLOSS -> 2_600L
+    AccentGesture.ENGRAVING -> 2_400L
+    AccentGesture.NAP -> 2_600L
+    AccentGesture.SPARK -> 1_800L
+    AccentGesture.BRUSHED -> 1_800L
 }
+
+internal fun accentMotionDurationMs(style: AccentStyle): Long = accentMotionDurationMs(style.gesture)
 
 /** Ambient repeats the gesture about every 12 s while focus rests; any input restarts the wait. */
 @Suppress("UNUSED_PARAMETER")
-internal fun accentMotionPeriodMs(style: AccentStyle): Long = 12_000L
+internal fun accentMotionPeriodMs(gesture: AccentGesture): Long = 12_000L
 
-/** Breathing styles swell and fade; travelling styles move at full strength between short fades. */
-private fun accentMotionBreathes(style: AccentStyle) = style == AccentStyle.LIGHT || style == AccentStyle.GLOW
+internal fun accentMotionPeriodMs(style: AccentStyle): Long = accentMotionPeriodMs(style.gesture)
+
+/** Breathing gestures swell and fade; travelling ones move at full strength between short fades. */
+private fun accentMotionBreathes(gesture: AccentGesture) = gesture == AccentGesture.BREATH || gesture == AccentGesture.HALO
 
 /** A zero-slope envelope starts and ends at the unchanged static material. */
 internal fun accentMotionFrame(
     style: AccentStyle,
     elapsedMs: Long,
     ambientRepeat: Boolean = false,
+): AccentMotionFrame = accentMotionFrame(style.gesture, elapsedMs, ambientRepeat)
+
+internal fun accentMotionFrame(
+    gesture: AccentGesture,
+    elapsedMs: Long,
+    ambientRepeat: Boolean = false,
 ): AccentMotionFrame {
-    val duration = accentMotionDurationMs(style)
+    val duration = accentMotionDurationMs(gesture)
     if (elapsedMs <= 0L || elapsedMs >= duration) return AccentMotionFrame.Rest
     val phase = elapsedMs.toFloat() / duration
-    val envelope = if (accentMotionBreathes(style)) {
+    val envelope = if (accentMotionBreathes(gesture)) {
         sin(PI * phase).toFloat().let { it * it }
     } else {
         // Smooth 15 % fade in/out, a constant gesture in between.
@@ -129,6 +141,17 @@ private const val ACCENT_MOTION_POLL_MS = 100L
 internal suspend fun runAccentMotion(
     mode: AccentMotionMode,
     style: AccentStyle,
+    setFrame: (AccentMotionFrame) -> Unit,
+    nowMs: () -> Long,
+    interacting: () -> Boolean,
+    active: () -> Boolean,
+    awaitActive: suspend () -> Unit,
+    durationScale: () -> Float = { 1f },
+) = runAccentMotion(mode, style.gesture, setFrame, nowMs, interacting, active, awaitActive, durationScale)
+
+internal suspend fun runAccentMotion(
+    mode: AccentMotionMode,
+    gesture: AccentGesture,
     setFrame: (AccentMotionFrame) -> Unit,
     nowMs: () -> Long,
     interacting: () -> Boolean,
@@ -178,7 +201,7 @@ internal suspend fun runAccentMotion(
                         elapsedMs += ((frameNs - lastFrameNs) / 1_000_000.0).coerceIn(0.0, 100.0) / currentScale
                     }
                     lastFrameNs = frameNs
-                    setFrame(accentMotionFrame(style, elapsedMs.toLong(), repeat))
+                    setFrame(accentMotionFrame(gesture, elapsedMs.toLong(), repeat))
                 }
             }
             if (interrupted) {
@@ -187,13 +210,13 @@ internal suspend fun runAccentMotion(
                 waitUntil = nowMs() + ACCENT_MOTION_FOCUS_DELAY_MS
                 continue
             }
-            if (elapsedMs >= accentMotionDurationMs(style)) {
+            if (elapsedMs >= accentMotionDurationMs(gesture)) {
                 setFrame(AccentMotionFrame.Rest)
                 if (mode == AccentMotionMode.FOCUS) return
                 repeat = true
                 elapsedMs = 0.0
                 lastFrameNs = -1L
-                waitUntil = nowMs() + accentMotionPeriodMs(style) - accentMotionDurationMs(style)
+                waitUntil = nowMs() + accentMotionPeriodMs(gesture) - accentMotionDurationMs(gesture)
             }
         }
     } finally {
@@ -218,18 +241,18 @@ private fun rememberOwnedAccentMotion(active: Boolean): State<AccentMotionFrame>
     val mode = LocalAccentMotionMode.current
     if (!active || !LocalAccentMotionAllowed.current ||
         !accentMotionAllowed(mode, LocalPerformanceProfile.current)) return null
-    val style = LocalAccentStyle.current
+    val gesture = currentAccentGesture
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState = lifecycle.currentStateFlow.collectAsState()
     val window = LocalWindowInfo.current
     val scale = rememberAccentMotionDurationScale()
-    val state = remember(style, mode) { mutableStateOf(AccentMotionFrame.Rest) }
-    LaunchedEffect(style, mode, lifecycle, window, state) {
+    val state = remember(gesture, mode) { mutableStateOf(AccentMotionFrame.Rest) }
+    LaunchedEffect(gesture, mode, lifecycle, window, state) {
         fun foreground() = lifecycleState.value.isAtLeast(Lifecycle.State.RESUMED) &&
             window.isWindowFocused && scale.value > 0f
         runAccentMotion(
             mode = mode,
-            style = style,
+            gesture = gesture,
             setFrame = { state.value = it },
             nowMs = android.os.SystemClock::uptimeMillis,
             interacting = { BrowseWorkBudget.recentlyInteracting(quietMs = 100L) },
@@ -243,19 +266,4 @@ private fun rememberOwnedAccentMotion(active: Boolean): State<AccentMotionFrame>
 
 /** Custom frame clocks must honor Android's animation setting just like animate*AsState. */
 @Composable
-private fun rememberAccentMotionDurationScale(): State<Float> {
-    val resolver = LocalContext.current.contentResolver
-    fun readScale(): Float = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        .takeIf { it.isFinite() && it >= 0f } ?: 1f
-    val scale = remember(resolver) { mutableFloatStateOf(readScale()) }
-    DisposableEffect(resolver) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) { scale.floatValue = readScale() }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
-        // Close the read/register race when settings changed as this target gained focus.
-        scale.floatValue = readScale()
-        onDispose { resolver.unregisterContentObserver(observer) }
-    }
-    return scale
-}
+private fun rememberAccentMotionDurationScale(): State<Float> = rememberAnimatorDurationScale()

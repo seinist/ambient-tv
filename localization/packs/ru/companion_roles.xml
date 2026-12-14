@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Подключиться к телевизору</string>
+    <string name="companion_pair_phone">Сопряжение телефона</string>
+    <string name="companion_tv_only_hint">Откройте Companion на телефоне и отсканируйте QR-код. Этот телевизор принимает подключения и не ищет другие телевизоры.</string>
+    <string name="companion_role_required">Роль устройства не поддерживается. Обновите приложение на обоих устройствах и подключите телефон к телевизору.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Άμεση διέλευση ήχου (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (τηλεόραση ή δέκτης)</string>
+    <string name="audio_profile_reason_hdmi">Ο ήχος εξέρχεται από τη συσκευή μέσω HDMI. Το Android δεν μπορεί να διακρίνει αν έχει συνδεθεί τηλεόραση ή δέκτης, οπότε το προφίλ HDMI εφαρμόζεται και στα δύο. Οι μορφές και τα κανάλια εξαρτώνται πάντα από τη συνδεδεμένη συσκευή.</string>
+    <string name="audio_profile_reason_arc">Ο ήχος μεταδίδεται σε ηχόμπαρα ή δέκτη μέσω HDMI ARC ή eARC. Οι μορφές και τα κανάλια εξαρτώνται από αυτή τη συσκευή.</string>
+    <string name="audio_profile_reason_speaker">Ο ήχος αναπαράγεται από τα ηχεία της τηλεόρασης.</string>
+    <string name="audio_profile_reason_personal">Ο ήχος μεταδίδεται σε ακουστικά ή μέσω Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Εφαρμόζεται το προφίλ τηλεόρασης. Οι μορφές και τα κανάλια εξαρτώνται από την τρέχουσα έξοδο.</string>
+    <string name="audio_unsupported">Μη υποστηριζόμενος ήχος</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Διακομιστής πολυμέσων</string>
+    <string name="audio_unsupported_hint">Για ήχο που δεν μπορεί να αναπαραχθεί απευθείας από την έξοδο.</string>
+</resources>

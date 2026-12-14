@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">स्टोरेज का स्थान</string>
+    <string name="settings_page_storage_hint">कैश, डेटाबेस और गेम लाइब्रेरी को बाहरी ड्राइव पर रखें</string>
+    <string name="settings_storage_intro">इंटरनल स्टोरेज कम होने पर दोबारा बनाए जा सकने वाले बड़े डेटा को बाहरी ड्राइव (USB स्टिक, USB डिस्क, SD कार्ड) पर रखा जा सकता है। सेटिंग्स, साइन-इन, गेम सेव और देखने की प्रगति इंटरनल स्टोरेज में रहती हैं।</string>
+    <string name="settings_storage_location">ड्राइव</string>
+    <string name="settings_storage_no_drive">कोई बाहरी ड्राइव कनेक्ट नहीं है। USB स्टिक या SD कार्ड लगाकर यह पेज फिर खोलें।</string>
+    <string name="settings_storage_internal">इंटरनल स्टोरेज (%1$s खाली)</string>
+    <string name="settings_storage_internal_short">इंटरनल स्टोरेज</string>
+    <string name="settings_storage_drive">%1$s (%2$s खाली)</string>
+    <string name="settings_storage_drive_generic">बाहरी ड्राइव</string>
+    <string name="settings_storage_groups">क्या ले जाएँ</string>
+    <string name="settings_storage_groups_hint">गेम लाइब्रेरी में एकत्रित मेटाडेटा होता है। इसे ड्राइव पर रखने से ऐप दोबारा इंस्टॉल करने के बाद गेम फिर स्कैन और मेटाडेटा फिर इकट्ठा नहीं करना पड़ता।</string>
+    <string name="settings_storage_group_caches">कैश और डेटाबेस (चित्र, प्रोग्राम गाइड, ब्राउज़ कैश, ऑडियो टैग, IPTV)</string>
+    <string name="settings_storage_group_games">गेम लाइब्रेरी और ROM कैश</string>
+    <string name="settings_storage_app_folder_hint">“सभी फ़ाइलों का एक्सेस” अनुमति के बिना डेटा ड्राइव पर ऐप के फ़ोल्डर में रहता है और ऐप हटाने पर मिट जाता है। अनुमति मिलने पर यह “AmbientTV” फ़ोल्डर में रहता है और सुरक्षित रहता है।</string>
+    <string name="settings_storage_existing">ड्राइव पर डेटा</string>
+    <string name="settings_storage_existing_hint">ड्राइव पर पहले से Ambient TV डेटा है (पिछला उपयोग: %1$s)।</string>
+    <string name="settings_storage_existing_use">मौजूदा डेटा इस्तेमाल करें</string>
+    <string name="settings_storage_existing_replace">मौजूदा डेटा पर वर्तमान डेटा लिखें</string>
+    <string name="settings_storage_current">वर्तमान: %1$s, इस्तेमाल में %2$s</string>
+    <string name="settings_storage_missing">चुनी गई ड्राइव नहीं मिली। Ambient TV इंटरनल स्टोरेज से चल रहा है; ड्राइव का डेटा नहीं बदला जाता।</string>
+    <string name="settings_storage_apply">लागू करें और रीस्टार्ट करें</string>
+    <string name="settings_storage_restart_hint">Ambient TV रीस्टार्ट होकर डेटा खोलने से पहले उसे स्थानांतरित करता है।</string>
+    <string name="storage_drive_removed">Ambient TV डेटा वाली ड्राइव निकाल दी गई है। इसे फिर लगाएँ; तब तक कुछ सामग्री लोड नहीं हो पाएगी।</string>
+</resources>

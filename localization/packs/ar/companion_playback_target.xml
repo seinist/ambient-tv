@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">أين تريد التشغيل؟</string>
+    <string name="companion_play_on">التشغيل على %1$s · متصل</string>
+    <string name="companion_reconnect_play">%1$s · إعادة الاتصال والتشغيل</string>
+    <string name="companion_starting_on">جارٍ بدء التشغيل على %1$s…</string>
+    <string name="companion_playing_on">جارٍ التشغيل على %1$s</string>
+    <string name="companion_start_failed">تعذر بدء التشغيل على التلفزيون. تحقق من الاتصال ومن إعداد هذا المصدر على التلفزيون. حاول مجددًا أو شغّل على هذا الهاتف.</string>
+    <string name="companion_target_start_timeout">لم يؤكد التلفزيون التشغيل. تحقق من وجود مربع حوار تأكيد أو خطأ تشغيل على التلفزيون قبل المحاولة مجددًا.</string>
+    <string name="companion_source_phone_only">هذا المحتوى متاح على هذا الهاتف فقط.</string>
+    <string name="companion_paired">%1$s · مقترن</string>
+    <string name="companion_mute">كتم الصوت</string>
+    <string name="companion_unmute">استعادة مستوى الصوت</string>
+    <string name="companion_target_source_missing">مصدر الوسائط هذا غير متاح على التلفزيون. اضبطه هناك أو شغّل على هذا الهاتف.</string>
+    <string name="companion_choose_device">اختيار جهاز التشغيل</string>
+    <string name="companion_play_here">التشغيل على هذا الهاتف</string>
+</resources>

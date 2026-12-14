@@ -3,7 +3,6 @@ package com.ambient.tv.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val Gold = Color(0xFFE5A00D)
-val GoldMuted = Color(0xFFC88A12)
 val AppBackground = Color(0xFF0A0C0F)
 val AppSurface = Color(0xFF14181D)
 val AppSurfaceRaised = Color(0xFF20262D)

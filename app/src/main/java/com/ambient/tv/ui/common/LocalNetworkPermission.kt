@@ -26,6 +26,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.shouldIntroduceLocalNetworkAccess
 
 private data class LocalNetworkPermissionUi(val granted: Boolean, val request: () -> Unit)
@@ -78,7 +79,7 @@ fun LocalNetworkPermissionHost(activity: ComponentActivity, hasConfiguredService
     CompositionLocalProvider(LocalPermissionUi provides LocalNetworkPermissionUi(granted, request)) {
         if (showIntroduction) {
             val initialFocus = remember { FocusRequester() }
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { initialFocus.requestFocus() } }
+            LaunchedEffect(Unit) { withFrameNanos { }; runBestEffort { initialFocus.requestFocus() } }
             BackHandler { continueWithoutPermission() }
             Column(Modifier.fillMaxSize().padding(40.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
@@ -93,9 +94,18 @@ fun LocalNetworkPermissionHost(activity: ComponentActivity, hasConfiguredService
     }
 }
 
-/** Keep the action mounted after grant so a remote-control focus target never disappears. */
+/**
+ * True below a screen part that already shows [LocalNetworkPermissionSetting] (the settings
+ * hub's status block): nested pages leave their own row out, but still get its grant callback.
+ */
+val LocalNetworkPermissionShown = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * Keep the action mounted after grant so a remote-control focus target never disappears.
+ * [always] draws it even under [LocalNetworkPermissionShown] (the one that sets it).
+ */
 @Composable
-fun LocalNetworkPermissionSetting(modifier: Modifier = Modifier, onGranted: () -> Unit = {}) {
+fun LocalNetworkPermissionSetting(modifier: Modifier = Modifier, onGranted: () -> Unit = {}, always: Boolean = false) {
     val permission = LocalPermissionUi.current ?: return
     var previouslyGranted by remember { mutableStateOf(permission.granted) }
     val grantedCallback by rememberUpdatedState(onGranted)
@@ -103,6 +113,7 @@ fun LocalNetworkPermissionSetting(modifier: Modifier = Modifier, onGranted: () -
         if (permission.granted && !previouslyGranted) grantedCallback()
         previouslyGranted = permission.granted
     }
+    if (!always && LocalNetworkPermissionShown.current) return
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.local_network_title), style = MaterialTheme.typography.titleSmall)

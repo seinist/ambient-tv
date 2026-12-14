@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="image_mpv_hdr_passthrough">Cu HDR se aplică accentuarea, deband și unele scalere.</string>
+    <string name="player_output_hdr_direct">HDR merge direct la televizor. Filtrele sunt oprite.</string>
+    <string name="player_output_hdr_gpu_active">Procesarea imaginii HDR este activă. Verifică modul HDR al televizorului.</string>
+    <string name="player_output_hdr_gpu_checking">Televizorul nu a trecut încă pe HDR.</string>
+    <string name="player_output_hdr_gpu_display_not_switched">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_display_switched">HDR prin GPU este activ.</string>
+    <string name="player_output_hdr_gpu_display_waiting">Televizorul nu a trecut încă pe HDR.</string>
+    <string name="player_output_hdr_gpu_dolby_vision">Dolby Vision merge mereu direct la televizor.</string>
+    <string name="player_output_hdr_gpu_no_effects">Fără filtre potrivite, HDR merge direct la televizor.</string>
+    <string name="player_output_hdr_gpu_not_confirmed">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_not_hdr10">Acest videoclip nu este HDR10 și se redă normal.</string>
+    <string name="player_output_hdr_gpu_opengl_fallback">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_output_direct">Ieșire HDR directă selectată.</string>
+    <string name="player_output_hdr_gpu_overload">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_reduced">În modul de consum redus, HDR merge direct la televizor.</string>
+    <string name="player_output_hdr_gpu_surface_unverifiable">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_swapchain">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_hdr_gpu_vulkan_fallback">HDR este transmis fără procesare de imagine pe GPU.</string>
+    <string name="player_output_restart">Comutarea repornește scurt videoclipul.</string>
+    <string name="player_output_restart_live">Comutarea repornește scurt canalul.</string>
+    <string name="settings_mpv_fragment_fbos">Imagini intermediare comprimate</string>
+    <string name="settings_mpv_fragment_fbos_hint">GPU Arm Mali: imaginile intermediare ale procesării rămân comprimate în memorie (AFBC), ceea ce economisește lățime de bandă cu ieșirea Vulkan. Calculele care au nevoie rulează în continuare necomprimat. Se aplică la următorul video. Testează: pe unele drivere nu aduce nimic.</string>
+    <string name="settings_mpv_hdr_gpu">HDR prin GPU</string>
+    <string name="settings_mpv_hdr_gpu_direct_hint">HDR este procesat pe GPU când este selectat un filtru. Ieșirea directă trimite HDR fără filtre de imagine.</string>
+    <string name="settings_mpv_hdr_gpu_hint">Procesează HDR pe GPU ca filtrele de imagine să rămână active. Dezactivat: ieșire HDR directă.</string>
+    <string name="settings_mpv_zero_copy_locked">Transferul direct al cadrelor a eșuat la o redare anterioară și este dezactivat temporar pentru videoclipurile afectate.</string>
+    <string name="settings_mpv_zero_copy_reset">Șterge blocarea</string>
+    <string name="settings_mpv_zero_copy_reset_done">Transferul direct al cadrelor va fi încercat din nou la următoarea redare.</string>
+</resources>

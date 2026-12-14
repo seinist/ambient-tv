@@ -43,6 +43,16 @@ class DlnaWake @Inject constructor(
         wakeAndWait(server, target, key)
     }
 
+    /** After its machine woke, the DLNA service may need a moment longer. */
+    private suspend fun awaitOnline(target: Pair<String, Int>): Boolean {
+        val deadline = System.currentTimeMillis() + WAIT_MS
+        while (true) {
+            if (online(target)) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            kotlinx.coroutines.delay(POLL_MS)
+        }
+    }
+
     suspend fun wake(server: DlnaServer): Result<Unit> =
         wolManager.sendWakeBurst(server.wolMac)
 
@@ -52,19 +62,42 @@ class DlnaWake @Inject constructor(
             throw java.net.SocketTimeoutException("Wake not possible from this network")
         val machine = machines.keyFor("dlna", target.first, server.wolMac)
         val member = "dlna:${server.id}"
-        com.ambient.tv.notifications.WakeNotices.begin(machine, "dlna", server.name, member,
-            budgetMs = com.ambient.tv.wol.wakeBudgetMs(preferences.wolRetryCount, WAIT_MS))
+        val retries = preferences.wolRetryCountFor(machine)
+        val budget = com.ambient.tv.wol.wakeBudgetMs(retries, WAIT_MS)
+        // One wake per machine: a DLNA server on an already waking machine joins that wake.
+        val registry = com.ambient.tv.wol.MachineWakeSessions.registry
+        registry.current(machine)?.let { running ->
+            if (registry.await(running) == com.ambient.tv.wol.MachineWakeResult.AWAKE && awaitOnline(target)) {
+                remember(key)
+                return
+            }
+            throw java.net.SocketTimeoutException("Wake timeout")
+        }
+        com.ambient.tv.notifications.WakeNotices.begin(machine, "dlna", server.name, member, budgetMs = budget)
         withCancellableWake(machine) {
         try {
-            val ready = wakeWithRetries(
-                retries = preferences.wolRetryCount,
-                windowMs = WAIT_MS,
-                pollMs = POLL_MS,
-                send = { attempt -> wolManager.sendWakeBurst(server.wolMac, retry = attempt > 0).getOrThrow() },
-                reachable = { online(target) },
-                onAnswered = { wolManager.machineAnswered(server.wolMac) },
-                onSent = { attempt, attempts -> com.ambient.tv.notifications.WakeNotices.sent(machine, attempt, attempts, WAIT_MS) },
-            )
+            val session = registry.start(machine, budget) { report ->
+                val cycles = com.ambient.tv.wol.wakeCycles(retries)
+                val answered = wakeWithRetries(
+                    retries = retries,
+                    windowMs = WAIT_MS,
+                    pollMs = POLL_MS,
+                    send = { attempt -> wolManager.sendWakeBurst(server.wolMac, retry = attempt > 0).getOrThrow() },
+                    reachable = { online(target) },
+                    onAnswered = { wolManager.machineAnswered(server.wolMac) },
+                    onSent = { attempt, attempts ->
+                        report(attempt + 1, cycles, WAIT_MS)
+                        com.ambient.tv.notifications.WakeNotices.sent(machine, attempt, attempts, WAIT_MS)
+                    },
+                )
+                if (answered) com.ambient.tv.wol.MachineWakeResult.AWAKE else com.ambient.tv.wol.MachineWakeResult.TIMED_OUT
+            }
+            val ready = try {
+                registry.await(session) == com.ambient.tv.wol.MachineWakeResult.AWAKE && awaitOnline(target)
+            } catch (cancelled: CancellationException) {
+                session.cancel()
+                throw cancelled
+            }
             if (!ready) throw java.net.SocketTimeoutException("Wake timeout")
             remember(key)
             com.ambient.tv.notifications.WakeNotices.finish(machine, "dlna", success = true, member = member)

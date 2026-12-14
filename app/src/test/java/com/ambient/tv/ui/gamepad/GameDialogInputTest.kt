@@ -141,6 +141,22 @@ class GameDialogInputTest {
         assertFalse(GameInputRouting.transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 100)))
     }
 
+    @Test fun lateReleaseAndRepeatCannotRetireANewerPressAcrossInputRoots() {
+        GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+        val input = input()
+        input.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 10)) { false }
+        GameInputRouting.update(owner, GameInputMode.RUNNING)
+        val transitions = GameInputRouting.transitions
+        assertFalse(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 100)))
+        val staleRepeat = KeyEvent(10, 110, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_BUTTON_A, 1, 0, 7, 0, 0, InputDevice.SOURCE_GAMEPAD)
+        assertTrue(transitions.key(staleRepeat))
+        assertTrue(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 10)))
+        GameInputRouting.update(owner, GameInputMode.MENU)
+        assertTrue(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 100)))
+        assertFalse(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 200)))
+    }
+
     @Test fun gameLayoutKeyCaptureStillTakesTheUntranslatedControllerButton() {
         GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
         val seen = mutableListOf<Int>()
@@ -148,6 +164,100 @@ class GameDialogInputTest {
         val input = input { fail("Captured button was translated"); false }
         assertTrue(input.key(event(KeyEvent.KEYCODE_BUTTON_Y)) { false })
         assertEquals(listOf(KeyEvent.KEYCODE_BUTTON_Y), seen)
+    }
+
+    @Test fun overlappingWindowRootsUseOneBridgeAndNeverRestoreADisposedHandler() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            val original = checkNotNull(window.callback)
+            var native = 0
+            val delegate = object : android.view.Window.Callback by original {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean { native++; return true }
+            }
+            window.callback = delegate
+            GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+            val seen = mutableListOf<String>()
+            fun install(label: String): () -> Unit = checkNotNull(registerGameDialogInput(window) {
+                assertSame(delegate, it)
+                input { key -> if (key.action == KeyEvent.ACTION_DOWN) seen += label; true }
+            })
+            fun confirm(time: Long) {
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, time = time)))
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, time)))
+            }
+            val first = install("first")
+            val bridge = window.callback
+            val second = install("second")
+            try {
+                assertSame(bridge, window.callback)
+                assertSame(delegate, gameDialogWindowCallback(window))
+                confirm(100)
+                second()
+                assertSame(bridge, window.callback)
+                confirm(200)
+                val third = install("third")
+                try {
+                    first() // Out-of-order removal must leave the newest handler installed.
+                    assertSame(bridge, window.callback)
+                    confirm(300)
+                    assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_A, time = 400)))
+                    assertEquals(1, native)
+                } finally { third() }
+                assertSame(delegate, window.callback)
+                assertEquals(listOf("second", "first", "third"), seen)
+            } finally { second(); first() }
+        } finally { activity.pause().stop().destroy() }
+    }
+
+    @Test fun sameModeWindowHandoffQuarantinesHeldKeysUntilPhysicalRelease() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+            val seen = mutableListOf<String>()
+            fun install(label: String) = checkNotNull(registerGameDialogInput(window) {
+                input { key -> if (key.action == KeyEvent.ACTION_DOWN) seen += label; true }
+            })
+            fun key(code: Int, time: Long, action: Int = KeyEvent.ACTION_DOWN, repeat: Int = 0) {
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(
+                    KeyEvent(time, time + repeat, action, code, repeat, 0, 7, 0, 0, InputDevice.SOURCE_GAMEPAD)))
+            }
+            val first = install("first")
+            try {
+                key(KeyEvent.KEYCODE_BUTTON_A, 100)
+                val generation = GameInputRouting.generation
+                val second = install("second")
+                try {
+                    assertEquals(generation, GameInputRouting.generation)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 100, repeat = 1)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 100, KeyEvent.ACTION_UP)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 200)
+                } finally { second() }
+                assertEquals(generation, GameInputRouting.generation)
+                key(KeyEvent.KEYCODE_BUTTON_A, 200, repeat = 1)
+                key(KeyEvent.KEYCODE_BUTTON_A, 200, KeyEvent.ACTION_UP)
+                key(KeyEvent.KEYCODE_BUTTON_A, 300)
+                key(KeyEvent.KEYCODE_BUTTON_A, 300, KeyEvent.ACTION_UP)
+                assertEquals(listOf("first", "second", "first"), seen)
+            } finally { first() }
+        } finally { activity.pause().stop().destroy() }
+    }
+
+    @Test fun disposalDoesNotClobberAReplacementNativeWindowCallback() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            val original = checkNotNull(window.callback)
+            val dispose = checkNotNull(registerGameDialogInput(window) { input() })
+            val replacement = object : android.view.Window.Callback by original {}
+            try {
+                window.callback = replacement
+                dispose()
+                assertSame(replacement, window.callback)
+                assertSame(replacement, gameDialogWindowCallback(window))
+            } finally { dispose() }
+        } finally { activity.pause().stop().destroy() }
     }
 
     @Test fun consumedDialogKeysHideTheMouseBeforeCaptureAndMenuCallbacks() {

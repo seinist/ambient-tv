@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Trình phát không phản hồi</string>
+    <string name="mpv_unresponsive_body">Quá trình xử lý video mất nhiều thời gian hơn dự kiến. Bạn có thể chờ hoặc đóng trình phát. Trình phát sẽ giải phóng tài nguyên khi phản hồi trở lại.</string>
+    <string name="mpv_unresponsive_wait">Chờ</string>
+</resources>

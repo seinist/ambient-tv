@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Verbinden met tv</string>
+    <string name="companion_pair_phone">Telefoon koppelen</string>
+    <string name="companion_tv_only_hint">Open Companion op je telefoon en scan de QR-code. Deze tv ontvangt verbindingen en zoekt niet naar andere tv’s.</string>
+    <string name="companion_role_required">Apparaatrol niet ondersteund. Werk de app op beide apparaten bij en verbind de telefoon met de tv.</string>
+</resources>

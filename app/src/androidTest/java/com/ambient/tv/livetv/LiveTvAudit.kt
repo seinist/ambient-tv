@@ -276,7 +276,7 @@ private class TvFixture(private val clip: ByteArray) : AutoCloseable {
     init { thread(isDaemon = true, name = "tv-fixture") { while (!server.isClosed) {
         val socket = runCatching { server.accept() }.getOrNull() ?: break
         thread(isDaemon = true) { socket.use {
-            runCatching {
+            val _ = runCatching {
                 val reader = it.getInputStream().bufferedReader()
                 val first = reader.readLine() ?: return@runCatching
                 val method = first.substringBefore(' '); val uri = first.substringAfter(' ').substringBefore(' ')

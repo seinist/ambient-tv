@@ -2,6 +2,7 @@ package com.ambient.tv.ui.catalog
 
 import com.ambient.tv.ui.settings.accentStyleKey
 import com.ambient.tv.ui.settings.accentMotionKey
+import com.ambient.tv.ui.settings.accentGestureKey
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -52,6 +53,7 @@ class AppearanceSettingsActivity : ComponentActivity() {
                     uiScale = state.uiScale, accentColorKey = state.accentColorKey,
                     accentStyleKey = state.accentStyleKey,
                     accentMotionKey = state.accentMotionKey,
+                    accentGestureKey = state.accentGestureKey,
                     customAccentHex = state.customAccentHex, customPlaybackAccentHex = state.customPlaybackAccentHex,
                     complementaryPlayback = state.dualAccentEnabled,
                     themeModeKey = state.themeModeKey.substringBefore("~"),

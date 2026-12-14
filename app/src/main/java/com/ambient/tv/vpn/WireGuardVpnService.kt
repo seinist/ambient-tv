@@ -17,6 +17,7 @@ import com.ambient.tv.R
 import com.ambient.tv.connectivity.ResumeConnectivityMonitor
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.TokenStore
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -31,6 +32,11 @@ import kotlin.concurrent.thread
 
 @AndroidEntryPoint
 class WireGuardVpnService : VpnService() {
+    // Notification texts in a downloaded UI language (language pack); unchanged otherwise.
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.ambient.tv.ui.UiLocaleContext.wrapService(newBase))
+    }
+
     @Inject lateinit var preferences: AppPreferences
     @Inject lateinit var tokenStore: TokenStore
     @Inject lateinit var route: WireGuardRouteController
@@ -68,7 +74,9 @@ class WireGuardVpnService : VpnService() {
         val profile = preferences.wireGuardProfile()
         val privateKey = tokenStore.wireGuardPrivateKey?.let { runCatching { decodeKey(it) }.getOrNull() }
         if (profile == null || !profile.ready() || privateKey == null) {
-            route.note(WireGuardRouteState.Failed(getString(R.string.wg_missing))); stopSelf(); return START_NOT_STICKY
+            route.note(WireGuardRouteState.Failed(getString(
+                if (profile?.ready() == true && privateKey == null) R.string.wg_key_missing else R.string.wg_missing,
+            ), missingConfig = true)); stopSelf(); return START_NOT_STICKY
         }
         val preshared = tokenStore.wireGuardPresharedKey?.let { runCatching { decodeKey(it) }.getOrNull() }
         thread(name = "wireguard-route") {
@@ -126,7 +134,7 @@ class WireGuardVpnService : VpnService() {
         if (!current(id)) { link.close(); return }
         val fd = builder.establish() ?: run { link.close(); error("vpn") }
         val alive = AtomicBoolean(true)
-        val hook = { alive.set(false); link.close(); runCatching { fd.close() }; Unit }
+        val hook = { alive.set(false); link.close(); runBestEffort { fd.close() }; Unit }
         // A newer start may have run while this one was setting up: never install (or keep) an
         // older tunnel's hook over the newer one, and stop right away instead of running twice.
         synchronized(hookLock) {
@@ -153,7 +161,7 @@ class WireGuardVpnService : VpnService() {
             override fun onLost(network: Network) { roam.set(true) }
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) { roam.set(true) }
         }
-        runCatching {
+        runBestEffort {
             connectivity.registerNetworkCallback(
                 NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
@@ -204,6 +212,8 @@ class WireGuardVpnService : VpnService() {
                             unansweredInitiations = 0
                         }
                         WgSession.TYPE_RESPONSE -> if (session.consumeResponse(received)) {
+                            if (unansweredInitiations > 0) com.ambient.tv.diagnostics.DiagnosticLog.info("wireguard",
+                                "handshake answered after $unansweredInitiations unanswered initiations")
                             timers.handshakeCompleted(System.currentTimeMillis())
                             unansweredInitiations = 0
                         }
@@ -230,7 +240,11 @@ class WireGuardVpnService : VpnService() {
                 if (due and WgTunnelTimers.KEEPALIVE != 0) session.sealPacket(ByteArray(0))?.let(::send)
                 if (due and WgTunnelTimers.INITIATE != 0) {
                     // A peer that stays silent may have a new address (dynamic DNS): look again.
-                    if (++unansweredInitiations % 3 == 0) link.refreshEndpoint()
+                    if (++unansweredInitiations % 3 == 0) {
+                        com.ambient.tv.diagnostics.DiagnosticLog.warn("wireguard",
+                            "peer silent: $unansweredInitiations handshake initiations unanswered")
+                        link.refreshEndpoint()
+                    }
                     send(session.initiation())
                 }
                 if (due and WgTunnelTimers.TIMED_OUT != 0) error("WireGuard handshake timed out")
@@ -238,8 +252,8 @@ class WireGuardVpnService : VpnService() {
         } finally {
             alive.set(false); reader.join(500)
             synchronized(hookLock) { if (stopHook === hook) stopHook = null }
-            runCatching { connectivity.unregisterNetworkCallback(networkWatch) }
-            runCatching { input.close() }; runCatching { output.close() }; link.close(); runCatching { fd.close() }
+            runBestEffort { connectivity.unregisterNetworkCallback(networkWatch) }
+            runBestEffort { input.close() }; runBestEffort { output.close() }; link.close(); runBestEffort { fd.close() }
         }
     }
 

@@ -38,6 +38,7 @@ import androidx.tv.material3.Surface
 import com.ambient.tv.domain.model.MediaItem
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
@@ -155,7 +156,7 @@ internal fun MonogramMediaCard(
         if (requestInitialFocus && filterFocus?.allowContentAutoFocus != false && !handheld) {
             delay(120)
             if (filterFocus?.allowContentAutoFocus != false)
-                runCatching { focusRequester.requestFocus() }
+                runBestEffort { focusRequester.requestFocus() }
         }
     }
 

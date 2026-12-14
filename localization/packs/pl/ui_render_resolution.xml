@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Rozdzielczość interfejsu</string>
+    <string name="settings_ui_render_resolution_system">Domyślna systemowa</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Rozdzielczość ekranu</string>
+    <string name="settings_ui_render_resolution_system_hint">Używa rozdzielczości interfejsu zapewnianej przez system.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Ogranicza interfejs do 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Wyświetla interfejs w rozdzielczości ekranu.</string>
+    <string name="settings_ui_render_resolution_restart">Obowiązuje od następnego uruchomienia aplikacji.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR interfejsu wymaga rozdzielczości systemowej.</string>
+    <string name="settings_ui_render_resolution_unavailable">Oddzielna rozdzielczość interfejsu wymaga Androida 12 lub nowszego.</string>
+</resources>

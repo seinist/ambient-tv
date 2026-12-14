@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Telewizja na żywo · Dźwięk i obraz według szerokości</string>
+    <string name="live_profiles_hint">Oddzielne ustawienia domyślne kanałów na żywo według szerokości źródła; stosowane przy następnym uruchomieniu kanału.</string>
+    <string name="live_profiles_resolution">Szerokość źródła · dowolna wysokość</string>
+    <string name="live_profiles_section">Ustawienia</string>
+    <string name="live_profiles_edit_renderer">Ustawienia renderera do edycji</string>
+    <string name="live_profiles_inherited">Brak presetu telewizji na żywo: używany jest zwykły preset dla tej szerokości lub globalne wartości domyślne.</string>
+    <string name="live_profiles_active">Dla tej szerokości zapisano oddzielny preset telewizji na żywo.</string>
+    <string name="live_profiles_reset">Użyj zwykłego presetu dla tej szerokości</string>
+</resources>

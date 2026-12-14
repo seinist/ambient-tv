@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">音訊直通</string>
+    <string name="audio_profile_hdmi">HDMI（電視或擴大機）</string>
+    <string name="audio_profile_reason_hdmi">音訊透過 HDMI 從此裝置輸出。Android 無法區分連接的是電視或擴大機，因此 HDMI 設定檔適用於兩者。格式和聲道一律取決於連接的裝置。</string>
+    <string name="audio_profile_reason_arc">音訊透過 HDMI ARC 或 eARC 傳輸至 soundbar 或擴大機。格式和聲道取決於該裝置。</string>
+    <string name="audio_profile_reason_speaker">聲音由電視喇叭播放。</string>
+    <string name="audio_profile_reason_personal">音訊輸出至耳機或藍牙裝置。</string>
+    <string name="audio_profile_reason_mixed">使用電視設定檔。格式和聲道取決於目前輸出。</string>
+    <string name="audio_unsupported">不支援的音訊</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">媒體伺服器</string>
+    <string name="audio_unsupported_hint">適用於輸出無法直接播放的聲音。</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Automatico funziona ora in diretta, perché qui niente richiede la GPU: nessun upscaler, filtro, SVP o smussamento. Scegli OpenGL o Vulkan per usarli.</string>
+    <string name="mpv_direct_no_gpu">Uscita diretta: nessun upscaler, filtro, SVP o smussamento. Scegli OpenGL o Vulkan per usarli.</string>
+    <string name="mpv_direct_no_gpu_width">L\'uscita diretta deriva dalle impostazioni salvate per tutti i video %1$s: nessun upscaler, filtro, SVP o smussamento. Scegli OpenGL o Vulkan e salva lì, oppure elimina le impostazioni.</string>
+    <string name="width_profiles_active">Questa risoluzione ha impostazioni salvate proprie, che hanno la precedenza su quelle generali.</string>
+    <string name="width_profiles_audio_inherits">Usa le impostazioni audio generali finché non modifichi qualcosa qui.</string>
+    <string name="width_profiles_hint">Valori predefiniti propri per tutti i video di una risoluzione (libreria e web). Hanno la precedenza sulle impostazioni generali; applicati al prossimo avvio.</string>
+    <string name="width_profiles_inherited">Nulla di salvato per questa risoluzione: valgono le impostazioni generali. Una modifica qui salva impostazioni proprie.</string>
+    <string name="width_profiles_not_set">non impostato</string>
+    <string name="width_profiles_picture">Immagine</string>
+    <string name="width_profiles_picture_hint">I filtri immagine si impostano nel lettore e si salvano lì in «Preimpostazioni di riproduzione» per questa risoluzione.</string>
+    <string name="width_profiles_picture_inherited">Nessuna impostazione immagine salvata per questo lettore: valgono le impostazioni immagine generali.</string>
+    <string name="width_profiles_reset">Elimina le impostazioni di questa risoluzione</string>
+    <string name="width_profiles_saved">Salvato</string>
+    <string name="width_profiles_scope">Vale per tutti i video della risoluzione scelta, tranne la TV in diretta. Conta la larghezza dell\'immagine: un film panoramico 1920 × 800 è 1080p.</string>
+    <string name="width_profiles_section_player">Lettore e uscita</string>
+    <string name="width_profiles_title">Video · Impostazioni per risoluzione</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Tay cầm</string>
+    <string name="companion_gamepad_title">Bộ điều khiển trò chơi</string>
+    <string name="companion_gamepad_back">Quay lại điều khiển TV</string>
+    <string name="companion_gamepad_player">Người chơi %1$d · Đã kết nối</string>
+    <string name="companion_gamepad_menu">Menu trò chơi</string>
+    <string name="companion_gamepad_no_game">Bắt đầu trò chơi trên TV.</string>
+    <string name="companion_gamepad_not_claimed">Chưa chỉ định người chơi. Kiểm tra việc chỉ định người chơi trên TV.</string>
+    <string name="companion_gamepad_paused">Trò chơi đang tạm dừng. Tiếp tục từ menu trò chơi.</string>
+    <string name="companion_gamepad_claim">Kết nối tay cầm</string>
+    <string name="companion_gamepad_input_pad">Tay cầm</string>
+    <string name="companion_gamepad_input_touch">Cảm ứng / bút</string>
+    <string name="companion_gamepad_input_mouse">Chuột</string>
+    <string name="companion_gamepad_input_gun">Súng ánh sáng</string>
+    <string name="companion_gamepad_region_full">Toàn bộ khung hình</string>
+    <string name="companion_gamepad_region_lower">Màn hình dưới</string>
+    <string name="companion_gamepad_region_upper">Màn hình trên</string>
+    <string name="companion_gamepad_region_left">Màn hình trái</string>
+    <string name="companion_gamepad_region_right">Màn hình phải</string>
+    <string name="companion_gamepad_motion_on">Bật điều khiển chuyển động</string>
+    <string name="companion_gamepad_motion_off">Tắt điều khiển chuyển động</string>
+    <string name="companion_gamepad_reload">Nạp đạn</string>
+    <string name="companion_gamepad_touch_hint">Chạm hoặc kéo để điều khiển trò chơi</string>
+    <string name="companion_gamepad_mouse_hint">Kéo để di chuyển · Chạm để nhấp</string>
+    <string name="companion_gamepad_gun_hint">Ngắm và chạm để bắn</string>
+</resources>

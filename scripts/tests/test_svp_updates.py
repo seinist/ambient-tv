@@ -27,6 +27,8 @@ class SvpUpdateTest(unittest.TestCase):
             dest = self.crate / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(svp.ROOT / "native/ambientsvp" / name, dest)
+        for name in ("build.rs", "shaders/ahb_convert.comp"):
+            shutil.copyfile(svp.ROOT / "native/ambientsvp" / name, self.crate / name)
         (self.root / "gradle").mkdir()
         self.props = self.root / "gradle/external-versions.properties"
         shutil.copyfile(updater.PROPS, self.props)
@@ -64,6 +66,20 @@ class SvpUpdateTest(unittest.TestCase):
 
     def test_existing_sources_are_consistent(self):
         svp.verify(self.crate, self.old)
+
+    def test_reference_smoother_pin_is_checked_in_dev_dependencies(self):
+        manifest = self.crate / "Cargo.toml"
+        original = manifest.read_text()
+        line = next(line for line in original.splitlines() if line.startswith("svpflow-wasm = "))
+        manifest.write_text(original.replace(line, line.replace(self.old, NEW)))
+        with self.assertRaisesRegex(RuntimeError, "svpflow-wasm pin mismatch"):
+            svp.verify(self.crate, self.old)
+        manifest.write_text(original.replace(line + "\n", ""))
+        with self.assertRaisesRegex(RuntimeError, "svpflow-wasm pin mismatch"):
+            svp.verify(self.crate, self.old)
+        manifest.write_text(original.replace("[dependencies]\n", "[dependencies]\n" + line + "\n"))
+        with self.assertRaisesRegex(RuntimeError, "svpflow-wasm pin mismatch"):
+            svp.verify(self.crate, self.old)
 
     def test_changed_shader_is_rejected(self):
         (self.crate / "shaders/smooth.wgsl").write_bytes(b"stale")
@@ -151,6 +167,8 @@ class SvpUpdateTest(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             for name, prefix in (("smarttube_latest", "SMARTTUBE_"), ("mpv_latest", "MPV_"), ("ffmpeg_latest", "FFMPEG_"), ("projectm_latest", "PROJECTM_")):
                 stack.enter_context(mock.patch.object(updater, name, return_value={k: v for k, v in props.items() if k.startswith(prefix)}))
+            stack.enter_context(mock.patch.object(updater, "smarttube_engine_latest", return_value={
+                k: v for k, v in props.items() if k in updater.SMARTTUBE_ENGINE_KEYS}))
             stack.enter_context(mock.patch.object(updater, "rusty_latest", return_value={"SPOTIFY_RUSTY_REF": "new-jni"}))
             stack.enter_context(mock.patch.object(updater, "libvlc_latest_stable", return_value="3.7.6"))
             (self.root / "cores").mkdir()
@@ -161,6 +179,9 @@ class SvpUpdateTest(unittest.TestCase):
                 k: props[k] for k in (
                     "MONOGRAM_VERSION", "MONOGRAM_REF", "MONOGRAM_MONO_RS_REF",
                     "MONOGRAM_RUSTLS_PLATFORM_VERIFIER_VERSION")
+            }))
+            stack.enter_context(mock.patch.object(updater, "moonlight_latest", return_value={
+                key: props[key] for key in ("MOONLIGHT_ANDROID_TAG", "MOONLIGHT_ANDROID_REF")
             }))
             self.run_updater("--apply", only=False)
         self.assertIn(f"SPOTIFY_RUSTY_REF={props['SPOTIFY_RUSTY_REF']}", self.props.read_text())
@@ -195,7 +216,8 @@ class SvpUpdateTest(unittest.TestCase):
 
     def test_fingerprint_changes_on_engine_source_and_stays_location_independent(self):
         (self.root / "scripts").mkdir()
-        for name in ("build_svp_android.sh", "vendor_svp_licenses.sh", "svp_dependency.py"):
+        for name in ("build_svp_android.sh", "vendor_svp_licenses.sh", "svp_dependency.py",
+                     "svp_pgo_metadata.sh", "profile_svp_android.sh", "check_elf_page_alignment.py"):
             shutil.copyfile(SCRIPTS / name, self.root / "scripts" / name)
         (self.crate / "src").mkdir()
         source = self.crate / "src/lib.rs"
@@ -204,10 +226,14 @@ class SvpUpdateTest(unittest.TestCase):
         source.write_text("// changed\n")
         second = svp.fingerprint(self.root)
         self.assertNotEqual(first, second)
+        shader = self.crate / "shaders/ahb_convert.comp"
+        shader.write_bytes(shader.read_bytes() + b"\n// fingerprint regression\n")
+        third = svp.fingerprint(self.root)
+        self.assertNotEqual(second, third)
         with tempfile.TemporaryDirectory() as other:
             clone = Path(other) / "copy"
             shutil.copytree(self.root, clone)
-            self.assertEqual(second, svp.fingerprint(clone))
+            self.assertEqual(third, svp.fingerprint(clone))
 
     @unittest.skipUnless(os.environ.get("SVP_UPDATE_NETWORK_TEST") == "1", "explicit network/Cargo resolution test")
     def test_real_upstream_update_resolves_in_isolation(self):

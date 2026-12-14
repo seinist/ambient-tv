@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.romm
 
 import androidx.activity.compose.BackHandler
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +45,6 @@ import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.backdropModel
-import com.ambient.tv.games.library.coverAspectRatio
-import com.ambient.tv.games.library.coverModel
 import com.ambient.tv.romm.RommRom
 import com.ambient.tv.ui.common.ArtworkImage
 import com.ambient.tv.ui.common.DetailEyebrow
@@ -62,7 +62,7 @@ import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.overlayLazyScrollbar
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.games.GameCoverArtwork
-import com.ambient.tv.ui.games.GameCoreExperimentOptions
+import com.ambient.tv.ui.games.GameCoreSelectionOptions
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
@@ -113,44 +113,29 @@ fun RommGameDetailScreen(
                 title = stringResource(R.string.game_detail_title),
                 body = state.error ?: stringResource(R.string.game_detail_missing),
                 actionLabel = stringResource(R.string.back), onAction = onBack,
+                actionModifier = Modifier.focusRequester(primaryFocus),
                 modifier = Modifier.fillMaxSize())
             else -> TvLazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().overlayLazyScrollbar(listState),
-                contentPadding = PaddingValues(start = screenGutter(), end = screenGutter(), top = 94.dp, bottom = 24.dp),
+                modifier = Modifier.fillMaxSize().then(com.ambient.tv.ui.games.gameDetailViewport()).overlayLazyScrollbar(listState),
+                contentPadding = com.ambient.tv.ui.games.gameDetailContentPadding(),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
                 wrapVerticalFocus = false,
             ) {
                 item("hero") {
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val compact = maxWidth < 600.dp
-                        val coverSize = com.ambient.tv.ui.games.gameCoverFrameSize(
-                            if (compact) minOf(maxWidth, 340.dp) else minOf(maxWidth * .42f, 440.dp),
-                            if (compact) 220.dp else 315.dp,
-                            game.coverAspectRatio,
-                        )
-                        val cover: @Composable () -> Unit = {
-                            GameCoverArtwork(cover = game.coverModel, title = game.title, systemId = game.systemId,
-                                modifier = Modifier.size(coverSize))
-                        }
-                        val information: @Composable () -> Unit = {
+                    com.ambient.tv.ui.games.GameDetailHero(
+                        cover = game.coverModel, title = game.title, systemId = game.systemId,
+                        aspectRatio = game.coverAspectRatio,
+                    ) {
                             RommGameInformation(game, state.rom, state.platform, state.busy,
                                 onPlay = { onPlay(game) }, onPlayFresh = { confirmFresh = true },
                                 onFavorite = model::favorite, onRefresh = model::refresh, primaryFocus = primaryFocus)
-                        }
-                        if (compact) Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { cover() }
-                            information()
-                        } else Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
-                            cover()
-                            Column(Modifier.weight(1f)) { information() }
-                        }
+                        GameCoreSelectionOptions(game, onPlayExperiment)
                     }
                 }
                 state.error?.let { error -> item("error") {
                     Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
-                item("core-tests") { GameCoreExperimentOptions(game, onPlayExperiment) }
                 item("description") {
                     DetailSummary(state.rom?.summary?.takeIf(String::isNotBlank)
                         ?: stringResource(R.string.game_detail_no_summary), maxLines = Int.MAX_VALUE)
@@ -161,7 +146,7 @@ fun RommGameDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (state.game != null) ({ runCatching { primaryFocus.requestFocus() } }) else null,
+            onDown = if (!state.loading) ({ runCatching { primaryFocus.requestFocus() }.getOrDefault(false) }) else null,
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -171,12 +156,13 @@ fun RommGameDetailScreen(
             onDismiss = { confirmFresh = false },
             title = stringResource(R.string.game_reset_confirm_title),
             hint = stringResource(R.string.game_reset_confirm_hint),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false })
                 TvActionButton(stringResource(R.string.game_reset), onClick = {
                     confirmFresh = false
                     onPlayFresh(game)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { confirmFresh = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
             content = null,
         )

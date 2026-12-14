@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">圖片記憶體</string>
+    <string name="settings_image_cache_hint">分配給封面圖片的記憶體空間。增加空間可在往回捲動時保留更多已載入的圖片。</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">自動（%1$d MB）</string>
+    <string name="settings_image_cache_large_warning">過大的數值可能導致效能較弱的電視上應用程式不穩定。</string>
+    <string name="settings_image_cache_usage">已使用：%1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">1080p 封面圖片</string>
+    <string name="settings_card_images_1080_hint">在 4K 螢幕上最多可在記憶體中保留四倍數量的封面。封面清晰度會略有下降。</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Haut</string>
+    <string name="input_artwork_down">Bas</string>
+    <string name="input_artwork_left">Gauche</string>
+    <string name="input_artwork_right">Droite</string>
+    <string name="input_artwork_space">Espace</string>
+    <string name="input_artwork_power">Marche/arrêt</string>
+    <string name="input_artwork_menu">Menu</string>
+    <string name="input_artwork_home">Accueil</string>
+    <string name="input_artwork_back">Retour</string>
+    <string name="input_artwork_play_pause">Lecture/pause</string>
+    <string name="input_artwork_red">Rouge</string>
+    <string name="input_artwork_green">Vert</string>
+    <string name="input_artwork_yellow">Jaune</string>
+    <string name="input_artwork_blue">Bleu</string>
+</resources>

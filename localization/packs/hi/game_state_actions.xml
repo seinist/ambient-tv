@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">लोड करें</string>
+    <string name="game_state_rename">नाम बदलें</string>
+    <string name="game_state_name">नाम</string>
+    <string name="game_state_delete_title">“%1$s” मिटाएँ?</string>
+    <string name="game_state_working">सेव स्टेट अपडेट हो रहा है…</string>
+    <string name="game_state_kind_manual">मैन्युअल</string>
+</resources>

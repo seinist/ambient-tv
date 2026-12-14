@@ -129,10 +129,12 @@ class PointerVisibilityTest {
     }
 
     @Test fun changingTimeoutUsesTheLastActivityAndOffDisablesIdleHiding() {
+        val activity = SystemClock.uptimeMillis()
         motion(MotionEvent.ACTION_HOVER_MOVE)
         advance(1_000)
         PointerVisibility.configure(5)
-        advance(3_999)
+        // Robolectric's clock can run a few ms past an idle step: anchor on the actual activity.
+        advance(activity + 4_999 - SystemClock.uptimeMillis())
         assertFalse(PointerVisibility.hideNativePointer)
         advance(1)
         assertTrue(PointerVisibility.hideNativePointer)

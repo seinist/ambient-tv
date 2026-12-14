@@ -34,8 +34,7 @@
     <string name="settings_section_general_connection">Zugang &amp; Verbindung</string>
     <string name="settings_section_general_trailer_behavior">Wiedergabe &amp; Sprache</string>
     <string name="settings_section_general_sound_general">Allgemein</string>
-    <string name="settings_section_general_sound_event">Ereignis &amp; Klangvorlage</string>
-    <string name="settings_section_general_sound_preview">Hörprobe</string>
+    <string name="settings_section_general_sound_event">Feinabstimmung je Ereignis</string>
     <string name="settings_section_general_transfer">Import &amp; Export</string>
     <string name="settings_section_general_renderer">Player &amp; Profile</string>
     <string name="settings_section_general_display">Bildschirm &amp; Bildwiederholrate</string>

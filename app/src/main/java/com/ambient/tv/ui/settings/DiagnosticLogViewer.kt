@@ -1,7 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import android.content.ClipData
-import android.widget.Toast
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.rememberScrollState
@@ -80,6 +80,8 @@ internal fun DiagnosticLogViewer(
     loggingEnabled: Boolean,
     onExport: () -> Unit,
     onDismiss: () -> Unit,
+    /** The full log ZIP on the home network (QR code), as in the diagnostics settings. */
+    onShareNetwork: (() -> Unit)? = null,
     readSnapshot: (String?) -> DiagnosticViewerSnapshot? = DiagnosticLog::viewerSnapshot,
 ) {
     var entries by remember { mutableStateOf<List<DiagnosticViewerEntry>>(emptyList()) }
@@ -94,7 +96,6 @@ internal fun DiagnosticLogViewer(
     val detailFocus = remember { FocusRequester() }
     val detailScroll = rememberScrollState()
     val clipboard = LocalClipboard.current
-    val context = LocalContext.current
     var focusedEntryKey by remember { mutableStateOf<String?>(null) }
     var refreshGeneration by remember { mutableIntStateOf(0) }
     val scroll = rememberLazyListState()
@@ -200,12 +201,15 @@ internal fun DiagnosticLogViewer(
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, entry.copyText())))
                             }.onFailure { if (it is CancellationException) throw it }
                                 .onSuccess {
-                                    Toast.makeText(context, R.string.diagnostics_viewer_copied, Toast.LENGTH_SHORT).show()
+                                    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                                        key = "diagnostics-copied", message = R.string.diagnostics_viewer_copied,
+                                        phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.SETTINGS,
+                                    ))
                                 }
                         }
                     },
                 )
-                TvActionButton(text = stringResource(R.string.back), modifier = Modifier.testTag("diagnostics-detail-back"), onClick = { openedEntry = null })
+                TvActionButton(text = stringResource(R.string.back), modifier = (Modifier.testTag("diagnostics-detail-back")).dialogFooterStart(), onClick = { openedEntry = null })
             } else {
                 TvActionButton(
                     text = stringResource(R.string.diagnostics_viewer_refresh),
@@ -218,7 +222,8 @@ internal fun DiagnosticLogViewer(
                     },
                 )
                 if (!handheld) TvActionButton(text = stringResource(R.string.diagnostics_viewer_export), onClick = onExport)
-                TvActionButton(text = stringResource(R.string.back), modifier = Modifier.testTag("diagnostics-close"), onClick = onDismiss)
+                if (!handheld && onShareNetwork != null) TvActionButton(text = stringResource(R.string.diagnostics_share_network), onClick = onShareNetwork)
+                TvActionButton(text = stringResource(R.string.back), modifier = (Modifier.testTag("diagnostics-close")).dialogFooterStart(), onClick = onDismiss)
             }
         },
     ) {
@@ -291,6 +296,13 @@ internal fun DiagnosticLogViewer(
                     TvActionButton(
                         text = stringResource(R.string.diagnostics_viewer_export),
                         onClick = onExport,
+                        fillWidth = true,
+                    )
+                }
+                if (handheld && onShareNetwork != null) item(key = "diagnostics-share-network") {
+                    TvActionButton(
+                        text = stringResource(R.string.diagnostics_share_network),
+                        onClick = onShareNetwork,
                         fillWidth = true,
                     )
                 }

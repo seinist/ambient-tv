@@ -1,0 +1,61 @@
+diff --git a/app/src/main/jni/moonlight-core/simplejni.c b/app/src/main/jni/moonlight-core/simplejni.c
+--- a/app/src/main/jni/moonlight-core/simplejni.c
++++ b/app/src/main/jni/moonlight-core/simplejni.c
+@@ -119,6 +119,42 @@
+     (*env)->ReleaseStringUTFChars(env, text, utf8Text);
+ }
+ 
++// Explicit, session-owned clipboard control. The caller serializes native
++// access against stopConnection; no callback reaches Android's clipboard.
++JNIEXPORT jboolean JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_ambientClipboardSupported(JNIEnv *env, jclass clazz) {
++    return LiAmbientClipboardSupported() ? JNI_TRUE : JNI_FALSE;
++}
++
++JNIEXPORT jboolean JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_setAmbientClipboardReception(JNIEnv *env, jclass clazz, jboolean enabled) {
++    return LiSetAmbientClipboardReception(enabled == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
++}
++
++JNIEXPORT jbyteArray JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_takeAmbientClipboard(JNIEnv *env, jclass clazz) {
++    unsigned char frame[LI_AMBIENT_CLIPBOARD_MAX_FRAME];
++    int length = LiTakeAmbientClipboard(frame, sizeof(frame));
++    if (length <= 0 || length > (int)sizeof(frame)) return NULL;
++    jbyteArray result = (*env)->NewByteArray(env, length);
++    if (result != NULL) (*env)->SetByteArrayRegion(env, result, 0, length, (const jbyte*)frame);
++    memset(frame, 0, sizeof(frame));
++    return result;
++}
++
++JNIEXPORT jint JNICALL
++Java_com_limelight_nvstream_jni_MoonBridge_sendAmbientClipboard(JNIEnv *env, jclass clazz, jbyteArray payload) {
++    if (payload == NULL) return LI_ERR_UNSUPPORTED;
++    jsize length = (*env)->GetArrayLength(env, payload);
++    if (length <= 10 || length > LI_AMBIENT_CLIPBOARD_MAX_FRAME) return LI_ERR_UNSUPPORTED;
++    unsigned char frame[LI_AMBIENT_CLIPBOARD_MAX_FRAME];
++    (*env)->GetByteArrayRegion(env, payload, 0, length, (jbyte*)frame);
++    if ((*env)->ExceptionCheck(env)) return -1;
++    int result = LiSendAmbientClipboard(frame, length);
++    memset(frame, 0, sizeof(frame));
++    return result;
++}
++
+ JNIEXPORT void JNICALL
+ Java_com_limelight_nvstream_jni_MoonBridge_stopConnection(JNIEnv *env, jclass clazz) {
+     LiStopConnection();
+diff --git a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+--- a/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
++++ b/app/src/main/java/com/limelight/nvstream/jni/MoonBridge.java
+@@ -391,6 +391,11 @@
+ 
+     public static native void sendUtf8Text(String text);
+ 
++    // Foundation Sunshine text-only clipboard, available only on an encrypted negotiated stream.
++    public static native boolean ambientClipboardSupported();
++    public static native boolean setAmbientClipboardReception(boolean enabled);
++    public static native byte[] takeAmbientClipboard();
++    public static native int sendAmbientClipboard(byte[] frame);
+     public static native String getStageName(int stage);
+ 
+     public static native String findExternalAddressIP4(String stunHostName, int stunPort);

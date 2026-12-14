@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">ตัวกรองนี้ต้องใช้เอาต์พุต Vulkan แบบเนทีฟ ระบบจะแสดงภาพต้นฉบับจนกว่าจะเปิดใช้งาน</string>
+    <string name="game_shader_hdr_guided">การสร้างภาพใหม่แบบทดลองโดยใช้ HDR เป็นแนวทาง สี HDR ต้นฉบับยังคงเป็นข้อมูลอ้างอิงแยกต่างหาก โมเดลนี้ไม่ได้ฝึกด้วย HDR โดยตรง</string>
+    <string name="game_shader_pack_pixel_accurate">การปรับขนาดที่แม่นยำระดับพิกเซล</string>
+    <string name="game_shader_pack_pixel_art">ตัวเพิ่มความละเอียดภาพพิกเซลอาร์ต</string>
+    <string name="game_shader_pack_general">ตัวเพิ่มความละเอียดทั่วไปและ 3D</string>
+    <string name="game_shader_pack_neural">ตัวเพิ่มความละเอียดแบบโครงข่ายประสาท</string>
+    <string name="game_shader_pack_interpolation">การประมาณค่าแทรก</string>
+    <string name="game_shader_pack_classic">ตัวกรองพิกเซลแบบดั้งเดิม</string>
+    <string name="game_shader_pack_vulkan_only">เฉพาะ Vulkan</string>
+    <string name="game_shader_pack_optional">ไม่บังคับ</string>
+    <string name="game_shader_pack_test_output">ทดสอบเอาต์พุต Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">เล่นเกมต่อเพื่อทดสอบตัวกรองที่เลือกก่อนเปิดเอาต์พุตเต็มหน้าจอ</string>
+    <string name="game_shader_pack_use_native">ใช้เอาต์พุต Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">แสดงตัวกรองเนทีฟที่ตรวจสอบแล้วแบบเต็มหน้าจอเมื่อเล่นต่อ</string>
+    <string name="game_shader_pack_native_unavailable">เอาต์พุตเนทีฟไม่พร้อมใช้งานกับตัวกรองและการตั้งค่าจอภาพปัจจุบัน</string>
+</resources>

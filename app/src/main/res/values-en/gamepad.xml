@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gamepad_settings_title">Controller</string>
-    <string name="gamepad_settings_hint">Navigate with a game controller and choose what its buttons do</string>
     <string name="gamepad_settings_explanation">The D-pad and the left stick move the selection like the arrow keys of the remote. Every button can have its own function in menus and in the player, for a short press and for holding it.</string>
     <string name="gamepad_none_connected">No controller connected.</string>
     <string name="gamepad_connected">Connected: %1$s</string>

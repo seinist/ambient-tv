@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animasi mulai</string>
+    <string name="settings_intro_animation_hint">Hingga 5 detik saat mulai, dengan warna pilihan Anda. Koneksi berlanjut di latar belakang.</string>
+    <string name="settings_intro_off">Nonaktif</string>
+    <string name="settings_intro_bloom">Medan cahaya</string>
+    <string name="settings_intro_horizon">Fajar</string>
+    <string name="settings_intro_signature">Tanda tangan</string>
+    <string name="settings_intro_prism">Prisma</string>
+    <string name="settings_intro_preview">Pratinjau</string>
+    <string name="intro_skip_hint">Tekan sembarang tombol untuk melanjutkan</string>
+    <string name="intro_skip_touch_hint">Ketuk untuk melanjutkan</string>
+</resources>

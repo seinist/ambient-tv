@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Aplikace HbbTV oznámené TVHeadend lze otevřít bez předchozího spuštění televizního streamu. Některé aplikace stále vyžadují vysílací kanál: v případě potřeby použijte Sledovat kanál a ovládání HbbTV v přehrávači.</string>
+    <string name="tvh_hbbtv_browse_empty">Pro tyto kanály nebyly oznámeny žádné aplikace HbbTV. Zkontrolujte metadata TVHeadend a obnovte obsah.</string>
+    <string name="tvh_hbbtv_watch_channel">Sledovat kanál</string>
+    <string name="settings_tvh_htsp_port">Port HTSP (vyhledávání HbbTV)</string>
+</resources>

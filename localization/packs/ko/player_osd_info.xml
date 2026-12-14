@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD 및 정보</string>
+    <string name="player_osd_info_controls">제어</string>
+    <string name="player_osd_info_information">정보</string>
+    <string name="player_osd_info_buttons_summary">버튼</string>
+    <string name="player_osd_navigation_indicator">탐색 아이콘</string>
+    <string name="player_osd_navigation_seek">직접 탐색</string>
+    <string name="player_osd_navigation_timeline">타임라인 (아래 키로 제어 열기)</string>
+    <string name="player_osd_navigation_buttons">제어</string>
+    <string name="player_osd_navigation_chapters">챕터</string>
+    <string name="player_osd_info_duration">표시 시간</string>
+    <string name="player_osd_info_codecs_summary">코덱 정보 표시줄</string>
+    <string name="player_osd_header">제목 및 아트워크</string>
+    <string name="player_osd_header_hint">타임라인 위에 제목, 아트워크 및 세부 정보를 표시합니다.</string>
+    <string name="player_frame_drop_overlay">프레임 드롭 오버레이</string>
+    <string name="player_frame_drop_overlay_auto">자동</string>
+    <string name="player_frame_drop_overlay_always">항상 표시</string>
+    <string name="player_frame_drop_presentation">프레임 드롭 표시</string>
+    <string name="player_frame_drop_compact">간결하게</string>
+    <string name="player_frame_drop_with_history">기록 포함</string>
+    <string name="osd_buttons_section_picture_sound">화면 및 소리</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">표시됨</string>
+    <string name="osd_button_hidden">숨겨짐</string>
+</resources>

@@ -46,6 +46,8 @@ internal data class AudioRouteSummary(
     val forcedChannels: Int = 0,
     /** Passthrough is off although the output confirms encoded formats and PCM stays below 5.1. */
     val stereoMixHint: Boolean = false,
+    /** null for global defaults: there is no selected playback to plan. */
+    val plannedMode: AudioOutputMode? = null,
 )
 
 internal fun audioRouteSummary(
@@ -55,28 +57,49 @@ internal fun audioRouteSummary(
     sourceChannels: Int?,
     forcedChannelsFailed: Boolean = false,
     rejectedCodecs: Set<String> = emptySet(),
+    plan: AudioOutputPlan? = null,
+    forceStereoPcm: Boolean = false,
 ): AudioRouteSummary {
-    val effective = if (forcedChannelsFailed) options.withoutForcing() else options
+    val effective = when {
+        forceStereoPcm -> options.withoutForcing().copy(output = "pcm", channels = "stereo", pcmChannelLimit = 2)
+        forcedChannelsFailed -> options.withoutForcing()
+        else -> options
+    }
     val forced = route.forcedBy(effective)
     val pcm = effective.pcmChannels(route.pcmChannels)
+    val plannedPcm = when (plan?.channels) {
+        "stereo", "mono", "left", "right" -> 2
+        "5.1" -> minOf(6, pcm)
+        "7.1" -> minOf(8, pcm)
+        else -> pcm
+    }
     val confirmed = route.passthrough.any { it !in rejectedCodecs }
-    val bitstream = bitstreamPermitted && forced.passthrough.any { it in effective.allowedCodecs && it !in rejectedCodecs }
+    val bitstream = plan?.encoded ?: (bitstreamPermitted &&
+        forced.passthrough.any { it in effective.allowedCodecs && it !in rejectedCodecs })
     return AudioRouteSummary(
         kind = audioOutputKind(route.outputTypes),
-        channels = pcm,
+        channels = plannedPcm,
         bitstream = bitstream,
-        forcedChannels = if (forced.pcmChannels > route.pcmChannels) forced.pcmChannels else 0,
-        stereoMixHint = !bitstreamPermitted && confirmed && pcm < 6 && (sourceChannels == null || sourceChannels > 2),
+        forcedChannels = if (plannedPcm > route.pcmChannels && forced.pcmChannels > route.pcmChannels) forced.pcmChannels else 0,
+        stereoMixHint = !bitstream && confirmed && plannedPcm < 6 &&
+            (sourceChannels == null || sourceChannels > 2),
+        plannedMode = plan?.mode,
     )
 }
 
 @Composable
 internal fun audioRouteSummaryText(summary: AudioRouteSummary): String {
     val output = stringResource((summary.kind ?: AudioOutputKind.OTHER).label)
-    val bitstream = stringResource(if (summary.bitstream) R.string.audio_route_bitstream_on else R.string.audio_route_bitstream_off)
+    val bitstream = stringResource(when {
+        summary.plannedMode != null && summary.bitstream -> R.string.audio_route_bitstream_planned
+        summary.plannedMode != null -> R.string.audio_route_pcm_planned
+        summary.bitstream -> R.string.audio_route_bitstream_on
+        else -> R.string.audio_route_bitstream_off
+    })
     val forced = if (summary.forcedChannels > 0) " " + stringResource(R.string.audio_route_forced,
         if (summary.forcedChannels >= 8) "7.1" else "5.1") else ""
-    return "$output ${summary.channels}ch$forced · $bitstream"
+    val width = stringResource(R.string.audio_route_pcm_capacity, summary.channels)
+    return "$output · $width$forced · $bitstream"
 }
 
 @Composable
@@ -87,6 +110,8 @@ internal fun sessionRouteSummary(session: AudioSession): AudioRouteSummary = aud
     options = session.options,
     bitstreamPermitted = session.options.permitsBitstream(session.sourcePassthrough),
     sourceChannels = session.sourceChannels,
-    forcedChannelsFailed = session.forcedChannelsFailed || session.forceStereoPcm,
-    rejectedCodecs = AudioCodecRejects.snapshot(),
+    forcedChannelsFailed = session.forcedChannelsFailed,
+    rejectedCodecs = session.codecRejects.snapshot(),
+    plan = session.outputPlan(),
+    forceStereoPcm = session.forceStereoPcm,
 )

@@ -1,0 +1,46 @@
+diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
+--- a/src/main/cpp/audio.cpp
++++ b/src/main/cpp/audio.cpp
+@@ -312,10 +312,18 @@
+     int32_t currentFramesToSubmit = audioFrameBudget(
+         framesToSubmit, numFrames, fifoReadFactor, stretchBufferFrameCapacity);
+ 
++    auto outputArray = reinterpret_cast<int16_t *>(audioData);
++    // The unity resampler is an exact PCM copy. Read into the sink directly
++    // when the frame budgets agree and SoundTouch is bypassed.
++    if (readUnityStereoPcm(*fifoBuffer, outputArray, currentFramesToSubmit,
++                           numFrames, stretchActive)) {
++        applyAudioCallbackVolume(outputArray, numFrames, controls.volume);
++        latencyTuner->tune();
++        return;
++    }
++
+     // Oboe zero-pads underruns in readNow(); also clear on a negative error
+     // rather than exposing the previous callback's samples.
+     readStereoPcm(*fifoBuffer, temporaryAudioBuffer.get(), currentFramesToSubmit);
+ 
+-    auto outputArray = reinterpret_cast<int16_t *>(audioData);
+-
+     if (stretchActive) {
+diff --git a/src/main/cpp/audiocallbackcontrols.h b/src/main/cpp/audiocallbackcontrols.h
+--- a/src/main/cpp/audiocallbackcontrols.h
++++ b/src/main/cpp/audiocallbackcontrols.h
+@@ -84,6 +84,18 @@
+     return read;
+ }
+ 
++// A successful direct path consumes exactly the same frames, including silence
++// padding on underrun, as the scratch-buffer + unity-resampler path.
++// False must leave the FIFO and output untouched for the general DSP path.
++template<class Fifo>
++inline bool readUnityStereoPcm(Fifo& fifo, int16_t* output,
++                              int32_t sourceFrames, int32_t outputFrames,
++                              bool stretchActive) {
++    if (!output || stretchActive || outputFrames <= 0 || sourceFrames != outputFrames) return false;
++    readStereoPcm(fifo, output, outputFrames);
++    return true;
++}
++
+ // Apply a single callback's volume after resampling. Muting still consumes the
+ // same audio and preserves the timing controller and time-stretcher state.
+ inline void applyAudioCallbackVolume(int16_t* output, int32_t frames, float volume) {

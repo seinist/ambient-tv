@@ -4,21 +4,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.*
 import com.ambient.tv.ui.common.GroupedPlayerDropUpSelector
 import com.ambient.tv.ui.common.PlayerDropUpSection
 import com.ambient.tv.ui.common.PlayerValueSlider
 import com.ambient.tv.ui.common.PlayerDropUpSelector
+import com.ambient.tv.ui.common.describesSetting
 import com.ambient.tv.ui.common.formatSignedIntLabel
 import com.ambient.tv.ui.player.backend.MpvPlaybackController
 import com.ambient.tv.ui.player.backend.VlcPlaybackController
 
 @Composable
-internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, changed: (String) -> Unit) {
-    ImageChoice(label, key, choices, enabled = true, changed = changed)
+internal fun ImageChoice(label: Int, key: String, choices: List<Pair<String, String>>, description: String? = null,
+    value: String? = null, about: String? = null, changed: (String) -> Unit) {
+    ImageChoice(label, key, choices, enabled = true, description = description, value = value, about = about, changed = changed)
 }
 
 @Composable
@@ -27,6 +27,39 @@ internal fun ImageChoice(
     key: String,
     choices: List<Pair<String, String>>,
     enabled: Boolean,
+    description: String? = null,
+    /** Shown instead of the selected choice's label, e.g. with a state ("Ausgewogen (inaktiv)"). */
+    value: String? = null,
+    /**
+     * What the setting does, for the description field only (TV panels): no extra line under
+     * the row elsewhere. [description] wins where both are given.
+     */
+    about: String? = null,
+    changed: (String) -> Unit,
+) {
+    PlayerDropUpSelector(
+        stringResource(label),
+        value ?: choices.firstOrNull { it.first == key }?.second ?: key,
+        choices,
+        key,
+        disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
+        modifier = androidx.compose.ui.Modifier.describesSetting(description ?: about),
+        onSelected = changed,
+    )
+    // With a description field (TV) the explanation shows while this row is focused.
+    if (description != null && !com.ambient.tv.ui.common.settingDescriptionHosted()) ImageHint(description)
+}
+
+/**
+ * A choice with its explanation. On a surface with a description field (TV panels and settings
+ * pages) the text appears there while the row is focused; elsewhere it stays under the row.
+ */
+@Composable
+internal fun DescribedImageChoice(
+    label: Int,
+    key: String,
+    choices: List<Pair<String, String>>,
+    description: String,
     changed: (String) -> Unit,
 ) {
     PlayerDropUpSelector(
@@ -34,9 +67,10 @@ internal fun ImageChoice(
         choices.firstOrNull { it.first == key }?.second ?: key,
         choices,
         key,
-        disabledKeys = if (enabled) emptySet() else choices.map { it.first }.toSet(),
+        modifier = androidx.compose.ui.Modifier.describesSetting(description),
         onSelected = changed,
     )
+    if (!com.ambient.tv.ui.common.settingDescriptionHosted()) ImageHint(description)
 }
 
 @Composable
@@ -44,6 +78,8 @@ private fun GroupedImageChoice(
     label: Int,
     key: String,
     sections: List<PlayerDropUpSection>,
+    /** What the setting does, for the description field (TV panels). */
+    about: String? = null,
     changed: (String) -> Unit,
 ) {
     val choices = sections.flatMap { it.options }
@@ -52,6 +88,7 @@ private fun GroupedImageChoice(
         value = choices.firstOrNull { it.first == key }?.second ?: key,
         sections = sections,
         selectedKey = key,
+        modifier = androidx.compose.ui.Modifier.describesSetting(about),
         onSelected = changed,
     )
 }
@@ -59,23 +96,13 @@ private fun GroupedImageChoice(
 @Composable
 internal fun ImageHint(text: String) = com.ambient.tv.ui.common.SettingsHint(text)
 
+/** A state of the picture or sound path (not an explanation): a status line with symbol and tone. */
+@Composable
+internal fun ImageStatus(tone: com.ambient.tv.ui.common.StatusTone, text: String) =
+    com.ambient.tv.ui.common.StatusLine(text, tone)
+
 @Composable
 internal fun HdrMedia3Hint() = ImageHint(stringResource(R.string.hdr_plays_through_media3))
-
-/** SVP group of the settings editors; hidden while the global SVP switch is off. */
-@Composable
-internal fun SvpSettingsGroup(mode: String, options: SvpOptions, change: (String, SvpOptions) -> Unit) {
-    val modules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
-    if (!videoImagePreferences(LocalContext.current).svpAvailable) return
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.ambient.tv.ui.player.backend.SvpNative.probe()
-        }
-    }
-    if (!modules.getValue(com.ambient.tv.modules.SystemModule.SVP).usable) return
-    val maximum = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.allowSvpInterpolation
-    SvpEditorGroup(mode, options, svpUiUnavailable(engineSupportsSvp = true, maximumPerformance = maximum), change)
-}
 
 @Composable
 internal fun imageOnOff() = listOf("off" to stringResource(R.string.player_off), "on" to stringResource(R.string.player_on))
@@ -89,7 +116,14 @@ private fun imageStrengths() = listOf(
 
 @Composable
 internal fun ImageLevel(label: Int, value: Int, changed: (Int) -> Unit) {
-    ImageLevelSlider(label, value, changed = changed)
+    val about = when (label) {
+        R.string.image_brightness -> R.string.about_image_brightness
+        R.string.image_contrast -> R.string.about_image_contrast
+        R.string.image_saturation -> R.string.about_image_saturation
+        R.string.image_gamma -> R.string.about_image_gamma
+        else -> null
+    }
+    ImageLevelSlider(label, value, about = about?.let { stringResource(it) }, changed = changed)
 }
 
 @Composable
@@ -99,9 +133,12 @@ internal fun ImageLevelSlider(
     range: IntRange = -20..20,
     step: Int = 1,
     valueLabel: String = formatSignedIntLabel(value),
+    /** What the setting does, for the description field (TV panels). */
+    about: String? = null,
     changed: (Int) -> Unit,
 ) {
     PlayerValueSlider(
+        modifier = androidx.compose.ui.Modifier.describesSetting(about),
         label = stringResource(label),
         value = value,
         valueRange = range,
@@ -111,154 +148,6 @@ internal fun ImageLevelSlider(
     )
 }
 
-@Composable
-internal fun MpvImageControls(controller: MpvPlaybackController) {
-    if (!controller.supportsGpuFilters) {
-        return
-    }
-    val context = LocalContext.current
-    val preferences = remember(context) { videoImagePreferences(context) }
-    val o = controller.imageOptions
-    fun change(next: MpvImageOptions) {
-        controller.updateImageOptions(next)
-        if (controller.saveImageDefaults) preferences.mpvImageOptions = controller.imageOptions
-    }
-    MpvImageOptionsEditor(
-        o,
-        ::change,
-        hdrTransfer = controller.hdrImageTransfer,
-        hdrOutput = controller.hdrPassthroughRunning,
-        onCheapFieldChosen = { markMpvImageExplicitChoice(preferences) },
-    )
-    if (!controller.hdrImageTransfer && !controller.sdrImageProcessing) ImageHint(stringResource(R.string.image_sdr_only))
-    if ("nis-compute-unsupported" in controller.imageOptionWarnings) {
-        ImageHint(stringResource(R.string.image_nis_compute_unsupported))
-    }
-    if ("shader-needs-vulkan" in controller.imageOptionWarnings) {
-        ImageHint(stringResource(R.string.image_shader_needs_vulkan))
-    }
-    if (com.ambient.tv.ui.player.backend.MPV_SHIELD_SOFTWARE_WARNING in controller.imageOptionWarnings) {
-        ImageHint(stringResource(R.string.mpv_shield_broadcast_software))
-    }
-    val rejectedWarnings = controller.imageOptionWarnings.filterNot {
-        it == "nis-compute-unknown" || it == "nis-compute-unsupported" || it == "shader-needs-vulkan" ||
-            it == com.ambient.tv.ui.player.backend.MPV_SHIELD_SOFTWARE_WARNING
-    }
-    if (rejectedWarnings.isNotEmpty()) ImageHint(stringResource(R.string.image_rejected, rejectedWarnings.joinToString()))
-}
-
-
-@Composable
-internal fun VlcImageControls(controller: VlcPlaybackController, isLive: Boolean = false) {
-    val context = LocalContext.current
-    val preferences = remember(context) { videoImagePreferences(context) }
-    val o = controller.imageOptions
-    fun change(next: VlcImageOptions) {
-        controller.updateImageOptions(next, preservePosition = !isLive)
-        if (controller.saveImageDefaults) preferences.vlcImageOptions = controller.imageOptions
-    }
-    VlcImageOptionsEditor(
-        o,
-        ::change,
-        surfaceBypassesScaler = com.ambient.tv.ui.player.backend.vlcSurfaceBypassesSwscale(
-            controller.usesAndroidSurfaceOutput,
-            o.softwareProcessing,
-        ),
-    )
-    if (controller.imageProcessingFallback) ImageHint(stringResource(R.string.image_vlc_fallback))
-}
-
-@Composable
-internal fun MpvImageOptionsEditor(
-    o: MpvImageOptions,
-    change: (MpvImageOptions) -> Unit,
-    toneMappingEnabled: Boolean = true,
-    hdrTransfer: Boolean = false,
-    /** HDR source shown as PQ (HDR über GPU): no film grain. */
-    hdrOutput: Boolean = false,
-    /** A scaler/sigmoid/deband value was picked (also the default one): see [markMpvImageExplicitChoice]. */
-    onCheapFieldChosen: () -> Unit = {},
-) {
-    var group by remember { mutableStateOf("scaling") }
-    val sparsam = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals
-    val passthrough = hdrTransfer && hdrOutput
-    if (hdrTransfer) ImageHint(stringResource(if (passthrough) R.string.image_mpv_hdr_passthrough else R.string.image_mpv_hdr_limited))
-    if (mpvCheapDefaultsActive()) ImageHint(stringResource(R.string.image_mpv_sparsam_defaults_hint))
-    // Sparsam: chosen filters apply, untouched defaults run cheap; only motion interpolation is off.
-    val groups = listOfNotNull(
-        "scaling" to stringResource(R.string.image_scaling),
-        "filters" to stringResource(R.string.image_filters),
-        "color" to stringResource(R.string.image_color),
-        ("motion" to stringResource(R.string.image_motion)).takeUnless { sparsam },
-        "output" to stringResource(R.string.image_output),
-    )
-    if (groups.none { it.first == group }) group = "scaling"
-    ImageChoice(R.string.image_category, group, groups) { group = it }
-    when (group) {
-        "scaling" -> {
-            val scalerSections = buildList {
-                add(PlayerDropUpSection(stringResource(R.string.image_scaler_builtin), VideoImageCatalog.mpvBuiltins.toList()))
-                add(PlayerDropUpSection(
-                    stringResource(if (hdrTransfer) R.string.image_scaler_shader_hdr else R.string.image_scaler_shader),
-                    panelShaderUpscalers(VideoImageCatalog.mpvShaders, hdrTransfer,
-                        com.ambient.tv.ui.player.backend.MPV_HDR_UPSCALERS).toList(),
-                ))
-            }
-            GroupedImageChoice(R.string.player_upscaler, o.scaler, scalerSections) { onCheapFieldChosen(); change(o.copy(scaler = it)) }
-            // HDR: chroma shaders and SSimDownscaler never load, so only the built-in scalers are offered.
-            val chroma = mpvEditorChromaScalers(hdrTransfer)
-            val downscalers = mpvEditorDownscalers(hdrTransfer)
-            ImageChoice(R.string.image_chroma, o.chromaScaler.takeIf { c -> chroma.any { it.first == c } } ?: "lanczos", chroma) { onCheapFieldChosen(); change(o.copy(chromaScaler = it)) }
-            ImageChoice(R.string.image_downscaler, o.downscaler.takeIf { d -> downscalers.any { it.first == d } } ?: "lanczos", downscalers) { onCheapFieldChosen(); change(o.copy(downscaler = it)) }
-            ImageLevelSlider(
-                R.string.image_antiring, o.antiring,
-                range = 0..100, step = 1, valueLabel = "${o.antiring} %",
-            ) { change(o.copy(antiring = it)) }
-            ImageChoice(R.string.image_sigmoid, if (o.sigmoid) "on" else "off", imageOnOff()) { onCheapFieldChosen(); change(o.copy(sigmoid = it == "on")) }
-            ImageHint(stringResource(if (hdrTransfer) R.string.image_mpv_hdr_shader_hint else R.string.image_mpv_shader_hint))
-        }
-        "filters" -> {
-            ImageChoice(R.string.player_deband, o.deband, imageStrengths()) { onCheapFieldChosen(); change(o.copy(deband = it)) }
-            if (o.scaler !in setOf("fsr", "nis")) {
-                GroupedImageChoice(R.string.image_sharpen, o.sharpening, listOf(
-                    PlayerDropUpSection(stringResource(R.string.image_sharpen_builtin), imageStrengths()),
-                    PlayerDropUpSection(stringResource(R.string.image_sharpen_shader), listOf("cas" to "AMD CAS", "adaptive" to "Adaptive Sharpen")),
-                )) { change(o.copy(sharpening = it)) }
-            } else ImageHint(stringResource(if (o.scaler == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
-            // SDR-only cleanup: MPV prefers the GPU luma hook; lavfi is a fallback.
-            if (!hdrTransfer) {
-                ImageChoice(R.string.image_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
-                ImageChoice(R.string.image_deblock, o.deblock, imageStrengths()) { change(o.copy(deblock = it)) }
-            }
-            if (!passthrough) ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths()) { change(o.copy(filmGrain = it)) }
-            if (!hdrTransfer) ImageChoice(R.string.image_superres, if (o.superResolution) "on" else "off", imageOnOff()) { change(o.copy(superResolution = it == "on")) }
-            ImageHint(stringResource(R.string.image_mpv_filter_hint))
-        }
-        "color" -> if (!hdrTransfer) {
-            ImageLevel(R.string.image_brightness, o.brightness) { change(o.copy(brightness = it)) }
-            ImageLevel(R.string.image_contrast, o.contrast) { change(o.copy(contrast = it)) }
-            ImageLevel(R.string.image_saturation, o.saturation) { change(o.copy(saturation = it)) }
-            ImageLevel(R.string.image_gamma, o.gamma) { change(o.copy(gamma = it)) }
-        }
-        "motion" -> SvpSettingsGroup(o.svpMode, o.svp) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
-        "output" -> {
-            ImageChoice(
-                R.string.image_tonemap,
-                o.toneMapping,
-                toneMappingChoices(),
-                changed = { change(o.copy(toneMapping = it)) },
-                enabled = toneMappingEnabled,
-            )
-            ImageChoice(R.string.image_dither, o.ditherDepth, listOf("auto" to stringResource(R.string.player_automatic), "no" to stringResource(R.string.player_off), "8" to "8-bit", "10" to "10-bit")) { change(o.copy(ditherDepth = it)) }
-            ImageChoice(R.string.image_color_matrix, o.colorMatrix, listOf(
-            "auto" to stringResource(R.string.player_off),
-            "601_to_709" to stringResource(R.string.image_color_matrix_601_to_709),
-            "709_to_601" to stringResource(R.string.image_color_matrix_709_to_601),
-        )) { change(o.copy(colorMatrix = it)) }
-            ImageHint(stringResource(R.string.image_tonemap_hint))
-        }
-    }
-}
 
 /** Chroma choices for the MPV editor; an HDR source drops the chroma shaders (SDR-only). */
 internal fun mpvEditorChromaScalers(hdr: Boolean): List<Pair<String, String>> =
@@ -267,87 +156,6 @@ internal fun mpvEditorChromaScalers(hdr: Boolean): List<Pair<String, String>> =
 /** Downscaler choices for the MPV editor; an HDR source drops SSimDownscaler (SDR-only). */
 internal fun mpvEditorDownscalers(hdr: Boolean): List<Pair<String, String>> =
     VideoImageCatalog.downscalers.filterKeys { !hdr || it != "ssim_down" }.toList()
-
-@Composable
-internal fun VlcImageOptionsEditor(
-    o: VlcImageOptions,
-    change: (VlcImageOptions) -> Unit,
-    surfaceBypassesScaler: Boolean = false,
-) {
-    val sparsam = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals
-    if (sparsam) ImageHint(stringResource(R.string.image_filters_sparsam_hint))
-    // VLC SVP only exists in builds with VLC_SVP; elsewhere the choice would do nothing.
-    if (!sparsam && com.ambient.tv.BuildConfig.VLC_SVP && videoImagePreferences(LocalContext.current).svpAvailable) {
-        // VLC's own "Motion" group, with the same SVP sub-levels as MPV.
-        Text(stringResource(R.string.image_motion), style = MaterialTheme.typography.titleSmall)
-        SvpSettingsGroup(o.svpMode, o.svp) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
-    }
-    if (!sparsam) ImageChoice(R.string.image_processing, if (o.softwareProcessing) "software" else "hardware", listOf(
-        "hardware" to stringResource(R.string.image_vlc_hardware), "software" to stringResource(R.string.image_vlc_software),
-    )) { change(o.copy(softwareProcessing = it == "software")) }
-    if (surfaceBypassesScaler) {
-        ImageHint(stringResource(R.string.image_vlc_scaler_bypassed))
-    } else {
-        ImageChoice(R.string.player_upscaler, o.scaler, VideoImageCatalog.vlcScalers.toList()) { change(o.copy(scaler = it)) }
-        ImageHint(stringResource(R.string.image_vlc_scaler_hint))
-    }
-    if (o.softwareProcessing && !sparsam) {
-        ImageHint(stringResource(R.string.image_vlc_cpu_hint))
-        var group by remember { mutableStateOf("filters") }
-        ImageChoice(R.string.image_category, group, listOf("filters" to stringResource(R.string.image_filters), "color" to stringResource(R.string.image_color))) { group = it }
-        if (group == "filters") {
-            ImageChoice(R.string.player_deband, o.deband, imageStrengths()) { change(o.copy(deband = it)) }
-            ImageChoice(R.string.image_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
-        } else {
-            ImageLevel(R.string.image_brightness, o.brightness) { change(o.copy(brightness = it)) }
-            ImageLevel(R.string.image_contrast, o.contrast) { change(o.copy(contrast = it)) }
-            ImageLevel(R.string.image_saturation, o.saturation) { change(o.copy(saturation = it)) }
-            ImageLevel(R.string.image_gamma, o.gamma) { change(o.copy(gamma = it)) }
-        }
-    }
-}
-
-@Composable
-internal fun Media3ImageOptionsEditor(
-    o: Media3ImageOptions,
-    change: (Media3ImageOptions) -> Unit,
-    // Defaults have no active source; the playback editor supplies the actual planned scaler.
-    integratedSharpening: String? = o.scaler.takeIf { it == "fsr" || it == "nis" },
-) {
-    if (!media3GpuEffectsSupported(android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT)) {
-        ImageHint(stringResource(R.string.image_media3_device_bypass))
-        return
-    }
-    if (com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals) {
-        ImageHint(stringResource(R.string.image_filters_sparsam_hint))
-        return
-    }
-    // No master switch, as in MPV: every control is offered and a chosen setting runs.
-    // As in MPV: scaling controls share one group, before filters and color controls.
-    GroupedImageChoice(R.string.player_upscaler, o.scaler, listOf(
-        PlayerDropUpSection(stringResource(R.string.image_scaler_builtin), media3BuiltinScalerChoices()),
-        PlayerDropUpSection(stringResource(R.string.image_scaler_shader), media3ShaderScalerChoices()),
-    )) { change(o.copy(scaler = it)) }
-    ImageChoice(R.string.image_downscaler, o.downscaler,
-        VideoImageCatalog.media3Downscalers.toList()) { change(o.copy(downscaler = it)) }
-    if (media3AntiRingRowVisible(o, upscalerVisible = true, downscalerVisible = true)) {
-        ImageLevelSlider(R.string.image_antiring, o.antiring, range = 0..100, step = 1,
-            valueLabel = "${o.antiring} %") { change(o.copy(antiring = it)) }
-    }
-    if (media3SigmoidRowVisible(o, upscalerVisible = true)) {
-        ImageChoice(R.string.image_sigmoid, if (o.sigmoid) "on" else "off", imageOnOff()) {
-            change(o.copy(sigmoid = it == "on"))
-        }
-    }
-    Media3FilterRows(o, fsrSharpens = integratedSharpening != null,
-        integratedSharpening = integratedSharpening,
-        superResolutionVisible = media3SuperResRowVisible(o, upscalerVisible = true),
-        change = change)
-    ImageLevel(R.string.image_brightness, o.brightness) { change(o.copy(brightness = it)) }
-    ImageLevel(R.string.image_contrast, o.contrast) { change(o.copy(contrast = it)) }
-    ImageLevel(R.string.image_saturation, o.saturation) { change(o.copy(saturation = it)) }
-    ImageLevel(R.string.image_gamma, o.gamma) { change(o.copy(gamma = it)) }
-}
 
 /**
  * Media3 deband and sharpening, with MPV's labels. FSR brings RCAS, so its sharpening row is
@@ -366,24 +174,24 @@ internal fun Media3FilterRows(
     // Match MPV filter order: deband → sharpening → denoise/deblock → film grain.
     // Deblock and denoise share the source-pixel budget, sharpening/grain the output budget.
     if (deband) {
-        ImageChoice(R.string.player_deband, o.deband, imageStrengths()) { change(o.copy(deband = it)) }
+        ImageChoice(R.string.player_deband, o.deband, imageStrengths(), about = stringResource(R.string.about_player_deband)) { change(o.copy(deband = it)) }
     }
     if (sharpen) {
-        if (integratedSharpening == "fsr" || integratedSharpening == "nis") ImageHint(stringResource(
+        if (integratedSharpening == "fsr" || integratedSharpening == "nis") ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(
             if (integratedSharpening == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
-        else GroupedImageChoice(R.string.image_sharpen, o.sharpening, listOf(
+        else GroupedImageChoice(R.string.image_sharpen, o.sharpening, about = stringResource(R.string.about_image_sharpen), sections = listOf(
             PlayerDropUpSection(stringResource(R.string.image_sharpen_builtin), imageStrengths()),
             PlayerDropUpSection(stringResource(R.string.image_sharpen_shader), listOf("cas" to "AMD CAS", "adaptive" to "Adaptive Sharpen")),
         )) { change(o.copy(sharpening = it)) }
     }
     if (deband) {
-        ImageChoice(R.string.image_media3_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
-        ImageChoice(R.string.image_deblock, o.deblock, imageStrengths()) { change(o.copy(deblock = it)) }
+        ImageChoice(R.string.image_media3_denoise, o.denoise, imageStrengths(), about = stringResource(R.string.about_image_denoise)) { change(o.copy(denoise = it)) }
+        ImageChoice(R.string.image_deblock, o.deblock, imageStrengths(), about = stringResource(R.string.about_image_deblock)) { change(o.copy(deblock = it)) }
     }
     if (sharpen) {
-        ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths()) { change(o.copy(filmGrain = it)) }
+        ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths(), about = stringResource(R.string.about_image_film_grain)) { change(o.copy(filmGrain = it)) }
         if (superResolutionVisible) {
-            ImageChoice(R.string.image_superres, if (o.superResolution) "on" else "off", imageOnOff()) {
+            ImageChoice(R.string.image_superres, if (o.superResolution) "on" else "off", imageOnOff(), about = stringResource(R.string.about_image_superres)) {
                 change(o.copy(superResolution = it == "on"))
             }
         }
@@ -451,7 +259,7 @@ internal fun MpvRenderOverloadDialog(
             if (controller.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), controller::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }
@@ -489,7 +297,7 @@ internal fun VlcRenderOverloadDialog(
             if (controller.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), controller::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }
@@ -525,12 +333,24 @@ internal fun Media3RenderOverloadDialog(
             if (processing.canReduceAfterOverload) {
                 com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_reduce), processing::reduceAfterOverload)
             }
-            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, selected = true)
+            com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.player_render_overload_continue), ::resume, prominent = true)
         },
     )
 }
 
 /** Readable names for mpv's tone-mapping curves instead of the raw option keys. */
+@Composable
+internal fun MpvFrameTransportChoice(value: String, vlc: Boolean = false, changed: (String) -> Unit) {
+    // Frame handoff is fine tuning: Expert only; the stored value keeps applying.
+    com.ambient.tv.ui.common.SettingLevelGate(com.ambient.tv.ui.common.settingRowLevel("video:frame-handoff")) {
+        DescribedImageChoice(R.string.svp_transport, value, listOf(
+            "auto" to stringResource(R.string.player_automatic),
+            "resident" to stringResource(R.string.frame_transport_prefer_resident),
+            "copy" to stringResource(R.string.svp_transport_standard),
+        ), stringResource(if (vlc) R.string.frame_transport_vlc_hint else R.string.frame_transport_hint), changed)
+    }
+}
+
 @Composable
 internal fun toneMappingChoices(): List<Pair<String, String>> = VideoImageCatalog.toneMapping.map { key ->
     key to when (key) {

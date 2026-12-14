@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_maps_access_denied">Le fournisseur n’autorise pas l’accès à cette carte. Choisissez un autre fournisseur dans les paramètres météo ou réessayez plus tard.</string>
+    <string name="weather_maps_base_missing">Le fond de carte est indisponible. L’image météo reste affichée.</string>
+    <string name="weather_maps_choose_hint">Choisissez un fournisseur pour cette carte dans les paramètres météo. Seul le fournisseur sélectionné est affiché ici.</string>
+    <string name="weather_maps_choose_provider">Fournisseur de carte</string>
+    <string name="weather_maps_coverage_missing">Impossible de vérifier la couverture radar. Une zone vide ne signifie pas forcément un temps sec.</string>
+    <string name="weather_maps_daily_time">Image du jour : %1$s (UTC)</string>
+    <string name="weather_maps_dwd_description">Réflectivité radar du DWD · Allemagne et régions voisines · images toutes les 5 minutes. La couverture peut présenter des lacunes.</string>
+    <string name="weather_maps_eumetsat_description">Composite infrarouge géostationnaire mondial · images toutes les 3 heures. Les régions polaires et les bords des satellites peuvent présenter des lacunes.</string>
+    <string name="weather_maps_frame_time">Image : %1$s</string>
+    <string name="weather_maps_full_legend">Légende des couleurs du fournisseur</string>
+    <string name="weather_maps_image_description">Carte météo %1$s près de %2$s. Le repère indique le lieu enregistré lorsqu’il est visible.</string>
+    <string name="weather_maps_legend_samples">Réflectivité radar (dBZ) · valeurs de couleur sélectionnées</string>
+    <string name="weather_maps_loading">Chargement de la carte…</string>
+    <string name="weather_maps_nasa_description">Mosaïque quotidienne NOAA-20 en couleurs visibles (UTC). Les images satellite quotidiennes peuvent présenter des lacunes, y compris la nuit.</string>
+    <string name="weather_maps_network_disabled">La météo est désactivée. Activez-la dans les paramètres pour charger les cartes.</string>
+    <string name="weather_maps_next">Plus tard</string>
+    <string name="weather_maps_no_coverage">Ce fournisseur n’a aucune donnée pour cette zone de la carte. Déplacez la carte ou choisissez un autre fournisseur dans les paramètres météo.</string>
+    <string name="weather_maps_offline">Aucune connexion Internet. Les images enregistrées restent visibles avec leur heure d’origine. Reconnectez-vous et actualisez pour charger de nouvelles images.</string>
+    <string name="weather_maps_pause">Pause</string>
+    <string name="weather_maps_play">Lire</string>
+    <string name="weather_maps_previous">Plus tôt</string>
+    <string name="weather_maps_rainviewer_description">Radar passé · jusqu’à 2 heures. Les zones sombres ne sont pas couvertes par le radar ; le masque de couverture peut tarder à refléter les pannes.</string>
+    <string name="weather_maps_rate_limited">Le fournisseur nous demande de patienter. Les images enregistrées restent disponibles ; réessayez plus tard ou choisissez un autre fournisseur dans les paramètres météo.</string>
+    <string name="weather_maps_retry">Actualiser</string>
+    <string name="weather_maps_stored">Données enregistrées / plus anciennes</string>
+    <string name="weather_maps_unavailable">Le fournisseur sélectionné est actuellement indisponible. Les images enregistrées restent visibles. Réessayez ou choisissez un autre fournisseur dans les paramètres météo.</string>
+    <string name="weather_maps_width">Largeur de la carte : environ %1$d km au centre</string>
+    <string name="weather_maps_zoom_in">Zoom avant</string>
+    <string name="weather_maps_zoom_out">Zoom arrière</string>
+    <string name="weather_player_eumetsat_product">Image satellite infrarouge</string>
+    <string name="weather_player_frame_counter">Image %1$d sur %2$d</string>
+    <string name="weather_player_frame_error">Impossible de charger ou de décoder cette image de carte. Réessayez.</string>
+    <string name="weather_player_fullscreen">Ouvrir le lecteur météo</string>
+    <string name="weather_player_info">Informations</string>
+    <string name="weather_player_manifest">Chronologie de la carte mise à jour : %1$s</string>
+    <string name="weather_player_nasa_product">Image satellite visible · NOAA-20 VIIRS</string>
+    <string name="weather_player_product">Produit : %1$s</string>
+    <string name="weather_player_radar_product">Radar de précipitations / réflectivité</string>
+    <string name="weather_player_repeat">Répéter</string>
+    <string name="weather_player_zoom">Niveau de zoom %1$d</string>
+</resources>

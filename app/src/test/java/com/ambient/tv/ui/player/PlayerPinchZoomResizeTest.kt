@@ -86,11 +86,31 @@ class PlayerPinchZoomResizeTest {
         rule.waitForIdle()
     }
 
-    @Test fun gestureCreatedCropResetsOnViewportResize() {
+    @Test fun gestureCreatedCropRemainsClampedOnViewportResize() {
         val fixture = mount()
         pinchOut(fixture)
+        val before = rule.runOnIdle { fixture.presentation.zoom }
         resize(fixture)
-        rule.runOnIdle { assertEquals(VideoPresentation(), fixture.presentation) }
+        rule.runOnIdle {
+            assertEquals(before, fixture.presentation.zoom, .001f)
+            assertEquals(fixture.presentation, fixture.presentation.clampPan(260, 220, 16f / 9f))
+        }
+    }
+
+    @Test fun singleFingerDragMovesTheZoomedPictureWithoutChangingScale() {
+        val fixture = mount()
+        pinchOut(fixture)
+        val before = rule.runOnIdle { fixture.presentation.zoom }
+        rule.onNodeWithTag("picture").performTouchInput {
+            down(center)
+            moveBy(Offset(width * .15f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertEquals(before, fixture.presentation.zoom, .001f)
+            assertTrue(fixture.presentation.panX > 0f)
+        }
     }
 
     @Test fun manualAspectAfterPinchingSurvivesResizeForTheSamePlayer() {

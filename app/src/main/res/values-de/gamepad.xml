@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gamepad_settings_title">Controller</string>
-    <string name="gamepad_settings_hint">Mit einem Spielecontroller navigieren und die Tasten belegen</string>
     <string name="gamepad_settings_explanation">Steuerkreuz und linker Stick bewegen die Auswahl wie die Pfeiltasten der Fernbedienung. Jede Taste kann in Menüs und im Player eine eigene Funktion haben, für kurzes Drücken und für Gedrückthalten.</string>
     <string name="gamepad_none_connected">Kein Controller verbunden.</string>
     <string name="gamepad_connected">Verbunden: %1$s</string>

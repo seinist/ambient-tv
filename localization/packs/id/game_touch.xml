@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Tata letak sentuh</string>
+    <string name="game_touch_customization_hint">Untuk bermain gim di ponsel dan mengontrol gim di TV.</string>
+    <string name="game_touch_size">Ukuran kontrol</string>
+    <string name="game_touch_opacity">Opasitas kontrol</string>
+    <string name="game_touch_button_haptics">Getaran tombol</string>
+    <string name="game_touch_button_haptics_hint">Getaran ringan saat menekan tombol, kecuali tombol arah dan stik analog.</string>
+    <string name="game_touch_portrait_position">Posisi potret</string>
+    <string name="game_touch_landscape_position">Posisi lanskap</string>
+    <string name="game_touch_position_upper">Lebih tinggi</string>
+    <string name="game_touch_position_middle">Tengah</string>
+    <string name="game_touch_position_lower">Lebih rendah</string>
+    <string name="game_touch_deadzone">Zona mati stik</string>
+    <string name="game_touch_diagonals">Diagonal tombol arah</string>
+    <string name="game_touch_diagonals_narrow">Sempit</string>
+    <string name="game_touch_diagonals_equal">Seimbang</string>
+    <string name="game_touch_diagonals_wide">Lebar</string>
+    <string name="game_touch_hide_gamepad">Sembunyikan saat pengontrol digunakan</string>
+    <string name="game_touch_hide_gamepad_hint">Disembunyikan saat menggunakan pengontrol terhubung. Gunakan tombol gamepad untuk menampilkan kembali kontrol di layar.</string>
+    <string name="game_touch_show">Tampilkan kontrol sentuh</string>
+    <string name="game_touch_system_layout">Asli (otomatis)</string>
+    <string name="game_touch_full_retropad">Umum (RetroPad)</string>
+    <string name="game_touch_profile_global">Profil pengontrol default</string>
+    <string name="game_touch_profile_system">Profil pengontrol untuk sistem ini</string>
+    <string name="game_touch_profile_game">Profil pengontrol untuk gim ini</string>
+    <string name="game_touch_profile_inherit">Gunakan profil yang diwariskan</string>
+</resources>

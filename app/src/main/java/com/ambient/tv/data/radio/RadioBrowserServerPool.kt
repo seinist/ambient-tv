@@ -19,6 +19,10 @@ class RadioBrowserServerPool internal constructor(private val discovery: () -> L
     @Volatile internal var successGeneration: Long = 0L
         private set
 
+    /** The normal path never blocks on mirror discovery or reverse DNS. */
+    internal fun preferredHost(): String = lastHealthyHost ?: DISCOVERY_HOST
+
+    /** Discover alternatives only after a retryable failure of the first host. */
     fun hosts(nowMs: Long = System.currentTimeMillis()): List<String> {
         val current = cached?.takeIf { nowMs - it.createdAtMs in 0 until CACHE_MS }
             ?: synchronized(discoveryLock) {

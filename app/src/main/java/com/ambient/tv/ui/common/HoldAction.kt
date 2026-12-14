@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -127,6 +128,7 @@ internal fun Modifier.holdAction(
         // Preserve its label/action as a child boundary instead of merging into the OSD toggle.
         .semantics(mergeDescendants = true) {
             role = Role.Button
+            if (!enabled) disabled()
             if (enabled) onClick {
                 scope.launch {
                     val owner = Any()

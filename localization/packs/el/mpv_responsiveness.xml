@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Το πρόγραμμα αναπαραγωγής δεν ανταποκρίνεται</string>
+    <string name="mpv_unresponsive_body">Η επεξεργασία του βίντεο διαρκεί περισσότερο από το αναμενόμενο. Μπορείς να περιμένεις ή να κλείσεις την αναπαραγωγή. Οι πόροι θα αποδεσμευτούν όταν το πρόγραμμα ανταποκριθεί ξανά.</string>
+    <string name="mpv_unresponsive_wait">Αναμονή</string>
+</resources>

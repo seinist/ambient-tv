@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -99,7 +100,7 @@ internal fun MonogramCardPlaceholder(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .skeletonPulseAlpha(pulse).background(fill, RoundedCornerShape(7.dp)),
+                .clip(RoundedCornerShape(7.dp)).artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
         )
         if (!heroRow) {
             Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
@@ -123,7 +124,6 @@ internal fun MonogramListItemPlaceholder(
     pulse: State<Float>? = rememberSkeletonPulseOrNull(),
 ) {
     val shape = RoundedCornerShape(10.dp)
-    val fill = MaterialTheme.colorScheme.surfaceVariant
     val rowScale = (7f / rowsPerScreen.coerceIn(4, 10)).coerceIn(.72f, 1.35f)
     Row(
         Modifier.fillMaxWidth()
@@ -134,7 +134,7 @@ internal fun MonogramListItemPlaceholder(
     ) {
         Box(
             Modifier.width(deviceDp(if (detailed) 190.dp else 128.dp, 104.dp) * rowScale)
-                .aspectRatio(16f / 9f).skeletonPulseAlpha(pulse).background(fill, RoundedCornerShape(7.dp)),
+                .aspectRatio(16f / 9f).clip(RoundedCornerShape(7.dp)).artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MonogramSkeletonLine(MaterialTheme.typography.titleMedium, .6f, pulse, Modifier.fillMaxWidth())

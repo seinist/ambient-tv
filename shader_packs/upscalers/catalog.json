@@ -1,0 +1,138 @@
+{
+  "presets": [
+    {
+      "id": "mmpx",
+      "title": "MMPX",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/scalenx/shaders/mmpx.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 2,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "9f3b6a9e3af0e2ee63cdb23019fb3ee53248bcab",
+      "nativePasses": [
+        {
+          "scale": 2,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/scalenx/shaders/mmpx.slang",
+          "upstreamBlob": "9d625a6bf99715e5aacedfd8c2923cf5d38e3b3f"
+        },
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/stock.slang",
+          "upstreamBlob": "bf3cf6b7e8e5d378e8a41effdf3d15974863a609"
+        }
+      ]
+    },
+    {
+      "id": "ddt",
+      "title": "DDT",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/ddt/shaders/ddt.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "dcfbe714d57c9825d419255eb8a50f83dc168799"
+    },
+    {
+      "id": "omniscale-legacy",
+      "title": "OmniScale Legacy",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/omniscale/shaders/omniscale-legacy.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "340dc383bfad18b706118a4fc3c87a34791166ec",
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/omniscale/shaders/omniscale-legacy.slang",
+          "upstreamBlob": "b5ef60f08fb445af373cfd124208852fe0075fe2"
+        }
+      ]
+    },
+    {
+      "id": "sharp-shimmerless",
+      "title": "Sharp Shimmerless",
+      "category": "scaling",
+      "license": "Public domain",
+      "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/pixel-art-scaling/shaders/sharp-shimmerless.slang",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": true,
+      "resolveLinear": false,
+      "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49",
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": true,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/pixel-art-scaling/shaders/sharp-shimmerless.slang",
+          "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49"
+        }
+      ]
+    },
+    {
+      "id": "cleanedge",
+      "title": "CleanEdge",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/cleanEdge/shaders/cleanEdge-scale.slang",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "ee435e862e1c145cdd6db6a759a8a5fc8e0a5831",
+      "dependencies": [
+        {
+          "path": "include/cleanEdge.inc",
+          "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
+        }
+      ],
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/cleanEdge/shaders/cleanEdge-scale.slang",
+          "upstreamBlob": "ee435e862e1c145cdd6db6a759a8a5fc8e0a5831",
+          "dependencies": [
+            {
+              "path": "include/cleanEdge.inc",
+              "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fsr-easu",
+      "title": "FSR 1.0 (EASU)",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/fsr/shaders/fsr-pass0.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": true,
+      "resolveLinear": false,
+      "upstreamBlob": "17e574bc918600c2717c9940eeddc1315ef7ed09"
+    },
+    {
+      "id": "jinc2",
+      "title": "Jinc2",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/windowed/shaders/jinc2.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "4376b5559cd8cc8644012ec8c65c13b00d1dbc26"
+    }
+  ]
+}

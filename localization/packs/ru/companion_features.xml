@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_abort">Отмена</string>
+    <string name="companion_accounts_only">Только учётные записи</string>
+    <string name="companion_accounts_settings">Учётные записи + настройки</string>
+    <string name="companion_add_accounts">Добавить учётные записи</string>
+    <string name="companion_backup_applied">Настройки применены: %1$s</string>
+    <string name="companion_backup_declined">Перенос настроек отклонён или истёк срок ожидания: %1$s</string>
+    <string name="companion_backup_failed">Не удалось перенести настройки. Проверьте резервную копию, подключение и сохранённые изменения.</string>
+    <string name="companion_backup_received">Настройки получены от %1$s — требуется подтверждение на принимающем устройстве</string>
+    <string name="companion_backup_restored">Локальная резервная копия восстановлена.</string>
+    <string name="companion_backup_sent">Передано на %1$s — ожидается подтверждение на принимающем устройстве</string>
+    <string name="companion_backup_wait">Перед импортом остановите воспроизведение и сохраните несохранённые настройки. Затем подтвердите снова.</string>
+    <string name="companion_choose_backup">Выбрать файл резервной копии</string>
+    <string name="companion_control_active">Дистанционное управление: %1$s</string>
+    <string name="companion_control_failed">Ввод недоступен. Проверьте активное поле ввода на телевизоре, ожидающее подтверждение или другой активный пульт.</string>
+    <string name="companion_control_started">Дистанционное управление начато: %1$s</string>
+    <string name="companion_control_stopped">Дистанционное управление завершено: %1$s</string>
+    <string name="companion_control_unavailable">Управление не предоставлено. Активный отправитель: %1$s</string>
+    <string name="companion_credentials_preserved">Без учётных данных. Имеющиеся учётные данные устройства сохраняются; для новых учётных записей может потребоваться вход.</string>
+    <string name="companion_credentials_received">Включает разрешённые учётные данные. Для совпадающих учётных записей отсутствующие учётные данные сохраняются на принимающем устройстве.</string>
+    <string name="companion_current_settings">Текущие сохранённые настройки</string>
+    <string name="companion_delete_character">Удалить символ</string>
+    <string name="companion_end_control">Завершить управление</string>
+    <string name="companion_enter">Ввод</string>
+    <string name="companion_import_cancelled">Отклонено или истёк срок ожидания. Ничего не импортировано.</string>
+    <string name="companion_import_counts">Учётных записей медиасерверов: %1$d · сетевых/DLNA-источников: %2$d\nВходы в Spotify и YouTube остаются локальными для устройства.</string>
+    <string name="companion_import_done">Применено на принимающем устройстве.</string>
+    <string name="companion_import_safety">Другие учётные записи на этом устройстве сохраняются. Сначала остановите воспроизведение и сохраните несохранённые изменения. Подтвердите на принимающем устройстве.</string>
+    <string name="companion_import_sender">От %1$s</string>
+    <string name="companion_import_title">Настройки получены</string>
+    <string name="companion_include_credentials">Включить пароли и ключи</string>
+    <string name="companion_include_hardware">Также перезаписать настройки изображения, звука и устройства</string>
+    <string name="companion_insert_text">Вставить текст</string>
+    <string name="companion_overwrite">Перезаписать</string>
+    <string name="companion_overwrite_accounts">Перезаписать имеющиеся учётные записи</string>
+    <string name="companion_overwrite_question">Перезаписать имеющиеся настройки?</string>
+    <string name="companion_remote_control">Пульт</string>
+    <string name="companion_remote_target">Управление: %1$s</string>
+    <string name="companion_restore_action">Восстановить</string>
+    <string name="companion_restore_backup">Восстановить прежние настройки телевизора</string>
+    <string name="companion_restore_hint">Восстанавливает настройки и учётные данные, действовавшие до последнего удалённого импорта. Текущие изменения будут заменены. Сопряжения сохраняются.</string>
+    <string name="companion_selected_backup">Выбранный файл резервной копии</string>
+    <string name="companion_take_control">Запросить управление</string>
+    <string name="companion_transfer_running">Защищённая передача…</string>
+    <string name="companion_type_text">Текст для активного поля на телевизоре</string>
+</resources>

@@ -394,14 +394,19 @@ class PageFocusTraversalTest {
         rule.onNodeWithTag("a").assertIsFocused()
     }
 
-    @Test fun leftAtStartOfHeroRowWrapsToOffscreenLastCardInsteadOfSidebar() {
+    @Test fun leftAtStartOfHeroRowWrapsToOffscreenLastCardInsteadOfSidebar() = verifyOffscreenWrap("hero")
+
+    @Test fun cyclicHomeLapRetainsLogicalSourceMemoryAcrossOffscreenWrap() =
+        verifyOffscreenWrap(CyclicRowFocusKey("hero", 2))
+
+    private fun verifyOffscreenWrap(rowKey: Any) {
         val first = FocusRequester()
         val keys = (0..39).map { "card-$it" }
         rule.setContent {
             AmbientTvTheme {
                 val rowFocus = rememberRowColumnFocus()
                 val state = rememberLazyListState()
-                RegisterRowColumnFocus(rowFocus, "hero", state, keys)
+                RegisterRowColumnFocus(rowFocus, rowKey, state, keys)
                 Row {
                     Box(Modifier.size(64.dp).testTag("sidebar").focusable())
                     Column(Modifier.rowColumnFocusWrapRight(rowFocus, wrapLeft = true)) {
@@ -411,7 +416,7 @@ class PageFocusTraversalTest {
                         ) {
                             items(keys) { key ->
                                 Box(Modifier.size(96.dp)
-                                    .rowColumnFocusTarget(rowFocus, "hero", key)
+                                    .rowColumnFocusTarget(rowFocus, rowKey, key)
                                     .then(if (key == "card-0") Modifier.focusRequester(first) else Modifier)
                                     .testTag(key).focusable())
                             }

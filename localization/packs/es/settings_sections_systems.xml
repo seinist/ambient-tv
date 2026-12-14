@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Fuentes y red</string>
+    <string name="settings_system_tunnel_import">Importar configuración</string>
+    <string name="settings_system_tunnel_status">Túnel y estado</string>
+    <string name="settings_system_server_account">Servidores e inicio de sesión</string>
+    <string name="settings_system_connection_start">Conexión e inicio</string>
+    <string name="settings_system_library_display">Biblioteca y apariencia</string>
+    <string name="settings_system_server_access">Servidor y acceso</string>
+    <string name="settings_system_menu_home">Menú y pantalla de inicio</string>
+    <string name="settings_system_live_playback">Reproducción de TV en directo</string>
+    <string name="settings_system_account_setup">Cuenta y configuración</string>
+    <string name="settings_system_device_playback">Dispositivo y reproducción</string>
+    <string name="settings_system_menu_display">Menú y apariencia</string>
+    <string name="settings_system_playback">Reproducción</string>
+    <string name="settings_system_menu_start">Menú y sección de inicio</string>
+    <string name="settings_system_video_quality">Calidad de vídeo</string>
+    <string name="settings_system_network_buffer">Red y búfer</string>
+    <string name="settings_system_account_devices">Cuenta y vinculación de dispositivos</string>
+    <string name="settings_system_sources_devices">Fuentes y dispositivos</string>
+    <string name="settings_system_wake_servers">Activar servidores</string>
+    <string name="settings_system_wake_behaviour">Comportamiento de Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Receptor y nombre del dispositivo</string>
+    <string name="settings_system_receiver_access">Acceso y remitentes de confianza</string>
+    <string name="settings_system_connection_pairing">Conexión y emparejamiento</string>
+    <string name="settings_system_receiver_background">Receptor e inicio en segundo plano</string>
+    <string name="settings_system_connection_network">Conexión y red</string>
+    <string name="settings_system_wake_device">Activar este dispositivo</string>
+    <string name="settings_system_paired_tvs">Televisores emparejados</string>
+    <string name="settings_system_device_management">Gestionar dispositivo</string>
+    <string name="settings_system_playlists_sources">Listas de reproducción y fuentes</string>
+    <string name="settings_system_source">Fuente</string>
+    <string name="settings_system_programme_guide">Guía de programación</string>
+    <string name="settings_system_connection_options">Opciones de conexión</string>
+</resources>

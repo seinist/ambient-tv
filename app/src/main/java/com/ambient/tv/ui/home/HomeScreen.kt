@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.home
 
+import com.ambient.tv.ui.common.downIntoBrowseContent
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.theme.screenGutter
 import com.ambient.tv.ui.common.requestHeaders
@@ -147,6 +148,7 @@ import com.ambient.tv.ui.common.formatDuration
 import com.ambient.tv.ui.common.sanitizeUiErrorMessage
 import com.ambient.tv.ui.common.rememberArtworkSampledAccent
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.snapshotFlow
@@ -190,6 +192,7 @@ fun HomeScreen(
     onOpenRelevantSettings: (String) -> Unit = { onOpenSettings() },
     /** Game details remain reachable when the primary selection starts playback. */
     onGameInfo: ((String) -> Unit)? = null,
+    onStartupReady: (() -> Unit)? = null,
 ) {
     val browseSession = com.ambient.tv.ui.common.BrowseStartupFocusSessions.generation
     val viewModelSession = remember(viewModel) { browseSession }
@@ -261,8 +264,11 @@ fun HomeScreen(
     val parkInitialFocus = when (val state = uiState) {
         HomeUiState.LoadingLibrary, is HomeUiState.Waking -> true
         is HomeUiState.Loaded -> state.initialFocusTarget == HomeInitialFocusTarget.RESOLVING ||
-            (state.loading && (state.rowKeys.isEmpty() || state.initialFocusTarget != HomeInitialFocusTarget.NONE))
+            (state.loading && state.rowKeys.isEmpty())
         else -> false
+    }
+    if (onStartupReady != null && activeDestination && !parkInitialFocus) {
+        androidx.compose.runtime.SideEffect(onStartupReady)
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity((uiState as? HomeUiState.Loaded)?.playbackReturnRevision ?: 0,
         restoreInitialTarget = true)
@@ -312,6 +318,8 @@ fun HomeScreen(
     }
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(
         viewModel.reconnectSources(plexOnly, jellyfinOnly, embyOnly),
+        // A server that wakes up reloads its own rows; the rest of Home stays as it is.
+        onReconnect = viewModel::reconnected,
     ) {
         viewModel.enter(
             plexOnly = plexOnly,
@@ -365,21 +373,30 @@ fun HomeScreen(
     // The overview's focus backdrop runs behind its header too, like the library pages: no dark
     // strip above the rows, the header actions sit on the artwork beside the title.
     val overviewRowsScrolling = remember { MutableStateFlow(false) }
-    // Offline sources are marked on the hero badges and row titles; nothing is inserted above
-    // the hero, so a source going offline never moves Home's layout.
+    // Home and the system overviews keep a server's saved shelves while it is offline or waking
+    // and mark them (row title, hero badge). The shared connection status stays independent.
     val offlineMarkers = rememberOfflineMarkers(
         (uiState as? HomeUiState.Loaded)?.savedLiveSources?.keys.orEmpty())
     Box(Modifier.fillMaxSize().claimBrowseStartupFocusOnInput(startupFocus)) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalOfflineMarkers provides offlineMarkers) {
-    if (systemOverview && !LocalHandheldUi.current) HomeFocusBackdrop(heroContent, overviewRowsScrolling)
+    // TV: one backdrop for loading and loaded Home alike, so the start scene shown while rows
+    // load does not fade out and back in when the first rows replace the placeholders.
+    if (!LocalHandheldUi.current) HomeFocusBackdrop(heroContent, overviewRowsScrolling)
     Column(Modifier.fillMaxSize()) {
         if (!systemOverview) com.ambient.tv.update.UpdateHomeCard()
         val handheldHeader = LocalHandheldUi.current
         // Phones have no tall hero corner: reserve a real row so the configured clock
         // stays visible without covering the first cards or update notice.
-        if (!systemOverview && handheldHeader && (com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
+        val networkIconVisible = com.ambient.tv.notifications.rememberNetworkIconVisible()
+        if (!systemOverview && handheldHeader && (networkIconVisible || com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
             Box(Modifier.fillMaxWidth().padding(horizontal = screenGutter(), vertical = 8.dp)) {
-                com.ambient.tv.ui.common.HeaderClock(Modifier.align(Alignment.TopEnd), showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome)
+                Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                    val clockShown = com.ambient.tv.ui.common.LocalClockSettings.current.onHome ||
+                        com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+                    com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockShown)
+                    com.ambient.tv.ui.common.HeaderClock(showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome)
+                    com.ambient.tv.notifications.NetworkStatusIcon(slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER, clockShown = clockShown)
+                }
             }
         }
         val overviewHeader: @Composable (Modifier) -> Unit = { headerModifier ->
@@ -409,7 +426,11 @@ fun HomeScreen(
             when (val state = uiState) {
                 HomeUiState.NotConfigured -> NotConfiguredDialog(onAddSystem)
                 // Connection progress is presented by the global, non-focusable notification host.
-                HomeUiState.LoadingLibrary, is HomeUiState.Waking -> LoadingRows(loadingRowStyles, loadingRowsMonogram)
+                HomeUiState.LoadingLibrary, is HomeUiState.Waking -> LoadingRows(loadingRowStyles, loadingRowsMonogram) {
+                    // The screen-wide backdrop above already shows the start scene on TV.
+                    HomeStartAmbient(heroContent, homeHeroStyleKey, homeHeroIntensityPercent, homeHeroSpreadKey,
+                        drawBackdrop = false)
+                }
                 is HomeUiState.Loaded -> SoftViewChange(
                     if (systemOverview) overviewViewMode else Unit,
                     Modifier.fillMaxSize(),
@@ -453,12 +474,13 @@ fun HomeScreen(
                         onWatchLiveChannel = watchLiveChannel,
                         onLiveTvFocused = viewModel::onLiveTvFocused,
                         onShortcutFocused = viewModel::onShortcutFocused,
+                        onInitialFocusLanded = viewModel::releaseInitialFocus,
                         onOpenHomeContent = openHomeContent,
                         tvheadendImageHeaders = viewModel.tvheadendImageHeaders,
                         liveTvTitleArt = viewModel.liveTvTitleArt,
                         onLiveTvArtworkNeeded = viewModel::requestHomeLiveTvTitleArt,
                         entranceProgress = entranceProgressProvider,
-                        externalBackdropScrolling = if (systemOverview) overviewRowsScrolling else null,
+                        externalBackdropScrolling = if (!LocalHandheldUi.current) overviewRowsScrolling else null,
                         returnToken = returnKey,
                         returnFocus = playbackReturnController,
                     )
@@ -484,11 +506,26 @@ fun HomeScreen(
     }
         // The global compact status owns wake cancellation on TV and handhelds.
         // The app home has no header row: the clock floats where the library pages put it.
-        if (!systemOverview && !LocalHandheldUi.current && (com.ambient.tv.ui.common.LocalClockSettings.current.onHome || com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)) {
-            com.ambient.tv.ui.common.HeaderClock(
+        val homeClockVisible = com.ambient.tv.ui.common.LocalClockSettings.current.onHome ||
+            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader
+        if (!systemOverview && !LocalHandheldUi.current && (homeClockVisible || com.ambient.tv.notifications.rememberNetworkIconVisible())) {
+            // The network icon sits left of clock and weather. Up from the first row lands on it
+            // (Home has no header actions); the ring of rows still wraps with Down at the end.
+            Row(
                 Modifier.align(Alignment.TopEnd).padding(top = com.ambient.tv.ui.common.PageHeaderTopTv, end = screenGutter()).zIndex(2f),
-                showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome,
-            )
+                verticalAlignment = Alignment.Top,
+            ) {
+                com.ambient.tv.notifications.NetworkStatusIcon(upTargetForRows = true, clockShown = homeClockVisible)
+                if (homeClockVisible) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(com.ambient.tv.ui.common.HeaderActionClockGapTv))
+                    com.ambient.tv.ui.common.HeaderClock(
+                        leadingPadding = 0.dp,
+                        showClock = com.ambient.tv.ui.common.LocalClockSettings.current.onHome,
+                    )
+                    com.ambient.tv.notifications.NetworkStatusIcon(Modifier.padding(start = 8.dp), upTargetForRows = true,
+                        slot = com.ambient.tv.data.local.ClockSettings.NETWORK_ICON_AFTER)
+                }
+            }
         }
         if (showOverviewOptions) {
             com.ambient.tv.ui.common.RightPanelOverlay(onOutsideTap = { showOverviewOptions = false }) {
@@ -525,40 +562,11 @@ internal fun SystemOverviewHeader(
     optionsModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
-    val contentFocus = com.ambient.tv.ui.common.LocalBrowseFocusReturnState.current
-    var headerHasFocus by remember { mutableStateOf(false) }
-    var pendingDown by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // Lazy rows can be offscreen or not yet composed after a refresh. A single Down press
-    // requests their placement; retry only while focus still belongs to the header, so this
-    // cannot steal focus after Back, a different key or opening a view-options dialog.
-    LaunchedEffect(pendingDown, headerHasFocus) {
-        if (pendingDown == 0 || !headerHasFocus) return@LaunchedEffect
-        repeat(16) {
-            withFrameNanos { }
-            if (!headerHasFocus) return@LaunchedEffect
-            when (contentFocus?.requestContentFocus()) {
-                true, false -> return@LaunchedEffect
-                null -> Unit
-            }
-        }
-    }
     Column(modifier.fillMaxWidth()
-        .onFocusChanged { headerHasFocus = it.hasFocus }
         // The header floats over the hero: geometric Down search may find only another
         // header button. SidebarContentEntry restores the *last focused control* (which
         // is now a header action), so do not use it here; enter a real content tile.
-        .onPreviewKeyEvent { event ->
-            if (event.key != Key.DirectionDown) {
-                if (event.type == KeyEventType.KeyDown) pendingDown = 0
-                return@onPreviewKeyEvent false
-            }
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
-            when (contentFocus?.requestContentFocus()) {
-                true -> { pendingDown = 0; true }
-                null -> { pendingDown++; true }
-                false -> false // No tiles (offline/empty): allow normal focus search.
-            }
-        }
+        .then(Modifier.downIntoBrowseContent())
         .padding(start = screenGutter(), end = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(24.dp), bottom = 10.dp)) {
         com.ambient.tv.ui.common.PageHeader(actions = { OverviewActions(onOpenHome, onRefresh, refreshing, onOpenOptions, optionsModifier) }) {
             // The hero's title shares this line on TV; handheld has no such hero.
@@ -576,7 +584,7 @@ private fun RowScope.OverviewActions(
     optionsModifier: Modifier,
 ) {
     com.ambient.tv.ui.common.TvChip(stringResource(R.string.nav_home), icon = Icons.Filled.Home, iconOnly = true, onClick = onOpenHome)
-    com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, loadingOnlyAfterClick = true, onClick = onRefresh)
+    com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, onClick = onRefresh)
     com.ambient.tv.ui.common.TvChip(stringResource(R.string.action_view), modifier = optionsModifier, icon = Icons.Filled.Tune, iconOnly = true, onClick = onOpenOptions)
 }
 
@@ -633,8 +641,29 @@ private fun NotConfiguredDialog(onAddSystem: () -> Unit) {
     )
 }
 
+/**
+ * What a TV Home shows before its first rows are ready: the backdrop it opened on last time and
+ * the hero light, both the very same layers the loaded Home draws, so the first rows simply
+ * appear on an already living scene instead of replacing a grey placeholder page.
+ */
 @Composable
-private fun LoadingRows(rowStyles: List<MediaTileStyle>, monogramRows: List<Boolean> = emptyList()) {
+private fun HomeStartAmbient(
+    heroContent: StateFlow<HomeHeroContent?>,
+    heroStyleKey: String,
+    intensityPercent: Int,
+    spreadKey: String,
+    drawBackdrop: Boolean,
+) {
+    if (drawBackdrop) HomeFocusBackdrop(heroContent)
+    HomeHeroAmbient(heroContent, heroStyleKey, intensityPercent, spreadKey, Modifier.fillMaxSize())
+}
+
+@Composable
+private fun LoadingRows(
+    rowStyles: List<MediaTileStyle>,
+    monogramRows: List<Boolean> = emptyList(),
+    ambient: @Composable () -> Unit = {},
+) {
     val styles = rowStyles.ifEmpty { listOf(MediaTileStyle.POSTER) }
     // Monogram rows render SmartTube-style MonogramMediaCards, not MediaTiles: use their placeholder.
     fun monogram(index: Int) = monogramRows.getOrElse(index) { false }
@@ -655,29 +684,13 @@ private fun LoadingRows(rowStyles: List<MediaTileStyle>, monogramRows: List<Bool
 
     // TV: the actual Home shows just the active, enlarged row parked at the screen bottom.
     // Using the same composition locals and bottom anchor avoids both a size pop and a jump
-    // when the first cached/provider row replaces its placeholder.
+    // when the first cached/provider row replaces its placeholder. The hero area carries the
+    // ambient scene (last backdrop, hero light) instead of grey text placeholders.
     val heroHeight = homeHeroHeight()
     val viewport = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val rowScale = com.ambient.tv.ui.common.heroRowTileScale(viewport - homeRowParkOffset(heroHeight))
     Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxWidth().height(heroHeight).background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.70f),
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            ),
-        ) {
-            Column(
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = screenGutter(), bottom = HomeHeroFadeTail),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Box(Modifier.widthIn(min = 320.dp, max = 420.dp).height(26.dp).background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.RoundedCornerShape(999.dp)))
-                Box(Modifier.widthIn(min = 210.dp, max = 270.dp).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(999.dp)))
-            }
-        }
+        ambient()
         CompositionLocalProvider(
             com.ambient.tv.ui.common.LocalHeroRowTiles provides true,
             com.ambient.tv.ui.common.LocalHeroRowTileScale provides rowScale,
@@ -715,6 +728,8 @@ internal fun LibraryContent(
     onShortcutFocused: (HomeRowDefinition) -> Unit,
     onOpenHomeContent: (HomeRowDefinition) -> Unit,
     tvheadendImageHeaders: Map<String, String>,
+    /** A row took focus on its own (e.g. the Live TV guide tile): the start focus has landed. */
+    onInitialFocusLanded: () -> Unit = {},
     /** Only visible TVHeadend cards collect their matching title. No Home-wide artwork refresh. */
     liveTvTitleArt: StateFlow<Map<String, String>> = NoLiveTvTitleArt,
     onLiveTvArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
@@ -737,9 +752,12 @@ internal fun LibraryContent(
     startupFocus: com.ambient.tv.ui.common.BrowseStartupFocusGate? = null,
     onGameInfo: ((String) -> Unit)? = null,
 ) {
-    // Keep partial rows out of the focus tree until the initial library load settles.
-    if (state.loading && (state.rowKeys.isEmpty() || state.initialFocusTarget != HomeInitialFocusTarget.NONE)) {
-        LoadingRows(loadingRowStyles, loadingRowsMonogram)
+    // A pending focus target or connection must not keep an available cached shelf uncomposed.
+    if (state.loading && state.rowKeys.isEmpty()) {
+        LoadingRows(loadingRowStyles, loadingRowsMonogram) {
+            HomeStartAmbient(heroContent, homeHeroStyleKey, homeHeroIntensityPercent, homeHeroSpreadKey,
+                drawBackdrop = externalBackdropScrolling == null)
+        }
         return
     }
     if (state.rowKeys.isEmpty()) {
@@ -747,6 +765,14 @@ internal fun LibraryContent(
         // instead of claiming there are no libraries while other systems still work.
         val unreachableVm: UnreachableServerViewModel = hiltViewModel()
         val gate by unreachableVm.state.collectAsState()
+        // Every failed service with its cause (rejected sign-in, missing VPN key, offline) and
+        // the action that helps; the single-system page remains for an offline server without
+        // a status row.
+        val problemRows = rememberConnectionProblemRows()
+        if (problemRows.isNotEmpty()) {
+            ConnectionProblemsPage(problemRows, onOpenRelevantSettings)
+            return
+        }
         gate.offline.firstOrNull()?.let { system ->
             OfflineSystemPage(system, gate, { unreachableVm.retrySystem(system) }, { onOpenRelevantSettings("wake:$system") })
             return
@@ -770,6 +796,10 @@ internal fun LibraryContent(
         androidx.compose.runtime.key(state.playbackReturnRevision) {
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = state.rowKeys.indexOf(focusSnapshot.rowId).coerceAtLeast(0))
         com.ambient.tv.ui.common.BrowseStartupViewport(listState, state.rowKeys, followFirstItem)
+        com.ambient.tv.ui.common.ArtworkAheadRows(listState, rowModels = { index ->
+            state.rowKeys.getOrNull(index)?.let { key -> state.rows.firstOrNull { it.id == key } }
+                ?.let { homeRowEntryArtwork(it, startIndex = 0, handheld = true) }
+        }) {
         LazyColumn(
             allowUpExit = true,
             state = listState,
@@ -830,6 +860,7 @@ internal fun LibraryContent(
             }
         }
         }
+        }
         return
     }
 
@@ -879,6 +910,8 @@ internal fun LibraryContent(
             homeFocusRowId(state.rows, state.tvRows, focusSnapshot)
         }
         var rowsHaveFocus by remember { mutableStateOf(false) }
+        // Counts the moments the rows lose focus; a lost focus may need to be given back.
+        val rowsFocusLost = remember { MutableStateFlow(0) }
         val refreshRecovery = remember(state.focusRecovery) { state.focusRecovery.takeIf { rowsHaveFocus } }
 
         // A fresh entry uses the first target from the completed initial load.
@@ -923,15 +956,22 @@ internal fun LibraryContent(
             initialFirstVisibleItemIndex = middleStart + if (restoreArmed) restoreListIndex else 0,
         )
         com.ambient.tv.ui.common.BrowseStartupViewport(rowListState, state.rowKeys, followFirstItem, firstIndex = middleStart)
-        com.ambient.tv.ui.common.RegisterBrowseFocusRows(rowListState, state.rowKeys.map { rowKey ->
-            rowKey to when {
-                rowKey.startsWith(HOME_OFFLINE_ROW_PREFIX) -> listOf(rowKey.removePrefix(HOME_OFFLINE_ROW_PREFIX))
-                rowKey in state.tvRows -> listOf(if (rowKey.startsWith("recent-tv")) ChannelsTileKey else GuideTileKey) +
-                    state.tvRows[rowKey]?.items.orEmpty().map { "${it.channel.sourceId}:${it.channel.uuid}" }
-                rowKey.startsWith("shortcut:") -> listOf(rowKey.removePrefix("shortcut:"))
-                else -> state.rows.firstOrNull { it.id == rowKey }?.items.orEmpty().map { it.ratingKey }
+        // Focus/progress/hero updates must not reconstruct every row's key list.
+        val browseFocusRows = remember(state.rowKeys, state.rows, state.tvRows) {
+            // Preserve first-match semantics even if a provider supplies duplicate row IDs.
+            val mediaRowsById = HashMap<String, com.ambient.tv.ui.common.ContentRowData>(state.rows.size)
+            state.rows.forEach { row -> mediaRowsById.putIfAbsent(row.id, row) }
+            state.rowKeys.map { rowKey ->
+                rowKey to when {
+                    rowKey.startsWith(HOME_OFFLINE_ROW_PREFIX) -> listOf(rowKey.removePrefix(HOME_OFFLINE_ROW_PREFIX))
+                    rowKey in state.tvRows -> listOf(if (rowKey.startsWith("recent-tv")) ChannelsTileKey else GuideTileKey) +
+                        state.tvRows[rowKey]?.items.orEmpty().map { "${it.channel.sourceId}:${it.channel.uuid}" }
+                    rowKey.startsWith("shortcut:") -> listOf(rowKey.removePrefix("shortcut:"))
+                    else -> mediaRowsById[rowKey]?.items.orEmpty().map { it.ratingKey }
+                }
             }
-        }, firstIndex = middleStart)
+        }
+        com.ambient.tv.ui.common.RegisterBrowseFocusRows(rowListState, browseFocusRows, firstIndex = middleStart)
         val initialRow = state.rows.getOrNull(restoreRowIndex)
         // Seed the first actual tile before the sidebar's first focus handoff, not after it.
         // Cached startup state may still contain yesterday's focused key in Loaded.
@@ -1070,6 +1110,30 @@ internal fun LibraryContent(
         // glide settles; the matching rows in later laps have identical measured geometry.
         // Scroll and hand focus to the same logical tile without drawing a backwards journey.
         val cyclicDestinationActive = com.ambient.tv.ui.common.isActiveNavigationDestination()
+        // Fresh data can replace the focused tile (cached "recently added" -> new list) or its
+        // row. Compose then drops focus entirely and the D-pad does nothing until Back opens the
+        // menu. Give focus back to that row's entry tile, or to the row on screen, at once. A move
+        // to the menu keeps the last tile composed and is left alone.
+        val currentCyclicRows by androidx.compose.runtime.rememberUpdatedState(cyclicRows)
+        LaunchedEffect(columnFocus, cyclicDestinationActive) {
+            if (!cyclicDestinationActive) return@LaunchedEffect
+            rowsFocusLost.collect { lost ->
+                if (lost == 0) return@collect
+                withFrameNanos { }
+                val removedRow = columnFocus.consumeRemovedFocus() ?: return@collect
+                repeat(12) {
+                    withFrameNanos { }
+                    if (rowsHaveFocus) return@collect
+                    val rows = currentCyclicRows
+                    val candidates = listOfNotNull(
+                        (removedRow as? CyclicRowFocusKey)?.takeIf { it in rows },
+                        focusedRowKey.value, activeRowKey.value,
+                        rows.getOrNull(rowListState.firstVisibleItemIndex),
+                    ).distinct()
+                    if (candidates.any { columnFocus.focusEntry(it) }) return@collect
+                }
+            }
+        }
         LaunchedEffect(rowListState, columnFocus, cyclicRows, cyclicDestinationActive) {
             if (!cyclicDestinationActive) return@LaunchedEffect
             snapshotFlow {
@@ -1096,6 +1160,14 @@ internal fun LibraryContent(
                 }
             }
         }
+        // The row the next vertical move brings in loads its visible cards ahead.
+        com.ambient.tv.ui.common.ArtworkAheadRows(rowListState, rowModels = { index ->
+            val physicalKey = cyclicRows.getOrNull(index) ?: return@ArtworkAheadRows null
+            val row = state.rows.firstOrNull { it.id == physicalKey.logical } ?: return@ArtworkAheadRows null
+            val remembered = columnFocus.rememberedItem(physicalKey)
+            val start = (row.items.indexOfFirst { it.ratingKey == remembered } - 1).coerceAtLeast(0)
+            homeRowEntryArtwork(row, start, handheld = false)
+        }) {
         CompositionLocalProvider(
             LocalBringIntoViewSpec provides ExplicitRowScrollSpec,
             com.ambient.tv.ui.common.LocalHeroRowTiles provides true,
@@ -1104,7 +1176,10 @@ internal fun LibraryContent(
             LazyColumn(
                 allowUpExit = true,
                 state = rowListState,
-                modifier = Modifier.onFocusChanged { rowsHaveFocus = it.hasFocus }.then(Modifier
+                modifier = Modifier.onFocusChanged {
+                    if (rowsHaveFocus && !it.hasFocus) rowsFocusLost.value++
+                    rowsHaveFocus = it.hasFocus
+                }.then(Modifier
                     .fillMaxSize()
                     .rowColumnFocusWrapRight(columnFocus)
                     .rowColumnFocusNavigation(
@@ -1219,6 +1294,9 @@ internal fun LibraryContent(
                                 onRowFocused = {
                                     restoreArmed = false
                                     centeredRowKey.value = physicalKey
+                                    // The guide/channels tile reports no item: still, the start
+                                    // focus has landed and later rows must not pull it away.
+                                    onInitialFocusLanded()
                                 },
                                 onItemFocused = { onLiveTvFocused(rowKey, it) },
                                 bringContextIntoView = false,
@@ -1296,6 +1374,7 @@ internal fun LibraryContent(
                     }
                 }
             }
+        }
         }
 
         HomeHero(
@@ -1378,7 +1457,7 @@ private fun HomeShortcutRow(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus) {
             withFrameNanos { }
-            runCatching { firstFocus.requestFocus() }
+            runBestEffort { firstFocus.requestFocus() }
         }
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -1498,7 +1577,7 @@ internal fun HomeLiveTvRow(
                 if (!focused || !placed) return@collect
                 withFrameNanos { }
                 if (!pinStart.value || !rowHasFocus) return@collect
-                runCatching { firstItemFocusRequester.requestFocus() }
+                runBestEffort { firstItemFocusRequester.requestFocus() }
             }
     }
     val sharedInitialFocus = com.ambient.tv.ui.common.LocalBrowseFocusReturnState.current != null
@@ -1509,7 +1588,7 @@ internal fun HomeLiveTvRow(
         if (rowState.firstVisibleItemIndex != 0) rowState.scrollToItem(0)
         withFrameNanos { }
         if (!pinStart.value) return@LaunchedEffect
-        runCatching { firstItemFocusRequester.requestFocus() }
+        runBestEffort { firstItemFocusRequester.requestFocus() }
     }
     val anchorModifier = Modifier
         .focusRequester(firstItemFocusRequester)
@@ -1962,7 +2041,7 @@ internal fun HomeHero(
                     if (clockCorner) {
                         // Still centred on the metadata, so only the height shrinks to stay under the clock.
                         val reserve = homeClockReserve(com.ambient.tv.ui.common.LocalClockSettings.current,
-                            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader)
+                            com.ambient.tv.ui.weather.LocalWeatherPresentation.current.hasHeader, tv = !LocalHandheldUi.current)
                         (heroHeight - HomeHeroFadeTail - reserve * 2).coerceIn(48.dp, deviceDp(160.dp, 120.dp))
                     } else deviceDp(160.dp, 120.dp),
                 ),
@@ -2184,13 +2263,12 @@ private fun HomeStaticImage(
                     .requestHeaders(headers)
                     .build()
             }
-            AsyncImage(
+            com.ambient.tv.ui.display.HdrArtworkImage(
                 // Follows hero focus like the backdrop; must not evict the row cards.
                 imageLoader = com.ambient.tv.backdropImageLoader(context),
                 model = request,
                 contentDescription = null,
                 contentScale = contentScale,
-                colorFilter = com.ambient.tv.ui.display.rememberUiHdrBitmapColorFilter(),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -2300,7 +2378,7 @@ private val HomeHeroMinHeight = 190.dp
 internal val HomeRowsLift = 30.dp
 
 // Top of the screen the floating home clock covers, its padding included.
-private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, weatherVisible: Boolean): Dp {
+private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, weatherVisible: Boolean, tv: Boolean): Dp {
     val twoLines = !clock.dateBeside && clock.date != com.ambient.tv.data.local.ClockSettings.DATE_OFF
     val clockHeight = when (clock.size) {
         com.ambient.tv.data.local.ClockSettings.SIZE_SMALL -> if (twoLines) 64.dp else 52.dp
@@ -2308,7 +2386,7 @@ private fun homeClockReserve(clock: com.ambient.tv.data.local.ClockSettings, wea
         else -> if (twoLines) 72.dp else 58.dp
     }
     if (!weatherVisible) return clockHeight
-    return when (clock.resolvedWeatherLayout()) {
+    return when (clock.resolvedWeatherLayout(tv = tv)) {
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_ABOVE,
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_BELOW -> clockHeight + 38.dp
         com.ambient.tv.data.local.ClockSettings.WEATHER_LAYOUT_INTEGRATED ->
@@ -2576,4 +2654,24 @@ private fun ConnectionErrorContent(message: String, onRetry: () -> Unit, onOpenS
         onSecondaryAction = onOpenSettings,
 
     )
+}
+
+/**
+ * The cards a Home media row shows when it scrolls in, from [startIndex] (ArtworkAheadRows).
+ * Its size class is the row's style, as ContentRow reports it; one extra card covers a partly
+ * visible one.
+ */
+internal fun homeRowEntryArtwork(
+    row: com.ambient.tv.ui.common.ContentRowData,
+    startIndex: Int,
+    handheld: Boolean,
+): com.ambient.tv.ui.common.AheadRowModels {
+    val wide = row.style == MediaTileStyle.LANDSCAPE || row.style == MediaTileStyle.EPISODE ||
+        row.style == MediaTileStyle.CONTINUE
+    val count = when {
+        handheld -> if (wide) 3 else 4
+        else -> if (wide) 6 else 9
+    }
+    return com.ambient.tv.ui.common.AheadRowModels(row.style, row.items.drop(startIndex).take(count)
+        .map { com.ambient.tv.ui.common.mediaTileAheadArtwork(it, row.style, handheld) })
 }

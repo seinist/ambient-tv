@@ -11,9 +11,8 @@ class SettingsNavigationTest {
     @Test fun settingsAreasFollowTheRailOrderAndKeepEveryPage() {
         assertEquals(
             listOf(
-                SettingsArea.START, SettingsArea.HOME, SettingsArea.SYSTEMS, SettingsArea.TELEVISION,
-                SettingsArea.STREAMING, SettingsArea.PICTURE, SettingsArea.PLAYBACK, SettingsArea.NETWORK,
-                SettingsArea.APP,
+                SettingsArea.OVERVIEW, SettingsArea.SYSTEMS, SettingsArea.START, SettingsArea.HOME,
+                SettingsArea.AV, SettingsArea.PLAYBACK, SettingsArea.CONTROLS, SettingsArea.NETWORK, SettingsArea.APP,
             ),
             SettingsArea.entries,
         )
@@ -24,28 +23,57 @@ class SettingsNavigationTest {
         assertEquals(SettingsArea.HOME, SettingsCategory.HOME.area)
         assertEquals(SettingsArea.HOME, SettingsCategory.LIBRARY.area)
         assertEquals(SettingsArea.HOME, SettingsCategory.MEDIA_SELECTION.area)
-        assertEquals(SettingsArea.HOME, SettingsCategory.NAV_SOUNDS.area)
+        assertEquals(SettingsArea.START, SettingsCategory.NAV_SOUNDS.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.PLEX.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.DLNA.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.FILES.area)
         assertEquals(SettingsArea.SYSTEMS, SettingsCategory.ROMM.area)
-        assertEquals(SettingsArea.TELEVISION, SettingsCategory.TVHEADEND.area)
-        assertEquals(SettingsArea.TELEVISION, SettingsCategory.IPTV.area)
-        assertEquals(SettingsArea.TELEVISION, SettingsCategory.LIVE_TV.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.YOUTUBE.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.SPOTIFY.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.RADIO.area)
-        assertEquals(SettingsArea.STREAMING, SettingsCategory.TRAILERS.area)
-        assertEquals(SettingsArea.PICTURE, SettingsCategory.IMAGE.area)
-        assertEquals(SettingsArea.PICTURE, SettingsCategory.AUDIO.area)
-        assertEquals(SettingsArea.PICTURE, SettingsCategory.SUBTITLES.area)
-        assertEquals(SettingsArea.PICTURE, SettingsCategory.VISUALIZER.area)
-        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.PLAYBACK.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.TVHEADEND.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.IPTV.area)
+        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.LIVE_TV.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.YOUTUBE.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.SPOTIFY.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.RADIO.area)
+        assertEquals(SettingsArea.SYSTEMS, SettingsCategory.TRAILERS.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.IMAGE.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.AUDIO.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.SUBTITLES.area)
+        assertEquals(SettingsArea.PLAYBACK, SettingsCategory.VISUALIZER.area)
+        assertEquals(SettingsArea.AV, SettingsCategory.PLAYBACK.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.SEEK.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.NEXT_UP.area)
         assertEquals(SettingsArea.PLAYBACK, SettingsCategory.PHOTOS.area)
         assertEquals(SettingsArea.APP, SettingsCategory.NOTIFICATIONS.area)
         assertEquals(SettingsArea.NETWORK, SettingsCategory.COMPANION.area)
+        listOf(SettingsCategory.GAMES, SettingsCategory.KEY_BINDINGS, SettingsCategory.CONTROLLER, SettingsCategory.GAME_CONTROLS)
+            .forEach { assertEquals(it.name, SettingsArea.CONTROLS, it.area) }
+    }
+
+    @Test fun noAreaListsMoreThanFivePagesAndMergedPagesOpenTheirHost() {
+        SettingsArea.entries.filter { it != SettingsArea.OVERVIEW && !it.groupsMediaSources() }.forEach { area ->
+            val listed = SettingsCategory.entries.filter {
+                it.area == area && settingsPageAvailable(it, handheld = false) &&
+                    com.ambient.tv.ui.common.SettingsLevel.EXPERT.shows(it.level)
+            }
+            assertTrue("${area.name}: $listed", listed.size <= 5)
+        }
+        assertEquals(SettingsCategory.LANGUAGE, settingsPageHost(SettingsCategory.CLOCK))
+        assertEquals(SettingsCategory.APPEARANCE, settingsPageHost(SettingsCategory.BACKGROUND))
+        assertEquals(SettingsCategory.SEEK, settingsPageHost(SettingsCategory.NEXT_UP))
+        assertEquals(SettingsCategory.PHOTOS, settingsPageHost(SettingsCategory.VISUALIZER))
+        assertEquals(SettingsCategory.AUDIO, settingsPageHost(SettingsCategory.AUDIO))
+        listOf(SettingsCategory.CLOCK, SettingsCategory.BACKGROUND, SettingsCategory.NEXT_UP, SettingsCategory.VISUALIZER)
+            .forEach { assertFalse(it.name, settingsPageAvailable(it, handheld = false)) }
+        // Old links keep working: they name the merged page, which opens its host on that section.
+        assertEquals(SettingsCategory.BACKGROUND, SettingsCategory.fromKey("background"))
+        assertEquals("fold:${com.ambient.tv.R.string.settings_section_general_skipping}", settingsMergedSectionKey(SettingsCategory.NEXT_UP))
+        assertEquals("fold:${com.ambient.tv.R.string.settings_clock_title}", settingsMergedSectionKey(SettingsCategory.CLOCK))
+        // A search on the host lands on the merged page's section, the host's own rows win their words.
+        assertEquals(settingsMergedSectionKey(SettingsCategory.NEXT_UP), settingsSearchTargetKey(SettingsCategory.SEEK, "abspann"))
+        assertEquals("seek:controls", settingsSearchTargetKey(SettingsCategory.SEEK, "sprung"))
+        assertEquals("appearance:theme", settingsSearchTargetKey(SettingsCategory.APPEARANCE, "dunkel"))
+        assertEquals("background:video", settingsSearchTargetKey(SettingsCategory.APPEARANCE, "hintergrundvideo"))
+        assertEquals(settingsMergedSectionKey(SettingsCategory.CLOCK), settingsSearchTargetKey(SettingsCategory.LANGUAGE, "uhrzeit"))
     }
 
     @Test fun sourceAreasHideSystemsThatAreNotSetUpAndKeepLiveTv() {
@@ -53,18 +81,19 @@ class SettingsNavigationTest {
         assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.SYSTEMS, systemListed(SettingsCategory.PLEX, empty)))
         val plex = empty.copy(plexEnabled = true, plexConfigured = true)
         assertTrue(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.SYSTEMS, systemListed(SettingsCategory.PLEX, plex)))
-        assertTrue(showsInAreaIndex(SettingsCategory.LIVE_TV, SettingsArea.TELEVISION, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.IPTV, SettingsArea.TELEVISION, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.YOUTUBE, SettingsArea.STREAMING, listed = false))
+        assertTrue(showsInAreaIndex(SettingsCategory.LIVE_TV, SettingsArea.PLAYBACK, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.IPTV, SettingsArea.SYSTEMS, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.YOUTUBE, SettingsArea.SYSTEMS, listed = false))
         assertTrue(showsInAreaIndex(SettingsCategory.APPEARANCE, SettingsArea.START, listed = false))
-        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.STREAMING, listed = true))
+        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.PLAYBACK, listed = true))
         assertEquals(
-            listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
+            listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.MOONLIGHT, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
                 // Monogram is only offered by builds that contain its native core.
                 .filter { it != MediaSystem.TELEGRAM || com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
                 // Native Spotify must have passed its actual runtime probe.
                 .filter { it != MediaSystem.SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered }
-                .filter { it != MediaSystem.YOUTUBE || com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered },
+                .filter { it != MediaSystem.YOUTUBE || com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered }
+                .filter { it != MediaSystem.MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable },
             MediaSystem.addOrder,
         )
     }
@@ -129,7 +158,8 @@ class SettingsNavigationTest {
 
     @Test fun directSettingsEntryBackReturnsStraightToSource() {
         SettingsCategory.entries.forEach { category ->
-            if (category == SettingsCategory.TELEGRAM && !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered) {
+            if ((category == SettingsCategory.TELEGRAM && !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered) ||
+                (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable)) {
                 assertNull(SettingsCategory.fromKey(category.name))
                 return@forEach
             }
@@ -397,5 +427,37 @@ class SettingsNavigationTest {
         assertNull(settingsShortcutWakeTarget("plex"))
         assertNull(settingsShortcutWakeTarget("wake:unknown"))
         assertNull(settingsShortcutWakeTarget(null))
+    }
+
+    @Test fun overviewListsSetUpSourcesAndStatePagesWithoutMovingThem() {
+        // Each overview page keeps its own area and is listed in both.
+        settingsOverviewPages.forEach {
+            assertTrue(it.name, it.listedIn(SettingsArea.OVERVIEW))
+            assertTrue(it.name, it.listedIn(it.area))
+            assertFalse(it.name, it.area == SettingsArea.OVERVIEW)
+        }
+        assertTrue(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.OVERVIEW, listed = true))
+        assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.OVERVIEW, listed = false))
+        assertFalse(showsInAreaIndex(SettingsCategory.APPEARANCE, SettingsArea.OVERVIEW, listed = false))
+        // Sources first, then the state pages in their fixed order.
+        assertTrue(settingsOverviewOrder(SettingsCategory.SPOTIFY) < settingsOverviewOrder(SettingsCategory.WAKE))
+        assertTrue(settingsOverviewOrder(SettingsCategory.WAKE) < settingsOverviewOrder(SettingsCategory.ABOUT))
+        // No page belongs to the overview alone: every page still has its area.
+        assertTrue(SettingsCategory.entries.none { it.area == SettingsArea.OVERVIEW })
+    }
+
+    @Test
+    fun addCatalogGroupsOfferEverySystemExactlyOnce() {
+        val grouped = addSystemGroups().flatMap { it.second }
+        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addOrder.toSet(), grouped.toSet())
+        org.junit.Assert.assertEquals(grouped.size, grouped.toSet().size)
+        org.junit.Assert.assertTrue(addSystemGroups().all { it.second.isNotEmpty() || it.first != 0 })
+    }
+
+    @Test
+    fun `areas with plain pages open them in the menu, overview and sources keep their own view`() {
+        assertFalse(SettingsArea.OVERVIEW.listsPagesInMenu())
+        assertFalse(SettingsArea.SYSTEMS.listsPagesInMenu())
+        assertTrue(SettingsArea.entries.filter { it != SettingsArea.OVERVIEW && it != SettingsArea.SYSTEMS }.all { it.listsPagesInMenu() })
     }
 }

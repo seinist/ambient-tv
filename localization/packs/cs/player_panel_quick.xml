@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">Použít také pro …</string>
+    <string name="playback_profile_apply_more_hint">Zachová tyto hodnoty obrazu a zvuku pro řadu, seriál, všechna videa této šířky nebo jako výchozí.</string>
+    <string name="playback_profile_layers_many">Uloženo na %1$d úrovních</string>
+    <string name="playback_profile_layers_one">Uloženo na 1 úrovni</string>
+    <string name="playback_profile_remember_section">Ponechat nebo obnovit</string>
+    <string name="playback_profile_reset_title_hint">Zapomene, co bylo pro toto video zapamatováno; znovu platí hodnoty řady, seriálu, šířky nebo výchozí. Pro potvrzení stiskněte dvakrát.</string>
+    <string name="player_quick_audio">Zvuková stopa</string>
+    <string name="player_quick_change">Rychlá změna</string>
+    <string name="player_quick_format">Formát obrazu</string>
+    <string name="player_section_origin">Hodnoty této oblasti: %1$s</string>
+</resources>

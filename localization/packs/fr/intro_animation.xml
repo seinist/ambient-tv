@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animation de démarrage</string>
+    <string name="settings_intro_animation_hint">Jusqu’à 5 secondes au démarrage, dans vos couleurs. Les connexions se poursuivent en arrière-plan.</string>
+    <string name="settings_intro_off">Désactivée</string>
+    <string name="settings_intro_bloom">Champ lumineux</string>
+    <string name="settings_intro_horizon">Aube</string>
+    <string name="settings_intro_signature">Signature</string>
+    <string name="settings_intro_prism">Prisme</string>
+    <string name="settings_intro_preview">Aperçu</string>
+    <string name="intro_skip_hint">Appuyez sur une touche pour continuer</string>
+    <string name="intro_skip_touch_hint">Touchez pour continuer</string>
+</resources>

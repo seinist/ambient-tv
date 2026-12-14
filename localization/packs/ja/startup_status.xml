@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">接続状態</string>
+    <string name="start_status_details">詳細</string>
+    <string name="start_status_empty">このセッションでは接続アクティビティがありません。</string>
+    <string name="start_status_connecting">接続を準備中</string>
+    <string name="start_status_connecting_vpn">VPN に接続中</string>
+    <string name="start_status_waking_server">サーバーを起動中</string>
+    <string name="start_status_waking_servers">複数のサーバーを起動中</string>
+    <string name="start_status_starting_services">サービスを待機中</string>
+    <string name="start_status_ready">接続の準備完了</string>
+    <string name="start_status_unavailable">接続できません</string>
+    <string name="start_status_vpn_unavailable">VPN を利用できません</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d 件準備完了</string>
+    <string name="start_status_service_detail">%1$s：%2$s</string>
+    <string name="start_status_retry">再試行</string>
+    <string name="start_status_vpn_settings">VPN 設定</string>
+    <string name="start_status_technical_details">技術的な詳細</string>
+    <string name="start_status_hide_technical_details">技術的な詳細を非表示</string>
+    <string name="start_status_packets">送信した起動パケット：%1$d / %2$d</string>
+    <string name="start_status_wait_remaining">残りの最大待機時間：%1$d 秒</string>
+    <string name="start_status_retry_in">次の起動試行まで %1$d 秒</string>
+    <string name="start_status_time_budget_hint">制限時間は待機可能な時間であり、サーバーの起動進捗ではありません。</string>
+    <string name="start_status_login_settings">%1$s：ログインを確認</string>
+</resources>

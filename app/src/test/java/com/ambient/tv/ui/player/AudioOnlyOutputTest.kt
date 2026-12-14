@@ -26,7 +26,7 @@ class AudioOnlyOutputTest {
             applied = true
             // The stereo retry belongs to MPV's audio output; VLC sets it again if it fails too.
             assertFalse(next.forceStereoPcm)
-            assertTrue(next.localEncoderFailed)
+            assertFalse(next.localEncoderFailed)
             // The new renderer tries the confirmed bitstream again.
             assertEquals(AudioOutputMode.PASSTHROUGH, next.outputPlan().mode)
         }
@@ -36,6 +36,7 @@ class AudioOnlyOutputTest {
         val rebuilt = session("mpv", false)
         rebuilt.restoreFromSession(previous)
         assertTrue(rebuilt.forceStereoPcm)
+        assertTrue(rebuilt.localEncoderFailed)
         assertEquals("stereo", rebuilt.outputPlan().channels)
     }
 

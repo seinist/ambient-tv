@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Conectează la televizor</string>
+    <string name="companion_pair_phone">Asociază telefonul</string>
+    <string name="companion_tv_only_hint">Deschide Companion pe telefon și scanează codul QR. Acest televizor primește conexiuni și nu caută alte televizoare.</string>
+    <string name="companion_role_required">Rolul dispozitivului nu este acceptat. Actualizează aplicația pe ambele dispozitive și conectează telefonul la televizor.</string>
+</resources>

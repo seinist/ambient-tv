@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Csatlakozás a tévéhez</string>
+    <string name="companion_pair_phone">Telefon párosítása</string>
+    <string name="companion_tv_only_hint">Nyisd meg a Companion alkalmazást a telefonodon, és olvasd be a QR-kódot. Ez a tévé kapcsolatokat fogad, nem keres más tévéket.</string>
+    <string name="companion_role_required">Az eszközszerep nem támogatott. Frissítsd az alkalmazást mindkét eszközön, és csatlakoztasd a telefont a tévéhez.</string>
+</resources>

@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.detail
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +73,7 @@ import com.ambient.tv.ui.common.noSurfaceScale
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -226,7 +229,7 @@ internal fun ItemEditDialog(
 @Composable
 private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: () -> Unit, onOpen: (EditPage) -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     AppDialog(
         onDismiss = onBack,
         title = stringResource(R.string.item_edit_title, item.title),
@@ -241,11 +244,13 @@ private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: 
             if (ArtworkKind.BACKDROP in support.artwork) add(Triple(R.string.item_edit_backdrop, Icons.Filled.Wallpaper, EditPage.Artwork(ArtworkKind.BACKDROP)))
             if (support.fields) add(Triple(R.string.item_edit_fields, Icons.Filled.Edit, EditPage.Fields))
         }
+        // Ordinary settings rows (icon, title, chevron), like every other list of choices.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             actions.forEachIndexed { index, (label, icon, target) ->
-                DetailContextAction(
-                    text = stringResource(label),
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = stringResource(label),
                     icon = icon,
+                    description = if (target == EditPage.Match) stringResource(R.string.item_edit_match_hint) else null,
                     onClick = { onOpen(target) },
                     modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
                 )
@@ -257,7 +262,7 @@ private fun EditOverview(item: MediaItem, support: MetadataEditSupport, onBack: 
 @Composable
 private fun VersionsPage(item: MediaItem, allowAll: Boolean, onBack: () -> Unit, onPick: (List<String>) -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { delay(60); runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { delay(60); runBestEffort { firstFocus.requestFocus() } }
     val versions = remember(item) { editVersions(item) }
     AppDialog(
         onDismiss = onBack,
@@ -270,30 +275,20 @@ private fun VersionsPage(item: MediaItem, allowAll: Boolean, onBack: () -> Unit,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (allowAll) {
-                DetailContextAction(
-                    text = stringResource(R.string.item_edit_versions_all),
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = stringResource(R.string.item_edit_versions_all),
                     icon = Icons.Filled.LibraryAddCheck,
                     onClick = { onPick(versions.map { it.ratingKey }) },
                     modifier = Modifier.focusRequester(firstFocus),
                 )
             }
             versions.forEachIndexed { index, version ->
-                EditChoiceSurface(
+                com.ambient.tv.ui.common.SettingsNavigationRow(
+                    title = version.fileName ?: stringResource(R.string.item_edit_version_n, index + 1),
+                    summary = version.details,
                     onClick = { onPick(listOf(version.ratingKey)) },
                     modifier = Modifier.fillMaxWidth().then(if (!allowAll && index == 0) Modifier.focusRequester(firstFocus) else Modifier),
-                ) { _ ->
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            version.fileName ?: stringResource(R.string.item_edit_version_n, index + 1),
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        version.details?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                )
             }
         }
     }
@@ -311,7 +306,7 @@ private fun MatchPage(item: MediaItem, viewModel: ItemEditViewModel, onBack: () 
     LaunchedEffect(matches) {
         val loaded = matches as? EditChoices.Loaded ?: return@LaunchedEffect
         delay(60)
-        runCatching { if (loaded.items.isNotEmpty()) firstResult.requestFocus() else searchFocus.requestFocus() }
+        runBestEffort { if (loaded.items.isNotEmpty()) firstResult.requestFocus() else searchFocus.requestFocus() }
     }
     AppDialog(
         onDismiss = onBack,
@@ -363,13 +358,14 @@ private fun MatchPage(item: MediaItem, viewModel: ItemEditViewModel, onBack: () 
             onDismiss = { if (!applying) pending = null },
             title = stringResource(R.string.item_edit_apply_match, label),
             hint = stringResource(if (applying) R.string.item_edit_updating else R.string.item_edit_apply_match_body),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying)
                 TvActionButton(
                     text = stringResource(R.string.item_edit_apply),
                     onClick = { viewModel.applyMatch(match) { success -> pending = null; onApplied(success) } },
                     loading = applying,
                 )
+                TvActionButton(text = stringResource(R.string.back), onClick = { pending = null }, enabled = !applying, modifier = (Modifier.initialDialogFocus()).dialogFooterStart())
             },
         )
     }
@@ -421,7 +417,7 @@ private fun ArtworkPage(item: MediaItem, kind: ArtworkKind, viewModel: ItemEditV
     var focused by remember { mutableStateOf<ArtworkChoice?>(null) }
     val firstChoice = remember { FocusRequester() }
     LaunchedEffect(artwork) {
-        if ((artwork as? EditChoices.Loaded)?.items?.isNotEmpty() == true) { delay(60); runCatching { firstChoice.requestFocus() } }
+        if ((artwork as? EditChoices.Loaded)?.items?.isNotEmpty() == true) { delay(60); runBestEffort { firstChoice.requestFocus() } }
     }
     val poster = kind == ArtworkKind.POSTER
     val cardWidth = if (poster) deviceDp(120.dp, 96.dp) else deviceDp(224.dp, 160.dp)
@@ -485,7 +481,7 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
     val current = (state as? EditChoices.Loaded)?.items?.firstOrNull()
     var edited by remember(current) { mutableStateOf(current) }
     val firstField = remember { FocusRequester() }
-    LaunchedEffect(current) { if (current != null) { delay(60); runCatching { firstField.requestFocus() } } }
+    LaunchedEffect(current) { if (current != null) { delay(60); runBestEffort { firstField.requestFocus() } } }
     AppDialog(
         onDismiss = { if (!applying) onBack() },
         title = stringResource(R.string.item_edit_fields),
@@ -496,7 +492,6 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
         maxWidth = 860.dp,
         maxHeightFraction = 0.9f,
         footer = {
-            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying)
             val draft = edited
             TvActionButton(
                 text = stringResource(R.string.item_edit_save),
@@ -504,6 +499,7 @@ private fun FieldsPage(viewModel: ItemEditViewModel, onBack: () -> Unit, onAppli
                 enabled = current != null && draft != null && draft != current && draft[MetadataField.TITLE].isNotBlank(),
                 loading = applying,
             )
+            TvActionButton(text = stringResource(R.string.back), onClick = onBack, enabled = !applying, modifier = Modifier.dialogFooterStart())
         },
     ) {
         val draft = edited

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Fuente no disponible · mostrando contenido guardado</string>
+    <string name="browse_playback_unavailable">Esta fuente no está disponible. No se puede iniciar la reproducción.</string>
+    <string name="browse_item_removed">Este elemento ya no está disponible.</string>
+</resources>

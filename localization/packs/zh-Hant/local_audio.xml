@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">僅 PCM</string>
+    <string name="player_local_audio_failed">可用播放器無法以此影片格式在本機播放音訊。請嘗試其他音軌或變更音訊輸出。未要求伺服器轉碼。</string>
+    <string name="player_video_compatibility_failed">無法在本機播放影片，且伺服器的相容串流失敗或無法使用。</string>
+    <string name="notice_audio_ac3_conversion">媒體伺服器將選取的音軌轉換為 AC3；影片仍可直接複製，無需重新編碼。</string>
+    <string name="notice_audio_local_ac3_conversion">正在此裝置上將音訊轉換為 AC3，以配合目前輸出。</string>
+    <string name="notice_audio_aac_conversion">AC3 無法使用或失敗。正在嘗試相容的 AAC 音訊串流。</string>
+    <string name="notice_audio_conversion_failed">音訊轉換失敗。請嘗試其他音軌或重試；AAC 可用時會提供該選項。</string>
+    <string name="player_audio_ac3_failed">無法播放 AC3 音訊。請嘗試 AAC 或選取其他音軌。</string>
+    <string name="player_audio_conversion_failed">無法建立相容的音訊串流。請嘗試其他音軌或重試。</string>
+    <string name="player_try_aac">嘗試 AAC</string>
+</resources>

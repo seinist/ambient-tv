@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Sumber dan jaringan</string>
+    <string name="settings_system_tunnel_import">Impor konfigurasi</string>
+    <string name="settings_system_tunnel_status">Terowongan dan status</string>
+    <string name="settings_system_server_account">Server dan masuk</string>
+    <string name="settings_system_connection_start">Koneksi dan pengaktifan</string>
+    <string name="settings_system_library_display">Pustaka dan tampilan</string>
+    <string name="settings_system_server_access">Server dan akses</string>
+    <string name="settings_system_menu_home">Menu dan layar beranda</string>
+    <string name="settings_system_live_playback">Pemutaran TV langsung</string>
+    <string name="settings_system_account_setup">Akun dan penyiapan</string>
+    <string name="settings_system_device_playback">Perangkat dan pemutaran</string>
+    <string name="settings_system_menu_display">Menu dan tampilan</string>
+    <string name="settings_system_playback">Pemutaran</string>
+    <string name="settings_system_menu_start">Menu dan bagian awal</string>
+    <string name="settings_system_video_quality">Kualitas video</string>
+    <string name="settings_system_network_buffer">Jaringan dan penyanggaan</string>
+    <string name="settings_system_account_devices">Akun dan penautan perangkat</string>
+    <string name="settings_system_sources_devices">Sumber dan perangkat</string>
+    <string name="settings_system_wake_servers">Bangunkan server</string>
+    <string name="settings_system_wake_behaviour">Perilaku Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Penerima dan nama perangkat</string>
+    <string name="settings_system_receiver_access">Akses dan pengirim tepercaya</string>
+    <string name="settings_system_connection_pairing">Koneksi dan pemasangan</string>
+    <string name="settings_system_receiver_background">Penerima dan mulai di latar belakang</string>
+    <string name="settings_system_connection_network">Koneksi dan jaringan</string>
+    <string name="settings_system_wake_device">Bangunkan perangkat ini</string>
+    <string name="settings_system_paired_tvs">TV yang dipasangkan</string>
+    <string name="settings_system_device_management">Kelola perangkat</string>
+    <string name="settings_system_playlists_sources">Daftar putar dan sumber</string>
+    <string name="settings_system_source">Sumber</string>
+    <string name="settings_system_programme_guide">Panduan program</string>
+    <string name="settings_system_connection_options">Opsi koneksi</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Associez des appareils, contrôlez votre téléviseur, transférez les comptes et les paramètres, et configurez les connexions.</string>
+    <string name="settings_companion_devices">Appareils et télécommande</string>
+    <string name="settings_companion_receiver">Autoriser les connexions sur ce téléviseur</string>
+    <string name="settings_companion_receiver_hint">Les appareils associés peuvent se connecter tant qu’Ambient TV est ouvert.</string>
+    <string name="settings_companion_transfer">Transférer les comptes et les paramètres</string>
+    <string name="settings_companion_transfer_hint">Envoyez des comptes, des paramètres ou des sons de menu ; l’appareil destinataire confirme l’importation.</string>
+    <string name="settings_companion_network">Disponibilité et réseau</string>
+    <string name="settings_companion_select_device">Connexion de l’appareil : sélectionnez un appareil associé. Appliquez les modifications ici avec « Enregistrer la connexion ».</string>
+</resources>

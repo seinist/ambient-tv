@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Μετατροπή ήχου</string>
+    <string name="audio_conversion_local">Τοπικά σε αυτή τη συσκευή</string>
+    <string name="audio_conversion_server">Από τον διακομιστή πολυμέσων</string>
+    <string name="audio_badge_dts_core">Πυρήνας DTS</string>
+    <string name="audio_badge_server">Διακομιστής</string>
+    <string name="audio_route_confirmed">Η έξοδος επιβεβαιώνει: %1$s</string>
+    <string name="audio_route_unconfirmed">Δεν επιβεβαιώθηκε: %1$s</string>
+    <string name="audio_route_none">Αυτή η έξοδος δεν δέχεται καμία άμεση μορφή. Ο ήχος μετατρέπεται.</string>
+</resources>

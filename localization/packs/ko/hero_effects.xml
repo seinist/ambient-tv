@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">오로라</string>
+    <string name="settings_home_hero_cinema">영화관 조명</string>
+    <string name="settings_home_hero_prism">프리즘</string>
+    <string name="settings_home_hero_dusk">황혼</string>
+    <string name="settings_home_hero_ember">잔불</string>
+    <string name="settings_home_hero_tide">조수</string>
+    <string name="settings_home_hero_focus">초점</string>
+    <string name="settings_home_hero_moon">달빛</string>
+    <string name="settings_home_hero_mist">안개</string>
+    <string name="settings_home_hero_candle">촛불</string>
+    <string name="settings_home_hero_stardust">별빛 먼지</string>
+    <string name="settings_home_hero_projector">프로젝터</string>
+    <string name="settings_home_hero_breath">색상 호흡</string>
+</resources>

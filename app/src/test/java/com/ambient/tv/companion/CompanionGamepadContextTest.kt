@@ -106,6 +106,115 @@ class CompanionGamepadContextTest {
         assertEquals(RetroPadButton.A.mask, pad.buttons(0))
     }
 
+    @Test fun oldClaimCannotSendInputToReassignedPortAndOtherPlayerKeepsTicket() {
+        mode(CompanionGamepadInteraction.PLAYING)
+        val old = info()
+        val second = requireNotNull(CompanionGamepadSession.info("two"))
+        assertNotEquals(old.contextRevision, second.contextRevision)
+        val press = CompanionGamepadState(buttons = RetroPadButton.A.mask,
+            sessionId = old.sessionId, contextRevision = old.contextRevision)
+        assertTrue(CompanionGamepadSession.input("one", press))
+        RetroInputSettings.update { it.withPort(companionControllerDescriptor("primary"), 2) }
+        assertFalse(CompanionGamepadSession.input("one", press))
+        assertEquals(2, CompanionGamepadSession.port("one"))
+        assertEquals(0, pad.buttons(0))
+        assertEquals(0, pad.buttons(2))
+        val current = info()
+        assertTrue(current.contextRevision > old.contextRevision)
+        assertEquals(second.contextRevision, CompanionGamepadSession.info("two")!!.contextRevision)
+        assertTrue(CompanionGamepadSession.input("two", press.copy(buttons = RetroPadButton.B.mask,
+            contextRevision = second.contextRevision)))
+        assertEquals(RetroPadButton.B.mask, pad.buttons(1))
+        assertFalse(CompanionGamepadSession.input("one", press.copy(contextRevision = second.contextRevision)))
+        assertTrue(CompanionGamepadSession.input("one", press.copy(contextRevision = current.contextRevision)))
+        assertEquals(RetroPadButton.A.mask, pad.buttons(2))
+        CompanionGamepadSession.release("one")
+        assertEquals(2, CompanionGamepadSession.claim("one", "primary"))
+        assertTrue(info().contextRevision > current.contextRevision)
+        assertFalse(CompanionGamepadSession.input("one", press.copy(contextRevision = current.contextRevision)))
+        assertEquals(0, pad.buttons(2))
+        assertEquals(RetroPadButton.B.mask, pad.buttons(1))
+    }
+
+    @Test fun explicitClaimUsesSamePortPolicyAsLiveInputAndIsIdempotent() {
+        mode(CompanionGamepadInteraction.PLAYING)
+        val initial = info().contextRevision
+        val descriptor = companionControllerDescriptor("primary")
+        RetroInputSettings.update { it.withPort(descriptor, 0) }
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        assertEquals(initial, info().contextRevision)
+        assertEquals(-1, CompanionGamepadSession.claim("one", "different-fingerprint"))
+        assertEquals(0, CompanionGamepadSession.port("one"))
+        RetroInputSettings.update { it.withPort(descriptor, 2) }
+        assertEquals(2, CompanionGamepadSession.claim("one", "primary"))
+        val fixedRevision = info().contextRevision
+        assertTrue(fixedRevision > initial)
+        RetroInputSettings.update { it.withPort(descriptor, RetroPorts.AUTO) }
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        val automatic = info().contextRevision
+        assertTrue(automatic > fixedRevision)
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        assertEquals(automatic, info().contextRevision)
+    }
+
+    @Test fun confirmCallbackWhichChangesContextCannotInstallAnObsoleteHold() {
+        mode(CompanionGamepadInteraction.MENU)
+        val releases = mutableListOf<Boolean>()
+        val begin: (Int) -> ((Boolean) -> Unit)? = {
+            CompanionGamepadSession.setInteraction(pad, CompanionGamepadInteraction.DIALOG, "next")
+            val release: (Boolean) -> Unit = { cancelled -> releases += cancelled }
+            release
+        }
+        assertFalse(CompanionGamepadSession.command("one", command("ok_down"), begin) { true })
+        assertEquals(listOf(true), releases)
+        advance(2_000)
+        assertEquals(listOf(true), releases)
+    }
+
+    @Test fun staleMenuCommandCannotNavigateAfterClaimChange() {
+        mode(CompanionGamepadInteraction.MENU)
+        val old = command("down")
+        val seen = mutableListOf<String>()
+        val navigate: (CompanionInput) -> Boolean = { seen += it.key; true }
+        RetroInputSettings.update { it.withPort(companionControllerDescriptor("primary"), 2) }
+        assertFalse(CompanionGamepadSession.command("one", old, navigate))
+        assertEquals(2, CompanionGamepadSession.port("one"))
+        assertTrue(seen.isEmpty())
+        assertTrue(CompanionGamepadSession.command("one", command("down"), navigate))
+        assertEquals(listOf("down"), seen)
+    }
+
+    @Test fun lateRewindReleaseCannotStopNewHoldAfterSamePortReclaim() {
+        mode(CompanionGamepadInteraction.PLAYING)
+        CompanionGamepadSession.setRewind(pad, true, 3f)
+        val old = command("rewind", true)
+        assertTrue(CompanionGamepadSession.command("one", old) { false })
+        CompanionGamepadSession.release("one")
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        val current = command("rewind", true)
+        assertTrue(CompanionGamepadSession.command("one", current) { false })
+        assertEquals(listOf(true, false, true), rewinds)
+        assertTrue(CompanionGamepadSession.command("one", old.copy(pressed = false)) { false })
+        assertEquals(listOf(true, false, true), rewinds)
+        assertTrue(CompanionGamepadSession.command("one", current.copy(pressed = false)) { false })
+        assertEquals(listOf(true, false, true, false), rewinds)
+    }
+
+    @Test fun changingPlayingContextClearsHeldInputAndInvalidatesPreviousTicket() {
+        CompanionGamepadSession.setInteraction(pad, CompanionGamepadInteraction.PLAYING, "first")
+        val old = info()
+        val press = CompanionGamepadState(buttons = RetroPadButton.A.mask,
+            sessionId = old.sessionId, contextRevision = old.contextRevision)
+        assertTrue(CompanionGamepadSession.input("one", press))
+        CompanionGamepadSession.setInteraction(pad, CompanionGamepadInteraction.PLAYING, "second")
+        assertEquals(0, pad.buttons(0))
+        assertFalse(CompanionGamepadSession.input("one", press))
+        val revision = info().contextRevision
+        assertTrue(CompanionGamepadSession.input("one", press.copy(buttons = 0, contextRevision = revision)))
+        assertTrue(CompanionGamepadSession.input("one", press.copy(contextRevision = revision)))
+        assertEquals(RetroPadButton.A.mask, pad.buttons(0))
+    }
+
     @Test fun turningAClaimOffRevokesNavigationWithoutWaitingForAGameFrame() {
         mode(CompanionGamepadInteraction.MENU)
         RetroInputSettings.update { it.withPort(companionControllerDescriptor("primary"), RetroPorts.OFF) }

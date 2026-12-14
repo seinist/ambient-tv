@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Kanal hizmetleri ve oynatma</string>
+    <string name="player_live_tv_timeshift_active">Zaman kaydırma etkin</string>
+    <string name="player_live_tv_timeshift_unavailable">Bu akışta zaman kaydırma kullanılamıyor.</string>
+    <string name="player_live_tv_timeshift_inactive">Zaman kaydırma açık, ancak bu akış için etkin değil.</string>
+    <string name="player_live_tv_timeshift_recording">Bir kayıt oynatıyorsunuz. Zaman kaydırma burada değiştirilemez.</string>
+    <string name="player_live_tv_switching">Kanal değiştiriliyor…</string>
+    <string name="player_live_tv_buffer_size">Arabellek boyutu</string>
+    <string name="player_live_tv_buffer_hint">Boyutu değiştirmek zaman kaydırma arabelleğini yeniden başlatır.</string>
+    <string name="player_live_tv_record_now">Mevcut programı kaydet</string>
+    <string name="player_live_tv_record_unavailable">Mevcut program için kayıt kullanılamıyor.</string>
+</resources>

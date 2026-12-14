@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">केवल PCM</string>
+    <string name="player_local_audio_failed">उपलब्ध प्लेयर और इस वीडियो फ़ॉर्मैट से ऑडियो स्थानीय रूप से नहीं चलाया जा सकता। दूसरा ऑडियो ट्रैक आज़माएँ या ऑडियो आउटपुट बदलें। सर्वर ट्रांसकोडिंग का अनुरोध नहीं किया गया था।</string>
+    <string name="player_video_compatibility_failed">वीडियो स्थानीय रूप से नहीं चल सका और सर्वर की संगत स्ट्रीम विफल रही या उपलब्ध नहीं है।</string>
+    <string name="notice_audio_ac3_conversion">मीडिया सर्वर चुने गए ऑडियो ट्रैक को AC3 में बदलता है; वीडियो को बिना दोबारा एनकोड किए कॉपी किया जा सकता है।</string>
+    <string name="notice_audio_local_ac3_conversion">वर्तमान आउटपुट के लिए इस डिवाइस पर ऑडियो AC3 में बदला जा रहा है।</string>
+    <string name="notice_audio_aac_conversion">AC3 उपलब्ध नहीं है या विफल रहा। संगत AAC ऑडियो स्ट्रीम आज़माई जा रही है।</string>
+    <string name="notice_audio_conversion_failed">ऑडियो रूपांतरण विफल। दूसरा ऑडियो ट्रैक आज़माएँ या फिर कोशिश करें; उपलब्ध होने पर AAC का विकल्प दिया जाता है।</string>
+    <string name="player_audio_ac3_failed">AC3 ऑडियो नहीं चल सका। AAC आज़माएँ या दूसरा ऑडियो ट्रैक चुनें।</string>
+    <string name="player_audio_conversion_failed">संगत ऑडियो स्ट्रीम नहीं बनाई जा सकी। दूसरा ऑडियो ट्रैक आज़माएँ या फिर कोशिश करें।</string>
+    <string name="player_try_aac">AAC आज़माएँ</string>
+</resources>

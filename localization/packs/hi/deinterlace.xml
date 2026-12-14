@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">बहुत अधिक लोड और निश्चित फ़ील्ड क्रम। लाइव टीवी के लिए अक्सर बहुत धीमा।</string>
+    <string name="deint_group_auto">स्वचालित · बदलता लोड</string>
+    <string name="deint_group_light">कम लोड · सरल चित्र</string>
+    <string name="deint_group_balanced">संतुलित · मध्यम लोड</string>
+    <string name="deint_group_double">अधिक सहज गति · दोगुनी फ़्रेम दर</string>
+    <string name="deint_group_expert">विशेष तरीके · नोट पढ़ें</string>
+    <string name="deint_group_film">फ़िल्म · केवल सिनेमा</string>
+    <string name="deint_hint_auto">प्लेयर तरीका चुनता है। हार्डवेयर डीइंटरलेसिंग की गारंटी नहीं है।</string>
+    <string name="deint_hint_discard">बहुत हल्का। एक फ़ील्ड छोड़ दिया जाता है, इसलिए लंबवत विवरण कम हो जाता है।</string>
+    <string name="deint_hint_mean">बहुत हल्का। फ़ील्ड की लाइनों का औसत लिया जाता है, इसलिए लंबवत विवरण कम होता है।</string>
+    <string name="deint_hint_blend">हल्का। चलती वस्तुओं के दोहरे किनारे दिख सकते हैं।</string>
+    <string name="deint_hint_bob">सहज गति। पतली लाइनें टिमटिमा सकती हैं।</string>
+    <string name="deint_hint_balanced">मध्यम लोड, स्थिर चित्र।</string>
+    <string name="deint_hint_double">ज़्यादा लोड और सहज गति, खेलों के लिए उपयोगी।</string>
+    <string name="deint_hint_w3fdif">मध्यम लोड। दोगुनी दर वाला विकल्प अधिक सहज और भारी है।</string>
+    <string name="deint_hint_estdif">अधिक लोड। अपने डिवाइस पर आज़माएँ।</string>
+    <string name="deint_hint_nnedi">बहुत अधिक लोड। HD लाइव टीवी के लिए अक्सर बहुत धीमा।</string>
+    <string name="deint_hint_kernel">निश्चित फ़ील्ड क्रम। अगर गति झटकेदार है तो दूसरा तरीका चुनें।</string>
+    <string name="deint_hint_phosphor">गति के निशान छोड़ सकता है।</string>
+    <string name="deint_hint_ivtc">केवल 3:2 पुलडाउन वाली फ़िल्मों के लिए, सामान्य लाइव टीवी के लिए नहीं।</string>
+    <string name="deint_hint_x">हल्का से मध्यम लोड। कुछ चित्र दूसरा तरीका इस्तेमाल कर सकते हैं।</string>
+    <string name="deint_low_override">कम बिजली वाला मोड %1$s इस्तेमाल कर रहा है। आपका चयन सहेजा रहता है।</string>
+    <string name="deint_failure">वह तरीका लागू नहीं हो सका। स्वचालित या दूसरा तरीका आज़माएँ।</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Diingat untuk saluran ini.</string>
+    <string name="channel_renderer_default">Default global: %1$s</string>
+    <string name="channel_renderer_saved">Disimpan untuk saluran ini: %1$s</string>
+    <string name="channel_renderer_live_preset">Prasetel TV langsung: %1$s</string>
+    <string name="channel_renderer_video_preset">Prasetel video umum menurut lebar: %1$s</string>
+    <string name="channel_renderer_manual">Pilihan manual: %1$s</string>
+    <string name="channel_renderer_recovery">Alternatif setelah kesalahan pemutaran: %1$s</string>
+    <string name="channel_renderer_dv">Perlindungan Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV tidak tersedia. Perender aktif: %1$s</string>
+</resources>

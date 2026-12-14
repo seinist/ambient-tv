@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_wake_title">%1$s wird geweckt</string>
+    <string name="source_wake_body">Die Ansicht lädt von selbst, sobald der Server antwortet.</string>
+    <string name="source_wake_body_remaining">Noch höchstens %1$d s. Die Ansicht lädt von selbst, sobald der Server antwortet.</string>
+    <string name="source_wake_body_attempt">Versuch %1$d von %2$d · noch höchstens %3$d s. Die Ansicht lädt von selbst, sobald der Server antwortet.</string>
+    <string name="source_wake_starting_title">%1$s startet</string>
+    <string name="source_wake_starting_body">Der Server ist wach. Die Ansicht lädt gleich von selbst.</string>
+    <string name="source_wake_header">%1$s · wird geweckt</string>
+    <string name="source_wake_header_remaining">%1$s · wird geweckt (noch %2$d s)</string>
+    <string name="source_wake_header_starting">%1$s · startet</string>
+</resources>

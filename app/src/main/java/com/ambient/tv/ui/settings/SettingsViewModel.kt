@@ -3,7 +3,9 @@ package com.ambient.tv.ui.settings
 import com.ambient.tv.livetv.initializeTimeshiftStorage
 import com.ambient.tv.notifications.*
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
+import com.ambient.tv.data.l10n.LanguagePackStore
 import com.ambient.tv.network.NetworkEndpoint
 import android.content.Context
 import android.net.Uri
@@ -19,6 +21,8 @@ import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.files.DeviceStorageRoot
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.data.local.SourceNextUpSettings
+import com.ambient.tv.data.local.MonogramNextUpSettings
 import com.ambient.tv.data.local.HomeRowDefinition
 import com.ambient.tv.data.local.HomeHeroStyle
 import com.ambient.tv.data.local.LanguagePreferences
@@ -77,6 +81,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +129,7 @@ class SettingsViewModel @Inject constructor(
     private val iptvStore: com.ambient.tv.data.iptv.IptvStore,
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
+    private val languagePackChannel: com.ambient.tv.data.l10n.LanguagePackChannel,
 ) : ViewModel() {
     val feedback = OperationFeedbackReporter()
 
@@ -168,6 +174,14 @@ class SettingsViewModel @Inject constructor(
     internal fun saveLiveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
         appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withLiveResolutionProfile(
             appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
+    }
+
+    /** Library/web width profile edited in Settings (null removes it); an open player panel re-reads it. */
+    internal fun saveResolutionProfile(resolution: String, profile: com.ambient.tv.data.local.ResolutionVideoProfile?) {
+        appPreferences.resolutionVideoProfiles = com.ambient.tv.data.local.withResolutionProfile(
+            appPreferences.resolutionVideoProfiles, resolution, profile)
+        com.ambient.tv.ui.player.TitleVideoSettingsStore.revision.update { it + 1 }
     }
 
     private fun beginFeedback(key: String): OperationFeedbackReporter.Ticket {
@@ -201,7 +215,7 @@ class SettingsViewModel @Inject constructor(
     private inline fun settingsAction(key: String, page: SettingsCategory?, message: Int,
         system: String? = null, subject: String? = null, block: () -> Unit) {
         val ticket = beginFeedback(key)
-        runCatching(block).fold(
+        val _ = runCatching(block).fold(
             onSuccess = { finishFeedback(ticket, page, message, true, system, subject) },
             onFailure = { finishFeedback(ticket, page, R.string.notice_failed, false, system, subject, it) },
         )
@@ -230,6 +244,22 @@ class SettingsViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+
+    /** Pages the user changed something on, most recent first (Overview: "Recently changed"). */
+    private val _recentPages = MutableStateFlow(parseRecentSettingsPages(appPreferences.settingsRecentPages))
+    val recentPages: StateFlow<List<String>> = _recentPages.asStateFlow()
+
+    /** Preference writes, without the recent-pages list itself, while a settings page is open. */
+    fun settingsPreferenceWrites(): kotlinx.coroutines.flow.Flow<String?> =
+        appPreferences.keyChanges().filter { it != com.ambient.tv.data.local.AppPreferences.KEY_SETTINGS_RECENT_PAGES }
+
+    /** Notes that something on [pageKey] was changed; keeps the newest few. */
+    fun noteSettingsPageChanged(pageKey: String) {
+        val updated = rememberRecentSettingsPage(_recentPages.value, pageKey)
+        if (updated == _recentPages.value) return
+        _recentPages.value = updated
+        appPreferences.settingsRecentPages = updated.joinToString(",")
+    }
     private val savedState = MutableStateFlow(_uiState.value)
     val pendingChanges: StateFlow<Boolean> = combine(_uiState, savedState) { state, saved ->
         state.editableValues() != saved.editableValues()
@@ -242,6 +272,19 @@ class SettingsViewModel @Inject constructor(
         val stored = loadInitialState()
         _uiState.value = mergeStoredSettings(_uiState.value, savedState.value, stored)
         savedState.value = stored
+        youtubeSettingsLoaded = false
+        if (openedPage == SettingsCategory.YOUTUBE || openedPage == SettingsCategory.HOME) loadYouTubeSettings()
+    }
+
+    /**
+     * Settings were replaced from outside this screen (Companion transfer or its recovery). A
+     * transfer only runs without unsaved drafts, so the stored values win entirely: otherwise
+     * the next save would write this screen's stale values (e.g. an empty TVHeadend password
+     * or the old menu) over the imported ones.
+     */
+    fun reloadAfterExternalImport() {
+        _uiState.value = loadInitialState()
+        acceptSavedDraft()
         youtubeSettingsLoaded = false
         if (openedPage == SettingsCategory.YOUTUBE || openedPage == SettingsCategory.HOME) loadYouTubeSettings()
     }
@@ -382,8 +425,10 @@ class SettingsViewModel @Inject constructor(
             appPreferences.changes().collect {
                 val enabled = appPreferences.rommEnabled
                 val configured = appPreferences.rommServerUrl.isNotBlank() && appPreferences.rommAuthMode.isNotBlank()
-                if (_uiState.value.rommEnabled != enabled || _uiState.value.rommConfigured != configured) {
-                    _uiState.update { it.copy(rommEnabled = enabled, rommConfigured = configured) }
+                val moonlight = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences)
+                if (_uiState.value.rommEnabled != enabled || _uiState.value.rommConfigured != configured ||
+                    _uiState.value.moonlightConfigured != moonlight) {
+                    _uiState.update { it.copy(rommEnabled = enabled, rommConfigured = configured, moonlightConfigured = moonlight) }
                 }
             }
         }
@@ -461,6 +506,7 @@ class SettingsViewModel @Inject constructor(
         radioEnabled = appPreferences.radioEnabled,
         rommEnabled = appPreferences.rommEnabled,
         rommConfigured = appPreferences.rommServerUrl.isNotBlank() && appPreferences.rommAuthMode.isNotBlank(),
+        moonlightConfigured = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         spotifyClientId = appPreferences.spotifyClientId,
         fanartApiKey = tokenStore.fanartApiKey.orEmpty(),
         spotifyWebAuthorized = spotifyRepository.authState.value.authorized,
@@ -521,13 +567,16 @@ class SettingsViewModel @Inject constructor(
             scale = appPreferences.uiScale,
             renderResolutionKey = appPreferences.uiRenderResolutionKey,
             mousePointerHideSeconds = appPreferences.mousePointerHideSeconds,
+            vlcExperimentalFeaturesEnabled = appPreferences.vlcExperimentalFeaturesEnabled,
+            vlcHdrGpuEnabled = appPreferences.vlcHdrGpuEnabled,
+            projectmHdrVivid = appPreferences.projectmHdrVivid,
         ),
         accentColorKey = appPreferences.accentColorKey,
         customAccentHex = appPreferences.customAccentHex,
         customPlaybackAccentHex = appPreferences.customPlaybackAccentHex,
         dualAccentEnabled = appPreferences.dualAccentEnabled,
         themeModeKey = packThemeAndAccentStyle(appPreferences.themeModeKey, appPreferences.accentStyleKey, appPreferences.accentMotionKey,
-            appPreferences.viewTransitionStyleKey),
+            appPreferences.viewTransitionStyleKey, appPreferences.accentGestureKey),
         uiHdrModeKey = appPreferences.uiHdrModeKey,
         sdrToHdrEnabled = appPreferences.sdrToHdrEnabled,
         sdrToHdrPeakNits = appPreferences.sdrToHdrPeakNits,
@@ -580,6 +629,10 @@ class SettingsViewModel @Inject constructor(
             overlayEnabled = appPreferences.nextUpOverlayEnabled,
             minimalEnabled = appPreferences.nextUpMinimalEnabled,
             stillWatchingEpisodes = appPreferences.nextUpStillWatchingEpisodes,
+            youtubeStillWatching = appPreferences.youtubeNextUpStillWatching,
+            smartTube = appPreferences.smartTubeNextUp,
+            monogram = appPreferences.monogramNextUp,
+            confirmationTimeoutSeconds = appPreferences.nextUpConfirmationTimeoutSeconds,
         ),
         sleepAutoStartKey = appPreferences.sleepAutoStartKey,
         sleepWarningMinutes = appPreferences.sleepWarningMinutes,
@@ -656,7 +709,7 @@ class SettingsViewModel @Inject constructor(
     /** All linked phones must link again with a new code. */
     fun unlinkYouTubeDevices() {
         viewModelScope.launch {
-            runCatching { smartTubeEngine.resetLounge() }
+            runBestEffort { smartTubeEngine.resetLounge() }
             youTubeTvLink.refresh()
         }
     }
@@ -703,24 +756,39 @@ class SettingsViewModel @Inject constructor(
     }
 
     private var diagnosticShare: com.ambient.tv.diagnostics.DiagnosticShareServer? = null
-    private val mutableDiagnosticShareUrl = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    /** Address on the home network where the log ZIP can be downloaded (TV without a file picker). */
+    private val mutableDiagnosticShareUrl = kotlinx.coroutines.flow.MutableStateFlow<DiagnosticNetworkShare?>(null)
+    /** Address on the home network where the log ZIP or crash report can be downloaded (TV without a file picker). */
     val diagnosticShareUrl = mutableDiagnosticShareUrl.asStateFlow()
 
-    fun shareDiagnosticLogOnNetwork() {
+    fun shareDiagnosticLogOnNetwork() = shareDiagnosticOnNetwork(crash = false)
+
+    /** The crash report on the home network, like the log ZIP. */
+    fun shareCrashReportOnNetwork() = shareDiagnosticOnNetwork(crash = true)
+
+    private fun shareDiagnosticOnNetwork(crash: Boolean) {
         stopDiagnosticShare()
-        val ticket = beginFeedback("diagnostics:share")
+        val ticket = beginFeedback(if (crash) "diagnostics:crash-share" else "diagnostics:share")
         viewModelScope.launch {
-            val share = withContext(Dispatchers.IO) {
-                runCatching { com.ambient.tv.diagnostics.DiagnosticShareServer.start(context) }.getOrNull()
+            val (recorded, share) = withContext(Dispatchers.IO) {
+                if (crash && com.ambient.tv.diagnostics.CrashReports.report() == null) false to null
+                else true to runCatching {
+                    if (crash) com.ambient.tv.diagnostics.DiagnosticShareServer.startCrashReport(context)
+                    else com.ambient.tv.diagnostics.DiagnosticShareServer.start(context)
+                }.getOrNull()
+            }
+            if (!recorded) {
+                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_crash_none, true)
+                return@launch
             }
             if (share == null) {
-                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_share_no_network, false)
+                finishFeedback(ticket, SettingsCategory.DIAGNOSTICS,
+                    if (crash) R.string.diagnostics_crash_share_no_network else R.string.diagnostics_share_no_network, false)
                 return@launch
             }
             diagnosticShare = share
-            mutableDiagnosticShareUrl.value = share.url
-            finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_share_ready, true)
+            mutableDiagnosticShareUrl.value = DiagnosticNetworkShare(share.url, crash)
+            finishFeedback(ticket, SettingsCategory.DIAGNOSTICS,
+                if (crash) R.string.diagnostics_crash_share_ready else R.string.diagnostics_share_ready, true)
         }
     }
 
@@ -774,7 +842,6 @@ class SettingsViewModel @Inject constructor(
         "ambient-tv-log-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".zip"
 
     val networkDlnaRevision get() = networkDlnaStore.serverRevision
-    fun networkDlnaServers() = networkDlnaStore.servers()
     val dlnaRendererRunning get() = dlnaRenderer.listening
     val dlnaRendererReceivedTitle get() = dlnaRenderer.receivedTitle
     fun dlnaRendererName() = dlnaRenderer.displayName()
@@ -794,56 +861,6 @@ class SettingsViewModel @Inject constructor(
             return
         }
         machineWake.wake(request)
-    }
-
-    fun wakeNetworkServer(system: String) {
-        val input = macInput(_uiState.value, system)
-        val vpn = when (system) {
-            "plex" -> _uiState.value.wireGuardPlexEnabled
-            "jellyfin" -> _uiState.value.wireGuardJellyfinEnabled
-            "emby" -> _uiState.value.wireGuardEmbyEnabled
-            "tvheadend" -> _uiState.value.wireGuardTvheadendEnabled
-            else -> false
-        }
-        val host = NetworkEndpoint.extractHost(input.first)
-        manualWake(com.ambient.tv.wol.ManualWakeRequest(system, subject = host, host = host, mac = input.third,
-            probePort = input.second, wireGuardHost = host.takeIf { vpn }))
-    }
-
-    fun wakeFileServer(source: com.ambient.tv.data.files.FileSource) {
-        manualWake(com.ambient.tv.wol.ManualWakeRequest("files", "files:${source.id}", source.name, source.host, source.wolMac,
-            source.port, source.wolBroadcast, source.wolPort, source.host.takeIf { source.wireGuard }))
-    }
-
-    /** Saves the DLNA server's MAC; an invalid entry is kept out of the store (field shows it). */
-    fun setDlnaWakeMac(server: com.ambient.tv.data.dlna.DlnaServer, mac: String) {
-        networkDlnaStore.updateWake(server.id, mac, server.wolAuto && mac.isNotBlank())
-    }
-
-    fun setDlnaAutoWake(server: com.ambient.tv.data.dlna.DlnaServer, enabled: Boolean) {
-        networkDlnaStore.updateWake(server.id, server.wolMac, enabled)
-    }
-
-    /** ARP/neighbour lookup for the ContentDirectory host, like the other systems. */
-    fun resolveDlnaMac(server: com.ambient.tv.data.dlna.DlnaServer) {
-        val page = SettingsCategory.WAKE
-        val target = com.ambient.tv.data.dlna.dlnaWakeEndpoint(server)
-        if (target == null) { validation(R.string.settings_status_mac_missing_host, page); return }
-        val ticket = beginFeedback("mac:dlna:${server.id}")
-        viewModelScope.launch {
-            val result = suspendResult { macAddressResolver.resolveMacAddress(target.first, target.second) }
-            val mac = result.getOrNull()
-            if (mac != null) networkDlnaStore.updateWake(server.id, mac, server.wolAuto)
-            finishFeedback(ticket, page, if (mac != null) R.string.settings_status_mac_found else R.string.settings_status_mac_not_found,
-                mac != null, "dlna", server.name, result.exceptionOrNull(), delivery = FeedbackDelivery.CONTEXTUAL,
-                args = listOfNotNull(mac))
-        }
-    }
-
-    fun wakeDlnaServer(server: com.ambient.tv.data.dlna.DlnaServer) {
-        val endpoint = com.ambient.tv.data.dlna.dlnaWakeEndpoint(server)
-        manualWake(com.ambient.tv.wol.ManualWakeRequest("dlna", "dlna:${server.id}", server.name, endpoint?.first,
-            server.wolMac, endpoint?.second))
     }
 
     // ---- Wake page: one section per machine instead of one per service ----
@@ -1012,6 +1029,95 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private val _serverWolRetries = MutableStateFlow(appPreferences.wolRetryCounts)
+    /** Each server's own wake wait (extra wake cycles) by machine key; absent = the default. */
+    val serverWolRetries = _serverWolRetries.asStateFlow()
+
+    /** Saved at once, like the wake rule: null returns this server to the default wait. */
+    internal fun setServerWakeWait(group: WakeHostGroup, retries: Int?) {
+        val key = wakeMachineKey(group)
+        val next = if (retries == null) _serverWolRetries.value - key else _serverWolRetries.value + (key to retries)
+        appPreferences.wolRetryCounts = next
+        _serverWolRetries.value = appPreferences.wolRetryCounts
+    }
+
+    /** The user's own name of this server; blank = the name its media server reports. */
+    internal fun serverName(group: WakeHostGroup): String = appPreferences.serverNames[wakeMachineKey(group)].orEmpty()
+
+    internal fun setServerName(group: WakeHostGroup, name: String) {
+        val key = wakeMachineKey(group)
+        val names = appPreferences.serverNames
+        appPreferences.serverNames = if (name.isBlank()) names - key else names + (key to name)
+    }
+
+    /**
+     * One rule for the whole machine: start = every service wakes it whenever it connects;
+     * open = only opening one of its systems wakes it; manual = only the wake buttons.
+     */
+    internal fun setServerWakeRule(group: WakeHostGroup, rule: ServerWakeRule) {
+        group.members.forEach { member ->
+            setWakeMemberAutoWake(member, rule == ServerWakeRule.START)
+            if (member.kind.isMediaServer) setWakeOnOpenSystem(member.kind.linkTarget, rule != ServerWakeRule.MANUAL)
+        }
+    }
+
+    /** One VPN switch for the machine's media services (NAS sources keep their own switch). */
+    internal fun setServerVpn(group: WakeHostGroup, enabled: Boolean) {
+        group.members.forEach { member ->
+            if (member.wireGuard == enabled) return@forEach
+            when (member.kind) {
+                WakeMemberKind.PLEX -> setWireGuardPlexEnabled(enabled)
+                WakeMemberKind.JELLYFIN -> setWireGuardJellyfinEnabled(enabled)
+                WakeMemberKind.EMBY -> setWireGuardEmbyEnabled(enabled)
+                WakeMemberKind.TVHEADEND -> setWireGuardTvheadendEnabled(enabled)
+                WakeMemberKind.FILES, WakeMemberKind.DLNA -> Unit
+            }
+        }
+    }
+
+    fun setNetworkIconMode(mode: String) { appPreferences.networkIconMode = mode }
+
+    /**
+     * "Use an existing server" while setting up [system]: its address (with this system's usual
+     * port when none is entered), MAC and wake rule. Port, path and sign-in stay this system's own;
+     * the server's VPN switch then covers the new service from its server card.
+     */
+    internal fun useKnownServer(system: String, server: com.ambient.tv.connectivity.ServerStatus) {
+        val mac = server.mac.orEmpty()
+        val wakeOnOpen = appPreferences.wakeOnOpenSystems.any { open -> server.services.any { it.system == open } }
+        val rule = when {
+            server.autoWake -> ServerWakeRule.START
+            wakeOnOpen -> ServerWakeRule.OPEN
+            else -> ServerWakeRule.MANUAL
+        }
+        val auto = rule == ServerWakeRule.START
+        when (system) {
+            "plex" -> {
+                // A saved Plex profile for this address keeps its own token and MAC.
+                onHostChanged(server.host)
+                if (_uiState.value.port.isBlank()) onPortChanged("32400")
+                _uiState.update { it.copy(macAddress = it.macAddress.ifBlank { mac }, autoWakeEnabled = auto) }
+            }
+            "jellyfin" -> {
+                onJellyfinHostChanged(server.host)
+                _uiState.update { it.copy(jellyfinPort = it.jellyfinPort.ifBlank { "8096" },
+                    jellyfinMacAddress = it.jellyfinMacAddress.ifBlank { mac }, jellyfinAutoWakeEnabled = auto) }
+            }
+            "emby" -> {
+                onEmbyHostChanged(server.host)
+                _uiState.update { it.copy(embyPort = it.embyPort.ifBlank { "8096" },
+                    embyMacAddress = it.embyMacAddress.ifBlank { mac }, embyAutoWakeEnabled = auto) }
+            }
+            "tvheadend" -> {
+                onTvheadendHostChanged(server.host)
+                _uiState.update { it.copy(tvheadendPort = it.tvheadendPort.ifBlank { "9981" },
+                    tvheadendMacAddress = it.tvheadendMacAddress.ifBlank { mac }, tvheadendAutoWakeEnabled = auto) }
+            }
+            else -> return
+        }
+        setWakeOnOpenSystem(system, rule != ServerWakeRule.MANUAL)
+    }
+
     private fun MutableStateFlow<Set<String>>.compareAndSetAdd(key: String): Boolean {
         while (true) {
             val current = value
@@ -1071,7 +1177,6 @@ class SettingsViewModel @Inject constructor(
     fun onJellyfinBasePathChanged(value: String) = _uiState.update { it.copy(jellyfinBasePath = value) }
     fun onJellyfinUsernameChanged(value: String) = _uiState.update { it.copy(jellyfinUsername = value) }
     fun onJellyfinPasswordChanged(value: String) = _uiState.update { it.copy(jellyfinPassword = value) }
-    fun onJellyfinMacChanged(value: String) = _uiState.update { it.copy(jellyfinMacAddress = value) }
     fun onJellyfinAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(jellyfinAutoWakeEnabled = value) }
     fun onJellyfinSectionVisibilityChanged(key: String, visible: Boolean) = _uiState.update { state ->
         state.copy(jellyfinHiddenSectionKeys = if (visible) state.jellyfinHiddenSectionKeys - key else state.jellyfinHiddenSectionKeys + key)
@@ -1308,8 +1413,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun resolveJellyfinMac() { lookupMac("jellyfin", verify = false) }
-
     fun selectJellyfinServer(profile: JellyfinServerProfile) {
         if (!appPreferences.activateJellyfinServer(profile.id)) return
         jellyfinRepository.invalidateCaches()
@@ -1423,7 +1526,6 @@ class SettingsViewModel @Inject constructor(
     fun onEmbyBasePathChanged(value: String) = _uiState.update { it.copy(embyBasePath = value) }
     fun onEmbyUsernameChanged(value: String) = _uiState.update { it.copy(embyUsername = value) }
     fun onEmbyPasswordChanged(value: String) = _uiState.update { it.copy(embyPassword = value) }
-    fun onEmbyMacChanged(value: String) = _uiState.update { it.copy(embyMacAddress = value) }
     fun onEmbyAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(embyAutoWakeEnabled = value) }
     fun onEmbySectionVisibilityChanged(key: String, visible: Boolean) = _uiState.update { state ->
         state.copy(embyHiddenSectionKeys = if (visible) state.embyHiddenSectionKeys - key else state.embyHiddenSectionKeys + key)
@@ -1658,8 +1760,6 @@ class SettingsViewModel @Inject constructor(
             } finally { _uiState.update { it.copy(embyAuth = it.embyAuth.copy(testing = false)) } }
         }
     }
-
-    fun resolveEmbyMac() { lookupMac("emby", verify = false) }
 
     fun selectEmbyServer(profile: EmbyServerProfile) {
         if (!appPreferences.activateEmbyServer(profile.id)) return
@@ -1960,7 +2060,6 @@ class SettingsViewModel @Inject constructor(
     fun onSpotifyDeviceNameChanged(value: String) = _uiState.update { it.copy(spotifyDeviceName = value) }
     fun onSpotifyBitrateChanged(value: Int) = _uiState.update { it.copy(spotifyBitrateKbps = value) }
     fun onSpotifyVisualizerChanged(value: String) = _uiState.update { it.copy(spotifyVisualizerModeKey = value) }
-    fun onMediaAudioPassthroughChanged(value: Boolean) = _uiState.update { it.copy(mediaAudioPassthroughEnabled = value) }
 
     fun onHostChanged(value: String) = _uiState.update { current ->
         val matching = appPreferences.serverProfiles.firstOrNull {
@@ -1991,7 +2090,6 @@ class SettingsViewModel @Inject constructor(
         )
     }
     fun onTokenChanged(value: String) = _uiState.update { it.copy(token = value) }
-    fun onMacAddressChanged(value: String) = _uiState.update { it.copy(macAddress = formatMacAddressInput(value)) }
     fun onAutoWakeToggled(value: Boolean) = _uiState.update { it.copy(autoWakeEnabled = value) }
 
     fun setWireGuardPlexEnabled(enabled: Boolean) = setWireGuardSystem(enabled, WireGuardSystem.PLEX)
@@ -2231,6 +2329,19 @@ class SettingsViewModel @Inject constructor(
     /** The stored tunnel for the details card; read again whenever the summary changes. */
     fun wireGuardProfile(): WireGuardProfile? = appPreferences.wireGuardProfile()
 
+    /** Configured services the imported backup left without their sign-in secret. */
+    private fun importedWithoutCredentials(): List<String> = buildList {
+        if (appPreferences.hasPlexEndpoint && tokenStore.token.isNullOrBlank()) add("Plex")
+        if (appPreferences.jellyfinEnabled && appPreferences.jellyfinHost.isNotBlank() && tokenStore.jellyfinToken.isNullOrBlank()) add("Jellyfin")
+        if (appPreferences.embyEnabled && appPreferences.embyHost.isNotBlank() && tokenStore.embyToken.isNullOrBlank()) add("Emby")
+        if (appPreferences.hasTvheadendEndpoint && appPreferences.tvheadendUsername.isNotBlank() &&
+            tokenStore.tvheadendPassword.isNullOrBlank()) add("TVHeadend")
+        if (wireGuardRoute.privateKeyMissing()) add("VPN (WireGuard)")
+    }
+
+    /** Stored tunnel without its private key (a backup without credentials): it cannot connect. */
+    fun wireGuardPrivateKeyMissing(): Boolean = wireGuardRoute.privateKeyMissing()
+
     private fun wireGuardSummary(profile: WireGuardProfile): String =
         "${profile.endpointHost}:${profile.endpointPort} · ${profile.allowedIps.joinToString()}"
 
@@ -2281,12 +2392,19 @@ class SettingsViewModel @Inject constructor(
     fun onAllowHighRefreshDoublingChanged(value: Boolean) = _uiState.update { it.copy(allowHighRefreshDoubling = value) }
     fun onPreferDoubleRefreshRateChanged(value: Boolean) = _uiState.update { it.copy(preferDoubleRefreshRate = value) }
     fun onGpuRenderResolutionChanged(value: String) = _uiState.update {
-        it.copy(gpuRenderResolutionKey = value.takeIf { key -> key in setOf(AppPreferences.GPU_RENDER_AUTO, AppPreferences.GPU_RENDER_PANEL, AppPreferences.GPU_RENDER_UI) } ?: AppPreferences.GPU_RENDER_AUTO)
+        it.copy(gpuRenderResolutionKey = value.takeIf { key -> key in AppPreferences.GPU_RENDER_RESOLUTIONS } ?: AppPreferences.GPU_RENDER_AUTO)
     }
     fun onMpvSdrCurveChanged(value: String) = _uiState.update { it.copy(mpvSdrCurveKey = value) }
     /** A runtime lock, not a draft setting: cleared at once so the next playback tries zero-copy. */
-    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed
-    fun resetMpvZeroCopyLock() { appPreferences.mpvZeroCopyFailed = false }
+    fun mpvZeroCopyLocked(): Boolean = appPreferences.mpvZeroCopyFailed || appPreferences.mpvRawPlanesFailed || appPreferences.mpvHdrPlanesFailed ||
+        appPreferences.mpvZeroCopyHangFormats.isNotEmpty() || com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.any()
+    fun resetMpvZeroCopyLock() {
+        appPreferences.mpvZeroCopyFailed = false
+        appPreferences.mpvRawPlanesFailed = false
+        appPreferences.mpvHdrPlanesFailed = false
+        appPreferences.mpvZeroCopyHangFormats = emptySet()
+        com.ambient.tv.ui.player.backend.mpvZeroCopyFailures.clear()
+    }
     fun onAllowThreeTwoPulldownChanged(value: Boolean) = _uiState.update { it.copy(allowThreeTwoPulldown = value) }
     fun onSyncPlaybackToDisplayChanged(value: Boolean) = _uiState.update { it.copy(syncPlaybackToDisplay = value) }
     fun onDisplaySwitchPauseChanged(value: Int) = _uiState.update { it.copy(displaySwitchPauseMs = AppPreferences.normalizeDisplaySwitchPauseMs(value)) }
@@ -2401,7 +2519,88 @@ class SettingsViewModel @Inject constructor(
     fun onLibraryGridColumnsChanged(value: Int) = _uiState.update { it.copy(libraryGridColumns = value.coerceIn(4, 12)) }
     fun onLibraryListRowsChanged(value: Int) = _uiState.update { it.copy(libraryListRows = value.coerceIn(4, 10)) }
     fun onHighQualityAssetsChanged(value: Boolean) = _uiState.update { it.copy(highQualityAssetsEnabled = value) }
-    fun onUiLanguageChanged(value: String) = _uiState.update { it.copy(uiLanguageKey = LanguagePreferences.normalizeKey(value)) }
+    /**
+     * Every UI language stays selectable. A language that comes as a pack is downloaded first
+     * (GitHub release for this app version) and selected once it is installed.
+     */
+    fun onUiLanguageChanged(value: String) {
+        val key = LanguagePreferences.normalizeKey(value)
+        val tag = com.ambient.tv.ui.UiLocaleContext.effectiveTag(key, LanguagePreferences.systemLocale())
+        val needsPack = tag != null && LanguagePackStore.isPackLanguage(tag) && !LanguagePackStore.isInstalled(context, tag)
+        // Automatic always applies at once (English until the device language's pack is there).
+        if (!needsPack || key == LanguagePreferences.AUTO) {
+            languagePackJob?.cancel()
+            _uiState.update { it.copy(uiLanguageKey = key, languagePackDownload = null) }
+            if (!needsPack) return
+        }
+        if (tag == null || _uiState.value.languagePackDownload == tag) return
+        languagePackJob?.cancel()
+        _uiState.update { it.copy(languagePackDownload = tag) }
+        val ticket = beginFeedback("settings:language-pack")
+        val name = LanguagePreferences.uiLanguageLabel(tag)
+        languagePackJob = viewModelScope.launch {
+            val result = suspendResult { languagePackChannel.install(tag) }
+            _uiState.update { it.copy(languagePackDownload = null) }
+            result.onSuccess {
+                finishFeedback(ticket, SettingsCategory.LANGUAGE, R.string.feedback_language_pack_installed, true, args = listOf(name))
+                if (key == LanguagePreferences.AUTO) {
+                    // Already saved as Automatic: rebuild the UI with the new texts.
+                    if (appPreferences.uiLanguageKey == key) mutableUiLanguageChanged.tryEmit(Unit)
+                } else {
+                    _uiState.update { it.copy(uiLanguageKey = key) }
+                }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                val unavailable = error is com.ambient.tv.data.l10n.LanguagePackChannel.NotPublished
+                finishFeedback(ticket, SettingsCategory.LANGUAGE,
+                    if (unavailable) R.string.feedback_language_pack_unavailable else R.string.notice_failed, false,
+                    error = error, args = if (unavailable) listOf(name) else emptyList())
+            }
+        }
+    }
+    private var languagePackJob: Job? = null
+
+    // --- Language pack from a file: device/USB storage, Files sources or the system picker. ---
+    fun languagePackFileSources(): List<FileSource> = textFileImporter.sources()
+    fun languagePackFileRoot(source: FileSource): String = textFileImporter.root(source)
+    fun languagePackDeviceRoots(): List<com.ambient.tv.data.files.DeviceStorageRoot> = textFileImporter.deviceRoots()
+    fun hasLanguagePackDeviceAccess(): Boolean = textFileImporter.hasDeviceAccess()
+    suspend fun listLanguagePackFiles(source: FileSource, path: String): Result<List<FileEntry>> =
+        textFileImporter.listRemote(source, path, ::isLanguagePackFile)
+    suspend fun listLanguagePackDeviceFiles(path: String): Result<List<FileEntry>> =
+        textFileImporter.listDevice(path, ::isLanguagePackFile)
+    fun installLanguagePackFile(source: FileSource, path: String) =
+        installLanguagePack { textFileImporter.readRemoteBytes(source, path, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+    fun installLanguagePackDeviceFile(path: String) =
+        installLanguagePack { textFileImporter.readDeviceBytes(path, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+    fun installLanguagePackUri(uri: Uri) =
+        installLanguagePack { textFileImporter.readUriBytes(uri, com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES) }
+
+    private fun isLanguagePackFile(entry: FileEntry): Boolean =
+        FilePaths.extension(entry.name) == "zip" && entry.size <= com.ambient.tv.data.l10n.LanguagePackArchive.MAX_ARCHIVE_BYTES
+
+    private fun installLanguagePack(read: suspend () -> ByteArray) {
+        val ticket = beginFeedback("settings:language-pack-file")
+        viewModelScope.launch {
+            val result = suspendResult {
+                val bytes = read()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    LanguagePackStore.install(context, bytes, LanguagePackStore.ORIGIN_FILE)
+                }
+            }
+            result.onSuccess { installed ->
+                finishFeedback(ticket, SettingsCategory.LANGUAGE, R.string.feedback_language_pack_installed, true,
+                    args = listOf(LanguagePreferences.uiLanguageLabel(installed.tag)))
+                // The language in use now has (new) texts: rebuild the UI like a saved language change.
+                val active = com.ambient.tv.ui.UiLocaleContext.effectiveTag(appPreferences.uiLanguageKey, LanguagePreferences.systemLocale())
+                if (active == installed.tag) mutableUiLanguageChanged.tryEmit(Unit)
+            }.onFailure { error ->
+                val invalid = error is com.ambient.tv.data.l10n.InvalidLanguagePack
+                finishFeedback(ticket, SettingsCategory.LANGUAGE,
+                    if (invalid) R.string.feedback_language_pack_invalid else R.string.notice_failed, false, error = error)
+            }
+        }
+    }
     fun onMetadataLanguageChanged(value: String) = _uiState.update { it.copy(metadataLanguageKey = LanguagePreferences.normalizeKey(value)) }
     fun onAudioLanguageChanged(value: String) = _uiState.update { it.copy(audioLanguageKey = LanguagePreferences.normalizeKey(value)) }
     fun onSubtitleModeChanged(value: String) = _uiState.update { it.copy(subtitleModeKey = value, forcedSubtitlesEnabled = value == "forced") }
@@ -2439,6 +2638,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onAccentMotionChanged(value: String) {
         _uiState.update { it.withAccentMotionKey(value) }
+    }
+
+    fun onAccentGestureChanged(value: String) {
+        _uiState.update { it.withAccentGestureKey(value) }
     }
 
     fun onViewTransitionStyleChanged(value: String) {
@@ -2627,6 +2830,14 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(mpvHdrGpuEnabled = value) }
     }
 
+    fun onVlcHdrGpuChanged(enabled: Boolean) = _uiState.update {
+        it.copy(uiDisplay = it.uiDisplay.copy(vlcHdrGpuEnabled = enabled))
+    }
+
+    fun onVlcExperimentChanged(enabled: Boolean) = _uiState.update {
+        it.copy(uiDisplay = it.uiDisplay.copy(vlcExperimentalFeaturesEnabled = enabled))
+    }
+
     fun onVlcVideoOutputModeChanged(value: String) = _uiState.update {
         it.copy(vlcVideoOutputModeKey = value.takeIf { key -> key in AppPreferences.VLC_VIDEO_OUTPUT_MODES } ?: "auto")
     }
@@ -2646,6 +2857,7 @@ class SettingsViewModel @Inject constructor(
     }
     fun onProjectmShowPresetNameChanged(value: Boolean) = _uiState.update { it.copy(projectmShowPresetName = value) }
     fun onProjectmHdr4kChanged(value: Boolean) = _uiState.update { it.copy(projectmHdr4kAllowed = value) }
+    fun onProjectmHdrVividChanged(value: Boolean) = _uiState.update { it.copy(uiDisplay = it.uiDisplay.copy(projectmHdrVivid = value)) }
     fun onProjectmCategoryChanged(value: String) = _uiState.update { it.copy(projectmPresetCategoryKey = value) }
     fun onBigSeekJumpChanged(value: Int) = _uiState.update {
         it.copy(seekPlayback = it.seekPlayback.copy(bigSeekJumpSeconds = value.coerceIn(10, 300)))
@@ -2685,6 +2897,18 @@ class SettingsViewModel @Inject constructor(
     fun onNextUpMinimalEnabledChanged(value: Boolean) = _uiState.update { it.copy(nextUp = it.nextUp.copy(minimalEnabled = value)) }
     fun onNextUpStillWatchingEpisodesChanged(value: Int) = _uiState.update {
         it.copy(nextUp = it.nextUp.copy(stillWatchingEpisodes = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 3))
+    }
+    fun onYoutubeNextUpStillWatchingChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(youtubeStillWatching = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 0))
+    }
+    fun onSmartTubeNextUpChanged(value: SourceNextUpSettings) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(smartTube = value.normalized()))
+    }
+    fun onMonogramNextUpChanged(value: MonogramNextUpSettings) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(monogram = value.normalized()))
+    }
+    fun onNextUpConfirmationTimeoutChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(confirmationTimeoutSeconds = value.takeIf(AppPreferences.NEXT_UP_CONFIRMATION_TIMEOUT_VALUES::contains) ?: 60))
     }
     fun onSleepAutoStartChanged(value: String) = _uiState.update {
         it.copy(sleepAutoStartKey = value.takeIf(AppPreferences.SLEEP_AUTO_START_KEYS::contains) ?: AppPreferences.SLEEP_AUTO_START_OFF)
@@ -2756,7 +2980,6 @@ class SettingsViewModel @Inject constructor(
         ) else it.copy(tvheadendDeinterlaceFilterKey = com.ambient.tv.data.local.DeinterlaceCatalog.normalize("vlc", value))
     }
     fun onTvheadendStreamProfileChanged(value: String) = _uiState.update { it.copy(tvheadendStreamProfile = value) }
-    fun onTvheadendMacAddressChanged(value: String) = _uiState.update { it.copy(tvheadendMacAddress = formatMacAddressInput(value)) }
     fun onTvheadendAutoWakeChanged(value: Boolean) = _uiState.update { it.copy(tvheadendAutoWakeEnabled = value) }
     fun onTvheadendShowOnHomeChanged(value: Boolean) = _uiState.update { state ->
         val rows = state.homeRows
@@ -2793,8 +3016,6 @@ class SettingsViewModel @Inject constructor(
         appPreferences.tvheadendSubmenuKeys = state.tvheadendSubmenuKeys
         appPreferences.tvheadendPlaybackBackendKey = state.tvheadendPlaybackBackendKey
     }
-
-    fun resolveTvheadendMacAddress() { lookupMac("tvheadend", verify = false) }
 
     private fun tvheadendTestMessage(error: Throwable): Pair<Int, List<String>> {
         val host = appPreferences.tvheadendHost.trim()
@@ -3091,6 +3312,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.accentColorKey = state.accentColorKey
         appPreferences.accentStyleKey = state.accentStyleKey
         appPreferences.accentMotionKey = state.accentMotionKey
+        appPreferences.accentGestureKey = state.accentGestureKey
         appPreferences.viewTransitionStyleKey = state.viewTransitionStyleKey
         appPreferences.customAccentHex = state.customAccentHex
         appPreferences.customPlaybackAccentHex = state.customPlaybackAccentHex
@@ -3125,6 +3347,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.mpvVideoDecoderKey = state.mpvVideoDecoderKey
         appPreferences.mpvHdrGpuEnabled = state.mpvHdrGpuEnabled
         appPreferences.vlcVideoOutputModeKey = state.vlcVideoOutputModeKey
+        appPreferences.vlcExperimentalFeaturesEnabled = state.vlcExperimentalFeaturesEnabled
+        appPreferences.vlcHdrGpuEnabled = state.vlcHdrGpuEnabled
         appPreferences.autoPictureInPicture = state.autoPictureInPicture
         appPreferences.visibleBackgroundVideoPlayback = state.visibleBackgroundVideoPlayback
         appPreferences.backgroundVideoDimPercent = state.backgroundVideoDimPercent
@@ -3135,6 +3359,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.projectmQualityKey = state.projectmQualityKey
         appPreferences.projectmResolutionKey = state.projectmResolutionKey
         appPreferences.projectmHdr4kAllowed = state.projectmHdr4kAllowed
+        appPreferences.projectmHdrVivid = state.projectmHdrVivid
         appPreferences.projectmShowPresetName = state.projectmShowPresetName
         appPreferences.projectmPresetCategoryKey = state.projectmPresetCategoryKey
         appPreferences.bigSeekJumpSeconds = state.bigSeekJumpSeconds
@@ -3153,6 +3378,10 @@ class SettingsViewModel @Inject constructor(
         appPreferences.nextUpOverlayEnabled = state.nextUpOverlayEnabled
         appPreferences.nextUpMinimalEnabled = state.nextUpMinimalEnabled
         appPreferences.nextUpStillWatchingEpisodes = state.nextUpStillWatchingEpisodes
+        appPreferences.youtubeNextUpStillWatching = state.nextUp.youtubeStillWatching
+        appPreferences.smartTubeNextUp = state.nextUp.smartTube
+        appPreferences.monogramNextUp = state.nextUp.monogram
+        appPreferences.nextUpConfirmationTimeoutSeconds = state.nextUp.confirmationTimeoutSeconds
         appPreferences.sleepAutoStartKey = state.sleepAutoStartKey
         appPreferences.sleepWarningMinutes = state.sleepWarningMinutes
         appPreferences.sleepDailyStopMinute = state.sleepDailyStopMinute
@@ -3402,12 +3631,6 @@ class SettingsViewModel @Inject constructor(
 
     fun resolveMacAddress() { lookupMac("plex", verify = false) }
 
-    fun verifyMacAddress() { lookupMac("plex", verify = true) }
-    fun verifyJellyfinMac() { lookupMac("jellyfin", verify = true) }
-    fun verifyEmbyMac() { lookupMac("emby", verify = true) }
-
-    fun verifyTvheadendMacAddress() { lookupMac("tvheadend", verify = true) }
-
     fun startAccountLinking() {
         linkingJob?.cancel()
         notifyLogin("plex", NoticePhase.WORKING)
@@ -3577,6 +3800,8 @@ class SettingsViewModel @Inject constructor(
             _uiState.value = if (imported) loadInitialState().copy(
                 uiLanguageReloadRequired = previousUiLanguage != appPreferences.uiLanguageKey,
             ) else _uiState.value.copy(isImportingSettings = false)
+            // The imported values are what is stored now: no phantom "unsaved changes".
+            if (imported) savedState.value = loadInitialState()
             if (needsPassphrase || wrongPassphrase) {
                 // Ask (again) for the passphrase; nothing was imported yet.
                 feedback.cancel(ticket.key)
@@ -3584,9 +3809,17 @@ class SettingsViewModel @Inject constructor(
                 return@launch
             }
             _uiState.update { it.copy(pendingEncryptedImport = null, backupPassphraseWrong = false) }
+            val missingLogins = if (imported) importedWithoutCredentials() else emptyList()
             if (imported && result.isFailure) {
                 val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
                     R.string.feedback_import_refresh_warning, FeedbackPhase.WARNING))
+                _uiState.update { it.copy(operationFeedback = warning) }
+            } else if (missingLogins.isNotEmpty()) {
+                // A backup without credentials restores addresses but no sign-ins: say which
+                // services need one, instead of letting them fail later with 401/403.
+                val warning = feedback.complete(ticket, OperationFeedback(ticket.key, feedbackScope(SettingsCategory.BACKUP),
+                    R.string.settings_import_missing_credentials, FeedbackPhase.WARNING,
+                    args = listOf(missingLogins.joinToString(", "))))
                 _uiState.update { it.copy(operationFeedback = warning) }
             } else {
                 finishFeedback(ticket, SettingsCategory.BACKUP,
@@ -3658,3 +3891,16 @@ internal const val AUTOSAVE_DEBOUNCE_MS = 400L
 
 /** Settings backups are a few hundred KB at most; anything far larger is not a backup. */
 private const val MAX_BACKUP_IMPORT_CHARS = 8 * 1024 * 1024
+
+/** How many changed pages the overview lists. */
+internal const val RECENT_SETTINGS_PAGES = 4
+
+internal fun parseRecentSettingsPages(stored: String): List<String> =
+    stored.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(RECENT_SETTINGS_PAGES)
+
+/** [pageKey] moves to the front; the list keeps [RECENT_SETTINGS_PAGES] pages. */
+internal fun rememberRecentSettingsPage(current: List<String>, pageKey: String): List<String> =
+    (listOf(pageKey) + current.filter { it != pageKey }).take(RECENT_SETTINGS_PAGES)
+
+/** A running home-network download: the log ZIP, or with [crash] the crash report. */
+data class DiagnosticNetworkShare(val url: String, val crash: Boolean)

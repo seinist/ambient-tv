@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">การแปลงเสียง</string>
+    <string name="audio_conversion_local">แปลงภายในอุปกรณ์นี้</string>
+    <string name="audio_conversion_server">แปลงโดยเซิร์ฟเวอร์สื่อ</string>
+    <string name="audio_badge_dts_core">แกน DTS</string>
+    <string name="audio_badge_server">เซิร์ฟเวอร์</string>
+    <string name="audio_route_confirmed">เอาต์พุตยืนยัน: %1$s</string>
+    <string name="audio_route_unconfirmed">ยังไม่ยืนยัน: %1$s</string>
+    <string name="audio_route_none">เอาต์พุตนี้ไม่รองรับรูปแบบส่งผ่านโดยตรง เสียงจะถูกแปลง</string>
+</resources>

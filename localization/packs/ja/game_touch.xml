@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">タッチ操作の配置</string>
+    <string name="game_touch_customization_hint">スマートフォンで遊ぶ場合やテレビのゲームを操作する場合に使用します。</string>
+    <string name="game_touch_size">操作ボタンのサイズ</string>
+    <string name="game_touch_opacity">操作ボタンの不透明度</string>
+    <string name="game_touch_button_haptics">ボタンの振動</string>
+    <string name="game_touch_button_haptics_hint">方向パッドとアナログスティック以外のボタンを押すと軽く振動します。</string>
+    <string name="game_touch_portrait_position">縦画面での位置</string>
+    <string name="game_touch_landscape_position">横画面での位置</string>
+    <string name="game_touch_position_upper">上寄り</string>
+    <string name="game_touch_position_middle">中央</string>
+    <string name="game_touch_position_lower">下寄り</string>
+    <string name="game_touch_deadzone">スティックのデッドゾーン</string>
+    <string name="game_touch_diagonals">方向パッドの斜め入力範囲</string>
+    <string name="game_touch_diagonals_narrow">狭い</string>
+    <string name="game_touch_diagonals_equal">バランス</string>
+    <string name="game_touch_diagonals_wide">広い</string>
+    <string name="game_touch_hide_gamepad">コントローラー使用時に非表示</string>
+    <string name="game_touch_hide_gamepad_hint">接続済みコントローラーの使用時は非表示になります。ゲームパッドボタンで画面上の操作ボタンを再表示できます。</string>
+    <string name="game_touch_show">タッチ操作ボタンを表示</string>
+    <string name="game_touch_system_layout">オリジナル（自動）</string>
+    <string name="game_touch_full_retropad">汎用（RetroPad）</string>
+    <string name="game_touch_profile_global">既定のコントローラープロファイル</string>
+    <string name="game_touch_profile_system">このシステムのコントローラープロファイル</string>
+    <string name="game_touch_profile_game">このゲームのコントローラープロファイル</string>
+    <string name="game_touch_profile_inherit">継承したプロファイルを使用</string>
+</resources>

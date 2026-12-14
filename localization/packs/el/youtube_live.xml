@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Η ζωντανή μετάδοση δεν έχει ξεκινήσει</string>
+    <string name="youtube_live_planned">Προγραμματισμένη</string>
+    <string name="youtube_live_start_at">Προγραμματισμένη: %1$s</string>
+    <string name="youtube_live_countdown">Ξεκινά σε %1$s</string>
+    <string name="youtube_live_delayed">Η μετάδοση δεν έχει ξεκινήσει ακόμη. Η προγραμματισμένη ώρα έναρξης έχει περάσει.</string>
+    <string name="youtube_live_unknown_time">Η μετάδοση δεν είναι ακόμη ζωντανή. Δεν υπάρχει διαθέσιμη ώρα έναρξης.</string>
+    <string name="youtube_live_wait">Αναμονή έναρξης</string>
+    <string name="youtube_live_stop_waiting">Διακοπή αναμονής</string>
+    <string name="youtube_live_check">Έλεγχος ξανά</string>
+    <string name="youtube_live_checking">Έλεγχος μετάδοσης…</string>
+    <string name="youtube_live_waiting_hint">Όσο αυτή η οθόνη είναι ανοιχτή, ελέγχουμε κάθε 30 δευτερόλεπτα και ξεκινάμε την αναπαραγωγή όταν η μετάδοση είναι διαθέσιμη.</string>
+    <string name="youtube_live_check_failed">Δεν ήταν δυνατός ο έλεγχος της μετάδοσης. Δοκίμασε ξανά.</string>
+</resources>

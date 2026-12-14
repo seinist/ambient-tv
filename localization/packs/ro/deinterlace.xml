@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Sarcină foarte mare și ordine fixă a câmpurilor. Adesea prea lent pentru TV în direct.</string>
+    <string name="deint_group_auto">Automat · sarcină variabilă</string>
+    <string name="deint_group_light">Sarcină redusă · imagine mai simplă</string>
+    <string name="deint_group_balanced">Echilibrat · sarcină moderată</string>
+    <string name="deint_group_double">Mișcare mai fluidă · rată dublă de cadre</string>
+    <string name="deint_group_expert">Metode speciale · citește notele</string>
+    <string name="deint_group_film">Film · doar cinema</string>
+    <string name="deint_hint_auto">Playerul alege metoda. Deîntrețeserea hardware nu este garantată.</string>
+    <string name="deint_hint_discard">Foarte ușor. Un câmp este eliminat, reducând detaliile verticale.</string>
+    <string name="deint_hint_mean">Foarte ușor. Liniile câmpurilor sunt mediate, reducând detaliile verticale.</string>
+    <string name="deint_hint_blend">Ușor. Obiectele în mișcare pot avea contururi duble.</string>
+    <string name="deint_hint_bob">Mișcare fluidă. Liniile fine pot pâlpâi.</string>
+    <string name="deint_hint_balanced">Sarcină moderată, imagine stabilă.</string>
+    <string name="deint_hint_double">Mai solicitant și mai fluid, util pentru sport.</string>
+    <string name="deint_hint_w3fdif">Sarcină moderată. Varianta cu rată dublă este mai fluidă și mai solicitantă.</string>
+    <string name="deint_hint_estdif">Sarcină mare. Încearcă pe dispozitivul tău.</string>
+    <string name="deint_hint_nnedi">Sarcină foarte mare. Adesea prea lent pentru TV HD în direct.</string>
+    <string name="deint_hint_kernel">Ordine fixă a câmpurilor. Dacă mișcarea sacadează, alege altă metodă.</string>
+    <string name="deint_hint_phosphor">Poate lăsa urme de mișcare.</string>
+    <string name="deint_hint_ivtc">Doar filme cu pulldown 3:2, nu TV în direct obișnuit.</string>
+    <string name="deint_hint_x">Sarcină redusă până la moderată. Unele imagini pot folosi altă metodă.</string>
+    <string name="deint_low_override">Modul de consum redus folosește %1$s. Alegerea ta rămâne salvată.</string>
+    <string name="deint_failure">Metoda nu a putut fi aplicată. Încearcă Automat sau altă metodă.</string>
+</resources>

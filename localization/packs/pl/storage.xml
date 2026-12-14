@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Miejsce przechowywania</string>
+    <string name="settings_page_storage_hint">Umieść pamięci podręczne, bazy danych i bibliotekę gier na dysku zewnętrznym</string>
+    <string name="settings_storage_intro">Duże dane, które można odtworzyć, mogą być przechowywane na nośniku zewnętrznym (pamięć USB, dysk USB, karta SD), gdy brakuje miejsca w pamięci wewnętrznej. Ustawienia, sesje logowania, zapisy gier i postęp oglądania pozostają w pamięci wewnętrznej.</string>
+    <string name="settings_storage_location">Nośnik</string>
+    <string name="settings_storage_no_drive">Nie podłączono nośnika zewnętrznego. Podłącz pamięć USB lub kartę SD i otwórz tę stronę ponownie.</string>
+    <string name="settings_storage_internal">Pamięć wewnętrzna (wolne: %1$s)</string>
+    <string name="settings_storage_internal_short">pamięć wewnętrzna</string>
+    <string name="settings_storage_drive">%1$s (wolne: %2$s)</string>
+    <string name="settings_storage_drive_generic">Nośnik zewnętrzny</string>
+    <string name="settings_storage_groups">Co przenieść</string>
+    <string name="settings_storage_groups_hint">Biblioteka gier zawiera zebrane metadane. Przechowywanie jej na nośniku eliminuje ponowne skanowanie gier i pobieranie metadanych po reinstalacji.</string>
+    <string name="settings_storage_group_caches">Pamięci podręczne i bazy danych (obrazy, przewodnik programowy, pamięć przeglądania, tagi audio, IPTV)</string>
+    <string name="settings_storage_group_games">Biblioteka gier i pamięć podręczna ROM</string>
+    <string name="settings_storage_app_folder_hint">Bez uprawnienia „Dostęp do wszystkich plików” dane znajdują się w folderze aplikacji na nośniku i są usuwane podczas odinstalowania. Z uprawnieniem są przechowywane w folderze „AmbientTV” i pozostają na nośniku.</string>
+    <string name="settings_storage_existing">Dane na nośniku</string>
+    <string name="settings_storage_existing_hint">Nośnik zawiera już dane Ambient TV (ostatnie użycie: %1$s).</string>
+    <string name="settings_storage_existing_use">Użyj istniejących danych</string>
+    <string name="settings_storage_existing_replace">Zastąp bieżącymi danymi</string>
+    <string name="settings_storage_current">Obecnie: %1$s, zajęte: %2$s</string>
+    <string name="settings_storage_missing">Wybrany nośnik jest niedostępny. Ambient TV korzysta z pamięci wewnętrznej; dane na nośniku pozostają nienaruszone.</string>
+    <string name="settings_storage_apply">Zastosuj i uruchom ponownie</string>
+    <string name="settings_storage_restart_hint">Ambient TV uruchomi się ponownie i przeniesie dane przed ich otwarciem.</string>
+    <string name="storage_drive_removed">Nośnik z danymi Ambient TV został odłączony. Podłącz go ponownie; do tego czasu część zawartości nie będzie dostępna.</string>
+</resources>

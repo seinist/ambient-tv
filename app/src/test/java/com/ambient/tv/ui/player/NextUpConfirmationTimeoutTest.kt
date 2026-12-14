@@ -23,7 +23,7 @@ class NextUpConfirmationTimeoutTest {
     @Test fun terminalStillWatchingPromptHasBoundedLifetime() {
         assertTrue(waiting(ended = true))
         assertTrue(waiting(ended = true, clockAtEnd = true))
-        assertEquals(10_000L, NEXT_UP_CONFIRMATION_TIMEOUT_MS)
+        assertEquals(60_000L, NEXT_UP_CONFIRMATION_TIMEOUT_MS)
     }
 
     @Test fun nativeRendererThatMissesEofGetsSameExitPolicyAtDuration() {

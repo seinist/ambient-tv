@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Pembaruan aplikasi</string>
+    <string name="update_automatic">Periksa pembaruan saat aplikasi dimulai</string>
+    <string name="update_automatic_hint">Memeriksa paling banyak sekali sehari. Menampilkan pemberitahuan di Beranda saat rilis yang kompatibel tersedia. Pengunduhan dan pemasangan dilakukan secara manual.</string>
+    <string name="update_available_notice">Ambient TV %1$s tersedia. Buka Pembaruan di Beranda atau Pengaturan → Tentang.</string>
+    <string name="update_home">Ambient TV %1$s tersedia · Buka pembaruan</string>
+    <string name="update_installed">Terpasang: %1$s (%2$d)</string>
+    <string name="update_checking">Memeriksa pembaruan…</string>
+    <string name="update_current">Anda sudah menggunakan versi terbaru.</string>
+    <string name="update_details">Tersedia: %1$s · %2$s</string>
+    <string name="update_check">Periksa pembaruan</string>
+    <string name="update_progress">Mengunduh: %1$d%%</string>
+    <string name="update_cancel">Batalkan unduhan</string>
+    <string name="update_install">Pasang sekarang</string>
+    <string name="update_download">Unduh</string>
+    <string name="update_skip">Lewati versi ini</string>
+    <string name="update_install_hint">Android meminta konfirmasi pemasangan. Jika perlu, izinkan Ambient TV memasang aplikasi tidak dikenal, lalu kembali ke sini. Pengaturan Anda tetap tersimpan.</string>
+    <string name="update_manifest_missing">Manifest pembaruan belum tersedia pada rilis terbaru.</string>
+    <string name="update_incompatible">Rilis ini tidak kompatibel dengan perangkat atau varian aplikasi ini.</string>
+    <string name="update_rate_limited">GitHub sementara membatasi permintaan. Silakan coba lagi nanti.</string>
+    <string name="update_no_space">Ruang kosong tidak cukup untuk pembaruan ini.</string>
+    <string name="update_invalid_apk">Data pembaruan atau APK tidak dapat diverifikasi. Periksa kembali atau unduh ulang.</string>
+    <string name="update_network_error">Pembaruan tidak dapat diambil. Periksa koneksi Anda dan coba lagi.</string>
+    <string name="update_signature_mismatch">APK ini menggunakan kunci penandatanganan yang berbeda dan tidak dapat memperbarui aplikasi terpasang.</string>
+    <string name="update_install_failed">Penginstal tidak dapat dibuka atau izin tidak diberikan. Izinkan pemasangan dari Ambient TV dan coba lagi.</string>
+    <string name="update_channel">Pembaruan aplikasi</string>
+    <string name="update_confirm_title">Pembaruan Ambient TV siap</string>
+    <string name="update_confirm_text">Pilih untuk mengonfirmasi pemasangan.</string>
+</resources>

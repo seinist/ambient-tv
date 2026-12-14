@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (загрузить)</string>
+    <string name="settings_language_downloading">%1$s (загрузка…)</string>
+    <string name="settings_language_pack_outdated">Некоторые тексты новее языкового пакета и до его обновления отображаются на английском.</string>
+    <string name="settings_language_pack_file">Установить языковой пакет из файла</string>
+    <string name="settings_language_pack_file_hint">Устанавливает языковой пакет (ambient-tv-lang-….zip) с этого устройства, USB-накопителя или источника «Файлы» без загрузки из сети.</string>
+    <string name="settings_language_pack_file_title">Выберите языковой пакет</string>
+    <string name="settings_language_pack_file_empty">Здесь нет папок и языковых пакетов (.zip).</string>
+    <string name="feedback_language_pack_installed">Языковой пакет %1$s установлен</string>
+    <string name="feedback_language_pack_unavailable">Для языка %1$s пока нет языкового пакета</string>
+    <string name="feedback_language_pack_invalid">Это не языковой пакет для этого приложения</string>
+</resources>

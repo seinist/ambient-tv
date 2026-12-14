@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_av">Picture &amp; sound</string>
+    <string name="settings_area_network">Network &amp; devices</string>
+    <string name="settings_page_language_clock_title">Language &amp; clock</string>
+    <string name="settings_page_language_clock_hint">Interface and metadata language, clock and network icon</string>
+    <string name="settings_page_design_title">Design &amp; background</string>
+    <string name="settings_page_design_hint">Theme, colors, size, interface HDR and the home background</string>
+    <string name="settings_page_player_display_title">Player &amp; display</string>
+    <string name="settings_page_player_display_hint">Player, performance, refresh rate and display mode</string>
+    <string name="settings_page_seek_next_title">Seeking, resume &amp; next episode</string>
+    <string name="settings_page_seek_next_hint">Seek steps, resume, intros, credits and the next episode</string>
+    <string name="settings_page_photos_visualizer_title">Photos &amp; visualizer</string>
+    <string name="settings_page_photos_visualizer_hint">Slideshow, photo info and the audio visualizer</string>
+</resources>

@@ -6,11 +6,11 @@ package com.ambient.tv.ui.games
  * A Vulkan VkFormat proves packing only. The opt-in Beetle PSX HW color-format
  * setting declares PQ/Rec.2020, but we accept it only when the core has
  * negotiated the HDR10 pixel format, the renderer is Vulkan and the *observed*
- * core image is packed 10-bit UNORM. This does not verify a TV HDR signal or
+ * core image is packed 10-bit UNORM or Beetle's documented PQ-encoded FP16 fallback. This does not verify a TV HDR signal or
  * supply authored mastering metadata, MaxCLL or MaxFALL.
  *
- * No HLG or scRGB core is whitelisted until its own source contract is known.
- * Unknown/buildbot/older cores retain GLES, not speculative HDR passthrough.
+ * scRGB requires the explicit experimental Vulkan FP16 handshake and the
+ * observed FP16 image. Unknown/older cores are never inferred from bit depth.
  */
 internal data class GameVulkanHdrSourceContract(
     val transfer: GameVulkanTransferMode? = null,
@@ -32,6 +32,33 @@ internal object GameVulkanHdrSourceEvidence {
 
     fun hdrOption(coreId: String): Pair<String, String>? = hdrOptions[coreId]
 
+    /**
+     * Software cores negotiate an explicit signed RGBA16F CPU framebuffer ABI.
+     * This permits trying scRGB output, not hiding GLES: each mapped AHB and
+     * successful native WSI frame are separately checked before promotion.
+     */
+    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract = when (handshake.acceptedTransfer) {
+        GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.SCRGB_LINEAR,
+            origin = "Negotiated software RGBA16F framebuffer",
+            primariesH273 = 1,
+            transferH273 = 8,
+        )
+        GameVulkanTransferMode.PQ_BT2020 -> GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.PQ_BT2020,
+            origin = "Negotiated software packed XRGB2101010 PQ framebuffer",
+            primariesH273 = 9,
+            transferH273 = 16,
+        )
+        GameVulkanTransferMode.HLG_BT2020 -> GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.HLG_BT2020,
+            origin = "Negotiated software packed XRGB2101010 HLG framebuffer",
+            primariesH273 = 9,
+            transferH273 = 18,
+        )
+        else -> GameVulkanHdrSourceContract()
+    }
+
     /** Only pinned *known* core option semantics; not a guess from bit depth. */
     fun observe(
         coreId: String,
@@ -40,17 +67,28 @@ internal object GameVulkanHdrSourceEvidence {
         observedFormat: GameVulkanCoreSourceFormat,
         handshake: GameCoreHdrPixelHandshake = GameCoreHdrPixelHandshake(),
     ): GameVulkanHdrSourceContract {
+        // One exclusive, fully acknowledged transfer is required even if
+        // another format has only an orphan acceptance bit.
+        val acceptedTransfer = handshake.acceptedTransfer
+        if (vulkan && observedFormat.code == 97 && acceptedTransfer == GameVulkanTransferMode.SCRGB_LINEAR)
+            return GameVulkanHdrSourceContract(
+                transfer = GameVulkanTransferMode.SCRGB_LINEAR,
+                origin = "Negotiated linear scRGB Vulkan FP16 source",
+                primariesH273 = 1,
+                transferH273 = 8,
+            )
         // The core must explicitly request HDR10 via libretro and receive an
         // affirmative reply from the frontend. Format packing and a menu
         // option are only corroborating evidence, never the whole contract.
-        if (!vulkan || !observedFormat.tenBitPacked || !handshake.hdr10Accepted)
+        if (!vulkan || !(observedFormat.tenBitPacked || observedFormat.code == 97) ||
+            acceptedTransfer != GameVulkanTransferMode.PQ_BT2020)
             return GameVulkanHdrSourceContract()
         if (coreId == "mednafen_psx_hw" &&
             effectiveOptions["beetle_psx_hw_renderer"] == "hardware_vk" &&
             effectiveOptions["beetle_psx_hw_color_format"] == "30bit_hdr"
         ) return GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.PQ_BT2020,
-            origin = "Beetle PSX HW: negotiated HDR10 + 30bit_hdr option + observed Vulkan 10-bit source",
+            origin = "Beetle PSX HW: negotiated HDR10 + 30bit_hdr option + observed packed/FP16 PQ source",
             primariesH273 = 9, // BT.2020, per core's explicit color-format contract
             transferH273 = 16, // SMPTE ST 2084, per core's explicit color-format contract
             // Authored source mastering values are not supplied by libretro: leave unknown.

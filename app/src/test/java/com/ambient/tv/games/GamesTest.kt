@@ -52,6 +52,42 @@ class GamesTest {
         assertEquals(stored, invalid.withPerformanceProfile(GamePerformanceProfile.STANDARD))
     }
 
+    @Test fun engineFormatsDoNotConfuseWiiOrOtherQuakeGenerations() {
+        val doom = "IWAD".toByteArray(Charsets.US_ASCII)
+        val wii = ByteBuffer.allocate(32).order(ByteOrder.BIG_ENDIAN)
+            .putInt(32).putShort(0x4973.toShort()).array()
+        assertEquals("doom", GameSystems.forSourceFile("doom.wad", "/Wii/doom.wad", doom)?.id)
+        assertEquals("wii", GameSystems.forSourceFile("channel.wad", "/Doom/channel.wad", wii)?.id)
+        assertNull(GameSystems.forFile("unclassified.wad"))
+        assertNull(GameSystems.forSourceFile("pak0.pak", "/unknown/pak0.pak"))
+        assertEquals("quake", GameSystems.forSourceFile("pak0.pak", "/quake/id1/pak0.pak")?.id)
+        assertEquals("quake2", GameSystems.forSourceFile("pak0.pak", "/quake2/baseq2/pak0.pak")?.id)
+        assertFalse(GameSystems.isGame("prboom.wad"))
+        assertNull(GameSystems.forAssignedFile("prboom.wad", "doom"))
+        assertEquals("pokemini", GameSystems.forFile("game.min")?.id)
+        assertEquals("intellivision", GameSystems.forAssignedFile("game.rom", "intellivision")?.id)
+        assertNull(GameSystems.forFile("game.rom"))
+        assertTrue(GameSystems.isBios("exec.bin"))
+        assertEquals("id1/pak0.pak", GameArchives.choose(listOf("id1/pak1.pak", "id1/pak0.pak"), "quake") { it })
+    }
+
+    @Test fun expandedSoftwareCoresUseIndependentVulkanPresentation() {
+        val coreIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv")
+        val cores = GameSystems.cores.filter { it.id in coreIds }
+        assertEquals(coreIds, cores.map { it.id }.toSet())
+        for (core in cores) {
+            assertFalse(core.hardware)
+            assertFalse(core.supportsVulkan)
+            val state = GameSettingsState().withPresentationRenderer(core, GamePresentationRenderer.VULKAN)
+            assertTrue(core.id, state.softwareNativePresentation(core, true))
+            assertFalse(core.id, state.softwareNativePresentation(core, false))
+            assertFalse(core.id, state.withPresentationRenderer(core, GamePresentationRenderer.GLES)
+                .softwareNativePresentation(core, true))
+        }
+        assertEquals(773, GameSettingsState().controllerType(GameSystems.byId("doom")!!.core, 0))
+        assertEquals(773, GameSettingsState().controllerType(GameSystems.byId("quake")!!.core, 0))
+    }
+
     @Test fun systemsAreFoundByExtension() {
         assertEquals("snes", GameSystems.forFile("Zelda.SFC")?.id)
         assertEquals("gba", GameSystems.forFile("a.gba")?.id)
@@ -376,6 +412,9 @@ class GamesTest {
         buffer.putShort(0x36, 0x38) // e_phentsize
         buffer.putShort(0x38, 1) // e_phnum
         buffer.putInt(0x40, 1) // PT_LOAD
+        // A nonempty segment covering the file: the guard rejects images without loadable memory.
+        buffer.putLong(0x40 + 0x20, 0x40L + 0x38) // p_filesz
+        buffer.putLong(0x40 + 0x28, 0x40L + 0x38) // p_memsz
         buffer.putLong(0x40 + 0x30, align)
         return folder.newFile().also { it.writeBytes(buffer.array()) }
     }

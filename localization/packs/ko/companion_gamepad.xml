@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">게임패드</string>
+    <string name="companion_gamepad_title">게임 컨트롤러</string>
+    <string name="companion_gamepad_back">TV 리모컨으로 돌아가기</string>
+    <string name="companion_gamepad_player">플레이어 %1$d · 연결됨</string>
+    <string name="companion_gamepad_menu">게임 메뉴</string>
+    <string name="companion_gamepad_no_game">TV에서 게임을 시작하세요.</string>
+    <string name="companion_gamepad_not_claimed">할당된 플레이어가 없습니다. TV에서 플레이어 할당을 확인하세요.</string>
+    <string name="companion_gamepad_paused">게임이 일시 중지되었습니다. 게임 메뉴에서 재개하세요.</string>
+    <string name="companion_gamepad_claim">컨트롤러 연결</string>
+    <string name="companion_gamepad_input_pad">게임패드</string>
+    <string name="companion_gamepad_input_touch">터치 / 스타일러스</string>
+    <string name="companion_gamepad_input_mouse">마우스</string>
+    <string name="companion_gamepad_input_gun">광선총</string>
+    <string name="companion_gamepad_region_full">전체 화면</string>
+    <string name="companion_gamepad_region_lower">아래쪽 화면</string>
+    <string name="companion_gamepad_region_upper">위쪽 화면</string>
+    <string name="companion_gamepad_region_left">왼쪽 화면</string>
+    <string name="companion_gamepad_region_right">오른쪽 화면</string>
+    <string name="companion_gamepad_motion_on">모션 켜기</string>
+    <string name="companion_gamepad_motion_off">모션 끄기</string>
+    <string name="companion_gamepad_reload">재장전</string>
+    <string name="companion_gamepad_touch_hint">탭하거나 드래그하여 게임 조작</string>
+    <string name="companion_gamepad_mouse_hint">드래그하여 이동 · 탭하여 클릭</string>
+    <string name="companion_gamepad_gun_hint">조준하고 탭하여 발사</string>
+</resources>

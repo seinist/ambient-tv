@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_artwork_cache_retry">Não foi possível guardar as imagens. Atualiza novamente mais tarde.</string>
+</resources>

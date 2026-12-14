@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Koneksi diperlukan</string>
+    <string name="offline_detail_connection_description">Hubungkan kembali untuk pemutaran dan detail lainnya.</string>
+    <string name="offline_detail_retry">Coba lagi</string>
+    <string name="offline_detail_checking">Memeriksa koneksi…</string>
+    <string name="offline_detail_waking">Membangunkan…</string>
+    <string name="offline_detail_wake_description">Server sedang tidur. Bangunkan server untuk memutar konten ini dan melihat detail lainnya.</string>
+</resources>

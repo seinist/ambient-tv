@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Arrière-plan de l’accueil sur tous les écrans</string>
+    <string name="settings_home_background_everywhere_hint">Affiche également l’effet de l’accueil derrière les autres écrans ; désactivé en mode performances réduites.</string>
+    <string name="settings_focus_artwork_backdrop">Arrière-plan illustré</string>
+    <string name="settings_focus_artwork_backdrop_hint">Affiche l’image du titre sélectionné derrière l’accueil, les médiathèques et YouTube.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">حركة بدء التشغيل</string>
+    <string name="settings_intro_animation_hint">حتى 5 ثوانٍ عند بدء التشغيل بألوانك. تستمر الاتصالات في الخلفية.</string>
+    <string name="settings_intro_off">إيقاف</string>
+    <string name="settings_intro_bloom">حقل ضوئي</string>
+    <string name="settings_intro_horizon">الفجر</string>
+    <string name="settings_intro_signature">توقيع</string>
+    <string name="settings_intro_prism">منشور</string>
+    <string name="settings_intro_preview">معاينة</string>
+    <string name="intro_skip_hint">اضغط أي مفتاح للمتابعة</string>
+    <string name="intro_skip_touch_hint">انقر للمتابعة</string>
+</resources>

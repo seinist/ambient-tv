@@ -1,12 +1,17 @@
 package com.ambient.tv.ui
 
+import androidx.core.view.doOnPreDraw
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.diagnostics.StartupTrace
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import com.ambient.tv.R
 import androidx.compose.runtime.DisposableEffect
+import com.ambient.tv.ui.common.viewTransitionCaptureRoot
 import androidx.compose.runtime.rememberUpdatedState
 
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import android.os.Bundle
 import android.os.SystemClock
@@ -180,6 +185,24 @@ internal fun shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent: 
 
 @AndroidEntryPoint
 open class MainActivity : ComponentActivity() {
+    private var firstStartupDrawReported = false
+    private var firstStartupInputHandled = false
+    private var shellFrameObserved = false
+    private var startupDrawPending = false
+
+    private fun markStartupUiReady() {
+        if (!startupDrawPending || !ownsBrowseUiSession || isFinishing) return
+        startupDrawPending = false
+        fullyDrawnReporter.removeReporter()
+    }
+
+    override fun reportFullyDrawn() {
+        if (firstStartupDrawReported || !ownsBrowseUiSession || isFinishing) return
+        firstStartupDrawReported = true
+        StartupTrace.event("startup: fully drawn")
+        super.reportFullyDrawn()
+    }
+
 
     private var uiResolutionHost: com.ambient.tv.ui.display.UiRenderResolutionHost? = null
     private val uiRenderBackKeyGate = com.ambient.tv.ui.display.UiRenderBackKeyGate()
@@ -190,36 +213,54 @@ open class MainActivity : ComponentActivity() {
         super.attachBaseContext(UiLocaleContext.wrap(newBase))
     }
 
-    @Inject lateinit var wireGuardRoute: com.ambient.tv.vpn.WireGuardRouteController
+    @Inject lateinit var wireGuardRouteLazy: dagger.Lazy<com.ambient.tv.vpn.WireGuardRouteController>
+    internal val wireGuardRoute get() = wireGuardRouteLazy.get()
+    @Inject lateinit var connectivityOverviewLazy: dagger.Lazy<com.ambient.tv.connectivity.ConnectivityOverviewSource>
+    private val connectivityOverview get() = connectivityOverviewLazy.get()
     @Inject lateinit var appPreferences: AppPreferences
     @Inject lateinit var performanceProfileResolver: com.ambient.tv.ui.performance.PerformanceProfileResolver
     @Inject lateinit var plexRefreshBus: PlexRefreshBus
-    @Inject lateinit var browseReconnects: com.ambient.tv.data.browse.BrowseReconnects
+    @Inject lateinit var browseReconnectsLazy: dagger.Lazy<com.ambient.tv.data.browse.BrowseReconnects>
+    private val browseReconnects get() = browseReconnectsLazy.get()
     @Inject lateinit var browseDiskStore: dagger.Lazy<com.ambient.tv.data.browse.BrowseDiskStore>
-    @Inject lateinit var tokenStore: TokenStore
-    @Inject lateinit var mediaRepository: MediaRepository
-    @Inject lateinit var radioBrowserRepository: com.ambient.tv.data.radio.RadioBrowserRepository
-    @Inject lateinit var gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository
-    @Inject lateinit var telegramRepository: com.ambient.tv.data.telegram.TelegramRepository
-    @Inject lateinit var radioPlaybackLauncher: com.ambient.tv.ui.radio.RadioPlaybackLauncher
+    @Inject lateinit var tokenStoreLazy: dagger.Lazy<TokenStore>
+    private val tokenStore get() = tokenStoreLazy.get()
+    @Inject lateinit var mediaRepositoryLazy: dagger.Lazy<MediaRepository>
+    private val mediaRepository get() = mediaRepositoryLazy.get()
+    @Inject lateinit var radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>
+    @Inject lateinit var gameLibraryRepositoryLazy: dagger.Lazy<com.ambient.tv.games.library.GameLibraryRepository>
+    private val gameLibraryRepository get() = gameLibraryRepositoryLazy.get()
+    @Inject lateinit var gameLibraryWork: javax.inject.Provider<com.ambient.tv.ui.games.GameLibraryWork>
+    @Inject lateinit var telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>
+    @Inject lateinit var radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>
     @Inject lateinit var radioPlaybackQueue: com.ambient.tv.ui.radio.RadioPlaybackQueue
-    @Inject lateinit var playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability
+    @Inject lateinit var playbackAvailabilityLazy: dagger.Lazy<com.ambient.tv.data.browse.PlaybackAvailability>
+    private val playbackAvailability get() = playbackAvailabilityLazy.get()
     @Inject lateinit var dlnaStore: com.ambient.tv.data.dlna.DlnaStore
     @Inject lateinit var liveTvBrowseRegistry: javax.inject.Provider<com.ambient.tv.livetv.LiveTvRegistry>
     @Inject lateinit var photoViewerSession: javax.inject.Provider<com.ambient.tv.data.photos.PhotoViewerSession>
-    @Inject lateinit var spotifyRepository: javax.inject.Provider<com.ambient.tv.spotify.SpotifyRepository>
+    @Inject lateinit var spotifyRepository: javax.inject.Provider<SpotifyRepository>
+    @Inject lateinit var spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime
     @Inject lateinit var resumeConnectivityMonitor: ResumeConnectivityMonitor
-    @Inject lateinit var connectionNotifications: com.ambient.tv.notifications.ConnectionNotifications
-    @Inject lateinit var launcherOpener: com.ambient.tv.launcher.LauncherOpener
-    @Inject lateinit var appUpdater: com.ambient.tv.update.AppUpdater
-    @Inject lateinit var recordingNotifications: com.ambient.tv.notifications.RecordingNotifications
-    @Inject lateinit var companionManager: com.ambient.tv.companion.CompanionManager
-    @Inject lateinit var companionSettingsRefresh: com.ambient.tv.companion.CompanionSettingsRefresh
+    @Inject lateinit var connectionNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.ConnectionNotifications>
+    private val connectionNotifications get() = connectionNotificationsLazy.get()
+    @Inject lateinit var launcherOpenerLazy: dagger.Lazy<com.ambient.tv.launcher.LauncherOpener>
+    private val launcherOpener get() = launcherOpenerLazy.get()
+    @Inject lateinit var appUpdaterLazy: dagger.Lazy<com.ambient.tv.update.AppUpdater>
+    @Inject lateinit var languagePackUpdates: dagger.Lazy<com.ambient.tv.data.l10n.LanguagePackUpdates>
+    @Inject lateinit var youTubeStartWarmupLazy: dagger.Lazy<com.ambient.tv.ui.youtube.YouTubeStartWarmup>
+    private val appUpdater get() = appUpdaterLazy.get()
+    @Inject lateinit var recordingNotificationsLazy: dagger.Lazy<com.ambient.tv.notifications.RecordingNotifications>
+    private val recordingNotifications get() = recordingNotificationsLazy.get()
+    @Inject lateinit var companionManagerLazy: dagger.Lazy<com.ambient.tv.companion.CompanionManager>
+    val companionManager get() = companionManagerLazy.get()
+    @Inject lateinit var companionSettingsRefresh: dagger.Lazy<com.ambient.tv.companion.CompanionSettingsRefresh>
     private var companionIntentPending = true
     @Inject lateinit var uiSoundPlayer: com.ambient.tv.ui.sound.UiSoundPlayer
 
     private val browseUiOwner = Any()
     private var ownsBrowseUiSession = false
+    private var browseForegroundLease: java.io.Closeable? = null
 
     /** The Android system owns the floating window; the video decoder stays in the app shell. */
     internal var systemPipVisible by mutableStateOf(false)
@@ -256,7 +297,7 @@ open class MainActivity : ComponentActivity() {
         // On Android 10/11 onUserLeaveHint enters explicitly; Android 12+ can auto-enter
         // smoothly via the continuously updated eligibility flag.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { setPictureInPictureParams(pipParams) }
+            runBestEffort { setPictureInPictureParams(pipParams) }
         }
     }
 
@@ -359,10 +400,12 @@ open class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (ownsBrowseUiSession) PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
-        appUpdater.onAppStart()
+        if (!ownsBrowseUiSession) return
+        PointerVisibility.start(this, appPreferences.mousePointerHideSeconds)
         BackgroundPlaybackSession.retryBlockedPlaybackService(this)
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = true
+        if (browseForegroundLease == null) {
+            browseForegroundLease = com.ambient.tv.data.browse.BrowseWorkBudget.enterForeground()
+        }
         if (com.ambient.tv.ui.mobile.isTelevision(this)) com.ambient.tv.companion.CompanionRemoteInput.register(
             window, inputRoot = { uiResolutionHost?.inputRoot },
         ) {
@@ -379,15 +422,15 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (!ownsBrowseUiSession) {
+            super.onStop()
+            return
+        }
         PointerVisibility.stop(this)
         // A stopped Activity outside PiP (or a dismissed PiP window) is real background again.
         if (!isInPictureInPictureMode || isFinishing) com.ambient.tv.ui.player.BackgroundPlaybackGuard.setPictureInPicture(false)
         stopDismissedPipIfFinishing()
-        com.ambient.tv.data.browse.BrowseWorkBudget.foreground = false
-        com.ambient.tv.data.browse.BrowseWorkBudget.interact()
-        // Display snapshots (e.g. a deferred YouTube refresh) must reach disk before Android
-        // may reclaim the process, also while playback had kept the writer waiting.
-        browseDiskStore.get().flush()
+        releaseBrowseForeground()
         com.ambient.tv.companion.CompanionRemoteInput.unregister(window)
         if (this is com.ambient.tv.ui.mobile.HandheldActivity || com.ambient.tv.ui.mobile.isTelevision(this)) companionManager.foreground(false, com.ambient.tv.ui.mobile.isTelevision(this))
         SpotifyPlaybackTakeoverUiPresence.onActivityStopped()
@@ -395,20 +438,37 @@ open class MainActivity : ComponentActivity() {
         // background. Active Spotify playback keeps its media FGS/receiver; television keeps the
         // intentional always-available Connect behavior.
         if (!com.ambient.tv.ui.mobile.isTelevision(this)) {
-            runCatching { spotifyRepository.get() }.getOrNull()?.let { spotify ->
+            spotifyRuntime.repository.value?.let { spotify ->
                 if (!spotify.shouldKeepReceiverInBackground) spotify.stop()
             }
         }
         super.onStop()
     }
 
+    private fun releaseBrowseForeground() {
+        val lease = browseForegroundLease ?: return
+        browseForegroundLease = null
+        lease.close()
+        if (!com.ambient.tv.data.browse.BrowseWorkBudget.foreground) {
+            com.ambient.tv.data.browse.BrowseWorkBudget.interact()
+            // The final browse Activity has stopped. Persist display snapshots before
+            // Android can reclaim the process, including writes deferred during playback.
+            browseDiskStore.get().flush()
+        }
+    }
+
     override fun onDestroy() {
+        releaseBrowseForeground()
+        if (!ownsBrowseUiSession) {
+            super.onDestroy()
+            return
+        }
         PointerVisibility.stop(this)
         stopDismissedPipIfFinishing()
         gameInputObserver?.let(com.ambient.tv.ui.gamepad.GameInputRouting::removeObserver)
         gameInputObserver = null
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(gamepadDeviceListener)
-        if (ownsBrowseUiSession) browseUiSessionPolicy.destroy(browseUiOwner, isChangingConfigurations)
+        browseUiSessionPolicy.destroy(browseUiOwner, isChangingConfigurations)
         uiResolutionHost?.close()
         uiResolutionHost = null
         super.onDestroy()
@@ -447,6 +507,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (!ownsBrowseUiSession) {
+            super.onPause()
+            return
+        }
         setScreensaverActive(false)
         screensaverOverlayPresent.value = false
         screensaverInput.reset()
@@ -470,7 +534,11 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (ownsBrowseUiSession && launcherStartsFreshUiSession(leftFromRoot, intent.action, intent.categories)) {
+        if (!ownsBrowseUiSession) {
+            forwardUiIntent(intent, com.ambient.tv.ui.mobile.isTelevision(this))
+            return
+        }
+        if (launcherStartsFreshUiSession(leftFromRoot, intent.action, intent.categories)) {
             leftFromRoot = false
             resetBrowseSessionPositions()
             freshUiSessionRequest.longValue++
@@ -497,6 +565,11 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!ownsBrowseUiSession) return
+        // Keep the foreground-service admission on this lifecycle callback, using
+        // the process's cold IO preflight when it is already available.
+        com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtForegroundEntry(
+            this, { gameLibraryWork.get() })
         // Back via Recents (no launcher intent) continues the previous session.
         leftFromRoot = false
         if (!isInPictureInPictureMode) {
@@ -506,12 +579,12 @@ open class MainActivity : ComponentActivity() {
         com.ambient.tv.ui.player.SleepSession.cancelStandbyRequest()
         registerInteraction()
         if (::appPreferences.isInitialized && com.ambient.tv.ui.mobile.isTelevision(this) && appPreferences.spotifyEnabled) {
-            runCatching { spotifyRepository.get().reconcileReceiverForPlatform() }
+            runBestEffort { spotifyRepository.get().reconcileReceiverForPlatform() }
         }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
-        if (!hasFocus) {
+        if (ownsBrowseUiSession && !hasFocus) {
             PointerVisibility.onWindowFocusLost()
             gamepadController.releaseAll()
             uiRenderBackKeyGate.reset()
@@ -524,6 +597,12 @@ open class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = dispatchUiKeyEvent(event) {
         uiResolutionHost?.dispatchKeyEventToContent(event) ?: super.dispatchKeyEvent(event)
+    }.also { handled ->
+        if (handled && firstStartupDrawReported && !firstStartupInputHandled &&
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            firstStartupInputHandled = true
+            StartupTrace.event("startup: first handled key")
+        }
     }
 
     private fun dispatchUiKeyEvent(event: KeyEvent, dispatchToContent: () -> Boolean): Boolean =
@@ -598,9 +677,10 @@ open class MainActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> BackgroundPlaybackSession.userToggle()
-                    KeyEvent.KEYCODE_MEDIA_PLAY -> BackgroundPlaybackSession.userPlay()
-                    KeyEvent.KEYCODE_MEDIA_PAUSE -> BackgroundPlaybackSession.userPause()
+                    // Play and Pause both toggle, as in Kodi (play = PlayPause, pause = Pause
+                    // toggles): one key on the remote is enough whichever state playback is in.
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> BackgroundPlaybackSession.userToggle()
                     KeyEvent.KEYCODE_MEDIA_STOP -> BackgroundPlaybackSession.stop()
                 }
             }
@@ -715,7 +795,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     private fun adjustKeyboardVolume(direction: Int) {
-        runCatching {
+        runBestEffort {
             getSystemService(android.media.AudioManager::class.java)?.adjustStreamVolume(
                 android.media.AudioManager.STREAM_MUSIC,
                 direction,
@@ -913,6 +993,10 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartupTrace.section("startup: activity create") { createUi(savedInstanceState) }
+    }
+
+    private fun createUi(savedInstanceState: Bundle?) {
         // A redirecting TV/phone Activity does not own the UI session. It may merely forward a
         // launcher intent to an already running Activity, whose focus must remain untouched.
         val television = com.ambient.tv.ui.mobile.isTelevision(this)
@@ -921,7 +1005,15 @@ open class MainActivity : ComponentActivity() {
         // Only a configuration recreation resumes saved focus/scroll/back-stack state. A new
         // UI starts fresh even if a background service kept the old process alive.
         val restoredState = savedInstanceState.takeIf { restoreBrowseState }
-        super.onCreate(restoredState)
+        StartupTrace.section("startup: activity injection and create") { super.onCreate(restoredState) }
+        if (!ownsBrowseUiSession) {
+            forwardUiIntent(intent, television)
+            return
+        }
+        if (restoredState == null && intent.action == Intent.ACTION_MAIN && intent.data == null) {
+            startupDrawPending = true
+            fullyDrawnReporter.addReporter()
+        }
         gameInputObserver = com.ambient.tv.ui.gamepad.GameInputRouting.observeChanges {
             gamepadController.notifyGameInputChanged()
             keyBindingDispatcher.cancelPending()
@@ -943,19 +1035,35 @@ open class MainActivity : ComponentActivity() {
         registerKeyActionFallbacks()
         browseReconnects.start()
         companionIntentPending = restoredState?.getBoolean("companion.intent.pending", false) ?: true
-        if (this is com.ambient.tv.ui.mobile.HandheldActivity && com.ambient.tv.ui.mobile.isTelevision(this)) {
-            startActivity(Intent(intent).setClass(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-            finish()
-            return
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
+                appUpdater.onAppStart()
+            }
         }
-        if (this !is com.ambient.tv.ui.mobile.HandheldActivity && !com.ambient.tv.ui.mobile.isTelevision(this)) {
-            startActivity(Intent(intent).setClass(this, com.ambient.tv.ui.mobile.HandheldActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            })
-            finish()
-            return
+        lifecycleScope.launch {
+            com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
+            val key = appPreferences.uiLanguageKey
+            val tag = UiLocaleContext.effectiveTag(key, com.ambient.tv.data.local.LanguagePreferences.systemLocale())
+            if (!languagePackUpdates.get().onAppStart(tag)) return@launch
+            // First start in a pack language: show it right away while the app has just opened,
+            // never into playback or a game; otherwise the next start or Activity applies it.
+            UiLocaleContext.applyToResources(applicationContext, key)
+            val fresh = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime() < 20_000
+            if (fresh && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                !com.ambient.tv.ui.player.SleepWarningKeyGate.playerRoute &&
+                !com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.value.active &&
+                !com.ambient.tv.ui.gamepad.GameInputRouting.active) recreate()
+        }
+        // SmartTube's cold engine start and the feed YouTube opens with used to wait for the
+        // first YouTube visit. Start both right after the first frame: going straight to YouTube
+        // is the case that matters, so no quiet period. Only with YouTube enabled, never in a game.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                if (!appPreferences.youtubeEnabled) return@repeatOnLifecycle
+                com.ambient.tv.data.browse.BrowseWorkBudget.awaitFirstUiFrame()
+                if (!com.ambient.tv.ui.gamepad.GameInputRouting.active) youTubeStartWarmupLazy.get().start()
+            }
         }
         PointerVisibility.configure(appPreferences.mousePointerHideSeconds)
         lifecycleScope.launch {
@@ -999,10 +1107,23 @@ open class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         disableDefaultFocusHighlight()
-        val spotify = spotifyRepository.get()
+        if (appPreferences.spotifyEnabled) spotifyRepository.get()
         connectionNotifications.start()
+        // Read-only: the header's network icon and the network panel follow it.
+        connectivityOverview.start()
         recordingNotifications.start()
+        window.decorView.doOnPreDraw {
+            if (!isFinishing && !shellFrameObserved) {
+                shellFrameObserved = true
+                StartupTrace.event("startup: shell pre-draw")
+                it.post { if (!isFinishing && !isDestroyed) com.ambient.tv.data.browse.BrowseWorkBudget.onFirstUiFrame() }
+            }
+        }
         setUiContent {
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                StartupTrace.event("startup: first composition")
+                onDispose {}
+            }
             com.ambient.tv.notifications.DisplayChangeNotifications(this@MainActivity, appPreferences)
             var uiScale by remember { mutableStateOf(appPreferences.uiScale) }
             var introStyle by remember { mutableStateOf(startIntro) }
@@ -1016,6 +1137,7 @@ open class MainActivity : ComponentActivity() {
             var accentColorKey by remember { mutableStateOf(appPreferences.accentColorKey) }
             var accentStyleKey by remember { mutableStateOf(appPreferences.accentStyleKey) }
             var accentMotionKey by remember { mutableStateOf(appPreferences.accentMotionKey) }
+            var accentGestureKey by remember { mutableStateOf(appPreferences.accentGestureKey) }
             var customAccentHex by remember { mutableStateOf(appPreferences.customAccentHex) }
             var customPlaybackAccentHex by remember { mutableStateOf(appPreferences.customPlaybackAccentHex) }
             var dualAccentEnabled by remember { mutableStateOf(appPreferences.dualAccentEnabled) }
@@ -1041,8 +1163,10 @@ open class MainActivity : ComponentActivity() {
                     storedWhite = white
                 }
             }
+            val handheldUi = !com.ambient.tv.ui.mobile.isTelevision(this@MainActivity) && this@MainActivity is com.ambient.tv.ui.mobile.HandheldActivity
             val uiHdrState = com.ambient.tv.ui.display.rememberUiHdrState(this, uiHdrModeKey, sdrToHdrEnabled, sdrToHdrPeakNits, sdrToHdrReferenceWhiteNits,
-                canvasHdrSupported = !com.ambient.tv.ui.display.LocalUiRenderEnvironment.current.embedded)
+                canvasHdrSupported = !com.ambient.tv.ui.display.LocalUiRenderEnvironment.current.embedded,
+                handheld = handheldUi)
             var uiPerformanceModeKey by remember { mutableStateOf(appPreferences.effectiveUiPerformanceModeKey()) }
             var playbackPerformanceModeKey by remember { mutableStateOf(appPreferences.effectivePlaybackPerformanceModeKey()) }
             var backgroundVideoDimPercent by remember { mutableStateOf(appPreferences.backgroundVideoDimPercent) }
@@ -1070,7 +1194,7 @@ open class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(
                 com.ambient.tv.ui.display.LocalUiHdrState provides uiHdrState,
-                com.ambient.tv.ui.mobile.LocalHandheldUi provides (!com.ambient.tv.ui.mobile.isTelevision(this@MainActivity) && this@MainActivity is com.ambient.tv.ui.mobile.HandheldActivity),
+                com.ambient.tv.ui.mobile.LocalHandheldUi provides handheldUi,
                 com.ambient.tv.ui.performance.LocalPerformanceProfile provides performanceProfile,
                 com.ambient.tv.ui.theme.LocalAccentMotionAllowed provides
                     (!screensaverOverlayPresent.value && !com.ambient.tv.ui.intro.IntroPresentation.coversContent),
@@ -1082,6 +1206,7 @@ open class MainActivity : ComponentActivity() {
                 accentColorKey = accentColorKey,
                 accentStyleKey = accentStyleKey,
                 accentMotionKey = accentMotionKey,
+                accentGestureKey = accentGestureKey,
                 customAccentHex = customAccentHex,
                 customPlaybackAccentHex = customPlaybackAccentHex,
                 complementaryPlayback = dualAccentEnabled,
@@ -1099,7 +1224,7 @@ open class MainActivity : ComponentActivity() {
                         // local-network access. Resume only the stored, user-originated action.
                         companionManager.onLocalNetworkPermissionGranted()
                         if (appPreferences.spotifyEnabled && com.ambient.tv.ui.mobile.isTelevision(this@MainActivity)) {
-                            Thread({ runCatching { spotifyRepository.get().reconcileReceiverForPlatform() } }, "SpotifyPermissionInit").start()
+                            Thread({ runBestEffort { spotifyRepository.get().reconcileReceiverForPlatform() } }, "SpotifyPermissionInit").start()
                         }
                     },
                 ) {
@@ -1115,7 +1240,8 @@ open class MainActivity : ComponentActivity() {
                         freshUiSessionRequest = freshUiSessionRequest.longValue,
                         appPreferences = appPreferences,
                         tokenStore = tokenStore,
-                        spotifyRepository = spotify,
+                        spotifyProvider = spotifyRepository,
+                        spotifyRuntime = spotifyRuntime,
                         plexRefreshBus = plexRefreshBus,
                         mediaRepository = mediaRepository,
                         radioBrowserRepository = radioBrowserRepository,
@@ -1127,6 +1253,7 @@ open class MainActivity : ComponentActivity() {
                         screensaverActive = screensaverActive.value,
                         screensaverOverlayPresent = screensaverOverlayPresent.value,
                         // The intro's effect-owned flags are still false during the first composition.
+                        onStartupUiReady = ::markStartupUiReady,
                         introVisible = introStyle != com.ambient.tv.data.local.IntroAnimation.OFF,
                         onScreensaverActiveChanged = ::setScreensaverActive,
                         onScreensaverHidden = {
@@ -1136,11 +1263,12 @@ open class MainActivity : ComponentActivity() {
                             }
                         },
                         onRegisterInteraction = ::registerInteraction,
-                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion ->
+                        onUiPreferencesPreview = { scale, accent, customHex, customPlaybackHex, dualAccent, theme, hdr, convertSdr, peakNits, referenceWhite, accentStyle, accentMotion, accentGesture ->
                             uiScale = scale
                             accentColorKey = accent
                             accentStyleKey = accentStyle
                             accentMotionKey = accentMotion
+                            accentGestureKey = accentGesture
                             customAccentHex = customHex
                             customPlaybackAccentHex = customPlaybackHex
                             dualAccentEnabled = dualAccent
@@ -1160,7 +1288,7 @@ open class MainActivity : ComponentActivity() {
                             visibleBackgroundVideoPlayback = visible
                             backgroundVideoDimPercent = dim
                         },
-                        onCompanionSettingsApplied = { companionSettingsRefresh.refresh() },
+                        onCompanionSettingsApplied = { companionSettingsRefresh.get().refresh() },
                         onUiLanguageSaved = {
                             UiLocaleContext.applyToResources(applicationContext, appPreferences.uiLanguageKey)
                             recreate()
@@ -1182,6 +1310,16 @@ open class MainActivity : ComponentActivity() {
     }
 
     /** Apply only at UI creation, so saving this preference never rebuilds a playing video. */
+    private fun forwardUiIntent(incoming: Intent, television: Boolean) {
+        StartupTrace.section("startup: Activity redirect") {
+            val owner = if (television) MainActivity::class.java else com.ambient.tv.ui.mobile.HandheldActivity::class.java
+            startActivity(Intent(incoming).setClass(this, owner).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            })
+            finish()
+        }
+    }
+
     private fun setUiContent(content: @Composable () -> Unit) {
         uiRenderMode = com.ambient.tv.data.local.UiRenderResolutionPolicy.effectiveKey(
             appPreferences.uiRenderResolutionKey,
@@ -1272,7 +1410,13 @@ internal fun ComponentActivity.createUiRenderContentView(
     setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent {
         com.ambient.tv.ui.display.ProvideUiRenderEnvironment(modeKey(), viewport()) {
-            PointerIdleSurface(content = content)
+            // Withholds the accessibility tree while only non-assistive services (a launcher's) run.
+            androidx.compose.foundation.layout.Box(
+                com.ambient.tv.ui.common.rememberAccessibilityTreeModifier(),
+                propagateMinConstraints = true,
+            ) {
+                PointerIdleSurface(content = content)
+            }
         }
     }
 }
@@ -1285,15 +1429,26 @@ internal fun radioSectionTransitionIsInstant(fromRoute: String?, toRoute: String
     return isRadioBrowse(fromRoute) && isRadioBrowse(toRoute)
 }
 
-internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
-internal val FULLSCREEN_ROUTES = setOf(Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.ITEM_TRAILERS, Destinations.TMDB_TRAILERS, Destinations.PHOTO_VIEWER, Destinations.GAME_PLAYER, Destinations.SETUP_COMPLETE, Destinations.INITIAL_SETUP, Destinations.SETUP_SETTINGS, Destinations.WEATHER_PLAYER, Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_PLAYER, Destinations.RADIO_PLAYER, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL, Destinations.SERVER_SELECT, Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE)
+internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
+internal val FULLSCREEN_ROUTES = setOf(Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL, Destinations.ITEM_TRAILERS, Destinations.TMDB_TRAILERS, Destinations.PHOTO_VIEWER, Destinations.GAME_PLAYER, Destinations.SETUP_COMPLETE, Destinations.INITIAL_SETUP, Destinations.SETUP_SETTINGS, Destinations.WEATHER_PLAYER, Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_PLAYER, Destinations.RADIO_PLAYER, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL, Destinations.SERVER_SELECT, Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE)
 // Details are ordinary page navigation (even though they hide the sidebar).
 // Exclude only player/video, setup and system-only destinations from page motion.
 internal val NO_VIEW_TRANSITION_ROUTES = FULLSCREEN_ROUTES - setOf(
-    Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL,
+    Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL,
     Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL,
     Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
 )
+/**
+ * Detail pages behave like every browse page on TV: Back and Left at the left edge reach the
+ * sidebar. They stay in [FULLSCREEN_ROUTES] for handheld navigation, which hides its bar there.
+ */
+internal val SIDEBAR_DETAIL_ROUTES = setOf(
+    Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL,
+    Destinations.MOONLIGHT_DETAIL, Destinations.TELEGRAM_DETAIL, Destinations.YOUTUBE_DETAIL,
+    Destinations.YOUTUBE_CHANNEL, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL,
+)
+/** Routes without the TV sidebar: players, setup and viewers. */
+internal val SIDEBAR_HIDDEN_ROUTES = FULLSCREEN_ROUTES - SIDEBAR_DETAIL_ROUTES
 // Saved on the Settings back stack entry by a sidebar shortcut: the page to open, plus a serial
 // that changes with every request.
 private const val SETTINGS_PAGE_KEY = "settings_page"
@@ -1322,6 +1477,12 @@ private data class PendingPlaybackStart(
     val failure: com.ambient.tv.data.browse.PlaybackAccessResult? = null,
 )
 
+/**
+ * Handheld page cross-fade when no view transition style is chosen. It was 700 ms, during which
+ * both pages are composed and drawn; a short fade reads as responsive and shortens that overlap.
+ */
+private const val HANDHELD_ROUTE_FADE_MS = 220
+
 @Composable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun AmbientTvApp(
@@ -1329,22 +1490,24 @@ private fun AmbientTvApp(
     freshUiSessionRequest: Long,
     appPreferences: AppPreferences,
     tokenStore: TokenStore,
-    spotifyRepository: SpotifyRepository,
+    spotifyProvider: javax.inject.Provider<SpotifyRepository>,
+    spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime,
     plexRefreshBus: PlexRefreshBus,
     mediaRepository: MediaRepository,
-    radioBrowserRepository: com.ambient.tv.data.radio.RadioBrowserRepository,
+    radioBrowserRepository: dagger.Lazy<com.ambient.tv.data.radio.RadioBrowserRepository>,
     gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository,
-    telegramRepository: com.ambient.tv.data.telegram.TelegramRepository,
-    radioPlaybackLauncher: com.ambient.tv.ui.radio.RadioPlaybackLauncher,
+    telegramRepository: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>,
+    radioPlaybackLauncher: dagger.Lazy<com.ambient.tv.ui.radio.RadioPlaybackLauncher>,
     playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
     lastInteractionElapsedMs: Long,
     screensaverActive: Boolean,
     screensaverOverlayPresent: Boolean,
+    onStartupUiReady: () -> Unit,
     introVisible: Boolean,
     onScreensaverHidden: () -> Boolean,
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onRegisterInteraction: () -> Unit,
-    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String) -> Unit,
+    onUiPreferencesPreview: (Float, String, String, String, Boolean, String, String, Boolean, Int, Int, String, String, String) -> Unit,
     onPerformanceModePreview: (String, String) -> Unit,
     visibleBackgroundVideoPlayback: Boolean,
     backgroundVideoDimPercent: Int,
@@ -1352,6 +1515,7 @@ private fun AmbientTvApp(
     onUiLanguageSaved: () -> Unit,
     onCompanionSettingsApplied: suspend () -> Unit,
 ) {
+    val spotifyRepository by spotifyRuntime.repository.collectAsState()
     val scheduleContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val clockSettings by remember(appPreferences) { appPreferences.observeClockSettings() }
         .collectAsState(initial = appPreferences.clockSettings)
@@ -1505,16 +1669,19 @@ private fun AmbientTvApp(
         route: String,
         title: String = "",
         navigate: ((String) -> Unit)? = null,
+        selectionAdmission: (() -> Unit) -> Boolean = { action -> action(); true },
         options: androidx.navigation.NavOptionsBuilder.() -> Unit = {},
     ) {
+        fun selectionCurrent() = selectionAdmission {}
+        if (!selectionCurrent()) return
         val origin = navController.currentBackStackEntry?.id
         val identity = playbackAvailability.routeIdentity(route)
         val selectionIntent = browseSelectionIntents.capture()
         val localPlayback = {
-            if (browseSelectionIntents.current(selectionIntent) &&
+            if (selectionCurrent() && browseSelectionIntents.current(selectionIntent) &&
                 origin == navController.currentBackStackEntry?.id && identity == playbackAvailability.routeIdentity(route)) {
                 requestLocalPlayback(route, title) { requested ->
-                    if (browseSelectionIntents.current(selectionIntent)) {
+                    if (selectionCurrent() && browseSelectionIntents.current(selectionIntent)) {
                         if (navigate != null) navigate(requested) else navController.navigate(requested, options)
                     }
                 }
@@ -1526,9 +1693,10 @@ private fun AmbientTvApp(
         if (!handheld || route == Destinations.spotifyPlayer() || route.startsWith("game_player/")) {
             localPlayback()
         } else {
-            companionVm.manager.requestPlayback(
+            companionVm.manager.requestOwnedPlayback(
                 media = runCatching { companionVm.mapper.fromRoute(route) }.getOrNull(),
                 title = title,
+                admit = selectionAdmission,
                 playLocally = localPlayback,
             )
         }
@@ -1536,7 +1704,11 @@ private fun AmbientTvApp(
     DisposableEffect(companionVm.manager) {
         onDispose { companionVm.manager.cancelPlaybackRequest() }
     }
-    val spotifyTakeover by spotifyRepository.playbackTakeover.collectAsState()
+    LaunchedEffect(spotifyRepository, companionVm.manager) {
+        spotifyRepository?.authState?.collect { companionVm.manager.retirePlaybackRequestIfStale() }
+        companionVm.manager.retirePlaybackRequestIfStale()
+    }
+    val spotifyTakeover = spotifyRepository?.playbackTakeover?.collectAsState()?.value
     val mediaSelectionScope = rememberCoroutineScope()
     var scheduledGame by remember { mutableStateOf<com.ambient.tv.livetv.LiveTvReminder?>(null) }
     val launchGameOnTarget = rememberUpdatedState<(
@@ -1544,7 +1716,7 @@ private fun AmbientTvApp(
     ) -> Unit> { game, fresh, complete ->
         playOnSelectedTarget(Destinations.gamePlayer(game.fileId, game.systemId, fresh), title = game.title,
             navigate = { route -> complete {
-                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan?.restart == fresh }
+                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan.restart == fresh }
                 scheduledGame = null
                 if (scheduled != null) {
                     val current = com.ambient.tv.livetv.LiveTvReminderStore(scheduleContext).find(scheduled.id)
@@ -1650,6 +1822,28 @@ private fun AmbientTvApp(
     }
 
     val photoContext = LocalContext.current
+    fun moonlightDetails(hostId: String, appId: Int) {
+        beginMediaSelection()
+        navController.navigate(Destinations.moonlightDetail(hostId, appId)) { launchSingleTop = true }
+    }
+    fun playMoonlight(hostId: String, appId: Int) {
+        beginMediaSelection(keepPlaybackRequest = true)
+        requestPlaybackStart("moonlight:$hostId:$appId", "",
+            identity = { playbackAvailability.moonlightIdentity(hostId, appId) },
+            check = { retry -> playbackAvailability.checkMoonlight(hostId, appId, retry) },
+            start = {
+                photoContext.startActivity(android.content.Intent(photoContext,
+                    com.ambient.tv.ui.moonlight.MoonlightStreamActivity::class.java).apply {
+                    putExtra(com.ambient.tv.ui.moonlight.MoonlightStreamActivity.EXTRA_HOST_ID, hostId)
+                    putExtra(com.ambient.tv.ui.moonlight.MoonlightStreamActivity.EXTRA_APP_ID, appId)
+                })
+            })
+    }
+    fun selectMoonlight(hostId: String, appId: Int) {
+        if (MediaSelectionPreferences.normalize(appPreferences.mediaSelectionBehaviorKey) == MediaSelectionPreferences.PLAY)
+            playMoonlight(hostId, appId)
+        else moonlightDetails(hostId, appId)
+    }
     fun handleHomeRadioSelection(selection: com.ambient.tv.ui.home.HomeRadioPlaybackSelection) {
         if (selection.stationId.isBlank()) return
         val selectionIntent = beginMediaSelection()
@@ -1665,26 +1859,26 @@ private fun AmbientTvApp(
                     suspendResult {
                         when {
                             key in setOf("home", HomeRowDefinition.RADIO_POPULAR) ->
-                                radioBrowserRepository.popular(24)
+                                radioBrowserRepository.get().popular(24)
                             key == HomeRowDefinition.RADIO_FAVORITES -> appPreferences.radioFavorites
                             key == HomeRowDefinition.RADIO_RECENT -> appPreferences.recentRadioStations
                             key.startsWith("${HomeRowDefinition.RADIO_GENRE}:") ->
-                                radioBrowserRepository.search(tag = key.substringAfter(':'), limit = 24).items
+                                radioBrowserRepository.get().search(tag = key.substringAfter(':'), limit = 24).items
                             key.startsWith("${HomeRowDefinition.RADIO_COUNTRY}:") ->
-                                radioBrowserRepository.search(countryCode = key.substringAfter(':'), limit = 24).items
+                                radioBrowserRepository.get().search(countryCode = key.substringAfter(':'), limit = 24).items
                             key.startsWith("${HomeRowDefinition.RADIO_LANGUAGE}:") ->
-                                radioBrowserRepository.search(language = key.substringAfter(':'), limit = 24).items
+                                radioBrowserRepository.get().search(language = key.substringAfter(':'), limit = 24).items
                             else -> emptyList()
                         }
                     }.getOrDefault(emptyList())
                 }
                 val clicked = (selection.cachedStations + fetched).firstOrNull { it.id == selection.stationId }
-                    ?: suspendResult { radioBrowserRepository.station(selection.stationId) }.getOrNull()
+                    ?: suspendResult { radioBrowserRepository.get().station(selection.stationId) }.getOrNull()
                     ?: return@launch
                 if (!browseSelectionIntents.current(selectionIntent) ||
                     navController.currentBackStackEntry?.id != originEntry) return@launch
                 val sourceQueue = com.ambient.tv.ui.home.homeRadioPlaybackQueue(selection, fetched, clicked)
-                radioPlaybackLauncher.play(clicked, sourceQueue).onSuccess {
+                radioPlaybackLauncher.get().play(clicked, sourceQueue).onSuccess {
                     if (browseSelectionIntents.current(selectionIntent) && navController.currentBackStackEntry?.id == originEntry) {
                         navController.navigate(Destinations.RADIO_PLAYER) { launchSingleTop = true }
                     }
@@ -1716,6 +1910,11 @@ private fun AmbientTvApp(
             navController.navigate(Destinations.telegramDetail(chatId, messageId))
             return
         }
+        com.ambient.tv.ui.home.parseMoonlightHomeKey(ratingKey)?.let { (hostId, appId) ->
+            // Direct selection uses the same pinned playback gate as details.
+            selectMoonlight(hostId, appId)
+            return
+        }
         if (ratingKey.startsWith(com.ambient.tv.data.radio.RADIO_HOME_ITEM_PREFIX)) {
             val stationId = ratingKey.removePrefix(com.ambient.tv.data.radio.RADIO_HOME_ITEM_PREFIX)
             if (stationId.isBlank()) return
@@ -1723,10 +1922,10 @@ private fun AmbientTvApp(
             val originEntry = navController.currentBackStackEntry?.id
             radioSelectionJob = mediaSelectionScope.launch {
                 try {
-                    val station = suspendResult { radioBrowserRepository.station(stationId) }.getOrNull()
+                    val station = suspendResult { radioBrowserRepository.get().station(stationId) }.getOrNull()
                     if (station == null || !browseSelectionIntents.current(selectionIntent) ||
                         navController.currentBackStackEntry?.id != originEntry) return@launch
-                    radioPlaybackLauncher.play(station, listOf(station))
+                    radioPlaybackLauncher.get().play(station, listOf(station))
                         .onSuccess {
                             if (browseSelectionIntents.current(selectionIntent) &&
                                 navController.currentBackStackEntry?.id == originEntry) {
@@ -1864,19 +2063,23 @@ private fun AmbientTvApp(
         emby = appPreferences.isEmbyConfigured,
         tvheadend = appPreferences.isTvheadendConfigured,
         youtube = appPreferences.youtubeEnabled,
-        spotify = appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyWebAuthorized(tokenStore),
+        spotify = appPreferences.spotifyEnabled && spotifyRepository?.nativeAvailable == true && spotifyWebAuthorized(tokenStore),
         radio = appPreferences.radioEnabled,
-        telegram = appPreferences.telegramEnabled && telegramRepository.nativeAvailable,
+        telegram = appPreferences.telegramEnabled && com.ambient.tv.modules.SystemModuleAvailability.monogramOffered,
         files = appPreferences.filesEnabled,
         trailers = appPreferences.trailersEnabled && !tokenStore.tmdbApiKey.isNullOrBlank(),
         iptvSourceId = configuredIptvSourceId,
     ) ?: Destinations.GAME_LIBRARY.takeIf { gameLibraryRepository.hasConfiguredFolders() }
         ?: Destinations.ROMM.takeIf { appPreferences.isRommConfigured }
+        ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && appPreferences.hasMoonlightHosts }
     val rootRoute = if (appPreferences.needsInitialSetup) Destinations.INITIAL_SETUP
         else configuredStartDestination() ?: Destinations.INITIAL_SETUP
     val startDestination = if (appPreferences.isConfigured && startupState.shouldChooseAtStartup)
         Destinations.SERVER_SELECT else rootRoute
     val currentBackStackEntry = navController.currentBackStackEntryAsState().value
+    // View transitions: the outgoing page is captured the moment navigation starts, before the
+    // new destination is composed (the listener runs synchronously inside navigate/pop).
+    val viewTransitionSnapshots = com.ambient.tv.ui.common.rememberViewTransitionSnapshots()
     val currentRoute = currentBackStackEntry?.destination?.route ?: startDestination
     // A reopened background player returns to the browse page currently underneath it;
     // never reconstruct the original playback launch destination.
@@ -1888,10 +2091,12 @@ private fun AmbientTvApp(
     var companionPendingStartId by remember { mutableStateOf("") }
     fun startCompanionMedia(media: com.ambient.tv.companion.CompanionMedia, startId: String = "") {
         if (media.kind.startsWith("spotify:")) {
-            require(com.ambient.tv.companion.validSpotifyMedia(media) && appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyRepository.webAuthorized)
+            require(com.ambient.tv.companion.validSpotifyMedia(media) && appPreferences.spotifyEnabled)
+            val spotify = spotifyProvider.get()
+            require(spotify.nativeAvailable && spotify.webAuthorized)
             companionVm.manager.hidePanel()
             onRegisterInteraction(); onScreensaverActiveChanged(false)
-            spotifyRepository.playUri("${media.kind}:${media.id}", media.offsetId.takeIf { it.isNotEmpty() }?.let { "spotify:track:$it" }) { success ->
+            spotify.playUri("${media.kind}:${media.id}", media.offsetId.takeIf { it.isNotEmpty() }?.let { "spotify:track:$it" }) { success ->
                 companionVm.manager.confirmSpotifyStart(startId, success)
             }
             if (companionRoute != Destinations.SPOTIFY_PLAYER) navController.navigate(Destinations.spotifyPlayer())
@@ -1934,19 +2139,19 @@ private fun AmbientTvApp(
                             .onFailure { companionVm.manager.notice(R.string.companion_play_failed, error = true) }
                     }
                 })
-                com.ambient.tv.ui.common.TvActionButton(androidx.compose.ui.res.stringResource(R.string.files_cancel), onClick = { companionServerSwitch = null })
+                com.ambient.tv.ui.common.TvActionButton(androidx.compose.ui.res.stringResource(R.string.files_cancel), onClick = { companionServerSwitch = null }, modifier = Modifier.dialogFooterStart())
             },
         )
     }
     DisposableEffect(companionVm, navController) {
         companionVm.manager.monogramLogin = object : com.ambient.tv.companion.CompanionMonogramLogin {
-            override val signedIn get() = telegramRepository.login.value.step == com.ambient.tv.data.telegram.MonogramLoginStep.AUTHORIZED
-            override val receiverLink get() = telegramRepository.companionLoginLink
-            override fun startOnReceiver() = telegramRepository.startCompanionLogin()
-            override suspend fun approve(link: String) = telegramRepository.approveLoginLink(link)
+            override val signedIn get() = telegramRepository.get().login.value.step == com.ambient.tv.data.telegram.MonogramLoginStep.AUTHORIZED
+            override val receiverLink get() = telegramRepository.get().companionLoginLink
+            override fun startOnReceiver() = telegramRepository.get().startCompanionLogin()
+            override suspend fun approve(link: String) = telegramRepository.get().approveLoginLink(link)
         }
         companionVm.manager.attachSettings(companionVm.settings) {
-            !companionVm.manager.settingsDirty && !BackgroundPlaybackSession.snapshot.value.active && !spotifyRepository.playback.value.playing
+            !companionVm.manager.settingsDirty && !BackgroundPlaybackSession.snapshot.value.active && spotifyRuntime.repository.value?.playback?.value?.playing != true
         }
         companionVm.manager.attach { request ->
             // Do not navigate away from TV settings and discard unsaved edits.
@@ -1962,21 +2167,39 @@ private fun AmbientTvApp(
         }
         onDispose { companionVm.manager.detach() }
     }
-    val currentSectionKey = currentBackStackEntry?.arguments?.getString("sectionKey")
+    // Only the active provider can influence the sidebar. StateFlow supplies its current
+    // value synchronously on route entry; outgoing providers no longer invalidate this shell.
+    val liveGameSectionKey = if (currentRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.GameSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val liveRommSectionKey = if (currentRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.RommSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val liveMoonlightSectionKey = if (currentRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.MoonlightSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val currentSectionKey = liveGameSectionKey ?: liveRommSectionKey ?: liveMoonlightSectionKey
+        ?: currentBackStackEntry?.arguments?.getString("sectionKey")
     // SmartTube categories switch inside the live screen (YouTubeFeedSelection): the sidebar
     // highlight and the remembered route follow the shown feed, not the route it was opened with.
-    val liveYouTubeFeedKey = com.ambient.tv.ui.youtube.YouTubeFeedSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute == Destinations.YOUTUBE || currentRoute == Destinations.YOUTUBE_FEED }
+    val liveYouTubeFeedKey = if (currentRoute == Destinations.YOUTUBE || currentRoute == Destinations.YOUTUBE_FEED) {
+        com.ambient.tv.ui.youtube.YouTubeFeedSelection.displayed.collectAsState().value?.second
+    } else null
     val currentFeedKey = liveYouTubeFeedKey ?: currentBackStackEntry?.arguments?.getString("feedKey")
-    val liveTelegramSectionKey = com.ambient.tv.ui.common.TelegramSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.TELEGRAM_SECTION_ROUTES }
-    val liveRadioSectionKey = com.ambient.tv.ui.common.RadioSectionSelection.displayed.collectAsState().value?.second
-        ?.takeIf { currentRoute in com.ambient.tv.ui.common.RADIO_SECTION_ROUTES }
+    val liveTelegramSectionKey = if (currentRoute in com.ambient.tv.ui.common.TELEGRAM_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.TelegramSectionSelection.displayed.collectAsState().value?.second
+    } else null
+    val liveRadioSectionKey = if (currentRoute in com.ambient.tv.ui.common.RADIO_SECTION_ROUTES) {
+        com.ambient.tv.ui.common.RadioSectionSelection.displayed.collectAsState().value?.second
+    } else null
     val sidebarRoute = when {
+        liveGameSectionKey != null -> if (liveGameSectionKey == "all") Destinations.GAME_LIBRARY else Destinations.GAME_LIBRARY_SECTION
+        liveRommSectionKey != null -> if (liveRommSectionKey == "all") Destinations.ROMM else Destinations.ROMM_SECTION
         liveYouTubeFeedKey != null ->
             if (liveYouTubeFeedKey == appPreferences.youtubeStartFeedKey) Destinations.YOUTUBE else Destinations.YOUTUBE_FEED
         liveTelegramSectionKey != null -> if (liveTelegramSectionKey == "recent") Destinations.TELEGRAM else Destinations.TELEGRAM_SECTION
         liveRadioSectionKey != null -> if (liveRadioSectionKey == "popular") Destinations.RADIO else Destinations.RADIO_SECTION
+        liveMoonlightSectionKey != null -> if (liveMoonlightSectionKey == "all") Destinations.MOONLIGHT else Destinations.MOONLIGHT_SECTION
         else -> currentRoute
     }
     val currentTrailerFeedKey = if (currentRoute == Destinations.TRAILER_FEED) currentFeedKey else null
@@ -1995,7 +2218,7 @@ private fun AmbientTvApp(
     val currentTvheadendTab = if (currentRoute == Destinations.LIVE_TV_SECTION) currentBackStackEntry?.arguments?.getString("tab") else null
     val currentFileSourceId = if (currentRoute == Destinations.FILE_SOURCE) currentBackStackEntry?.arguments?.getString("sourceId") else null
     val currentDlnaServerId = if (currentRoute == Destinations.DLNA_SERVER) currentBackStackEntry?.arguments?.getString("serverId") else null
-    val waitsForSidebarContent = currentRoute in setOf(Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE) || currentRoute == Destinations.HOME ||
+    val waitsForSidebarContent = currentRoute in setOf(Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE) || currentRoute == Destinations.HOME ||
         currentRoute == Destinations.DLNA || currentRoute == Destinations.DLNA_SERVER ||
         currentRoute == Destinations.PLEX ||
         currentRoute == Destinations.JELLYFIN ||
@@ -2067,9 +2290,10 @@ private fun AmbientTvApp(
     } })
     // Spotify has its own playback service, separate from BackgroundPlaybackSession.
     // Observe only changes in playing state so position updates never recompose the shell.
-    val spotifyPlaying by remember(spotifyRepository) {
-        spotifyRepository.playback.map { it.playing }.distinctUntilChanged()
-    }.collectAsState(initial = spotifyRepository.playback.value.playing)
+    val spotify = spotifyRepository
+    val spotifyPlaying = if (spotify == null) false else remember(spotify) {
+        spotify.playback.map { it.playing }.distinctUntilChanged()
+    }.collectAsState(initial = spotify.playback.value.playing).value
     val onPlayerScreen = currentRoute in setOf(Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER)
     val activity = androidx.activity.compose.LocalActivity.current
     val pipPresentation = (activity as? MainActivity)?.let { it.systemPipVisible || it.systemPipEntering } == true
@@ -2129,12 +2353,16 @@ private fun AmbientTvApp(
     val sidebarFocusRequester = remember { FocusRequester() }
     var sidebarHasFocus by remember { mutableStateOf(false) }
     var appHasFocus by remember { mutableStateOf(false) }
-    // The wake action sits outside the Sidebar/NavHost row and owns focus independently.
-    val wakeFocus = remember { com.ambient.tv.notifications.TvWakeFocusState() }
     val connectionStatusUi = remember { com.ambient.tv.notifications.ConnectionStatusUiState() }
-    var handheldNotificationBottomInset by remember { mutableStateOf(0.dp) }
     val contentFocusPermit = remember { mutableStateOf(false) }
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
+    // Existing per-destination readiness covers the provider-first launcher routes.
+    // Home uses its stricter stable-shelves condition, including on handheld.
+    if (currentRoute != Destinations.HOME && currentBackStackEntry != null &&
+        waitsForSidebarContent && sidebarContentReady && !introVisible &&
+        windowInfo.isWindowFocused && navController.currentBackStackEntry == currentBackStackEntry) {
+        androidx.compose.runtime.SideEffect(onStartupUiReady)
+    }
     var contentHasFocus by remember { mutableStateOf(false) }
     var contentContainerFocused by remember { mutableStateOf(false) }
     var startupAnchorHasFocus by remember { mutableStateOf(false) }
@@ -2175,33 +2403,28 @@ private fun AmbientTvApp(
     }
     fun requestContentFocus(): Boolean {
         if (!shellFocusAllowed()) return false
-        if (wakeFocus.hasFocus) return true
         if (sidebarContentPending) {
-            if (wakeFocus.requestFocus()) return true
             parkStartupFocus()
             return false
         }
         contentFocusPermit.value = true
         return try {
             val entry = com.ambient.tv.ui.navigation.SidebarContentEntry.requestFocus()
-            // A restoring or empty page can hand off to the global wake action as well.
             if (entry == null) {
-                if (wakeFocus.requestFocus()) return true
                 parkStartupFocus()
                 return false
             }
             if (entry == true) {
-                return (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus) || wakeFocus.requestFocus()
+                return contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus
             }
             val accepted = runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)
             if (accepted && contentContainerFocused) {
-                runCatching { focusManager.moveFocus(FocusDirection.Enter) }
+                runBestEffort { focusManager.moveFocus(FocusDirection.Enter) }
             }
             // Neither the container nor the loading anchor is a usable content destination.
             val focusedContent = contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus
-            val focusedWake = !focusedContent && wakeFocus.requestFocus()
-            if (!focusedContent && !focusedWake) parkStartupFocus()
-            focusedContent || focusedWake
+            if (!focusedContent) parkStartupFocus()
+            focusedContent
         } finally {
             contentFocusPermit.value = false
         }
@@ -2210,19 +2433,36 @@ private fun AmbientTvApp(
     LaunchedEffect(Unit) {
         if (handheld) return@LaunchedEffect
         kotlinx.coroutines.delay(16)
-        if (!shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
-        if (sidebarContentPending) {
-            if (!wakeFocus.requestFocus()) parkStartupFocus()
-        } else requestContentFocus()
+        if (!shellFocusAllowed()) return@LaunchedEffect
+        if (sidebarContentPending) parkStartupFocus()
+        else requestContentFocus()
+    }
+    // Focus must never stay on the invisible startup anchor (or on the bare content container)
+    // once the destination has content: the remote then does nothing until Back opens the
+    // menu. The one-shot entry attempts above can run before Home's first tile is placed (its
+    // rows appear a few frames after it reports ready), so keep trying here until a real tile
+    // has focus, the user moves elsewhere, or a few seconds have passed.
+    LaunchedEffect(startupAnchorHasFocus, contentContainerFocused, sidebarContentPending, currentRoute) {
+        if (handheld || sidebarContentPending || !(startupAnchorHasFocus || contentContainerFocused)) return@LaunchedEffect
+        repeat(60) { attempt ->
+            kotlinx.coroutines.delay(if (attempt == 0) 120L else 80L)
+            if (!(startupAnchorHasFocus || contentContainerFocused) || sidebarHasFocus ||
+                sidebarContentPending) return@LaunchedEffect
+            if (!shellFocusAllowed()) return@repeat
+            if (requestContentFocus()) {
+                timber.log.Timber.i("Startup focus: content took focus after %d retries (route=%s)", attempt + 1, currentRoute)
+                return@LaunchedEffect
+            }
+        }
+        timber.log.Timber.w("Startup focus: content did not take focus (route=%s, anchor=%s, container=%s)",
+            currentRoute, startupAnchorHasFocus, contentContainerFocused)
     }
     LaunchedEffect(currentRoute, sidebarDestinationKey, sidebarContentReady, appHasFocus,
         contentContainerFocused, sidebarHasFocus, windowInfo.isWindowFocused, screensaverOverlayPresent,
-        wakeFocus.hasFocus, wakeFocus.isAvailable, com.ambient.tv.ui.intro.IntroPresentation.active,
-        connectionStatusUi.isDetailsOpen) {
-        if (handheld || currentRoute in FULLSCREEN_ROUTES || !shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
+        com.ambient.tv.ui.intro.IntroPresentation.active, connectionStatusUi.isDetailsOpen) {
+        if (handheld || currentRoute in SIDEBAR_HIDDEN_ROUTES || !shellFocusAllowed()) return@LaunchedEffect
         if (sidebarContentPending) {
-            // WOL cancellation is a usable target even before the destination has content.
-            if (!appHasFocus && !wakeFocus.requestFocus()) parkStartupFocus()
+            if (!appHasFocus) parkStartupFocus()
             return@LaunchedEffect
         }
         if (sidebarHasFocus) return@LaunchedEffect
@@ -2235,16 +2475,16 @@ private fun AmbientTvApp(
             // The destination may have restored its own selection meanwhile (e.g. Home's last
             // tile after Back from Detail). Requesting the container would steal that focus and
             // Enter would land on the first tile instead.
-            if (!shellFocusAllowed() || wakeFocus.hasFocus || sidebarHasFocus ||
+            if (!shellFocusAllowed() || sidebarHasFocus ||
                 (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus)) return@LaunchedEffect
             if (requestContentFocus()) return@LaunchedEffect
             attempts++
             kotlinx.coroutines.delay(32)
         }
-        if (!shellFocusAllowed() || wakeFocus.hasFocus) return@LaunchedEffect
+        if (!shellFocusAllowed()) return@LaunchedEffect
         if (shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
             sidebarEntryRequested.value = true
-            runCatching { sidebarFocusRequester.requestFocus() }
+            runBestEffort { sidebarFocusRequester.requestFocus() }
         } else {
             // An empty/error/loading Home must not briefly slide out the entire menu.
             parkStartupFocus()
@@ -2257,10 +2497,7 @@ private fun AmbientTvApp(
         waitsForContent = waitsForSidebarContent,
         contentPending = sidebarContentPending,
         enabled = !handheld && shellFocusAllowed(),
-        hasUsableFocus = {
-            wakeFocus.hasFocus ||
-                (contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus)
-        },
+        hasUsableFocus = { contentHasFocus && !contentContainerFocused && !startupAnchorHasFocus },
         requestFocus = { requestContentFocus() },
     )
     LaunchedEffect(currentRoute) {
@@ -2286,15 +2523,10 @@ private fun AmbientTvApp(
         sidebarContentPending,
         windowInfo.isWindowFocused,
         screensaverOverlayPresent,
-        wakeFocus.hasFocus,
         com.ambient.tv.ui.intro.IntroPresentation.active,
         connectionStatusUi.isDetailsOpen,
     ) {
         if (!restoreFocusAfterNavigation || sidebarContentPending || !shellFocusAllowed()) return@LaunchedEffect
-        if (wakeFocus.hasFocus) {
-            restoreFocusAfterNavigation = false
-            return@LaunchedEffect
-        }
 
         // The sidebar is composed before NavHost and can receive Android's fallback focus while
         // the old browse/detail destination is being put back. Wait for its first layout, then
@@ -2306,8 +2538,8 @@ private fun AmbientTvApp(
         while (attempts < 8 || com.ambient.tv.ui.navigation.SidebarContentEntry.pending) {
             if (!shellFocusAllowed()) return@LaunchedEffect
             // The destination may already have put focus back on the launching item (it keeps
-            // its own saved selection), or the global wake action has taken ownership.
-            if (wakeFocus.hasFocus || (contentHasFocus && !contentContainerFocused)) {
+            // its own saved selection).
+            if (contentHasFocus && !contentContainerFocused) {
                 restoreFocusAfterNavigation = false
                 return@LaunchedEffect
             }
@@ -2328,7 +2560,7 @@ private fun AmbientTvApp(
         // Launcher, reminder and DLNA-sender starts share the cancellable foreground gate.
         requestLocalPlayback(route) { requested ->
             val replacePlayer = requested.startsWith("player/") && navController.currentDestination?.route == Destinations.PLAYER
-            runCatching {
+            runBestEffort {
                 navController.navigate(requested) {
                     launchSingleTop = true
                     if (replacePlayer) popUpTo(Destinations.PLAYER) { inclusive = true }
@@ -2370,8 +2602,8 @@ private fun AmbientTvApp(
         val plan = expected.plan ?: return@LaunchedEffect
         if (!plan.game) BackgroundPlaybackSession.snapshot.collect { snapshot ->
             if (snapshot.playing && snapshot.metadata?.mediaId == plan.targetId &&
-                snapshot.metadata?.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
-                snapshot.metadata?.route?.startsWith("player/") == true) {
+                snapshot.metadata.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
+                snapshot.metadata.route.startsWith("player/")) {
                 com.ambient.tv.livetv.ScheduledPlaybackRuntime.confirm(scheduleContext, expected)
             }
         }
@@ -2390,11 +2622,11 @@ private fun AmbientTvApp(
     val externalSearch by com.ambient.tv.search.ExternalSearch.requests.collectAsState()
     LaunchedEffect(externalSearch) {
         if (externalSearch == null || navController.currentDestination?.route == Destinations.SEARCH) return@LaunchedEffect
-        runCatching { navController.navigate(Destinations.SEARCH) { launchSingleTop = true } }
+        runBestEffort { navController.navigate(Destinations.SEARCH) { launchSingleTop = true } }
     }
     LaunchedEffect(freshUiSessionRequest) {
         // A new start after root Back: a new root entry (new list state and ViewModel) at the top.
-        if (freshUiSessionRequest > 0) runCatching {
+        if (freshUiSessionRequest > 0) runBestEffort {
             navController.navigate(rootRoute) {
                 popUpTo(navController.graph.id) { inclusive = true }
             }
@@ -2499,13 +2731,16 @@ private fun AmbientTvApp(
                 Destinations.RADIO_SECTION -> currentRadioSectionKey?.let(Destinations::radioSection) ?: Destinations.RADIO
                 Destinations.GAME_LIBRARY_SECTION -> currentSectionKey?.let(Destinations::gameLibrarySection) ?: Destinations.GAME_LIBRARY
                 Destinations.ROMM_SECTION -> currentSectionKey?.let(Destinations::rommSection) ?: Destinations.ROMM
+                Destinations.MOONLIGHT_SECTION -> currentSectionKey?.let(Destinations::moonlightSection) ?: Destinations.MOONLIGHT
                 Destinations.TELEGRAM_SECTION -> currentTelegramSectionKey?.let(Destinations::telegramSection) ?: Destinations.TELEGRAM
                 Destinations.LIVE_TV_SECTION -> currentTvheadendTab?.let { Destinations.liveTvSection(it, currentLiveTvSourceId) } ?: Destinations.LIVE_TV
                 Destinations.FILE_SOURCE -> currentFileSourceId?.let(Destinations::fileSource) ?: Destinations.FILES
                 Destinations.DLNA_SERVER -> currentDlnaServerId?.let(Destinations::dlnaServer) ?: Destinations.DLNA
-                else -> currentRoute
+                else -> sidebarRoute
             }
-            lastSectionKey = if (currentRoute == Destinations.SECTION) currentSectionKey else null
+            lastSectionKey = if (sidebarRoute == Destinations.SECTION || sidebarRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                sidebarRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES ||
+                sidebarRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES) currentSectionKey else null
         }
     }
 
@@ -2604,6 +2839,23 @@ private fun AmbientTvApp(
             }
             return
         }
+        val targetGameSection = com.ambient.tv.ui.common.gameSectionKeyOfRoute(route)
+        if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.GAME_SECTION_ROUTES, liveGameSectionKey, targetGameSection)) {
+            guardedSettingsExit { com.ambient.tv.ui.common.GameSectionSelection.request(checkNotNull(targetGameSection)) }
+            return
+        }
+        val targetRommSection = com.ambient.tv.ui.common.rommSectionKeyOfRoute(route)
+        if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.ROMM_SECTION_ROUTES, liveRommSectionKey, targetRommSection)) {
+            guardedSettingsExit { com.ambient.tv.ui.common.RommSectionSelection.request(checkNotNull(targetRommSection)) }
+            return
+        }
+        val targetMoonlightSection = com.ambient.tv.ui.common.moonlightSectionKeyOfRoute(route)
+        if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES, liveMoonlightSectionKey, targetMoonlightSection)) {
+            guardedSettingsExit {
+                com.ambient.tv.ui.common.MoonlightSectionSelection.request(checkNotNull(targetMoonlightSection))
+            }
+            return
+        }
         // Only selecting SmartTube Start in the menu or the feed chips requests a Home update.
         // Navigation back from playback must not be confused with this explicit action.
         val refreshYouTubeHome = route == Destinations.youtubeSection("home", appPreferences.youtubeStartFeedKey)
@@ -2634,7 +2886,8 @@ private fun AmbientTvApp(
         if (route == activeSidebarRoute) {
             // SmartTube Start refreshes in place: keep one focus/viewport decision with
             // the incoming cards instead of independently resetting every nested row.
-            if (!refreshYouTubeHome) com.ambient.tv.ui.common.NavReselect.fire()
+            if (!refreshYouTubeHome && currentRoute !in com.ambient.tv.ui.common.GAME_SECTION_ROUTES &&
+                currentRoute !in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES) com.ambient.tv.ui.common.NavReselect.fire()
             return
         }
 
@@ -2656,6 +2909,15 @@ private fun AmbientTvApp(
         guardedSettingsExit {
             if (!navController.popBackStack()) navigateTopLevel(rootRoute)
         }
+    }
+
+    fun returnFromGameDestination(entry: androidx.navigation.NavBackStackEntry) {
+        val previous = navController.previousBackStackEntry
+        if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
+            com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
+        }
+        navigateBack()
     }
 
     /** Reattach the already running session; never go through a new playback selection. */
@@ -2695,13 +2957,13 @@ private fun AmbientTvApp(
         // Fullscreen → Back → page → Back (menu) → Back must return to the running player.
         backgroundPlayerReturn.menuOpenedByBack(BackgroundPlaybackSession.snapshot.value.active)
         sidebarEntryRequested.value = true
-        runCatching { sidebarFocusRequester.requestFocus() }
+        runBestEffort { sidebarFocusRequester.requestFocus() }
     }
 
     fun exitApp() {
         uiSounds?.playBack()
         BackgroundPlaybackSession.stop()
-        spotifyRepository.stop()
+        spotifyRuntime.repository.value?.stop()
         (activity as? MainActivity)?.wireGuardRoute?.disconnect()
         activity?.finishAndRemoveTask()
     }
@@ -2721,6 +2983,7 @@ private fun AmbientTvApp(
                     navigateSidebar(Destinations.LIVE_TV); true
                 } else false
             com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER -> reopenBackgroundPlayer()
+            com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL -> { connectionStatusUi.openDetails(); true }
             com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR -> if (handheld) false else {
                 sidebarEntryRequested.value = true
                 runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
@@ -2733,7 +2996,7 @@ private fun AmbientTvApp(
             com.ambient.tv.ui.keyboard.KeyAction.START_PAGE, com.ambient.tv.ui.keyboard.KeyAction.SEARCH,
             com.ambient.tv.ui.keyboard.KeyAction.SETTINGS, com.ambient.tv.ui.keyboard.KeyAction.WEATHER,
             com.ambient.tv.ui.keyboard.KeyAction.LIVE_TV, com.ambient.tv.ui.keyboard.KeyAction.OPEN_PLAYER,
-            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR,
+            com.ambient.tv.ui.keyboard.KeyAction.SIDEBAR, com.ambient.tv.ui.keyboard.KeyAction.NETWORK_PANEL,
         ).forEach { action ->
             com.ambient.tv.ui.keyboard.KeyActionHandlers.fallback(action) { performNavigationKeyAction.value(action) }
         }
@@ -2775,8 +3038,23 @@ private fun AmbientTvApp(
         onOpenLocal = { route -> guardedSettingsExit {
             requestLocalPlayback(route) { requested -> navController.navigate(requested) { launchSingleTop = true } }
         } }) {
+    // Only a navigation that can crossfade is captured: never into or out of a player or other
+    // fullscreen route, nor over a visible video plane (it is not part of the window's drawing).
+    val transitionFromRoute = androidx.compose.runtime.rememberUpdatedState(currentRoute)
+    val transitionOverVideo = androidx.compose.runtime.rememberUpdatedState(showVisibleBackgroundVideo)
+    DisposableEffect(navController, viewTransitionSnapshots) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
+            viewTransitionSnapshots.captureOutgoing(
+                wanted = !transitionOverVideo.value &&
+                    transitionFromRoute.value !in NO_VIEW_TRANSITION_ROUTES &&
+                    destination.route !in NO_VIEW_TRANSITION_ROUTES,
+            )
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().viewTransitionCaptureRoot(viewTransitionSnapshots)) {
             if (!pipPresentation && !persistentVideoHost) {
                 AppBackground(Modifier.fillMaxSize())
             }
@@ -2820,7 +3098,12 @@ private fun AmbientTvApp(
                 com.ambient.tv.ui.common.LocalFocusArtworkBackdrop provides homeBackground.focusArtwork,
                 com.ambient.tv.ui.common.LocalClockSettings provides clockSettings,
                 com.ambient.tv.ui.weather.LocalWeatherPresentation provides weatherPresentation,
+                com.ambient.tv.notifications.LocalConnectionStatusUi provides connectionStatusUi,
                 LocalPersistentPlaybackVideoHost provides persistentVideoHost,
+                com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed provides (
+                    (onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) &&
+                        !pipPresentation && !introVisible && !screensaverActive && !standbyRequested
+                    ),
                 LocalVisibleBackgroundVideo provides showVisibleBackgroundVideo,
                 LocalSidebarContentReadyReporter provides reportSidebarContentReady,
                 LocalSidebarContentPending provides sidebarContentPending,
@@ -2834,7 +3117,7 @@ private fun AmbientTvApp(
                     }
                 },
                 com.ambient.tv.ui.common.LocalPlaybackFocusRequest provides { request ->
-                    if (!shellFocusAllowed() || onPlayerScreen || wakeFocus.hasFocus) {
+                    if (!shellFocusAllowed() || onPlayerScreen) {
                         false
                     } else {
                         // A prepared destination already has its exact return target. Permit
@@ -2861,7 +3144,6 @@ private fun AmbientTvApp(
                     }
                 },
                 onOpenSystemSettings = ::openSystemSettings,
-                onOverlayBottomInsetChanged = { handheldNotificationBottomInset = it },
             ) {
             Row(
                 modifier = Modifier
@@ -2886,10 +3168,10 @@ private fun AmbientTvApp(
                             backgroundPlayerReturn.disarm()
                             if (sidebarContentPending) initialContentEntryPending = false
                         }
-                        if (!contentHasFocus && !sidebarHasFocus && currentRoute !in FULLSCREEN_ROUTES &&
+                        if (!contentHasFocus && !sidebarHasFocus && currentRoute !in SIDEBAR_HIDDEN_ROUTES &&
                             event.type == KeyEventType.KeyDown && event.key in setOf(ComposeKey.DirectionLeft, ComposeKey.DirectionRight, ComposeKey.DirectionUp, ComposeKey.DirectionDown)) {
                             sidebarEntryRequested.value = true
-                            runCatching { sidebarFocusRequester.requestFocus() }
+                            runBestEffort { sidebarFocusRequester.requestFocus() }
                             return@onPreviewKeyEvent true
                         }
                         // A released Left disarms entry again, so a stale arm can't open the bar later.
@@ -2919,12 +3201,14 @@ private fun AmbientTvApp(
                         true
                     },
             ) {
-            if (!handheld && currentRoute !in FULLSCREEN_ROUTES) {
+            if (!handheld && currentRoute !in SIDEBAR_HIDDEN_ROUTES) {
                 // Nested browse pages keep the menu reachable. Detail pages are fullscreen so
                 // focus cannot escape into the sidebar while viewing an item.
                 Sidebar(
                     currentRoute = if (sidebarRoute in SIDEBAR_ROUTES) sidebarRoute else lastTopLevelRoute,
-                    currentSectionKey = if (currentRoute == Destinations.SECTION) currentSectionKey else lastSectionKey,
+                    currentSectionKey = if (sidebarRoute == Destinations.SECTION || sidebarRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                        sidebarRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES ||
+                        sidebarRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES) currentSectionKey else lastSectionKey,
                     currentYouTubeFeedKey = currentFeedKey,
                     currentTrailerFeedKey = currentTrailerFeedKey,
                     currentSpotifySectionKey = currentSpotifySectionKey,
@@ -2943,7 +3227,7 @@ private fun AmbientTvApp(
                         }
                     },
                     onSidebarClosedByBack = {
-                        val browsing = currentRoute !in FULLSCREEN_ROUTES && currentRoute != Destinations.SETTINGS
+                        val browsing = currentRoute !in SIDEBAR_HIDDEN_ROUTES && currentRoute != Destinations.SETTINGS
                         val backToPlayer = backgroundPlayerReturn.consumeMenuBackToPlayer(
                             BackgroundPlaybackSession.snapshot.value.active,
                         ) && browsing && reopenBackgroundPlayer()
@@ -2956,7 +3240,7 @@ private fun AmbientTvApp(
                             reopenBackgroundPlayer()
                     },
                     requestContentFocus = ::requestContentFocus,
-                    contentReady = !sidebarContentPending || wakeFocus.isAvailable,
+                    contentReady = !sidebarContentPending,
                     isEntryRequested = { sidebarEntryRequested.value },
                     onEntryRequestConsumed = { sidebarEntryRequested.value = false },
                     onFocusOwnershipChanged = { sidebarHasFocus = it },
@@ -3007,6 +3291,7 @@ private fun AmbientTvApp(
                     reducedEffects = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects,
                     backgroundVideoVisible = showVisibleBackgroundVideo,
                     lowEndDevice = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.lowEndDevice,
+                    snapshots = viewTransitionSnapshots,
                     skipTransition = { from, to -> handheld && radioSectionTransitionIsInstant(from, to) },
                 ) {
                 NavHost(
@@ -3018,38 +3303,41 @@ private fun AmbientTvApp(
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
                             )) EnterTransition.None
-                        else fadeIn(tween(700))
+                        else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     exitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
                             )) ExitTransition.None
-                        else fadeOut(tween(700))
+                        else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     // Pop and predictive-back pops default to Navigation's own scale-out
                     // animation (page shrinks, parent shows behind); keep TV atomic here too.
                     popEnterTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) EnterTransition.None else fadeIn(tween(700))
+                            )) EnterTransition.None else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     popExitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) ExitTransition.None else fadeOut(tween(700))
+                            )) ExitTransition.None else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     predictivePopEnterTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) EnterTransition.None else fadeIn(tween(700))
+                            )) EnterTransition.None else fadeIn(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                     predictivePopExitTransition = {
                         if (!handheld || viewTransitionStyleKey != "off" || radioSectionTransitionIsInstant(
                                 initialState.destination.route, targetState.destination.route,
-                            )) ExitTransition.None else fadeOut(tween(700))
+                            )) ExitTransition.None else fadeOut(tween(HANDHELD_ROUTE_FADE_MS))
                     },
                 ) {
-                    composable(Destinations.INITIAL_SETUP) {
+                    composable(Destinations.INITIAL_SETUP) { entry ->
+                        if (currentBackStackEntry == entry && !introVisible && windowInfo.isWindowFocused) {
+                            androidx.compose.runtime.SideEffect(onStartupUiReady)
+                        }
                         fun setupSource(category: String) {
                             // First setup must not enable an unchosen provider through a legacy default.
                             if (!appPreferences.initialSetupCompleted) appPreferences.youtubeEnabled = false
@@ -3095,6 +3383,7 @@ private fun AmbientTvApp(
                             },
                             onSetupTrailers = { setupSource("trailers") },
                             onSetupRomm = { setupSource("romm") },
+                            onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },
                             onRestore = { setupSource("backup") },
                             // Skipping with nothing set up would land on an empty home that leads back here.
@@ -3142,13 +3431,17 @@ private fun AmbientTvApp(
                         )
                     }
                     composable(Destinations.SETUP_COMPLETE, arguments = listOf(navArgument("destination") { type = NavType.StringType })) { entry ->
-                        val destination = entry.arguments?.getString("destination")?.takeIf { it in setOf(Destinations.HOME, Destinations.YOUTUBE, Destinations.TELEGRAM, Destinations.SPOTIFY, Destinations.RADIO, Destinations.FILES, Destinations.GAME_LIBRARY, Destinations.ROMM) || it == configuredStartDestination() } ?: Destinations.HOME
+                        val destination = entry.arguments?.getString("destination")?.takeIf { it in setOf(Destinations.HOME, Destinations.YOUTUBE, Destinations.TELEGRAM, Destinations.SPOTIFY, Destinations.RADIO, Destinations.FILES, Destinations.GAME_LIBRARY, Destinations.ROMM, Destinations.MOONLIGHT) || it == configuredStartDestination() } ?: Destinations.HOME
                         com.ambient.tv.ui.setup.SetupCompleteScreen(
                             onStart = { navController.navigate(destination) { popUpTo(Destinations.INITIAL_SETUP) { inclusive = true } } },
                             onAddSource = { navController.popBackStack(Destinations.INITIAL_SETUP, false) },
                         )
                     }
-                    composable(Destinations.SERVER_SELECT) {
+                    composable(Destinations.SERVER_SELECT) { entry ->
+                        if (currentBackStackEntry == entry && startupState.shouldChooseAtStartup &&
+                            !introVisible && windowInfo.isWindowFocused) {
+                            androidx.compose.runtime.SideEffect(onStartupUiReady)
+                        }
                         ServerSelectScreen(
                             onContinue = {
                                 navController.navigate(Destinations.HOME) {
@@ -3161,6 +3454,7 @@ private fun AmbientTvApp(
                     composable(Destinations.HOME) {
                         RestorableSidebarContent {
                             HomeScreen(
+                                onStartupReady = onStartupUiReady.takeIf { !introVisible && windowInfo.isWindowFocused },
                                 onOpenSettings = ::openSettingsPreservingContext,
                                 onOpenRelevantSettings = ::openSystemSettings,
                                 onAddSystem = { navController.navigate(Destinations.INITIAL_SETUP) { launchSingleTop = true } },
@@ -3218,6 +3512,7 @@ private fun AmbientTvApp(
                                             val route = Destinations.radioSection(section)
                                             if (route == Destinations.RADIO) navigateTopLevel(route) else navigateToSection(route)
                                         }
+                                        HomeRowDefinition.SYSTEM_MOONLIGHT -> navigateSidebar(Destinations.moonlightSection(row.contentKey))
                                         HomeRowDefinition.SYSTEM_TVHEADEND -> navigateToSection(Destinations.liveTvSection(row.contentKey))
                                         else -> if (row.contentKey in setOf("live", "guide", "recordings", "timers")) {
                                             val sourceId = providerNavigationViewModel.uiState.value.liveTvSources
@@ -3279,7 +3574,32 @@ private fun AmbientTvApp(
                             SearchScreen(
                                 onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
                                 onYouTubeClick = { videoId -> handleYouTubeSelection(videoId) },
-                                onSpotifyClick = { item -> if (item.type.name == "TRACK") playOnSelectedTarget(Destinations.spotifyPlayer(item.uri)) else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id)) },
+                                onSpotifyClick = { item, generation ->
+                                    val repository = spotifyRepository
+                                    if (repository != null) {
+                                        val owner = repository.captureBrowseOwner { "global-search" }
+                                        val admit: (() -> Unit) -> Boolean = { action ->
+                                            owner.requestGeneration == generation && appPreferences.spotifyEnabled &&
+                                                repository.nativeAvailable &&
+                                                repository.publishBrowseOwner(owner, { "global-search" }, action)
+                                        }
+                                        if (admit {}) {
+                                            if (item.type.name == "TRACK") {
+                                                playOnSelectedTarget(Destinations.spotifyPlayer(item.uri), title = item.title,
+                                                    selectionAdmission = admit, navigate = {
+                                                        // Dispatch the original selection, not a URI restored by a
+                                                        // later ViewModel under whatever account is now signed in.
+                                                        if (admit {}) {
+                                                            navController.navigate(Destinations.spotifyPlayer())
+                                                            repository.playUriForGeneration(item.uri, generation = generation)
+                                                        }
+                                                    })
+                                            } else navController.navigate(Destinations.spotifyDetail(item.type.name.lowercase(), item.id))
+                                        }
+                                    }
+                                },
+                                onMoonlightClick = ::selectMoonlight,
+                                onMoonlightDetails = ::moonlightDetails,
                                 onTvheadendChannelClick = { channel -> playOnSelectedTarget(Destinations.tvhPlayer("channel", channel.uuid, channel.sourceId)) },
                                 onTvheadendProgramClick = { event ->
                                     if (event.isLive(System.currentTimeMillis() / 1000L)) {
@@ -3347,10 +3667,11 @@ private fun AmbientTvApp(
                             navArgument("messageId") { type = NavType.IntType },
                             navArgument("queue") { type = NavType.LongType; defaultValue = -1L },
                         )) { entry ->
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.telegram.TelegramPostDetailScreen(
                             chatId = entry.arguments?.getLong("chatId") ?: 0L,
                             messageId = entry.arguments?.getInt("messageId") ?: 0,
-                            repository = telegramRepository,
+                            repository = telegramRepository.get(),
                             onBack = ::navigateBack,
                             onOpenSettings = { openSystemSettings("telegram:account") },
                             onOpenChannel = { id ->
@@ -3415,8 +3736,13 @@ private fun AmbientTvApp(
                         route = Destinations.GAME_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.games.GameDetailScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                             onPlay = { game -> gameSelections.play(game.fileId) },
                             onPlayFresh = { game -> gameSelections.playFresh(game.fileId) },
                             onPlayExperiment = { game, experiment -> gameSelections.play(game.fileId, experiment) },
@@ -3432,7 +3758,11 @@ private fun AmbientTvApp(
                         ),
                     ) { entry ->
                         com.ambient.tv.ui.games.GamePlayerScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                         )
                     }
                     composable(
@@ -3484,15 +3814,16 @@ private fun AmbientTvApp(
                         arguments = listOf(navArgument("stationId") { type = NavType.StringType }),
                     ) { entry ->
                         val stationId = entry.arguments?.getString("stationId").orEmpty()
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.radio.RadioStationDetailScreen(
                             stationId = stationId,
-                            repository = radioBrowserRepository,
+                            repository = radioBrowserRepository.get(),
                             preferences = appPreferences,
                             onBack = ::navigateBack,
                             onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.RADIO.key) },
                             onPlay = { station ->
                                 mediaSelectionScope.launch {
-                                    radioPlaybackLauncher.play(station, listOf(station)).onSuccess {
+                                    radioPlaybackLauncher.get().play(station, listOf(station)).onSuccess {
                                         if (navController.currentBackStackEntry === entry) {
                                             navController.navigate(Destinations.RADIO_PLAYER) { launchSingleTop = true }
                                         }
@@ -3544,6 +3875,7 @@ private fun AmbientTvApp(
                         route = Destinations.SPOTIFY_DETAIL,
                         arguments = listOf(navArgument("type") { type = NavType.StringType }, navArgument("id") { type = NavType.StringType }),
                     ) {
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         RestorableSidebarContent {
                             SpotifyDetailScreen(
                                 onBack = ::navigateBack,
@@ -3573,6 +3905,7 @@ private fun AmbientTvApp(
                             navArgument("browseSession") { type = NavType.LongType; defaultValue = -1L },
                         ),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         YouTubeDetailScreen(
                             onBack = ::navigateBack,
                             onOpenSettings = { openSystemSettings("youtube") },
@@ -3591,6 +3924,7 @@ private fun AmbientTvApp(
                             navArgument("avatar") { type = NavType.StringType; defaultValue = "" },
                         ),
                     ) {
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         RestorableSidebarContent {
                             YouTubeScreen(
                                 onVideoClick = { videoId, session -> handleYouTubeSelection(videoId, session) },
@@ -3752,8 +4086,13 @@ private fun AmbientTvApp(
                         route = Destinations.ROMM_DETAIL,
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         com.ambient.tv.ui.romm.RommGameDetailScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                             onPlay = { game -> playRommGame(game, false) },
                             onPlayFresh = { game -> playRommGame(game, true) },
                             onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.ROMM.key) },
@@ -3763,6 +4102,39 @@ private fun AmbientTvApp(
                                     launchSingleTop = true
                                 }
                             },
+                        )
+                    }
+                    // Sunshine/GameStream is an independent browse system, not a Libretro core.
+                    listOf(Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION).forEach { route ->
+                        composable(route, arguments = if (route == Destinations.MOONLIGHT_SECTION)
+                            listOf(navArgument("sectionKey") { type = NavType.StringType }) else emptyList()) { entry ->
+                            RestorableSidebarContent {
+                                com.ambient.tv.ui.moonlight.MoonlightLibraryScreen(
+                                    initialSection = entry.arguments?.getString("sectionKey")
+                                        ?.takeIf(String::isNotBlank) ?: "all",
+                                    onBack = ::focusSidebar,
+                                    onOpenSettings = { openSystemSettings("moonlight") },
+                                    onDetails = ::moonlightDetails,
+                                    onSelect = ::selectMoonlight,
+                                )
+                            }
+                        }
+                    }
+                    composable(
+                        Destinations.MOONLIGHT_DETAIL,
+                        arguments = listOf(
+                            navArgument("hostId") { type = NavType.StringType },
+                            navArgument("appId") { type = NavType.IntType },
+                        ),
+                    ) { entry ->
+                        val hostId = entry.arguments?.getString("hostId").orEmpty()
+                        val appId = entry.arguments?.getInt("appId") ?: -1
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
+                        com.ambient.tv.ui.moonlight.MoonlightGameDetailScreen(
+                            hostId = hostId, appId = appId,
+                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onOpenSettings = { openSystemSettings("moonlight") },
+                            onPlay = { playMoonlight(hostId, appId) },
                         )
                     }
                     listOf(Destinations.FILES to "browse", Destinations.FILE_FAVORITES to "favorites",
@@ -3922,6 +4294,7 @@ private fun AmbientTvApp(
                         val collectionId = entry.arguments?.getString("collectionId")?.takeIf { it.isNotBlank() }
                         val collectionSort = entry.arguments?.getString("collectionSort")?.takeIf { it.isNotBlank() }
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
+                        com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                         DetailScreen(
                             onBack = ::navigateBack,
                             // Server-stored trailers need no TMDb key; the button still only shows
@@ -4017,6 +4390,7 @@ private fun AmbientTvApp(
                         val kind = entry.arguments?.getString("kind").orEmpty()
                         val filterId = entry.arguments?.getString("filterId").orEmpty()
                         com.ambient.tv.ui.common.HoldHomeBackgroundWhileLeaving {
+                            com.ambient.tv.ui.navigation.DetailBackHandler(::navigateBack)
                             RestorableSidebarContent {
                                 FilteredBrowseScreen(
                                     onBack = ::navigateBack,
@@ -4126,9 +4500,9 @@ private fun AmbientTvApp(
                     Box(Modifier.fillMaxSize().background(Color.Black))
                 }
 
-                // Detail pages hide the sidebar, which normally owns this indicator.
+                // Only for pages without the sidebar, which normally owns this indicator.
                 // Draw above their backgrounds without adding a new D-pad focus target.
-                if (!handheld && currentRoute in setOf(
+                if (!handheld && currentRoute !in SIDEBAR_DETAIL_ROUTES && currentRoute in setOf(
                         Destinations.DETAIL, Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_DETAIL, Destinations.RADIO_DETAIL,
                     )
                 ) {
@@ -4233,16 +4607,17 @@ private fun AmbientTvApp(
                         },
                     )
                 }
-                spotifyTakeover?.let { prompt ->
+                if (spotify != null && spotifyTakeover != null) {
+                    val prompt = spotifyTakeover
                     SpotifyPlaybackTakeoverDialog(
                         prompt = prompt,
-                        onContinueCurrent = spotifyRepository::continueCurrentPlaybackAfterSpotifyConnect,
+                        onContinueCurrent = spotify::continueCurrentPlaybackAfterSpotifyConnect,
                         onSwitchToSpotify = {
-                            if (spotifyRepository.acceptSpotifyPlaybackTakeover()) {
+                            if (spotify.acceptSpotifyPlaybackTakeover()) {
                                 playOnSelectedTarget(Destinations.spotifyPlayer()) { launchSingleTop = true }
                             }
                         },
-                        onDismiss = spotifyRepository::continueCurrentPlaybackAfterSpotifyConnect,
+                        onDismiss = spotify::continueCurrentPlaybackAfterSpotifyConnect,
                     )
                 }
             }
@@ -4259,36 +4634,10 @@ private fun AmbientTvApp(
                 // The intro and app present the same retained connection session.
                 hidden = screensaverOverlayPresent || com.ambient.tv.ui.intro.IntroPresentation.active,
                 playback = onPlayerScreen,
-                // Only supply an initial target while content has no usable focus. Later status
-                // updates never take focus away from browsing or a Settings control.
-                autoFocusWake = sidebarContentPending && !sidebarHasFocus &&
-                    !(contentHasFocus && !contentContainerFocused) &&
-                    currentRoute != Destinations.SETTINGS && currentRoute != Destinations.SETUP_SETTINGS,
                 statusUiState = connectionStatusUi,
-                handheldBottomInset = handheldNotificationBottomInset,
-                wakeFocus = wakeFocus,
-                onWakeNavigateToSidebar = {
-                    if (handheld || currentRoute in FULLSCREEN_ROUTES || !shellFocusAllowed()) {
-                        false
-                    } else {
-                        initialContentEntryPending = false
-                        sidebarEntryRequested.value = true
-                        val entered = runCatching { sidebarFocusRequester.requestFocus() }.getOrDefault(false)
-                        if (!entered) sidebarEntryRequested.value = false
-                        entered
-                    }
-                },
-                onWakeFocusReleased = {
-                    // The action can disappear before Home has any focusable content. Restore
-                    // a usable target without taking focus from another window or an overlay.
-                    if (!handheld && currentRoute !in FULLSCREEN_ROUTES && shellFocusAllowed() &&
-                        !wakeFocus.hasFocus && !sidebarHasFocus && !(contentHasFocus && !contentContainerFocused) &&
-                        !requestContentFocus() &&
-                        shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent, waitsForSidebarContent)) {
-                        sidebarEntryRequested.value = true
-                        runCatching { sidebarFocusRequester.requestFocus() }
-                    }
-                },
+                onOpenVpnSettings = { openSettings("wireguard") },
+                onOpenSystemSettings = { system -> openSettings(system) },
+                onOpenServerSettings = { system -> openSettings("wake", system.ifBlank { null }) },
             )
             com.ambient.tv.companion.CompanionDialogs(companionVm)
             if (!handheld) com.ambient.tv.companion.CompanionRemoteInput.Overlay(activity?.window)
@@ -4324,7 +4673,7 @@ private fun AmbientTvApp(
     if (gameSelectionState == null && !handheld && backgroundPlayerReturn.canInterceptBackToPlayer(
             route = currentRoute,
             hasActivePlayback = backgroundPlayback.active,
-            sidebarVisible = currentRoute !in FULLSCREEN_ROUTES,
+            sidebarVisible = currentRoute !in SIDEBAR_HIDDEN_ROUTES,
             sidebarHasFocus = sidebarHasFocus,
         )) {
         androidx.activity.compose.BackHandler {

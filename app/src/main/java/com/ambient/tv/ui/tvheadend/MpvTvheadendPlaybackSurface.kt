@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,8 @@ import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
 import com.ambient.tv.ui.player.VideoPresentation
+import com.ambient.tv.ui.player.resizeKey
+import com.ambient.tv.ui.player.aspectKey
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
 import com.ambient.tv.ui.player.PlayerBufferingSpinner
@@ -89,7 +93,7 @@ import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.LocalPersistentPlaybackVideoHost
 import com.ambient.tv.ui.player.backend.MpvVideoSurface
 import com.ambient.tv.ui.player.backend.rememberMpvPlaybackController
-import com.ambient.tv.ui.player.backend.rememberMpvPlaybackSnapshot
+import com.ambient.tv.ui.player.backend.rememberMpvPlaybackSnapshotState
 import com.ambient.tv.ui.player.PlaybackFpsOverlay
 import com.ambient.tv.ui.player.PlaybackPerformanceNotice
 import com.ambient.tv.ui.player.PlaybackNerdStatsOverlay
@@ -129,6 +133,7 @@ internal fun MpvTvheadendPlaybackSurface(
     nextEvent: TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackError: (String) -> Unit,
     initialDeinterlaceMode: String,
     initialDeinterlaceFilter: String,
@@ -160,10 +165,16 @@ internal fun MpvTvheadendPlaybackSurface(
     // Row key of the video panel's Player area, focused when Back leaves that area.
     val rendererEntryTitle = stringResource(R.string.player_renderer)
     // Back is owned by the dispatcher, so nested panels/popups close one level per press.
-    val snapshot = rememberMpvPlaybackSnapshot(
+    val controlsState = com.ambient.tv.ui.player.rememberPlayerControlsVisible()
+    var controlsVisible by controlsState
+    val snapshotState = rememberMpvPlaybackSnapshotState(
         controller,
         controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay,
     )
+    // Keep native track/diagnostic refreshes while chrome is visible. A hidden player's
+    // advancing position alone should not rebuild the rendering surface or panel models.
+    val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE || controller.audioSession.performanceHint
+    val snapshot by rememberTvhChromeSnapshot(snapshotState, keepClock, ::projectTvhMpvChrome)
     val hdrChanged by rememberUpdatedState(onSourceHdrChanged)
     LaunchedEffect(controller, controller.sourceHdrStandard) {
         controller.sourceHdrStandard?.let(hdrChanged)
@@ -189,7 +200,6 @@ internal fun MpvTvheadendPlaybackSurface(
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
     }
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
-    var controlsVisible by com.ambient.tv.ui.player.rememberPlayerControlsVisible()
     val chromeState = com.ambient.tv.ui.player.LocalPlayerChromeState.current
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     // Videos follow the Back setting on every device. Radio keeps playing on a handheld,
@@ -220,9 +230,11 @@ internal fun MpvTvheadendPlaybackSurface(
             seek.seekBy(deltaMs, snapshot.durationMs)
         }
     }
-    var resizeKey by remember(playbackKey) { mutableStateOf("fit") }
-    var aspectKey by remember(playbackKey) { mutableStateOf("auto") }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(1f) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(playbackKey) { mutableStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     val performance = LocalPerformanceProfile.current
@@ -287,7 +299,7 @@ internal fun MpvTvheadendPlaybackSurface(
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
         // Timeshift owns Rewind/Forward while it buffers a live channel; media keys act with a panel open too.
-        if (source.isLive && handleTimeshiftMediaKey(event, snapshot.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
+        if (source.isLive && handleTimeshiftMediaKey(event, snapshotState.value.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
         // Shared remote handling (PlayerOsdKeys); only the actions below are MPV's own.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
@@ -348,13 +360,14 @@ internal fun MpvTvheadendPlaybackSurface(
             pinchZoom = if (audioOnlyContent) null else PlayerPinchZoom(
                 key = controller,
                 enabled = panel == UnifiedPlayerPanel.NONE,
-                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor),
+                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() },
                 onChanged = {
                     resizeKey = "fit"
                     aspectKey = "auto"
                     zoomFactor = it.zoom
-                    controller.setVideoPresentation(resizeKey, null, zoomFactor)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -375,11 +388,17 @@ internal fun MpvTvheadendPlaybackSurface(
             enabled = showFpsOverlay,
             fps = playbackOverlayFps(snapshot.fps, snapshot.containerFps),
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             sourceFps = snapshot.containerFps,
             refreshHz = snapshot.displayFps ?: displayRefreshHz,
             nerdStatsVisible = showNerdOverlay,
         )
         // Drawn by PersistentPlayerOverlays above the engine, so it survives a renderer switch.
+        val osdPosition = remember(snapshotState, seek, source.isLive) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (source.isLive) snapshotState.value.positionMs else seek.positionMs
+            }
+        }
         com.ambient.tv.ui.player.PublishPlayerOsd(LiveOsdModel(
             source = source,
             channel = channel,
@@ -388,7 +407,8 @@ internal fun MpvTvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) snapshot.positionMs else seek.positionMs,
+            positionMs = 0L,
+            positionState = osdPosition,
             durationMs = snapshot.durationMs,
             playing = snapshot.isPlaying,
             loading = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
@@ -405,7 +425,7 @@ internal fun MpvTvheadendPlaybackSurface(
                 snapshot.decoder,
             ),
             seekJumpMs = seekJumpMs,
-            svpBadge = com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState),
+            svpState = snapshot.svpState,
             audioBadge = com.ambient.tv.ui.player.audioOutputBadge(controller.audioSession),
             onTogglePlayback = BackgroundPlaybackSession::userToggle,
             onSeekBy = { delta -> userSeekBy(delta); controlsVisible = true },
@@ -413,6 +433,7 @@ internal fun MpvTvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },
@@ -441,9 +462,9 @@ internal fun MpvTvheadendPlaybackSurface(
                 aspectKey = aspectKey,
                 zoomFactor = zoomFactor,
                 speed = speed,
-                onScalingChanged = { resizeKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
-                onAspectChanged = { aspectKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
-                onZoomChanged = { zoomFactor = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onScalingChanged = { panX = 0f; panY = 0f; resizeKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
+                onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it; controller.setVideoPresentation(resizeKey, if (aspectKey == "auto") null else aspectKey, zoomFactor) },
                 onSpeedChanged = if (source.isLive || controller.bitstreamPermitted) null else ({ v -> speed = v; controller.setSpeed(v) }),
                 audioOptions = audioOptions,
                 selectedAudio = selectedAudio,
@@ -454,7 +475,7 @@ internal fun MpvTvheadendPlaybackSurface(
                 sleepTimer = sleepTimer,
                 onSleepChanged = { sleepTimer = it },
                 rendererKey = rendererKey,
-                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshot.positionMs else seek.positionMs, global) },
+                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshotState.value.positionMs else seek.positionMs, global) },
                 infoLines = buildList {
                     add(stringResource(R.string.player_nerd_backend) to "MPV")
                     add(stringResource(R.string.player_playback_info) to (source.streamProfile ?: if (source.isLive) "Live TV" else "Recording"))

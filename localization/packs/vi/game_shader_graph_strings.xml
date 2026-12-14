@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Bộ lọc này cần đầu ra Vulkan gốc. Hình ảnh gốc được hiển thị cho đến khi đầu ra được kích hoạt.</string>
+    <string name="game_shader_hdr_guided">Tái tạo thử nghiệm có hướng dẫn HDR. Màu HDR gốc vẫn là tham chiếu riêng; mô hình này không được huấn luyện trực tiếp bằng HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Co giãn chính xác theo pixel</string>
+    <string name="game_shader_pack_pixel_art">Bộ nâng độ phân giải đồ họa pixel</string>
+    <string name="game_shader_pack_general">Bộ nâng độ phân giải chung và 3D</string>
+    <string name="game_shader_pack_neural">Bộ nâng độ phân giải bằng mạng nơ-ron</string>
+    <string name="game_shader_pack_interpolation">Nội suy</string>
+    <string name="game_shader_pack_classic">Bộ lọc pixel cổ điển</string>
+    <string name="game_shader_pack_vulkan_only">Chỉ Vulkan</string>
+    <string name="game_shader_pack_optional">Tùy chọn</string>
+    <string name="game_shader_pack_test_output">Kiểm tra đầu ra Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Tiếp tục trò chơi để kiểm tra bộ lọc đã chọn trước khi bật đầu ra toàn màn hình.</string>
+    <string name="game_shader_pack_use_native">Dùng đầu ra Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Hiển thị bộ lọc gốc đã xác minh ở chế độ toàn màn hình khi tiếp tục phát.</string>
+    <string name="game_shader_pack_native_unavailable">Đầu ra gốc không khả dụng với bộ lọc và cài đặt màn hình hiện tại.</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Giao diện tay cầm</string>
+    <string name="input_device_model_hint">Điều chỉnh hình ảnh và nhãn nút cho %1$s.</string>
+    <string name="input_device_model_auto">Tự động: %1$s</string>
+    <string name="input_device_model_generic">Tay cầm chung</string>
+    <string name="input_device_model_xbox">Dòng Xbox</string>
+    <string name="input_device_model_playstation">Dòng PlayStation</string>
+    <string name="input_device_model_nintendo">Dòng Nintendo</string>
+    <string name="input_device_phone_offline">Đã ghép đôi · ngoại tuyến</string>
+    <string name="input_device_phone_connected">Đã kết nối</string>
+    <string name="input_device_phone_active">Đang hoạt động · người chơi %1$d</string>
+    <string name="input_device_connect_phone">Kết nối điện thoại</string>
+    <string name="input_device_no_controller">Kết nối thiết bị hoặc ghép đôi điện thoại để gán nút.</string>
+    <string name="input_device_touch_available">Không có thiết bị ngoài nào được kết nối.</string>
+</resources>

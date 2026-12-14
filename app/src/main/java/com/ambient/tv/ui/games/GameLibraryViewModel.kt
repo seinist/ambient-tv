@@ -14,19 +14,24 @@ import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GameLibraryQuery
+import com.ambient.tv.games.library.browseConfiguration
 import com.ambient.tv.games.library.GameLibraryRepository
+import com.ambient.tv.games.library.collectCatalogSelections
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.games.library.GameLibraryBrowseCard
+import com.ambient.tv.games.library.GameLibraryBrowseIndexEntry
+import com.ambient.tv.games.library.GameLibraryBrowseSnapshot
+import com.ambient.tv.games.library.GameLibraryBrowseWindow
+import com.ambient.tv.games.library.GAME_BROWSE_QUERY_BATCH
+import com.ambient.tv.domain.model.GameBrowseItem
 import com.ambient.tv.games.metadata.GameMetadataRepository
-import com.ambient.tv.games.metadata.GameMetadataBatchException
 import com.ambient.tv.ui.files.FilesViewModel
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,16 +39,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
-enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, METADATA }
+enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, ARTWORK_PACKS, METADATA }
 
 data class GameLibraryUiState(
     val games: List<LibraryGame> = emptyList(),
@@ -66,6 +70,7 @@ data class GameLibraryUiState(
     val scanFolderName: String = "",
     val activeScanFolderId: String? = null,
     val enriching: Boolean = false,
+    val queuedScans: Int = 0,
     val removingFolders: Set<String> = emptySet(),
     val ready: Boolean = false,
     val error: String? = null,
@@ -80,24 +85,42 @@ data class GameLibraryUiState(
     val networkSaveRevision: Long = 0,
     /** Names in each system's catalog, for the name database page. */
     val nameCatalogs: Map<String, Int> = emptyMap(),
-)
+    val nameCatalogsReady: Boolean = false,
+    /** Local browse projection; RoMM retains its complete LibraryGame records. */
+    val localBrowseCards: List<GameLibraryBrowseCard>? = null,
+    val localBrowseIndex: List<GameLibraryBrowseIndexEntry>? = null,
+    val localBrowseWindow: GameLibraryBrowseWindow? = null,
+    val localBrowseNavigation: GameBrowseNavigationIndex? = null,
+) {
+    val localPresentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards.orEmpty()
+    val presentationGames: List<GameBrowseItem> get() = localBrowseIndex ?: localBrowseCards ?: games
+}
 
 /** Folder operations belong to the library, not to whichever settings or browse route
  * happens to be visible. Leaving the settings page must not cancel an ongoing scan. */
-internal fun retainGameBrowseOrder(previous: List<LibraryGame>, current: List<LibraryGame>): List<LibraryGame> {
+internal fun <T : GameBrowseItem> retainGameBrowseOrder(
+    previous: List<GameBrowseItem>,
+    current: List<T>,
+    checkpoint: () -> Unit = {},
+): List<T> {
+    checkpoint()
     if (previous.isEmpty()) return current
-    val remaining = current.associateByTo(LinkedHashMap(), LibraryGame::fileId)
-    return buildList(current.size) {
-        previous.forEach { remaining.remove(it.fileId)?.let(::add) }
-        addAll(remaining.values)
+    val remaining = LinkedHashMap<String, T>()
+    current.forEachIndexed { index, item ->
+        if (index and 255 == 0) checkpoint()
+        remaining[item.fileId] = item
     }
-}
-
-@Singleton
-class GameLibraryWork @Inject constructor() {
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    internal var job: Job? = null
-    internal val progress = MutableStateFlow(GameLibraryUiState())
+    return buildList(current.size) {
+        previous.forEachIndexed { index, item ->
+            if (index and 255 == 0) checkpoint()
+            remaining.remove(item.fileId)?.let(::add)
+        }
+        remaining.values.forEachIndexed { index, item ->
+            if (index and 255 == 0) checkpoint()
+            add(item)
+        }
+        checkpoint()
+    }
 }
 
 @HiltViewModel
@@ -109,7 +132,7 @@ class GameLibraryViewModel @Inject constructor(
     private val preferences: AppPreferences,
     @ApplicationContext private val context: Context,
     private val metadata: GameMetadataRepository,
-    private val work: GameLibraryWork = GameLibraryWork(),
+    private val work: GameLibraryWork = GameLibraryWork(library, files, metadata, context),
 ) : ViewModel() {
     private val mutable = MutableStateFlow(GameLibraryUiState())
     val state: StateFlow<GameLibraryUiState> = mutable.asStateFlow()
@@ -130,12 +153,10 @@ class GameLibraryViewModel @Inject constructor(
         libraryReadError = null
         updateScan { it.copy(error = gameOperationError(context, error, fallback)) }
     }
-    private var browse: Job? = null
+    private val pickerRequests = GameFolderPickerRequests(viewModelScope)
     // Reloads may finish after an import/scan failed. Only the read collector owns clearing
     // its own error; successful catalog refreshes must not erase operation feedback.
     private var libraryReadError: String? = null
-    private var metadataFailedGames = 0
-    private var firstMetadataFailureReason: String? = null
     private val selection = MutableStateFlow<GameLibraryQuery?>(null)
     private val refreshRevision = MutableStateFlow(0L)
 
@@ -144,31 +165,41 @@ class GameLibraryViewModel @Inject constructor(
         val query: GameLibraryQuery,
         val titleStyle: String,
         val refreshRevision: Long,
-    )
+    ) {
+        val configuration = revision.browseConfiguration()
+    }
     private data class LibraryRequest(
         val read: ReadRequest,
         val view: String,
         val gridColumns: Int,
         val listRows: Int,
     )
-    private var loadedGames: Pair<ReadRequest, List<LibraryGame>>? = null
+    private var loadedGames: Pair<ReadRequest, GameLibraryBrowseSnapshot>? = null
+    private var browseWindowJob: Job? = null
+    private var searchMaskBackfill: Job? = null
     private var loadedSystems: Pair<com.ambient.tv.games.library.GameLibraryRevision, List<String>>? = null
 
     private fun applyScanProgress(forceFeedback: Boolean = false) {
         mutable.update { state ->
             val progress = work.progress.value
+            if ((forceFeedback || progress.scanning || state.scanning) && progress.error != null)
+                libraryReadError = null
             state.copy(scanning = progress.scanning, busy = if (progress.scanning) true
                 else if (state.scanning) false else state.busy,
                 scanPhase = progress.scanPhase, scanProcessed = progress.scanProcessed,
                 scanDiscovered = progress.scanDiscovered, scanFolderName = progress.scanFolderName,
                 activeScanFolderId = progress.activeScanFolderId, enriching = progress.enriching,
+                queuedScans = progress.queuedScans, removingFolders = progress.removingFolders,
                 error = if (forceFeedback || progress.scanning || state.scanning) progress.error else state.error,
                 message = if (forceFeedback || progress.scanning || state.scanning) progress.message else state.message,
-                nameCatalogs = if (progress.nameCatalogs.isNotEmpty()) progress.nameCatalogs else state.nameCatalogs)
+                nameCatalogs = if (progress.nameCatalogsReady) progress.nameCatalogs else state.nameCatalogs,
+                nameCatalogsReady = state.nameCatalogsReady || progress.nameCatalogsReady)
         }
     }
 
     init {
+        work.resumePending()
+        applyScanProgress(forceFeedback = true)
         viewModelScope.launch {
             var wasScanning = work.progress.value.scanning
             work.progress.collect {
@@ -183,18 +214,27 @@ class GameLibraryViewModel @Inject constructor(
                 query?.let { LibraryRequest(
                     ReadRequest(library.revisionSnapshot(),
                         it.copy(sort = library.sortKey(), descending = library.sortDescending()), library.titleStyle(), refresh),
-                    library.viewStyle(), library.gridColumns(), library.listRows(),
+                    library.viewStyle(it.section), library.gridColumns(it.section), library.listRows(),
                 ) }
-            }.filterNotNull().distinctUntilChanged().conflate().collect { request ->
+            }.collectCatalogSelections({ Triple(it.read.query, it.read.titleStyle, it.read.configuration) }) { request ->
                 try { reload(request) }
-                catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
+                    // Only this model's own cancellation ends the collector. Any other
+                    // CancellationException is a failed read: ending here would leave the page
+                    // on "Loading" without chips until a new screen is created.
+                    if (error is CancellationException) currentCoroutineContext().ensureActive()
+                    if (!isCurrentRequest(request.read)) return@collectCatalogSelections
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
                     var published = false
+                    browseWindowJob?.cancel()
+                    browseWindowJob = null
+                    mutable.value.localBrowseWindow?.retire()
+                    loadedGames = null
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
-                        it.copy(games = emptyList(), ready = true,
+                        it.copy(localBrowseCards = emptyList(), localBrowseIndex = null, localBrowseWindow = null, localBrowseNavigation = null,
+                            section = request.read.query.section, query = request.read.query.search, ready = true,
                             error = if (published) message else it.error)
                     }
                     libraryReadError = message.takeIf { published }
@@ -203,34 +243,120 @@ class GameLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Configuration changes invalidate an in-flight read even for the same query.
+     * Do not compare catalog sequence here: valid scans intentionally conflate revisions.
+     */
+    private fun isCurrentRequest(read: ReadRequest): Boolean =
+        selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) == read.query &&
+            library.titleStyle() == read.titleStyle &&
+            library.revisionSnapshot().browseConfiguration() == read.configuration
+
     private suspend fun reload(request: LibraryRequest) {
-        val games = loadedGames?.takeIf { it.first == request.read }?.second
-            ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { library.games(request.read.query) }
+        if (!isCurrentRequest(request.read)) return
+        val cached = loadedGames?.takeIf { it.first == request.read }?.second
+        val snapshot = cached ?: library.browseSnapshot(
+            request.read.query, mutable.value.localBrowseWindow?.activeIds().orEmpty(),
+        )
+        // The repository may have reconciled configuration while the read was suspended.
+        // Never label that snapshot as a request for a different configuration.
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentRequest(request.read) || snapshot.revision.browseConfiguration() != request.read.configuration ||
+            snapshot.titleStyle != request.read.titleStyle) return
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
-            ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { library.systemIds() }
-        // Complete one query and conflate pending artwork revisions rather than cancelling
-        // every read. Never publish data for a category/search/sort that is no longer selected.
-        val current = selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending())
-        if (current != request.read.query || library.titleStyle() != request.read.titleStyle) return
+            ?: library.browseSystemIds()
+        // Conflate same-selection artwork revisions; obsolete section/search/sort reads are cancelled.
+        // Never publish data for a category/search/sort that is no longer selected.
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentRequest(request.read)) return
         val sameSelection = loadedGames?.first?.let {
             it.query == request.read.query && it.titleStyle == request.read.titleStyle
         } == true
         // Preserve the order of already visible IDs during enrichment. Names and
         // covers update in place; the final catalog refresh restores the selected sort.
-        val displayGames = if (work.progress.value.scanning && sameSelection)
-            retainGameBrowseOrder(mutable.value.games, games) else games
-        loadedGames = request.read to games
+        val retainOrder = work.progress.value.scanning && sameSelection
+        val previous = mutable.value.localPresentationGames
+        // A view-only request reuses the already published order/navigation data.
+        // On catalog revisions, both retention of scan order and O(n) navigation work
+        // run off Main, with cancellation before accepting the next snapshot.
+        val prepared = if (cached != null) {
+            Triple(mutable.value.localBrowseCards, mutable.value.localBrowseIndex,
+                checkNotNull(mutable.value.localBrowseNavigation))
+        } else withContext(Dispatchers.Default) {
+            val context = currentCoroutineContext()
+            val cards = snapshot.cards?.let { if (retainOrder) retainGameBrowseOrder(previous, it) { context.ensureActive() } else it }
+            val index = snapshot.index?.let { if (retainOrder) retainGameBrowseOrder(previous, it) { context.ensureActive() } else it }
+            Triple(cards, index, gameBrowseNavigationIndex(index ?: cards.orEmpty(), request.read.query.section) {
+                context.ensureActive()
+            })
+        }
+        currentCoroutineContext().ensureActive()
+        if (!isCurrentRequest(request.read)) return
+        val (displayCards, displayIndex, navigation) = prepared
+        val window = if (snapshot.index == null) null else if (cached != null) {
+            checkNotNull(mutable.value.localBrowseWindow)
+        } else GameLibraryBrowseWindow(snapshot.initialCards)
+        if (cached == null) {
+            browseWindowJob?.cancel()
+            mutable.value.localBrowseWindow?.retire()
+            browseWindowJob = window?.let { loadBrowseWindows(it, snapshot.revision, snapshot.titleStyle) }
+        }
+        // Retain the published order, not a second full SQL-order list during scans.
+        // The window exclusively owns the seed and subsequent hydrated cards.
+        loadedGames = request.read to snapshot.copy(cards = displayCards, index = displayIndex, initialCards = emptyList())
         loadedSystems = systemsRevision to systems
         val previousReadError = libraryReadError
         mutable.update { it.copy(
-            games = displayGames, systems = systems, folders = library.folders(), sources = files.sources(),
+            localBrowseCards = displayCards, localBrowseIndex = displayIndex, localBrowseWindow = window,
+            localBrowseNavigation = navigation,
+            section = request.read.query.section, query = request.read.query.search,
+            systems = systems, folders = library.folders(), sources = files.sources(),
             view = request.view, gridColumns = request.gridColumns, listRows = request.listRows,
             titleStyle = request.read.titleStyle, sortKey = request.read.query.sort,
             sortDescending = request.read.query.descending, ready = true,
             error = it.error.takeUnless { error -> previousReadError != null && error == previousReadError },
         ) }
         libraryReadError = null
+        if (request.read.query.limit == null && snapshot.entries.isNotEmpty() && searchMaskBackfill == null) {
+            searchMaskBackfill = viewModelScope.launch {
+                try { library.backfillSearchMasks() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { timber.log.Timber.w(error, "Game search index maintenance unavailable") }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        browseWindowJob?.cancel()
+        mutable.value.localBrowseWindow?.retire()
+        super.onCleared()
+    }
+
+    private fun loadBrowseWindows(
+        window: GameLibraryBrowseWindow,
+        revision: com.ambient.tv.games.library.GameLibraryRevision,
+        style: String,
+    ): Job = viewModelScope.launch {
+        // StateFlow conflates demand changes. Finish one bounded batch; subsequent batches
+        // recheck live leases. Replacing the whole snapshot cancels this owner immediately.
+        window.demands.collect { requested ->
+            try {
+                for (batch in requested.chunked(GAME_BROWSE_QUERY_BATCH)) {
+                    val missing = window.missing(batch)
+                    if (missing.isEmpty()) continue
+                    val cards = library.browseWindowCards(missing, revision, style) ?: break
+                    currentCoroutineContext().ensureActive()
+                    if (library.titleStyle() != style ||
+                        library.revisionSnapshot().browseConfiguration() != revision.browseConfiguration()) break
+                    window.install(cards)
+                }
+            } catch (cancelled: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                timber.log.Timber.w(cancelled, "Game browse window interrupted")
+            } catch (error: Exception) {
+                timber.log.Timber.w(error, "Game browse window unavailable")
+            }
+        }
     }
 
     /** Management needs folder/source configuration, not every hydrated game or cover. */
@@ -240,16 +366,14 @@ class GameLibraryViewModel @Inject constructor(
 
     fun section(value: String) {
         metadata.startCoverRecovery()
-        mutable.update { it.copy(section = value) }
         selection.update { (it ?: GameLibraryQuery(search = mutable.value.query)).copy(section = value, limit = null) }
     }
     fun query(value: String) {
-        mutable.update { it.copy(query = value) }
         selection.update { it?.copy(search = value) }
     }
     fun wireGuardConfigured(): Boolean = preferences.wireGuardProfile() != null
-    fun view(value: String) = library.setViewStyle(value)
-    fun gridColumns(value: Int) = library.setGridColumns(value)
+    fun view(value: String) = library.setViewStyle(value, mutable.value.section)
+    fun gridColumns(value: Int) = library.setGridColumns(value, mutable.value.section)
     fun listRows(value: Int) = library.setListRows(value)
     fun titleStyle(value: String) = library.setTitleStyle(value)
     fun sort(value: String) = library.setSortKey(value)
@@ -276,7 +400,7 @@ class GameLibraryViewModel @Inject constructor(
                         ?: throw java.io.FileNotFoundException("DAT file is unavailable")
                 }
                 val catalogSizes = library.datCatalogSizes()
-                updateScan { it.copy(nameCatalogs = catalogSizes) }
+                updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 catalogsCurrent = true
                 scanFoldersWithNames(systemId)
                 updateScan { it.copy(message = context.getString(R.string.game_catalog_imported, count)) }
@@ -288,7 +412,23 @@ class GameLibraryViewModel @Inject constructor(
             finally { finishNameDatabaseWork(refreshCatalogs = !catalogsCurrent) }
         }
     }
-    fun favorite(game: LibraryGame) = editCatalog { library.setFavorite(game.fileId, !game.favorite) }
+    fun favorite(game: GameBrowseItem) = editCatalog { library.setFavorite(game.fileId, !game.favorite) }
+
+    /** Resolve an explicitly activated card to the current complete offline ROM record. */
+    internal suspend fun resolveBrowseGame(fileId: String): LibraryGame? {
+        return try {
+            library.browseGame(fileId).also { game ->
+                currentCoroutineContext().ensureActive()
+                if (game == null) showError(IllegalStateException("Game no longer in library"), R.string.game_error_library)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            showError(error, R.string.game_error_library)
+            null
+        }
+    }
 
     /** Only when selecting a game: probe a manually-wakeable NAS before opening Libretro. */
     fun requestPlay(game: LibraryGame, start: () -> Unit) {
@@ -322,15 +462,16 @@ class GameLibraryViewModel @Inject constructor(
 
     fun remove(folder: GameLibraryFolder) {
         if (folder.id in mutable.value.removingFolders) return
-        mutable.update { it.copy(removingFolders = it.removingFolders + folder.id, error = null) }
-        viewModelScope.launch {
+        updateScan { it.copy(removingFolders = it.removingFolders + folder.id, error = null) }
+        work.removeQueued(folder.id)
+        work.scope.launch {
             try {
                 if (work.progress.value.activeScanFolderId == folder.id) scan?.cancelAndJoin()
                 metadata.cancelFolder(folder.id)
                 withContext(Dispatchers.IO) { library.removeFolder(folder.id) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showError(error, R.string.game_error_remove) }
-            finally { mutable.update { it.copy(removingFolders = it.removingFolders - folder.id) } }
+            finally { updateScan { it.copy(removingFolders = it.removingFolders - folder.id) } }
         }
     }
     fun changeFolderSystem(folder: GameLibraryFolder, systemId: String) {
@@ -343,7 +484,7 @@ class GameLibraryViewModel @Inject constructor(
             try {
                 metadata.cancelFolder(folder.id)
                 val updated = withContext(Dispatchers.IO) { library.changeFolderSystem(folder.id, systemId) }
-                scanAndEnrich(updated, scanFiles = true)
+                work.enqueue(listOf(GameLibraryWork.Request(updated.id, true)))
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showScanError(error, R.string.game_error_update) }
             finally { updateScan { it.copy(busy = false, scanning = false,
@@ -361,7 +502,7 @@ class GameLibraryViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     files.removeSource(source.id)
                     if (source.kind == "local" && files.sources().none { it.treeUri == source.treeUri }) {
-                        runCatching {
+                        runBestEffort {
                             context.contentResolver.releasePersistableUriPermission(
                                 Uri.parse(source.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
@@ -428,11 +569,11 @@ class GameLibraryViewModel @Inject constructor(
             finally { mutable.update { it.copy(savingNetworkSource = false) } }
         }
     }
-    fun cancelScan() = scan?.cancel()
+    fun cancelScan() = work.cancelAll()
 
     /** Aggregate favorites/recent are local catalog filters; only All explicitly scans every source. */
     fun refreshSection() {
-        val section = mutable.value.section
+        val section = selection.value?.section ?: mutable.value.section
         when (section) {
             "all" -> scanAll()
             "favorites", "recent" -> refreshRevision.update { it + 1 }
@@ -441,41 +582,26 @@ class GameLibraryViewModel @Inject constructor(
     }
 
     fun scanAll(systemId: String? = null) {
-        if (scan?.isCompleted == false) return
-        scan = work.scope.launch {
-            resetMetadataFailures()
-            updateScan { it.copy(busy = true, scanning = true,
-                scanPhase = GameLibraryScanPhase.FILES, scanProcessed = 0, scanDiscovered = 0,
-                error = null, message = null) }
-            try {
-                scanEveryFolder(systemId)
-                refreshRevision.update { it + 1 }
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { showScanError(error, R.string.game_error_scan) }
-            finally { updateScan { it.copy(busy = false, scanning = false,
-                activeScanFolderId = null, enriching = false) } }
-        }
-    }
-
-    private suspend fun scanEveryFolder(systemId: String? = null) {
-        val indexed = systemId?.let { library.foldersWithSystem(it) }.orEmpty()
-        for (folder in library.folders()) {
-            // Only assigned folders and auto folders already known to contain this system.
-            if (systemId != null && folder.systemId != systemId &&
-                !(folder.systemId == "auto" && folder.id in indexed)) continue
-            // A folder may have been removed while another NAS was being scanned.
-            if (folder.id in mutable.value.removingFolders || library.folders().none { it.id == folder.id }) continue
-            scanAndEnrich(folder, scanFiles = true, systemId = systemId.takeIf { folder.systemId == "auto" })
-            // Each committed scan emits a catalog revision. The single query collector
-            // publishes this folder immediately using the current section/search.
+        // The lookup and enqueue outlive the requesting page.
+        work.scope.launch {
+            val indexed = systemId?.let { library.foldersWithSystem(it) }.orEmpty()
+            work.enqueue(library.folders().filter { folder ->
+                systemId == null || folder.systemId == systemId ||
+                    (folder.systemId == "auto" && folder.id in indexed)
+            }.map { GameLibraryWork.Request(it.id, true, systemId.takeIf { _ -> it.systemId == "auto" }) })
         }
     }
 
     fun refreshNameCatalogs() {
         viewModelScope.launch {
             try {
+                // A scan owns its catalog result; do not overwrite it with an earlier read.
+                val before = work.progress.value
                 val catalogSizes = library.datCatalogSizes()
-                mutable.update { it.copy(nameCatalogs = catalogSizes) }
+                work.progress.update {
+                    if (it === before) it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) else it
+                }
+                applyScanProgress()
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showError(error, R.string.game_error_library) }
@@ -487,7 +613,7 @@ class GameLibraryViewModel @Inject constructor(
      * [systemId] or for all systems in the library, then rescans the folders they change so games
      * get their exact names (and with them Libretro box art and better matches elsewhere).
      */
-    fun loadNameDatabases(systemId: String? = null) {
+    fun loadNameDatabases(systemId: String? = null, onlyMissing: Boolean = false) {
         if (scan?.isCompleted == false) return
         scan = work.scope.launch {
             resetMetadataFailures()
@@ -496,11 +622,11 @@ class GameLibraryViewModel @Inject constructor(
                 scanProcessed = 0, scanDiscovered = 0, message = null) }
             var catalogsCurrent = false
             try {
-                val result = metadata.loadNameDatabases(systemId?.let(::listOf)) { done, total ->
+                val result = metadata.loadNameDatabases(systemId?.let(::listOf), onlyMissing = onlyMissing, respectRemoved = false) { done, total ->
                     updateScan { it.copy(scanProcessed = done, scanDiscovered = total) }
                 }
                 val catalogSizes = library.datCatalogSizes()
-                updateScan { it.copy(nameCatalogs = catalogSizes) }
+                updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 catalogsCurrent = true
                 if (result.systems == 0) {
                     updateScan { it.copy(message = context.getString(R.string.game_name_databases_none)) }
@@ -533,10 +659,29 @@ class GameLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Enrich indexed games only: no ROM header reads, NAS listings or name downloads. */
+    fun refreshAllMetadata() {
+        work.enqueue(library.folders().map { GameLibraryWork.Request(it.id, false) })
+    }
+
+    fun removeNameDatabases(systemId: String?) {
+        if (scan?.isCompleted == false) return
+        scan = work.scope.launch {
+            updateScan { it.copy(busy = true, scanning = true, error = null, message = null,
+                scanPhase = GameLibraryScanPhase.NAME_DATABASES, scanProcessed = 0, scanDiscovered = 0) }
+            try {
+                metadata.removeNameDatabases(systemId)
+                updateScan { it.copy(message = context.getString(R.string.game_name_databases_removed)) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { showScanError(error, R.string.game_error_library) }
+            finally { finishNameDatabaseWork(refreshCatalogs = true) }
+        }
+    }
+
     private fun nameDatabaseErrorFallback(loadingError: Int): Int = when (mutable.value.scanPhase) {
         GameLibraryScanPhase.NAME_DATABASES -> loadingError
         GameLibraryScanPhase.FILES, GameLibraryScanPhase.MATCHING_NAMES -> R.string.game_error_scan
-        GameLibraryScanPhase.METADATA -> R.string.game_error_search
+        GameLibraryScanPhase.ARTWORK_PACKS, GameLibraryScanPhase.METADATA -> R.string.game_error_search
     }
 
     private suspend fun finishNameDatabaseWork(refreshCatalogs: Boolean) {
@@ -546,7 +691,7 @@ class GameLibraryViewModel @Inject constructor(
                 // or fails. Publish those counts without replacing the operation's actual error.
                 try {
                     val catalogSizes = library.datCatalogSizes()
-                    updateScan { it.copy(nameCatalogs = catalogSizes) }
+                    updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 } catch (_: Exception) { /* Keep the last counts if the database cannot be read. */ }
             }
         } finally {
@@ -577,87 +722,15 @@ class GameLibraryViewModel @Inject constructor(
     }
 
     private fun startFolderWork(folder: GameLibraryFolder, scanFiles: Boolean) {
-        if (scan?.isCompleted == false) return
-        if (folder.id in mutable.value.removingFolders) return
-        scan = work.scope.launch {
-            resetMetadataFailures()
-            updateScan { it.copy(busy = true, scanning = true, scanProcessed = 0,
-                scanPhase = if (scanFiles) GameLibraryScanPhase.FILES else GameLibraryScanPhase.METADATA,
-                scanDiscovered = 0, scanFolderName = folder.path, error = null, message = null) }
-            try {
-                scanAndEnrich(folder, scanFiles)
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) {
-                showScanError(error, if (scanFiles) R.string.game_error_scan else R.string.game_error_search)
-            }
-            finally { updateScan { it.copy(busy = false, scanning = false,
-                activeScanFolderId = null, enriching = false) } }
-        }
+        work.enqueue(listOf(GameLibraryWork.Request(folder.id, scanFiles)))
     }
 
     private suspend fun scanAndEnrich(folder: GameLibraryFolder, scanFiles: Boolean,
-                                      matchingNames: Boolean = false, systemId: String? = null) {
-        updateScan { it.copy(activeScanFolderId = folder.id,
-            scanPhase = when {
-                !scanFiles -> GameLibraryScanPhase.METADATA
-                matchingNames -> GameLibraryScanPhase.MATCHING_NAMES
-                else -> GameLibraryScanPhase.FILES
-            },
-            scanFolderName = folder.path.ifBlank {
-                files.sources().firstOrNull { it.id == folder.sourceId }?.name
-                    ?: context.getString(R.string.game_folder_fallback)
-            },
-            scanProcessed = 0, scanDiscovered = 0, enriching = !scanFiles) }
-        if (scanFiles) {
-            val assigned = systemId ?: folder.systemId.takeUnless { it == "auto" }
-            // A remote catalog download must never delay the first raster.
-            val remote = files.sources().firstOrNull { it.id == folder.sourceId }?.kind != "local"
-            if (assigned != null && !remote) metadata.prepareNameCatalogs(listOf(assigned), automatic = true)
-            library.scan(folder.id, systemId = systemId) { processed, known ->
-                updateScan { it.copy(scanProcessed = processed, scanDiscovered = known) }
-            }
-            if ((assigned == null || remote) && library.folders().any { it.id == folder.id }) {
-                val detected = assigned?.let(::listOf)
-                    ?: library.indexedSystems().filter { folder.id in library.foldersWithSystem(it) }
-                val loaded = metadata.prepareNameCatalogs(detected, automatic = true)
-                // Import already resolves cached archive CRCs. Local folders may need one
-                // additional pass; remote folders use DAT filename matching without relisting.
-                if (!remote && loaded.any(com.ambient.tv.games.metadata.GameNameDatabases::usesChecksums) &&
-                    folder.id !in mutable.value.removingFolders && library.folders().any { it.id == folder.id }) {
-                    updateScan { it.copy(scanPhase = GameLibraryScanPhase.MATCHING_NAMES,
-                        scanProcessed = 0, scanDiscovered = 0) }
-                    library.scan(folder.id, systemId = systemId) { processed, known ->
-                        updateScan { it.copy(scanProcessed = processed, scanDiscovered = known) }
-                    }
-                }
-            }
-            val sizes = library.datCatalogSizes()
-            updateScan { it.copy(nameCatalogs = sizes) }
-        }
-        if (folder.id in mutable.value.removingFolders || library.folders().none { it.id == folder.id }) return
-        updateScan { it.copy(enriching = true, scanPhase = GameLibraryScanPhase.METADATA,
-            scanProcessed = 0, scanDiscovered = 0) }
-        if (scanFiles) metadata.importLocalFolder(folder.id, systemId = systemId)
-        try {
-            metadata.enrichFolder(folder.id, automatic = scanFiles, systemId = systemId, maxParallelism = 2) { processed, known ->
-                updateScan { it.copy(scanProcessed = processed, scanDiscovered = known) }
-            }
-        } catch (error: GameMetadataBatchException) {
-            // The folder was fully attempted. Keep its partial result visible while other
-            // folders continue, and accumulate counts for this operation instead of replacing them.
-            metadataFailedGames += error.failedGames
-            if (firstMetadataFailureReason == null) firstMetadataFailureReason =
-                gameOperationError(context, error.firstFailure, R.string.game_error_search)
-            libraryReadError = null
-            updateScan { it.copy(error = context.getString(R.string.game_metadata_partial_failure,
-                metadataFailedGames, firstMetadataFailureReason)) }
-        }
-    }
+        matchingNames: Boolean = false, systemId: String? = null) =
+        work.scanAndEnrich(folder, scanFiles, matchingNames, systemId)
 
-    private fun resetMetadataFailures() {
-        metadataFailedGames = 0
-        firstMetadataFailureReason = null
-    }
+    private fun resetMetadataFailures() = work.resetMetadataFailures()
+
     /** Persist the exact SAF tree grant and register it with Files, just like video folders. */
     fun addLocalSource(uri: Uri) {
         try {
@@ -696,42 +769,53 @@ class GameLibraryViewModel @Inject constructor(
         return true
     }
     fun closePicker() {
-        browse?.cancel()
+        pickerRequests.cancel()
         mutable.update { it.copy(selectedSource = null, browsedPaths = emptyList(),
             directoryEntries = emptyList(), browsing = false, error = null) }
     }
-    private fun browseAt(source: FileSource, path: String) {
-        browse?.cancel()
-        browse = viewModelScope.launch {
+
+    private fun browseAt(source: FileSource, path: String, wakeFirst: Boolean = false) {
+        pickerRequests.replace(
+            onFinished = { mutable.update { it.copy(browsing = false) } },
+            coalesceKey = if (wakeFirst) source to path else null,
+        ) { owns ->
             mutable.update { it.copy(browsing = true, error = null) }
+            var waking = wakeFirst
             try {
-                val items = withContext(Dispatchers.IO) {
-                    access.list(source, path, 300) { false }
+                if (waking) {
+                    val awake = library.wakeSource(source.id)
+                    currentCoroutineContext().ensureActive()
+                    if (!owns() || !awake) return@replace
+                    waking = false
                 }
+                // FileAccess already performs interruptible IO. The final lambda is a
+                // file filter (not cancellation); retain the directory-only listing.
+                val items = access.list(source, path, 300) { false }
+                currentCoroutineContext().ensureActive()
+                if (!owns()) return@replace
                 libraryReadError = null
                 mutable.update { it.copy(directoryEntries = items.entries.filter(FileEntry::directory),
                     error = if (items.more) context.getString(R.string.game_folder_more) else null) }
             } catch (error: CancellationException) { throw error }
             catch (error: Exception) {
-                val message = gameOperationError(context, error, FilesViewModel.errorMessage(error))
-                libraryReadError = null
-                mutable.update { it.copy(error = message, directoryEntries = emptyList()) }
+                currentCoroutineContext().ensureActive()
+                if (!owns()) return@replace
+                if (waking) showError(error, R.string.files_wake_timeout)
+                else {
+                    val message = gameOperationError(context, error, FilesViewModel.errorMessage(error))
+                    libraryReadError = null
+                    mutable.update { it.copy(error = message, directoryEntries = emptyList()) }
+                }
             }
-            finally { mutable.update { it.copy(browsing = false) } }
         }
     }
 
     fun wakeCurrentSource() {
-        val source = mutable.value.selectedSource ?: return
+        val state = mutable.value
+        val source = state.selectedSource ?: return
+        val path = state.browsedPaths.lastOrNull()?.first ?: return
         if (source.wolMac.isBlank()) return
-        viewModelScope.launch {
-            mutable.update { it.copy(browsing = true, error = null) }
-            try {
-                if (library.wakeSource(source.id)) browseAt(source, mutable.value.browsedPaths.last().first)
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { showError(error, R.string.files_wake_timeout) }
-            finally { mutable.update { it.copy(browsing = false) } }
-        }
+        browseAt(source, path, wakeFirst = true)
     }
 
     fun assign(systemId: String): Boolean {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Ismeretlen</string>
+    <string name="game_audio_format_metric">Játékhang formátuma</string>
+    <string name="game_audio_queue_metric">Játékhang pufferelése</string>
+    <string name="game_audio_drops_metric">Elveszett játékhang-keretek</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d csat.</string>
+    <string name="game_audio_device_line">Eszköz %1$s · blokk %2$s · callback %3$s keret</string>
+    <string name="game_audio_queue_line">Alkalmazássor: %1$.1f ms (%2$d/%3$d keret)</string>
+    <string name="game_audio_sink_buffer_line">Kimeneti puffer mérete: %1$.1f ms (nem kimeneti késleltetés)</string>
+    <string name="game_audio_drops_line">Hiányzó %1$d · eldobott %2$d PCM-keret · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Játékhang időzítése</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Becsült kimeneti késleltetés %1$s · újramintavételezési arány %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d minta)</string>
+</resources>

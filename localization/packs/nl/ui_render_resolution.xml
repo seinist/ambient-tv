@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Interfaceresolutie</string>
+    <string name="settings_ui_render_resolution_system">Systeemstandaard</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Schermresolutie</string>
+    <string name="settings_ui_render_resolution_system_hint">Gebruikt de interfaceresolutie van het systeem.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Beperkt de interface tot 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Toont de interface op de schermresolutie.</string>
+    <string name="settings_ui_render_resolution_restart">Geldt vanaf de volgende start van de app.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR voor de interface vereist de systeemresolutie.</string>
+    <string name="settings_ui_render_resolution_unavailable">Een afzonderlijke interfaceresolutie vereist Android 12 of hoger.</string>
+</resources>

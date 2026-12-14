@@ -4,4 +4,6 @@
     <string name="offline_detail_connection_description">Für Wiedergabe und weitere Details erneut verbinden.</string>
     <string name="offline_detail_retry">Erneut versuchen</string>
     <string name="offline_detail_checking">Verbindung wird geprüft…</string>
+    <string name="offline_detail_waking">Wird geweckt…</string>
+    <string name="offline_detail_wake_description">Der Server schläft. Weck ihn auf, um abzuspielen und alle Details zu sehen.</string>
 </resources>

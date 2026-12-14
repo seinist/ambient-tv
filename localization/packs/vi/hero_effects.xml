@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Cực quang</string>
+    <string name="settings_home_hero_cinema">Ánh sáng rạp chiếu</string>
+    <string name="settings_home_hero_prism">Lăng kính</string>
+    <string name="settings_home_hero_dusk">Hoàng hôn</string>
+    <string name="settings_home_hero_ember">Than hồng</string>
+    <string name="settings_home_hero_tide">Thủy triều</string>
+    <string name="settings_home_hero_focus">Tiêu điểm</string>
+    <string name="settings_home_hero_moon">Ánh trăng</string>
+    <string name="settings_home_hero_mist">Sương mù</string>
+    <string name="settings_home_hero_candle">Ánh nến</string>
+    <string name="settings_home_hero_stardust">Bụi sao</string>
+    <string name="settings_home_hero_projector">Máy chiếu</string>
+    <string name="settings_home_hero_breath">Nhịp thở màu sắc</string>
+</resources>

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
 import com.ambient.tv.data.local.ClockSettings
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.games.library.GameLibraryBrowseCard
 import com.ambient.tv.ui.common.LocalClockSettings
 import com.ambient.tv.ui.common.FilterBarSetting
 import com.ambient.tv.ui.common.LocalFilterBarSetting
@@ -68,6 +69,21 @@ class GameLibraryPresentationTest {
         systemId = system, title = "Super Mario World", internalTitle = null,
         size = 123, modified = 1, favorite = false, lastPlayed = 0, metadataYear = 1990,
     )
+
+    @Test fun localBrowseProjectionDoesNotReplaceRommGameRecords() {
+        val remote = game("romm")
+        val local = GameLibraryBrowseCard(
+            fileId = "local", systemId = "snes", title = "Local", filename = "local.sfc",
+            favorite = false, metadataYear = null, coverPath = null, backdropPath = null,
+            metadataRegion = null, coverAspectRatio = 1.5f,
+        )
+        val remoteState = GameLibraryUiState(games = listOf(remote))
+        assertEquals(listOf(remote), remoteState.presentationGames)
+        val localState = GameLibraryUiState(localBrowseCards = listOf(local))
+        assertTrue(localState.games.isEmpty())
+        assertEquals(listOf(local), localState.presentationGames)
+        assertTrue(remoteState.copy(localBrowseCards = emptyList()).presentationGames.isEmpty())
+    }
 
     private class Actions {
         var selections = 0
@@ -174,7 +190,7 @@ class GameLibraryPresentationTest {
         rule.waitForIdle()
         press(AndroidKeyEvent.KEYCODE_DPAD_CENTER, repeat = true)
         rule.onNodeWithTag("game-favorite:snes-game")
-            .performSemanticsAction(SemanticsActions.RequestFocus) { it() }
+            .performSemanticsAction(SemanticsActions.RequestFocus) { val _ = it() }
         rule.waitForIdle()
         press(AndroidKeyEvent.KEYCODE_DPAD_CENTER, repeat = true)
         rule.runOnIdle {
@@ -223,6 +239,42 @@ class GameLibraryPresentationTest {
             assertEquals(cover.center.x, emblem.center.x, 1f)
             assertTrue(emblem.top >= cover.top && emblem.bottom <= cover.bottom)
         }
+    }
+
+    @Test fun landscapeCardsKeepWideStageEvenForPortraitCover() {
+        val entry = game("portrait", "psp").copy(coverWidth = 240, coverHeight = 400)
+        rule.setContent {
+            AmbientTvTheme {
+                GameTile(entry, modifier = Modifier.width(220.dp), artworkSlotAspectRatio = GAME_LANDSCAPE_RATIO,
+                    landscape = true, onPlay = {}, onInfo = {}, onFocus = {}, onRequester = {}, onDisposed = {})
+            }
+        }
+        val artwork = rule.onNodeWithTag("game-cover:portrait", useUnmergedTree = true).bounds()
+        assertEquals(GAME_LANDSCAPE_RATIO, artwork.width / artwork.height, .02f)
+    }
+
+    @Test fun shortGameTitleIsCenteredWithinReservedTwoLineArea() {
+        rule.setContent {
+            AmbientTvTheme {
+                Row {
+                    GameCenteredCardTitle("Mario", Modifier.width(130.dp).testTag("short-title-slot"))
+                    GameCenteredCardTitle("Super Mario World and the Lost Levels",
+                        Modifier.width(130.dp).testTag("long-title-slot"))
+                }
+            }
+        }
+        val short = rule.onNodeWithTag("short-title-slot", useUnmergedTree = true).bounds()
+        val long = rule.onNodeWithTag("long-title-slot", useUnmergedTree = true).bounds()
+        val shortText = rule.onNodeWithText("Mario", useUnmergedTree = true).bounds()
+        assertEquals(long.height, short.height, 2f)
+        assertEquals(short.center.y, shortText.center.y, 1f)
+        assertTrue(shortText.height < short.height)
+    }
+
+    @Test fun previewRatioUsesNativeSystemOrActualCoverDimensions() {
+        assertEquals(1.4f, gameLibraryCoverPreviewRatio(emptyList(), "snes"), .001f)
+        assertEquals(.58f, gameLibraryCoverPreviewRatio(emptyList(), "psp"), .001f)
+        assertEquals(.6f, gameLibraryCoverPreviewRatio(listOf(game().copy(coverWidth = 240, coverHeight = 400)), "snes"), .001f)
     }
 
     @Test fun unusualArtworkFitsItsStageWithoutChangingTheSourceRatio() {
@@ -337,7 +389,7 @@ class GameLibraryPresentationTest {
         // Sorting follows layout, density and title controls in the scrollable common panel.
         rule.onNodeWithText(rule.activity.getString(R.string.library_sort)).performScrollTo().assertIsDisplayed()
         rule.onNode(action(R.string.library_filter_bar)).performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.runOnIdle { assertTrue(fixture.filterBarShown) }
         rule.onNodeWithTag("games-sort-bar").assertIsDisplayed()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

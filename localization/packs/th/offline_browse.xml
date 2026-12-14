@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">เชื่อมต่ออีกครั้งเพื่อเล่นและเข้าถึงรายการบันทึก</string>
+    <string name="offline_browse_no_cache_title">ยังไม่มีเนื้อหาที่โหลด</string>
+    <string name="offline_browse_no_cache_body">เชื่อมต่ออีกครั้งเพื่อโหลดเนื้อหา</string>
+    <string name="offline_browse_section_unavailable">เนื้อหาไม่พร้อมใช้งานในขณะนี้</string>
+    <string name="offline_browse_section_unavailable_body">เชื่อมต่ออีกครั้งเพื่อโหลดส่วนนี้</string>
+    <string name="offline_browse_programme_unavailable">ข้อมูลรายการไม่พร้อมใช้งาน</string>
+    <string name="offline_browse_search_unavailable">ไม่สามารถค้นหาบางแหล่งได้</string>
+    <string name="offline_browse_actions_unavailable">เชื่อมต่ออีกครั้งเพื่อทำการเปลี่ยนแปลง</string>
+    <string name="offline_browse_action_unconfirmed">ยังไม่ได้ยืนยันการเปลี่ยนแปลง โปรดรีเฟรชก่อนลองอีกครั้ง</string>
+</resources>

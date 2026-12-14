@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">เสียงเมนู</string>
+    <string name="settings_nav_sounds_page_hint">เสียงเมนู ระดับเสียง และเครื่องมือแก้ไขเสียง</string>
+    <string name="settings_nav_sounds_draft_hint">การเปลี่ยนแปลงจะบันทึกพร้อมกับการตั้งค่า คุณยังฟังตัวอย่างได้แม้ปิดเสียงเมนู</string>
+</resources>

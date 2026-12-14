@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Források és hálózat</string>
+    <string name="settings_system_tunnel_import">Konfiguráció importálása</string>
+    <string name="settings_system_tunnel_status">Alagút és állapot</string>
+    <string name="settings_system_server_account">Kiszolgálók és bejelentkezés</string>
+    <string name="settings_system_connection_start">Kapcsolat és indítás</string>
+    <string name="settings_system_library_display">Médiatár és megjelenés</string>
+    <string name="settings_system_server_access">Kiszolgáló és hozzáférés</string>
+    <string name="settings_system_menu_home">Menü és kezdőképernyő</string>
+    <string name="settings_system_live_playback">Élő TV lejátszása</string>
+    <string name="settings_system_account_setup">Fiók és beállítás</string>
+    <string name="settings_system_device_playback">Eszköz és lejátszás</string>
+    <string name="settings_system_menu_display">Menü és megjelenés</string>
+    <string name="settings_system_playback">Lejátszás</string>
+    <string name="settings_system_menu_start">Menü és kezdőszakasz</string>
+    <string name="settings_system_video_quality">Videóminőség</string>
+    <string name="settings_system_network_buffer">Hálózat és pufferelés</string>
+    <string name="settings_system_account_devices">Fiók és eszközök összekapcsolása</string>
+    <string name="settings_system_sources_devices">Források és eszközök</string>
+    <string name="settings_system_wake_servers">Kiszolgálók ébresztése</string>
+    <string name="settings_system_wake_behaviour">Wake-on-LAN működése</string>
+    <string name="settings_system_receiver_identity">Fogadó és eszköznév</string>
+    <string name="settings_system_receiver_access">Hozzáférés és megbízható küldők</string>
+    <string name="settings_system_connection_pairing">Kapcsolat és párosítás</string>
+    <string name="settings_system_receiver_background">Fogadó és háttérben indítás</string>
+    <string name="settings_system_connection_network">Kapcsolat és hálózat</string>
+    <string name="settings_system_wake_device">Eszköz ébresztése</string>
+    <string name="settings_system_paired_tvs">Párosított tévék</string>
+    <string name="settings_system_device_management">Eszköz kezelése</string>
+    <string name="settings_system_playlists_sources">Lejátszási listák és források</string>
+    <string name="settings_system_source">Forrás</string>
+    <string name="settings_system_programme_guide">Műsorújság</string>
+    <string name="settings_system_connection_options">Kapcsolati beállítások</string>
+</resources>

@@ -7,6 +7,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class HdrOutputPolicyTest {
+    @Test fun surfaceHdrTransferNeedsExplicitWideColorAndPqOrHlg() {
+        fun data(standard: Int, transfer: Int, range: Int) =
+            (standard shl 16) or (transfer shl 22) or (range shl 27)
+        for (standard in 0..63) for (transfer in 0..31) for (range in 0..7) {
+            val expected = if (standard in 6..7 && range in 1..2) when (transfer) {
+                7 -> HdrStandard.HDR10
+                8 -> HdrStandard.HLG
+                else -> null
+            } else null
+            assertEquals("dataspace $standard/$transfer/$range", expected,
+                hdrSurfaceTransferStandard(data(standard, transfer, range)))
+        }
+        assertNull(hdrSurfaceTransferStandard(0))
+    }
+
+    @Test fun runtimeHdrRequiresCompatibleProducerTransferWithoutMetadataUpgrade() {
+        val tags = listOf(null, HdrStandard.HDR10, HdrStandard.HLG, HdrStandard.HDR10_PLUS, HdrStandard.DOLBY_VISION)
+        for (expected in tags) for (tagged in tags) {
+            val result = when (expected) {
+                HdrStandard.HDR10, HdrStandard.HDR10_PLUS -> if (tagged == HdrStandard.HDR10) tagged else null
+                HdrStandard.HLG -> if (tagged == HdrStandard.HLG) tagged else null
+                HdrStandard.DOLBY_VISION -> if (tagged in listOf(HdrStandard.HDR10, HdrStandard.HLG)) tagged else null
+                null -> null
+            }
+            assertEquals("$expected / $tagged", result, compatibleHdrTransfer(expected, tagged))
+        }
+    }
+
     @Test fun nativeSurfaceOnlyWhenTheDisplaySupportsTheHdrTransfer() {
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10, setOf(HdrStandard.HDR10)))
         assertTrue(nativeHdrSurfacePreferred(HdrStandard.HDR10_PLUS, setOf(HdrStandard.HDR10)))
@@ -62,5 +90,31 @@ class HdrOutputPolicyTest {
         assertEquals(HdrStandard.HDR10, dolbyVisionBaseLayer("Dolby Vision/HDR10"))
         assertEquals(HdrStandard.HLG, dolbyVisionBaseLayer("DoVi/HLG"))
         assertNull(dolbyVisionBaseLayer("Dolby Vision"))
+    }
+
+    @Test fun profile10BaseRequiresExplicitCompatibilityEvidence() {
+        assertEquals(HdrStandard.HDR10, dolbyVision10CompatibleBase("av1", "Dolby Vision P10.1"))
+        assertEquals(HdrStandard.HLG, dolbyVision10CompatibleBase("av1", "Dolby Vision P10.4"))
+        assertEquals(HdrStandard.HDR10, dolbyVision10CompatibleBase("dav1.10.09/db1p", null))
+        assertEquals(HdrStandard.HLG, dolbyVision10CompatibleBase("av1", null, "dav1.10.09/db4h"))
+        assertNull(dolbyVision10CompatibleBase("dav1.10.01", "Dolby Vision P10"))
+        assertNull(dolbyVision10CompatibleBase("av1", "Dolby Vision P10.0"))
+        assertNull(dolbyVision10CompatibleBase("hevc", "Dolby Vision P8.1"))
+        assertNull(dolbyVision10CompatibleBase("av1", "HDR10"))
+    }
+
+    @Test fun profile10RoutingKeepsNativeDolbyVisionGuard() {
+        assertTrue(RendererCapabilityPolicy.isDolbyVision("av1", null, "Profile 10.1"))
+        assertFalse(RendererCapabilityPolicy.isDolbyVision("av1", "HDR10", "Main 10"))
+        assertEquals("mpv", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null))
+        assertEquals("mpv", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null, videoTranscoded = true))
+        assertEquals(HdrStandard.HLG, hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, dolbyVisionBaseLayer("Dolby Vision P10.4"), hdr10Tv))
+        assertNull(hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, null, hdr10Tv))
+    }
+    @Test fun av1DolbyVisionLevelMatchesAndroidProfileLevel() {
+        assertEquals(256, dolbyVisionAv1MinimumLevel("dav1.10.09", null))
+        assertEquals(1, dolbyVisionAv1MinimumLevel(null, "dav1.10.01"))
+        assertNull(dolbyVisionAv1MinimumLevel("av1", "Profile 10.1"))
+        assertNull(dolbyVisionAv1MinimumLevel("dav1.10.99", null))
     }
 }

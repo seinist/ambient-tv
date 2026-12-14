@@ -1,0 +1,35 @@
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -140,3 +140,3 @@
+     bool queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
+-                                  int format, unsigned transfer);
++                                  int format, unsigned transfer, bool allowNativeCopy);
+     void finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept;
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -1045,4 +1045,4 @@
+ bool Video::queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
+-                                     int format, unsigned transfer) {
++                                     int format, unsigned transfer, [[maybe_unused]] bool allowNativeCopy) {
+     if (hwAccelerated || externalFrames || !renderer) return false;
+     const int result = renderer->queueSoftwareFramebuffer(data, width, height, pitch, format);
+@@ -1054,4 +1054,4 @@
+     auto& backend = VulkanBackend::getInstance();
+-    if (result == 0 && data && data != RETRO_HW_FRAME_BUFFER_VALID &&
++    if (allowNativeCopy && result == 0 && data && data != RETRO_HW_FRAME_BUFFER_VALID &&
+             SoftwareFramebufferScope::active() && backend.softwareCopyOutputActive()) {
+         const int copied = renderer->copySoftwareFramebuffer(data,width,height,pitch,format);
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1784,4 +1784,7 @@
+                 }
++                // Ordinary CPU frames only need staging if the native output
++                // can consume them. Core-owned mapped leases remain independent.
++                const bool allowNativeCopy = nativePictureCompatible() && !secondaryOutput.hasWindow() && !rewinding.load();
+                 if (video->queueSoftwareSourceFrame(data, width, height, pitch,
+-                        environment.getPixelFormat(), nextSourceTransfer)) return;
++                        environment.getPixelFormat(), nextSourceTransfer, allowNativeCopy)) return;
+                 if (!video->prepareSoftwareSourceFormat(environment.getPixelFormat(), width, height, pitch)) return;

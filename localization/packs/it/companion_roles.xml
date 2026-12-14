@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Connetti alla TV</string>
+    <string name="companion_pair_phone">Associa telefono</string>
+    <string name="companion_tv_only_hint">Apri Companion sul telefono e scansiona il codice QR. Questa TV riceve connessioni e non cerca altre TV.</string>
+    <string name="companion_role_required">Ruolo del dispositivo non supportato. Aggiorna l’app su entrambi i dispositivi e collega il telefono alla TV.</string>
+</resources>

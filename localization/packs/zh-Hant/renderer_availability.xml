@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">此 Dolby Vision 影片需要 Media3。無法選取 VLC 或 MPV。自動模式也使用 Media3。</string>
+</resources>

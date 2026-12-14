@@ -274,6 +274,39 @@ class PlaybackPauseResumeTest {
         assertTrue(player.playing)
     }
 
+    @Test fun transientFocusPauseResumesOnlyWithCurrentOwner() {
+        val player = acquire()
+        val owner = BackgroundPlaybackSession.audioFocusResumeOwner()
+        BackgroundPlaybackSession.pauseForAudioFocus()
+        assertFalse(player.playing)
+        assertTrue(BackgroundPlaybackSession.resumeAfterAudioFocus(owner))
+        assertTrue(player.playing)
+    }
+
+    @Test fun explicitPauseWhileAlreadyFocusPausedRevokesResume() {
+        val player = acquire()
+        val owner = BackgroundPlaybackSession.audioFocusResumeOwner()
+        BackgroundPlaybackSession.pauseForAudioFocus()
+        BackgroundPlaybackSession.userPause()
+        assertFalse(BackgroundPlaybackSession.resumeAfterAudioFocus(owner))
+        assertFalse(player.playing)
+        BackgroundPlaybackSession.userPlay()
+        assertTrue(player.playing)
+    }
+
+    @Test fun nonFocusPauseAndReplacementInvalidateOldFocusResume() {
+        val player = acquire()
+        val owner = BackgroundPlaybackSession.audioFocusResumeOwner()
+        BackgroundPlaybackSession.pauseForAudioFocus()
+        BackgroundPlaybackSession.pause()
+        assertFalse(BackgroundPlaybackSession.resumeAfterAudioFocus(owner))
+        assertFalse(player.playing)
+        val currentOwner = BackgroundPlaybackSession.audioFocusResumeOwner()
+        val replacement = acquire(backend = "other-renderer")
+        assertFalse(BackgroundPlaybackSession.resumeAfterAudioFocus(currentOwner))
+        assertFalse(replacement.playing)
+    }
+
     @Test fun beginningASeekPreviewCancelsTheJumpBeforeAnyDecoderSeek() {
         val player = acquire()
         pauseLongEnough()

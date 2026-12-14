@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">आप कहाँ चलाना चाहते हैं?</string>
+    <string name="companion_play_on">%1$s पर चलाएँ · कनेक्ट है</string>
+    <string name="companion_reconnect_play">%1$s · फिर कनेक्ट करें और चलाएँ</string>
+    <string name="companion_starting_on">%1$s पर प्लेबैक शुरू हो रहा है…</string>
+    <string name="companion_playing_on">%1$s पर चल रहा है</string>
+    <string name="companion_start_failed">टीवी प्लेबैक शुरू नहीं कर सका। कनेक्शन और टीवी पर इस स्रोत का कॉन्फ़िगरेशन जाँचें। फिर कोशिश करें या इस फ़ोन पर चलाएँ।</string>
+    <string name="companion_target_start_timeout">टीवी ने प्लेबैक की पुष्टि नहीं की है। दोबारा कोशिश करने से पहले टीवी पर पुष्टि डायलॉग या प्लेबैक त्रुटि जाँचें।</string>
+    <string name="companion_source_phone_only">यह सामग्री केवल इस फ़ोन पर उपलब्ध है।</string>
+    <string name="companion_paired">%1$s · पेयर है</string>
+    <string name="companion_mute">म्यूट करें</string>
+    <string name="companion_unmute">वॉल्यूम बहाल करें</string>
+    <string name="companion_target_source_missing">यह मीडिया स्रोत टीवी पर उपलब्ध नहीं है। वहाँ सेट करें या इस फ़ोन पर चलाएँ।</string>
+    <string name="companion_choose_device">प्लेबैक डिवाइस चुनें</string>
+    <string name="companion_play_here">इस फ़ोन पर चलाएँ</string>
+</resources>

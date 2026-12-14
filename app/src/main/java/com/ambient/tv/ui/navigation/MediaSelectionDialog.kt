@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.navigation
 
 import androidx.compose.foundation.border
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +26,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.ArtworkImage
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -62,7 +64,7 @@ fun MediaSelectionDialog(
 
     LaunchedEffect(playable.ratingKey) {
         delay(60)
-        runCatching { firstFocus.requestFocus() }
+        runBestEffort { firstFocus.requestFocus() }
     }
 
     AppDialog(
@@ -80,14 +82,14 @@ fun MediaSelectionDialog(
                     else -> stringResource(R.string.detail_play)
                 },
                 onClick = onPlay,
-                selected = true,
+                prominent = true,
                 modifier = Modifier.focusRequester(firstFocus),
             )
             if (hasProgress) {
                 TvActionButton(text = stringResource(R.string.detail_restart), onClick = onRestart)
             }
             TvActionButton(text = stringResource(R.string.media_selection_details), onClick = onDetails)
-            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 26.dp), verticalAlignment = Alignment.Top) {

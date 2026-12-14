@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,11 +33,18 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.tv.material3.*
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.ceil
 
 private val AlphabetBarEntryHeight = 22.dp
 /** The visible letter pill and handle: narrower than the touch/focus column around it. */
 private val AlphabetPillWidth = 22.dp
+
+/** Keep animated colors in draw rather than invalidating the rail/entry composition. */
+internal fun Modifier.alphabetAnimatedBackground(shape: Shape, color: () -> Color): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    onDrawBehind { drawOutline(outline, color()) }
+}
 
 /**
  * Finger-scrolling does not move DPAD focus. On handhelds, the A–Z marker therefore follows
@@ -96,12 +106,14 @@ fun AlphabetBar(
     SideEffect { focusMemory.observeSelection(selected, railFocused) }
     val entryFocusLetter = focusMemory.target(letters, selected)
     val reducedEffects = LocalPerformanceProfile.current.reducedEffects
-    val focusAlpha by animateFloatAsState(
+    val focusAlpha = animateFloatAsState(
         targetValue = if (!handheld && railFocused) 0.10f else 0f,
         animationSpec = tween(if (reducedEffects) 100 else 160),
         label = "Alphabet rail focus",
     )
     val accent = MaterialTheme.colorScheme.primary
+    val headerActions = LocalScrollListActions.current
+    val view = androidx.compose.ui.platform.LocalView.current
 
     BoxWithConstraints(
         modifier.width(barWidth).padding(end = 4.dp, top = 8.dp, bottom = 8.dp),
@@ -124,7 +136,7 @@ fun AlphabetBar(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(accent.copy(alpha = focusAlpha), RoundedCornerShape(9.dp))
+                    .alphabetAnimatedBackground(RoundedCornerShape(9.dp)) { accent.copy(alpha = focusAlpha.value) }
                     .onFocusChanged { railFocused = it.hasFocus }
                     .onPreviewKeyEvent { event ->
                         when (event.key) {
@@ -133,15 +145,23 @@ fun AlphabetBar(
                                 if (event.type == KeyEventType.KeyDown &&
                                     event.nativeKeyEvent.repeatCount == 0) {
                                     if (onReturnToContent != null) onReturnToContent()
-                                    else runCatching { gridFocus.requestFocus() }
+                                    else runBestEffort { gridFocus.requestFocus() }
                                 }
                                 true
                             }
                             // The rail has no neighbour on the right. Never send Right to the
                             // header action buttons or let geometric focus search escape there.
                             Key.DirectionRight -> true
-                            // Keep the first/last letter in the rail, not the page header.
-                            Key.DirectionUp -> railFocused && focusMemory.entryLetter == letters.firstOrNull()
+                            // Up from the first letter reaches the page's header buttons (view,
+                            // sort …), like Up from the first row of the content. Only a fresh
+                            // press: a held Up that ran through the letters stops at the first.
+                            Key.DirectionUp -> if (railFocused && focusMemory.entryLetter == letters.firstOrNull()) {
+                                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+                                    val _ = headerActions?.requestFocus(view)
+                                }
+                                true
+                            } else false
+                            // Keep the last letter in the rail.
                             Key.DirectionDown -> railFocused && focusMemory.entryLetter == letters.lastOrNull()
                             else -> false
                         }
@@ -198,7 +218,7 @@ fun AlphabetBar(
                     val size = maxOf(64.dp, with(density) { 48.sp.toDp() } + 16.dp)
                     Box(
                         Modifier.size(size).shadow(8.dp, RoundedCornerShape(16.dp))
-                            .background(accent, RoundedCornerShape(16.dp)),
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(touchLetter.toString(), modifier = Modifier.testTag("alphabet-preview"),
@@ -267,7 +287,7 @@ private fun AlphabetBarEntry(
     }
     // A filled pill like the phone's handle: no outlines as selection marks, one centred
     // shape per letter instead of a box across the whole rail.
-    val fill by androidx.compose.animation.animateColorAsState(
+    val fill = androidx.compose.animation.animateColorAsState(
         targetValue = when {
             focused -> accent
             selected -> accent.copy(alpha = 0.24f)
@@ -280,7 +300,7 @@ private fun AlphabetBarEntry(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.width(AlphabetPillWidth).fillMaxHeight().padding(vertical = 1.dp)
-                    .background(fill, shape),
+                    .alphabetAnimatedBackground(shape) { fill.value },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

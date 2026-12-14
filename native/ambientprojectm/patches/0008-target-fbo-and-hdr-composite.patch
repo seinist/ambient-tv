@@ -1,0 +1,185 @@
+diff --git a/src/api/include/projectM-4/render_opengl.h b/src/api/include/projectM-4/render_opengl.h
+index 0a061f76..b8597983 100644
+--- a/src/api/include/projectM-4/render_opengl.h
++++ b/src/api/include/projectM-4/render_opengl.h
+@@ -41,6 +41,19 @@ extern "C" {
+  */
+ PROJECTM_EXPORT void projectm_opengl_render_frame(projectm_handle instance);
+ 
++/**
++ * @brief Ambient TV: renders a single frame into the given draw framebuffer object (0 = default).
++ * Backport of the later upstream API; the caller owns the FBO and its colour attachment 0.
++ */
++PROJECTM_EXPORT void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebuffer_object_id);
++
++/**
++ * @brief Ambient TV: composite the final preset image into a 10-bit (RGB10_A2) target instead of the
++ * 8-bit feedback buffers. The feedback loop stays 8-bit so preset decay behaviour is unchanged.
++ * Takes effect on the next frame; has no effect in builds without the direct classic composite.
++ */
++PROJECTM_EXPORT void projectm_ambient_set_high_precision_composite(projectm_handle instance, bool enabled);
++
+ #ifdef __cplusplus
+ } // extern "C"
+ #endif
+diff --git a/src/libprojectM/MilkdropPreset/MilkdropPreset.cpp b/src/libprojectM/MilkdropPreset/MilkdropPreset.cpp
+index ca50d51e..2b3bb780 100755
+--- a/src/libprojectM/MilkdropPreset/MilkdropPreset.cpp
++++ b/src/libprojectM/MilkdropPreset/MilkdropPreset.cpp
+@@ -159,7 +159,28 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
+ 
+     // We no longer need the previous frame image, use it to render the final composite.
+     m_framebuffer.BindRead(m_currentFrameBuffer);
++#if defined(AMBIENT_PROJECTM_DIRECT_CLASSIC_COMPOSITE)
++    // HDR output: keep the 8-bit feedback buffers (preset decay depends on them) but composite
++    // the visible image into a 10-bit target so gamma/echo/shader output is not quantised to 8 bits.
++    m_outputFromCompositeBuffer = renderContext.highPrecisionComposite;
++    if (m_outputFromCompositeBuffer)
++    {
++        if (!m_compositeBuffer)
++        {
++            m_compositeBuffer = std::make_unique<Renderer::Framebuffer>(1);
++            m_compositeBuffer->CreateColorAttachment(0, 0, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV);
++        }
++        m_compositeBuffer->SetSize(renderContext.viewportSizeX, renderContext.viewportSizeY);
++        m_compositeBuffer->BindDraw(0);
++    }
++    else
++    {
++        m_compositeBuffer.reset();
++        m_framebuffer.BindDraw(m_previousFrameBuffer);
++    }
++#else
+     m_framebuffer.BindDraw(m_previousFrameBuffer);
++#endif
+ 
+     m_finalComposite.Draw(m_state, m_perFrameContext);
+ 
+@@ -181,6 +202,10 @@ void MilkdropPreset::RenderFrame(const libprojectM::Audio::FrameAudioData& audio
+ 
+ auto MilkdropPreset::OutputTexture() const -> std::shared_ptr<Renderer::Texture>
+ {
++    if (m_outputFromCompositeBuffer && m_compositeBuffer)
++    {
++        return m_compositeBuffer->GetColorAttachmentTexture(0, 0);
++    }
+     // the composited image is always stored in the "current" framebuffer after a frame is rendered.
+     return m_framebuffer.GetColorAttachmentTexture(m_currentFrameBuffer, 0);
+ }
+diff --git a/src/libprojectM/MilkdropPreset/MilkdropPreset.hpp b/src/libprojectM/MilkdropPreset/MilkdropPreset.hpp
+index cd55339a..758e948e 100644
+--- a/src/libprojectM/MilkdropPreset/MilkdropPreset.hpp
++++ b/src/libprojectM/MilkdropPreset/MilkdropPreset.hpp
+@@ -110,6 +110,8 @@ private:
+     Renderer::Framebuffer m_framebuffer{2};                           //!< Preset rendering framebuffer with two surfaces (last frame and current frame).
+     int m_currentFrameBuffer{0};                                      //!< Framebuffer ID of the current frame.
+     int m_previousFrameBuffer{1};                                     //!< Framebuffer ID of the previous frame.
++    std::unique_ptr<Renderer::Framebuffer> m_compositeBuffer;         //!< Ambient TV: optional 10-bit final composite target.
++    bool m_outputFromCompositeBuffer{false};                          //!< Last frame was composited into m_compositeBuffer.
+     std::shared_ptr<Renderer::TextureAttachment> m_motionVectorUVMap; //!< The UV map of the previous frame's warp mesh, used for motion vector reverse propagation.
+ 
+     PresetState m_state;               //!< Preset state container.
+diff --git a/src/libprojectM/ProjectM.cpp b/src/libprojectM/ProjectM.cpp
+index 88fa014b..f86bbb57 100644
+--- a/src/libprojectM/ProjectM.cpp
++++ b/src/libprojectM/ProjectM.cpp
+@@ -90,7 +90,12 @@ void ProjectM::ResetTextures()
+     m_textureManager = std::make_unique<Renderer::TextureManager>(m_textureSearchPaths);
+ }
+ 
+-void ProjectM::RenderFrame()
++void ProjectM::SetHighPrecisionComposite(bool enabled)
++{
++    m_highPrecisionComposite = enabled;
++}
++
++void ProjectM::RenderFrame(uint32_t targetFramebufferObject)
+ {
+     // Don't render if window area is zero.
+     if (m_windowWidth == 0 || m_windowHeight == 0)
+@@ -166,15 +171,15 @@ void ProjectM::RenderFrame()
+     // ToDo: Call the to-be-implemented render method in Renderer
+     m_activePreset->RenderFrame(audioData, renderContext);
+ 
+-    // ToDo: Allow external apps to provide a custom target framebuffer.
+-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targetFramebufferObject);
+     glViewport(0, 0, renderContext.viewportSizeX, renderContext.viewportSizeY);
+ 
+ #ifdef USE_GLES
+     // On WebGL2 / Chrome ANGLE, the default framebuffer's draw buffer must
+     // be explicitly set to GL_BACK after preset rendering, which may leave
+     // per-FBO draw buffer state that leaks into FBO 0 on some drivers.
+-    GLenum backBuf = GL_BACK;
++    // A caller-owned FBO draws to its colour attachment 0 instead.
++    GLenum backBuf = targetFramebufferObject == 0 ? GL_BACK : GL_COLOR_ATTACHMENT0;
+     glDrawBuffers(1, &backBuf);
+ #endif
+ 
+@@ -452,6 +457,7 @@ auto ProjectM::GetRenderContext() -> Renderer::RenderContext
+     ctx.perPixelMeshX = static_cast<int>(m_meshX);
+     ctx.perPixelMeshY = static_cast<int>(m_meshY);
+     ctx.textureManager = m_textureManager.get();
++    ctx.highPrecisionComposite = m_highPrecisionComposite;
+ 
+     return ctx;
+ }
+diff --git a/src/libprojectM/ProjectM.hpp b/src/libprojectM/ProjectM.hpp
+index b84e2933..96db3fa6 100644
+--- a/src/libprojectM/ProjectM.hpp
++++ b/src/libprojectM/ProjectM.hpp
+@@ -101,7 +101,9 @@ public:
+ 
+     void ResetTextures();
+ 
+-    void RenderFrame();
++    void RenderFrame(uint32_t targetFramebufferObject = 0);
++
++    void SetHighPrecisionComposite(bool enabled);
+ 
+     void SetBeatSensitivity(float sensitivity);
+ 
+@@ -186,6 +188,7 @@ private:
+ 
+     uint32_t m_meshX{32};              //!< Per-point mesh horizontal resolution.
+     uint32_t m_meshY{24};              //!< Per-point mesh vertical resolution.
++    bool m_highPrecisionComposite{false}; //!< Ambient TV: 10-bit final composite target.
+     uint32_t m_targetFps{35};          //!< Target frames per second.
+     uint32_t m_windowWidth{0};            //!< EvaluateFrameData window width. If 0, nothing is rendered.
+     uint32_t m_windowHeight{0};           //!< EvaluateFrameData window height. If 0, nothing is rendered.
+diff --git a/src/libprojectM/ProjectMCWrapper.cpp b/src/libprojectM/ProjectMCWrapper.cpp
+index dcbeda61..b736d8d9 100644
+--- a/src/libprojectM/ProjectMCWrapper.cpp
++++ b/src/libprojectM/ProjectMCWrapper.cpp
+@@ -185,6 +185,18 @@ void projectm_opengl_render_frame(projectm_handle instance)
+     projectMInstance->RenderFrame();
+ }
+ 
++void projectm_opengl_render_frame_fbo(projectm_handle instance, uint32_t framebuffer_object_id)
++{
++    auto projectMInstance = handle_to_instance(instance);
++    projectMInstance->RenderFrame(framebuffer_object_id);
++}
++
++void projectm_ambient_set_high_precision_composite(projectm_handle instance, bool enabled)
++{
++    auto projectMInstance = handle_to_instance(instance);
++    projectMInstance->SetHighPrecisionComposite(enabled);
++}
++
+ void projectm_set_beat_sensitivity(projectm_handle instance, float sensitivity)
+ {
+     auto projectMInstance = handle_to_instance(instance);
+diff --git a/src/libprojectM/Renderer/RenderContext.hpp b/src/libprojectM/Renderer/RenderContext.hpp
+index a5a1f9c6..16135e99 100644
+--- a/src/libprojectM/Renderer/RenderContext.hpp
++++ b/src/libprojectM/Renderer/RenderContext.hpp
+@@ -30,6 +30,8 @@ public:
+     int perPixelMeshY{48}; //!< Per-pixel/per-vertex mesh Y resolution.
+ 
+     TextureManager* textureManager{nullptr}; //!< Holds all loaded textures for shader access.
++
++    bool highPrecisionComposite{false}; //!< Ambient TV: composite into a 10-bit target (feedback stays 8-bit).
+ };
+ 
+ } // namespace Renderer

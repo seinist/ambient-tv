@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
 import timber.log.Timber
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.withoutUrlQueries
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
@@ -62,9 +63,11 @@ class SmartTubeEngine @Inject constructor(
     /** An intentionally signed-out guest has no stale account to recover. */
     fun hasSavedAccounts(): Boolean =
         !globalPreferences()?.callString("getMediaServiceAccountData").isNullOrBlank()
-    @Volatile private var initialized = false
+    @Volatile private var initializedManager: Any? = null
     private val initLock = Any()
     private val playbackMetadata = YouTubePlaybackMetadataCache()
+    private var accountStateVersion = 0L // guarded by playbackFormatInfos
+    private var accountTransitions = 0 // guarded by playbackFormatInfos
     /**
      * Format infos of recently resolved streams, for history reports. MediaServiceCore caches
      * only the last loaded video; a report for any other video (the final position of the
@@ -81,6 +84,18 @@ class SmartTubeEngine @Inject constructor(
     /** scope (feed/search key) -> row title -> latest SmartTube MediaGroup of that row. */
     private val rowContinuations = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Any>>()
     private val rowContinuationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val continuationScopeLock = Any()
+    private var continuationScopeEpoch = 0L
+
+    /** scope -> next Home section-list page key of the last load; absent: no further sections. */
+    private val sectionContinuations = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val sectionContinuationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private fun clearRowContinuations() = synchronized(continuationScopeLock) {
+        continuationScopeEpoch++
+        rowContinuations.clear()
+        sectionContinuations.clear()
+    }
 
     /** Freeze a row's upstream page handle for one player session, even if Home refreshes. */
     fun forkRowContinuation(sourceScope: String, playerScope: String, rowId: String): Boolean {
@@ -95,12 +110,15 @@ class SmartTubeEngine @Inject constructor(
 
     fun discardRowContinuation(scope: String) {
         rowContinuations.remove(scope)
+        sectionContinuations.remove(scope)
         rowContinuationLocks.keys.removeAll { it.startsWith("$scope|") }
     }
     /** SmartTube's client selector is global: format loads that may switch it run one at a time. */
     private val formatClientMutex = kotlinx.coroutines.sync.Mutex()
     private val playbackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
     private val localPlaybackWarmupRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val transportWarmups = ConcurrentHashMap.newKeySet<String>()
+    private val localCandidateSlot = Mutex()
     private val backgroundScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val metadataInflight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<Result<YouTubeMetadata>?>>()
     /** Subscription changes of this session; cached metadata still carries the state it was loaded with. */
@@ -112,10 +130,10 @@ class SmartTubeEngine @Inject constructor(
         YouTubeLocalProgress.init(context, localPlaybackDatabase)
         // Lets VLC/MPV keep playing after googlevideo expires a link (hours of pause): the relay
         // asks for a fresh URL of the same stream and resumes at the same byte.
-        YouTubeStreamRelay.renewer = { videoId, expiredUrl ->
+        YouTubeStreamRelay.renewer = { videoId, expiredUrl, accountVersion ->
             // Runs on a relay thread: bounded, so a stalled renewal cannot hang that thread forever.
             kotlinx.coroutines.runBlocking {
-                kotlinx.coroutines.withTimeoutOrNull(RENEW_TIMEOUT_MS) { renewStreamUrl(videoId, expiredUrl) }
+                kotlinx.coroutines.withTimeoutOrNull(RENEW_TIMEOUT_MS) { renewStreamUrl(videoId, expiredUrl, accountVersion) }
             }
         }
     }
@@ -124,7 +142,7 @@ class SmartTubeEngine @Inject constructor(
      * Called only by a requested SmartTube surface (including cached Home cards).
      * No speculative video request, decoder instance or signed URL is created.
      */
-    internal fun requestPlaybackWarmup() {
+    private fun requestLocalPlaybackWarmup(isTrailer: Boolean = false) {
         if (!available) return
         if (localPlaybackWarmupRequested.compareAndSet(false, true)) {
             backgroundScope.launch {
@@ -132,11 +150,12 @@ class SmartTubeEngine @Inject constructor(
                     val started = System.nanoTime()
                     val native = kotlinx.coroutines.coroutineScope {
                         val codecs = async { YouTubeDeviceVideo.warmup() }
-                        val mpv = com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
-                        val useRelay = appPreferences.playbackBackendKey == "vlc" || mpv
-                        if (useRelay) YouTubeStreamRelay.warmup()
+                        val default = com.ambient.tv.ui.player.sourceAutoDefaultRenderer("youtube", appPreferences.playbackBackendKey, isTrailer)
+                        val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
+                            if (default == "auto" && !isTrailer) "mpv" else default)
+                        warmSelectedTransport(renderer, 0L)
                         codecs.await()
-                        useRelay
+                        renderer != com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
                     }
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "local_warmup", started, "native=$native")
                 }.onFailure {
@@ -145,6 +164,28 @@ class SmartTubeEngine @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Engine start-up ahead of the first YouTube visit: services, the stored account and the
+     * token check (the network part of a cold start). Runs only when YouTube is enabled and
+     * online; no feed, metadata or video request. A later visit then only waits for its feed.
+     */
+    val browseEngineStarted: Boolean get() = initializedManager != null
+
+    suspend fun prewarmBrowse() {
+        if (!available || !appPreferences.youtubeEnabled || initializedManager != null) return
+        if (onlineServices.state.value.internetUnavailable) return
+        runCatching {
+            val started = System.nanoTime()
+            io { manager() }
+            Timber.tag("youtube-rows").i("SmartTube engine prewarmed in %d ms", (System.nanoTime() - started) / 1_000_000)
+        }.onFailure { Timber.tag("youtube-rows").d(it, "SmartTube engine prewarm failed") }
+    }
+
+    internal fun requestPlaybackWarmup() {
+        if (!available) return
+        requestLocalPlaybackWarmup()
         if (onlineServices.state.value.internetUnavailable ||
             !playbackWarmupRequested.compareAndSet(false, true)) return
         backgroundScope.launch {
@@ -168,10 +209,74 @@ class SmartTubeEngine @Inject constructor(
     // The application probes the selected engine on IO before exposing its UI.
     val available: Boolean get() = SmartTubeModuleRuntime.available
 
+    /**
+     * Local-only preparation for stable focus, an opened detail page or a known next item.
+     * No /player or watch-next requests, signed URL cache, account access or decoder allocation.
+     * One speculative local candidate at a time; a real playback never acquires this slot.
+     */
+    internal suspend fun prepareLocalPlaybackCandidate(videoId: String, isLive: Boolean = false, isTrailer: Boolean = false) {
+        if (!available || !appPreferences.youtubeEnabled || videoId.isBlank() || youtubeChannelIdOf(videoId) != null) return
+        if (onlineServices.state.value.internetUnavailable) return
+        withContext(Dispatchers.IO) {
+            // Avoid optional resource initialization on memory-constrained sticks.
+            val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            if (activity?.isLowRamDevice == true) return@withContext
+            if (onlineServices.state.value.internetUnavailable) return@withContext
+            if (!localCandidateSlot.tryLock()) return@withContext
+            try {
+                ensureActive()
+                val route = if (isTrailer) com.ambient.tv.ui.navigation.Destinations.trailerPlayer(videoId)
+                    else com.ambient.tv.ui.navigation.Destinations.youtubePlayer(videoId)
+                val metadata = com.ambient.tv.ui.player.PlaybackMetadata(route, "", source = "youtube",
+                    mediaId = videoId, isLive = isLive, isTrailer = isTrailer)
+                val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
+                    com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, appPreferences.playbackBackendKey, metadata))
+                ensureActive()
+                // Unknown width can change the eventual renderer. This is only a reusable warmup,
+                // never a persisted or authoritative renderer choice.
+                warmSelectedTransport(renderer, 0L)
+            } finally {
+                localCandidateSlot.unlock()
+            }
+        }
+    }
+
+    /** Only reusable process resources; a selected source never causes an extra CDN request. */
+    private fun requestSelectedTransportWarmup(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
+        backgroundScope.launch { warmSelectedTransport(renderer, trace) }
+    }
+
+    private fun warmSelectedTransport(renderer: com.ambient.tv.ui.player.backend.PlaybackBackend, trace: Long) {
+        val media3 = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
+        val network = appPreferences.youtubeNetworkEngine.takeIf { it in com.ambient.tv.ui.player.MEDIA3_NETWORK_ENGINES }
+            ?: com.ambient.tv.ui.player.MEDIA3_NETWORK_OKHTTP
+        // The default Android transport has no shared engine to initialize.
+        if (media3 && network == com.ambient.tv.ui.player.MEDIA3_NETWORK_DEFAULT) return
+        val key = if (media3) "media3:$network" else "native-relay"
+        if (!transportWarmups.add(key)) return
+        val started = System.nanoTime()
+        try {
+            if (media3) com.ambient.tv.ui.player.PlaybackEngineFactory.warmupYouTubeTransport(context, network)
+            else YouTubeStreamRelay.warmup()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "transport_warmup", trace.takeIf { it != 0L } ?: started,
+                "renderer_selected=${renderer.key} stage_ms=${(System.nanoTime() - started) / 1_000_000}")
+        } catch (cancelled: CancellationException) {
+            transportWarmups.remove(key)
+            throw cancelled
+        } catch (error: Exception) {
+            transportWarmups.remove(key)
+            Timber.d(error, "SmartTube local transport warmup failed")
+        }
+    }
+
     /** Keep YouTube/SmartTube metadata language independent from the app UI language. */
     fun applyMetadataLanguage() {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
+        configureMetadataLanguage()
+    }
+
+    private fun configureMetadataLanguage() {
         val language = LanguagePreferences.baseLanguage(LanguagePreferences.resolve(appPreferences.metadataLanguageKey))
             ?: return
         globalPreferences()?.call("setPreferredLanguage", language)
@@ -192,8 +297,20 @@ class SmartTubeEngine @Inject constructor(
         val account = service("getSignInService").call("getSelectedAccount")
         val identity = if (account == null) "anonymous" else "${account.call("getId")}:${account.callString("getEmail")}"
         val bytes = java.security.MessageDigest.getInstance("SHA-256").digest((identity + "|" + appPreferences.metadataLanguageKey).toByteArray())
-        "youtube:" + bytes.joinToString("") { "%02x".format(it) }
+        ("youtube:" + bytes.joinToString("") { "%02x".format(it) }).also { scope ->
+            if (browseScopePrefs.getString(KEY_LAST_BROWSE_SCOPE, null) != scope)
+                browseScopePrefs.edit().putString(KEY_LAST_BROWSE_SCOPE, scope).apply()
+        }
     }
+
+    private val browseScopePrefs by lazy { context.getSharedPreferences("youtube_browse_scope", Context.MODE_PRIVATE) }
+
+    /**
+     * The scope [browseScope] last resolved, without starting the engine. Only for display data
+     * that is checked again against [browseScope] before it is saved, such as the Home start scene.
+     */
+    suspend fun lastBrowseScope(): String? =
+        withContext(Dispatchers.IO) { browseScopePrefs.getString(KEY_LAST_BROWSE_SCOPE, null) }
 
     suspend fun isSignedIn(): Boolean = io { service("getSignInService").callBool("isSigned") ?: false }
 
@@ -207,27 +324,67 @@ class SmartTubeEngine @Inject constructor(
         )
     }
 
-    suspend fun signOut() = io {
-        clearAccountAttention()
+    /** Invalidate account-owned transient data at both sides of an identity transition. */
+    private fun invalidateAccountPlaybackState() {
+        synchronized(playbackFormatInfos) {
+            accountStateVersion++
+            playbackFormatInfos.clear()
+        }
         playbackMetadata.clear()
-        rowContinuations.clear()
+        synchronized(clickTrackingParams) { clickTrackingParams.clear() }
+        clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
-        runCatching { signInDisposable?.call("dispose") }
-        signInDisposable = null
-        val signIn = service("getSignInService")
-        val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
-            .ifEmpty { listOfNotNull(signIn.call("getSelectedAccount")) }
-        accounts.forEach { account ->
-            check(signIn.invokeCompatible("removeAccount", account).invoked) {
-                "SmartTube account removal is unavailable"
-            }
+    }
+
+    private fun beginAccountTransition() {
+        synchronized(playbackFormatInfos) { accountTransitions++ }
+        invalidateAccountPlaybackState()
+    }
+
+    private fun endAccountTransition() {
+        invalidateAccountPlaybackState()
+        synchronized(playbackFormatInfos) { accountTransitions-- }
+    }
+
+    private fun captureAccountState(): Long = synchronized(playbackFormatInfos) {
+        check(accountTransitions == 0) { context.getString(com.ambient.tv.R.string.youtube_stream_failed) }
+        accountStateVersion
+    }
+
+    internal fun isPlaybackAccountCurrent(expected: Long?): Boolean = synchronized(playbackFormatInfos) {
+        expected != null && accountTransitions == 0 && accountStateVersion == expected
+    }
+
+    private fun checkAccountState(expected: Long) = synchronized(playbackFormatInfos) {
+        check(accountTransitions == 0 && accountStateVersion == expected) {
+            context.getString(com.ambient.tv.R.string.youtube_stream_failed)
         }
-        // The upstream service caches its Authorization header independently from account
-        // storage. Reset it as well so the next request really runs signed out.
-        signIn.call("invalidateCache")
-        signIn.call("checkAuth")
-        check(signIn.callBool("isSigned") != true) { "SmartTube account is still signed in" }
+    }
+
+    suspend fun signOut() = io {
+        clearAccountAttention()
+        beginAccountTransition()
+        try {
+            runBestEffort { signInDisposable?.call("dispose") }
+            signInDisposable = null
+            val signIn = service("getSignInService")
+            val accounts = ((signIn.call("getAccounts") as? Iterable<*>)?.filterNotNull()?.toList()).orEmpty()
+                .ifEmpty { listOfNotNull(signIn.call("getSelectedAccount")) }
+            accounts.forEach { account ->
+                check(signIn.invokeCompatible("removeAccount", account).invoked) {
+                    "SmartTube account removal is unavailable"
+                }
+            }
+            // The upstream service caches its Authorization header independently from account
+            // storage. Reset it as well so the next request really runs signed out.
+            signIn.call("invalidateCache")
+            signIn.call("checkAuth")
+            check(signIn.callBool("isSigned") != true) { "SmartTube account is still signed in" }
+        } finally {
+            // Requests begun while the account was being removed must not be cached.
+            endAccountTransition()
+        }
     }
     /** Backup boundary for SmartTube's own persisted accounts. The opaque spec carries the
      *  refresh token, so it only leaves the device as an explicitly requested credential. */
@@ -255,12 +412,19 @@ class SmartTubeEngine @Inject constructor(
         val merged = if (specs.isEmpty()) "" else helpers().getMethod("mergeArray", Array<Any>::class.java)
             .invoke(null, specs.toTypedArray<Any>())?.toString().orEmpty()
         if (merged == raw) return
-        check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
-        if (!initialized) return // The first manager() call restores the new list.
-        playbackMetadata.clear()
-        rowContinuations.clear()
-        val signIn = service("getSignInService")
-        check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+        // Do not race the once-only cold restore: either it sees the new storage,
+        // or we reload the already initialized manager after publishing the import.
+        synchronized(initLock) {
+            beginAccountTransition()
+            try {
+                check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
+                val manager = initializedManager ?: return
+                val signIn = checkNotNull(manager.call("getSignInService"))
+                check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
+            } finally {
+                endAccountTransition()
+            }
+        }
     }
 
     private data class StoredAccount(val id: String, val name: String, val spec: String)
@@ -286,7 +450,38 @@ class SmartTubeEngine @Inject constructor(
     private fun helpers() = SmartTubeModuleRuntime.type("com.liskovsoft.sharedutils.helpers.Helpers")
 
     suspend fun home(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> {
+        // First section page only; further sections load on scroll (continueSections). Engines
+        // without the paged calls keep the complete observable traversal.
+        // A failed first section page is treated like an empty one: the complete traversal below
+        // uses other requests and may still answer. If that fails too, its error is reported.
+        var pagedFailed = false
+        val paged = try {
+            pagedHome(onRows)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            pagedFailed = true
+            Timber.tag("youtube-rows").w("Home first section page failed (%s); using the complete Home traversal", error.javaClass.simpleName)
+            emptyList()
+        }
+        if (!paged.isNullOrEmpty()) return paged
+        // YouTube's TV Home intermittently answers with an empty section list (same symptom as
+        // upstream SmartTube "No recommendations on Home Page"). The paged call has no variants
+        // of its own, so an empty first page is not yet evidence of an account problem: ask once
+        // more, then use the complete observable traversal with its upstream variants.
+        if (paged != null && !pagedFailed) {
+            Timber.tag("youtube-rows").i("Home first section page empty; retrying, then the complete Home traversal")
+            kotlinx.coroutines.delay(EMPTY_HOME_RETRY_DELAY_MS)
+            try {
+                pagedHome(onRows)?.takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Timber.tag("youtube-rows").w("Home first section page retry failed (%s)", error.javaClass.simpleName)
+            }
+        }
         val home = contentRows("getHomeObserve", "getHomeRowObserve", "getHome", onRows = onRows)
+        if (paged != null) Timber.tag("youtube-rows").i("Home complete traversal after an empty first page: %d rows", home.size)
         if (home.isNotEmpty()) return home
 
         // A signed-out YouTube account can legitimately have no personalized Home response on
@@ -301,6 +496,85 @@ class SmartTubeEngine @Inject constructor(
             emptyList()
         }
     }
+    /** Whether the last Home load of [scope] has further section-list pages. */
+    fun hasMoreSections(scope: String): Boolean = sectionContinuations.containsKey(scope)
+
+    /**
+     * Home's first section-list page (pages without mappable rows are skipped, bounded). Null when
+     * this engine lacks the paged calls. The page's row handles and the next section key replace
+     * those of the previous load only once the page arrived, so a failure keeps the last ones.
+     */
+    private suspend fun pagedHome(onRows: suspend (List<YouTubeRow>) -> Unit): List<YouTubeRow>? = withContext(Dispatchers.IO) {
+        val rowScope = coroutineContext[RowContinuationScope]?.scope ?: return@withContext null
+        val content = service("getContentService")
+        if (!content.hasMethod("getHomeSectionsFirstPage", 0) || !content.hasMethod("continueHomeSections", 1)) {
+            return@withContext null
+        }
+        requestPlaybackWarmup()
+        val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
+        onlineServices.request("youtube", isFailure = ::smartTubeServiceRequestFailed) { request ->
+            val page = homeSectionPages(content, null) { onlineServices.succeeded(request) }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            synchronized(continuationScopeLock) {
+                if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
+                rowContinuations[rowScope] = page.handles
+                if (page.nextKey != null) sectionContinuations[rowScope] = page.nextKey else sectionContinuations.remove(rowScope)
+            }
+            Timber.tag("youtube-rows").i("Home first section page: %d rows, more=%s", page.rows.size, page.nextKey != null)
+            if (page.rows.isNotEmpty()) onRows(page.rows)
+            page.rows
+        }
+    }
+
+    /**
+     * Next Home sections of the last load of [scope], appended below the rows on screen. Null when
+     * that load has no further sections. Handles of the new rows join the scope's handles.
+     */
+    suspend fun continueSections(scope: String): YouTubeSectionPage? =
+        sectionContinuationLocks.computeIfAbsent(scope) { Mutex() }.withLock { io {
+            if (!available) return@io null
+            val key = sectionContinuations[scope] ?: return@io null
+            val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
+            val page = homeSectionPages(service("getContentService"), key) {}
+            synchronized(continuationScopeLock) {
+                // A newer load of the scope owns its own keys; this page still extends the visit.
+                if (scopeEpoch == continuationScopeEpoch && sectionContinuations[scope] == key) {
+                    rowContinuations.getOrPut(scope) { java.util.concurrent.ConcurrentHashMap() }.putAll(page.handles)
+                    if (page.nextKey != null) sectionContinuations[scope] = page.nextKey else sectionContinuations.remove(scope)
+                }
+            }
+            Timber.tag("youtube-rows").i("Home sections continued: %d rows, more=%s", page.rows.size, page.nextKey != null)
+            YouTubeSectionPage(filtered(scope, page.rows), hasMore = page.nextKey != null)
+        } }
+
+    private class HomeSectionPage(val rows: List<YouTubeRow>, val handles: java.util.concurrent.ConcurrentHashMap<String, Any>, val nextKey: String?)
+
+    /** One section page from [startKey] (null: first page), skipping up to two pages without rows. */
+    private suspend fun homeSectionPages(content: Any, startKey: String?, onResponse: () -> Unit): HomeSectionPage {
+        val rows = linkedMapOf<String, YouTubeRow>()
+        val handles = java.util.concurrent.ConcurrentHashMap<String, Any>()
+        var key = startKey
+        var first = startKey == null
+        var pages = 0
+        do {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val invocation = if (first) content.invokeDetailed("getHomeSectionsFirstPage")
+                else content.invokeDetailed("continueHomeSections", key)
+            first = false
+            invocation.error?.let { throw it }
+            val pair = invocation.value
+            if (pair != null) onResponse()
+            pages++
+            mapGroupsWithSource(pair?.call("getFirst")).forEach { (row, group) ->
+                val previous = rows[row.title]
+                rows[row.title] = row.copy(items = (previous?.items.orEmpty() + row.items).distinctBy { it.videoId })
+                if (group != null) handles[row.title] = group
+            }
+            key = pair?.call("getSecond")?.toString()?.takeIf(String::isNotBlank)
+        } while (rows.isEmpty() && key != null && pages < 3)
+        return HomeSectionPage(rows.values.toList(), handles, key)
+    }
+
     suspend fun subscriptions(onRows: suspend (List<YouTubeRow>) -> Unit = {}): List<YouTubeRow> = contentRows(
         "getSubscriptionsObserve", "getSubscriptionsRowObserve", "getSubscriptions", onRows = onRows,
     )
@@ -493,7 +767,7 @@ class SmartTubeEngine @Inject constructor(
 
     suspend fun requestSignInCode(): String? {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val observable = io { service("getSignInService").call("signInObserve") } ?: return null
         val code = CompletableDeferred<String?>()
 
@@ -501,7 +775,7 @@ class SmartTubeEngine @Inject constructor(
         // subscription continues polling OAuth and persists the refresh token when the user
         // finishes yt.be/activate. blockingFirst() would dispose it too early.
         // The UI uses yt.be/activate for its link and QR, with the code shown separately.
-        runCatching { signInDisposable?.call("dispose") }
+        runBestEffort { signInDisposable?.call("dispose") }
         val onNext = rxProxy("io.reactivex.functions.Consumer") { args ->
             val value = args?.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
             if (!code.isCompleted) code.complete(value)
@@ -512,6 +786,9 @@ class SmartTubeEngine @Inject constructor(
             signInDisposable = null
         }
         val onComplete = rxProxy("io.reactivex.functions.Action") {
+            // OAuth finishes asynchronously, potentially long after the code was displayed.
+            // A request made while waiting for the user code still belongs to the old account.
+            invalidateAccountPlaybackState()
             if (!code.isCompleted) code.complete(null)
             signInDisposable = null
         }
@@ -519,7 +796,7 @@ class SmartTubeEngine @Inject constructor(
             ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_signin_start_failed))
         signInDisposable = subscription
         suspend fun disposePending() = withContext(NonCancellable + Dispatchers.IO) {
-            runCatching { subscription.call("dispose") }
+            runBestEffort { subscription.call("dispose") }
             if (signInDisposable === subscription) signInDisposable = null
         }
         return try {
@@ -533,29 +810,53 @@ class SmartTubeEngine @Inject constructor(
     }
 
     suspend fun metadata(videoId: String, forceRefresh: Boolean = false): YouTubeMetadata {
-        YouTubeLocalProgress.awaitReady()
+        val accountVersion = captureAccountState()
         if (forceRefresh) playbackMetadata.invalidate(videoId)
+        if (playbackMetadata.get(videoId) != null) {
+            YouTubeLocalProgress.awaitReady()
+            // Re-read after the barrier: reconnect/account changes can invalidate the cache.
+            checkAccountState(accountVersion)
+            playbackMetadata.get(videoId)?.let { return it }
+        }
         val generation = playbackMetadata.generation
-        playbackMetadata.get(videoId)?.let { return it }
         // A post-reconnect request must not join work started against the old connection/account.
         val requestKey = "$generation:$videoId"
         val gate = CompletableDeferred<Result<YouTubeMetadata>?>()
         val existing = metadataInflight.putIfAbsent(requestKey, gate)
         // A null result means the owning caller was cancelled: that is not this waiter's
         // failure, so start (or join) a fresh request instead of inheriting the cancellation.
-        if (existing != null) return existing.await()?.getOrThrow() ?: metadata(videoId)
+        if (existing != null) {
+            val result = existing.await()
+            checkAccountState(accountVersion)
+            return result?.getOrThrow() ?: metadata(videoId)
+        }
         return try {
-            val value = io {
-                playbackMetadata.get(videoId)?.let { return@io it }
+            val value = withContext(Dispatchers.IO) {
+                if (playbackMetadata.get(videoId) != null) {
+                    YouTubeLocalProgress.awaitReady()
+                    checkAccountState(accountVersion)
+                    playbackMetadata.get(videoId)?.let { return@withContext it }
+                }
                 val media = service("getMediaItemService")
                 val started = System.nanoTime()
                 val meta = media.call("getMetadata", videoId)
                     ?: throw IllegalStateException(context.getString(com.ambient.tv.R.string.youtube_metadata_failed))
-                mapMetadata(meta, videoId).also {
-                    playbackMetadata.put(it, generation)
-                    com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
+                // Mapping suggestions can update local watch progress; only the request is independent.
+                youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                    checkAccountState(accountVersion)
+                    check(playbackMetadata.generation == generation) {
+                        context.getString(com.ambient.tv.R.string.youtube_metadata_failed)
+                    }
+                    mapMetadata(meta, videoId).also {
+                        playbackMetadata.put(it, generation)
+                        check(playbackMetadata.generation == generation) {
+                            context.getString(com.ambient.tv.R.string.youtube_metadata_failed)
+                        }
+                        com.ambient.tv.ui.player.logPlaybackStartup("youtube", "metadata_ready", started)
+                    }
                 }
             }
+            checkAccountState(accountVersion)
             gate.complete(Result.success(value))
             value
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -587,33 +888,32 @@ class SmartTubeEngine @Inject constructor(
     suspend fun playback(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
     ): YouTubePlayback {
+        // Direct launches (including linked-device commands) may never visit a browse screen.
+        requestLocalPlaybackWarmup(isTrailer)
+        val accountVersion = captureAccountState()
+        if (forceRefresh) playbackMetadata.invalidate(videoId)
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
-            loadStream = {
-                // Network resolution overlaps local SQL priming; resume is still canonical.
-                val stream = resolvePlaybackStream(videoId, isTrailer, started, forceRefresh)
-                val progressStarted = System.nanoTime()
-                YouTubeLocalProgress.awaitReady()
-                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
-                    "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
-                stream
-            },
+            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh, accountVersion) },
         ).also {
+            checkAccountState(accountVersion)
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "prepared", started, "cached_metadata=${cached != null}")
         }
     }
 
     private suspend fun resolvePlaybackStream(
-        videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean,
-    ): YouTubePlayback = io {
+        videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean, accountVersion: Long,
+    ): YouTubePlayback = withContext(Dispatchers.IO) {
+        // Format lookup and manifest construction are independent of local SQL priming.
         val serviceStarted = System.nanoTime()
-        val media = service("getMediaItemService")
+        val media = service("getMediaItemService", started)
         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "service_ready", started,
             "stage_ms=${(System.nanoTime() - serviceStarted) / 1_000_000}")
-        val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh)
+        checkAccountState(accountVersion)
+        val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh, expectedAccountVersion = accountVersion)
+        checkAccountState(accountVersion)
         val info = candidate.info
-        synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] = info }
         if (info.callBool("isLiveOffline") == true) {
             throw YouTubeLiveOfflineException(YouTubeLiveEvent(
                 info.callString("getTitle").orEmpty(),
@@ -629,14 +929,12 @@ class SmartTubeEngine @Inject constructor(
         val hls = candidate.hls
         val lengthSeconds = candidate.lengthSeconds
         val isLive = candidate.live
-        // Playback clocks of active broadcasts are sliding-window positions, never saved VOD
-        // resume points. Discard values written by earlier versions when live is identified.
-        if (isLive) YouTubeLocalProgress.discardLive(videoId)
         val formats = candidate.formats
         val direct = candidate.direct
         val vodPolicy = youtubeVodStreamPolicy(isEmulator = isProbablyEmulator())
         val adaptivePair = candidate.pair
         val renderer = candidate.renderer
+        requestSelectedTransportWarmup(renderer, started)
         // An OTF-only response may still be opened by the Media3 fallback.
         val canUseDash = isLive || youtubeHasPlayableDashTracks(formats,
             allowOtf = renderer == com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3 ||
@@ -684,6 +982,8 @@ class SmartTubeEngine @Inject constructor(
             adaptiveAudioUri = adaptivePair?.second,
             adaptiveFormats = formats,
             deferredDash = deferredDash,
+            initialRendererPlan = candidate.initialRendererPlan,
+            accountStateVersion = accountVersion,
             // Automatic (ASR) captions only when allowed in SmartTube settings.
             captions = if (isLive) emptyList() else captions(info).filter { appPreferences.youtubeAutoCaptions || !it.autoGenerated },
             isLive = isLive,
@@ -694,15 +994,30 @@ class SmartTubeEngine @Inject constructor(
         ).also {
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "stream_ready", started,
                 "live=$isLive renderer=${renderer.key} kind=${mimeType ?: "direct"} mpd_deferred=$deferMpd adaptive_pair=${adaptivePair != null} progressive_fallback=${direct != null}")
+            // Commit local state only after priming and a cancellation check. The UI cannot
+            // consume a source or resume point before this barrier completes.
+            val progressStarted = System.nanoTime()
+            youtubeAfterProgressReady(YouTubeLocalProgress::awaitReady) {
+                synchronized(playbackFormatInfos) {
+                    checkAccountState(accountVersion)
+                    playbackFormatInfos[videoId] = info
+                }
+                // Active broadcasts have a sliding clock, not a saved VOD resume position.
+                if (isLive) YouTubeLocalProgress.discardLive(videoId)
+                com.ambient.tv.ui.player.logPlaybackStartup("youtube", "progress_ready", started,
+                    "stage_ms=${(System.nanoTime() - progressStarted) / 1_000_000}")
+            }
         }
     }
 
     /** A fresh URL for the stream [expiredUrl] belonged to (same format and audio track). */
-    suspend fun renewStreamUrl(videoId: String, expiredUrl: String): String? = io {
+    suspend fun renewStreamUrl(videoId: String, expiredUrl: String, accountVersion: Long?): String? = io {
+        if (accountVersion == null || !isPlaybackAccountCurrent(accountVersion)) return@io null
         val media = service("getMediaItemService")
         val candidate = com.ambient.tv.util.suspendResult {
-            loadPlayableFormatInfo(media, videoId, expiredUrl = expiredUrl)
+            loadPlayableFormatInfo(media, videoId, expiredUrl = expiredUrl, expectedAccountVersion = accountVersion)
         }.getOrNull() ?: return@io null
+        if (!isPlaybackAccountCurrent(accountVersion)) return@io null
         youtubeRenewedUrl(expiredUrl, candidate.renewalUrls)?.takeIf { it != expiredUrl }.also { renewed ->
             com.ambient.tv.diagnostics.DiagnosticLog.log(
                 com.ambient.tv.diagnostics.DiagnosticLevel.INFO, "youtube-relay",
@@ -727,10 +1042,12 @@ class SmartTubeEngine @Inject constructor(
 
     private suspend fun loadPlayableFormatInfo(
         media: Any, videoId: String, isTrailer: Boolean = false, launchStarted: Long = 0L,
-        expiredUrl: String? = null, forceRefresh: Boolean = false,
+        expiredUrl: String? = null, forceRefresh: Boolean = false, expectedAccountVersion: Long? = null,
     ): PlaybackFormatCandidate {
         val queuedAt = System.nanoTime()
+        val accountVersion = expectedAccountVersion ?: captureAccountState()
         return formatClientMutex.withLock {
+            checkAccountState(accountVersion)
             val trace = launchStarted.takeIf { it != 0L } ?: queuedAt
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "format_slot", trace,
                 "stage_ms=${(System.nanoTime() - queuedAt) / 1_000_000}")
@@ -761,7 +1078,7 @@ class SmartTubeEngine @Inject constructor(
                     }
                 },
                 isTerminal = { it.info.callBool("isLiveOffline") == true },
-                checkActive = { caller.ensureActive() },
+                checkActive = { caller.ensureActive(); checkAccountState(accountVersion) },
                 onAttempt = { attempt, score, started ->
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "format_response", trace,
                         "attempt=$attempt score=$score stage_ms=${(System.nanoTime() - started) / 1_000_000}")
@@ -778,18 +1095,21 @@ class SmartTubeEngine @Inject constructor(
             youtubePreferredAudioLanguage(appPreferences.playbackAudioLanguage),
         )
 
-    private fun playbackRenderer(
+    private fun playbackRendererPlan(
         videoId: String, info: Any, live: Boolean, formats: List<YouTubeAdaptiveFormat>,
         pair: Pair<String, String>?, isTrailer: Boolean,
-    ): com.ambient.tv.ui.player.backend.PlaybackBackend {
+    ): YouTubeInitialRendererPlan {
         val format = pair?.first?.let { url -> formats.firstOrNull { it.url == url } }
         val route = if (isTrailer) com.ambient.tv.ui.navigation.Destinations.trailerPlayer(videoId)
             else com.ambient.tv.ui.navigation.Destinations.youtubePlayer(videoId)
         val metadata = com.ambient.tv.ui.player.PlaybackMetadata(route, info.callString("getTitle").orEmpty(),
             source = "youtube", mediaId = videoId, sourceWidth = format?.width,
             sourceHeight = format?.height, isLive = live, isTrailer = isTrailer)
+        val before = appPreferences.rendererPolicyVersion()
         val key = com.ambient.tv.ui.player.preferredYouTubePlaybackRenderer(context, appPreferences.playbackBackendKey, metadata)
-        return com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(key)
+        val effective = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(key)
+        val after = appPreferences.rendererPolicyVersion()
+        return YouTubeInitialRendererPlan(effective.key, before.takeIf { it == after } ?: -1L, format?.width)
     }
 
     /** One immutable choice per upstream response, evaluated only if the response needs it. */
@@ -801,7 +1121,8 @@ class SmartTubeEngine @Inject constructor(
         private val allFormats by lazy { adaptiveFormats(info) }
         val formats by lazy { if (live) emptyList() else allFormats }
         val pair by lazy { playbackAdaptivePair(formats) }
-        val renderer by lazy { playbackRenderer(videoId, info, live, formats, pair, isTrailer) }
+        val initialRendererPlan by lazy { playbackRendererPlan(videoId, info, live, formats, pair, isTrailer) }
+        val renderer by lazy { com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(initialRendererPlan.rendererKey) }
         val direct by lazy { muxedProgressiveUrl(info) }
         val renewalUrls by lazy { allFormats.mapNotNull { it.url } +
             (info.call("getUrlFormats") as? Iterable<*>)?.mapNotNull { it?.callString("getUrl") }.orEmpty() }
@@ -873,12 +1194,14 @@ class SmartTubeEngine @Inject constructor(
     private fun adaptiveFormats(info: Any): List<YouTubeAdaptiveFormat> =
         (info.call("getAdaptiveFormats") as? Iterable<*>)?.mapNotNull { format ->
             format ?: return@mapNotNull null
+            val frameRate = format.callString("getFps")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 0.0
             YouTubeAdaptiveFormat(
                 mimeType = format.callString("getMimeType"),
                 url = format.callString("getUrl"),
                 height = format.callInt("getHeight") ?: 0,
                 width = format.callInt("getWidth") ?: 0,
-                fps = format.callString("getFps")?.toDoubleOrNull()?.toInt() ?: 0,
+                fps = kotlin.math.round(frameRate).toInt(),
+                frameRate = frameRate,
                 audioTrackId = format.callString("getAudioTrackId"),
                 language = format.callString("getLanguage"),
                 bitrate = format.callString("getBitrate")?.toLongOrNull() ?: 0L,
@@ -922,7 +1245,8 @@ class SmartTubeEngine @Inject constructor(
         com.ambient.tv.domain.model.TimelinePreview.Sprite(width, height, columns, rows, interval, Long.MAX_VALUE, urlTemplate = template)
     }.getOrNull()
 
-    suspend fun updateHistory(videoId: String, positionMs: Long, durationMs: Long = 0L, completed: Boolean = false, flush: Boolean = false) = io {
+    suspend fun updateHistory(videoId: String, positionMs: Long, durationMs: Long = 0L, completed: Boolean = false,
+        flush: Boolean = false, accountVersion: Long? = null) = io {
         val duration = durationMs.takeIf { it > 0L } ?: playbackMetadata.durationMs(videoId)
             ?: YouTubeLocalProgress.durationMs(videoId) ?: 0L
         val position = if (completed && duration > 0L) duration else positionMs.coerceAtLeast(0L)
@@ -931,8 +1255,9 @@ class SmartTubeEngine @Inject constructor(
         YouTubeLocalProgress.record(videoId, position, duration, completed)
         if ((flush || completed) && !YouTubeLocalProgress.flush()) throw java.io.IOException("Local YouTube progress could not be committed")
         // History paused: the position stays local, YouTube's history is not touched.
-        if (appPreferences.youtubeHistoryPaused) return@io
+        if (appPreferences.youtubeHistoryPaused || !isPlaybackAccountCurrent(accountVersion)) return@io
         val media = service("getMediaItemService")
+        if (!isPlaybackAccountCurrent(accountVersion)) return@io
         // Native EOF can clear both clocks. Recover a length for the completed watch record;
         // sending a made-up zero here would undo the seen state on YouTube.
         val remotePosition = if (completed && duration <= 0L) {
@@ -941,9 +1266,12 @@ class SmartTubeEngine @Inject constructor(
                 ?.times(1_000.0)?.toLong() ?: return@io
         } else position
         val seconds = remotePosition / 1000f
-        val info = synchronized(playbackFormatInfos) { playbackFormatInfos[videoId] }
-        val reported = if (info != null) reportWatchTime(videoId, info, seconds) else false
-        if (reported) return@io
+        val info = synchronized(playbackFormatInfos) {
+            if (!isPlaybackAccountCurrent(accountVersion)) return@io
+            playbackFormatInfos[videoId]
+        }
+        val reported = if (info != null) reportWatchTime(videoId, info, seconds, accountVersion) else false
+        if (reported || !isPlaybackAccountCurrent(accountVersion)) return@io
         // No format info of our own (resolved before this process started): MediaServiceCore's
         // own path, which reloads the video when it is not the last one it cached.
         val invocation = media.invokeDetailed("updateHistoryPosition", videoId, seconds)
@@ -960,13 +1288,14 @@ class SmartTubeEngine @Inject constructor(
      * the account's player response (its tracking params), then the watch-time call.
      * False when the service lacks that path; an error is logged and counts as reported.
      */
-    private fun reportWatchTime(videoId: String, info: Any, positionSec: Float): Boolean {
+    private fun reportWatchTime(videoId: String, info: Any, positionSec: Float, accountVersion: Long?): Boolean {
         val signIn = service("getSignInService")
-        if (signIn.callBool("isSigned") != true) return true
+        if (!isPlaybackAccountCurrent(accountVersion) || signIn.callBool("isSigned") != true) return true
         return try {
             val formatInfoClass = SmartTubeModuleRuntime.type("com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo")
             SmartTubeModuleRuntime.type("com.liskovsoft.youtubeapi.service.internal.FormatInfoWrapper")
                 .getMethod("syncWithAuthInfoIfNeeded", formatInfoClass).invoke(null, info)
+            if (!isPlaybackAccountCurrent(accountVersion)) return true
             val tracking = SmartTubeModuleRuntime.type("com.liskovsoft.youtubeapi.track.TrackingService")
                 .getMethod("instance").invoke(null) ?: return false
             val invocation = tracking.invokeDetailed("updateWatchTime",
@@ -1043,7 +1372,7 @@ class SmartTubeEngine @Inject constructor(
                 val chapter = value ?: return@mapNotNull null
                 val start = chapter.callLong("getStartTimeMs") ?: return@mapNotNull null
                 com.ambient.tv.domain.model.VideoChapter(start, chapter.callString("getTitle"), chapter.callString("getCardImageUrl"))
-            }.orEmpty(),
+            }.orEmpty().sortedBy { it.startMs }.distinctBy { it.startMs },
         )
     }
 
@@ -1076,6 +1405,7 @@ class SmartTubeEngine @Inject constructor(
     ): List<YouTubeRow> = withContext(Dispatchers.IO) {
         requestPlaybackWarmup()
         val rowScope = coroutineContext[RowContinuationScope]?.scope
+        val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
         val content = service("getContentService")
         onlineServices.request("youtube", isFailure = ::smartTubeServiceRequestFailed) { request ->
             var attempted = false
@@ -1093,9 +1423,13 @@ class SmartTubeEngine @Inject constructor(
                     continue
                 }
                 val accumulated = linkedMapOf<String, YouTubeRow>()
-                // Continuation handles of this load replace those of the previous load of the scope.
+                val homeFeed = rowScope == "feed:home"
+                // A failed Home refresh must not replace the handles of the last usable feed.
+                // Other progressive feeds keep their existing incremental paging behaviour.
                 val continuations = rowScope?.let { scope ->
-                    java.util.concurrent.ConcurrentHashMap<String, Any>().also { rowContinuations[scope] = it }
+                    java.util.concurrent.ConcurrentHashMap<String, Any>().also {
+                        if (!homeFeed) rowContinuations[scope] = it
+                    }
                 }
                 suspend fun publish(raw: Any?) {
                     // A provider emission proves reachability even when filtering leaves no tiles.
@@ -1110,6 +1444,16 @@ class SmartTubeEngine @Inject constructor(
                     }
                     onRows(accumulated.values.toList())
                 }
+                // Rows of an interrupted Home load are still this load's fresh first pages. Their
+                // handles join the existing ones, so paging a fresh row never uses an old handle.
+                fun adoptPartialHomeHandles() {
+                    if (!homeFeed || continuations.isNullOrEmpty() || accumulated.isEmpty()) return
+                    synchronized(continuationScopeLock) {
+                        if (scopeEpoch != continuationScopeEpoch) return
+                        rowContinuations.getOrPut(rowScope) { java.util.concurrent.ConcurrentHashMap() }
+                            .putAll(continuations)
+                    }
+                }
                 try {
                     val stream = invocation.value?.let(::reactiveContent)
                     if (stream != null) {
@@ -1117,18 +1461,22 @@ class SmartTubeEngine @Inject constructor(
                             method.contains("SubscribedChannels") ||
                             method.contains("PlaylistRows") ||
                             method.contains("PlaylistsRow")
-                        val emissionLimit = if (progressiveRowsFeed) 128 else 16
-                        var emissions = 0
+                        // Home is a finite section-list observable, unlike hot subscriptions.
+                        // Allow the complete section traversal within a larger safety budget.
+                        val emissionLimit = if (homeFeed || progressiveRowsFeed) 128 else 16
                         val finished = stream.collectBoundedSnapshot(
-                            timeoutMs = 30_000L,
+                            timeoutMs = if (homeFeed) 60_000L else 30_000L,
                             maxEmissions = emissionLimit,
-                        ) { emissions++; publish(it) }
+                            // The cache keeps MAX_ROWS rows. Once Home has that many, the rest of the
+                            // section traversal cannot change what is shown: it is a full snapshot.
+                            sufficient = { homeFeed && accumulated.size >= YouTubeContentCache.MAX_ROWS },
+                        ) { publish(it) }
                         if (progressiveRowsFeed) {
                             // Subscription and playlist-row observables can emit one row at a time
                             // and may stay open after useful content. Keep a populated snapshot if
                             // the observation window ends instead of discarding already loaded rows.
                             if (!finished && accumulated.isEmpty()) throw IncompleteYouTubeFeedException()
-                        } else if (!finished || emissions >= emissionLimit) {
+                        } else if (!finished) {
                             throw IncompleteYouTubeFeedException()
                         }
                     } else {
@@ -1138,17 +1486,30 @@ class SmartTubeEngine @Inject constructor(
                     // A never-ending upstream feed must not hold the loading job open forever.
                     // Preserve partial content and still honour cancellation of the caller.
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    adoptPartialHomeHandles()
                     throw IncompleteYouTubeFeedException(error)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (accumulated.isNotEmpty()) throw IncompleteYouTubeFeedException(error)
+                    if (accumulated.isNotEmpty()) {
+                        adoptPartialHomeHandles()
+                        throw IncompleteYouTubeFeedException(error)
+                    }
                     lastFailure = error
                     if (smartTubeAuthRejected(error)) authFailure = error
                     continue
                 }
                 completedEmpty = true
-                if (accumulated.isNotEmpty()) return@request accumulated.values.toList()
+                if (accumulated.isNotEmpty()) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (homeFeed && continuations != null) {
+                        synchronized(continuationScopeLock) {
+                            if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
+                            rowContinuations[rowScope] = continuations
+                        }
+                    }
+                    return@request accumulated.values.toList()
+                }
                 Timber.d("SmartTube content method %s returned no mappable rows", method)
             }
             if (!attempted) {
@@ -1346,7 +1707,7 @@ class SmartTubeEngine @Inject constructor(
             val formats = info.call("getAdaptiveFormats") as? Iterable<*>
             appendLine("adaptive=${formats?.count()} firstUrl=${formats?.firstOrNull()?.callString("getUrl")?.take(120)}")
             if (uri?.startsWith("file:") == true) {
-                runCatching {
+                runBestEffort {
                     val path = android.net.Uri.parse(uri).path
                     val xml = path?.let { java.io.File(it).takeIf { file -> file.isFile }?.readText() }
                     appendLine("mpdChars=${xml?.length} googlevideo=${xml?.contains("googlevideo.com")}")
@@ -1354,9 +1715,10 @@ class SmartTubeEngine @Inject constructor(
             }
         }
         val safeSummary = summary.withoutUrlQueries().replace('\n', ' ').take(900)
-        android.util.Log.e("AmbientYouTube", safeSummary)
-        Timber.e("AmbientYouTube %s", safeSummary)
-        runCatching {
+        // Stream diagnostics on every start, not a failure: info level, so real errors stand out.
+        android.util.Log.i("AmbientYouTube", safeSummary)
+        Timber.i("AmbientYouTube %s", safeSummary)
+        runBestEffort {
             val file = context.getExternalFilesDir(null)?.resolve("youtube_last_stream.txt") ?: return
             file.writeText(summary.withoutUrlQueries())
         }
@@ -1451,6 +1813,7 @@ class SmartTubeEngine @Inject constructor(
         loungeService()?.let { YouTubeLoungeBridge.postState(it, positionMs, durationMs, state) }
     }
 
+    /** Tells linked phones the TV's volume in percent, so their slider shows the real level. */
     fun postLoungeVolume(volume: Int) {
         loungeService()?.let { YouTubeLoungeBridge.postVolume(it, volume) }
     }
@@ -1464,13 +1827,18 @@ class SmartTubeEngine @Inject constructor(
         return YouTubeLoungeBridge.service()
     }
 
-    private fun manager(): Any {
-        if (initialized) return rawManager()
+    private fun manager(launchStarted: Long = 0L): Any {
+        initializedManager?.let { return it }
+        val queuedAt = System.nanoTime()
         synchronized(initLock) {
-            if (initialized) return rawManager()
             val started = System.nanoTime()
+            val trace = launchStarted.takeIf { it != 0L } ?: started
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_slot", trace,
+                "stage_ms=${(started - queuedAt) / 1_000_000} reused=${initializedManager != null}")
+            initializedManager?.let { return it }
 
-            applyMetadataLanguage()
+            // Cold initialization configures locale without invalidating the in-flight metadata generation.
+            configureMetadataLanguage()
             val manager = rawManager()
             // Construct the services while GlobalPreferences already exists. YouTubeSignInService
             // restores persisted accounts from a GlobalPreferences on-init callback on a worker
@@ -1479,10 +1847,22 @@ class SmartTubeEngine @Inject constructor(
                 ?: throw IllegalStateException("SmartTube sign-in service unavailable")
             manager.call("getContentService")
                 ?: throw IllegalStateException("SmartTube content service unavailable")
-            awaitStoredAccountRestore(signIn)
+            // Both playback and metadata may enter the unsynchronized upstream singleton concurrently.
+            manager.call("getMediaItemService")
+                ?: throw IllegalStateException("SmartTube media item service unavailable")
+            val restoreStarted = System.nanoTime()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "manager_services", trace,
+                "stage_ms=${(restoreStarted - started) / 1_000_000}")
+            restoreInitialAccount(signIn)
+            val authStarted = System.nanoTime()
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "account_restore", trace,
+                "stage_ms=${(authStarted - restoreStarted) / 1_000_000}")
             signIn.call("checkAuth")
-            initialized = true
-            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "engine_init", started)
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "auth_ready", trace,
+                "stage_ms=${(System.nanoTime() - authStarted) / 1_000_000}")
+            initializedManager = manager
+            com.ambient.tv.ui.player.logPlaybackStartup("youtube", "engine_init", trace,
+                "stage_ms=${(System.nanoTime() - started) / 1_000_000}")
             return manager
         }
     }
@@ -1505,12 +1885,21 @@ class SmartTubeEngine @Inject constructor(
         prefs
     }.onFailure { Timber.d(it, "SmartTube GlobalPreferences init") }.getOrNull()
 
+    private fun restoreInitialAccount(signIn: Any) {
+        val restore = signIn.invokeDetailed("ensureInitialAccountRestore")
+        if (restore.found) {
+            restore.error?.let { throw IllegalStateException("SmartTube local account restore failed", it) }
+            return
+        }
+        // Compatibility with older custom engine packages; the pinned engine uses the direct bridge.
+        awaitStoredAccountRestore(signIn)
+    }
+
     /** MediaServiceCore restores account data asynchronously when the SignInService is first
      * created. If persisted account data exists, wait for that bounded restore before exposing
      * auth state or starting content calls. Signed-out users do not pay this wait. */
     private fun awaitStoredAccountRestore(signIn: Any) {
-        globalPreferences()?.callString("getMediaServiceAccountData")
-            ?.takeIf { it.isNotBlank() } ?: return
+        if (globalPreferences()?.callString("getMediaServiceAccountData").isNullOrBlank()) return
         repeat(20) {
             val accounts = (signIn.call("getAccounts") as? Iterable<*>)?.any() == true
             if (accounts || signIn.callBool("isSigned") == true) return
@@ -1519,7 +1908,7 @@ class SmartTubeEngine @Inject constructor(
         Timber.w("SmartTube persisted account state was not restored within 1 second")
     }
 
-    private fun service(method: String): Any = manager().call(method)
+    private fun service(method: String, launchStarted: Long = 0L): Any = manager(launchStarted).call(method)
         ?: throw IllegalStateException("SmartTube engine service $method unavailable")
 
     private fun rxProxy(interfaceName: String, callback: (Array<out Any?>?) -> Unit): Any {
@@ -1592,13 +1981,18 @@ class SmartTubeEngine @Inject constructor(
         }
     }
 
-    private fun blockingObservable(value: Any?): Any? = unwrapReactive(value)
-
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         check(SmartTubeModuleRuntime.probe()) { "SmartTube engine unavailable" }
         YouTubeLocalProgress.awaitReady()
         block()
     }
+}
+
+/** Only the local-state commit waits for SQL. Do not publish a cancelled preparation. */
+internal suspend fun <T> youtubeAfterProgressReady(awaitReady: suspend () -> Unit, commit: () -> T): T {
+    awaitReady()
+    kotlin.coroutines.coroutineContext.ensureActive()
+    return commit()
 }
 
 private data class ReflectionNameKey(val name: String, val arity: Int)
@@ -1723,6 +2117,10 @@ private class RowContinuationScope(val scope: String) : kotlin.coroutines.Abstra
 }
 
 private const val RENEW_TIMEOUT_MS = 20_000L
+private const val KEY_LAST_BROWSE_SCOPE = "last"
+
+/** Pause before asking YouTube once more for an empty first Home page. */
+private const val EMPTY_HOME_RETRY_DELAY_MS = 750L
 /** MediaItem.TYPE_CHANNEL */
 private const val MEDIA_ITEM_TYPE_CHANNEL = 2
 /** MediaGroup.TYPE_CHANNEL_UPLOADS, set as item type on subscribed-channel tabs */

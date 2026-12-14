@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Depolama konumu</string>
+    <string name="settings_page_storage_hint">Önbellekleri, veritabanlarını ve oyun kitaplığını harici sürücüye taşıyın</string>
+    <string name="settings_storage_intro">Dahili depolama alanı azaldığında yeniden oluşturulabilir büyük veriler harici sürücüde (USB bellek, USB disk, SD kart) saklanabilir. Ayarlar, oturumlar, oyun kayıtları ve izleme ilerlemesi dahili depolamada kalır.</string>
+    <string name="settings_storage_location">Sürücü</string>
+    <string name="settings_storage_no_drive">Harici sürücü bağlı değil. USB bellek veya SD kart takın ve bu sayfayı yeniden açın.</string>
+    <string name="settings_storage_internal">Dahili depolama (%1$s boş)</string>
+    <string name="settings_storage_internal_short">dahili depolama</string>
+    <string name="settings_storage_drive">%1$s (%2$s boş)</string>
+    <string name="settings_storage_drive_generic">Harici sürücü</string>
+    <string name="settings_storage_groups">Taşınacak veriler</string>
+    <string name="settings_storage_groups_hint">Oyun kitaplığı toplanan meta verileri içerir. Sürücüde saklamak, yeniden kurulumdan sonra oyunların yeniden taranmasını ve meta verilerin tekrar toplanmasını önler.</string>
+    <string name="settings_storage_group_caches">Önbellekler ve veritabanları (görseller, program rehberi, gezinme önbelleği, ses etiketleri, IPTV)</string>
+    <string name="settings_storage_group_games">Oyun kitaplığı ve ROM önbelleği</string>
+    <string name="settings_storage_app_folder_hint">“Tüm dosyalara erişim” izni olmadan veriler sürücüdeki uygulama klasöründe bulunur ve uygulama kaldırıldığında silinir. İzinle “AmbientTV” klasöründe saklanır ve korunur.</string>
+    <string name="settings_storage_existing">Sürücüdeki veriler</string>
+    <string name="settings_storage_existing_hint">Sürücüde zaten Ambient TV verileri var (son kullanım: %1$s).</string>
+    <string name="settings_storage_existing_use">Mevcut verileri kullan</string>
+    <string name="settings_storage_existing_replace">Geçerli verilerle üzerine yaz</string>
+    <string name="settings_storage_current">Şu an: %1$s, kullanılan: %2$s</string>
+    <string name="settings_storage_missing">Seçilen sürücü bulunamadı. Ambient TV dahili depolamadan çalışıyor; sürücüdeki verilere dokunulmaz.</string>
+    <string name="settings_storage_apply">Uygula ve yeniden başlat</string>
+    <string name="settings_storage_restart_hint">Ambient TV yeniden başlar ve veriler açılmadan önce onları taşır.</string>
+    <string name="storage_drive_removed">Ambient TV verilerinin bulunduğu sürücü çıkarıldı. Yeniden takın; o zamana kadar bazı içerikler yüklenemez.</string>
+</resources>

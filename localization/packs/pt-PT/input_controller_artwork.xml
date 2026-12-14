@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustrações de comandos</string>
+    <string name="input_controller_artwork_credit">Ilustrações de comandos por Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Fonte, alterações e licença</string>
+    <string name="input_controller_artwork_modifications">Os caminhos SVG originais foram convertidos em vetores Android com margens recortadas, proporções preservadas e cores do tema.</string>
+</resources>

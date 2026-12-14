@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Σύνδεση με τηλεόραση</string>
+    <string name="companion_pair_phone">Σύζευξη τηλεφώνου</string>
+    <string name="companion_tv_only_hint">Άνοιξε το Companion στο τηλέφωνο και σάρωσε τον κωδικό QR. Αυτή η τηλεόραση δέχεται συνδέσεις και δεν αναζητά άλλες τηλεοράσεις.</string>
+    <string name="companion_role_required">Ο ρόλος της συσκευής δεν υποστηρίζεται. Ενημέρωσε την εφαρμογή και στις δύο συσκευές και σύνδεσε το τηλέφωνο στην τηλεόραση.</string>
+</resources>

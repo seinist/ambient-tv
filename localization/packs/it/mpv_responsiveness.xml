@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Il lettore non risponde</string>
+    <string name="mpv_unresponsive_body">L’elaborazione video richiede più tempo del previsto. Puoi attendere o chiudere la riproduzione. Il lettore libererà le risorse quando tornerà a rispondere.</string>
+    <string name="mpv_unresponsive_wait">Attendi</string>
+</resources>

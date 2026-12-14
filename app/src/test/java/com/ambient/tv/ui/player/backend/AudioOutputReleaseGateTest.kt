@@ -102,7 +102,7 @@ class AudioOutputReleaseGateTest {
         assertEquals(listOf(PreviousReleaseOutcome.READY_AFTER_FAILURE), outcomes)
     }
 
-    @Test fun hungTeardownTimesOutOnceAndNoLongerBlocksLaterStarts() {
+    @Test fun hungTeardownTimesOutOnceButRetainsOwnershipUntilCompletion() {
         val gate = AudioOutputReleaseGate()
         val hung = gate.beginRelease()
         val timers = Timers()
@@ -110,10 +110,40 @@ class AudioOutputReleaseGateTest {
         gate.snapshot().whenSettled(delay = timers.delay) { outcomes += it }
         timers.fire()
         assertEquals(listOf(PreviousReleaseOutcome.TIMED_OUT), outcomes)
+        assertEquals(1, gate.pendingCount())
+        val next = gate.snapshot()
+        assertFalse(next.isDone)
         // Finishing late does not report a second time.
         hung.complete(Unit)
+        assertTrue(next.isDone)
+        gate.snapshot()
         assertEquals(1, outcomes.size)
         assertEquals(0, gate.pendingCount())
+        assertTrue(gate.snapshot().isDone)
+    }
+
+    @Test fun ownerDeadlinePermanentlyBlocksLateNativeRelease() {
+        val gate = AudioOutputReleaseGate()
+        val release = gate.beginRelease()
+        val timers = Timers()
+        var retained = 0
+        armNativeRetirementDeadline(release, delay = timers.delay) { retained++ }
+        val waiting = gate.snapshot()
+        timers.fire()
+        assertTrue(waiting.blocked)
+        assertFalse(release.complete(Unit))
+        assertEquals(1, retained)
+        assertTrue(gate.snapshot().blocked)
+    }
+
+    @Test fun successfulNativeReleaseDoesNotQuarantine() {
+        val gate = AudioOutputReleaseGate()
+        val release = gate.beginRelease()
+        val timers = Timers()
+        armNativeRetirementDeadline(release, delay = timers.delay) { fail("unexpected quarantine") }
+        release.complete(Unit)
+        timers.fire()
+        assertFalse(gate.snapshot().blocked)
         assertTrue(gate.snapshot().isDone)
     }
 
@@ -122,5 +152,86 @@ class AudioOutputReleaseGateTest {
         assertEquals(PreviousReleaseOutcome.TIMED_OUT, previousReleaseOutcome(false, false, 15_000L))
         assertEquals(PreviousReleaseOutcome.READY, previousReleaseOutcome(true, false, 20_000L))
         assertEquals(PreviousReleaseOutcome.READY_AFTER_FAILURE, previousReleaseOutcome(true, true, 0L))
+    }
+    @Test fun unknownNativeOwnershipBlocksEverySubsequentOwner() {
+        val gate = AudioOutputReleaseGate()
+        val nativeFailure = NativeOutputReleaseUncertain(IllegalStateException("destroy failed"))
+        gate.beginRelease().completeExceptionally(nativeFailure)
+        repeat(3) {
+            val previous = gate.snapshot()
+            assertTrue(previous.blocked)
+            var result: PreviousReleaseOutcome? = null
+            previous.whenSettled(delay = Timers().delay) { result = it }
+            assertEquals(PreviousReleaseOutcome.BLOCKED, result)
+            gate.beginRelease().complete(Unit)
+        }
+        assertTrue(gate.snapshot().blocked)
+    }
+
+    @Test fun uncertainLateCompletionDoesNotPermitAWaitingOwner() {
+        val gate = AudioOutputReleaseGate()
+        val release = gate.beginRelease()
+        val previous = gate.snapshot()
+        val timers = Timers()
+        val outcomes = mutableListOf<PreviousReleaseOutcome>()
+        previous.whenSettled(delay = timers.delay) { outcomes += it }
+        timers.fire()
+        release.completeExceptionally(NativeOutputReleaseUncertain(IllegalStateException()))
+        assertEquals(listOf(PreviousReleaseOutcome.TIMED_OUT), outcomes)
+        assertTrue(previous.blocked)
+        assertTrue(gate.snapshot().blocked)
+    }
+
+
+    @Test fun overdueTeardownBlocksPlaybackUntilItReturns() {
+        val gate = AudioOutputReleaseGate()
+        val timers = Timers()
+        val hanging = gate.beginRelease()
+        var reported = 0
+        armRecoverableRetirementDeadline(gate, hanging, delay = timers.delay) { reported++ }
+        assertFalse(gate.hasUncertainOwnership())
+        timers.fire()
+        assertEquals(1, reported)
+        assertTrue(gate.hasUncertainOwnership())
+        // A new start does not wait another full limit for a teardown already past its deadline.
+        var outcome: PreviousReleaseOutcome? = null
+        gate.snapshot().whenSettled(delay = timers.delay) { outcome = it }
+        assertEquals(PreviousReleaseOutcome.BLOCKED, outcome)
+        assertTrue(timers.scheduled.isEmpty())
+        // The native call returns after all: the block lifts without an app restart.
+        hanging.complete(Unit)
+        assertFalse(gate.hasUncertainOwnership())
+        val next = gate.snapshot()
+        assertTrue(next.isDone)
+        assertFalse(next.blocked)
+        assertEquals(0, gate.pendingCount())
+    }
+
+    @Test fun teardownThatFinishedInTimeIsNeverMarkedOverdue() {
+        val gate = AudioOutputReleaseGate()
+        val timers = Timers()
+        val release = gate.beginRelease()
+        var reported = 0
+        armRecoverableRetirementDeadline(gate, release, delay = timers.delay) { reported++ }
+        release.complete(Unit)
+        timers.fire()
+        assertEquals(0, reported)
+        assertFalse(gate.hasUncertainOwnership())
+        assertFalse(gate.markOverdue(release))
+    }
+
+    @Test fun startAlreadyWaitingStillTimesOutWhenTheTeardownBecomesOverdueLater() {
+        val gate = AudioOutputReleaseGate()
+        val waitTimers = Timers()
+        val hanging = gate.beginRelease()
+        var outcome: PreviousReleaseOutcome? = null
+        val waiting = gate.snapshot()
+        waiting.whenSettled(delay = waitTimers.delay) { outcome = it }
+        assertNull(outcome)
+        waitTimers.fire()
+        assertEquals(PreviousReleaseOutcome.TIMED_OUT, outcome)
+        assertTrue(gate.markOverdue(hanging))
+        assertTrue(waiting.blocked)
+        assertTrue(gate.hasUncertainOwnership())
     }
 }

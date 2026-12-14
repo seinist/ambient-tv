@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · テスト</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · テスト</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · テスト</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">オプション</string>
+    <string name="game_info_diagnostics">レンダラーと HDR の詳細</string>
+    <string name="game_info_diagnostics_hint">Vulkan と HDR 出力を確認</string>
+    <string name="game_picture_effect">追加エフェクト</string>
+    <string name="game_picture_effect_hint">フィルターの前に元の画像に適用します。例：Sharp Bilinear とカラー信号、LCD グリッド</string>
+    <string name="game_picture_effect_none">なし</string>
+    <string name="game_picture_hdr_steps">HDR10 入力ではコア自身の HDR 出力も有効になります。テレビで実際の HDR 信号を得るには、情報 → レンダラーと HDR の詳細でネイティブ出力をテストしてください。使用しない場合は SDR に変換されます。</string>
+    <string name="game_picture_integer_auto">自動</string>
+    <string name="game_picture_integer_auto_hint">4K 画面など、余白が小さい場合のみ整数倍に拡大します。それ以外は画面全体に表示します</string>
+    <string name="game_picture_integer_off">オフ</string>
+    <string name="game_picture_integer_on">常に</string>
+    <string name="game_picture_scope_game_hint">フィルター、強度、形状、スケーリングはこのゲームにのみ適用されます</string>
+    <string name="game_picture_sdr_to_hdr">SDR を HDR として表示</string>
+    <string name="game_picture_sdr_to_hdr_hint">HDR テレビ上のすべてのゲームに適用され、ゲームは再起動します。HDR 内の SDR 動画と同様に、SDR の白は選択した輝度になります。</string>
+    <string name="game_picture_sdr_to_hdr_switch">ゲームを HDR10 で出力</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">この端末は OpenGL ES 用の HDR10 サーフェスを提供していません。画像は SDR のままです。</string>
+    <string name="game_reset_confirm_hint">最後の保存以降の進捗は復元用に保持されます。</string>
+    <string name="game_reset_confirm_title">このゲームを最初からやり直しますか？</string>
+    <string name="game_shader_recommended">このシステムに適しています</string>
+    <string name="game_touch_companion">スマートフォンコントローラー</string>
+    <string name="games_bios_import">ファームウェアを追加</string>
+    <string name="games_bios_import_hint">BIOS ファイルを含むフォルダーを開き、「ゲームデータをインポート」を選択します。ファイルは自動的に確認されます。</string>
+    <string name="games_bios_remove">選択して削除</string>
+    <string name="games_remove_confirm">%1$s を削除しますか？</string>
+</resources>

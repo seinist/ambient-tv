@@ -50,6 +50,7 @@ import com.ambient.tv.ui.common.overlayPanelBrush
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlin.math.roundToInt
 
 internal fun gameLoadingProgress(value: Float?): Float? =
@@ -102,7 +103,7 @@ private fun GameLoadingCard(
     LaunchedEffect(active, handheld) {
         if (active && !handheld) {
             withFrameNanos { }
-            runCatching { focus.requestFocus() }
+            runBestEffort { focus.requestFocus() }
         }
     }
     Column(

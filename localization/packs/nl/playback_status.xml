@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">Deze tv</string>
+    <string name="playback_status_playing">Wordt afgespeeld</string>
+    <string name="playback_status_paused">Gepauzeerd</string>
+    <string name="playback_status_loading">Laden…</string>
+    <string name="playback_status_error">Afspeelfout</string>
+    <string name="playback_status_idle">Er wordt niets afgespeeld</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Afspelen openen</string>
+</resources>

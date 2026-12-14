@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Fundo do ecrã inicial em todos os ecrãs</string>
+    <string name="settings_home_background_everywhere_hint">Mostra o efeito do ecrã inicial também atrás dos outros ecrãs; desativado no modo de baixo desempenho.</string>
+    <string name="settings_focus_artwork_backdrop">Imagem de fundo do conteúdo</string>
+    <string name="settings_focus_artwork_backdrop_hint">Mostra a imagem do título selecionado atrás do ecrã inicial, bibliotecas e YouTube.</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Прямой вывод (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (телевизор или ресивер)</string>
+    <string name="audio_profile_reason_hdmi">Звук выводится с этого устройства через HDMI. Android не различает подключённый телевизор и ресивер, поэтому профиль HDMI применяется к обоим. Форматы и каналы всегда определяются подключённым устройством.</string>
+    <string name="audio_profile_reason_arc">Звук передаётся на саундбар или ресивер через HDMI ARC или eARC. Форматы и каналы определяются этим устройством.</string>
+    <string name="audio_profile_reason_speaker">Звук воспроизводится через динамики телевизора.</string>
+    <string name="audio_profile_reason_personal">Звук передаётся на наушники или через Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Применяется профиль телевизора. Форматы и каналы определяются текущим выходом.</string>
+    <string name="audio_unsupported">Неподдерживаемый звук</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Медиасервер</string>
+    <string name="audio_unsupported_hint">Для звука, который выход не может воспроизвести напрямую.</string>
+</resources>

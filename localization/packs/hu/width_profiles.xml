@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="mpv_auto_direct_no_gpu">Az Automatikus most közvetlenül fut, mert itt semmihez sem kell GPU: nincs felskálázó, szűrő, SVP vagy simítás. Ezekhez válaszd az OpenGL-t vagy a Vulkant.</string>
+    <string name="mpv_direct_no_gpu">Közvetlen kimenet: nincs felskálázó, szűrő, SVP vagy simítás. Ezekhez válaszd az OpenGL-t vagy a Vulkant.</string>
+    <string name="mpv_direct_no_gpu_width">A közvetlen kimenet az összes %1$s videóhoz mentett beállításokból ered: nincs felskálázó, szűrő, SVP vagy simítás. Válaszd ott az OpenGL-t vagy a Vulkant és mentsd, vagy töröld a beállításokat.</string>
+    <string name="width_profiles_active">Ennek a felbontásnak saját mentett beállításai vannak; ezek elsőbbséget élveznek az általánosakkal szemben.</string>
+    <string name="width_profiles_audio_inherits">Az általános hangbeállításokat használja, amíg itt nem módosítasz valamit.</string>
+    <string name="width_profiles_hint">Saját alapértékek egy felbontás összes videójához (könyvtár és web). Elsőbbséget élveznek az általános beállításokkal szemben; a következő indításkor lépnek életbe.</string>
+    <string name="width_profiles_inherited">Ehhez a felbontáshoz nincs mentve semmi: az általános beállítások érvényesek. Egy itteni módosítás sajátot ment.</string>
+    <string name="width_profiles_not_set">nincs beállítva</string>
+    <string name="width_profiles_picture">Kép</string>
+    <string name="width_profiles_picture_hint">A képszűrők a lejátszóban állíthatók, és ott a „Mentett beállítások” alatt menthetők ehhez a felbontáshoz.</string>
+    <string name="width_profiles_picture_inherited">Ehhez a lejátszóhoz nincs mentett képbeállítás: az általános képbeállítások érvényesek.</string>
+    <string name="width_profiles_reset">A felbontás beállításainak törlése</string>
+    <string name="width_profiles_saved">Mentve</string>
+    <string name="width_profiles_scope">A kiválasztott felbontás minden videójára érvényes, az élő TV kivételével. A képszélesség számít: egy 1920 × 800-as szélesvásznú film 1080p.</string>
+    <string name="width_profiles_section_player">Lejátszó és kimenet</string>
+    <string name="width_profiles_title">Videók · Beállítások felbontás szerint</string>
+</resources>

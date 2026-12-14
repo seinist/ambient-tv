@@ -30,6 +30,7 @@ fun BrowseStatusPanel(
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+    actionModifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
 ) {
     val icon = when (kind) {
         BrowseStatusKind.EMPTY -> androidx.compose.material.icons.Icons.Default.Inbox
@@ -41,6 +42,7 @@ fun BrowseStatusPanel(
         body = body,
         actionLabel = actionLabel,
         onAction = onAction,
+        actionModifier = actionModifier,
         secondaryActionLabel = secondaryActionLabel,
         onSecondaryAction = onSecondaryAction,
         modifier = modifier,

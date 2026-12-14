@@ -29,6 +29,7 @@ enum class KeyAction(val key: String, val scope: KeyBindingScope, @StringRes val
     WEATHER("weather", KeyBindingScope.GLOBAL, R.string.weather_title),
     SETTINGS("settings", KeyBindingScope.GLOBAL, R.string.nav_settings),
     SCREENSAVER("screensaver", KeyBindingScope.GLOBAL, R.string.key_action_screensaver),
+    NETWORK_PANEL("network_panel", KeyBindingScope.GLOBAL, R.string.key_action_network_panel),
 
     PLAY_PAUSE("play_pause", KeyBindingScope.PLAYER, R.string.key_action_play_pause),
     SHOW_OSD("show_osd", KeyBindingScope.PLAYER, R.string.key_action_show_osd),

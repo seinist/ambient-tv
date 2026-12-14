@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Pozadí domovské obrazovky na všech obrazovkách</string>
+    <string name="settings_home_background_everywhere_hint">Zobrazuje efekt domovské obrazovky i za ostatními obrazovkami; vypnuto v režimu nízkého výkonu.</string>
+    <string name="settings_focus_artwork_backdrop">Obrázek obsahu na pozadí</string>
+    <string name="settings_focus_artwork_backdrop_hint">Zobrazuje obrázek vybraného titulu za domovskou obrazovkou, knihovnami a YouTube.</string>
+</resources>

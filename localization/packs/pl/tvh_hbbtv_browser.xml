@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">Aplikacje HbbTV zgłoszone przez TVHeadend można otworzyć bez wcześniejszego uruchamiania strumienia TV. Niektóre nadal wymagają kanału telewizyjnego: w razie potrzeby użyj opcji Oglądaj kanał i przycisku HbbTV w odtwarzaczu.</string>
+    <string name="tvh_hbbtv_browse_empty">Nie zgłoszono aplikacji HbbTV dla tych kanałów. Sprawdź metadane TVHeadend i odśwież.</string>
+    <string name="tvh_hbbtv_watch_channel">Oglądaj kanał</string>
+    <string name="settings_tvh_htsp_port">Port HTSP (wykrywanie HbbTV)</string>
+</resources>

@@ -12,7 +12,6 @@ import java.util.Date
  */
 fun relativePublishedLabel(epochMs: Long, nowMs: Long = System.currentTimeMillis(), withTime: Boolean = false): String {
     val age = nowMs - epochMs
-    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMs))
     return when {
         age < 0 -> DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMs))
         age < DateUtils.HOUR_IN_MILLIS -> DateUtils.getRelativeTimeSpanString(
@@ -20,11 +19,21 @@ fun relativePublishedLabel(epochMs: Long, nowMs: Long = System.currentTimeMillis
         age < 6 * DateUtils.HOUR_IN_MILLIS -> DateUtils.getRelativeTimeSpanString(
             epochMs, nowMs, DateUtils.HOUR_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
         daysBetween(epochMs, nowMs) <= 1 -> DateUtils.getRelativeTimeSpanString(
-            epochMs, nowMs, DateUtils.DAY_IN_MILLIS, 0).toString() + ", " + time
+            epochMs, nowMs, DateUtils.DAY_IN_MILLIS, 0).toString() + ", " +
+            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMs))
         withTime -> DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(epochMs))
         else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
     }
 }
+
+/**
+ * Once safely past the relative-date window, advancing time cannot change the label.
+ * Retain the original refresh cadence around local-date/DST boundaries (including future
+ * timestamps), and double-check the actual absolute branch before removing the timer.
+ * Clock/timezone changes and configuration changes must still re-evaluate the label.
+ */
+internal fun publicationLabelNeedsPeriodicRefresh(epochMs: Long, nowMs: Long): Boolean =
+    nowMs - epochMs < 3 * DateUtils.DAY_IN_MILLIS || daysBetween(epochMs, nowMs) <= 1
 
 private fun daysBetween(fromMs: Long, toMs: Long): Int {
     fun dayStart(ms: Long) = Calendar.getInstance().apply {

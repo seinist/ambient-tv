@@ -230,6 +230,25 @@ fun ProjectMPresetPanel(
                     }
                 }
             }
+            if (hdrSupported) {
+                item("hdrVivid") {
+                    ProjectMOptionRow(
+                        stringResource(R.string.settings_projectm_hdr_vivid),
+                        stringResource(R.string.settings_projectm_hdr_vivid_hint),
+                    ) {
+                        TvChip(
+                            text = stringResource(R.string.player_off),
+                            selected = !browser.hdrVivid,
+                            onClick = { browser.hdrVivid = false },
+                        )
+                        TvChip(
+                            text = stringResource(R.string.player_on),
+                            selected = browser.hdrVivid,
+                            onClick = { browser.hdrVivid = true },
+                        )
+                    }
+                }
+            }
         }
         if (!settingsView) {
             item("presets_heading") {

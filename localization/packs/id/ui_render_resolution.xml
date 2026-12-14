@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Resolusi antarmuka</string>
+    <string name="settings_ui_render_resolution_system">Default sistem</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Resolusi layar</string>
+    <string name="settings_ui_render_resolution_system_hint">Menggunakan resolusi antarmuka yang disediakan sistem.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Membatasi antarmuka ke 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Menampilkan antarmuka pada resolusi layar.</string>
+    <string name="settings_ui_render_resolution_restart">Berlaku saat aplikasi dimulai berikutnya.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR antarmuka memerlukan resolusi sistem.</string>
+    <string name="settings_ui_render_resolution_unavailable">Resolusi antarmuka terpisah memerlukan Android 12 atau yang lebih baru.</string>
+</resources>

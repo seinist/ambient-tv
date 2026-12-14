@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioOutputPlannerTest {
+    private val rejects = AudioCodecRejects()
     @Test fun vlcCannotSilentlyIgnoreAnInheritedFiveOneCap() {
         val route = AudioRouteCapabilities(setOf("truehd"), 8, true)
         val options = AudioOptions(output = "pcm", pcmChannelLimit = 6)
@@ -27,6 +28,34 @@ class AudioOutputPlannerTest {
         assertFalse(encoded.pcmLimitFallback)
         assertFalse(planAudioOutput(options, "aac", route.copy(pcmChannels = 6), "vlc", false,
             sourceChannels = 6).pcmLimitFallback)
+    }
+
+    @Test fun hyphenatedEac3MetadataAndRejectionUseTheSameCodecKey() {
+        val route = AudioRouteCapabilities(setOf("ac3", "eac3"), 2, true)
+        val options = AudioOptions(output = "auto")
+        for (alias in listOf("E-AC3", "e-ac-3", "e_ac3", "E-AC3 JOC", "ec-3", "eac3")) {
+            assertEquals(alias, "eac3", normalizeSourceCodec(alias))
+            assertEquals(alias, AudioOutputMode.PASSTHROUGH,
+                planAudioOutput(options, alias, route, "mpv", true).mode)
+            assertEquals(alias, AudioOutputMode.PCM,
+                planAudioOutput(options, "eac3", route, "mpv", true, rejectedCodecs = setOf(alias)).mode)
+        }
+        assertEquals("ac3", normalizeSourceCodec("AC-3"))
+    }
+
+    @Test fun atmosLabelAloneDoesNotIdentifyTheBitstreamCarrier() {
+        val options = AudioOptions(output = "auto")
+        val route = AudioRouteCapabilities(setOf("eac3", "truehd"), 8)
+        for (label in listOf("Atmos", "Dolby Atmos")) {
+            assertEquals(null, normalizeSourceCodec(label))
+            assertEquals(AudioOutputMode.PCM, planAudioOutput(options, label, route, "media3", true).mode)
+        }
+        assertEquals("truehd", normalizeSourceCodec("TrueHD Atmos"))
+        assertEquals("eac3", normalizeSourceCodec("E-AC3 JOC Atmos"))
+        assertEquals(AudioOutputMode.PASSTHROUGH,
+            planAudioOutput(options, "TrueHD Atmos", route, "media3", true).mode)
+        assertEquals(AudioOutputMode.PASSTHROUGH,
+            planAudioOutput(options, "E-AC3 JOC Atmos", route, "media3", true).mode)
     }
 
     @Test fun mpvDoesNotBitstreamToTelevisionSpeakers() {
@@ -48,6 +77,120 @@ class AudioOutputPlannerTest {
         val native = planAudioOutput(options, "eac3", route, "media3", true, sourceChannels = 6, media3LocalAvailable = true)
         assertEquals(AudioOutputMode.LOCAL_AC3, native.mode)
         assertFalse(native.needsMpv)
+    }
+
+    @Test fun decoderOnlyNativeLibraryKeepsPcmAndDoesNotClaimAc3() {
+        val options = AudioOptions(output = "auto", localAc3 = true)
+        val route = AudioRouteCapabilities(setOf("ac3"), 2, false)
+        val pcm = planAudioOutput(options, "eac3", route, "media3", true,
+            media3CanDecode = false, sourceChannels = 6, media3LocalAvailable = true,
+            media3LocalEncoderAvailable = false)
+        assertEquals(AudioOutputMode.PCM, pcm.mode)
+        assertFalse(pcm.needsMpv)
+        val mpv = planAudioOutput(options, "eac3", route.copy(mpvAvailable = true), "media3", true,
+            media3CanDecode = false, sourceChannels = 6, media3LocalAvailable = true,
+            media3LocalEncoderAvailable = false)
+        assertEquals(AudioOutputMode.LOCAL_AC3, mpv.mode)
+        assertTrue(mpv.needsMpv)
+    }
+
+    @Test fun autoPcmDoesNotExceedSixChannelRoute() {
+        for (backend in listOf("media3", "mpv", "vlc")) {
+            val route = AudioRouteCapabilities(pcmChannels = 6)
+            val options = AudioOptions(output = "pcm")
+            assertEquals("5.1", planAudioOutput(options, "truehd", route, backend, false, sourceChannels = 8).channels)
+            assertEquals("5.1", planAudioOutput(options, "truehd", route, backend, false, sourceChannels = 7).channels)
+            assertEquals("auto", planAudioOutput(options, "aac", route, backend, false, sourceChannels = 2).channels)
+            assertEquals("auto", planAudioOutput(options, "truehd", route.copy(pcmChannels = 8), backend, false, sourceChannels = 8).channels)
+        }
+    }
+
+    @Test fun codecEvidenceBelongsToTheSelectedStreamAndPlaybackOwner() {
+        val old = AudioCodecRejects()
+        val unrelated = AudioCodecRejects()
+        old.selectStream("track-A")
+        val token = old.beginDecoder("track-A")
+        old.markDtsCoreMissing("track-A", token)
+        old.reject("dts")
+        assertTrue(old.current().dtsCoreMissing)
+        assertEquals(setOf("dts"), old.snapshot())
+        assertFalse(old.current("track-B").dtsCoreMissing)
+        assertTrue(old.current("track-B").rejected.isEmpty())
+        assertTrue(unrelated.snapshot().isEmpty())
+        assertFalse(unrelated.dtsCoreMissing)
+        old.selectStream("track-B")
+        old.markDtsCoreMissing("track-A", token)
+        assertFalse(old.current().dtsCoreMissing)
+        assertTrue(old.snapshot().isEmpty())
+        val nextToken = old.beginDecoder("track-B")
+        old.finishDecoder(token)
+        old.markDtsCoreMissing("track-B", nextToken)
+        assertTrue(old.dtsCoreMissing)
+        old.finishDecoder(nextToken)
+        val rebuilt = AudioCodecRejects()
+        old.reject("ac3")
+        old.retire()
+        rebuilt.restore(old, retainOutput = false)
+        old.reject("truehd")
+        old.markDtsCoreMissing("track-A", token)
+        assertTrue(rebuilt.dtsCoreMissing)
+        assertTrue(rebuilt.snapshot().isEmpty())
+        assertEquals(setOf("ac3"), old.snapshot())
+        rebuilt.clear()
+        assertFalse(rebuilt.dtsCoreMissing)
+        assertFalse(old.current("track-A").dtsCoreMissing)
+    }
+
+    @Test fun lateDtsCallbackCannotMarkNewDecoderOfSameFormat() {
+        val owner = AudioCodecRejects()
+        owner.selectStream("same-format")
+        repeat(1000) {
+            val old = owner.beginDecoder("same-format")
+            owner.finishDecoder(old)
+            val next = owner.beginDecoder("same-format")
+            owner.markDtsCoreMissing("same-format", old)
+            assertFalse(owner.dtsCoreMissing)
+            owner.finishDecoder(next)
+            owner.clear()
+            owner.selectStream("same-format")
+        }
+    }
+
+    @Test fun earlyDtsEvidenceFollowsIncomingTrackNotOutgoingSelection() {
+        val owner = AudioCodecRejects()
+        owner.selectStream("outgoing")
+        val token = owner.beginDecoder("incoming")
+        owner.markDtsCoreMissing("incoming", token)
+        assertFalse(owner.dtsCoreMissing)
+        assertTrue(owner.current("incoming").dtsCoreMissing)
+        owner.selectStream("incoming")
+        assertTrue(owner.dtsCoreMissing)
+        owner.clearOutputRejects()
+        assertTrue(owner.dtsCoreMissing)
+    }
+
+    @Test fun concurrentRejectionsPublishCoherentVersionAndSourceFact() {
+        rejects.clear()
+        try {
+            val initial = rejects.current()
+            val workers = listOf("ac3", "eac3", "dts", "dts-hd", "truehd").map { codec ->
+                Thread { repeat(100) { rejects.reject(codec) } }
+            } + Thread { repeat(100) { rejects.markDtsCoreMissing() } }
+            workers.forEach(Thread::start)
+            workers.forEach { it.join() }
+            val combined = rejects.current()
+            assertEquals(setOf("ac3", "eac3", "dts", "dts-hd", "truehd"), combined.rejected)
+            assertTrue(combined.dtsCoreMissing)
+            assertEquals(initial.version + 6, combined.version)
+            rejects.clearOutputRejects()
+            val reset = rejects.current()
+            assertTrue(reset.rejected.isEmpty())
+            assertTrue(reset.dtsCoreMissing)
+            assertEquals(combined.version + 1, reset.version)
+            assertEquals(5, combined.rejected.size)
+        } finally {
+            rejects.clear()
+        }
     }
 
     @Test fun pcmLimitsAlsoCapAutomaticMultichannelOutput() {

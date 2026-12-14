@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +113,8 @@ internal fun GameLibraryHeader(
     title: String? = null,
     /** Provider identity for a server library, including its platform sections. */
     system: MediaSystem? = null,
+    itemCount: Int = state.presentationGames.size,
+    onSettings: (() -> Unit)? = null,
 ) {
     PageHeader(focusChain = controls.focusChain, actions = {
         // RomM has no folders to manage here: its library is the server's.
@@ -123,9 +127,11 @@ internal fun GameLibraryHeader(
                 iconOnly = true, selected = searchShown, onClick = onSearch)
             TvChip(text = stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                 modifier = Modifier.focusRequester(controls.refreshFocus),
-                iconOnly = true, loading = state.busy, loadingOnlyAfterClick = true, onClick = onRefresh)
+                iconOnly = true, loading = state.busy, onClick = onRefresh)
             ViewOptionsChip(0, modifier = Modifier.focusRequester(controls.optionsFocus),
                 onClick = controls::openOptions)
+            if (onSettings != null) TvChip(text = stringResource(R.string.moonlight_open_settings),
+                icon = Icons.Filled.Settings, iconOnly = true, onClick = onSettings)
         }
     }) {
         val heading = if (managing) stringResource(R.string.game_library_manage)
@@ -135,7 +141,7 @@ internal fun GameLibraryHeader(
         if (system != null) SystemPageTitle(system, title = heading)
         else Text(heading,
             style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(stringResource(R.string.game_library_count, state.games.size),
+        Text(stringResource(R.string.game_library_count, itemCount),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -147,6 +153,7 @@ internal fun GameLibrarySections(
     controls: GameLibraryBrowseControls,
     /** Name and console of a section that is not a console of its own (a RomM platform). */
     platform: (String) -> Pair<String, String>? = { null },
+    sectionIcon: @Composable (String) -> ImageVector? = { null },
     onSelect: (String) -> Unit,
 ) {
     PageChipRow(controls.focusChain, Modifier.fillMaxWidth(), selectedIndex = sections.indexOf(selected)) {
@@ -164,7 +171,7 @@ internal fun GameLibrarySections(
                     "all" -> Icons.Filled.Apps
                     "favorites" -> Icons.Filled.Favorite
                     "recent" -> Icons.Filled.History
-                    else -> gameSystemVector(custom?.second ?: key)
+                    else -> sectionIcon(key) ?: gameSystemVector(custom?.second ?: key)
                 }, onClick = { onSelect(key) })
         }
     }
@@ -217,18 +224,31 @@ internal fun GameLibraryViewOptionsPanel(
     onListRows: (Int) -> Unit,
     onSort: (String) -> Unit,
     onSortDescending: (Boolean) -> Unit,
-    onTitleStyle: (String) -> Unit,
+    onTitleStyle: ((String) -> Unit)?,
 ) {
     if (!controls.showOptions) return
     CompositionLocalProvider(LocalFilterFocusState provides controls.filterFocus) {
     RightPanelOverlay(onOutsideTap = controls::closeOptions) {
         Box(Modifier.align(Alignment.TopEnd)) {
+            val ratio = state.localBrowseNavigation?.previewRatio ?: remember(state.presentationGames, state.section) {
+                gameLibraryCoverPreviewRatio(state.presentationGames, state.section)
+            }
             ViewOptionsPanel(
                 views = listOf(
-                    ViewOption("grid", stringResource(R.string.library_view_grid), ViewPreview.GRID),
-                    ViewOption("list", stringResource(R.string.library_view_list), ViewPreview.LIST),
-                    ViewOption("rows", stringResource(R.string.library_view_rows), ViewPreview.ROWS),
+                    ViewOption("grid", stringResource(R.string.game_view_cover), ViewPreview.POSTER, ratio),
+                    ViewOption("landscape", stringResource(R.string.library_view_landscape), ViewPreview.LANDSCAPE, GAME_LANDSCAPE_RATIO),
+                    ViewOption("landscape_list", stringResource(R.string.library_view_list), ViewPreview.LIST, GAME_LANDSCAPE_RATIO),
+                    ViewOption("list", stringResource(R.string.game_view_cover_list), ViewPreview.POSTER_LIST, ratio),
+                    ViewOption("landscape_info", stringResource(R.string.library_view_info_list), ViewPreview.INFO_LIST, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_info", stringResource(R.string.game_view_cover_info), ViewPreview.POSTER_INFO_LIST, ratio),
+                    ViewOption("landscape_wall", stringResource(R.string.library_view_wall), ViewPreview.WALL, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_wall", stringResource(R.string.library_view_poster_wall), ViewPreview.POSTER_WALL, ratio),
+                    ViewOption("landscape_cinematic", stringResource(R.string.library_view_cinematic), ViewPreview.CINEMATIC, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_cinematic", stringResource(R.string.game_view_cover_cinematic), ViewPreview.POSTER_CINEMATIC, ratio),
+                    ViewOption("rows", stringResource(R.string.game_view_cover_rows), ViewPreview.ROWS, ratio, densityPreview = ViewPreview.POSTER),
+                    ViewOption("landscape_rows", stringResource(R.string.game_view_landscape_rows), ViewPreview.ROWS, GAME_LANDSCAPE_RATIO),
                 ),
+                showDensity = !gameCinematicView(state.view),
                 selectedView = state.view, onView = onView,
                 gridColumns = state.gridColumns, listRows = state.listRows,
                 onGridColumns = onGridColumns, onListRows = onListRows,
@@ -241,6 +261,7 @@ internal fun GameLibraryViewOptionsPanel(
                 title = stringResource(R.string.game_library_title), onClose = controls::closeOptions,
                 extraContent = {
                     // The same section and choice rows as the other libraries' extra options.
+                    if (onTitleStyle != null) {
                     com.ambient.tv.ui.common.RightPanelDivider()
                     com.ambient.tv.ui.common.RightPanelSectionTitle(stringResource(R.string.game_library_titles))
                     listOf("auto" to R.string.game_library_title_auto, "internal" to R.string.game_library_title_internal,
@@ -251,6 +272,7 @@ internal fun GameLibraryViewOptionsPanel(
                             onClick = { onTitleStyle(key) },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    }
                     }
                 },
             )

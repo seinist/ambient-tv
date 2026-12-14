@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">介面解析度</string>
+    <string name="settings_ui_render_resolution_system">系統預設</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">螢幕解析度</string>
+    <string name="settings_ui_render_resolution_system_hint">使用系統提供的介面解析度。</string>
+    <string name="settings_ui_render_resolution_1080_hint">將介面限制為 1080p。</string>
+    <string name="settings_ui_render_resolution_panel_hint">以螢幕解析度顯示介面。</string>
+    <string name="settings_ui_render_resolution_restart">下次啟動應用程式時生效。</string>
+    <string name="settings_ui_render_resolution_hdr_hint">介面 HDR 需要使用系統解析度。</string>
+    <string name="settings_ui_render_resolution_unavailable">獨立介面解析度需要 Android 12 或更新版本。</string>
+</resources>

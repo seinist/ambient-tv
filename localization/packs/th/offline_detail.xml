@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">จำเป็นต้องเชื่อมต่อ</string>
+    <string name="offline_detail_connection_description">เชื่อมต่ออีกครั้งเพื่อเล่นและดูรายละเอียดเพิ่มเติม</string>
+    <string name="offline_detail_retry">ลองอีกครั้ง</string>
+    <string name="offline_detail_checking">กำลังตรวจสอบการเชื่อมต่อ…</string>
+    <string name="offline_detail_waking">กำลังปลุกเครื่อง…</string>
+    <string name="offline_detail_wake_description">เซิร์ฟเวอร์อยู่ในโหมดพัก ปลุกเซิร์ฟเวอร์เพื่อเล่นและดูรายละเอียดเพิ่มเติม</string>
+</resources>

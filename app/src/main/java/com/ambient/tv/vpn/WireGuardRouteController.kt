@@ -30,14 +30,38 @@ import kotlinx.coroutines.sync.withLock
 class WireGuardRouteController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
-    private val tokenStore: TokenStore,
+    private val tokens: javax.inject.Provider<TokenStore>,
     private val companionConnections: com.ambient.tv.companion.CompanionConnectionStore,
 ) {
+    internal constructor(
+        context: Context,
+        preferences: AppPreferences,
+        tokenStore: TokenStore,
+        companionConnections: com.ambient.tv.companion.CompanionConnectionStore,
+    ) : this(context, preferences, javax.inject.Provider { tokenStore }, companionConnections)
+
+    private val tokenStore get() = tokens.get()
     private val gate = Mutex()
+
+    /** Tunnel state changes in the diagnostic log; which hosts it carries, never keys or endpoints. */
+    private fun logTransition(next: WireGuardRouteState) {
+        val previous = _status.value
+        if (previous == next) return
+        val name = when (next) {
+            WireGuardRouteState.Idle -> "idle"
+            WireGuardRouteState.Connecting -> "connecting"
+            WireGuardRouteState.Up -> "up"
+            is WireGuardRouteState.Failed -> "failed"
+        }
+        val hosts = runCatching { tunnelHosts().distinct().joinToString(",") }.getOrDefault("?")
+        if (next is WireGuardRouteState.Failed) com.ambient.tv.diagnostics.DiagnosticLog.warn("wireguard", "tunnel $name (hosts=$hosts)")
+        else com.ambient.tv.diagnostics.DiagnosticLog.info("wireguard", "tunnel $name (hosts=$hosts)")
+    }
     private val _status = MutableStateFlow<WireGuardRouteState>(WireGuardRouteState.Idle)
     val status: StateFlow<WireGuardRouteState> = _status.asStateFlow()
 
     fun note(state: WireGuardRouteState) {
+        logTransition(state)
         _status.value = state
         if (state is WireGuardRouteState.Idle || state is WireGuardRouteState.Failed) appliedRoutes = ""
     }
@@ -156,13 +180,18 @@ class WireGuardRouteController @Inject constructor(
         pendingFileHost = null
         appliedRoutes = ""
         stopService()
-        if (_status.value !is WireGuardRouteState.Failed) _status.value = WireGuardRouteState.Idle
+        // A failure stays visible while something still needs the tunnel; once nothing does
+        // (switches off), it is no longer a problem and must not block retries or Home.
+        if (_status.value !is WireGuardRouteState.Failed || !anySystemEnabled()) {
+            logTransition(WireGuardRouteState.Idle); _status.value = WireGuardRouteState.Idle
+        }
     }
 
     /** User pressed "Disconnect": stop and stay down until "Connect" or a changed switch asks again. */
     fun disconnect() {
         manuallyStopped = true
         stop()
+        logTransition(WireGuardRouteState.Idle)
         _status.value = WireGuardRouteState.Idle
     }
 
@@ -195,10 +224,28 @@ class WireGuardRouteController @Inject constructor(
         return wakeTargetsFor(profile.allowedIps, resolved)
     }
 
+    /** Profile and private key as the tunnel service needs them; without them no attempt can succeed. */
+    private fun configComplete(): Boolean {
+        val profile = preferences.wireGuardProfile()
+        if (profile == null || !profile.ready()) return false
+        // Same decoding as the tunnel service, so this never rejects a key the service accepts.
+        return tokenStore.wireGuardPrivateKey?.let { runCatching { decodeKey(it) }.isSuccess } == true
+    }
+
+    /** One stable failure state for a missing setup: repeated attempts neither connect nor re-announce it. */
+    private fun failMissingConfig(): Result<Unit> = fail(context.getString(
+        // A stored profile without its key (e.g. a backup imported without credentials) looks
+        // set up in the settings; say exactly what is missing.
+        if (preferences.wireGuardProfile()?.ready() == true) R.string.wg_key_missing else R.string.wg_missing,
+    ), missingConfig = true)
+
+    /** The tunnel profile is stored but its private key is not (it cannot connect). */
+    fun privateKeyMissing(): Boolean = preferences.wireGuardProfile()?.ready() == true && !configComplete()
+
     private suspend fun ensureSystem(enabled: Boolean, host: String): Result<Unit> {
         if (!enabled) return Result.success(Unit)
         val profile = preferences.wireGuardProfile()
-        if (profile == null || !profile.ready()) return Result.failure(IllegalStateException(context.getString(R.string.wg_missing)))
+        if (profile == null || !configComplete()) return failMissingConfig()
         // Do not DNS-probe remote media hosts when a new tunnel cannot be established.
         if (!mayStartTunnel(profile.endpointHost))
             return Result.failure(IllegalStateException(context.getString(R.string.wg_internet_required)))
@@ -212,7 +259,7 @@ class WireGuardRouteController @Inject constructor(
         if (manuallyStopped) return Result.success(Unit)
         val generation = stopGeneration.get()
         val profile = preferences.wireGuardProfile()
-        if (profile == null || !profile.ready()) return fail(context.getString(R.string.wg_missing))
+        if (profile == null || !configComplete()) return failMissingConfig()
         // An existing, unchanged tunnel needs no new handshake even when Internet drops.
         if (_status.value is WireGuardRouteState.Up && appliedRoutes == routeSignature())
             return Result.success(Unit)
@@ -231,6 +278,7 @@ class WireGuardRouteController @Inject constructor(
         val signature = routeSignature()
         if (_status.value is WireGuardRouteState.Up && appliedRoutes == signature) return Result.success(Unit)
         appliedRoutes = signature
+        logTransition(WireGuardRouteState.Connecting)
         _status.value = WireGuardRouteState.Connecting
         context.startForegroundService(Intent(context, WireGuardVpnService::class.java))
         val deadline = System.currentTimeMillis() + timeoutMs
@@ -327,9 +375,11 @@ class WireGuardRouteController @Inject constructor(
         if (host.isNotBlank() && runCatching { ipv4ToInt(host.trim()) }.isFailure && resolveIpv4(host).isEmpty()) R.string.wg_host_unresolved
         else R.string.wg_host_outside
 
-    private fun fail(message: String): Result<Unit> {
+    private fun fail(message: String, missingConfig: Boolean = false): Result<Unit> {
         appliedRoutes = ""
-        _status.value = WireGuardRouteState.Failed(message)
+        val failed = WireGuardRouteState.Failed(message, missingConfig)
+        logTransition(failed)
+        _status.value = failed
         // Never keep an older, broader route set alive after a requested reconfiguration failed.
         stopService()
         return Result.failure(IllegalStateException(message))

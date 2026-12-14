@@ -16,6 +16,7 @@ import com.ambient.tv.notifications.NoticeKind
 import com.ambient.tv.notifications.NoticePhase
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.util.LocalNetworkAccess
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -37,6 +38,7 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,10 +120,11 @@ data class CompanionState(
 /** Authenticated companion; optional TV receiver service owns idle availability. */
 @Singleton
 class CompanionManager @Inject constructor(@ApplicationContext private val context: Context,
-    private val spotify: com.ambient.tv.spotify.SpotifyRepository?,
+    private val spotifyRuntime: com.ambient.tv.spotify.SpotifyRuntime?,
     private val mapper: CompanionMediaMapper?,
     private val connectionTransport: CompanionConnectionTransport? = null,
 ) {
+    private val spotify get() = spotifyRuntime?.repository?.value
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val playbackArtwork = CompanionPlaybackArtwork(context, scope)
     private val prefs = context.getSharedPreferences("companion_devices_v1", Context.MODE_PRIVATE)
@@ -252,10 +255,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     private val connectionNotices = ConcurrentHashMap<String, Long>()
 
     /** Connection ownership is independent of the output chosen for an individual start. */
-    fun requestPlayback(media: CompanionMedia?, title: String = "", playLocally: () -> Unit) {
+    fun requestPlayback(media: CompanionMedia?, title: String = "", playLocally: () -> Unit) =
+        requestOwnedPlayback(media, title, { action -> action(); true }, playLocally)
+
+    /** The provider can retire a selection while a deferred target choice is open. */
+    internal fun requestOwnedPlayback(media: CompanionMedia?, title: String = "", admit: (() -> Unit) -> Boolean, playLocally: () -> Unit) {
+        if (!admit {}) return
         if (television) { playLocally(); return }
         if (mutable.value.enqueueSelection) {
-            if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true)
+            // Manager lock first; provider admission only encloses a nonblocking queue operation.
+            synchronized(this) { val _ = admit { if (media != null) startMedia(media, title) else notice(R.string.companion_play_failed, error = true) } }
             return
         }
         // Only ask for a target while a TV is actually connected; otherwise play here.
@@ -264,7 +273,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         if (mutable.value.remotePanel) hideRemote()
         if (mutable.value.gamepadPanel) hideGamepad()
         mutable.update { it.copy(panel = false, nowPlayingPanel = false, settingsPanel = false) }
-        playbackRequest.value = CompanionPlaybackRequest(media, title, playLocally)
+        playbackRequest.value = CompanionPlaybackRequest(media, title, playLocally, admit = admit)
     }
 
     fun cancelPlaybackRequest() {
@@ -273,31 +282,59 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         playbackRequest.value = null
     }
 
+    /** Called on the UI owner when provider authorization changes. */
+    internal fun retirePlaybackRequestIfStale() {
+        val request = playbackRequest.value ?: return
+        if (!request.isCurrent() && playbackRequest.value?.identity === request.identity) cancelPlaybackRequest()
+    }
+
     internal fun playRequestLocally() {
         val request = playbackRequest.value ?: return
         if (request.starting) return
         cancelPlaybackRequest()
-        request.playLocally()
+        if (request.isCurrent()) request.playLocally()
     }
 
     internal fun playRequestOn(peer: CompanionPeer) {
         val request = playbackRequest.value ?: return
+        if (!request.isCurrent()) { cancelPlaybackRequest(); return }
         val media = request.media ?: return
         if (request.starting || mutable.value.paired.none { it.fingerprint == peer.fingerprint }) return
         if (!guardReachable(peer)) return
         playbackRequest.value = request.copy(starting = true, device = peer.name, error = null)
         playbackRequestJob = scope.launch(Dispatchers.Main) {
+            fun retireSelection() {
+                playbackRequest.update { if (it?.identity === request.identity) null else it }
+            }
+            fun currentSelection(): Boolean {
+                if (playbackRequest.value?.identity !== request.identity) return false
+                if (request.isCurrent()) return true
+                retireSelection()
+                return false
+            }
             try {
                 withTimeout(100_000) {
+                    if (!currentSelection()) return@withTimeout
                     if (!mutable.value.online || mutable.value.target?.fingerprint != peer.fingerprint) {
                         connect(mutable.value.devices.firstOrNull { it.fingerprint == peer.fingerprint } ?: peer)
                         state.first { it.target?.fingerprint == peer.fingerprint && it.online || !it.busy }
                         check(mutable.value.online && mutable.value.target?.fingerprint == peer.fingerprint)
                     }
+                    // Connecting can suspend for a long time; do not send a retired provider selection.
+                    if (!currentSelection()) return@withTimeout
                     val token = java.util.UUID.randomUUID().toString()
                     val ack = CompletableDeferred<CompanionFrame>()
                     playbackStartAck = token to ack
-                    check(send(CompanionFrame(type = "start", media = media, title = request.title.take(160), startRequestId = token)))
+                    var sent = false
+                    val admitted = synchronized(this@CompanionManager) {
+                        request.admit {
+                            if (playbackRequest.value?.identity === request.identity)
+                                sent = send(CompanionFrame(type = "start", media = media, title = request.title.take(160), startRequestId = token))
+                        }
+                    }
+                    if (!admitted) { retireSelection(); return@withTimeout }
+                    if (playbackRequest.value?.identity !== request.identity) return@withTimeout
+                    check(sent)
                     val response = ack.await()
                     if (response.error == "source_unavailable") throw CompanionSourceUnavailableException()
                     if (response.error == "launch_permission" || response.error == "launch_timeout") throw CompanionLaunchException(response.error)
@@ -309,22 +346,29 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     }
                     check(confirmed.online && confirmed.target?.fingerprint == peer.fingerprint &&
                         confirmed.remote?.let { companionStartConfirmed(media, it, token) } == true)
-                    BackgroundPlaybackSession.pause()
-                    if (spotify?.playback?.value?.playing == true) spotify.pause()
-                    playbackRequest.value = null
+                    // An already-sent remote start cannot be recalled; do not pause a new local account.
+                    if (!currentSelection()) return@withTimeout
+                    if (!request.admit {
+                            if (playbackRequest.value?.identity === request.identity) {
+                                BackgroundPlaybackSession.pause()
+                                spotify?.takeIf { it.playback.value.playing }?.pause()
+                            }
+                        }) { retireSelection(); return@withTimeout }
+                    if (playbackRequest.value?.identity !== request.identity) return@withTimeout
+                    retireSelection()
                     showNowPlaying()
                     notice(R.string.companion_playing_on, peer.name)
                 }
             } catch (_: TimeoutCancellationException) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_start_timeout)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_start_timeout)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: CompanionLaunchException) {
-                playbackRequest.value = request.copy(device = peer.name, error = if (failure.reason == "launch_permission") R.string.companion_launch_permission else R.string.companion_launch_timeout)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = if (failure.reason == "launch_permission") R.string.companion_launch_permission else R.string.companion_launch_timeout)
             } catch (_: CompanionSourceUnavailableException) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_source_missing)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_target_source_missing)
             } catch (_: Exception) {
-                playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_start_failed)
+                if (currentSelection()) playbackRequest.value = request.copy(device = peer.name, error = R.string.companion_start_failed)
             } finally {
                 if (playbackRequestJob === currentCoroutineContext()[Job]) playbackStartAck = null
             }
@@ -413,7 +457,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
             // releasing every TV input in the server's authenticated-session finally block.
             if (liveInputs === mailbox) {
                 val socket = clientSocket
-                scope.launch(Dispatchers.IO) { runCatching { socket?.close() } }
+                scope.launch(Dispatchers.IO) { runBestEffort { socket?.close() } }
             }
         })
         return mailbox
@@ -505,7 +549,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
 
     init {
         scope.launch { state.collect { refreshSessionWatches() } }
-        spotify?.let { repo -> scope.launch(Dispatchers.Main) { repo.playback.collect { if (television && !foreground && !receiverActive()) { stopReceiver(); playbackArtwork.clear() } } } }
+        scope.launch(Dispatchers.Main) {
+            spotifyRuntime?.repository?.collectLatest { repository ->
+                repository?.playback?.collect {
+                    if (television && !foreground && !receiverActive()) {
+                        stopReceiver()
+                        playbackArtwork.clear()
+                    }
+                }
+            }
+        }
         scope.launch(Dispatchers.Main) {
             BackgroundPlaybackSession.snapshot.collect { snapshot ->
                 updateReplacementTimeout(snapshot)
@@ -576,7 +629,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     }
     private fun stopSessionWatch(pin: String) {
         sessionWatchJobs.remove(pin)?.cancel()
-        sessionWatchSockets.remove(pin)?.let { runCatching { it.close() } }
+        sessionWatchSockets.remove(pin)?.let { runBestEffort { it.close() } }
         mutable.update { it.copy(sessions = it.sessions - pin) }
     }
     private suspend fun watchSession(peer: CompanionPeer) {
@@ -613,7 +666,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { mutable.update { it.copy(sessions = it.sessions - peer.fingerprint) } }
-                finally { runCatching { owned?.close() }; owned?.let { sessionWatchSockets.remove(peer.fingerprint, it) } }
+                finally { runBestEffort { owned?.close() }; owned?.let { sessionWatchSockets.remove(peer.fingerprint, it) } }
                 delay(5_000)
             }
         } finally {
@@ -675,9 +728,9 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     @Synchronized private fun stopReceiver() {
         pairOpening?.cancel(); pairOpening = null
         serverJob?.cancel(); serverJob = null
-        runCatching { server?.close() }; server = null
-        registration?.let { runCatching { nsd.unregisterService(it) } }; registration = null
-        sockets.keys.forEach { runCatching { it.close() } }
+        runBestEffort { server?.close() }; server = null
+        registration?.let { runBestEffort { nsd.unregisterService(it) } }; registration = null
+        sockets.keys.forEach { runBestEffort { it.close() } }
     }
 
     fun showPanel() {
@@ -706,11 +759,16 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         liveInputs.offerGamepad(CompanionFrame(type = "gamepad_claim"), critical = true) else false
 
     /** Only axes/drag positions can be skipped; edges must eventually reach the TV in order. */
-    fun gamepadInput(state: CompanionGamepadState): Boolean {
-        if (!mutable.value.gamepadPanel || !mutable.value.online ||
-            (mutable.value.remote?.gamepadPort ?: -1) !in 0 until com.ambient.tv.ui.gamepad.retro.RetroPorts.COUNT) return false
+    fun gamepadInput(state: CompanionGamepadState): Boolean = gamepadInput(state, null)
+
+    internal fun gamepadInput(state: CompanionGamepadState, expected: CompanionGamepadTicket?): Boolean {
+        val current = mutable.value
+        val port = current.remote?.gamepadPort ?: -1
+        if (!current.gamepadPanel || !current.online ||
+            port !in 0 until com.ambient.tv.ui.gamepad.retro.RetroPorts.COUNT) return false
+        val info = current.remote?.gamepadInfo ?: return false
+        if (expected != null && !expected.matches(info, port)) return false
         state.validate()
-        val info = mutable.value.remote?.gamepadInfo ?: return false
         val stamped = if (info.interaction != null) state.copy(sessionId = info.sessionId,
             contextRevision = info.contextRevision) else state
         val critical = companionGamepadCriticalEdge(lastQueuedGamepadState, stamped)
@@ -734,9 +792,6 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     /** Commands use the context actually displayed/held, never a newly ACKed replacement. */
     fun gamepadNavigate(action: String, expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean =
         action in COMPANION_GAMEPAD_NAVIGATION && gamepadCommand(action, expected = expected)
-
-    fun gamepadRewind(pressed: Boolean, expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean =
-        gamepadCommand("rewind", pressed, expected)
 
     private fun gamepadCommand(action: String, pressed: Boolean = false,
                                expected: CompanionGamepadInfo? = mutable.value.remote?.gamepadInfo): Boolean {
@@ -1264,7 +1319,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         } catch (cancelled: CancellationException) {
             if (cancelled !is TimeoutCancellationException) throw cancelled
             false
-        } catch (_: Exception) { false } finally { runCatching { raw.close() } }
+        } catch (_: Exception) { false } finally { runBestEffort { raw.close() } }
     }
 
     fun hidePanel() {
@@ -1327,7 +1382,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     try {
                         bind(InetSocketAddress(link.address, port), 4)
                     } catch (failure: Exception) {
-                        runCatching { close() }
+                        runBestEffort { close() }
                         throw failure
                     }
                 }
@@ -1352,14 +1407,14 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                             sockets[socket] = ""
                             // Independently scheduled so listener cancellation cannot skip cleanup
                             // of an accepted socket before its coroutine has started.
-                            scope.launch { try { serve(socket, link, ticket) } finally { ticket.release(); sockets.remove(socket); runCatching { socket.close() } } }
+                            scope.launch { try { serve(socket, link, ticket) } finally { ticket.release(); sockets.remove(socket); runBestEffort { socket.close() } } }
                         }
                     }
                 }
             } catch (_: Exception) {
                 if (isActive && foreground) notice(R.string.companion_unavailable, error = true)
             } finally {
-                runCatching { listener?.close() }
+                runBestEffort { listener?.close() }
                 if (server === listener) server = null
             }
         }
@@ -1449,7 +1504,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         var newlyPaired = false
         // TLS and authentication must finish in time: soTimeout is per read, so a client that
         // trickles bytes would otherwise hold its unauthenticated slot indefinitely.
-        val authDeadline = scope.launch { delay(AUTH_DEADLINE_MS); runCatching { socket.close() } }
+        val authDeadline = scope.launch { delay(AUTH_DEADLINE_MS); runBestEffort { socket.close() } }
         var admitted = false
         fun authenticated() {
             if (admitted) return
@@ -1459,6 +1514,8 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         }
         try {
             require(admitHandshake(socket.inetAddress))
+            // Avoid Nagle delays for the small authenticated controller and ACK records.
+            socket.tcpNoDelay = true
             socket.soTimeout = 8_000
             socket.startHandshake()
             val input = DataInputStream(socket.inputStream); val output = DataOutputStream(socket.outputStream)
@@ -1528,7 +1585,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
             if (trusted.role != auth.role) { trusted = trusted.copy(role = auth.role); savePeer(trusted) }
             peer = trusted
             val sessionPin = trusted.fingerprint
-            sockets.filterValues { it == sessionPin }.keys.filter { it !== socket }.forEach { runCatching { it.close() } }
+            sockets.filterValues { it == sessionPin }.keys.filter { it !== socket }.forEach { runBestEffort { it.close() } }
             sockets[socket] = sessionPin
             if (!observer) {
                 mutable.update { it.withConnectedPeer(nonce, peer) }
@@ -1541,6 +1598,35 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                 val request = input.readFrame()
                 sequence.accept(request)
                 require(acceptAddress(link, socket.inetAddress) && sessionLan()?.address == link.address)
+                // Only ordinary authenticated realtime packets for the already claimed Moonlight
+                // context can bypass Main. Pairing, commands, consent, port changes, backup and
+                // every other receiver mode still use the existing control plane.
+                if (request.type == "gamepad_input" && request.gamepadState != null &&
+                    !observer && returnSession == null && transfer == null &&
+                    request.capabilities.isEmpty() && request.syncAck == 0L &&
+                    request.syncResultId.isEmpty() && request.syncResult.isEmpty()) {
+                    fun authorized(): Boolean {
+                        val current = mutable.value
+                        val pinned = current.paired.firstOrNull { it.fingerprint == sessionPin }
+                        return television && foreground && receiverActive() && pinned != null &&
+                            sockets[socket] == sessionPin && companionCommandAllowed(television, request.type) &&
+                            current.backupOffer == null && !current.backupBusy && !current.restoreDialog &&
+                            current.prompt == null && current.pullRequest == null &&
+                            (request.syncPort !in 1..65535 ||
+                                (pinned.port == request.syncPort && pinned.host == socket.inetAddress.hostAddress.orEmpty()))
+                    }
+                    val fast = CompanionGamepadSession.tryMoonlightContinuousInput(nonce, request.gamepadState, ::authorized)
+                    if (fast != null) {
+                        // Realtime ACKs never carry a settings-return frame. The client only
+                        // consumes context, port and lease fields from a gamepad_input reply.
+                        val response = CompanionFrame(type = "state", nonce = nonce, sequence = request.sequence,
+                            gamepadInfo = fast.info, gamepadPort = fast.port, controller = mutable.value.controller,
+                            inputGranted = synchronized(inputLease) { inputLease.owns(nonce, SystemClock.elapsedRealtime()) },
+                            error = if (fast.accepted) "" else "gamepad_unavailable")
+                        output.writeFrame(response, compact = true)
+                        continue
+                    }
+                }
                 val reply = withContext(Dispatchers.Main) {
                     val mutatesPlayback = request.type in setOf("start", "queue_add", "queue_remove", "queue_move", "queue_clear", "queue_play", "play", "pause", "stop", "seek", "next", "previous", "select", "volume", "shuffle", "repeat", "retry")
                     if (mutatesPlayback) playbackMutation.lock()
@@ -1809,6 +1895,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     clientSocket = socket
                 }
                 socket.enabledProtocols = arrayOf("TLSv1.3", "TLSv1.2")
+                socket.tcpNoDelay = true
                 socket.soTimeout = 8_000
                 socket.startHandshake()
                 val serverCertificate = socket.session.peerCertificates.single() as java.security.cert.X509Certificate
@@ -1955,7 +2042,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                             headlessShareCompletion?.complete(state.error.isEmpty())
                             if (state.error.isEmpty()) {
                                 notice(R.string.companion_sent, name)
-                                runCatching { context.getSystemService(android.content.pm.ShortcutManager::class.java)
+                                runBestEffort { context.getSystemService(android.content.pm.ShortcutManager::class.java)
                                     .reportShortcutUsed(CompanionShareTargets.id(trusted)) }
                                 mutable.update { it.copy(sharedMedia = null, panel = false) }
                             }
@@ -1993,12 +2080,12 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                         } else {
                             val gameMenuPolling = mutable.value.let { current ->
                                 current.gamepadPanel && current.remote?.gamepadInfo?.let {
-                                    it.interaction != null && !it.acceptsGameplay
+                                    it.interaction != null && (!it.acceptsGameplay || it.systemId == "moonlight")
                                 } == true
                             }
                             command = live.receive(queue, when {
                                 returnTransfer != null || returnAck != 0L -> 50L
-                                gameMenuPolling -> 250L
+                                gameMenuPolling -> if (mutable.value.remote?.gamepadInfo?.systemId == "moonlight") 100L else 250L
                                 else -> 1_000L
                             }) ?: CompanionFrame(type = if (gameMenuPolling && returnTransfer == null && returnAck == 0L &&
                                 SystemClock.elapsedRealtime() - lastFullStateRequestAt < 1_000L)
@@ -2067,7 +2154,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
                     if (offerSession == clientSyncNonce && !mutable.value.backupBusy) rejectBackup("expired")
                     backupResults.remove(clientSyncNonce)
                 }
-                runCatching { ownedSocket?.close() }
+                runBestEffort { ownedSocket?.close() }
                 synchronized(this@CompanionManager) {
                     if (commands === queue) {
                         headlessShareCompletion?.complete(false)
@@ -2098,7 +2185,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         commands.close(); commands = Channel(16)
         liveInputs.close(); liveInputs = newLiveInputs()
         lastQueuedGamepadState = null
-        runCatching { clientSocket?.close() }; clientSocket = null
+        runBestEffort { clientSocket?.close() }; clientSocket = null
         confirmation?.complete(false)
         if (mutable.value.online) notice(R.string.companion_disconnected, mutable.value.target?.name.orEmpty())
         mutable.update { it.copy(target = if (clearTarget) null else it.target, online = false, busy = false, remote = null, sendingTo = null,
@@ -2140,9 +2227,9 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         }
         if (!saved) { notice(R.string.companion_revoke_failed, peer.name, error = true); return }
         connectionTransport?.store?.remove(peer.fingerprint)
-        scope.launch { runCatching { connectionTransport?.reconcile() } }
+        scope.launch { runBestEffort { connectionTransport?.reconcile() } }
         stopSessionWatch(peer.fingerprint)
-        sockets.filterValues { it == peer.fingerprint }.keys.forEach { runCatching { it.close() } }
+        sockets.filterValues { it == peer.fingerprint }.keys.forEach { runBestEffort { it.close() } }
         if (mutable.value.target?.fingerprint == peer.fingerprint) disconnect()
         if (!silent) notice(R.string.companion_revoked, peer.name)
     }
@@ -2256,7 +2343,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         val info = NsdServiceInfo().apply { serviceName = "Ambient TV $deviceName"; serviceType = "_ambienttv._tcp."; this.port = port; setAttribute("role", COMPANION_TV); setAttribute("name", deviceName.take(40)); setAttribute("id", identity.pin); setAttribute("auth", fingerprint(identity.certificate.publicKey.encoded)) }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
-                if (registration !== this) runCatching { nsd.unregisterService(this) }
+                if (registration !== this) runBestEffort { nsd.unregisterService(this) }
             }
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) { notice(R.string.companion_unavailable, error = true) }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
@@ -2331,7 +2418,7 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
     private fun finishResolve() {
         serviceInfoCallback?.let { callback ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                runCatching { nsd.unregisterServiceInfoCallback(callback) }
+                runBestEffort { nsd.unregisterServiceInfoCallback(callback) }
             }
             serviceInfoCallback = null
         }
@@ -2413,11 +2500,11 @@ class CompanionManager @Inject constructor(@ApplicationContext private val conte
         }
         serviceInfoCallback?.let { callback ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                runCatching { nsd.unregisterServiceInfoCallback(callback) }
+                runBestEffort { nsd.unregisterServiceInfoCallback(callback) }
             }
             serviceInfoCallback = null
         }
-        discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }; discovery = null
+        discovery?.let { runBestEffort { nsd.stopServiceDiscovery(it) } }; discovery = null
         multicast?.let { if (it.isHeld) it.release() }; multicast = null
         searchJob?.cancel(); searchJob = null
         mutable.update { it.copy(devices = emptyList(), searching = false, searchEmpty = false) }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Tidak diketahui</string>
+    <string name="game_audio_format_metric">Format audio gim</string>
+    <string name="game_audio_queue_metric">Penyanggaan audio gim</string>
+    <string name="game_audio_drops_metric">Kehilangan frame audio gim</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d saluran</string>
+    <string name="game_audio_device_line">Perangkat %1$s · burst %2$s · callback %3$s frame</string>
+    <string name="game_audio_queue_line">Antrean aplikasi: %1$.1f ms (%2$d/%3$d frame)</string>
+    <string name="game_audio_sink_buffer_line">Ukuran buffer keluaran: %1$.1f ms (bukan penundaan keluaran)</string>
+    <string name="game_audio_drops_line">Hilang %1$d · dibuang %2$d frame PCM · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Pengaturan waktu audio gim</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Perkiraan penundaan keluaran %1$s · rasio resampling %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d sampel)</string>
+</resources>

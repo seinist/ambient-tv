@@ -28,6 +28,27 @@ class PlayerVideoSettingsTest {
         mpvOutputBuilt = true, mpvDecodeBuilt = true, vlcOutputBuilt = true,
     )
 
+    @Test fun vlcOutputUsesOwnMetadataAndCompatibleBaseLayer() {
+        val hdr10 = setOf(HdrStandard.HDR10)
+        assertFalse(playerVideoOutputNativeHdr("vlc", null, null, HdrStandard.HDR10, hdr10, false))
+        assertTrue(playerVideoOutputNativeHdr("vlc", HdrStandard.DOLBY_VISION, HdrStandard.HDR10,
+            null, hdr10, false))
+        assertTrue(playerVideoOutputNativeHdr("vlc", HdrStandard.HDR10_PLUS, null, null, hdr10, true))
+        assertTrue(playerVideoOutputNativeHdr("mpv", null, null, HdrStandard.HDR10, hdr10, false))
+        assertFalse(playerVideoOutputNativeHdr("mpv", null, null, HdrStandard.HDR10, hdr10, true))
+    }
+
+    @Test fun vlcExperimentalHdrTargetUnlocksOnlyAvailableVulkan() {
+        assertEquals(emptySet<String>(), disabledPlayerVideoOutputs("vlc", capable,
+            nativeHdrPreferred = true, vlcHdrTargetAvailable = true))
+        assertEquals(setOf("vulkan"), disabledPlayerVideoOutputs("vlc", capable,
+            nativeHdrPreferred = true))
+        assertEquals(setOf("vulkan"), disabledPlayerVideoOutputs("vlc", VideoAccelerationCapabilities(),
+            nativeHdrPreferred = true, vlcHdrTargetAvailable = true))
+        assertEquals(setOf("gpu", "vulkan"), disabledPlayerVideoOutputs("mpv", capable,
+            nativeHdrPreferred = true, vlcHdrTargetAvailable = true))
+    }
+
     @Test fun unprobedOrUnsupportedVulkanCannotBeSelected() {
         for (backend in listOf("mpv", "vlc")) {
             assertEquals(setOf("vulkan"), disabledPlayerVideoOutputs(backend, VideoAccelerationCapabilities()))
@@ -58,6 +79,15 @@ class PlayerVideoSettingsTest {
         assertEquals("vulkan", settings.withMpvOutput("auto").mpvDecoder)
         assertEquals("software", settings.copy(mpvDecoder = "software").withMpvOutput("gpu").mpvDecoder)
         assertEquals("android", settings.withMpvOutput("gpu").vlcOutput)
+    }
+
+    @Test fun youtubeHandoffRequiresSameAccountEpoch() {
+        val playback = com.ambient.tv.youtube.YouTubePlayback("one", "First", uri = "https://fixture.invalid/video",
+            accountStateVersion = 2L)
+        val first = PlaybackMetadata("player/one", "First", source = "youtube", mediaId = "one", resumeState = playback)
+        assertTrue(sameVideoSettingsPlayback(first, first.copy(title = "Enriched", resumeState = playback.copy(resumeMs = 100L))))
+        assertFalse(sameVideoSettingsPlayback(first, first.copy(resumeState = playback.copy(accountStateVersion = 3L))))
+        assertFalse(sameVideoSettingsPlayback(first, first.copy(resumeState = null)))
     }
 
     @Test fun overrideSurvivesMetadataRefreshButNotAnotherPlayback() {

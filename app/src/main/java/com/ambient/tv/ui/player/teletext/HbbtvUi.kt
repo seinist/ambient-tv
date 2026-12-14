@@ -3,6 +3,7 @@
 package com.ambient.tv.ui.player.teletext
 
 import com.ambient.tv.ui.display.findUiRenderWindow
+import com.ambient.tv.ui.common.dialogFooterStart
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -84,6 +85,7 @@ import com.ambient.tv.ui.player.PlaybackVideoWindow
 import com.ambient.tv.ui.player.VideoWindowFraction
 import com.ambient.tv.ui.player.videoImagePreferences
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -122,8 +124,8 @@ internal fun HbbtvHost(channelName: String?, channelKey: String) {
             title = stringResource(R.string.player_hbbtv),
             hint = stringResource(R.string.player_hbbtv_consent),
             footer = {
-                TvActionButton(stringResource(R.string.player_hbbtv_open), { HbbtvUi.accept(context) }, selected = true)
-                TvActionButton(stringResource(R.string.back), HbbtvUi::close)
+                TvActionButton(stringResource(R.string.player_hbbtv_open), { HbbtvUi.accept(context) }, prominent = true)
+                TvActionButton(stringResource(R.string.back), HbbtvUi::close, modifier = Modifier.dialogFooterStart())
             },
         )
     }
@@ -223,9 +225,9 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(controlsVisible) {
             withFrameNanos { }
             if (controlsVisible) {
-                runCatching { returnFocus.requestFocus() }
+                runBestEffort { returnFocus.requestFocus() }
             } else if (pageState == HbbtvPageState.ERROR) {
-                runCatching { retryFocus.requestFocus() }
+                runBestEffort { retryFocus.requestFocus() }
             } else {
                 focusManager.clearFocus(force = true)
                 browser?.focusPage()
@@ -234,7 +236,7 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(pageState) {
             if (pageState == HbbtvPageState.ERROR && !controlsVisible) {
                 withFrameNanos { }
-                if (pageState == HbbtvPageState.ERROR && !controlsVisible) runCatching { retryFocus.requestFocus() }
+                if (pageState == HbbtvPageState.ERROR && !controlsVisible) runBestEffort { retryFocus.requestFocus() }
             }
             if (pageState == HbbtvPageState.CONTENT && showHint) {
                 delay(6_000)
@@ -244,7 +246,7 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
         LaunchedEffect(returnAfterColorRemoved, controlsVisible) {
             if (returnAfterColorRemoved && controlsVisible) {
                 withFrameNanos { }
-                if (returnAfterColorRemoved && controlsVisible) runCatching { returnFocus.requestFocus() }
+                if (returnAfterColorRemoved && controlsVisible) runBestEffort { returnFocus.requestFocus() }
             }
             returnAfterColorRemoved = false
         }

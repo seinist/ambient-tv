@@ -77,7 +77,7 @@ class AudioTagCache internal constructor(
     internal suspend fun <T> withReadPermit(block: suspend () -> T): T = fileReads.withPermit { block() }
     /** Guarded by lock: old source scopes need one cleanup, not a table walk per tag batch. */
     private val cleanedScopes = LinkedHashMap<String, String>()
-    private val database = object : SQLiteOpenHelper(context, DATABASE_NAME, null, 1) {
+    private val database = object : SQLiteOpenHelper(context, com.ambient.tv.data.local.AppStorage.database(context, DATABASE_NAME), null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("""CREATE TABLE audio_tags (
                 scope TEXT NOT NULL, file_key TEXT NOT NULL, source_id TEXT NOT NULL,
@@ -99,7 +99,7 @@ class AudioTagCache internal constructor(
                 UPDATE audio_tag_size SET bytes=bytes+NEW.bytes-OLD.bytes WHERE id=1; END""")
         }
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }.apply { setWriteAheadLoggingEnabled(true) }
+    }.apply { setWriteAheadLoggingEnabled(com.ambient.tv.data.local.AppStorage.writeAheadLogging(context, DATABASE_NAME)) }
 
     override suspend fun read(source: FileSource, entries: List<FileEntry>): Map<String, AudioTags?> =
         withContext(Dispatchers.IO) {

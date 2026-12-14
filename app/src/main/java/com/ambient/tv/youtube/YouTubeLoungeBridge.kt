@@ -1,5 +1,6 @@
 package com.ambient.tv.youtube
 
+import com.ambient.tv.util.runBestEffort
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 
@@ -47,7 +48,7 @@ internal object YouTubeLoungeBridge {
         val callback = Proxy.newProxyInstance(callbackType.classLoader, arrayOf(callbackType)) { proxy, method, args ->
             when (method.name) {
                 "onCommand" -> {
-                    runCatching { from.invoke(null, args?.firstOrNull())?.let(::toLinkCommand)?.let(onCommand) }
+                    runBestEffort { from.invoke(null, args?.firstOrNull())?.let(::toLinkCommand)?.let(onCommand) }
                     null
                 }
                 "toString" -> "AmbientTvLoungeListener"

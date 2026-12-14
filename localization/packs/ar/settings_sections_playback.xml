@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">التقديم والإرجاع</string>
+    <string name="settings_playback_section_pause">بعد الإيقاف المؤقت</string>
+    <string name="settings_playback_section_resume">الاستئناف</string>
+    <string name="settings_playback_scope_global">ينطبق على جميع عمليات التشغيل.</string>
+    <string name="settings_playback_scope_defaults">الإعدادات الافتراضية العامة</string>
+    <string name="settings_playback_scope_current">التشغيل الحالي</string>
+    <string name="settings_playback_scope_remember">تذكّر التغييرات لـ: %1$s</string>
+    <string name="settings_playback_scope_live_width">ينطبق على التلفزيون المباشر بعرض المصدر المحدد.</string>
+    <string name="settings_playback_section_controls">عناصر التحكم</string>
+    <string name="settings_playback_section_streaming">البث والتخزين المؤقت</string>
+    <string name="settings_playback_section_renderer">محرّك العرض والإخراج</string>
+    <string name="settings_playback_section_device_profile">الجهاز والملف الشخصي</string>
+    <string name="settings_playback_section_profile_scope">الملف الشخصي والنطاق</string>
+    <string name="settings_playback_section_audio_output">الإخراج والقنوات</string>
+    <string name="settings_playback_section_audio_sync">المزامنة</string>
+    <string name="settings_playback_section_audio_formats">التنسيقات والتوافق</string>
+    <string name="settings_playback_section_audio_mix">القنوات والمزج</string>
+    <string name="settings_playback_section_audio_dynamics">مستوى الصوت والنطاق الديناميكي</string>
+    <string name="settings_playback_section_profile_actions">إجراءات الملف الشخصي</string>
+    <string name="settings_playback_profile_type">نوع الملف الشخصي</string>
+    <string name="settings_playback_timeshift_size">حجم ذاكرة التخزين المؤقت</string>
+    <string name="settings_playback_live_functions">ميزات التلفزيون المباشر</string>
+</resources>

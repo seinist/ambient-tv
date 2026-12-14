@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">從 %1$s 繼續播放</string>
+    <string name="settings_accent_pair_hint">每個預設搭配主色和播放色；自訂可分別選擇兩種色彩。</string>
+    <string name="settings_primary_accent">主色</string>
+    <string name="settings_playback_accent">播放色</string>
+    <string name="settings_primary_accent_hint">用於操作、選取項目和應用程式識別。</string>
+    <string name="settings_playback_accent_hint">用於播放狀態和進度。變更主色不會改變此選擇。</string>
+    <string name="settings_choose_primary_accent">選擇主色</string>
+    <string name="settings_choose_playback_accent">選擇播放色</string>
+    <string name="settings_artwork_playback_accent_hint">內容圖片的色調僅用於該標題。其他位置的操作使用金色，播放使用藍色。</string>
+    <string name="settings_accent_single_hint">操作、選取、播放狀態和進度共用一種色彩。</string>
+    <string name="settings_dual_accent">獨立播放色</string>
+    <string name="settings_dual_accent_hint">為播放狀態和進度使用第二種色彩。關閉時全部使用主色。</string>
+    <string name="settings_accent_style">強調色樣式</string>
+    <string name="settings_accent_style_satin">緞面</string>
+    <string name="settings_accent_style_glass">玻璃</string>
+    <string name="settings_accent_style_glow">輝光</string>
+    <string name="settings_accent_style_pearl">珍珠</string>
+    <string name="settings_accent_style_ceramic">陶瓷</string>
+    <string name="settings_accent_style_chrome">金屬</string>
+    <string name="settings_accent_style_facet">切面</string>
+    <string name="settings_accent_style_light">平面</string>
+    <string name="settings_accent_style_smoke">煙燻玻璃</string>
+    <string name="settings_accent_style_lacquer">漆面</string>
+    <string name="settings_accent_style_guilloche">璣鏤</string>
+    <string name="settings_accent_style_velvet">天鵝絨</string>
+    <string name="settings_accent_style_filigree">花絲</string>
+    <string name="settings_accent_style_anodized">陽極氧化</string>
+</resources>

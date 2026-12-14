@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.settings
 
 import com.ambient.tv.livetv.initializeTimeshiftStorage
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,7 +86,7 @@ internal fun IptvSettingsSection(viewModel: IptvSettingsViewModel = androidx.hil
     var editing by remember { mutableStateOf<IptvSource?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SettingsSubheader(stringResource(R.string.settings_system_playlists_sources))
-        SettingsHint(stringResource(R.string.iptv_settings_hint))
+        com.ambient.tv.ui.common.SettingsPageIntro(stringResource(R.string.iptv_settings_hint))
         sources.forEach { source ->
             SettingsNavigationRow(
                 title = source.name,
@@ -122,7 +124,7 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
             TvActionButton(stringResource(R.string.files_test), { invalid = !viewModel.test(form) }, loading = testing == source.id, enabled = testing == null)
             TvActionButton(stringResource(R.string.files_save), { if (viewModel.save(form)) onDismiss() else invalid = true })
             if (existing) TvActionButton(stringResource(R.string.iptv_delete), { confirmDelete = true })
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         SettingsSubheader(stringResource(R.string.settings_system_source))
@@ -134,7 +136,7 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
         Text(stringResource(R.string.iptv_epg_hint), style = MaterialTheme.typography.bodySmall)
         SettingsSubheader(stringResource(R.string.settings_system_connection_options))
         TvTextField(userAgent, { userAgent = it.take(256) }, stringResource(R.string.iptv_user_agent), Modifier.fillMaxWidth())
-        if (invalid) Text(stringResource(R.string.iptv_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (invalid) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.iptv_invalid), com.ambient.tv.ui.common.StatusTone.ERROR)
         result?.takeIf { it.sourceId == source.id }?.let { r ->
             val text = when {
                 r.ok -> stringResource(R.string.iptv_test_ok, r.channels) + " · " +
@@ -148,9 +150,10 @@ private fun IptvSourceDialog(source: IptvSource, existing: Boolean, viewModel: I
     if (confirmDelete) AppDialog(
         onDismiss = { confirmDelete = false },
         title = stringResource(R.string.iptv_delete_title, source.name),
+        captureInitialFocus = false,
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false })
             TvActionButton(stringResource(R.string.iptv_delete), { viewModel.remove(source.id); confirmDelete = false; onDismiss() })
+            TvActionButton(stringResource(R.string.files_cancel), { confirmDelete = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
         },
     )
 }

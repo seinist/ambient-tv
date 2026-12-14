@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Asociază dispozitive, controlează televizorul, transferă conturi și setări și configurează conexiunile.</string>
+    <string name="settings_companion_devices">Dispozitive și telecomandă</string>
+    <string name="settings_companion_receiver">Permite conexiunile pe acest televizor</string>
+    <string name="settings_companion_receiver_hint">Dispozitivele asociate se pot conecta cât timp Ambient TV este deschis.</string>
+    <string name="settings_companion_transfer">Transferă conturile și setările</string>
+    <string name="settings_companion_transfer_hint">Trimite conturi, setări sau sunete de meniu; dispozitivul receptor confirmă importul.</string>
+    <string name="settings_companion_network">Disponibilitate și rețea</string>
+    <string name="settings_companion_select_device">Conexiunea dispozitivului: selectează un dispozitiv asociat. Aplică modificările aici cu „Salvează conexiunea”.</string>
+</resources>

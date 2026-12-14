@@ -1,0 +1,35 @@
+diff --git a/src/main/cpp/videolayout.cpp b/src/main/cpp/videolayout.cpp
+--- a/src/main/cpp/videolayout.cpp
++++ b/src/main/cpp/videolayout.cpp
+@@ -60,9 +60,29 @@
+     unsigned drawnWidth = rotationSwapsAspect ? contentHeight : contentWidth;
+     unsigned drawnHeight = rotationSwapsAspect ? contentWidth : contentHeight;
+ 
+-    const int scale = integerScaling
++    int scale = integerScaling
+         ? integerScaleFor(screenW, screenH, drawnWidth, drawnHeight, integerScalingAuto) : 0;
+-    if (scale >= 1) {
++    // A pixel grid far from the displayed aspect (an N64 field of 640x240 at 4:3) must not be
++    // scaled uniformly; scale its lines by a whole number and take the width from the aspect.
++    const float drawnAspect = rotationSwapsAspect && aspectRatio > 0 ? 1.0F / aspectRatio : aspectRatio;
++    const float gridAspect = drawnHeight > 0 ? static_cast<float>(drawnWidth) / drawnHeight : 0.0F;
++    if (scale >= 1 && drawnAspect > 0 && gridAspect > 0 &&
++            (gridAspect / drawnAspect > 1.5F || drawnAspect / gridAspect > 1.5F)) {
++        const unsigned lineWidth = std::max(1u, static_cast<unsigned>(std::lround(drawnHeight * drawnAspect)));
++        const int lineScale = integerScaleFor(screenW, screenH, lineWidth, drawnHeight, integerScalingAuto);
++        scale = 0;
++        if (lineScale >= 1) {
++            float scaledHeight = std::min(screenH, static_cast<float>(drawnHeight * lineScale));
++            float scaledWidth = std::min(screenW, scaledHeight * drawnAspect);
++            scaleX = scaledWidth / screenW * viewportRect.getWidth();
++            scaleY = scaledHeight / screenH * viewportRect.getHeight();
++            LOGD("Integer line scale: %dx (%f x %f)", lineScale, scaledWidth, scaledHeight);
++        } else if (screenW > 0 && screenH > 0) {
++            const float screenAspect = screenW / screenH;
++            if (drawnAspect > screenAspect) scaleY *= screenAspect / drawnAspect;
++            else scaleX *= drawnAspect / screenAspect;
++        }
++    } else if (scale >= 1) {
+         // Integer scaling: largest whole-number scale that fits (automatic: only with a small border)
+         float scaledWidth = drawnWidth * scale;
+         float scaledHeight = drawnHeight * scale;

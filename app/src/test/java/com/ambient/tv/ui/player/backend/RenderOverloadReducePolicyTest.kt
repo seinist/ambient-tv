@@ -36,6 +36,18 @@ class RenderOverloadReducePolicyTest {
         assertNull(mpvImageOptionsAfterOverload(MpvImageOptions()))
     }
 
+    @Test fun mpvLowEndGpuDropsTheStockDebandLast() {
+        val start = MpvImageOptions(filmGrain = "light", deband = "strong")
+        val result = steps(start) { mpvImageOptionsAfterOverload(it, lowEndGpu = true) }
+        assertEquals(listOf("strong", "medium", "off"), result.map { it.deband })
+        assertEquals("off", result.first().filmGrain)
+        assertEquals("off", mpvImageOptionsAfterOverload(MpvImageOptions(), lowEndGpu = true)!!.deband)
+        assertEquals("off", mpvImageOptionsAfterOverload(MpvImageOptions(deband = "light"), lowEndGpu = true)!!.deband)
+        // The scalers and everything else stay as chosen.
+        assertEquals(MpvImageOptions().copy(deband = "off"), mpvImageOptionsAfterOverload(MpvImageOptions(), lowEndGpu = true))
+        assertNull(mpvImageOptionsAfterOverload(MpvImageOptions(deband = "off"), lowEndGpu = true))
+    }
+
     @Test fun vlcDropsSvpThenFiltersThenSoftwareProcessing() {
         val start = VlcImageOptions(softwareProcessing = true, scaler = "lanczos", denoise = "light", deband = "light", svpMode = "balanced")
         val result = steps(start, ::vlcImageOptionsAfterOverload)

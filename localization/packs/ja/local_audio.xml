@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">PCM のみ</string>
+    <string name="player_local_audio_failed">利用可能なプレーヤーでは、この動画形式の音声を端末上で再生できません。別の音声トラックを試すか、音声出力を変更してください。サーバーへのトランスコード要求は行っていません。</string>
+    <string name="player_video_compatibility_failed">端末上で動画を再生できず、サーバーの互換ストリームも失敗したか利用できません。</string>
+    <string name="notice_audio_ac3_conversion">メディアサーバーが選択した音声トラックを AC3 に変換します。動画は再エンコードせずにコピーできます。</string>
+    <string name="notice_audio_local_ac3_conversion">現在の出力に合わせて、この端末で音声を AC3 に変換しています。</string>
+    <string name="notice_audio_aac_conversion">AC3 を利用できないか失敗しました。互換性のある AAC 音声ストリームを試します。</string>
+    <string name="notice_audio_conversion_failed">音声変換に失敗しました。別の音声トラックを試すか、再試行してください。利用可能な場合は AAC が提示されます。</string>
+    <string name="player_audio_ac3_failed">AC3 音声を再生できませんでした。AAC を試すか、別の音声トラックを選択してください。</string>
+    <string name="player_audio_conversion_failed">互換音声ストリームを作成できませんでした。別の音声トラックを試すか、再試行してください。</string>
+    <string name="player_try_aac">AAC を試す</string>
+</resources>

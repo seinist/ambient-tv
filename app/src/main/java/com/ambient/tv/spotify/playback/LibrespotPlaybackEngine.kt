@@ -9,6 +9,7 @@ import android.os.PowerManager
 import com.ambient.tv.R
 import com.ambient.tv.spotify.spotifyNetworkChangeNeedsRestart
 import com.ambient.tv.spotify.spotifyNetworkKey
+import com.ambient.tv.util.runBestEffort
 import java.net.Inet4Address
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.rusty.app.NativeBridge
@@ -94,7 +95,7 @@ class LibrespotPlaybackEngine @Inject constructor(
                         // second stop after start returns prevents a late receiver resurrection
                         // without holding the Kotlin monitor across a potentially blocking JNI call.
                         if (generation != startGeneration || !started.get()) {
-                            runCatching { NativeBridge.stopDevice() }
+                            runBestEffort { NativeBridge.stopDevice() }
                         }
                     }.onFailure { error ->
                         synchronized(this@LibrespotPlaybackEngine) {
@@ -130,9 +131,9 @@ class LibrespotPlaybackEngine @Inject constructor(
         currentConfig = null
         unwatchNetwork()
         if (available && started.compareAndSet(true, false)) {
-            runCatching { NativeBridge.stopDevice() }
+            runBestEffort { NativeBridge.stopDevice() }
         }
-        runCatching { multicastLock?.release() }
+        runBestEffort { multicastLock?.release() }
         multicastLock = null
         syncPlaybackWakeLock(false)
         LibrespotNativeStateBus.disconnected()
@@ -207,7 +208,7 @@ class LibrespotPlaybackEngine @Inject constructor(
         networkKey = null
         val callback = networkCallback ?: return
         networkCallback = null
-        runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+        runBestEffort { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
     }
 
     /** Debounced so a burst of link updates during a reconnect restarts the receiver once. */
@@ -262,7 +263,7 @@ class LibrespotPlaybackEngine @Inject constructor(
                     while (true) {
                         delay(WAKE_LOCK_RENEW_MS)
                         synchronized(this@LibrespotPlaybackEngine) {
-                            if (state.value.playing && started.get()) runCatching { wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS) }
+                            if (state.value.playing && started.get()) runBestEffort { wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS) }
                         }
                     }
                 }
@@ -270,7 +271,7 @@ class LibrespotPlaybackEngine @Inject constructor(
         } else {
             wakeLockRenewal?.cancel()
             wakeLockRenewal = null
-            runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+            runBestEffort { if (wakeLock?.isHeld == true) wakeLock?.release() }
             wakeLock = null
         }
     }

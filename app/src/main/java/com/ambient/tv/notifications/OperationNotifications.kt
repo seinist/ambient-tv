@@ -32,6 +32,22 @@ fun notifyLogin(system: String, phase: NoticePhase, subject: String? = null, use
         },
     ))
 
+/** Newer signed builds exist for loaded retro cores or the shader pack; shown once per finding. */
+fun notifyGamePackageUpdates(found: com.ambient.tv.games.GamePackageUpdateState) {
+    if (!found.any) return
+    AppNotifications.post(AppNotice(
+        key = "games:package-updates",
+        message = when {
+            found.cores > 0 && found.shaders -> R.string.notice_game_updates_both
+            found.cores > 0 -> R.string.notice_game_updates_cores
+            else -> R.string.notice_game_updates_shaders
+        },
+        phase = NoticePhase.INFO, kind = NoticeKind.SETTINGS,
+        args = if (found.cores > 0) listOf(found.cores.toString()) else emptyList(),
+        interruptPlayback = false,
+    ))
+}
+
 /**
  * The media server did not take the resume point (on stop) or the watched mark. Only for those two
  * moments, never for the periodic position updates, so a flaky link does not repeat it.

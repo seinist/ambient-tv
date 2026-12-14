@@ -1,0 +1,47 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -410,4 +410,4 @@
+ void VulkanBackend::setNativeOutputTransfer(uint32_t transfer) {
+     if (hasFatalError() || shutdownReady) return;
+-    const uint32_t requested = transfer <= 2u ? transfer : 0u;
++    const uint32_t requested = transfer <= 3u ? transfer : 0u;
+     if (requested == nativeOutputTransfer) return;
+@@ -425,3 +425,3 @@
+     // any prior HDR swapchain before another frame can be presented.
+-    const uint32_t accepted = sourceTransfer <= 2u ? sourceTransfer : 0u;
++    const uint32_t accepted = sourceTransfer <= 3u ? sourceTransfer : 0u;
+     if (accepted == nativeCoreSourceTransfer) return;
+@@ -510,4 +510,8 @@
+     const VkColorSpaceKHR targetSpace = nativeOutputTransfer == 1u
+         ? VK_COLOR_SPACE_HDR10_ST2084_EXT : nativeOutputTransfer == 2u
+-        ? VK_COLOR_SPACE_HDR10_HLG_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
++        ? VK_COLOR_SPACE_HDR10_HLG_EXT : nativeOutputTransfer == 3u
++        ? VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
++    // Never accept extended linear values into a clamping RGBA8 fallback.
++    // This is a backend capability, not a core negotiation promise.
++    if (nativeOutputTransfer == 3u && !isFp16Frame()) return false;
+     VkSurfaceFormatKHR choice { VK_FORMAT_UNDEFINED, targetSpace };
+@@ -519,5 +523,7 @@
+         const bool formatSupported = nativeOutputTransfer == 0u
+             ? (candidate.format == VK_FORMAT_R8G8B8A8_UNORM ||
+                candidate.format == VK_FORMAT_B8G8R8A8_UNORM)
++            : nativeOutputTransfer == 3u
++            ? candidate.format == VK_FORMAT_R16G16B16A16_SFLOAT
+             : (candidate.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+                candidate.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
+@@ -1900,4 +1906,7 @@
+             ? (normalized.format == VK_FORMAT_R8G8B8A8_UNORM ||
+                normalized.format == VK_FORMAT_B8G8R8A8_UNORM)
++            : nativeOutputTransfer == 3u
++            ? (exactCoreSource && slot.bridgeImage.fp16 &&
++               normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT)
+             : (normalized.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+                (normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 && !nativeSlang.requested()) ||
+@@ -2280,4 +2289,5 @@
+             nativeSdrStatus.store(7u |
+-                (nativeOutputTransfer == 1u ? 16u : nativeOutputTransfer == 2u ? 32u : 0u) |
++                (nativeOutputTransfer == 1u ? 16u : nativeOutputTransfer == 2u ? 32u :
++                 nativeOutputTransfer == 3u ? 128u : 0u) |
+                 (shaderRecorded ? 64u : 0u),
+                 std::memory_order_release);

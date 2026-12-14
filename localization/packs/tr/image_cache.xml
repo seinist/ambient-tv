@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Görsel belleği</string>
+    <string name="settings_image_cache_hint">Kapak görselleri için bellek alanı. Daha fazla alan, geri kaydırırken daha çok görseli yüklü tutar.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Otomatik (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Çok yüksek değerler daha düşük güçlü TV’lerde uygulamayı kararsız hâle getirebilir.</string>
+    <string name="settings_image_cache_usage">Kullanılan: %1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">1080p kapak görselleri</string>
+    <string name="settings_card_images_1080_hint">4K ekranlarda bellekte dört kata kadar daha fazla kapak tutar. Kapakların keskinliği biraz azalır.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Başlangıç animasyonu</string>
+    <string name="settings_intro_animation_hint">Başlangıçta kendi renklerinizle en fazla 5 saniye. Bağlantılar arka planda devam eder.</string>
+    <string name="settings_intro_off">Kapalı</string>
+    <string name="settings_intro_bloom">Işık alanı</string>
+    <string name="settings_intro_horizon">Gün doğumu</string>
+    <string name="settings_intro_signature">İmza</string>
+    <string name="settings_intro_prism">Prizma</string>
+    <string name="settings_intro_preview">Önizleme</string>
+    <string name="intro_skip_hint">Devam etmek için herhangi bir tuşa basın</string>
+    <string name="intro_skip_touch_hint">Devam etmek için dokunun</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_title">Actualizări ale aplicației</string>
+    <string name="update_automatic">Verifică actualizările la pornirea aplicației</string>
+    <string name="update_automatic_hint">Verifică cel mult o dată pe zi. Afișează o notificare pe ecranul Acasă când este disponibilă o versiune compatibilă. Descărcarea și instalarea sunt manuale.</string>
+    <string name="update_available_notice">Ambient TV %1$s este disponibilă. Deschide Actualizări pe ecranul Acasă sau în Setări → Despre.</string>
+    <string name="update_home">Ambient TV %1$s disponibilă · Deschide actualizarea</string>
+    <string name="update_installed">Instalată: %1$s (%2$d)</string>
+    <string name="update_checking">Se verifică actualizările…</string>
+    <string name="update_current">Ai cea mai recentă versiune.</string>
+    <string name="update_details">Disponibilă: %1$s · %2$s</string>
+    <string name="update_check">Verifică actualizările</string>
+    <string name="update_progress">Se descarcă: %1$d%%</string>
+    <string name="update_cancel">Anulează descărcarea</string>
+    <string name="update_install">Instalează acum</string>
+    <string name="update_download">Descarcă</string>
+    <string name="update_skip">Omite această versiune</string>
+    <string name="update_install_hint">Android îți cere să confirmi instalarea. Dacă este necesar, permite Ambient TV să instaleze aplicații necunoscute, apoi revino aici. Setările sunt păstrate.</string>
+    <string name="update_manifest_missing">Manifestul de actualizare nu este încă disponibil în cea mai recentă versiune.</string>
+    <string name="update_incompatible">Această versiune nu este compatibilă cu dispozitivul sau varianta aplicației.</string>
+    <string name="update_rate_limited">GitHub limitează temporar solicitările. Încearcă din nou mai târziu.</string>
+    <string name="update_no_space">Nu există suficient spațiu liber pentru această actualizare.</string>
+    <string name="update_invalid_apk">Datele de actualizare sau APK-ul nu au putut fi verificate. Verifică din nou sau descarcă din nou.</string>
+    <string name="update_network_error">Actualizarea nu a putut fi obținută. Verifică conexiunea și încearcă din nou.</string>
+    <string name="update_signature_mismatch">Acest APK folosește o altă cheie de semnare și nu poate actualiza aplicația instalată.</string>
+    <string name="update_install_failed">Programul de instalare nu a putut fi deschis sau permisiunea nu a fost acordată. Permite instalarea din Ambient TV și încearcă din nou.</string>
+    <string name="update_channel">Actualizări ale aplicației</string>
+    <string name="update_confirm_title">Actualizarea Ambient TV este pregătită</string>
+    <string name="update_confirm_text">Selectează pentru a confirma instalarea.</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Canlı yayın henüz başlamadı</string>
+    <string name="youtube_live_planned">Planlandı</string>
+    <string name="youtube_live_start_at">Planlanan: %1$s</string>
+    <string name="youtube_live_countdown">%1$s sonra başlıyor</string>
+    <string name="youtube_live_delayed">Yayın henüz başlamadı. Planlanan başlangıç saati geçti.</string>
+    <string name="youtube_live_unknown_time">Yayın henüz canlı değil. Başlangıç saati bilinmiyor.</string>
+    <string name="youtube_live_wait">Başlangıcı bekle</string>
+    <string name="youtube_live_stop_waiting">Beklemeyi bırak</string>
+    <string name="youtube_live_check">Tekrar kontrol et</string>
+    <string name="youtube_live_checking">Yayın kontrol ediliyor…</string>
+    <string name="youtube_live_waiting_hint">Bu ekran açıkken her 30 saniyede bir kontrol eder, yayın kullanılabilir olduğunda oynatırız.</string>
+    <string name="youtube_live_check_failed">Yayın kontrol edilemedi. Lütfen tekrar deneyin.</string>
+</resources>

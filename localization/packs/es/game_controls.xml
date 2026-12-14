@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Combinación de botones del menú del juego</string>
+    <string name="game_controls_combo_hint">Pulsa los botones del mismo mando a la vez. También funciona cuando Android reserva el botón Inicio para su pantalla de inicio.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Desactivada</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Elige un botón del juego o una acción del menú y toca un botón en la ilustración del teléfono.</string>
+    <string name="game_controls_dpad_stick">La cruceta también mueve el stick izquierdo</string>
+    <string name="game_controls_dpad_stick_hint">Para juegos 3D con mando a distancia o teclado, que no tienen stick.</string>
+    <string name="game_controls_explanation">Varios dispositivos pueden controlar al mismo jugador.</string>
+    <string name="game_controls_fast_forward">Avance rápido activado/desactivado</string>
+    <string name="game_controls_listening">Pulsa una tecla en este dispositivo…</string>
+    <string name="game_controls_menu">Abrir menú del juego</string>
+    <string name="game_controls_menu_hold">Abrir menú del juego (mantener)</string>
+    <string name="game_controls_no_devices">No se encontró ningún mando, teclado ni mando a distancia.</string>
+    <string name="game_controls_players">Jugadores</string>
+    <string name="game_controls_port_auto">Automático</string>
+    <string name="game_controls_port_off">Sin asignar</string>
+    <string name="game_controls_port_player">Jugador %1$d</string>
+    <string name="game_controls_rewind">Rebobinar (mantener)</string>
+    <string name="retro_button_a">A (derecha)</string>
+    <string name="retro_button_b">B (abajo)</string>
+    <string name="retro_button_down">Cruceta abajo</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (pulsar stick izquierdo)</string>
+    <string name="retro_button_left">Cruceta izquierda</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (pulsar stick derecho)</string>
+    <string name="retro_button_right">Cruceta derecha</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">Cruceta arriba</string>
+    <string name="retro_button_x">X (arriba)</string>
+    <string name="retro_button_y">Y (izquierda)</string>
+    <string name="retro_kind_companion">Mando en el teléfono</string>
+    <string name="retro_kind_gamepad">Mando</string>
+    <string name="retro_kind_keyboard">Teclado</string>
+    <string name="retro_kind_remote">Mando a distancia</string>
+</resources>

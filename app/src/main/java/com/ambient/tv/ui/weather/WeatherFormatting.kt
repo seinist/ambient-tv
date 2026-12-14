@@ -2,6 +2,7 @@ package com.ambient.tv.ui.weather
 
 import androidx.annotation.StringRes
 import com.ambient.tv.R
+import com.ambient.tv.util.localizedDatePattern
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,8 +46,9 @@ internal fun weatherTime(epochSeconds: Long?, timezone: String, locale: Locale, 
 
 internal fun weatherTimestamp(epochMillis: Long, timezone: String, locale: Locale, use24Hour: Boolean = true): String =
     runCatching {
-        val datePattern = if (locale.language == "de") "dd.MM.yyyy, " else "MMM d, yyyy, "
-        DateTimeFormatter.ofPattern(datePattern + if (use24Hour) "HH:mm" else "h:mm a", locale)
+        val datePattern = com.ambient.tv.util.localizedDatePattern(locale, "yMMMd",
+            if (locale.language == "de") "dd.MM.yyyy" else "MMM d, yyyy")
+        DateTimeFormatter.ofPattern("$datePattern, " + if (use24Hour) "HH:mm" else "h:mm a", locale)
             .format(Instant.ofEpochMilli(epochMillis).atZone(weatherZone(timezone)))
     }.getOrDefault("—")
 
@@ -63,7 +65,8 @@ internal fun weatherDayName(
     when (date) {
         localToday -> today
         localToday.plusDays(1) -> tomorrow
-        else -> date.format(DateTimeFormatter.ofPattern(if (locale.language == "de") "EEE, d.M." else "EEE, MMM d", locale))
+        else -> date.format(DateTimeFormatter.ofPattern(localizedDatePattern(locale, "EEEMMMd",
+            if (locale.language == "de") "EEE, d.M." else "EEE, MMM d"), locale))
     }
 }.getOrDefault(isoDate)
 

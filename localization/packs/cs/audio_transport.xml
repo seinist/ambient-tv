@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Tento převod vyžaduje MPV. Zde vyberte pouze PCM nebo multimediální server.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC nedokáže omezit tento výstup na 5.1. Stereo limit dodrží.</string>
+    <string name="audio_pcm_channels">Kanály PCM</string>
+    <string name="audio_pcm_channels_hint">Pouze pro převedený zvuk, nikoli pro přímý výstup.</string>
+    <string name="audio_channel_mix">Míchání kanálů / downmix</string>
+    <string name="audio_ac3_no_route">Nedostupné. Výstup musí podporovat daný formát.</string>
+    <string name="audio_ac3_no_passthrough">Vyžaduje přímý výstup. Nastavte výstup zvuku na Automaticky.</string>
+    <string name="audio_ac3_multichannel_pcm">Vícekanálový zvuk zůstává beze změny. Převod se vztahuje na stereo.</string>
+    <string name="audio_ac3_no_encoder">Překódování AC3 není s nainstalovanými přehrávači dostupné.</string>
+</resources>

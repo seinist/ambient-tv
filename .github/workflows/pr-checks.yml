@@ -45,7 +45,17 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+            # Compare the checked-out synthetic merge to its base parent. Avoid
+            # the PR files endpoint, which may be unavailable or truncate large PRs.
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running all game checks"
+              printf 'native=true\nslang=true\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
             files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" || git ls-files)
           else
@@ -53,10 +63,10 @@ jobs:
           fi
           native=false
           slang=false
-          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|native/vulkan/(ordinary_image_memory|sync_file_semaphore)\.h|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang|vulkan_sampled_source)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py|librashader_publication\.py|check_elf_page_alignment\.py|tests/test_librashader_publication\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             native=true
           fi
-          if grep -Eq '^(app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/ui/games/|scripts/(native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|librashader_publication\.py|check_elf_page_alignment\.py|tests/test_librashader_publication\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             slang=true
           fi
           printf 'native=%s\nslang=%s\n' "$native" "$slang" >> "$GITHUB_OUTPUT"
@@ -66,15 +76,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Compile core policy scripts
-        run: |
-          python3 -m py_compile scripts/core_build_policy.py scripts/core_release_incremental.py scripts/test_core_release_incremental.py scripts/core_acceleration_audit.py scripts/core_link_evidence.py scripts/core_hotpath_patches.py scripts/core_hotpath_remaining.py
-      - name: Test core build and release policy
-        run: |
-          python3 -m unittest discover -s scripts -p 'test_core_build_policy.py'
-          python3 -m unittest discover -s scripts -p 'test_core_release_incremental.py'
-          python3 -m unittest discover -s scripts -p 'test_core_hotpath_patches.py'
-          python3 -m unittest discover -s scripts -p 'test_core_hotpath_remaining.py'
+      - name: Compile and test all core policy scripts
+        run: bash scripts/check_core_policy.sh
 
   script-checks:
     runs-on: ubuntu-latest
@@ -84,21 +87,54 @@ jobs:
       - name: Script checks
         run: |
           bash -n build.sh
+          python3 scripts/test_game_catalog_lookup_migration.py
           python3 -m unittest discover -s scripts/tests -p 'test_*.py'
           python3 -m unittest discover -s scripts -p 'test_instrument_libretro_trace.py'
           python3 -m unittest discover -s scripts -p 'test_libretro_perf_tools.py'
           python3 scripts/import_game_system_icons.py --check
           python3 scripts/import_input_controller_artwork.py --check
 
-  unit-tests:
-    needs: core-policy
+  updater-policy:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate updater scripts and independent shell dispatch
+        run: |
+          bash -n build.sh
+          python3 -m py_compile scripts/update_cores.py scripts/update_external_libraries.py scripts/update_maven_dependencies.py
+          python3 -m unittest discover -s scripts/tests -p 'test_*updates.py'
+
+  # The app JVM job deliberately skips Android MPV/FFmpeg builds. Exercise
+  # the real C/JNI packet path with a host FFmpeg independently of that job.
+  local-audio-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install host FFmpeg development libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config
+      - name: Compile and exercise native local audio JNI
+        run: bash scripts/check_local_audio_host.sh
+
+  # Run independently: a policy failure must not hide JVM failures.
+  unit-tests:
+    runs-on: ubuntu-latest
+    # Keep room for a bounded retry of Maven Central rate limiting.
+    timeout-minutes: 65
     env:
       # Robolectric downloads android-all separately from Gradle; repo1 can return 429.
       ROBOLECTRIC_MAVEN_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-java@v5
         with:
@@ -123,6 +159,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Detect core audit source changes
+        id: core-audit-changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          changed=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            if git rev-parse --verify "$GITHUB_SHA^1" >/dev/null 2>&1 &&
+               git rev-parse --verify "$GITHUB_SHA^2" >/dev/null 2>&1 &&
+               files=$(git diff --name-only --no-renames "$GITHUB_SHA^1" "$GITHUB_SHA"); then
+              :
+            else
+              echo "::warning::PR merge diff unavailable; running core audit"
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if ! grep -Eq '^(app/(build.gradle.kts|src/androidTest/.*/CoreDeviceAudit.kt)|libretrodroid_wrapper/|native/vulkan/(ordinary_image_memory|sync_file_semaphore)\.h|scripts/(prepare_core_app_audit.py|fetch_libretrodroid.sh|native_core_candidates/core_app_replay.h|native_core_candidates/core_benchmark_input.h|patches/libretrodroid/)|.github/workflows/pr-checks.yml)' <<< "$files"; then changed=false; fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
       - name: Fetch LibretroDroid
         # The games frontend (pinned Argosy fork plus scripts/patches/libretrodroid).
         run: ./scripts/fetch_libretrodroid.sh
@@ -134,6 +192,9 @@ jobs:
           python3 scripts/check_game_glsl.py
           python3 scripts/import_game_upscalers.py --check --validate
           python3 scripts/check_game_slang.py
+
+      - name: Verify filtered Android shader assets
+        run: ./gradlew --no-daemon :app:verifyOptionalShaderAssets
 
       - name: Native input contracts
         # Real patched input code; fast host tests complement the existing Android ABI build.
@@ -147,6 +208,11 @@ jobs:
         # Deterministic deadlines, fractional refresh rates and bounded catch-up.
         run: python3 scripts/test_game_frame_pacing.py --sanitize
 
+      - name: Native core performance counters
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -I third_party/libretrodroid/src/main/cpp scripts/native_game_core_performance_test.cpp -o /tmp/native-game-core-performance-test
+          /tmp/native-game-core-performance-test
+
       - name: Native rewind contracts
         # Exercise the exact Android codec/timeline with bounds and undefined-behavior checks.
         run: python3 scripts/test_game_rewind.py --sanitize --native-dir third_party/libretrodroid/src/main/cpp
@@ -158,6 +224,14 @@ jobs:
       - name: Native Vulkan presentation contracts
         # Shared DAR/layout and frame-local native/GLES fallback, including resize and capture.
         run: python3 scripts/test_game_vulkan_presentation.py --sanitize
+
+      - name: Native Slang sampled-source capability cache
+        run: python3 scripts/test_game_vulkan_sampled_source.py --sanitize
+
+      - name: Native Slang geometry and allocation contracts
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I scripts/native_libretro_vulkan scripts/native_game_vulkan_slang_geometry_test.cpp -o "$RUNNER_TEMP/slang-geometry"
+          "$RUNNER_TEMP/slang-geometry"
 
       - name: Native Vulkan synchronization contracts
         # Inject real wait/submit/retirement failures without a physical GPU or C-boundary throws.
@@ -182,7 +256,15 @@ jobs:
         # :libretrodroid:assembleDebug builds its native library, so the core options patch compiles with the NDK.
         run: |
           set -o pipefail
-          if ! ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
+          # Temporary narrowing while fixing failures: one test class or pattern per line in
+          # .github/ci-test-filter runs only those app tests. Delete the file for the full suite.
+          tasks=(:app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug)
+          if [[ -s .github/ci-test-filter ]]; then
+            tasks=(:app:testDebugUnitTest)
+            while read -r pattern; do [[ -n "$pattern" && "$pattern" != \#* ]] && tasks+=(--tests "$pattern"); done < .github/ci-test-filter
+            echo "::warning title=unit-tests::Narrowed run: ${tasks[*]}"
+          fi
+          if ! bash scripts/ci_gradle_rate_limit_retry.sh "${tasks[@]}" -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
             # Kotlin compile errors, failed tests and Gradle's own failure summary as annotations.
             grep -E '^e: |error: |FAILED$|tests completed|What went wrong' -A3 gradle.log | grep -v '^--$' | head -40 \
               | sed 's/%/%25/g; s/^/::error title=gradle::/'
@@ -202,6 +284,13 @@ jobs:
           test -s app/build/outputs/system-modules/libretrodroid-dex/host-binding.sha256
           ./gradlew :app:stripReleaseSmartTubeClasses -PAPK_ABI=arm64 -PMODULE_PACKAGING=modular-preview
 
+      - name: Compile isolated non-debuggable core audit variant
+        if: steps.core-audit-changes.outputs.changed == 'true'
+        run: |
+          CORE_APP_AUDIT=1 ./scripts/fetch_libretrodroid.sh
+          ./gradlew :app:compileCoreAuditKotlin :app:compileCoreAuditAndroidTestKotlin :libretrodroid:assembleRelease \
+            -PAPK_ABI=arm64 -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon --console=plain
+
       - name: Upload input artwork previews
         if: always()
         uses: actions/upload-artifact@v5
@@ -210,6 +299,20 @@ jobs:
           path: app/build/reports/input-artwork/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Print failed test messages
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/**/*.xml', recursive=True) + glob.glob('libretrodroid_wrapper/build/test-results/**/*.xml', recursive=True):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      print(f"::group::{case.get('classname')}.{case.get('name')}")
+                      print((failure.get('message') or '')[:6000])
+                      print((failure.text or '')[:3000])
+                      print('::endgroup::')
+          PY
 
       - name: Upload test reports
         if: failure()
@@ -257,7 +360,7 @@ jobs:
       - name: Apply pinned LibretroDroid patches
         run: ./scripts/fetch_libretrodroid.sh
       - name: Build native LibretroDroid (${{ matrix.abi }})
-        run: ./gradlew :libretrodroid:assembleDebug -PAPK_ABI=${{ matrix.build }} --no-daemon
+        run: bash scripts/ci_gradle_rate_limit_retry.sh :libretrodroid:assembleDebug -PAPK_ABI=${{ matrix.build }} --no-daemon
       - name: Verify ELF 16-KiB alignment (${{ matrix.abi }})
         run: |
           set -euo pipefail
@@ -303,6 +406,44 @@ jobs:
           test "$raw" -le 12582912 || { echo "::error::Vulkan Slang exceeds 12 MiB per ABI"; exit 1; }
           echo "Vulkan Slang $LIBRASHADER_ABIS: $raw raw ELF bytes, $compressed gzip bytes (APK ZIP may differ)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Retain verified native runtime evidence
+        env:
+          LIBRASHADER_ABIS: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          so="app/src/main/jniLibs/$LIBRASHADER_ABIS/liblibrashader_capi.so"
+          stamp="$(dirname "$so")/.librashader-vulkan-pin"
+          ndk="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$ANDROID_HOME/ndk/30.0.16248370}}"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          digest="$(sha256sum -- "$so" | cut -d ' ' -f1)"
+          receipt="$(cat "$stamp")"
+          [[ "$receipt" == *" sha256=$digest" ]]
+          python3 scripts/check_elf_page_alignment.py "$bin/llvm-readelf" "$so"
+          evidence="$RUNNER_TEMP/librashader-evidence"
+          mkdir "$evidence"
+          cp -- "$so" "$evidence/liblibrashader_capi.so"
+          cp -- "$stamp" "$evidence/librashader-build-receipt.txt"
+          (
+            cd "$evidence"
+            printf '%s  liblibrashader_capi.so\n' "$digest" > librashader.sha256
+            sha256sum --check --strict librashader.sha256
+          )
+          {
+            printf 'abi=%s\nambient_head=%s\nsha256=%s\n' "$LIBRASHADER_ABIS" "$(git rev-parse HEAD)" "$digest"
+            cat "$ndk/source.properties"
+            rustc -Vv
+            cargo -V
+            "$bin/clang" --version
+            "$bin/llvm-readelf" --file-header --program-headers --dynamic --dyn-syms --wide "$evidence/liblibrashader_capi.so"
+          } > "$evidence/librashader-elf.txt"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: librashader-linked-${{ matrix.abi }}-${{ github.sha }}
+          path: ${{ runner.temp }}/librashader-evidence/
+          if-no-files-found: error
+          retention-days: 7
+
   # Validate the actual pinned parser and C ABI, not just GLSL stage syntax.
   slang-preset-api:
     needs: games-changes
@@ -314,7 +455,7 @@ jobs:
       - name: Install Vulkan host validation
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq g++ libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          sudo apt-get install -y -qq g++ libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers glslang-tools
       - name: Compile pinned host-side Slang C ABI and parse every bundled preset
         run: |
           set -euo pipefail

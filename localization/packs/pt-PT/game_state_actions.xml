@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">Carregar</string>
+    <string name="game_state_rename">Mudar o nome</string>
+    <string name="game_state_name">Nome</string>
+    <string name="game_state_delete_title">Eliminar «%1$s»?</string>
+    <string name="game_state_working">A atualizar estado guardado…</string>
+    <string name="game_state_kind_manual">Manual</string>
+</resources>

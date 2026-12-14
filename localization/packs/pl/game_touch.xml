@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Układ dotykowy</string>
+    <string name="game_touch_customization_hint">Do grania na telefonie i sterowania grami na telewizorze.</string>
+    <string name="game_touch_size">Rozmiar elementów sterujących</string>
+    <string name="game_touch_opacity">Krycie elementów sterujących</string>
+    <string name="game_touch_button_haptics">Wibracje przycisków</string>
+    <string name="game_touch_button_haptics_hint">Lekka wibracja przy naciskaniu przycisków, z wyjątkiem krzyżaka i drążków analogowych.</string>
+    <string name="game_touch_portrait_position">Pozycja w pionie</string>
+    <string name="game_touch_landscape_position">Pozycja w poziomie</string>
+    <string name="game_touch_position_upper">Wyżej</string>
+    <string name="game_touch_position_middle">Środek</string>
+    <string name="game_touch_position_lower">Niżej</string>
+    <string name="game_touch_deadzone">Martwa strefa drążka</string>
+    <string name="game_touch_diagonals">Przekątne krzyżaka</string>
+    <string name="game_touch_diagonals_narrow">Wąskie</string>
+    <string name="game_touch_diagonals_equal">Zrównoważone</string>
+    <string name="game_touch_diagonals_wide">Szerokie</string>
+    <string name="game_touch_hide_gamepad">Ukryj podczas korzystania z kontrolera</string>
+    <string name="game_touch_hide_gamepad_hint">Ukrywane przy użyciu połączonego kontrolera. Użyj przycisku gamepada, aby ponownie wyświetlić sterowanie ekranowe.</string>
+    <string name="game_touch_show">Pokaż sterowanie dotykowe</string>
+    <string name="game_touch_system_layout">Oryginalny (automatyczny)</string>
+    <string name="game_touch_full_retropad">Ogólny (RetroPad)</string>
+    <string name="game_touch_profile_global">Domyślny profil kontrolera</string>
+    <string name="game_touch_profile_system">Profil kontrolera dla tego systemu</string>
+    <string name="game_touch_profile_game">Profil kontrolera dla tej gry</string>
+    <string name="game_touch_profile_inherit">Użyj dziedziczonego profilu</string>
+</resources>

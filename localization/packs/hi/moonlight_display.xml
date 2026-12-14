@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">डिस्प्ले</string>
+    <string name="moonlight_display_refresh">डिस्प्ले की रीफ़्रेश दर मिलाएँ</string>
+    <string name="moonlight_display_output">भौतिक डिस्प्ले आउटपुट</string>
+    <string name="moonlight_display_system">सिस्टम डिफ़ॉल्ट</string>
+    <string name="moonlight_display_stream">स्वचालित · स्ट्रीम रिज़ॉल्यूशन</string>
+    <string name="moonlight_display_full">स्वचालित · पूरा डिस्प्ले रिज़ॉल्यूशन</string>
+    <string name="moonlight_display_performance">स्वचालित · प्रदर्शन (1080p तक)</string>
+    <string name="moonlight_display_double">दोगुनी रीफ़्रेश दर को प्राथमिकता दें</string>
+    <string name="moonlight_display_off">बंद</string>
+    <string name="moonlight_display_on">चालू</string>
+    <string name="moonlight_display_unavailable">सहेजा गया मोड उपलब्ध नहीं है</string>
+    <string name="moonlight_display_hint">अगले कनेक्शन पर लागू होता है। स्ट्रीम रिज़ॉल्यूशन और फ़्रेम दर नहीं बदलते। असमर्थित मोड सुरक्षित विकल्प इस्तेमाल करते हैं; बाहर निकलने पर पिछली डिस्प्ले सेटिंग बहाल होती है।</string>
+    <string name="moonlight_display_switching">डिस्प्ले समायोजित हो रहा है…</string>
+    <string name="moonlight_display_fallback">अनुरोधित डिस्प्ले मोड उपलब्ध नहीं है; मौजूदा आउटपुट इस्तेमाल हो रहा है।</string>
+    <string name="moonlight_display_actual">डिस्प्ले आउटपुट: %1$s</string>
+    <string name="moonlight_display_source">स्ट्रीम अनुरोध: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">अज्ञात</string>
+</resources>

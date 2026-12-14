@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Χαμένα καρέ στο δείγμα: %1$s των αναμενόμενων καρέ</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Στόχος %2$s</string>
+    <string name="player_frame_drop_measured_fps">Έξοδος %1$s FPS · Απώλειες %2$s</string>
+    <string name="player_frame_drop_history_title">Χαμένα καρέ · %1$d δευτ.</string>
+    <string name="player_frame_drop_history_estimated">Εκτίμηση</string>
+    <string name="player_frame_drop_history_now">Τώρα</string>
+    <string name="player_frame_drop_history_age">−%1$d δευτ.</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

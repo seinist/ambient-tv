@@ -1,4 +1,6 @@
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.net.URI
 import java.util.Properties
@@ -160,7 +162,35 @@ require(appDisplayName.isNotBlank() && appDisplayName.none { it == '\n' || it ==
 }
 
 val externalVersions = loadProjectProperties("gradle/external-versions.properties")
-val vulkanVlcAar = file("libs/libvlc-vulkan.aar")
+// Normal APKs use the extended AAR produced by build.sh. The explicit
+// property still selects the isolated AAR for native CI and developer tests.
+val isolatedVlc = providers.gradleProperty("VLC_AHB_EXPERIMENT").orElse("0").get() == "1"
+val vulkanVlcAar = if (isolatedVlc)
+    rootProject.file("native/vlc-aar/build/experimental/libvlc-vulkan-ahb-experimental.aar")
+else file("libs/libvlc-vulkan.aar")
+val extendedVlc = vulkanVlcAar.isFile && ZipFile(vulkanVlcAar).use {
+    it.getEntry("assets/ambient-vlc-extended-v1") != null
+}
+require(!isolatedVlc || extendedVlc) { "Build the isolated extended AAR first with VLC_EXPERIMENTAL_AHB=1 bash scripts/build_vlc_vulkan.sh" }
+val vlcAhbExperiment = extendedVlc
+val vlcDoviAhbExperiment = extendedVlc
+val vlcDoviFelExperiment = extendedVlc
+val vlcHdrplusSpatialExperiment = extendedVlc
+val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
+    zip.getEntry("assets/ambient-vlc-svp-hdr-v1")?.let { entry ->
+        entry.size == 26L && zip.getInputStream(entry).bufferedReader().use { it.readText() } == "SVP HDR10PLUS FEL SCENE 1\n"
+    } == true
+}
+// Full GameStream native core is opt-in until its authenticated Ambient TV adapter is complete.
+// "1" and "true" both opt in, like MONOGRAM_NATIVE; ./build.sh passes the environment variable.
+val moonlightNative = providers.gradleProperty("MOONLIGHT_NATIVE")
+    .orElse(providers.environmentVariable("MOONLIGHT_NATIVE")).orElse("0").get()
+    .let { it == "1" || it.equals("true", ignoreCase = true) }
+// Experimental UI and discovery only until native transport and pairing are usable.
+val moonlightExperimental = providers.gradleProperty("MOONLIGHT_EXPERIMENTAL")
+    .orElse(providers.environmentVariable("MOONLIGHT_EXPERIMENTAL")).orElse("0").get()
+    .let { it == "1" || it.equals("true", ignoreCase = true) }
+
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular-preview", "modular")) { "Unknown MODULE_PACKAGING: $modulePackaging" }
@@ -169,11 +199,8 @@ val stableModular = modulePackaging == "modular"
 require(!stableModular || providers.environmentVariable("REVIEWED_MODULAR_RELEASE").orNull == "1") {
     "Stable Modular packaging requires REVIEWED_MODULAR_RELEASE=1"
 }
-// The protocol wrapper comes from the independent Moonlight optimization PR.
-val moonlightModuleRequested = providers.gradleProperty("MOONLIGHT_NATIVE")
-    .orElse(providers.environmentVariable("MOONLIGHT_NATIVE")).orElse("0").get()
-    .let { it == "1" || it.equals("true", true) }
-val moonlightModuleBinding = if (moonlightModuleRequested) {
+// The pinned protocol wrapper is the module seam of the native Moonlight core.
+val moonlightModuleBinding = if (moonlightNative) {
     check(rootProject.findProject(":moonlight_native") != null) { "Moonlight sources are not integrated" }
     // Validate every reviewed integration seam, not only the feature flag.
     // A native build must never bypass the selected module at any entry point.
@@ -235,27 +262,6 @@ val vlcModuleBinding = if (vulkanVlcAar.isFile) ZipFile(vulkanVlcAar).use { aar 
         .joinToString("") { "%02x".format(it.toInt() and 255) } else ""
 } else ""
 val vlcModuleSupported = vlcModuleBinding.isNotEmpty()
-val vlcDexEnabled = providers.gradleProperty("VLC_DEX_MODULE")
-    .orElse(providers.environmentVariable("VLC_DEX_MODULE")).orElse("0").get() == "1"
-require(!vlcDexEnabled || vlcModuleSupported) { "VLC DEX requires the patched custom AAR" }
-require(!vlcDexEnabled || !stableModular) { "VLC DEX is preview-only until shared SVP/ProjectM validation" }
-val vlcDexInputs = fileTree("src/main/java/com/ambient/tv/ui/player/backend") {
-    include("Vlc*.kt", "ReflectiveMembers.kt", "VideoAccelerationCapabilities.kt")
-}.files + setOf(file("src/main/java/com/ambient/tv/modules/SystemModuleRuntime.kt"),
-    file("src/main/java/com/ambient/tv/modules/OwnedModuleDexClassLoader.kt"),
-    rootProject.file("gradle/libs.versions.toml"), rootProject.file("gradle/external-versions.properties"),
-    rootProject.file("scripts/export_monogram_adapter.py"), rootProject.file("scripts/strip_smarttube_classes.py"))
-val vlcDexBinding = if (vlcModuleSupported) MessageDigest.getInstance("SHA-256").let { digest ->
-    digest.update("ambient-vlc-dex-v1".toByteArray(Charsets.UTF_8))
-    digest.update(vlcModuleBinding.toByteArray(Charsets.UTF_8))
-    vlcDexInputs.sortedBy { it.relativeTo(rootProject.projectDir).invariantSeparatorsPath }.forEach {
-        digest.update(it.relativeTo(rootProject.projectDir).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
-        digest.update(0.toByte())
-        digest.update(it.readBytes())
-        digest.update(0.toByte())
-    }
-    digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-} else ""
 val vlcBundled = !modularPreview || !vlcModuleSupported
 val smartTubeHostResources = rootProject.findProject(":youtubeapi") != null
 val smartTubeBundled = smartTubeHostResources && !modularPreview
@@ -382,6 +388,83 @@ if (vulkanVlcAar.isFile) {
 }
 
 
+// The advanced native source tree remains in Git for pinned provenance and
+// release-pack compilation, but is never copied into an Android variant.
+val optionalShaderAssetRoot = layout.buildDirectory.dir("generated/filteredMainAssets")
+val prepareFilteredMainAssets = tasks.register<Sync>("prepareFilteredMainAssets") {
+    from(layout.projectDirectory.dir("src/main/assets")) {
+        exclude("games/slang/upstream/**", "games/slang/hdr-derived/**")
+    }
+    into(optionalShaderAssetRoot)
+}
+val verifyOptionalShaderAssets = tasks.register<Exec>("verifyOptionalShaderAssets") {
+    group = "verification"
+    description = "Verify retained built-in shader assets and exclusion of optional upscalers."
+    dependsOn(prepareFilteredMainAssets)
+    val script = rootProject.file("scripts/check_optional_shader_assets.py")
+    val sources = layout.projectDirectory.dir("src/main/assets/games/slang")
+    val filtered = optionalShaderAssetRoot.map { it.dir("games/slang") }
+    inputs.file(script)
+    inputs.dir(sources)
+    inputs.dir(filtered)
+    executable = "python3"
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(script.path, "--source", sources.asFile.path, "--filtered", filtered.get().asFile.path)
+    })
+}
+// UI languages other than German and English are downloadable language packs
+// (localization/packs, scripts/lang_packs.py). The app ships the source index of its
+// English texts so a pack translation is used only while it matches the current text.
+val languageIndexAssetRoot = layout.buildDirectory.dir("generated/languageIndexAssets")
+val languageDecodedEnglish = layout.buildDirectory.file("generated/languageIndexTest/en-decoded.json")
+val generateLanguageSourceIndex = tasks.register<Exec>("generateLanguageSourceIndex") {
+    group = "build"
+    description = "Write the English source index that binds downloaded language packs to these texts."
+    val script = rootProject.file("scripts/lang_packs.py")
+    inputs.files(script, rootProject.file("scripts/check_ui_localization.py"))
+    inputs.dir(layout.projectDirectory.dir("src/main/res/values"))
+    val index = languageIndexAssetRoot.map { it.file("l10n/source-index.txt") }
+    outputs.file(index)
+    outputs.file(languageDecodedEnglish)
+    executable = "python3"
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(script.path, "--root", rootProject.projectDir.path, "index",
+            "--out", index.get().asFile.path, "--decoded-en", languageDecodedEnglish.get().asFile.path)
+    })
+}
+// LANG_BUILTIN=all: compare builds with every language compiled into the APK (no packs needed).
+val languagesBuiltIn = providers.environmentVariable("LANG_BUILTIN").orNull == "all"
+val builtinLanguageResRoot = layout.buildDirectory.dir("generated/builtinLanguageRes")
+val prepareBuiltinLanguageRes = tasks.register<Sync>("prepareBuiltinLanguageRes") {
+    // Same qualifier mapping as scripts/check_ui_localization.py (which also validates the folders).
+    fun qualifier(tag: String): String {
+        val parts = tag.split("-")
+        return when {
+            tag == "id" -> "values-in"
+            parts.size == 1 -> "values-$tag"
+            parts.size == 2 && parts[1].length == 2 -> "values-${parts[0]}-r${parts[1]}"
+            else -> "values-b+" + parts.joinToString("+")
+        }
+    }
+    rootProject.file("localization/packs").listFiles().orEmpty().filter(File::isDirectory).forEach { folder ->
+        from(folder) { into(qualifier(folder.name)) }
+    }
+    into(builtinLanguageResRoot)
+}
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets, generateLanguageSourceIndex)
+    if (languagesBuiltIn && ((name.startsWith("merge") && name.endsWith("Resources")) ||
+            (name.startsWith("generate") && name.endsWith("ResValues")) || name.startsWith("package") ||
+            (name.startsWith("generate") && "Lint" in name && name.endsWith("Model")))) {
+        dependsOn(prepareBuiltinLanguageRes)
+    }
+    // Lint reads the asset directory registered in the main source set.
+    val writesLintModel = name.startsWith("generate") && "Lint" in name && name.endsWith("Model")
+    if (writesLintModel || name.startsWith("lintAnalyze") || name.startsWith("lintVitalAnalyze")) {
+        dependsOn(prepareFilteredMainAssets, generateLanguageSourceIndex)
+    }
+}
+
 android {
     namespace = "com.ambient.tv"
     testOptions {
@@ -391,6 +474,15 @@ android {
             // Gradle dependency resolution. GitHub runners may be rate-limited by repo1.
             // Keep developer machines on Robolectric defaults; CI opts into a mirror.
             all {
+                // A long-lived test worker retains Robolectric sandboxes and
+                // shader transformations. Bound its lifetime and give the
+                // actual test JVM (not just the Gradle daemon) sufficient heap.
+                it.maxHeapSize = "1536m"
+                it.forkEvery = 100L
+                it.maxParallelForks = 1
+                // Decoder reference: lang_packs.py must produce the texts aapt2 compiles.
+                it.dependsOn(generateLanguageSourceIndex)
+                it.systemProperty("ambient.l10n.decodedEnglish", languageDecodedEnglish.get().asFile.path)
                 providers.environmentVariable("ROBOLECTRIC_MAVEN_MIRROR").orNull
                     ?.takeIf(String::isNotBlank)?.let { mirror ->
                         it.systemProperty("robolectric.dependency.repo.url", mirror)
@@ -405,6 +497,15 @@ android {
         }
     }
     ndkVersion = "30.0.16248370"
+    if (moonlightNative) {
+        // Only the Ambient TV adapter to the official GameStream protocol. No upstream UI.
+        sourceSets.getByName("main").java.directories.add("src/moonlight/java")
+        sourceSets.getByName("main").kotlin.directories.add("src/moonlight/java")
+    } else {
+        // Explicit no-op backend; never show pairing controls for normal APKs.
+        sourceSets.getByName("main").java.directories.add("src/moonlightStub/java")
+        sourceSets.getByName("main").kotlin.directories.add("src/moonlightStub/java")
+    }
     if (monogramEnabled) {
         // This folder is not compiled or packaged in normal CC0 builds.
         sourceSets.getByName("main").java.directories.add("src/monogram/java")
@@ -455,11 +556,16 @@ android {
         buildConfigField("boolean", "SMARTTUBE_BUNDLED", smartTubeBundled.toString())
         buildConfigField("boolean", "SMARTTUBE_HOST_RESOURCES", smartTubeHostResources.toString())
         buildConfigField("boolean", "MONOGRAM_CDN_RANGES", (providers.environmentVariable("MONOGRAM_CDN_RANGES").orNull == "1").toString())
+        // LOGCAT_DIAGNOSTICS=1: device diagnosis build whose Timber log also reaches logcat in release.
+        buildConfigField("boolean", "LOGCAT_DIAGNOSTICS", (providers.environmentVariable("LOGCAT_DIAGNOSTICS").orNull == "1").toString())
         val monogramPgoGenerate = monogramEnabled && providers.environmentVariable("MONOGRAM_PGO_MODE").orNull == "generate"
         buildConfigField("boolean", "MONOGRAM_PGO_GENERATE", monogramPgoGenerate.toString())
         buildConfigField("String", "MONOGRAM_PGO_STAMP", quotedBuildConfigString(
             if (monogramPgoGenerate) file("libs/.monogram-native-version").readText() else ""))
         buildConfigField("boolean", "MONOGRAM_PERF_COUNTERS", (providers.environmentVariable("MONOGRAM_PERF_COUNTERS").orNull == "1").toString())
+        buildConfigField("boolean", "MOONLIGHT_EXPERIMENTAL", (moonlightExperimental || moonlightNative).toString())
+        buildConfigField("boolean", "MOONLIGHT_NATIVE", moonlightNative.toString())
+        buildConfigField("String", "MOONLIGHT_UPSTREAM_REF", quotedBuildConfigString(externalVersion("MOONLIGHT_ANDROID_REF")))
         buildConfigField("boolean", "SPOTIFY_ENABLED", spotifyEnabled.toString())
         buildConfigField("boolean", "LIBRASHADER_NATIVE", (
             providers.gradleProperty("LIBRASHADER_NATIVE")
@@ -474,6 +580,7 @@ android {
             ?.readLines()?.filterNot { it.startsWith("-----") }?.joinToString("")?.trim().orEmpty()
         buildConfigField("String", "CORES_PUBLIC_KEY", quotedBuildConfigString(coresPublicKey))
         buildConfigField("String", "CORES_REPO", quotedBuildConfigString("seinist/ambient-tv"))
+        buildConfigField("boolean", "LANGUAGES_BUILT_IN", languagesBuiltIn.toString())
         resValue("string", "brand_app_name", quotedBuildConfigString(appDisplayName))
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))
         buildConfigField("String", "SPOTIFY_QR_REDIRECT_URI", quotedBuildConfigString(spotifyQrRedirectUriForBuild))
@@ -494,8 +601,11 @@ android {
         buildConfigField("boolean", "VLC_SVP", vulkanVlcAar.isFile.toString())
         buildConfigField("boolean", "VLC_BUNDLED", vlcBundled.toString())
         buildConfigField("String", "VLC_MODULE_BINDING_SHA256", quotedBuildConfigString(vlcModuleBinding))
-        buildConfigField("String", "VLC_DEX_BINDING_SHA256", quotedBuildConfigString(vlcDexBinding))
-        buildConfigField("boolean", "VLC_DEX_ENABLED", vlcDexEnabled.toString())
+        buildConfigField("boolean", "VLC_AHB_EXPERIMENT", vlcAhbExperiment.toString())
+        buildConfigField("boolean", "VLC_DOVI_AHB_EXPERIMENT", vlcDoviAhbExperiment.toString())
+        buildConfigField("boolean", "VLC_DOVI_FEL_EXPERIMENT", vlcDoviFelExperiment.toString())
+        buildConfigField("boolean", "VLC_HDR10PLUS_SPATIAL_EXPERIMENT", vlcHdrplusSpatialExperiment.toString())
+        buildConfigField("boolean", "VLC_SVP_HDR_BRIDGE", vlcSvpHdrBridge.toString())
         buildConfigField("String", "LIBVLC_VERSION", quotedBuildConfigString(if (vulkanVlcAar.isFile) "4.0.0-dev-vulkan+c84ef1e" else libs.versions.libvlc.get()))
         buildConfigField("String", "MEDIA3_VERSION", quotedBuildConfigString(libs.versions.media3.get()))
         buildConfigField("String", "COMPOSE_BOM_VERSION", quotedBuildConfigString(libs.versions.composeBom.get()))
@@ -584,6 +694,10 @@ android {
 
     sourceSets {
         named("main") {
+            assets.directories.clear()
+            assets.directories.add(optionalShaderAssetRoot.get().asFile.path)
+            assets.directories.add(languageIndexAssetRoot.get().asFile.path)
+            if (languagesBuiltIn) res.directories.add(builtinLanguageResRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }
@@ -609,6 +723,18 @@ android {
             isShrinkResources = !modularPreview
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Isolated, non-debuggable release-like fixture; only built explicitly.
+        if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+            create("coreAudit") {
+                initWith(getByName("release"))
+                applicationIdSuffix = ".coreaudit"
+                signingConfig = signingConfigs.getByName("debug")
+                isDebuggable = false
+                isMinifyEnabled = false
+                isShrinkResources = false
+                matchingFallbacks += listOf("release")
+            }
+        }
         // Baseline profile capture (scripts/capture_baseline_profile.sh): release code, but not
         // obfuscated so recorded rules name the real classes (R8 maps them for release), and not
         // debuggable so ART profiles it like the release app. Installs beside the real app.
@@ -620,6 +746,16 @@ android {
             applicationIdSuffix = if (libretroNativeExperiment) ".profilecapture.nativeperf." + libretroNativeProfile.replace("-", "") else ".profilecapture"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+    }
+
+    if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+        sourceSets.getByName("coreAudit").apply {
+            java.directories.add("src/debug/java")
+            kotlin.directories.add("src/debug/java")
+            // Debug-only previews reference their own drawables.
+            res.directories.add("src/debug/res")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
 
@@ -645,7 +781,7 @@ android {
             // dnsjava's multi-release desktop JDK resolver provider is absent on Android.
             // Do not exclude other service descriptors: SLF4J and other providers need them.
             excludes += "META-INF/services/java.net.spi.InetAddressResolverProvider"
-            // The legacy JDK NameService SPI is also unavailable on Android.
+            // dnsjava's NameService SPI references JDK-internal classes absent on Android.
             excludes += "META-INF/services/sun.net.spi.nameservice.NameServiceDescriptor"
             merges += setOf("META-INF/LICENSE", "META-INF/LICENSE.txt", "META-INF/LICENSE.md", "META-INF/NOTICE", "META-INF/NOTICE.txt", "META-INF/NOTICE.md")
         }
@@ -814,23 +950,6 @@ if (smartTubeBundled) {
     }
 }
 
-if (vlcDexEnabled && !modularPreview) {
-    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-        val task = tasks.register<ExportMonogramDex>("exportVlcAdapterDex") {
-            exporter.set(rootProject.layout.projectDirectory.file("scripts/export_monogram_adapter.py"))
-            dexVerifier.set(rootProject.layout.projectDirectory.file("scripts/verify_module_dex.py"))
-            binding.set(vlcDexBinding)
-            module.set("vlc")
-            androidLibraries.set(androidComponents.sdkComponents.bootClasspath)
-            d8.set(androidComponents.sdkComponents.sdkDirectory.map { it.file("build-tools/37.0.0/d8") })
-            destination.set(layout.buildDirectory.dir("outputs/system-modules/vlc-dex"))
-        }
-        variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task).toGet(
-            ScopedArtifact.CLASSES, ExportMonogramDex::allJars, ExportMonogramDex::allDirectories,
-        )
-    }
-}
-
 if (libretroDexEnabled && !modularPreview) {
     androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
         val task = tasks.register<ExportMonogramDex>("exportLibretroAdapterDex") {
@@ -870,14 +989,14 @@ abstract class StripSmartTubeClasses @Inject constructor(
     }
 }
 
-if (modularPreview && (smartTubeHostResources || vlcDexEnabled || libretroDexEnabled)) {
+if (modularPreview && (smartTubeHostResources || libretroDexEnabled)) {
     androidComponents.onVariants(androidComponents.selector().all()) { variant ->
         val task = tasks.register<StripSmartTubeClasses>(
             "strip" + variant.name.replaceFirstChar { it.uppercase() } + "SmartTubeClasses",
         ) {
             stripper.set(rootProject.layout.projectDirectory.file("scripts/strip_smarttube_classes.py"))
             ownershipScript.set(rootProject.layout.projectDirectory.file("scripts/export_monogram_adapter.py"))
-            modules.set(listOfNotNull("smarttube".takeIf { smartTubeHostResources }, "vlc".takeIf { vlcDexEnabled },
+            modules.set(listOfNotNull("smarttube".takeIf { smartTubeHostResources },
                 "libretrodroid".takeIf { libretroDexEnabled }))
         }
         variant.artifacts.forScope(ScopedArtifacts.Scope.ALL).use(task).toTransform(
@@ -893,8 +1012,7 @@ val buildVulkanProbe = tasks.register<Exec>("buildVulkanProbe") {
         ?: error("Android SDK not configured")
     val ndk = File(sdk).resolve("ndk/30.0.16248370")
     inputs.file(rootProject.file("native/vulkan/probe.cpp"))
-    inputs.file(rootProject.file("native/ambientsvp/include/ambientsvp.h"))
-    inputs.file(rootProject.file("native/ambientsvp/include/ambientsvp_shared.h"))
+    inputs.file(rootProject.file("native/vulkan/image_compression_probe.h"))
     inputs.file(rootProject.file("scripts/build_vulkan_probe.sh"))
     inputs.property("abis", selectedAbis)
     outputs.dir(layout.buildDirectory.dir("generated/vulkan/jniLibs"))
@@ -946,7 +1064,7 @@ tasks.named("preBuild").configure { dependsOn(buildLocalAudio) }
 // FFmpeg is configured with --disable-stripping, J2V8 ships with NDK r18 debug
 // info, and SVP keeps its symtab. AGP strips what it can; this pass strips every
 // remaining release .so with the NDK llvm-strip. --strip-unneeded keeps dynsym,
-// so JNI exports stay. build.sh restores the unstripped jniLibs afterwards.
+// so JNI exports stay. Only AGP output is modified; source jniLibs stay intact.
 fun releaseNativeStripTool(): String? {
     val fromProperty = providers.gradleProperty("RELEASE_STRIP_TOOL").orNull?.trim().orEmpty()
     if (fromProperty.isNotEmpty() && File(fromProperty).canExecute()) return fromProperty
@@ -962,9 +1080,11 @@ fun releaseNativeStripTool(): String? {
 
 tasks.configureEach {
     if (name == "stripReleaseDebugSymbols") {
-        outputs.upToDateWhen { false }
-        // Resolved while configuring (configuration cache): the action below only uses plain values.
+        // The extra strip step is part of the task output; changing the tool must invalidate it.
+        // AGP already tracks the native input files and output directory.
         val stripTool = releaseNativeStripTool()
+        inputs.property("ambientReleaseStripTool", stripTool ?: "unavailable")
+        if (stripTool != null) inputs.file(File(stripTool)).withPropertyName("ambientReleaseStripExecutable")
         val nativeRoot = layout.buildDirectory.dir(
             "intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out"
         ).get().asFile
@@ -995,6 +1115,17 @@ tasks.configureEach {
     }
 }
 
+// Opt-in Compose compiler reports for UI performance work: which composables are skippable and
+// which parameters are unstable. Off by default, so normal and CI builds are unchanged.
+//   ./gradlew :app:compileReleaseKotlin -PCOMPOSE_REPORTS=true
+// writes *-composables.txt, *-classes.txt and *-module.json to app/build/compose_compiler/.
+if (providers.gradleProperty("COMPOSE_REPORTS").orNull == "true") {
+    composeCompiler {
+        reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+        metricsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -1003,6 +1134,12 @@ kotlin {
 }
 
 dependencies {
+    if (moonlightNative) {
+        check(rootProject.findProject(":moonlight_native") != null) {
+            "Pinned native Moonlight core missing. Run bash scripts/fetch_moonlight_sources.sh"
+        }
+        implementation(project(":moonlight_native"))
+    }
     // Only :native:mtproto from Monogram. No Monogram :app, feature/*, chat
     // UI, database, networking bridge or HTTP downloader is compiled.
     if (monogramEnabled) {
@@ -1347,6 +1484,35 @@ val verifyAppNativeMediaInputs = tasks.register("verifyAppNativeMediaInputs") {
                     "\nRun ./build.sh (or the Spotify/projectM/SVP native build scripts) before invoking Android packaging directly."
             )
         }
+        // Direct Gradle packaging can bypass the native publisher. Reject an
+        // invalid ELF header or the wrong ABI without requiring a private build receipt.
+        fun slangElfMatchesAbi(file: File, abi: String): Boolean {
+            val (elfClass, machine) = when (abi) {
+                "arm64-v8a" -> 2 to 183
+                "armeabi-v7a" -> 1 to 40
+                "x86" -> 1 to 3
+                "x86_64" -> 2 to 62
+                else -> return false
+            }
+            val headerSize = if (elfClass == 2) 64 else 52
+            val header = file.inputStream().use { it.readNBytes(headerSize) }
+            if (header.size != headerSize || file.length() <= headerSize) return false
+            val data = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            return data.getInt(0) == 0x464c457f && header[4].toInt() == elfClass &&
+                header[5].toInt() == 1 && header[6].toInt() == 1 &&
+                data.getShort(16).toInt() == 3 && data.getShort(18).toInt() == machine &&
+                data.getInt(20) == 1 && data.getShort(if (elfClass == 2) 52 else 40).toInt() == headerSize
+        }
+        val invalidSlang = required.filter { file ->
+            file.name == "liblibrashader_capi.so" && !slangElfMatchesAbi(file, file.parentFile.name)
+        }
+        if (invalidSlang.isNotEmpty()) {
+            throw GradleException(
+                "Invalid ELF header or wrong ABI in librashader native libraries:\n" +
+                    invalidSlang.joinToString("\n") { " - ${it.relativeTo(rootDir)}" } +
+                    "\nRebuild the affected ABI with scripts/build_librashader_android.sh."
+            )
+        }
     }
 }
 
@@ -1394,6 +1560,15 @@ tasks.matching { it.name == "packageRelease" }.configureEach {
 }
 // generateUpdateManifest depends on packageRelease, so Gradle never runs it after a failed packageRelease.
 
+
+// Hilt's Java aggregation processor must read metadata emitted by the Kotlin compiler.
+configurations.matching { it.name.startsWith("hiltAnnotationProcessor") }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion(libs.versions.kotlin.get())
+        }
+    }
+}
 
 // Guard the resolved runtime graph, not merely the direct dependency declarations.
 configurations.configureEach {

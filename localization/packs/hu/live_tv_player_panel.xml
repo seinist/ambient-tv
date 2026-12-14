@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Csatornaszolgáltatások és lejátszás</string>
+    <string name="player_live_tv_timeshift_active">Időeltolás aktív</string>
+    <string name="player_live_tv_timeshift_unavailable">Az időeltolás nem érhető el ennél az adatfolyamnál.</string>
+    <string name="player_live_tv_timeshift_inactive">Az időeltolás engedélyezve van, de ennél az adatfolyamnál nem aktív.</string>
+    <string name="player_live_tv_timeshift_recording">Felvételt játszol le. Az időeltolás itt nem módosítható.</string>
+    <string name="player_live_tv_switching">Csatornaváltás…</string>
+    <string name="player_live_tv_buffer_size">Pufferméret</string>
+    <string name="player_live_tv_buffer_hint">A méret módosítása újraindítja az időeltolási puffert.</string>
+    <string name="player_live_tv_record_now">Aktuális műsor rögzítése</string>
+    <string name="player_live_tv_record_unavailable">Az aktuális műsor nem rögzíthető.</string>
+</resources>

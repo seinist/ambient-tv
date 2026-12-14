@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">कंट्रोलर चित्र</string>
+    <string name="input_controller_artwork_credit">कंट्रोलर चित्र Kieran McClung द्वारा।</string>
+    <string name="input_controller_artwork_details">स्रोत, बदलाव और लाइसेंस</string>
+    <string name="input_controller_artwork_modifications">मूल SVG पाथ को Android वेक्टर में बदला गया, किनारे काटे गए, अनुपात बनाए रखे गए और थीम के रंग लगाए गए।</string>
+</resources>

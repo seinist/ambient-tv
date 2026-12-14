@@ -18,3 +18,15 @@ internal fun audioTrackForConversion(
         AudioTrackMetadata(it.languageCode ?: it.language, it.title, it.channels ?: 0)
     } ?: audio.firstOrNull { it.selected } ?: audio.firstOrNull()
 }
+
+/** Retain explicit identity even if cached metadata is incomplete. The server
+ * repository validates the ID against its source; never substitute another track. */
+internal data class AudioConversionSelection(val streamId: Long?, val track: MediaTrack?)
+
+internal fun audioConversionSelection(
+    tracks: List<MediaTrack>, language: String?, preference: AudioTrackPreference, streamId: Long?,
+): AudioConversionSelection {
+    val track = if (streamId != null) tracks.firstOrNull { it.type == MediaTrackType.AUDIO && it.id == streamId }
+        else audioTrackForConversion(tracks, language, preference)
+    return AudioConversionSelection(streamId ?: track?.id, track)
+}

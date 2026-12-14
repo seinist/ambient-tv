@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">全域預設設定</string>
+    <string name="moonlight_profile_scope">以下對象的設定</string>
+    <string name="moonlight_profile_override">使用獨立設定檔</string>
+    <string name="moonlight_profile_override_hint">覆寫此電腦的全域預設設定。變更將於下次連線時生效。</string>
+</resources>

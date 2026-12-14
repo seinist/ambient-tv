@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.util.runBestEffort
 
 @Composable
 internal fun CompanionReceiverStatus(manager: CompanionManager) {
@@ -67,7 +68,7 @@ internal fun CompanionImportDialog(vm: CompanionViewModel) {
                 enabled = !state.backupBusy)
         },
     ) {
-        LaunchedEffect(offer?.id, restore) { withFrameNanos { }; runCatching { cancelFocus.requestFocus() } }
+        LaunchedEffect(offer?.id, restore) { withFrameNanos { }; runBestEffort { cancelFocus.requestFocus() } }
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (restore) {
                 TransferCard(stringResource(R.string.companion_overwrite_question), stringResource(R.string.companion_restore_hint))
@@ -78,7 +79,7 @@ internal fun CompanionImportDialog(vm: CompanionViewModel) {
                         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(offer.exportedAt))
                     }
                     if (syncTimestampHint(offer.exportedAt, offer.localAppliedAt) == SyncTimestampHint.OLDER_THAN_LOCAL)
-                        Text(stringResource(R.string.companion_import_older_warning, exported), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.companion_import_older_warning, exported), com.ambient.tv.ui.common.StatusTone.WARNING)
                     else Text(stringResource(R.string.companion_import_exported_at, exported), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (offer.mode == "nav_sounds") {

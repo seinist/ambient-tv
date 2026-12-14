@@ -179,10 +179,12 @@ import com.ambient.tv.ui.common.handheldSwipeTabs
 import com.ambient.tv.ui.common.formatDuration
 import com.ambient.tv.ui.common.noSurfaceScale
 import com.ambient.tv.ui.common.rememberUhdScale
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.rememberArtworkAccent
 import com.ambient.tv.ui.theme.LocalAccentModeKey
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -247,11 +249,13 @@ fun SectionScreen(
     if (onBack != null) {
         BackHandler(enabled = uiState !is SectionUiState.Loaded) { onBack() }
     }
+    val sectionOfflineSystems = remember(source) { listOf(source) }
     val sectionOfflineStatus = com.ambient.tv.ui.home.offlineSourcesStatus(
         if (uiState is SectionUiState.Loaded && contentUnconfirmed) listOf(source) else emptyList())
     Column(modifier = Modifier.fillMaxSize()) {
         androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalPageOfflineStatus provides sectionOfflineStatus) {
-    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    Box(modifier = Modifier.weight(1f).fillMaxWidth()
+        .skeletonReveal(loading = uiState is SectionUiState.Loading)) {
         when (val state = uiState) {
             SectionUiState.Loading -> LibraryLoadingState(
                 viewModel.loadingViewMode,
@@ -297,6 +301,9 @@ fun SectionScreen(
                 refreshing = refreshing,
                 contentUnconfirmed = contentUnconfirmed,
                 onRetrySource = retrySource,
+                // Same instance across recompositions: a fresh list would make the whole grid
+                // recompose whenever the screen does (strong skipping compares by identity).
+                offlineSystems = sectionOfflineSystems,
                 playbackReturnToken = playbackReturn?.revision?.takeIf { it == state.playbackReturnRevision },
                 sessionFocusForPage = viewModel::currentSessionFocus,
             )
@@ -332,6 +339,8 @@ internal fun SectionContent(
     refreshing: Boolean = false,
     contentUnconfirmed: Boolean = false,
     onRetrySource: () -> Unit = onRefresh,
+    /** Sources whose wake the offline info panel reports. */
+    offlineSystems: List<String> = emptyList(),
     playbackReturnToken: Any? = null,
     /** The screen owns the ViewModel; the reusable content only reads its buffered focus. */
     sessionFocusForPage: (SectionPage) -> com.ambient.tv.ui.common.BrowseFocusSnapshot? = { null },
@@ -461,7 +470,7 @@ internal fun SectionContent(
     LaunchedEffect(showOptions, optionsOpened) {
         if (!showOptions && optionsOpened) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocusRequester.requestFocus() }
+            runBestEffort { optionsFocusRequester.requestFocus() }
         }
     }
 
@@ -555,11 +564,11 @@ internal fun SectionContent(
                                     SectionPage.COLLECTIONS -> state.collections.isNotEmpty()
                                 }
                                 if (contentUnconfirmed && !hasContent && state.libraryFilters.isDefault) {
-                                    com.ambient.tv.ui.common.BrowseStatusPanel(
+                                    com.ambient.tv.ui.common.OfflineBrowsePanel(
+                                        systems = offlineSystems,
                                         title = stringResource(R.string.offline_browse_section_unavailable),
                                         body = stringResource(R.string.offline_browse_section_unavailable_body),
                                         actionLabel = stringResource(R.string.home_retry), onAction = onRetrySource,
-                                        kind = com.ambient.tv.ui.common.BrowseStatusKind.INFO,
                                     )
                                 } else when (state.page) {
                                 SectionPage.RECOMMENDATIONS -> RecommendationsPage(
@@ -685,7 +694,7 @@ private fun SectionHeader(
         PageHeader(focusChain = focusChain, actions = {
             // Jumps straight to the owning system's overview, sparing the detour through the sidebar.
             TvChip(stringResource(R.string.nav_overview), icon = Icons.Filled.Home, iconOnly = true, onClick = onOpenOverview)
-            TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, loadingOnlyAfterClick = true, onClick = onRefresh)
+            TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh, iconOnly = true, loading = refreshing, onClick = onRefresh)
             ViewOptionsChip(
                 if (com.ambient.tv.ui.common.LocalFilterBarSetting.current.shown || state.page != SectionPage.LIBRARY) 0 else state.libraryFilters.activeCount,
                 onOpenOptions, optionsModifier,
@@ -1134,6 +1143,8 @@ private fun RecommendationListPage(
     val restoreIndex = recommendationItemLayoutIndex(state.recommendationRows, restoreRowId, initialKey)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = restoreIndex)
     RegisterBrowseFocusSections(listState, remember(state.recommendationRows) { state.recommendationRows.map { it.id to it.items.map { item -> item.ratingKey } } })
+    val aheadItems = remember(state.recommendationRows) { state.recommendationRows.flatMap { listOf<MediaItem?>(null) + it.items } }
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { aheadItems.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyColumn(
         allowUpExit = true,
         state = listState,
@@ -1166,6 +1177,7 @@ private fun RecommendationListPage(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1187,7 +1199,7 @@ private fun RecommendationListItem(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus && filterFocusState?.allowContentAutoFocus != false && !handheldUi) {
             delay(120)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)
@@ -1265,6 +1277,8 @@ private fun RecommendationWallPage(
     val restoreIndex = recommendationItemLayoutIndex(state.recommendationRows, restoreRowId, initialKey)
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = restoreIndex)
     RegisterBrowseFocusSections(gridState, remember(state.recommendationRows) { state.recommendationRows.map { it.id to it.items.map { item -> item.ratingKey } } })
+    val aheadItems = remember(state.recommendationRows) { state.recommendationRows.flatMap { listOf<MediaItem?>(null) + it.items } }
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { aheadItems.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyVerticalGrid(
         state = gridState,
         columns = deviceGridCells(wallColumns, if (poster) 96.dp else 144.dp),
@@ -1296,6 +1310,7 @@ private fun RecommendationWallPage(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1316,7 +1331,7 @@ private fun WallTile(
         if (sharedInitialFocus) return@LaunchedEffect
         if (requestInitialFocus && filterFocusState?.allowContentAutoFocus != false && !handheldUi) {
             delay(120)
-            if (filterFocusState?.allowContentAutoFocus != false) runCatching { requester.requestFocus() }
+            if (filterFocusState?.allowContentAutoFocus != false) runBestEffort { requester.requestFocus() }
         }
     }
     val shape = RoundedCornerShape(10.dp)
@@ -1578,6 +1593,7 @@ private fun RecommendationCinematicSection(
     val heroArtwork = hero.landscapeBackdropUrl
     val sampledAccent = rememberArtworkAccent(heroArtwork)
     val heroAccent = if (LocalAccentModeKey.current == "artwork") sampledAccent else MaterialTheme.colorScheme.primary
+    com.ambient.tv.ui.common.BackdropAheadEffect(remember(row.items, hero) { row.items.indexOf(hero) }) { row.items.getOrNull(it)?.landscapeBackdropUrl }
     val handheld = LocalHandheldUi.current
     val itemKeys = remember(row.items) { row.items.map { it.ratingKey } }
     val restoreIndex = remember(itemKeys, focusedKey) { itemKeys.indexOf(focusedKey).coerceAtLeast(0) }
@@ -1589,9 +1605,11 @@ private fun RecommendationCinematicSection(
         Box(Modifier.fillMaxWidth().then(if (handheld) Modifier.height(deviceHeroHeight(500.dp, 390.dp)) else Modifier.weight(1f))) {
             CinematicHeroBackdrop(artworkUrl = heroArtwork, title = hero.title, accent = heroAccent, fadeBottom = true)
             CinematicHeroContent(hero = hero, poster = poster, infoWidthFraction = 0.72f, showStreamProperties = false) { tileWidth ->
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { row.items.getOrNull(it)?.let { item -> cinematicTileArtwork(item, poster, handheld) } }) {
                 LazyRow(
                     state = rowState,
-                    modifier = Modifier.containRowFocusExit(),
+                    modifier = Modifier.containRowFocusExit().then(aheadFocus),
                     contentPadding = cinematicTileRowPadding(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1606,6 +1624,7 @@ private fun RecommendationCinematicSection(
                             modifier = Modifier.rowColumnFocusTarget(rowFocus, row.id, item.ratingKey),
                         )
                     }
+                }
                 }
             }
         }
@@ -1673,6 +1692,14 @@ private fun CinematicHeroContent(
  * Poster tiles in the cinematic row are covers without a caption: the hero already shows the
  * title. On TV they match Plex's poster size; the summary gives up lines when height runs short.
  */
+/** The artwork of a library list/wall entry ([StylishMediaList], [InfoList], [WallTile]), for ArtworkAheadScope. */
+private fun sectionArtwork(item: MediaItem, poster: Boolean): String? = if (poster) item.posterArtUrl else item.landscapeArtUrl
+
+/** The artwork a [CinematicTile] shows. */
+private fun cinematicTileArtwork(item: MediaItem, poster: Boolean, handheld: Boolean): String? =
+    if (poster) item.posterArtUrl
+    else com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.LANDSCAPE, handheld)
+
 @Composable
 private fun CinematicTile(
     item: MediaItem,
@@ -1755,6 +1782,8 @@ private fun LibraryGrid(
                 onVisibleLetterChanged(state.items.getOrNull(index)?.let { libraryIndexLetter(it.title) })
             }
     }
+    val aheadHandheld = LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.POSTER, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState,
         modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = deviceDp(52.dp, 16.dp), enabled = !LocalAlphabetBarShown.current),
@@ -1773,6 +1802,7 @@ private fun LibraryGrid(
                 requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
             )
         }
+    }
     }
 }
 
@@ -1821,11 +1851,12 @@ private fun StylishMediaList(
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedKey != null &&
             restoreIndex in items.indices && items[restoreIndex].ratingKey == initialFocusedKey
         ) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     val uhdScale = rememberUhdScale()
     val rowScale = (7f / visibleRows.coerceIn(4, 10)).coerceIn(0.72f, 1.75f) * uhdScale
+    com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyColumn(allowUpExit = true, state = listState, modifier = Modifier.overlayLazyScrollbar(listState, gutter = screenGutter(), enabled = !LocalAlphabetBarShown.current), contentPadding = PaddingValues(screenGutter(), 12.dp, screenGutter(), 36.dp), verticalArrangement = Arrangement.spacedBy(8.dp * rowScale)) {
         itemsIndexed(items, key = { _, it -> it.ratingKey }) { _, item ->
             var isFocused by remember(item.ratingKey) { mutableStateOf(false) }
@@ -1876,42 +1907,9 @@ private fun StylishMediaList(
             }
         }
     }
-}
-
-
-@Composable
-private fun PosterGrid(
-    items: List<MediaItem>,
-    focusedKey: String?,
-    columns: Int,
-    onItemClick: (String) -> Unit,
-    onItemFocused: (MediaItem) -> Unit,
-) {
-    val restoreKey = remember(items) { focusedKey }
-    var restorePending by remember(items) { mutableStateOf(true) }
-    val restoreIndex = remember(items, restoreKey) { items.indexOfFirst { it.ratingKey == restoreKey }.coerceAtLeast(0) }
-    val itemKeys = remember(items) { items.map { it.ratingKey } }
-    val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = restoreIndex, itemKeys = itemKeys)
-    LazyVerticalGrid(
-        state = gridState,
-        modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = screenGutter()),
-        columns = deviceDensityGridCells(columns.coerceIn(4, 12)),
-        contentPadding = PaddingValues(screenGutter(), 12.dp, screenGutter(), 36.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        itemsIndexed(items, key = { _, it -> it.ratingKey }) { index, item ->
-            MediaTile(
-                fillCell = true,
-                item = item,
-                onClick = { onItemClick(item.ratingKey) },
-                style = MediaTileStyle.POSTER,
-                onFocused = { restorePending = false; onItemFocused(item) },
-                requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
-            )
-        }
     }
 }
+
 
 @Composable
 private fun LandscapeGrid(
@@ -1942,6 +1940,8 @@ private fun LandscapeGrid(
             }
         }
     }
+    val aheadHandheld = LocalHandheldUi.current
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { items.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, MediaTileStyle.LANDSCAPE, aheadHandheld) } }) {
     LazyVerticalGrid(
         state = gridState,
         modifier = Modifier.overlayLazyGridScrollbar(gridState, gutter = deviceDp(52.dp, 16.dp), enabled = !LocalAlphabetBarShown.current),
@@ -1961,6 +1961,7 @@ private fun LandscapeGrid(
                 requestInitialFocus = restorePending && restoreKey != null && index == restoreIndex,
             )
         }
+    }
     }
 }
 
@@ -1996,7 +1997,7 @@ private fun InfoList(
     LaunchedEffect(filterFocusState, sharedInitialFocus) {
         if (sharedInitialFocus) return@LaunchedEffect
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedKey != null) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LaunchedEffect(selectedLetter, alphabetJumpRevision, items) {
@@ -2012,6 +2013,7 @@ private fun InfoList(
     }
 
     Row(Modifier.fillMaxSize().padding(horizontal = screenGutter(), vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        com.ambient.tv.ui.common.ArtworkAheadScope(listState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
         LazyColumn(
             allowUpExit = true,
             state = listState,
@@ -2069,6 +2071,7 @@ private fun InfoList(
                     }
                 }
             }
+        }
         }
         if (poster) {
             // Poster beside the details: a 2:3 cover on top would push the text below the fold.
@@ -2138,7 +2141,7 @@ private fun WallGrid(
     LaunchedEffect(filterFocusState, sharedInitialFocus) {
         if (sharedInitialFocus) return@LaunchedEffect
         if (filterFocusState?.allowContentAutoFocus != false && restoreKey != null) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LaunchedEffect(selectedLetter, alphabetJumpRevision, items) { selectedLetter?.let { l -> items.indexOfFirst { libraryIndexLetter(it.title) == l }.takeIf { it >= 0 }?.let { gridState.scrollToItem(it) } } }
@@ -2147,6 +2150,7 @@ private fun WallGrid(
             onVisibleLetterChanged(items.getOrNull(index)?.let { libraryIndexLetter(it.title) })
         }
     }
+    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { items.getOrNull(it)?.let { item -> sectionArtwork(item, poster) } }) {
     LazyVerticalGrid(
         state = gridState,
         columns = deviceGridCells(wallColumns, if (poster) 96.dp else 144.dp),
@@ -2183,6 +2187,7 @@ private fun WallGrid(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -2205,9 +2210,12 @@ private fun CinematicView(
     val heroArtwork = hero.landscapeBackdropUrl
     val sampledAccent = rememberArtworkAccent(heroArtwork)
     val heroAccent = if (LocalAccentModeKey.current == "artwork") sampledAccent else MaterialTheme.colorScheme.primary
+    com.ambient.tv.ui.common.BackdropAheadEffect(remember(items, hero) { items.indexOf(hero) }) { items.getOrNull(it)?.landscapeBackdropUrl }
     Box(Modifier.fillMaxSize().rowColumnFocusWrapRight(rowFocus)) {
         CinematicHeroBackdrop(artworkUrl = heroArtwork, title = hero.title, accent = heroAccent)
         CinematicHeroContent(hero = hero, poster = poster, infoWidthFraction = 0.58f, showStreamProperties = true) { tileWidth ->
+            val aheadHandheld = LocalHandheldUi.current
+            com.ambient.tv.ui.common.ArtworkAheadScope(rowState, modelAt = { items.getOrNull(it)?.let { item -> cinematicTileArtwork(item, poster, aheadHandheld) } }) {
             LazyRow(
                 state = rowState,
                 modifier = Modifier.containRowFocusExit(),
@@ -2225,6 +2233,7 @@ private fun CinematicView(
                         modifier = Modifier.rowColumnFocusTarget(rowFocus, "cinematic-library", item.ratingKey),
                     )
                 }
+            }
             }
         }
     }
@@ -2247,7 +2256,7 @@ private fun CollectionGrid(state: SectionUiState.Loaded, onClick: (String, Strin
             restoreIndex in state.collections.indices && state.collections[restoreIndex].id == restoreId
         ) {
             gridState.scrollToItem(restoreIndex)
-            if (!sharedInitialFocus && filterFocusState?.allowContentAutoFocus != false) runCatching { restoreRequester.requestFocus() }
+            if (!sharedInitialFocus && filterFocusState?.allowContentAutoFocus != false) runBestEffort { restoreRequester.requestFocus() }
         }
     }
     LazyVerticalGrid(
@@ -2306,7 +2315,7 @@ private fun CollectionList(state: SectionUiState.Loaded, onClick: (String, Strin
         if (filterFocusState?.allowContentAutoFocus != false && initialFocusedCollectionId != null &&
             restoreIndex in state.collections.indices && state.collections[restoreIndex].id == initialFocusedCollectionId
         ) {
-            runCatching { restoreRequester.requestFocus() }
+            runBestEffort { restoreRequester.requestFocus() }
         }
     }
     val uhdScale = rememberUhdScale()

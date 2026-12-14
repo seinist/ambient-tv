@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">टीवी चुनें</string>
+    <string name="companion_add_tv">दूसरा टीवी पेयर करें</string>
+    <string name="companion_change_tv">दूसरा डिवाइस चुनें</string>
+    <string name="sync_loading">सेटिंग्स लोड हो रही हैं…</string>
+    <string name="sync_save_reload">लंबित सेटिंग्स सहेजें</string>
+    <string name="sync_send_action">ट्रांसफ़र</string>
+    <string name="sync_retry_connection">फिर कनेक्ट करें</string>
+    <string name="sync_content_label">आप क्या ट्रांसफ़र करना चाहते हैं?</string>
+    <string name="sync_preferences">केवल सेटिंग्स</string>
+    <string name="sync_preferences_hint">दिखावट, भाषा, प्लेबैक प्राथमिकताएँ और मेनू की ध्वनियाँ ट्रांसफ़र होती हैं। खाते, स्रोत और साइन-इन नहीं बदलते।</string>
+    <string name="sync_accounts_hint">प्राप्त करने वाले डिवाइस पर जोड़ने या अपडेट करने के लिए खाते और नेटवर्क स्रोत चुनें।</string>
+    <string name="sync_confirmation_hint">दोनों डिवाइस पर Ambient TV खुला रखें। टीवी पर इम्पोर्ट की पुष्टि करें।</string>
+    <string name="sync_wireguard_hint">WireGuard चुना गया है। दोनों डिवाइस पर एक ही VPN कुंजी एक साथ इस्तेमाल न करें।</string>
+    <string name="sync_credentials_on">पासवर्ड और कुंजियाँ शामिल हैं (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API)। प्राप्त करने वाला डिवाइस पुष्टि माँगता है।</string>
+    <string name="sync_credentials_off">पासवर्ड या कुंजियों के बिना। IPTV एक्सेस के लिए यह विकल्प चालू होना ज़रूरी है।</string>
+    <string name="sync_sessions_on">प्राप्त करने वाले डिवाइस पर Plex, Jellyfin, Emby, SmartTube और Spotify में साइन-इन होता है। Telegram (Monogram) में वहाँ अलग से साइन-इन करना होगा।</string>
+    <string name="sync_sessions_off">साइन-इन सेशन के बिना: प्राप्त करने वाले डिवाइस पर फिर साइन-इन करें।</string>
+    <string name="companion_include_sessions">साइन-इन सेशन शामिल करें</string>
+    <string name="sync_more_options">और विकल्प</string>
+    <string name="sync_reload">मौजूदा सेटिंग्स फिर लोड करें</string>
+    <string name="companion_setup_phone">टीवी रिमोट और पेयरिंग</string>
+    <string name="companion_setup_tv">अपने फ़ोन से सेट करें</string>
+    <string name="sync_phone_to_tv_only">ट्रांसफ़र केवल फ़ोन से टीवी पर उपलब्ध है। फ़ोन पर शुरू करें और यहाँ टीवी पर पुष्टि करें।</string>
+</resources>

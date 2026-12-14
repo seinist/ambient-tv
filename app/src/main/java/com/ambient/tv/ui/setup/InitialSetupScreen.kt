@@ -30,6 +30,7 @@ import com.ambient.tv.ui.common.*
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.common.wrapVerticalScrollFocus
+import com.ambient.tv.util.runBestEffort
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,6 +52,7 @@ fun InitialSetupScreen(
     onSetupTrailers: () -> Unit,
     /** RomM game server: its settings page (address and sign-in). */
     onSetupRomm: () -> Unit = {},
+    onSetupMoonlight: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSkip: (() -> Unit)?,
     onRestore: () -> Unit,
@@ -70,7 +72,7 @@ fun InitialSetupScreen(
         if (state.youtubeSignInCode != null) { withFrameNanos { }; codeVisibility.bringIntoView() }
     }
     val tokens = LocalUiTokens.current
-    fun cancelLogin() { viewModel.cancelYouTubeSignIn(); runCatching { loginFocus.requestFocus() } }
+    fun cancelLogin() { viewModel.cancelYouTubeSignIn(); runBestEffort { loginFocus.requestFocus() } }
     DisposableEffect(viewModel) { onDispose { viewModel.cancelYouTubeSignIn() } }
     BackHandler(telegramStep) { telegramStep = false }
     LaunchedEffect(telegramStep) {
@@ -100,6 +102,7 @@ fun InitialSetupScreen(
             BrandMark(size = 40.dp, contentDescription = null)
             BrandWordmark(height = 20.dp)
         }
+        SetupSteps(current = if (youtubeStep || telegramStep) 1 else 0)
         Text(stringResource(if (youtubeStep) R.string.setup_youtube_title else R.string.setup_welcome), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(if (youtubeStep) R.string.setup_youtube_intro else R.string.setup_intro),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -120,7 +123,7 @@ fun InitialSetupScreen(
             val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
             TvActionButton(stringResource(if (handheld) R.string.companion_setup_phone else R.string.companion_setup_tv),
                 onClick = { if (handheld) companion.manager.showRemoteOrDevices() else companion.manager.showPairing() },
-                selected = true, fillWidth = true)
+                prominent = true, fillWidth = true)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = when { maxWidth >= 800.dp -> 3; maxWidth >= 500.dp -> 2; else -> 1 }
                 val systems = MediaSystem.addOrder
@@ -143,6 +146,7 @@ fun InitialSetupScreen(
                                         MediaSystem.RADIO -> onUseRadio()
                                         MediaSystem.TRAILERS -> onSetupTrailers()
                                         MediaSystem.ROMM -> onSetupRomm()
+                                        MediaSystem.MOONLIGHT -> onSetupMoonlight()
                                         MediaSystem.FILES -> onUseFiles()
                                     }
                                 }
@@ -181,12 +185,40 @@ fun InitialSetupScreen(
                 }
             }
             if (state.youtubeLoading || state.youtubeSignInCode != null) TvActionButton(stringResource(R.string.settings_link_cancel), ::cancelLogin)
-            state.youtubeErrorRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            state.youtubeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (!state.youtubeAvailable) Text(stringResource(R.string.setup_youtube_unavailable), color = MaterialTheme.colorScheme.error)
+            state.youtubeErrorRes?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR) }
+            state.youtubeError?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
+            if (!state.youtubeAvailable) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.setup_youtube_unavailable), com.ambient.tv.ui.common.StatusTone.ERROR)
             TvActionButton(stringResource(R.string.back), { viewModel.cancelYouTubeSignIn(); youtubeStep = false }, modifier = Modifier.focusRequester(backFocus))
         }
     }
+}
+
+/** What a system is and what its setup needs, in a sentence. */
+internal fun setupSystemDescriptionRes(system: MediaSystem): Int = when (system) {
+    MediaSystem.PLEX -> R.string.setup_desc_plex
+    MediaSystem.TRAILERS -> R.string.trailers_setup_hint
+    MediaSystem.JELLYFIN -> R.string.setup_desc_jellyfin
+    MediaSystem.EMBY -> R.string.setup_desc_emby
+    MediaSystem.TVHEADEND -> R.string.setup_desc_tvheadend
+    MediaSystem.IPTV -> R.string.iptv_settings_hint
+    MediaSystem.YOUTUBE -> R.string.setup_desc_youtube
+    MediaSystem.SPOTIFY -> R.string.setup_desc_spotify
+    MediaSystem.TELEGRAM -> R.string.settings_page_telegram_hint
+    MediaSystem.RADIO -> R.string.setup_desc_radio
+    MediaSystem.DLNA -> R.string.dlna_explanation
+    MediaSystem.ROMM -> R.string.romm_setup_hint
+    MediaSystem.MOONLIGHT -> R.string.moonlight_settings_hint
+    MediaSystem.FILES -> R.string.setup_desc_files
+}
+
+/** The name a system is offered under: the provider's name, also where the screen itself is titled by its content. */
+@Composable
+internal fun setupSystemMarkName(system: MediaSystem): String = when (system) {
+    // TVHeadend keeps tvh_title ("Live TV") for the Live TV screen; only the add-system entry says TVHeadend.
+    MediaSystem.TVHEADEND -> systemName(system, stringResource(R.string.add_system_label_tvheadend))
+    // files_title stays "Files" / "Dateien" for the Files screen; only this entry says SMB and NFS.
+    MediaSystem.FILES -> systemName(system, stringResource(R.string.add_system_label_files))
+    else -> systemName(system)
 }
 
 @Composable
@@ -199,12 +231,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // The wordmark always names the provider (a bare symbol like Emby's or Spotify's does not).
             // TVHeadend keeps tvh_title ("Live TV") for the Live TV screen; only this add-system row says TVHeadend.
-            val markName = when (system) {
-                MediaSystem.TVHEADEND -> systemName(system, stringResource(R.string.add_system_label_tvheadend))
-                // files_title stays "Files" / "Dateien" for the Files screen; only this card says SMB and NFS.
-                MediaSystem.FILES -> systemName(system, stringResource(R.string.add_system_label_files))
-                else -> systemName(system)
-            }
+            val markName = setupSystemMarkName(system)
             // A fixed header height keeps every card equally tall, whatever the wordmark's own height.
             Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) {
             if (system == MediaSystem.FILES || system == MediaSystem.IPTV) {
@@ -224,21 +251,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
                 SystemWordmark(system, markName, height = 24.dp)
             }
             }
-            Text(stringResource(when (system) {
-                MediaSystem.PLEX -> R.string.setup_desc_plex
-                MediaSystem.TRAILERS -> R.string.trailers_setup_hint
-                MediaSystem.JELLYFIN -> R.string.setup_desc_jellyfin
-                MediaSystem.EMBY -> R.string.setup_desc_emby
-                MediaSystem.TVHEADEND -> R.string.setup_desc_tvheadend
-                MediaSystem.IPTV -> R.string.iptv_settings_hint
-                MediaSystem.YOUTUBE -> R.string.setup_desc_youtube
-                MediaSystem.SPOTIFY -> R.string.setup_desc_spotify
-                MediaSystem.TELEGRAM -> R.string.settings_page_telegram_hint
-                MediaSystem.RADIO -> R.string.setup_desc_radio
-                MediaSystem.DLNA -> R.string.dlna_explanation
-                MediaSystem.ROMM -> R.string.romm_setup_hint
-                MediaSystem.FILES -> R.string.setup_desc_files
-            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(stringResource(setupSystemDescriptionRes(system)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -248,13 +261,35 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
 @Composable
 fun SetupCompleteScreen(onStart: () -> Unit, onAddSource: () -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { withFrameNanos { }; runBestEffort { focus.requestFocus() } }
     val setupScroll = rememberScrollState()
     Column(Modifier.fillMaxSize().padding(LocalUiTokens.current.screenPadding).wrapVerticalScrollFocus(setupScroll).verticalScroll(setupScroll),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        SetupSteps(current = 2)
         Text(stringResource(R.string.setup_ready_title), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(R.string.setup_ready_body), style = MaterialTheme.typography.bodyLarge)
-        TvActionButton(stringResource(R.string.setup_start), onStart, selected = true, modifier = Modifier.focusRequester(focus))
+        TvActionButton(stringResource(R.string.setup_start), onStart, prominent = true, modifier = Modifier.focusRequester(focus))
         TvActionButton(stringResource(R.string.setup_add_source), onAddSource)
     }
 }
+
+/**
+ * Where the setup stands: choose a system, sign in, done. The same step marks as the stepped
+ * dialogs (number, current step highlighted, finished steps ticked). Not focusable.
+ */
+@Composable
+internal fun SetupSteps(current: Int) {
+    val labels = listOf(R.string.setup_step_choose, R.string.setup_step_sign_in, R.string.setup_step_done)
+    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+        labels.forEachIndexed { index, label ->
+            val mark = com.ambient.tv.ui.common.stepMark(index, current)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.ambient.tv.ui.common.StepBadge(index + 1, mark)
+                Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                    color = if (mark == com.ambient.tv.ui.common.StepMark.ACTIVE) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+

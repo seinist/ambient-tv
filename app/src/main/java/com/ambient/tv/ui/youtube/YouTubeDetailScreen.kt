@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.youtube
 
+import com.ambient.tv.ui.common.scrollsBelowUtilityBar
+import com.ambient.tv.ui.common.UtilityBarClipInset
 import com.ambient.tv.ui.theme.animatedFocusSurface
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -54,6 +56,7 @@ import com.ambient.tv.ui.common.RegisterRowColumnFocus
 import com.ambient.tv.ui.common.rowColumnFocusTarget
 import com.ambient.tv.ui.common.rowColumnFocusWrapRight
 import com.ambient.tv.ui.common.containRowFocusExit
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.player.LocalVisibleBackgroundVideo
 
 /** Titled horizontal strip below the detail hero. */
@@ -83,7 +86,9 @@ private fun YouTubeDetailRow(
 }
 
 @Composable
-private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.VideoChapter>, onChapter: (com.ambient.tv.domain.model.VideoChapter) -> Unit) =
+private fun YouTubeDetailChapters(all: List<com.ambient.tv.domain.model.VideoChapter>, onChapter: (com.ambient.tv.domain.model.VideoChapter) -> Unit) {
+    // One button per start time: YouTube can list two chapters at the same time, and the start is the row key.
+    val chapters = remember(all) { youtubeDetailChapters(all) }
     YouTubeDetailRow(stringResource(R.string.youtube_chapters), chapters.map { it.startMs }) { rowFocus, rowKey ->
         items(chapters, key = { it.startMs }) { chapter ->
             var focused by remember { mutableStateOf(false) }
@@ -120,6 +125,14 @@ private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.Vid
             }
         }
     }
+}
+
+/** Chapters in time order, one per start time (the first title wins), as the player's timeline keeps them. */
+internal fun youtubeDetailChapters(chapters: List<com.ambient.tv.domain.model.VideoChapter>) =
+    chapters.filter { it.startMs >= 0 }.sortedBy { it.startMs }.distinctBy { it.startMs }
+
+/** One card per key: a row may not repeat a video (or channel) id, which is its lazy-list key. */
+internal fun <T> List<T>.distinctRowKeys(key: (T) -> String): List<T> = distinctBy(key)
 
 /**
  * Uses the same centered hero width, insets and action order as YouTubeDetailScreen after
@@ -129,7 +142,7 @@ private fun YouTubeDetailChapters(chapters: List<com.ambient.tv.domain.model.Vid
 private fun YouTubeDetailLoadingSkeleton() {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().scrollsBelowUtilityBar(deviceDp(82.dp, 72.dp)).verticalScroll(rememberScrollState())
             .padding(bottom = deviceDp(46.dp, 16.dp)),
     ) {
         DeviceActionRow(
@@ -137,7 +150,7 @@ private fun YouTubeDetailLoadingSkeleton() {
                 .heightIn(min = if (LocalHandheldUi.current) 0.dp else screenHeight * .86f)
                 .padding(
                     start = deviceDp(46.dp, 16.dp), end = deviceDp(46.dp, 16.dp),
-                    top = deviceDp(82.dp, 72.dp), bottom = deviceDp(24.dp, 16.dp),
+                    top = UtilityBarClipInset, bottom = deviceDp(24.dp, 16.dp),
                 ),
             stack = handheldDetailStacks(LocalConfiguration.current.screenWidthDp),
             horizontalArrangement = Arrangement.spacedBy(36.dp),
@@ -201,7 +214,7 @@ fun YouTubeDetailScreen(
         kotlinx.coroutines.delay(60)
         initialFocusRequested = runCatching { primaryFocusRequester.requestFocus() }.getOrDefault(false)
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().skeletonReveal(loading = state.loading)) {
         when {
             state.loading -> YouTubeDetailLoadingSkeleton()
             state.metadata == null -> StatePanel(
@@ -209,6 +222,7 @@ fun YouTubeDetailScreen(
                 body = state.error,
                 actionLabel = stringResource(R.string.home_retry),
                 onAction = viewModel::load,
+                actionModifier = Modifier.focusRequester(primaryFocusRequester),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> {
@@ -311,9 +325,10 @@ fun YouTubeDetailScreen(
                         }
                     }
                     if (!state.offline) m.suggestions.filter { it.items.isNotEmpty() }.forEach { row ->
+                        val rowItems = remember(row.items) { row.items.distinctRowKeys { it.videoId } }
                         YouTubeDetailRow(row.title.takeUnless { it == "SmartTube" } ?: stringResource(R.string.youtube_suggestions),
-                            row.items.map { it.videoId }) { rowFocus, rowKey ->
-                            items(row.items, key = { it.videoId }) { item ->
+                            rowItems.map { it.videoId }) { rowFocus, rowKey ->
+                            items(rowItems, key = { it.videoId }) { item ->
                                 YouTubeItemCard(item, onOpenItem, youtubeItemMotionModifier().width(deviceDp(300.dp, 240.dp))
                                     .rowColumnFocusTarget(rowFocus, rowKey, item.videoId))
                             }
@@ -326,7 +341,8 @@ fun YouTubeDetailScreen(
         PageUtilityBar(
             onBack = onBack,
             onSettings = onOpenSettings,
-            onDown = if (!state.loading && state.metadata != null && !state.offline) ({ runCatching { primaryFocusRequester.requestFocus() } }) else null,
+            onDown = if (!state.loading && (state.metadata == null || !state.offline))
+                ({ runCatching { primaryFocusRequester.requestFocus() }.getOrDefault(false) }) else null,
             requestInitialFocus = state.loading || (state.metadata != null && state.offline),
             leftNavigatesBack = false,
             modifier = Modifier.align(Alignment.TopCenter),

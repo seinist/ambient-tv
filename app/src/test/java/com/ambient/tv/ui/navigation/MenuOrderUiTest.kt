@@ -80,8 +80,9 @@ class MenuOrderUiTest {
             SideEffect { items = current }
         }
         rule.runOnIdle {
-            assertEquals(MediaSystem.entries.map { it.key }.toSet() + setOf("weather", "games"), items.map { it.id }.toSet())
-            assertEquals(MediaSystem.entries.size + 2, items.size)
+            assertEquals(MediaSystem.entries.filterNot { it == MediaSystem.MOONLIGHT }.map { it.key }.toSet() +
+                setOf("weather", "games"), items.map { it.id }.toSet())
+            assertEquals(MediaSystem.entries.size + 1, items.size)
             assertEquals(listOf("weather", "radio", "tvheadend", "iptv"), items.take(4).map { it.id })
             val byId = items.associateBy { it.id }
             assertEquals("TVHeadend", byId.getValue("tvheadend").label)
@@ -185,7 +186,7 @@ class MenuOrderUiTest {
         rule.waitForIdle()
         val label = hasText(rule.activity.getString(R.string.sidebar_customize_name))
         rule.onNode((label or hasAnyDescendant(label)) and hasClickAction())
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).assertExists()
     }
@@ -198,7 +199,7 @@ class MenuOrderUiTest {
     private fun closeEditor() {
         val done = rule.activity.getString(R.string.settings_home_genre_done)
         rule.onNode(hasText(done) and hasClickAction())
-            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { val _ = it() }
         rule.waitForIdle()
     }
 }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Croix directionnelle</string>
+    <string name="remote_tab_mouse">Souris</string>
+    <string name="remote_tab_keyboard">Clavier</string>
+    <string name="remote_disconnected">Téléviseur déconnecté</string>
+    <string name="remote_ready">Prêt à contrôler votre téléviseur</string>
+    <string name="remote_waiting">Commande inactive</string>
+    <string name="remote_reconnect_hint">Reconnectez-vous au téléviseur pour continuer à le contrôler.</string>
+    <string name="remote_dpad_hint">Naviguez avec les flèches. Confirmez avec le bouton central.</string>
+    <string name="remote_up">Haut</string>
+    <string name="remote_down">Bas</string>
+    <string name="remote_left">Gauche</string>
+    <string name="remote_right">Droite</string>
+    <string name="remote_ok">OK · Sélectionner</string>
+    <string name="remote_click">Cliquer sur le téléviseur</string>
+    <string name="remote_mouse_hint">Déplacez avec un doigt\nTouchez pour cliquer\nFaites défiler avec deux doigts</string>
+    <string name="remote_sensitivity">Sensibilité</string>
+    <string name="remote_keyboard_hint">Sélectionnez d’abord un champ de texte sur le téléviseur. Insérer envoie votre brouillon ; supprimer et Entrée agissent sur le champ du téléviseur.</string>
+    <string name="remote_rewind">Reculer de 10 secondes</string>
+    <string name="remote_forward">Avancer de 10 secondes</string>
+    <string name="remote_player_options">Autres options du lecteur</string>
+    <string name="remote_tv_back">Retour sur le téléviseur</string>
+</resources>

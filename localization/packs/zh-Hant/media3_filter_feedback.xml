@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">為保留原生處理和動態中繼資料，Dolby Vision 影片的畫面濾鏡已停用。</string>
+    <string name="image_media3_source_hdr">目前 Media3 畫面濾鏡支援 SDR。播放 HDR 影片時保持關閉。</string>
+    <string name="image_media3_source_protected">此影片軌道受 DRM 保護，無法使用畫面效果。</string>
+    <string name="image_media3_source_unknown_color">無法偵測 SDR 色彩格式，畫面效果保持關閉。</string>
+    <string name="image_media3_source_waiting">正在等待影片軌道詳細資訊，以檢查可用的畫面效果。</string>
+    <string name="image_media3_effects_failed">發生錯誤後已停用畫面效果。你的濾鏡選擇已保留。</string>
+    <string name="image_media3_filter_budget_detail">略過 %1$s：%2$d × %3$d、約 %4$s fps 對此濾鏡的效能需求過高。</string>
+    <string name="image_media3_scaler_fallback">%1$s：此影片使用 %3$s 取代 %2$s。所選設定已保留。</string>
+    <string name="image_media3_reconstruction_reduced">目前影片處理負載下 SSimSuperRes 未啟用。所選設定已保留。</string>
+    <string name="image_media3_antiring_reduced">抑制振鈴：選取 %1$d%%，使用 %3$s 實際套用 %2$d%%。</string>
+    <string name="image_media3_sigmoid_reduced">目前影像處理不支援 Sigmoid 放大。你的選擇已保留。</string>
+    <string name="image_media3_stage_not_applied">%1$s 對此影片未啟用。所選設定已保留。</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">降噪</string>
+</resources>

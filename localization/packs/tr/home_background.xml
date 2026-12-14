@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Tüm ekranlarda ana ekran arka planı</string>
+    <string name="settings_home_background_everywhere_hint">Ana ekran efektini diğer ekranların arkasında da gösterir; düşük performans modunda kapalıdır.</string>
+    <string name="settings_focus_artwork_backdrop">Görsel arka plan</string>
+    <string name="settings_focus_artwork_backdrop_hint">Odaktaki içeriğin görselini ana ekran, kitaplıklar ve YouTube arkasında gösterir.</string>
+</resources>

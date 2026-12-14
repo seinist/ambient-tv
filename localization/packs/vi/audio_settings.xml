@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Truyền trực tiếp (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (TV hoặc bộ thu)</string>
+    <string name="audio_profile_reason_hdmi">Âm thanh ra khỏi thiết bị này qua HDMI. Android không phân biệt được TV hay bộ thu đang kết nối, nên hồ sơ HDMI áp dụng cho cả hai. Định dạng và kênh luôn phụ thuộc vào thiết bị kết nối.</string>
+    <string name="audio_profile_reason_arc">Âm thanh truyền đến loa thanh hoặc bộ thu qua HDMI ARC hoặc eARC. Định dạng và kênh phụ thuộc vào thiết bị đó.</string>
+    <string name="audio_profile_reason_speaker">Âm thanh phát từ loa TV.</string>
+    <string name="audio_profile_reason_personal">Âm thanh truyền đến tai nghe hoặc qua Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Áp dụng hồ sơ TV. Định dạng và kênh phụ thuộc vào đầu ra hiện tại.</string>
+    <string name="audio_unsupported">Âm thanh không được hỗ trợ</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Máy chủ đa phương tiện</string>
+    <string name="audio_unsupported_hint">Dành cho âm thanh mà đầu ra không thể phát trực tiếp.</string>
+</resources>

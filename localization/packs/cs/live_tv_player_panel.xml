@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Služby kanálu a přehrávání</string>
+    <string name="player_live_tv_timeshift_active">Timeshift aktivní</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift není pro tento stream dostupný.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift je povolený, ale pro tento stream není aktivní.</string>
+    <string name="player_live_tv_timeshift_recording">Přehráváte nahrávku. Timeshift zde nelze změnit.</string>
+    <string name="player_live_tv_switching">Přepínání kanálu…</string>
+    <string name="player_live_tv_buffer_size">Velikost vyrovnávací paměti</string>
+    <string name="player_live_tv_buffer_hint">Změna velikosti restartuje vyrovnávací paměť Timeshift.</string>
+    <string name="player_live_tv_record_now">Nahrát aktuální pořad</string>
+    <string name="player_live_tv_record_unavailable">Nahrávání aktuálního pořadu není dostupné.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">يلزم الاتصال</string>
+    <string name="offline_detail_connection_description">أعد الاتصال للتشغيل وعرض مزيد من التفاصيل.</string>
+    <string name="offline_detail_retry">حاول مجددًا</string>
+    <string name="offline_detail_checking">جارٍ التحقق من الاتصال…</string>
+    <string name="offline_detail_waking">جارٍ الإيقاظ…</string>
+    <string name="offline_detail_wake_description">الخادم في وضع السكون. أيقظه للتشغيل وعرض مزيد من التفاصيل.</string>
+</resources>

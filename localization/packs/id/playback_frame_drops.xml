@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Bingkai terlewat dalam sampel: %1$s dari bingkai yang diharapkan</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Target %2$s</string>
+    <string name="player_frame_drop_measured_fps">Keluaran %1$s FPS · Terlewat %2$s</string>
+    <string name="player_frame_drop_history_title">Bingkai terlewat · %1$d dtk</string>
+    <string name="player_frame_drop_history_estimated">Perkiraan</string>
+    <string name="player_frame_drop_history_now">Sekarang</string>
+    <string name="player_frame_drop_history_age">−%1$d dtk</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

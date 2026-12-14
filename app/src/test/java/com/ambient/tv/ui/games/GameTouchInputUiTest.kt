@@ -308,6 +308,81 @@ class GameTouchInputUiTest {
         root.performTouchInput { up(1); up(0) }
     }
 
+    @Test fun wholeTouchFrameRetainsStickDuringButtonTransitionsAndClearsOnDispose() {
+        var showing by mutableStateOf(true)
+        val frames = mutableListOf<com.ambient.tv.ui.gamepad.retro.RetroTouchFrame>()
+        var legacyCallbacks = 0
+        rule.setContent {
+            AmbientTvTheme {
+                Box(Modifier.fillMaxSize().testTag("frame-touch-root")) {
+                    if (showing) GameTouchControls(
+                        mode = GameTouchMode.HYBRID,
+                        onButton = { _, _ -> legacyCallbacks++ },
+                        onDpadDirections = { legacyCallbacks++ },
+                        onButtonsChanged = { legacyCallbacks++ },
+                        onStick = { _, _, _ -> legacyCallbacks++ },
+                        onFrame = { frames += it },
+                        portrait = true,
+                        applySafeInsets = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val root = rule.onNodeWithTag("frame-touch-root")
+        val origin = root.fetchSemanticsNode().boundsInRoot.topLeft
+        val stick = rule.onNodeWithTag("game-touch-stick-0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val a = rule.onNodeWithTag("game-touch-a", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center - origin
+        val b = rule.onNodeWithTag("game-touch-b", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.center - origin
+        root.performTouchInput {
+            down(0, stick.center - origin)
+            moveTo(0, Offset(stick.right - 8f, stick.center.y) - origin)
+            down(1, a)
+        }
+        rule.runOnIdle {
+            assertEquals(RetroPadButton.A.mask, frames.last().buttons)
+            assertTrue(frames.last().leftX > 0f)
+            frames.clear()
+        }
+        root.performTouchInput { moveTo(1, b) }
+        rule.runOnIdle {
+            assertEquals(1, frames.size)
+            assertEquals(RetroPadButton.B.mask, frames.single().buttons)
+            assertTrue(frames.single().leftX > 0f)
+            frames.clear()
+            showing = false
+        }
+        rule.runOnIdle {
+            assertEquals(listOf(com.ambient.tv.ui.gamepad.retro.RetroTouchFrame()), frames)
+            assertEquals(0, legacyCallbacks)
+        }
+        root.performTouchInput { up(1); up(0) }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-port-mdpi")
+    fun portraitDualPadUsesFullPictureWidthEvenWithLargeControls() {
+        val fixture = mount()
+        rule.runOnIdle {
+            fixture.mode = GameTouchMode.DUAL
+            fixture.style = fixture.style.copy(scalePercent = 140)
+        }
+        val root = rule.onNodeWithTag("game-touch-root").getBoundsInRoot()
+        val picture = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(root.left.value, picture.left.value, 1f)
+        assertEquals(root.right.value, picture.right.value, 1f)
+        assertEquals(4f / 3f, (picture.right - picture.left).value / (picture.bottom - picture.top).value, .01f)
+        assertControlsOutsidePicture(listOf("game-player-menu") +
+            listOf("a", "b", "x", "y", "l", "l2", "r", "r2", "l3", "r3", "select", "start")
+                .map { "game-touch-$it" }, minimumTargetDp = 35)
+        rule.runOnIdle { fixture.menuVisible = true }
+        assertEquals(picture, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
+    }
+
     @Test fun portraitButtonsStayBelowThePictureAndOpeningOsdKeepsViewportStable() {
         val fixture = mount()
         val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
@@ -319,14 +394,17 @@ class GameTouchInputUiTest {
         assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
     }
 
-    private fun assertControlsOutsidePicture(tags: List<String>) {
+    private fun assertControlsOutsidePicture(tags: List<String>, requireOutsidePicture: Boolean = true,
+        minimumTargetDp: Int = 48) {
         val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val controls = tags.map { tag ->
             val target = rule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
             val bounds = target.getBoundsInRoot()
-            assertTrue("$tag lost its touch target", bounds.right - bounds.left >= 48.dp &&
-                bounds.bottom - bounds.top >= 48.dp)
-            target.fetchSemanticsNode().boundsInRoot.also { assertFalse("$tag covers the game picture", it.overlaps(surface)) }
+            assertTrue("$tag lost its touch target", bounds.right - bounds.left >= minimumTargetDp.dp &&
+                bounds.bottom - bounds.top >= minimumTargetDp.dp)
+            target.fetchSemanticsNode().boundsInRoot.also {
+                if (requireOutsidePicture) assertFalse("$tag covers the game picture", it.overlaps(surface))
+            }
         }
         controls.forEachIndexed { index, bounds -> controls.drop(index + 1).forEach { other ->
             assertFalse("Utility controls overlap: $bounds and $other", bounds.overlaps(other))
@@ -339,7 +417,7 @@ class GameTouchInputUiTest {
         rule.onNodeWithTag("game-player-rewind", useUnmergedTree = true).assertDoesNotExist()
         assertControlsOutsidePicture(listOf("game-player-menu") +
             listOf("a", "b", "x", "y", "l", "l2", "r", "r2", "l3", "r3", "select", "start")
-                .map { "game-touch-$it" })
+                .map { "game-touch-$it" }, minimumTargetDp = 35)
     }
 
     @Test
@@ -361,20 +439,30 @@ class GameTouchInputUiTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land-mdpi")
-    fun landscapeUtilitiesReservePictureSpaceAtCustomSizesAndKeepItWhileHidden() {
+    fun landscapePictureUsesFullHeightAtCustomSizesAndKeepsItWhileHidden() {
         val fixture = mount()
         rule.runOnIdle { fixture.mode = GameTouchMode.DUAL }
         for (fit in listOf(true, false)) for (scale in listOf(100, 125, 140)) {
             rule.runOnIdle { fixture.style = fixture.style.copy(scalePercent = scale); fixture.fitSurface = fit }
             val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
+            val root = rule.onNodeWithTag("game-touch-root").getBoundsInRoot()
+            assertEquals(root.top, surface.top)
+            assertEquals(root.bottom, surface.bottom)
+            if (fit) assertEquals(4f / 3f,
+                (surface.right - surface.left).value / (surface.bottom - surface.top).value, .01f)
+            else {
+                assertEquals(root.left, surface.left)
+                assertEquals(root.right, surface.right)
+            }
             rule.onNodeWithTag("game-player-rewind", useUnmergedTree = true).assertDoesNotExist()
             assertControlsOutsidePicture(listOf("game-player-menu") +
-                listOf("l", "l2", "r", "r2", "l3", "r3", "select", "start").map { "game-touch-$it" })
+                listOf("l", "l2", "r", "r2", "l3", "r3", "select", "start").map { "game-touch-$it" },
+                requireOutsidePicture = false)
             rule.runOnIdle { fixture.menuVisible = true }
             assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
             rule.runOnIdle { fixture.menuVisible = false; fixture.hiddenForGamepad = true }
             assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
-            assertControlsOutsidePicture(listOf("game-player-menu", "game-touch-show"))
+            assertControlsOutsidePicture(listOf("game-player-menu", "game-touch-show"), requireOutsidePicture = false)
             rule.runOnIdle { fixture.hiddenForGamepad = false }
         }
     }

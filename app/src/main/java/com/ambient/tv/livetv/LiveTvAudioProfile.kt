@@ -75,7 +75,7 @@ private val media3LocalDecoders: Set<String> by lazy {
     if (!com.ambient.tv.ui.player.audio.LocalAudioBridge.AVAILABLE) return@lazy emptySet()
     MEDIA3_LOCAL_DECODERS.filterTo(mutableSetOf()) { codec ->
         val ffmpeg = if (codec == "dts" || codec == "dts-hd") "dca" else codec
-        runCatching { com.ambient.tv.ui.player.audio.LocalAudioBridge.supports(ffmpeg) }.getOrDefault(false)
+        runCatching { com.ambient.tv.ui.player.audio.LocalAudioBridge.canDecode(ffmpeg) }.getOrDefault(false)
     }
 }
 

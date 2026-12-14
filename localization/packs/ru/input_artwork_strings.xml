@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">Вверх</string>
+    <string name="input_artwork_down">Вниз</string>
+    <string name="input_artwork_left">Влево</string>
+    <string name="input_artwork_right">Вправо</string>
+    <string name="input_artwork_space">Пробел</string>
+    <string name="input_artwork_power">Питание</string>
+    <string name="input_artwork_menu">Меню</string>
+    <string name="input_artwork_home">Главная</string>
+    <string name="input_artwork_back">Назад</string>
+    <string name="input_artwork_play_pause">Воспроизведение/пауза</string>
+    <string name="input_artwork_red">Красный</string>
+    <string name="input_artwork_green">Зелёный</string>
+    <string name="input_artwork_yellow">Жёлтый</string>
+    <string name="input_artwork_blue">Синий</string>
+</resources>

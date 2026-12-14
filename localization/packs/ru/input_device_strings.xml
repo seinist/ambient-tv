@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Внешний вид контроллера</string>
+    <string name="input_device_model_hint">Настройте изображение и подписи кнопок для %1$s.</string>
+    <string name="input_device_model_auto">Автоматически: %1$s</string>
+    <string name="input_device_model_generic">Универсальный контроллер</string>
+    <string name="input_device_model_xbox">Семейство Xbox</string>
+    <string name="input_device_model_playstation">Семейство PlayStation</string>
+    <string name="input_device_model_nintendo">Семейство Nintendo</string>
+    <string name="input_device_phone_offline">Сопряжено · не в сети</string>
+    <string name="input_device_phone_connected">Подключено</string>
+    <string name="input_device_phone_active">Активен · игрок %1$d</string>
+    <string name="input_device_connect_phone">Подключить телефон</string>
+    <string name="input_device_no_controller">Подключите устройство или выполните сопряжение телефона, чтобы назначить кнопки.</string>
+    <string name="input_device_touch_available">Внешнее устройство не подключено.</string>
+</resources>

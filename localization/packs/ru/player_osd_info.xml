@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD и информация</string>
+    <string name="player_osd_info_controls">Управление</string>
+    <string name="player_osd_info_information">Информация</string>
+    <string name="player_osd_info_buttons_summary">Кнопки</string>
+    <string name="player_osd_navigation_indicator">Значок навигации</string>
+    <string name="player_osd_navigation_seek">Прямая перемотка</string>
+    <string name="player_osd_navigation_timeline">Шкала времени (Вниз открывает управление)</string>
+    <string name="player_osd_navigation_buttons">Управление</string>
+    <string name="player_osd_navigation_chapters">Главы</string>
+    <string name="player_osd_info_duration">Время отображения</string>
+    <string name="player_osd_info_codecs_summary">Панель кодеков</string>
+    <string name="player_osd_header">Название и изображения</string>
+    <string name="player_osd_header_hint">Показывает название, изображения и подробности над шкалой времени.</string>
+    <string name="player_frame_drop_overlay">Индикатор пропущенных кадров</string>
+    <string name="player_frame_drop_overlay_auto">Автоматически</string>
+    <string name="player_frame_drop_overlay_always">Показывать всегда</string>
+    <string name="player_frame_drop_presentation">Отображение пропущенных кадров</string>
+    <string name="player_frame_drop_compact">Компактное</string>
+    <string name="player_frame_drop_with_history">С историей</string>
+    <string name="osd_buttons_section_picture_sound">Изображение и звук</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Показано</string>
+    <string name="osd_button_hidden">Скрыто</string>
+</resources>

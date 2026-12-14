@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">เล่นต่อที่ %1$s</string>
+    <string name="settings_accent_pair_hint">ค่าที่ตั้งไว้แต่ละแบบจับคู่สีหลักกับสีการเล่น แบบกำหนดเองให้เลือกได้ทั้งสองสี</string>
+    <string name="settings_primary_accent">สีหลัก</string>
+    <string name="settings_playback_accent">สีการเล่น</string>
+    <string name="settings_primary_accent_hint">ใช้สำหรับการดำเนินการ ตัวเลือกที่เลือก และเอกลักษณ์ของแอป</string>
+    <string name="settings_playback_accent_hint">ใช้สำหรับสถานะและความคืบหน้าการเล่น การเปลี่ยนสีหลักจะไม่เปลี่ยนตัวเลือกนี้</string>
+    <string name="settings_choose_primary_accent">เลือกสีหลัก</string>
+    <string name="settings_choose_playback_accent">เลือกสีการเล่น</string>
+    <string name="settings_artwork_playback_accent_hint">โทนสีภาพใช้เฉพาะกับรายการนั้น ที่อื่นใช้สีทองสำหรับการดำเนินการและสีน้ำเงินสำหรับการเล่น</string>
+    <string name="settings_accent_single_hint">ใช้สีเดียวสำหรับการดำเนินการ การเลือก สถานะ และความคืบหน้าการเล่น</string>
+    <string name="settings_dual_accent">แยกสีการเล่น</string>
+    <string name="settings_dual_accent_hint">ใช้สีที่สองสำหรับสถานะและความคืบหน้าการเล่น เมื่อปิด ทุกอย่างใช้สีหลัก</string>
+    <string name="settings_accent_style">สไตล์สีเน้น</string>
+    <string name="settings_accent_style_satin">ซาติน</string>
+    <string name="settings_accent_style_glass">แก้ว</string>
+    <string name="settings_accent_style_glow">เรืองแสง</string>
+    <string name="settings_accent_style_pearl">มุก</string>
+    <string name="settings_accent_style_ceramic">เซรามิก</string>
+    <string name="settings_accent_style_chrome">โลหะ</string>
+    <string name="settings_accent_style_facet">เหลี่ยมเจียระไน</string>
+    <string name="settings_accent_style_light">เรียบ</string>
+    <string name="settings_accent_style_smoke">กระจกรมควัน</string>
+    <string name="settings_accent_style_lacquer">เคลือบแล็กเกอร์</string>
+    <string name="settings_accent_style_guilloche">ลายกิโยเช</string>
+    <string name="settings_accent_style_velvet">กำมะหยี่</string>
+    <string name="settings_accent_style_filigree">ลายฉลุเส้นโลหะ</string>
+    <string name="settings_accent_style_anodized">อะโนไดซ์</string>
+</resources>

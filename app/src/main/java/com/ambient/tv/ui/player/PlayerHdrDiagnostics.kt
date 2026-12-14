@@ -14,6 +14,10 @@ import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.display.LocalUiHdrState
 import com.ambient.tv.ui.player.backend.VideoAccelerationRuntime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import timber.log.Timber
 
 /** Window-local experiment. Never changes the system setting; restores the captured attribute. */
@@ -70,6 +74,33 @@ internal class PlayerHdrWindowExperiment(private val window: Window) {
     }
 }
 
+/** Only a live video owner needs diagnostic sampling. Position ticks and pause do not restart it. */
+internal data class HdrDiagnosticDemand(val route: String, val backend: String, val generation: Long)
+
+internal fun BackgroundPlaybackSession.Snapshot.hdrDiagnosticDemand(): HdrDiagnosticDemand? {
+    val media = metadata ?: return null
+    if (!active || !media.hasVideo || status.ended || status.error != null) return null
+    return HdrDiagnosticDemand(media.route, backend, generation)
+}
+
+/** The bounded polling fallback is active only while a video owner exists. */
+internal suspend fun observeHdrDiagnosticDemand(
+    snapshots: Flow<BackgroundPlaybackSession.Snapshot>,
+    onInactive: () -> Unit,
+    onSample: (HdrDiagnosticDemand) -> Unit,
+) {
+    snapshots.map { it.hdrDiagnosticDemand() }.distinctUntilChanged().collectLatest { demand ->
+        if (demand == null) {
+            onInactive()
+        } else {
+            while (true) {
+                onSample(demand)
+                delay(1_000)
+            }
+        }
+    }
+}
+
 /** Shared lifecycle for Media3, MPV and VLC, including direct output and SDR-only UI mode. */
 @Composable
 internal fun ObservePlayerHdrEnvironment(activity: Activity, experiment: PlayerHdrWindowExperiment) {
@@ -78,51 +109,54 @@ internal fun ObservePlayerHdrEnvironment(activity: Activity, experiment: PlayerH
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var previous: String? = null
             try {
-                while (true) {
-                    try {
-                        val snapshot = BackgroundPlaybackSession.snapshot.value
-                        val active = snapshot.active && snapshot.metadata?.hasVideo == true &&
-                            !snapshot.status.ended && snapshot.status.error == null
-                        val display = activity.window.decorView.display
-                        val manager = activity.getSystemService(DisplayManager::class.java)
-                        val conversion = if (Build.VERSION.SDK_INT >= 34)
-                            runCatching { manager?.hdrConversionMode }.getOrNull() else null
-                        val types = display?.let { runCatching { HdrSupport.enabledHdrTypes(it) }.getOrNull() }
-                        experiment.update(snapshot.metadata?.route.takeIf { active },
-                            Build.VERSION.SDK_INT >= 34 && conversion != null &&
-                                conversion.conversionMode != android.hardware.display.HdrConversionMode.HDR_CONVERSION_UNSUPPORTED &&
-                                !types.isNullOrEmpty())
-                        if (active) {
+                observeHdrDiagnosticDemand(
+                    BackgroundPlaybackSession.snapshot,
+                    onInactive = {
+                        experiment.update(null, false)
+                        previous = null
+                    },
+                    onSample = sample@{ demand ->
+                        // StateFlow can advance while a replacement collector is being scheduled.
+                        if (BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand() != demand) return@sample
+                        try {
+                            val display = activity.window.decorView.display
+                            val manager = activity.getSystemService(DisplayManager::class.java)
+                            val conversion = if (Build.VERSION.SDK_INT >= 34)
+                                runCatching { manager?.hdrConversionMode }.getOrNull() else null
+                            val types = display?.let { runCatching { HdrSupport.enabledHdrTypes(it) }.getOrNull() }
+                            experiment.update(demand.route,
+                                Build.VERSION.SDK_INT >= 34 && conversion != null &&
+                                    conversion.conversionMode != android.hardware.display.HdrConversionMode.HDR_CONVERSION_UNSUPPORTED &&
+                                    !types.isNullOrEmpty())
                             val handle = BackgroundPlaybackSession.activeHandle()
                             val ratio = if (Build.VERSION.SDK_INT >= 34)
                                 runCatching { display?.takeIf { it.isHdrSdrRatioAvailable }?.hdrSdrRatio }.getOrNull() else null
-                            // HDR playback proves the ratio signal for the GPU route's display check;
-                            // SDR playback readings never count ([DisplayHdrRatioEvidence]).
+                            // Reuse the same renderer observation for evidence and logging.
+                            val output = handle?.uiHdrStandard()
                             com.ambient.tv.ui.display.DisplayHdrRatioEvidence.note(display, ratio,
-                                hdrOutput = handle?.uiHdrStandard() != null)
+                                hdrOutput = output != null)
                             val caps = VideoAccelerationRuntime.capabilities.value
-                            val facts = "sdk=${Build.VERSION.SDK_INT} backend=${snapshot.backend} " +
+                            val facts = "sdk=${Build.VERSION.SDK_INT} backend=${demand.backend} " +
                                 "display=${display?.displayId} mode=${display?.mode?.modeId} hdrTypes=$types " +
                                 "wideColor=${display?.isWideColorGamut} hdrSdrRatio=$ratio " +
                                 "ratioReliable=${display?.let { com.ambient.tv.ui.display.DisplayHdrRatioEvidence.reliable(it) }} " +
                                 "systemConversion=$conversion bypassRequested=${experiment.requested} " +
                                 "vulkanProbe=${caps.checked} vulkanColorSpaces=${caps.device.surfaceColorSpaces} " +
                                 "vulkanFormats=${caps.device.surfaceFormats} hdr10Surface=${caps.device.hdr10SurfaceSupported} " +
-                                "source=${handle?.uiHdrStandard()} sdrToHdrPath=${handle?.sdrToHdrPath()} panelMode=unknown"
+                                "source=$output sdrToHdrPath=${handle?.sdrToHdrPath()} panelMode=unknown"
                             if (facts != previous) {
                                 Timber.i("HDR-AUDIT %s", facts)
                                 previous = facts
                             }
-                        } else previous = null
-                    } catch (error: Exception) {
-                        // A vendor diagnostic API must not interrupt playback or retain an override.
-                        experiment.restore()
-                        val message = "diagnosticError=${error.javaClass.simpleName}"
-                        if (previous != message) Timber.w(error, "HDR-AUDIT display diagnostics unavailable")
-                        previous = message
-                    }
-                    delay(1_000)
-                }
+                        } catch (error: Exception) {
+                            // A vendor diagnostic API must not interrupt playback or retain an override.
+                            experiment.restore()
+                            val message = "diagnosticError=${error.javaClass.simpleName}"
+                            if (previous != message) Timber.w(error, "HDR-AUDIT display diagnostics unavailable")
+                            previous = message
+                        }
+                    },
+                )
             } finally {
                 experiment.restore()
             }

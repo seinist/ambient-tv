@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Zenderdiensten en afspelen</string>
+    <string name="player_live_tv_timeshift_active">Timeshift actief</string>
+    <string name="player_live_tv_timeshift_unavailable">Timeshift is niet beschikbaar voor deze stream.</string>
+    <string name="player_live_tv_timeshift_inactive">Timeshift is ingeschakeld, maar niet actief voor deze stream.</string>
+    <string name="player_live_tv_timeshift_recording">Je speelt een opname af. Timeshift kan hier niet worden gewijzigd.</string>
+    <string name="player_live_tv_switching">Zender wisselen…</string>
+    <string name="player_live_tv_buffer_size">Buffergrootte</string>
+    <string name="player_live_tv_buffer_hint">De grootte wijzigen start de Timeshift-buffer opnieuw.</string>
+    <string name="player_live_tv_record_now">Huidig programma opnemen</string>
+    <string name="player_live_tv_record_unavailable">Opnemen is niet beschikbaar voor het huidige programma.</string>
+</resources>

@@ -19,13 +19,15 @@ class RommStateNamesTest {
         assertEquals(entry, RommStateNames.parse(name, stamp))
     }
 
-    @Test fun anotherCoreBuildIsMarkedSoItIsNeverLoadedBlindly() {
+    @Test fun anotherBuildPreservesProvenanceButAllowsTheSameCoreToValidate() {
         val entry = GameStateEntry("auto", GameStateKind.AUTO, 5, "snes9x", stamp)
         val other = "sha256:" + "f".repeat(64)
         val parsed = RommStateNames.parse(RommStateNames.fileName(entry), other)!!
         assertNotEquals(other, parsed.coreStamp)
-        assertTrue(!GameStateStore.compatible(parsed, "snes9x", other, "legacy"))
-        assertTrue(GameStateStore.compatible(RommStateNames.parse(RommStateNames.fileName(entry), stamp)!!, "snes9x", stamp, "legacy"))
+        assertTrue(GameStateStore.compatible(parsed, "snes9x"))
+        assertTrue(!GameStateStore.compatible(parsed, "bsnes"))
+        assertEquals(RommStateNames.fileName(entry), RommStateNames.fileName(parsed))
+        assertTrue(GameStateStore.compatible(RommStateNames.parse(RommStateNames.fileName(entry), stamp)!!, "snes9x"))
     }
 
     @Test fun longLabelsAreShortenedToAValidFileName() {
@@ -46,6 +48,14 @@ class RommStateNamesTest {
         assertNull(RommStateNames.parse(auto.replace("ambient-auto.", "ambient-undo."), stamp))
     }
 
+    @Test fun overflowingManualSlotIdsAreRejectedBeforeLocalMirrorImport() {
+        val entry = GameStateEntry("m1", GameStateKind.MANUAL, 1, "snes9x", stamp)
+        val valid = RommStateNames.fileName(entry)
+        assertNull(RommStateNames.parse(valid.replace("ambient-m1.", "ambient-m9999999999999999999."), stamp))
+        val highest = entry.copy(id = "m" + Long.MAX_VALUE)
+        assertEquals(highest, RommStateNames.parse(RommStateNames.fileName(highest), stamp))
+    }
+
     @Test fun serverFileNamesStayPlainNames() {
         assertEquals("scph5501.bin", RommFiles.safeName("scph5501.bin"))
         assertEquals("scph5501.bin", RommFiles.safeName("bios/scph5501.bin"))
@@ -54,5 +64,14 @@ class RommStateNamesTest {
         assertNull(RommFiles.safeName("a:b"))
         assertTrue(RommFiles.isSram("Game (USA).srm"))
         assertTrue(!RommFiles.isSram("Game.state"))
+    }
+
+    @Test fun localRevisionNeverChangesPortableServerFilename() {
+        val portable = GameStateEntry("auto", GameStateKind.AUTO, 5, "snes9x", stamp)
+        val first = portable.copy(localRevision = "a".repeat(32))
+        val second = portable.copy(localRevision = "b".repeat(32))
+        assertEquals(RommStateNames.fileName(portable), RommStateNames.fileName(first))
+        assertEquals(RommStateNames.fileName(first), RommStateNames.fileName(second))
+        assertEquals(portable, RommStateNames.parse(RommStateNames.fileName(first), stamp))
     }
 }

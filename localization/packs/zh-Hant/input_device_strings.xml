@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">控制器外觀</string>
+    <string name="input_device_model_hint">調整 %1$s 的圖片與按鈕標籤。</string>
+    <string name="input_device_model_auto">自動：%1$s</string>
+    <string name="input_device_model_generic">通用控制器</string>
+    <string name="input_device_model_xbox">Xbox 系列</string>
+    <string name="input_device_model_playstation">PlayStation 系列</string>
+    <string name="input_device_model_nintendo">Nintendo 系列</string>
+    <string name="input_device_phone_offline">已配對 · 離線</string>
+    <string name="input_device_phone_connected">已連線</string>
+    <string name="input_device_phone_active">已啟用 · 玩家 %1$d</string>
+    <string name="input_device_connect_phone">連線至手機</string>
+    <string name="input_device_no_controller">連接裝置或配對手機以指定按鈕。</string>
+    <string name="input_device_touch_available">未連接外部裝置。</string>
+</resources>

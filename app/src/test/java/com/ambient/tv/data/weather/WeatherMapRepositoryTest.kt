@@ -101,17 +101,24 @@ class WeatherMapRepositoryTest {
 
     @Test fun stalledOptionalLayerDoesNotDelayEveryAnimationFrame() = runBlocking {
         val background = CountDownLatch(1)
+        val backgroundStarted = CountDownLatch(1)
         val backgroundRequests = AtomicInteger()
         fixture(optionalTimeoutMillis = 50) { chain ->
             if (chain.request().url.host == "tile.openstreetmap.org") {
                 backgroundRequests.incrementAndGet()
-                background.await(3, TimeUnit.SECONDS)
+                backgroundStarted.countDown()
+                // Stay blocked until both frames return, including on slow CI workers.
+                if (!background.await(30, TimeUnit.SECONDS)) throw IOException("Fixture timed out")
+            } else if (!backgroundStarted.await(10, TimeUnit.SECONDS)) {
+                throw IOException("Background request never started")
             }
             response(chain)
         }.use { fixture ->
             try {
-                val first = withTimeout(2_000) { fixture.frame(0) }
-                val second = withTimeout(2_000) { fixture.frame(1) }
+                // The watchdog allows for Robolectric bitmap decoding and disk I/O, but
+                // the blocked optional request cannot finish within either frame's budget.
+                val first = withTimeout(10_000) { fixture.frame(0) }
+                val second = withTimeout(10_000) { fixture.frame(1) }
                 assertTrue(first.image!!.baseMissing)
                 assertTrue(second.image!!.baseMissing)
                 assertEquals(1, backgroundRequests.get())

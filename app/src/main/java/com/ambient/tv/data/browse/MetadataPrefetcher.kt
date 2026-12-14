@@ -23,26 +23,32 @@ class MetadataPrefetcher @Inject constructor(private val repository: MediaReposi
         scope.launch {
             for (ignored in signal) {
                 while (true) {
-                    while (!BrowseWorkBudget.idle()) delay(500)
+                    if (synchronized(pending) { pending.isEmpty() }) break
+                    BrowseWorkBudget.awaitIdleOr()
                     val next = synchronized(pending) {
                         pending.entries.firstOrNull()?.let { it.key to pending.remove(it.key)!! }
                     } ?: break
+                    var rememberAttempt = false
                     val job = launch(SpeculativeRequest, start = CoroutineStart.LAZY) {
                         try {
-                            withTimeoutOrNull(3_000) {
-                                coordinator.request("prefetch", next.first, BrowseLoadPriority.BACKGROUND) {
-                                    next.second()
+                            BrowseWorkBudget.runWhileIdle {
+                                withTimeoutOrNull(3_000) {
+                                    coordinator.request("prefetch", next.first, BrowseLoadPriority.BACKGROUND) {
+                                        next.second()
+                                    }
                                 }
                             }
+                            rememberAttempt = true
                         }
                         catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { /* Speculation must never fail foreground work. */ }
+                        catch (_: OptionalBrowseRevoked) { /* Session/pressure revoked: no miss cooldown. */ }
+                        catch (_: Exception) { rememberAttempt = true /* Keep the normal retry cooldown. */ }
                     }
                     BrowseWorkBudget.speculativeJob = job
                     if (BrowseWorkBudget.idle()) job.start() else job.cancel()
                     job.join()
                     BrowseWorkBudget.speculativeJob = null
-                    if (!job.isCancelled) synchronized(pending) {
+                    if (!job.isCancelled && rememberAttempt) synchronized(pending) {
                         completed[next.first] = System.currentTimeMillis()
                         while (completed.size > 64) completed.remove(completed.keys.first())
                     }

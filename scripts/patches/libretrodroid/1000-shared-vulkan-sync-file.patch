@@ -1,0 +1,37 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1712,10 +1712,6 @@ bool VulkanBackend::importBridgeReadFence(int fd) {
+         }
+     }
+-    VkImportSemaphoreFdInfoKHR info { VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR };
+-    info.semaphore = bridge.readSemaphore;
+-    info.flags = VK_SEMAPHORE_IMPORT_TEMPORARY_BIT;
+-    info.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
+-    info.fd = fd;
+-    const VkResult result = vk.importSemaphoreFd(device, &info);
++    const VkResult result = ambient::vulkan::import_sync_file(device,
++        vk.importSemaphoreFd, bridge.readSemaphore, fd);
+     if (result != VK_SUCCESS) {
+         // Vulkan takes FD ownership only on a successful import.
+@@ -1757,9 +1753,7 @@ int VulkanBackend::exportBridgeWriteFence() {
+     // SYNC_FD copy transference consumes the signal payload. The CPU frame fence
+     // still proves submission completion before any reuse or retirement.
+-    VkSemaphoreGetFdInfoKHR info { VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR };
+-    info.semaphore = (submissionSlotIndex() ? spareFrameSlot : frameSlot).bridgeSync.writeSemaphore;
+-    info.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
+     int fd = NoBridgeWriteFence;
+-    const VkResult result = vk.getSemaphoreFd(device, &info, &fd);
++    const VkResult result = ambient::vulkan::export_sync_file(device, vk.getSemaphoreFd,
++        (submissionSlotIndex() ? spareFrameSlot : frameSlot).bridgeSync.writeSemaphore, fd);
+     if (result == VK_SUCCESS && fd >= -1) return fd;
+     bridgeWriteFenceEnabled = false; // do not re-signal a potentially unconsumed payload
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -41,4 +41,5 @@
+ #include "vulkanbridgeimage.h"
+ #include "vulkanbridgeallocationbudget.h"
++#include "sync_file_semaphore.h"
+ #include "vulkanwsiacquireslots.h"
+ #include "vulkanwsiacquirestate.h"

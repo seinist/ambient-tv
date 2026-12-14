@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Sarki fény</string>
+    <string name="settings_home_hero_cinema">Mozifény</string>
+    <string name="settings_home_hero_prism">Prizma</string>
+    <string name="settings_home_hero_dusk">Alkonyat</string>
+    <string name="settings_home_hero_ember">Parázs</string>
+    <string name="settings_home_hero_tide">Árapály</string>
+    <string name="settings_home_hero_focus">Fókusz</string>
+    <string name="settings_home_hero_moon">Holdfény</string>
+    <string name="settings_home_hero_mist">Köd</string>
+    <string name="settings_home_hero_candle">Gyertyafény</string>
+    <string name="settings_home_hero_stardust">Csillagpor</string>
+    <string name="settings_home_hero_projector">Projektor</string>
+    <string name="settings_home_hero_breath">Lélegző színek</string>
+</resources>

@@ -30,7 +30,7 @@ internal fun LiveTvExtrasSettingsGroup(showRecording: Boolean = true, viewModel:
     var timeshift by remember { mutableStateOf(viewModel.preferences.liveTimeshiftEnabled) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // One Timeshift section: switch, buffer size and storage note stay together.
-        SettingsGroup(title = stringResource(R.string.timeshift_title), subtitle = stringResource(R.string.timeshift_hint)) {
+        SettingsGroup(title = stringResource(R.string.timeshift_title), subtitle = stringResource(R.string.timeshift_hint), explains = true) {
             com.ambient.tv.ui.common.TvSettingRow(
                 title = stringResource(R.string.timeshift_title),
                 body = stringResource(R.string.live_timeshift_optional_hint),
@@ -43,6 +43,7 @@ internal fun LiveTvExtrasSettingsGroup(showRecording: Boolean = true, viewModel:
                 },
             )
             SettingsSelect(
+                level = com.ambient.tv.ui.common.settingRowLevel("live-tv:timeshift-size"),
                 label = stringResource(R.string.settings_playback_timeshift_size),
                 description = stringResource(R.string.timeshift_storage_hint),
                 options = AppPreferences.LIVE_TIMESHIFT_SIZES.filter { it > 0 }.map { megabytes ->

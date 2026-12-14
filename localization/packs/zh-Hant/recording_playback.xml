@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">錄影播放</string>
+    <string name="live_recording_playback_failed">錄影仍在繼續。錄影期間無法播放。需要 MPEG-TS 和錄影播放權限。</string>
+    <string name="live_recording_seek_failed">無法在錄影中定位。</string>
+    <string name="tvh_recording_started">錄影已開始</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">تخطيط التحكم باللمس</string>
+    <string name="game_touch_customization_hint">للعب على هاتفك والتحكم في الألعاب على التلفزيون.</string>
+    <string name="game_touch_size">حجم عناصر التحكم</string>
+    <string name="game_touch_opacity">عتامة عناصر التحكم</string>
+    <string name="game_touch_button_haptics">اهتزاز الأزرار</string>
+    <string name="game_touch_button_haptics_hint">اهتزاز خفيف عند الضغط على الأزرار باستثناء لوحة الاتجاهات والعصي التناظرية.</string>
+    <string name="game_touch_portrait_position">الموضع الرأسي</string>
+    <string name="game_touch_landscape_position">الموضع الأفقي</string>
+    <string name="game_touch_position_upper">أعلى</string>
+    <string name="game_touch_position_middle">وسط</string>
+    <string name="game_touch_position_lower">أسفل</string>
+    <string name="game_touch_deadzone">المنطقة الميتة للعصا</string>
+    <string name="game_touch_diagonals">الاتجاهات القطرية للوحة الاتجاهات</string>
+    <string name="game_touch_diagonals_narrow">ضيقة</string>
+    <string name="game_touch_diagonals_equal">متوازنة</string>
+    <string name="game_touch_diagonals_wide">واسعة</string>
+    <string name="game_touch_hide_gamepad">الإخفاء عند استخدام وحدة تحكم</string>
+    <string name="game_touch_hide_gamepad_hint">تُخفى عند استخدام وحدة تحكم متصلة. استخدم زر يد التحكم لإظهار عناصر التحكم على الشاشة مجددًا.</string>
+    <string name="game_touch_show">إظهار عناصر التحكم باللمس</string>
+    <string name="game_touch_system_layout">أصلي (تلقائي)</string>
+    <string name="game_touch_full_retropad">عام (RetroPad)</string>
+    <string name="game_touch_profile_global">ملف وحدة التحكم الافتراضي</string>
+    <string name="game_touch_profile_system">ملف وحدة التحكم لهذا النظام</string>
+    <string name="game_touch_profile_game">ملف وحدة التحكم لهذه اللعبة</string>
+    <string name="game_touch_profile_inherit">استخدام الملف الموروث</string>
+</resources>

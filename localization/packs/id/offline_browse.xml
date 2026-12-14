@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Hubungkan kembali untuk pemutaran dan rekaman.</string>
+    <string name="offline_browse_no_cache_title">Belum ada konten yang dimuat</string>
+    <string name="offline_browse_no_cache_body">Hubungkan kembali untuk memuat konten.</string>
+    <string name="offline_browse_section_unavailable">Konten saat ini tidak tersedia</string>
+    <string name="offline_browse_section_unavailable_body">Hubungkan kembali untuk memuat bagian ini.</string>
+    <string name="offline_browse_programme_unavailable">Informasi program tidak tersedia</string>
+    <string name="offline_browse_search_unavailable">Beberapa sumber tidak dapat dicari</string>
+    <string name="offline_browse_actions_unavailable">Hubungkan kembali untuk membuat perubahan.</string>
+    <string name="offline_browse_action_unconfirmed">Perubahan belum dikonfirmasi. Muat ulang sebelum mencoba lagi.</string>
+</resources>

@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.ambient.tv.ui.common
 
@@ -6,6 +6,7 @@ import com.ambient.tv.ui.theme.appOsdControlSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.outlined.Bedtime as BedtimeOutlined
@@ -48,6 +51,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -82,6 +87,7 @@ import com.ambient.tv.R
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
 import com.ambient.tv.ui.theme.menuFocusMotion
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlin.reflect.KProperty
 
@@ -89,16 +95,21 @@ enum class UnifiedPlayerPanel {
     NONE, SETTINGS, CONFIGURATION, RENDERER, VIDEO,
     /** One area of the video panel (Player, Scaling, Filters, ...), opened from its row. */
     VIDEO_SECTION,
-    /** SVP motion smoothing below Motion, and its advanced level. */
-    VIDEO_SVP, VIDEO_SVP_ADVANCED,
+    /** SVP motion smoothing below Motion, its advanced level and its experimental options. */
+    VIDEO_SVP, VIDEO_SVP_ADVANCED, VIDEO_SVP_EXPERIMENTAL,
+    /** Picture smoothing (blending to the display rate) below Motion, beside SVP. */
+    VIDEO_SMOOTHING,
     AUDIO, AUDIO_SECTION, AUDIO_CODECS, SUBTITLES,
     /** Channel services, timeshift and recording controls of live TV. */
     LIVE_TV,
     /** Global seek steps and rewind behaviour for pause and saved progress. */
     SEEK,
     SLEEP, VISUALIZER, VISUALIZER_SETTINGS,
+    /** YouTube-only current stream and persistent preferred quality pages. */
+    YOUTUBE_QUALITY, YOUTUBE_DESIRED_QUALITY,
     /** Control-bar appearance and playback information overlays. */
     OSD_INFO,
+    PERFORMANCE,
     /** Which action-bar buttons the current player shows. */
     OSD_BUTTONS,
     /** A-B repeat, frame step and screenshot. */
@@ -112,7 +123,8 @@ enum class UnifiedPlayerPanel {
     val isVisualizer: Boolean get() = this == VISUALIZER || this == VISUALIZER_SETTINGS
 
     /** The video list or one of its areas: the action bar's video button stays selected. */
-    val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED
+    val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED ||
+        this == VIDEO_SVP_EXPERIMENTAL || this == VIDEO_SMOOTHING
 }
 
 /**
@@ -123,6 +135,7 @@ enum class UnifiedPlayerPanel {
  */
 @Stable
 class PlayerPanelNavigation {
+    internal val performanceSession = com.ambient.tv.ui.performance.PerformanceOsdSession()
     private class Level(val panel: UnifiedPlayerPanel, val originKey: String?, val externalPage: Any? = null) {
         /** Last focused keyed row of this level; focus returns there when the level's content is rebuilt. */
         var focusedKey: String? = null
@@ -159,6 +172,13 @@ class PlayerPanelNavigation {
     fun open(target: UnifiedPlayerPanel) = openLevel(target, null)
 
     internal fun openExternal(page: Any) = openLevel(UnifiedPlayerPanel.GAME, page)
+
+    internal fun openStatistics(page: com.ambient.tv.ui.player.StatisticsPanelDestination) =
+        openLevel(UnifiedPlayerPanel.PERFORMANCE, page)
+
+    internal fun backStatistics(expected: com.ambient.tv.ui.player.StatisticsPanelDestination) {
+        if (panel == UnifiedPlayerPanel.PERFORMANCE && externalPage == expected) back(UnifiedPlayerPanel.PERFORMANCE)
+    }
 
     private fun openLevel(target: UnifiedPlayerPanel, externalPage: Any?) {
         activity.interact()
@@ -450,7 +470,10 @@ fun PlayerControlBar(
         com.ambient.tv.ui.player.LocalOsdPlayer provides player,
         com.ambient.tv.ui.player.LocalOsdPresence provides presence.takeIf { player != null },
     ) {
-        PlayerControlBarContent(modifier, leftContent, rightContent, belowContent, onDown)
+        PlayerControlBarContent(modifier, leftContent, {
+            if (player != null) com.ambient.tv.ui.performance.PerformanceOsdButton()
+            rightContent()
+        }, belowContent, onDown)
     }
 }
 
@@ -669,7 +692,7 @@ fun UnifiedPlayerSidePanel(
     val levelFresh = remember { navigation?.levelFresh != false }
     val requestInitialFocus = remember {
         levelFresh && navigation?.restoreKey == null &&
-            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.RENDERER) ||
+            (navigation?.panel !in setOf(UnifiedPlayerPanel.VIDEO, UnifiedPlayerPanel.VIDEO_SECTION, UnifiedPlayerPanel.VIDEO_SVP, UnifiedPlayerPanel.VIDEO_SVP_ADVANCED, UnifiedPlayerPanel.VIDEO_SVP_EXPERIMENTAL, UnifiedPlayerPanel.VIDEO_SMOOTHING, UnifiedPlayerPanel.RENDERER) ||
                 navigation?.videoState?.focusedSelector == null) &&
             (navigation?.panel?.isAudio != true || navigation.audioState.focusedSelector == null)
     }
@@ -698,12 +721,15 @@ fun PlayerPanelEntry(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailingIcon: ImageVector? = null,
+    /** Where the area's values are stored when not the general default (RightPanelChoice.origin). */
+    origin: String? = null,
 ) {
     val navigation = LocalPlayerPanelNavigation.current
     val originKey = "entry:$title"
     RightPanelChoice(
         text = title,
         subtitle = value,
+        origin = origin,
         icon = icon,
         trailingIcon = trailingIcon,
         selected = false,
@@ -809,7 +835,7 @@ fun PlayerIconButton(
     primary: Boolean = false,
     selected: Boolean = false,
     loading: Boolean = false,
-    /** False: stays visible and focusable, but dimmed and without action. */
+    /** False: stays visible, dimmed and without action. */
     enabled: Boolean = true,
     /** Action-bar button the viewer can hide for the current player. */
     osd: com.ambient.tv.ui.player.OsdButton? = null,
@@ -817,6 +843,10 @@ fun PlayerIconButton(
     imageUrl: String? = null,
     /** Momentary game/tool action; releasing, cancellation or leaving the screen ends it. */
     onHold: ((Boolean) -> Unit)? = null,
+    /** Strictly disabled actions are skipped by focus and have no click target. */
+    focusWhenDisabled: Boolean = false,
+    /** Optional alternate action for a long press; normal buttons retain immediate OK handling. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     if (osd != null) {
         // Registered before the visibility check: a hidden button stays switchable in the settings.
@@ -842,19 +872,39 @@ fun PlayerIconButton(
     val controlKey = if (primary) "play-pause" else label
     val controlRequester = remember { FocusRequester() }
     val controlOwner = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey) {
-        controlFocus?.register(controlKey, controlRequester, controlOwner)
-        onDispose { controlFocus?.unregister(controlKey, controlOwner) }
+    // Next/previous (and channel zap) are disabled for a moment while the next item loads.
+    // The remote stays on the pressed button meanwhile, also when the OSD rebuilds for the
+    // new item, so it can be pressed again. Once focus has moved on, it is skipped as before.
+    val skipAction = osd == com.ambient.tv.ui.player.OsdButton.NEXT || osd == com.ambient.tv.ui.player.OsdButton.ZAP ||
+        icon == Icons.Filled.SkipNext || icon == Icons.Filled.SkipPrevious
+    val holdSkipFocus = skipAction && !enabled && barInteractive &&
+        (focused || controlFocus?.isLastButton(controlKey) == true)
+    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled || holdSkipFocus)
+    val focusableAction = enabled || focusWhenDisabled || holdSkipFocus
+    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey, focusableAction) {
+        if (focusableAction) controlFocus?.register(controlKey, controlRequester, controlOwner)
+        onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
+    }
+    LaunchedEffect(focusableAction, barInteractive) {
+        if (!focusableAction && barInteractive && controlFocus != null && controlFocus.lastKey == controlKey) {
+            // Focus loss at a timeline boundary must not leave the remote on an unusable action.
+            withFrameNanos { }
+            if (!controlFocus.hasFocus) {
+                val fallback = controlFocus.playbackFallback() ?: playPauseFocus
+                if (fallback != null) runBestEffort { fallback.requestFocus() }
+            }
+        }
     }
     val click: () -> Unit = { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, onClick) ?: onClick() } }
+    val longClick = onLongClick?.let { action -> { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, action) ?: action() } } }
     Row(
-        modifier = modifier
+        modifier = modifier.panelContentReturn()
             .then(if (controlFocus != null) Modifier.focusRequester(controlRequester).onFocusChanged {
                 controlFocus.focused(controlKey, controlOwner, it.isFocused)
             } else Modifier)
             .then(if (primary && playPauseFocus != null) Modifier.focusRequester(playPauseFocus) else Modifier)
             .then(if (navigation != null) Modifier.focusRequester(navigation.focusRequester(originKey)) else Modifier)
-            .focusProperties { canFocus = barInteractive }
+            .focusProperties { canFocus = acceptsFocus }
             // Keep the compact television chrome unchanged. Touch controls need a full
             // 48 dp target even when the visible glyph remains deliberately small.
             .size(if (primary) 58.dp else 48.dp, if (handheld) 48.dp else 40.dp)
@@ -867,9 +917,15 @@ fun PlayerIconButton(
                 shape = shape, pressed = pressed && enabled && barInteractive,
             )
             .then(if (onHold != null) Modifier.holdAction(enabled && barInteractive, onHold, interactions)
-                else Modifier.activateOnTvKey(onClick = click)
+                else if (longClick != null) Modifier.playerAlternateActivation(enabled && barInteractive, click, longClick)
+                    .combinedClickable(interactionSource = interactions, indication = null,
+                        enabled = acceptsFocus, role = Role.Button, onClick = click, onLongClick = longClick)
+                else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
-                        enabled = barInteractive, role = Role.Button, onClick = click)),
+                        enabled = acceptsFocus, role = Role.Button, onClick = click))
+            // A disabled action that only stays focusable (focusWhenDisabled, held skip) is still disabled
+            // for accessibility and tests; its click does nothing.
+            .then(if (!enabled && (focusWhenDisabled || holdSkipFocus)) Modifier.semantics { disabled() } else Modifier),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

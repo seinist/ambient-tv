@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">全局默认设置</string>
+    <string name="moonlight_profile_scope">以下对象的设置</string>
+    <string name="moonlight_profile_override">使用独立配置文件</string>
+    <string name="moonlight_profile_override_hint">覆盖此电脑的全局默认设置。更改将在下次连接时生效。</string>
+</resources>

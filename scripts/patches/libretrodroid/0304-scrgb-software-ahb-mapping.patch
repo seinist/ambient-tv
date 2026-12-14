@@ -1,0 +1,168 @@
+diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
+--- a/src/main/cpp/renderers/renderer.h
++++ b/src/main/cpp/renderers/renderer.h
+@@ -46,9 +46,9 @@
+     virtual void setShaders(ShaderManager::Chain shaders) = 0;
+     virtual PassData getPassData(unsigned int layer) = 0;
+     virtual void prepareShaderPasses() = 0;
+-    virtual bool requestSoftwareFramebuffer(void*) { return false; }
+-    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
++    virtual bool requestSoftwareFramebuffer(void*, int) { return false; }
++    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t, int) { return 0; }
+     virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
+ 
+     virtual ~Renderer() = default;
+ 
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
+--- a/src/main/cpp/renderers/es3/imagerendereres3.h
++++ b/src/main/cpp/renderers/es3/imagerendereres3.h
+@@ -48,13 +48,13 @@
+ 
+     PassData getPassData(unsigned int layer) override;
+     void prepareShaderPasses() override;
+-    bool requestSoftwareFramebuffer(void* data) override {
+-        return sharedFrames.request(static_cast<retro_framebuffer*>(data), pixelFormat, shaders.linearTexture);
++    bool requestSoftwareFramebuffer(void* data, int format) override {
++        return sharedFrames.request(static_cast<retro_framebuffer*>(data), format, shaders.linearTexture);
+     }
+-    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch) override {
+-        return sharedFrames.queue(data, width, height, pitch);
++    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch, int format) override {
++        return sharedFrames.queue(data, width, height, pitch, format);
+     }
+     bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
+ 
+ private:
+     void updateTextureSampling();
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -134,14 +134,16 @@
+      * surface undrawn on every swap, which some drivers answer with a dequeue timeout.
+      */
+     void renderFrame(bool force = false);
+     void renderBlackFrame();
+ 
+     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
+-    bool requestSoftwareFramebuffer(void* data);
++    bool requestSoftwareFramebuffer(void* data, int format);
++    bool queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
++                                  int format, unsigned transfer);
+     void finishSoftwareFramebuffer(bool publishFrame) noexcept;
+ 
+     std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
+     // A new EGL generation may recycle the old numeric GL names.
+     void abandonFrontendResources() noexcept;
+ 
+     uintptr_t getCurrentFramebuffer() {
+@@ -284,14 +286,16 @@
+ 
+     Renderer* renderer;
+ 
+     // Last software frame retained for raw capture (software cores read back black
+     // from an FBO since their source texture is not a color-renderable format).
+     int framePixelFormat = 0;
+     int lastFramePixelFormat = 0;
++    int mappedSoftwareFormat = -1;
++    unsigned mappedSoftwareTransfer = 0;
+     GLint softwareMaximumDimension = 0;
+     std::mutex frameMutex;
+     std::vector<uint8_t> lastFrameData;
+     int lastFrameWidth = 0;
+     int lastFrameHeight = 0;
+     size_t lastFramePitch = 0;
+ 
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -1037,14 +1037,34 @@
+     return pixels;
+ }
+ 
+-bool Video::requestSoftwareFramebuffer(void* data) {
++bool Video::requestSoftwareFramebuffer(void* data, int format) {
+     return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
+-        renderer && renderer->requestSoftwareFramebuffer(data);
++        renderer && renderer->requestSoftwareFramebuffer(data, format);
+ }
+ 
++bool Video::queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
++                                     int format, unsigned transfer) {
++    if (hwAccelerated || externalFrames || !renderer) return false;
++    const int result = renderer->queueSoftwareFramebuffer(data, width, height, pitch, format);
++    mappedSoftwareFormat = result == 1 ? format : -1;
++    mappedSoftwareTransfer = result == 1 ? transfer : 0u;
++    return result != 0; // matching or malformed mapped pointers must never be uploaded
++}
++
+ void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
+-    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame)) return;
++    const int format = mappedSoftwareFormat;
++    const auto transfer = mappedSoftwareTransfer;
++    mappedSoftwareFormat = -1;
++    mappedSoftwareTransfer = 0;
++    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0)) return;
++    if (framePixelFormat != format) {
++        renderer->setPixelFormat(format);
++        framePixelFormat = format;
++    }
++    // The texture and transfer are published together, only after unlock
++    // and its producer synchronization proof. Never retag an older picture.
++    setSourceTransfer(transfer);
+     const auto width = renderer->lastFrameSize.first;
+     const auto height = renderer->lastFrameSize.second;
+     videoLayout.updateContentSize(width, height);
+     {
+@@ -1083,11 +1103,8 @@
+ }
+ 
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+     if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
+-        // A mapped pointer is valid until the run ends; never upload or retain
+-        // it in the callback. A malformed mapped submission is discarded.
+-        if (renderer->queueSoftwareFramebuffer(data, width, height, pitch) != 0) return;
+         const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
+             (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+              framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u);
+         if (softwareMaximumDimension <= 0)
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1506,9 +1506,10 @@
+     // source and retires only the current CPU mapping when retro_run returns.
+     SoftwareFramebufferScope softwareScope(
+         SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) ? video.get() : nullptr,
+         [](void* owner, retro_framebuffer* frame) {
+-            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
++            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame,
++                Environment::getInstance().getPixelFormat());
+         },
+         [](void* owner, bool completed) noexcept {
+             static_cast<Video*>(owner)->finishSoftwareFramebuffer(completed);
+         });
+@@ -1751,10 +1752,8 @@
+             const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
+                 environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
+             nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
+             const bool softwareImage = data != RETRO_HW_FRAME_BUFFER_VALID && !video->isHWAccelerated();
+-            if (softwareImage && !video->prepareSoftwareSourceFormat(
+-                    environment.getPixelFormat(), width, height, pitch)) return;
+             if ((environment.getHdrSourceStatus() & 12u) == 12u) {
+                 // Hardware proof and software pointer ABI are independent.
+                 const bool linearSoftware = softwareImage &&
+                     environment.getPixelFormat() == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
+@@ -1762,9 +1761,14 @@
+                     VulkanBackend::getInstance().rejectBridgeImport();
+                     return;
+                 }
+                 nextSourceTransfer = 3u;
+             }
++            if (softwareImage) {
++                if (video->queueSoftwareSourceFrame(data, width, height, pitch,
++                        environment.getPixelFormat(), nextSourceTransfer)) return;
++                if (!video->prepareSoftwareSourceFormat(environment.getPixelFormat(), width, height, pitch)) return;
++            }
+         }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+             auto& backend = VulkanBackend::getInstance();
+             const bool nativeOnly = nativePictureCompatible() &&

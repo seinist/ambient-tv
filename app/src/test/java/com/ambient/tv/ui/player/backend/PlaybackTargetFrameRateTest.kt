@@ -14,7 +14,25 @@ class PlaybackTargetFrameRateTest {
         automatic: Boolean = false,
         filter: String = "bwdif2x",
         singleRate: Boolean = false,
-    ) = mpvTargetVideoFps(source, filtered, svpActive, svpTarget, deinterlace, automatic, filter, singleRate)
+        smoothing: Double? = null,
+    ) = mpvTargetVideoFps(source, filtered, svpActive, svpTarget, deinterlace, automatic, filter, singleRate, smoothing)
+
+    @Test fun runningSmoothingTargetsTheDisplayRateButSvpStaysAuthoritative() {
+        assertEquals(60.0, mpv(source = 23.976, smoothing = 60.0)!!, 0.001)
+        assertEquals(50.0, mpv(source = 25.0, deinterlace = true, smoothing = 50.0)!!, 0.001)
+        assertEquals(48.0, mpv(source = 24.0, svpActive = true, svpTarget = 48.0, smoothing = 60.0)!!, 0.001)
+        // Not running (or no rate): the source cadence as before.
+        for (rate in listOf(null, 0.0, Double.NaN)) assertEquals(24.0, mpv(source = 24.0, smoothing = rate)!!, 0.001)
+    }
+
+    @Test fun smoothingDropsCountInVsyncs() {
+        // 24 → 60: one dropped source picture is 2.5 vsyncs; delayed presentations count once.
+        assertEquals(10L, mpvSmoothingMissedVsyncs(5, 2, 24.0, 60.0))
+        assertEquals(3L, mpvSmoothingMissedVsyncs(3, null, 24.0, 60.0))
+        assertEquals(4L, mpvSmoothingMissedVsyncs(null, 4, null, 60.0))
+        assertNull(mpvSmoothingMissedVsyncs(null, null, 24.0, 60.0))
+        assertEquals(0L, mpvSmoothingMissedVsyncs(-1, -1, 24.0, 60.0))
+    }
 
     @Test fun activeSvpUsesItsTargetEvenWhenTheSourceRateIsUnknown() {
         assertEquals(48.0, mpv(source = null, svpActive = true, svpTarget = 48.0)!!, 0.001)

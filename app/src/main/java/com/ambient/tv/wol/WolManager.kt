@@ -83,6 +83,7 @@ class WolManager @Inject constructor(
 
         // Check before coalescing too: an earlier successful wake says nothing about today's route.
         if (!withContext(Dispatchers.IO) { wakeNetworkAvailable(network, wireGuardHosts, wakeStillActive) }) {
+            WolSendLog.shared.record(macKey, sent = false)
             return Result.failure(networkUnavailable(macAddress))
         }
         targetHost?.let(NetworkEndpoint::extractHost)?.trim()?.takeIf { it.isNotBlank() }?.let { host ->
@@ -105,6 +106,11 @@ class WolManager @Inject constructor(
         }
         val cycle: suspend () -> Result<Unit> = {
             burst().also { sent ->
+                WolSendLog.shared.record(macKey, sent.isSuccess)
+                // Diagnose wakes from a log export (log 2026-12-13 had no trace of the wake at all).
+                com.ambient.tv.diagnostics.DiagnosticLog.info("wol", "magic packets for ${macKey.takeLast(4)}: " +
+                    (if (sent.isSuccess) "sent" else "failed (${sent.exceptionOrNull()?.message})") +
+                    (if (wireGuardHosts.isNotEmpty()) " via WireGuard" else "") + (if (retry) " (retry)" else ""))
                 // UDP has no delivery guarantee (a congested tunnel, a NIC still settling into
                 // standby): repeat the burst while callers wait, once per wake cycle and NIC.
                 if (sent.isSuccess) {
@@ -205,11 +211,25 @@ class WolManager @Inject constructor(
     suspend fun serverUnreachableFromHere(host: String?, wireGuardHost: String? = null): Boolean {
         val target = host?.let(NetworkEndpoint::extractHost)?.trim()?.takeIf { it.isNotBlank() } ?: return false
         if (privateIpv4Bytes(target) == null) return false
+        // Another VPN app (e.g. the WireGuard app to the home router) may route the home network:
+        // then the server is reachable and only a connection attempt can say otherwise.
+        if (withContext(Dispatchers.IO) { routedByOtherVpn(target) }) return false
         return !canReachLocally(target, wireGuardHosts = listOfNotNull(wireGuardHost))
     }
 
-    /** Posts the "not in the local network" notice for a wake that was not started. */
-    fun reportNotOnLocalNetwork(host: String) { notOnLocalNetwork(host) }
+    /** A VPN network that is not Ambient TV's own tunnel has a route to [host]. */
+    @Suppress("DEPRECATION")
+    private fun routedByOtherVpn(host: String): Boolean {
+        val address = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return connectivity.allNetworks.any { candidate ->
+            val caps = connectivity.getNetworkCapabilities(candidate) ?: return@any false
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@any false
+            val links = connectivity.getLinkProperties(candidate) ?: return@any false
+            // A full tunnel (0.0.0.0/0, e.g. to the home router) counts as well: probing decides.
+            !wireGuardRoute.ownsCompanionNetwork(links) && links.routes.any { route -> route.matches(address) }
+        }
+    }
 
     /** IPv4 addresses with prefix of this device's Wi-Fi/Ethernet networks (or [network]). */
     @Suppress("DEPRECATION")
@@ -230,6 +250,7 @@ class WolManager @Inject constructor(
             key = "wol-not-local:$host",
             message = R.string.wol_not_local_network,
             subject = host,
+            args = listOf(host),
             phase = NoticePhase.ERROR,
             kind = NoticeKind.WAKE,
         ))
@@ -352,7 +373,11 @@ class WolManager @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Throwable) {
-            Timber.w(error, "Failed to send WOL burst")
+            if (wolSendBlockedBySystem(error)) {
+                // EPERM: Android's network firewall blocks this app (standby, Doze, background
+                // restriction), e.g. while the TV is off. Not a fault of the target or the packet.
+                Timber.i("WOL burst not sent: Android blocks network access for the app right now (%s)", error.message)
+            } else Timber.w(error, "Failed to send WOL burst")
             Result.failure(error)
         }
     }
@@ -368,3 +393,9 @@ class WolManager @Inject constructor(
         private val FOLLOW_UP_DELAYS_MS = listOf(8_000L, 12_000L)
     }
 }
+
+/** sendto() EPERM: the system firewall rejected the app's packet, not the network or the host. */
+internal fun wolSendBlockedBySystem(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(6).any { cause ->
+        cause is java.io.IOException && cause.message?.contains("EPERM") == true
+    }

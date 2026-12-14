@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">터치 레이아웃</string>
+    <string name="game_touch_customization_hint">휴대전화에서 게임을 하거나 TV의 게임을 조작할 때 사용합니다.</string>
+    <string name="game_touch_size">조작 버튼 크기</string>
+    <string name="game_touch_opacity">조작 버튼 불투명도</string>
+    <string name="game_touch_button_haptics">버튼 진동</string>
+    <string name="game_touch_button_haptics_hint">방향 패드와 아날로그 스틱을 제외한 버튼을 누르면 가볍게 진동합니다.</string>
+    <string name="game_touch_portrait_position">세로 화면 위치</string>
+    <string name="game_touch_landscape_position">가로 화면 위치</string>
+    <string name="game_touch_position_upper">위쪽</string>
+    <string name="game_touch_position_middle">가운데</string>
+    <string name="game_touch_position_lower">아래쪽</string>
+    <string name="game_touch_deadzone">스틱 데드존</string>
+    <string name="game_touch_diagonals">방향 패드 대각선 입력 범위</string>
+    <string name="game_touch_diagonals_narrow">좁게</string>
+    <string name="game_touch_diagonals_equal">균형</string>
+    <string name="game_touch_diagonals_wide">넓게</string>
+    <string name="game_touch_hide_gamepad">컨트롤러 사용 시 숨기기</string>
+    <string name="game_touch_hide_gamepad_hint">연결된 컨트롤러를 사용하면 숨겨집니다. 게임패드 버튼으로 화면 조작 버튼을 다시 표시할 수 있습니다.</string>
+    <string name="game_touch_show">터치 조작 버튼 표시</string>
+    <string name="game_touch_system_layout">원본(자동)</string>
+    <string name="game_touch_full_retropad">범용(RetroPad)</string>
+    <string name="game_touch_profile_global">기본 컨트롤러 프로필</string>
+    <string name="game_touch_profile_system">이 시스템의 컨트롤러 프로필</string>
+    <string name="game_touch_profile_game">이 게임의 컨트롤러 프로필</string>
+    <string name="game_touch_profile_inherit">상속된 프로필 사용</string>
+</resources>

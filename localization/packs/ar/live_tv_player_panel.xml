@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">خدمات القناة والتشغيل</string>
+    <string name="player_live_tv_timeshift_active">الإزاحة الزمنية نشطة</string>
+    <string name="player_live_tv_timeshift_unavailable">الإزاحة الزمنية غير متاحة لهذا البث.</string>
+    <string name="player_live_tv_timeshift_inactive">الإزاحة الزمنية مفعّلة، لكنها غير نشطة لهذا البث.</string>
+    <string name="player_live_tv_timeshift_recording">تشغّل تسجيلًا. لا يمكن تغيير الإزاحة الزمنية هنا.</string>
+    <string name="player_live_tv_switching">جارٍ تغيير القناة…</string>
+    <string name="player_live_tv_buffer_size">حجم المخزن المؤقت</string>
+    <string name="player_live_tv_buffer_hint">يؤدي تغيير الحجم إلى إعادة تشغيل مخزن الإزاحة الزمنية المؤقت.</string>
+    <string name="player_live_tv_record_now">تسجيل البرنامج الحالي</string>
+    <string name="player_live_tv_record_unavailable">التسجيل غير متاح للبرنامج الحالي.</string>
+</resources>

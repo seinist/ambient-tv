@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Sunete de meniu</string>
+    <string name="settings_nav_sounds_page_hint">Sunete de meniu, volum și editor de sunete</string>
+    <string name="settings_nav_sounds_draft_hint">Modificările sunt salvate împreună cu setările tale. Previzualizarea funcționează chiar dacă sunetele de meniu sunt dezactivate.</string>
+</resources>

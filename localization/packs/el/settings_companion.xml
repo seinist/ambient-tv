@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Σύζευξε συσκευές, έλεγξε την τηλεόρασή σου, μετέφερε λογαριασμούς και ρυθμίσεις και ρύθμισε τις συνδέσεις.</string>
+    <string name="settings_companion_devices">Συσκευές και τηλεχειρισμός</string>
+    <string name="settings_companion_receiver">Να επιτρέπονται συνδέσεις σε αυτήν την τηλεόραση</string>
+    <string name="settings_companion_receiver_hint">Οι συζευγμένες συσκευές μπορούν να συνδεθούν όσο το Ambient TV είναι ανοιχτό.</string>
+    <string name="settings_companion_transfer">Μεταφορά λογαριασμών και ρυθμίσεων</string>
+    <string name="settings_companion_transfer_hint">Στείλε λογαριασμούς, ρυθμίσεις ή ήχους μενού· η συσκευή λήψης επιβεβαιώνει την εισαγωγή.</string>
+    <string name="settings_companion_network">Διαθεσιμότητα και δίκτυο</string>
+    <string name="settings_companion_select_device">Σύνδεση συσκευής: επίλεξε μια συζευγμένη συσκευή. Εφάρμοσε εδώ τις αλλαγές με «Αποθήκευση σύνδεσης».</string>
+</resources>

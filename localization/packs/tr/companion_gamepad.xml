@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Oyun kumandası</string>
+    <string name="companion_gamepad_title">Oyun kontrolcüsü</string>
+    <string name="companion_gamepad_back">TV kumandasına dön</string>
+    <string name="companion_gamepad_player">Oyuncu %1$d · Bağlı</string>
+    <string name="companion_gamepad_menu">Oyun menüsü</string>
+    <string name="companion_gamepad_no_game">TV’de bir oyun başlatın.</string>
+    <string name="companion_gamepad_not_claimed">Oyuncu atanmadı. TV’deki oyuncu atamalarını kontrol edin.</string>
+    <string name="companion_gamepad_paused">Oyun duraklatıldı. Oyun menüsünden sürdürün.</string>
+    <string name="companion_gamepad_claim">Kontrolcüyü bağla</string>
+    <string name="companion_gamepad_input_pad">Oyun kumandası</string>
+    <string name="companion_gamepad_input_touch">Dokunma / kalem</string>
+    <string name="companion_gamepad_input_mouse">Fare</string>
+    <string name="companion_gamepad_input_gun">Işık tabancası</string>
+    <string name="companion_gamepad_region_full">Tam kare</string>
+    <string name="companion_gamepad_region_lower">Alt ekran</string>
+    <string name="companion_gamepad_region_upper">Üst ekran</string>
+    <string name="companion_gamepad_region_left">Sol ekran</string>
+    <string name="companion_gamepad_region_right">Sağ ekran</string>
+    <string name="companion_gamepad_motion_on">Hareket açık</string>
+    <string name="companion_gamepad_motion_off">Hareket kapalı</string>
+    <string name="companion_gamepad_reload">Yeniden doldur</string>
+    <string name="companion_gamepad_touch_hint">Oyunu kontrol etmek için dokunun veya sürükleyin</string>
+    <string name="companion_gamepad_mouse_hint">Hareket için sürükleyin · Tıklamak için dokunun</string>
+    <string name="companion_gamepad_gun_hint">Nişan alın ve ateş etmek için dokunun</string>
+</resources>

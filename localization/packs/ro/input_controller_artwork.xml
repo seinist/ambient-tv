@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Ilustrații ale controlerelor</string>
+    <string name="input_controller_artwork_credit">Ilustrații ale controlerelor de Kieran McClung.</string>
+    <string name="input_controller_artwork_details">Sursă, modificări și licență</string>
+    <string name="input_controller_artwork_modifications">Traseele SVG originale au fost convertite în vectori Android cu margini decupate, proporții păstrate și culorile temei.</string>
+</resources>

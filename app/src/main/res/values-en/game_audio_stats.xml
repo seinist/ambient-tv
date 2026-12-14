@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_audio_unknown">Unknown</string>
+    <string name="game_audio_format_metric">Game audio format</string>
+    <string name="game_audio_queue_metric">Game audio buffering</string>
+    <string name="game_audio_drops_metric">Game audio frame losses</string>
+    <string name="game_audio_format_line">%1$s · %2$d → %3$d Hz · %4$d ch</string>
+    <string name="game_audio_device_line">Device %1$s · burst %2$s · callback %3$s frames</string>
+    <string name="game_audio_queue_line">App queue: %1$.1f ms (%2$d/%3$d frames)</string>
+    <string name="game_audio_sink_buffer_line">Sink buffer size: %1$.1f ms (not output delay)</string>
+    <string name="game_audio_drops_line">Missing %1$d · discarded %2$d PCM frames · xruns %3$s</string>
+    <string name="game_audio_timing_metric">Game audio timing</string>
+    <string name="game_audio_ms_value">%1$.1f ms</string>
+    <string name="game_audio_ratio_value">%1$.4f</string>
+    <string name="game_audio_bound_value">≤%1$.3f ms</string>
+    <string name="game_audio_overflow_value">&gt;128 ms</string>
+    <string name="game_audio_timing_line">Estimated sink delay %1$s · resample ratio %2$s</string>
+    <string name="game_audio_callback_line">Callback p95 %1$s · p99 %2$s (%3$d samples)</string>
+</resources>

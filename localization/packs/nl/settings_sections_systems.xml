@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Bronnen en netwerk</string>
+    <string name="settings_system_tunnel_import">Configuratie importeren</string>
+    <string name="settings_system_tunnel_status">Tunnel en status</string>
+    <string name="settings_system_server_account">Servers en aanmelden</string>
+    <string name="settings_system_connection_start">Verbinding en opstarten</string>
+    <string name="settings_system_library_display">Bibliotheek en uiterlijk</string>
+    <string name="settings_system_server_access">Server en toegang</string>
+    <string name="settings_system_menu_home">Menu en startscherm</string>
+    <string name="settings_system_live_playback">Live-tv afspelen</string>
+    <string name="settings_system_account_setup">Account en configuratie</string>
+    <string name="settings_system_device_playback">Apparaat en afspelen</string>
+    <string name="settings_system_menu_display">Menu en uiterlijk</string>
+    <string name="settings_system_playback">Afspelen</string>
+    <string name="settings_system_menu_start">Menu en startsectie</string>
+    <string name="settings_system_video_quality">Videokwaliteit</string>
+    <string name="settings_system_network_buffer">Netwerk en buffering</string>
+    <string name="settings_system_account_devices">Account en apparaten koppelen</string>
+    <string name="settings_system_sources_devices">Bronnen en apparaten</string>
+    <string name="settings_system_wake_servers">Servers wekken</string>
+    <string name="settings_system_wake_behaviour">Wake-on-LAN-gedrag</string>
+    <string name="settings_system_receiver_identity">Ontvanger en apparaatnaam</string>
+    <string name="settings_system_receiver_access">Toegang en vertrouwde afzenders</string>
+    <string name="settings_system_connection_pairing">Verbinding en koppelen</string>
+    <string name="settings_system_receiver_background">Ontvanger en starten op de achtergrond</string>
+    <string name="settings_system_connection_network">Verbinding en netwerk</string>
+    <string name="settings_system_wake_device">Dit apparaat wekken</string>
+    <string name="settings_system_paired_tvs">Gekoppelde tv’s</string>
+    <string name="settings_system_device_management">Apparaat beheren</string>
+    <string name="settings_system_playlists_sources">Afspeellijsten en bronnen</string>
+    <string name="settings_system_source">Bron</string>
+    <string name="settings_system_programme_guide">Programmagids</string>
+    <string name="settings_system_connection_options">Verbindingsopties</string>
+</resources>

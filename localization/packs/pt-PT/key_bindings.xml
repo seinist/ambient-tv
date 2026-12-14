@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Escolhe uma ação e prime a tecla brevemente ou mantém-na premida. OK remove a atribuição, Voltar cancela. As setas, OK, Voltar, Início e volume mantêm as suas funções. No leitor, as teclas do leitor têm prioridade sobre as gerais.</string>
+    <string name="key_bindings_scope_global">Em todo o lado</string>
+    <string name="key_bindings_scope_player">No leitor</string>
+    <string name="key_bindings_reset">Remover todas as atribuições</string>
+    <string name="key_binding_none">Não atribuído</string>
+    <string name="key_binding_listening">Prime uma tecla… (mantém premida para uma pressão longa)</string>
+    <string name="key_binding_long">%1$s (manter premida)</string>
+    <string name="key_binding_replaced">«%1$s» era «%2$s» e agora é «%3$s».</string>
+    <string name="key_binding_unavailable">«%1$s» não está disponível aqui.</string>
+    <string name="key_action_start_page">Página inicial</string>
+    <string name="key_action_sidebar">Abrir barra lateral</string>
+    <string name="key_action_open_player">Abrir reprodução atual</string>
+    <string name="key_action_live_tv">TV em direto</string>
+    <string name="key_action_screensaver">Iniciar proteção de ecrã</string>
+    <string name="key_action_play_pause">Reproduzir/Pausa</string>
+    <string name="key_action_show_osd">Mostrar controlos</string>
+    <string name="key_action_seek_back">Saltar para trás</string>
+    <string name="key_action_seek_forward">Saltar para a frente</string>
+    <string name="key_action_previous_item">Anterior</string>
+    <string name="key_action_next_item">Seguinte</string>
+    <string name="key_action_subtitles">Legendas</string>
+    <string name="key_action_audio_tracks">Faixa de áudio</string>
+    <string name="key_name_red">Vermelho</string>
+    <string name="key_name_green">Verde</string>
+    <string name="key_name_yellow">Amarelo</string>
+    <string name="key_name_blue">Azul</string>
+    <string name="key_name_channel_up">Canal +</string>
+    <string name="key_name_channel_down">Canal −</string>
+    <string name="key_name_menu">Menu</string>
+    <string name="key_name_space">Espaço</string>
+    <string name="key_name_digit">Tecla %1$d</string>
+</resources>

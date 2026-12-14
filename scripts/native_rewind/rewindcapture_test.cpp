@@ -97,6 +97,7 @@ int main() {
         assert(completed.result == RewindCaptureResult::Saved);
         timeline.captured(ring, timeline.pendingFrames() - completed.frameSpan);
         assert(timeline.pendingFrames() == 4 && timeline.historyFrames(ring) == 3);
+        assert(timeline.captureInterval() >= 2); // delayed worker completion triggers backoff
         capture[0] = 17;
         submit(worker, ring, capture.data(), capture.size(), timeline.pendingFrames());
         timeline.advanced(3);

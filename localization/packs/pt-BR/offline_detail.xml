@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Conexão necessária</string>
+    <string name="offline_detail_connection_description">Reconecte-se para reproduzir e ver mais detalhes.</string>
+    <string name="offline_detail_retry">Tentar novamente</string>
+    <string name="offline_detail_checking">Verificando conexão…</string>
+    <string name="offline_detail_waking">Ativando…</string>
+    <string name="offline_detail_wake_description">O servidor está em suspensão. Ative-o para reproduzir este conteúdo e ver mais detalhes.</string>
+</resources>

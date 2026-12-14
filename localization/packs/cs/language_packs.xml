@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (stáhnout)</string>
+    <string name="settings_language_downloading">%1$s (stahování…)</string>
+    <string name="settings_language_pack_outdated">Některé texty jsou novější než jazykový balíček a do jeho aktualizace se zobrazují anglicky.</string>
+    <string name="settings_language_pack_file">Nainstalovat jazykový balíček ze souboru</string>
+    <string name="settings_language_pack_file_hint">Nainstaluje jazykový balíček (ambient-tv-lang-….zip) z tohoto zařízení, úložiště USB nebo zdroje Soubory, bez stahování.</string>
+    <string name="settings_language_pack_file_title">Vybrat jazykový balíček</string>
+    <string name="settings_language_pack_file_empty">Žádné složky ani jazykové balíčky (.zip).</string>
+    <string name="feedback_language_pack_installed">Jazykový balíček %1$s nainstalován</string>
+    <string name="feedback_language_pack_unavailable">Pro %1$s zatím není k dispozici žádný jazykový balíček</string>
+    <string name="feedback_language_pack_invalid">Toto není jazykový balíček pro tuto aplikaci</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">同時套用至 …</string>
+    <string name="playback_profile_apply_more_hint">將這些畫面和聲音設定保留給本季、本影集、所有此寬度的影片或作為預設值。</string>
+    <string name="playback_profile_layers_many">已儲存在 %1$d 個層級</string>
+    <string name="playback_profile_layers_one">已儲存在 1 個層級</string>
+    <string name="playback_profile_remember_section">保留或重設</string>
+    <string name="playback_profile_reset_title_hint">忘記為此影片記住的設定；本季、影集、寬度或預設值將重新生效。按兩次確認。</string>
+    <string name="player_quick_audio">音軌</string>
+    <string name="player_quick_change">快速切換</string>
+    <string name="player_quick_format">畫面比例</string>
+    <string name="player_section_origin">此區域的值：%1$s</string>
+</resources>

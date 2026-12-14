@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Pantalla</string>
+    <string name="game_display_rate">Ajustar la frecuencia de actualización</string>
+    <string name="game_display_rate_off">Desactivado</string>
+    <string name="game_display_rate_on">Al iniciar y detener</string>
+    <string name="game_display_resolution">Resolución de pantalla</string>
+    <string name="game_display_system">Predeterminado del sistema</string>
+    <string name="game_display_display">Automático · resolución completa de pantalla</string>
+    <string name="game_display_game">Automático · resolución del juego</string>
+    <string name="game_display_performance">Automático · rendimiento (hasta 1080p)</string>
+    <string name="game_display_prefer_double">Preferir el doble de frecuencia de actualización</string>
+    <string name="game_display_scope">Aplicar ajustes a</string>
+    <string name="game_display_global">Todos los juegos</string>
+    <string name="game_display_core">Núcleo</string>
+    <string name="game_display_game_scope">Juego</string>
+    <string name="game_display_inherit">Usar valores heredados</string>
+    <string name="game_display_source">Salida del juego</string>
+    <string name="game_display_output">Salida de pantalla</string>
+    <string name="game_display_unavailable">Modo guardado no disponible</string>
+    <string name="game_display_failed">No hay ningún modo de pantalla compatible.</string>
+    <string name="game_display_hint">Solo están disponibles los modos de pantalla compatibles. La resolución interna del juego no cambia. Al salir se restaura el modo de pantalla original.</string>
+    <string name="game_display_fixed_hint">Un modo seleccionado manualmente fija tanto la resolución como la frecuencia de actualización.</string>
+    <string name="game_display_switching">Ajustando pantalla…</string>
+    <string name="game_display_netplay">Los cambios de modo de pantalla están desactivados durante el juego en red.</string>
+    <string name="game_display_unknown">Desconocido</string>
+    <string name="game_display_prefer_double_on">Activado</string>
+</resources>

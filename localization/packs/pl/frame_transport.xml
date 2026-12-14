@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Preferuj Zero-Copy (eksperymentalne)</string>
+    <string name="frame_transport_hint">Jak obrazy trafiają od rozpakowania na ekran. „Automatycznie” trzyma je w miarę możliwości w układzie graficznym, co jest najszybsze. Kopiowanie jest wolniejsze, ale działa z większą liczbą filtrów. Stały wybór obowiązuje też, gdy działa SVP. Działa od następnego otwarcia wideo.</string>
+    <string name="frame_transport_active_resident">Klatki dekodera i filtrów pozostające na GPU</string>
+    <string name="frame_transport_active_copy">Aktywny transport klatek: Copy-back</string>
+    <string name="frame_transport_svp_override">Transport klatek wybiera się w sekcji Wyjście.</string>
+    <string name="frame_transport_vlc_hint">VLC przekazuje obrazy na ekran możliwie bezpośrednio. „Standardowy (Copy-back)” to wyłącza; jest wolniejszy, ale może pomóc przy błędach wyświetlania.</string>
+    <string name="frame_transport_media3_gpu">Media3: zainicjowano powierzchnię GPU; transportem klatek zarządza odtwarzacz.</string>
+    <string name="frame_transport_media3_auto">Media3: automatyczny transport przez powierzchnię; brak ręcznego przełącznika Copy-back.</string>
+    <string name="frame_transport_gpu_denoise">Redukcja szumu · GPU / awaryjnie CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">Obraz dociera tą ścieżką jako RGB: skalowanie i filtry chrominancji nie działają; filtry luminancji działają bezpośrednio na GPU.</string>
+</resources>

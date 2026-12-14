@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">TV-játékmenü</string>
+    <string name="companion_gamepad_busy">Kérjük, várj…</string>
+    <string name="companion_gamepad_background">A folytatáshoz nyisd meg az Ambient TV-t a tévén.</string>
+</resources>

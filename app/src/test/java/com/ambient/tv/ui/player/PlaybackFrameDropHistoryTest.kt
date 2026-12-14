@@ -47,6 +47,27 @@ class PlaybackFrameDropHistoryTest {
         assertEquals(10.0, history.points.mapNotNull { it.percent }.maxOrNull()!!, 0.0)
     }
 
+    @Test fun optionalSamplingSuspensionKeepsHistoryWithoutInventingABackgroundRate() {
+        val history = FrameDropHistory()
+        history.record(start)
+        val before = start.copy(rendered = 45, dropped = 5, realtimeMs = 2_000)
+        assertNotNull(history.record(before))
+        val retained = history.points.toList()
+        history.breakWindow()
+        assertNull(history.record(before))
+        assertEquals(retained, history.points)
+        // Even a short hidden interval inside the ordinary timing tolerance is not sampled.
+        val resumed = before.copy(rendered = 90, dropped = 10, realtimeMs = 3_000)
+        assertNull(history.record(resumed))
+        assertEquals(retained, history.points.dropLast(1))
+        assertNull(history.points.last().percent)
+        assertNotNull(history.record(resumed.copy(rendered = 140, realtimeMs = 4_000)))
+        history.breakWindow()
+        // Clock regression still discards old history after an explicit break.
+        assertNull(history.record(start))
+        assertEquals(listOf(FrameDropHistoryPoint(1_000, null, false)), history.points)
+    }
+
     @Test fun counterResetMissingDropsAndLongSamplingGapsRemainMissingRatherThanZero() {
         val history = FrameDropHistory()
         val initial = start.copy(rendered = 100, dropped = 10)
@@ -99,4 +120,33 @@ class PlaybackFrameDropHistoryTest {
         assertNull(replacement.record(start.copy(rendered = 80, dropped = 20, realtimeMs = 3_000)))
         assertNull(replacement.points.single().percent)
     }
+
+    @Test fun graphDisabledSamplingRetainsExactlyTheSameHistoryForLaterEnablement() {
+        val eager = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, 500L)
+        val deferred = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, 500L)
+        var published: List<FrameDropHistoryPoint> = emptyList()
+        for (i in 0..400) {
+            val current = start.copy(
+                realtimeMs = 1_000L + i * 500L,
+                positionMs = i * 500L,
+                rendered = i * 25L,
+                dropped = i / 3L,
+                playing = i % 17 != 0,
+                generation = i / 73,
+            )
+            assertEquals(eager.record(current), deferred.record(current))
+            val expected = eager.points
+            val expectedDeficit = eager.deficitPoints
+            if (i % 79 == 0 || i == 400) {
+                val previous = published.toList()
+                val next = deferred.points
+                assertEquals(expected, next)
+                assertEquals(expectedDeficit, deferred.deficitPoints)
+                assertEquals(previous, published)
+                published = next
+            }
+        }
+        assertEquals(241, deferred.points.size)
+    }
+
 }

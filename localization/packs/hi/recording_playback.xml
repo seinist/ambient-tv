@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">रिकॉर्डिंग प्लेबैक</string>
+    <string name="live_recording_playback_failed">रिकॉर्डिंग जारी है। रिकॉर्डिंग के दौरान प्लेबैक उपलब्ध नहीं है। MPEG-TS और रिकॉर्डिंग प्लेबैक की अनुमति आवश्यक है।</string>
+    <string name="live_recording_seek_failed">रिकॉर्डिंग में आगे-पीछे नहीं किया जा सका।</string>
+    <string name="tvh_recording_started">रिकॉर्डिंग शुरू हुई</string>
+</resources>

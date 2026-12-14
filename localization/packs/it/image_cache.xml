@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">Memoria immagini</string>
+    <string name="settings_image_cache_hint">Spazio in memoria per le copertine. Un valore maggiore mantiene più immagini caricate quando scorri indietro.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">Automatico (%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">Valori molto elevati possono rendere instabile l’app sui televisori meno potenti.</string>
+    <string name="settings_image_cache_usage">In uso: %1$d di %2$d MB</string>
+    <string name="settings_card_images_1080">Copertine in 1080p</string>
+    <string name="settings_card_images_1080_hint">Sugli schermi 4K mantiene in memoria fino a quattro volte più copertine. Le copertine risultano leggermente meno nitide.</string>
+</resources>

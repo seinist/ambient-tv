@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Konversi ini memerlukan MPV. Di sini, pilih PCM saja atau server media.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC tidak dapat membatasi keluaran ini ke 5.1. Stereo mempertahankan batas tersebut.</string>
+    <string name="audio_pcm_channels">Saluran PCM</string>
+    <string name="audio_pcm_channels_hint">Hanya untuk suara yang dikonversi, bukan keluaran langsung.</string>
+    <string name="audio_channel_mix">Pencampuran saluran / downmix</string>
+    <string name="audio_ac3_no_route">Tidak tersedia. Keluaran harus mendukung format tersebut.</string>
+    <string name="audio_ac3_no_passthrough">Memerlukan keluaran langsung. Atur keluaran audio ke Otomatis.</string>
+    <string name="audio_ac3_multichannel_pcm">Suara multisaluran tetap tidak berubah. Konversi berlaku untuk stereo.</string>
+    <string name="audio_ac3_no_encoder">Transkode AC3 tidak tersedia pada pemutar yang terpasang.</string>
+</resources>

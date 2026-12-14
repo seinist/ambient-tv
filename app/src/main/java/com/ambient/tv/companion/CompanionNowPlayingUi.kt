@@ -81,7 +81,7 @@ internal fun CompanionNowPlayingDialog(manager: CompanionManager, state: Compani
             key(frame.media ?: frame.title, frame.playbackSessionId) {
                 if (frame.seekable) com.ambient.tv.ui.mobile.HandheldSeekBar(frame.position, frame.duration,
                     onSeekBy = { delta -> manager.playbackCommand("seek", frame, frame.position + delta) }, onInteraction = {})
-                else if (frame.isLive) Text("LIVE")
+                else if (frame.isLive) Text(stringResource(R.string.youtube_live_badge))
                 else if (frame.duration > 0) Text("${playbackTime(frame.position)} / ${playbackTime(frame.duration)}")
             }
             CompanionPlaybackOptions(manager, frame)

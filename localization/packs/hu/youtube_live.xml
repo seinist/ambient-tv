@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Az élő közvetítés még nem kezdődött el</string>
+    <string name="youtube_live_planned">Ütemezve</string>
+    <string name="youtube_live_start_at">Ütemezve: %1$s</string>
+    <string name="youtube_live_countdown">Kezdés %1$s múlva</string>
+    <string name="youtube_live_delayed">A közvetítés még nem kezdődött el. A tervezett kezdési időpont elmúlt.</string>
+    <string name="youtube_live_unknown_time">A közvetítés még nem élő. A kezdési időpont nem érhető el.</string>
+    <string name="youtube_live_wait">Várakozás a kezdésre</string>
+    <string name="youtube_live_stop_waiting">Várakozás leállítása</string>
+    <string name="youtube_live_check">Újraellenőrzés</string>
+    <string name="youtube_live_checking">Közvetítés ellenőrzése…</string>
+    <string name="youtube_live_waiting_hint">Amíg ez a képernyő nyitva van, 30 másodpercenként ellenőrizzük, és elindítjuk a lejátszást, amikor elérhető a közvetítés.</string>
+    <string name="youtube_live_check_failed">A közvetítés ellenőrzése sikertelen. Próbáld újra.</string>
+</resources>

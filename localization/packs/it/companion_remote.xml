@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Croce direzionale</string>
+    <string name="remote_tab_mouse">Mouse</string>
+    <string name="remote_tab_keyboard">Tastiera</string>
+    <string name="remote_disconnected">TV disconnessa</string>
+    <string name="remote_ready">Pronto per controllare la TV</string>
+    <string name="remote_waiting">Controllo non attivo</string>
+    <string name="remote_reconnect_hint">Riconnettiti alla TV per continuare a controllarla.</string>
+    <string name="remote_dpad_hint">Naviga con le frecce. Conferma con il pulsante centrale.</string>
+    <string name="remote_up">Su</string>
+    <string name="remote_down">Giù</string>
+    <string name="remote_left">Sinistra</string>
+    <string name="remote_right">Destra</string>
+    <string name="remote_ok">OK · Seleziona</string>
+    <string name="remote_click">Fai clic sulla TV</string>
+    <string name="remote_mouse_hint">Muovi con un dito\nTocca per fare clic\nScorri con due dita</string>
+    <string name="remote_sensitivity">Sensibilità</string>
+    <string name="remote_keyboard_hint">Seleziona prima un campo di testo sulla TV. Inserisci invia la bozza; elimina e Invio agiscono sul campo della TV.</string>
+    <string name="remote_rewind">Indietro di 10 secondi</string>
+    <string name="remote_forward">Avanti di 10 secondi</string>
+    <string name="remote_player_options">Altre opzioni del lettore</string>
+    <string name="remote_tv_back">Indietro sulla TV</string>
+</resources>

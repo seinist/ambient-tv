@@ -413,7 +413,7 @@ class OnlineServiceReportsTest {
         listOf(401, 403, 429).forEach { status ->
             val reports = OnlineServiceReports()
             reports.networkChanged("ethernet", InternetReachability.UNKNOWN)
-            runCatching { reports.request("youtube") { throw ConnectException("Startup DNS unavailable") } }
+            val _ = runCatching { reports.request("youtube") { throw ConnectException("Startup DNS unavailable") } }
             assertEquals(setOf("youtube"), reports.state.value.failed)
             val rejected = HttpException(Response.error<Unit>(status, "Rejected".toResponseBody()))
             val incomplete = IncompleteYouTubeFeedException(rejected)

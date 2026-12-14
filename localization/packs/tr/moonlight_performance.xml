@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">İşleme geri çağrıları</string>
+    <string name="moonlight_perf_released_fps">Kod çözücü çıkışı</string>
+    <string name="moonlight_perf_rtt">Ağ RTT</string>
+    <string name="moonlight_perf_target_fps">Hedef ritim</string>
+    <string name="moonlight_perf_received_fps">Alınan kareler</string>
+    <string name="moonlight_perf_network_gap">Ağdaki eksik kareler</string>
+    <string name="moonlight_perf_input_rejected">Reddedilen giriş / aralık</string>
+    <string name="moonlight_perf_output_discarded">Atılan çıkış / aralık</string>
+    <string name="moonlight_perf_rtt_variance">RTT varyansı</string>
+    <string name="moonlight_perf_underruns">Ses arabelleği yetersizlikleri / aralık</string>
+    <string name="moonlight_perf_decoder">Kod çözücü</string>
+    <string name="moonlight_perf_input_path">Kod çözücü girişi</string>
+    <string name="moonlight_perf_assembly">Kare birleştirme p95</string>
+    <string name="moonlight_perf_release">Kod çözücü serbest bırakma p95</string>
+    <string name="moonlight_perf_presentation">İşleme geri çağrısı p95</string>
+    <string name="moonlight_perf_dispatch">Giriş gönderimi p95</string>
+    <string name="moonlight_perf_video_queue">Video kuyruğu (kare)</string>
+    <string name="moonlight_perf_input_queue">Giriş kuyruğu</string>
+    <string name="moonlight_perf_audio_queue">Tahmini ses kuyruğu</string>
+    <string name="moonlight_perf_output_discard_share">Atılan kod çözücü çıkışı oranı</string>
+    <string name="moonlight_perf_callback_deficit">İşleme geri çağrısı ritim açığı</string>
+</resources>

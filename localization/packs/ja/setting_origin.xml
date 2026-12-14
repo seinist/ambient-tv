@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="setting_origin_channel">チャンネル</string>
+    <string name="setting_origin_collection">コレクション</string>
+    <string name="setting_origin_resolution">幅</string>
+    <string name="setting_origin_season">シーズン</string>
+    <string name="setting_origin_series">シリーズ</string>
+    <string name="setting_origin_title">動画</string>
+</resources>

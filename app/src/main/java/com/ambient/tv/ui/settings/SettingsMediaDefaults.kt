@@ -37,17 +37,15 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
     val vlcAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.VLC).usable
     val effectiveRenderer = if ((renderer == "mpv" && !mpvAvailable) || (renderer == "vlc" && !vlcAvailable)) "media3" else renderer
     Column(verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsSectionHeader(
-            stringResource(R.string.settings_playback_section_renderer),
-            description = stringResource(R.string.settings_playback_scope_defaults),
-        )
-        ImageHint(stringResource(R.string.settings_image_filters_in_player))
+        SettingsSectionHeader(stringResource(R.string.settings_playback_section_renderer))
+        // What the choice means stands in the description field while it has focus, not as loose lines.
         ImageChoice(
             R.string.settings_defaults_renderer, effectiveRenderer,
             listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV").filter { (it.first != "mpv" || mpvAvailable) && (it.first != "vlc" || vlcAvailable) },
+            description = stringResource(R.string.settings_defaults_renderer_hint) + " " +
+                stringResource(R.string.settings_image_filters_in_player),
         ) { renderer = it }
-        ImageHint(stringResource(R.string.settings_defaults_renderer_hint))
-        if (renderer == "mpv" && !mpvAvailable) ImageHint(stringResource(R.string.player_backend_mpv_unavailable))
+        if (renderer == "mpv" && !mpvAvailable) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.player_backend_mpv_unavailable), com.ambient.tv.ui.common.StatusTone.WARNING)
         SettingsVideoAcceleration(state, model, effectiveRenderer)
         LaunchedEffect(Unit) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -80,23 +78,22 @@ internal fun SettingsAudioDefaults(state: SettingsUiState, model: SettingsViewMo
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VlcNightProcessing.deviceSupported }
     }
     Column(verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
-        SettingsHint(stringResource(R.string.settings_playback_scope_defaults) + " · " + stringResource(R.string.settings_defaults_hint))
         ImageChoice(
             R.string.settings_defaults_renderer,
             effectiveRenderer,
             listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV").filter { (it.first != "mpv" || mpvAvailable) && (it.first != "vlc" || vlcAvailable) },
+            description = stringResource(R.string.settings_defaults_hint) + " " + stringResource(R.string.settings_audio_shared),
         ) { renderer = it }
-        ImageHint(stringResource(R.string.settings_audio_shared))
         // Passthrough is chosen per audio profile ("Audio-Ausgabe"); the former global switch
         // only remains as the meaning of untouched "source" profiles.
-        if (effectiveRenderer == "vlc") ImageHint(stringResource(R.string.settings_audio_vlc_night))
+        if (effectiveRenderer == "vlc") com.ambient.tv.ui.common.StatusLine(stringResource(R.string.settings_audio_vlc_night), com.ambient.tv.ui.common.StatusTone.INFO)
         val route = rememberAudioRoute()
         AudioProfileEditor(
             settings = state.audioSettings,
             backend = effectiveRenderer,
             // Untouched "source" profiles still follow the stored former global switch.
             sourcePassthrough = state.mediaAudioPassthroughEnabled,
-            supportsNight = effectiveRenderer != "vlc" || vlcNightAvailable,
+            supportsNight = audioEditorSupportsNight(effectiveRenderer, vlcNightAvailable),
             selectProfile = { model.onAudioSettingsChanged(state.audioSettings.copy(selectedProfile = it)) },
             change = { model.onAudioSettingsChanged(state.audioSettings.updateForRoute(it, route.profile)) },
             trackPreference = { model.onAudioSettingsChanged(state.audioSettings.copy(tracks = it)) },

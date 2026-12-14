@@ -12,11 +12,11 @@ class TimeshiftBufferTest {
     private fun upstream(contentType: String, body: ByteArray): Pair<String, ServerSocket> {
         val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
         Thread {
-            runCatching {
+            val _ = runCatching {
                 while (true) {
                     val socket = server.accept()
                     Thread {
-                        runCatching {
+                        val _ = runCatching {
                             val input = socket.getInputStream().bufferedReader()
                             while (input.readLine()?.isNotEmpty() == true) { /* Drain request headers. */ }
                             val out = socket.getOutputStream()
@@ -44,7 +44,7 @@ class TimeshiftBufferTest {
             val (start, _) = buffer.urlAt(0)
             val connection = URL(start).openConnection().apply { readTimeout = 2000 }
             val received = java.io.ByteArrayOutputStream()
-            runCatching { connection.getInputStream().use { input ->
+            val _ = runCatching { connection.getInputStream().use { input ->
                 val chunk = ByteArray(8192)
                 while (received.size() < data.size) { val n = input.read(chunk); if (n < 0) break; received.write(chunk, 0, n) }
             } }
@@ -89,11 +89,11 @@ class TimeshiftBufferTest {
     private fun brokenUpstream(body: ByteArray): Pair<String, ServerSocket> {
         val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
         Thread {
-            runCatching {
+            val _ = runCatching {
                 while (true) {
                     val socket = server.accept()
                     Thread {
-                        runCatching {
+                        val _ = runCatching {
                             val input = socket.getInputStream().bufferedReader()
                             while (input.readLine()?.isNotEmpty() == true) { /* Drain request headers. */ }
                             val out = socket.getOutputStream()
@@ -123,7 +123,7 @@ class TimeshiftBufferTest {
             val (start, _) = buffer.urlAt(0)
             val connection = URL(start).openConnection().apply { readTimeout = 1000 }
             val received = java.io.ByteArrayOutputStream()
-            runCatching { connection.getInputStream().use { input ->
+            val _ = runCatching { connection.getInputStream().use { input ->
                 val chunk = ByteArray(8192)
                 while (received.size() < 2 * data.size) { val n = input.read(chunk); if (n < 0) break; received.write(chunk, 0, n) }
             } }

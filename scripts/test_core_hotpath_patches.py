@@ -5,8 +5,30 @@ import unittest
 from pathlib import Path
 
 from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW,
-                                  BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, SAMEBOY_OLD, SAMEBOY_NEW,
-                                  PCE_OLD, PCE_NEW, SGX_OLD, SGX_NEW, NGP_OLD, NGP_NEW,
+                                  BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, MESEN_SCANLINE_OLD, MESEN_SCANLINE_NEW, SAMEBOY_OLD, SAMEBOY_NEW, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW,
+                                  PCE_OLD, PCE_NEW, PCE_SPRITE_HEADER_OLD, PCE_SPRITE_HEADER_NEW,
+                                  PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW, PCE_SAT_DMA_OLD, PCE_SAT_DMA_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW,
+                                  SGX_VPC_OLD, SGX_VPC_NEW, SGX_VPC_INNER_OLD, SGX_VPC_INNER_NEW,
+                                  SGX_SPRITE_HEADER_OLD, SGX_SPRITE_HEADER_NEW, SGX_SPRITE_LOOP_OLD, SGX_SPRITE_LOOP_NEW,
+                                  SGX_SAT_DMA_OLD, SGX_SAT_DMA_NEW,
+                                  NGP_OLD, NGP_NEW,
+                                  WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
+                                  WSWAN_TCACHE_TABLE_OLD, WSWAN_TCACHE_TABLE_NEW, WSWAN_TCACHE_OLD, WSWAN_TCACHE_NEW,
+                                  WSWAN_COLOR_HEAD_OLD, WSWAN_COLOR_HEAD_NEW, WSWAN_COLOR_BG_OLD,
+                                  WSWAN_COLOR_BG_NEW, WSWAN_COLOR_FG_OLD, WSWAN_COLOR_FG_NEW,
+                                  WSWAN_WINDOW_OLD, WSWAN_WINDOW_NEW,
+                                  WSWAN_SPRITE_HEAD_OLD, WSWAN_SPRITE_HEAD_NEW, WSWAN_SPRITE_OLD, WSWAN_SPRITE_NEW,
+                                  WSWAN_RESOLVED_HEAD_OLD, WSWAN_RESOLVED_HEAD_NEW,
+                                  WSWAN_RESOLVED_WRITE_OLD, WSWAN_RESOLVED_WRITE_NEW,
+                                  WSWAN_RESOLVED_FORMAT_OLD, WSWAN_RESOLVED_FORMAT_NEW,
+                                  WSWAN_RESOLVED_RESET_OLD, WSWAN_RESOLVED_RESET_NEW,
+                                  WSWAN_RESOLVED_SCAN_OLD, WSWAN_RESOLVED_SCAN_NEW,
+                                  WSWAN_MONO_HEAD_OLD, WSWAN_MONO_HEAD_NEW, WSWAN_MONO_SCAN_OLD, WSWAN_MONO_SCAN_NEW,
+                                  NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
+                                  VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
+                                  VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
+                                  VB_PRESCALE_OLD, VB_PRESCALE_NEW, LYNX_LINE_OLD, LYNX_LINE_NEW,
+                                  LYNX_COLLISION_OLD, LYNX_COLLISION_NEW,
                                   FIXED_STATE_DECL, FIXED_WRITE_OLD, FIXED_WRITE_NEW,
                                   FIXED_GROW_OLD, FIXED_GROW_NEW, FIXED_SAVE,
                                   FIXED_RETRO_OLD, FIXED_RETRO_NEW, prepare_hotpaths,
@@ -89,7 +111,8 @@ void co_switch(cothread_t handle) {
     def test_other_pinned_anchors(self):
         for core, relative, old, new in (
                 ("mesen", "Libretro/libretro.cpp", MESEN_OLD, MESEN_NEW),
-                ("sameboy", "libretro/libretro.c", SAMEBOY_OLD, SAMEBOY_NEW),
+                ("sameboy", "libretro/libretro.c", SAMEBOY_OLD + "\n" + SAMEBOY_AUDIO_OLD,
+                 SAMEBOY_NEW + "\n" + SAMEBOY_AUDIO_NEW),
                 ("mednafen_pce_fast", "libretro.c", PCE_OLD, PCE_NEW),
                 ("mednafen_supergrafx", "libretro.cpp", SGX_OLD, SGX_NEW)):
             with self.subTest(core=core), tempfile.TemporaryDirectory() as directory:
@@ -97,8 +120,31 @@ void co_switch(cothread_t handle) {
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("before\n" + old + "\nafter")
+                if core == "mesen":
+                    video = root / "Core/DefaultVideoFilter.cpp"
+                    video.parent.mkdir(parents=True)
+                    video.write_text(MESEN_SCANLINE_OLD)
+                if core == "mednafen_pce_fast":
+                    vdc = root / "mednafen/pce_fast/vdc.c"
+                    vdc.parent.mkdir(parents=True)
+                    vdc.write_text(PCE_SPRITE_HEADER_OLD + "\n" + PCE_SPRITE_LOOP_OLD + PCE_SAT_DMA_OLD)
+                if core == "mednafen_supergrafx":
+                    vdc = root / "mednafen/pce_fast/vdc.cpp"
+                    vdc.parent.mkdir(parents=True)
+                    vdc.write_text("before\n" + SGX_VDC_OLD + SGX_VPC_OLD +
+                                   SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD + SGX_SAT_DMA_OLD + "after")
+                    inner = vdc.with_name("vpc_mix_inner.inc")
+                    inner.write_text(SGX_VPC_INNER_OLD)
                 prepare_hotpaths(root, core)
                 self.assertEqual(path.read_text(), "before\n" + new + "\nafter")
+                if core == "mesen":
+                    self.assertEqual(video.read_text(), MESEN_SCANLINE_NEW)
+                if core == "mednafen_pce_fast":
+                    self.assertEqual(vdc.read_text(), PCE_SPRITE_HEADER_NEW + "\n" + PCE_SPRITE_LOOP_NEW + PCE_SAT_DMA_NEW)
+                if core == "mednafen_supergrafx":
+                    self.assertEqual(vdc.read_text(), "before\n" + SGX_VDC_NEW + SGX_VPC_NEW +
+                                     SGX_SPRITE_HEADER_NEW + SGX_SPRITE_LOOP_NEW + SGX_SAT_DMA_NEW + "after")
+                    self.assertEqual(inner.read_text(), SGX_VPC_INNER_NEW)
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
 
@@ -114,7 +160,35 @@ void co_switch(cothread_t handle) {
                 writer.write_text("static int32_t smem_write(StateMem *st, void *buffer, uint32_t len)\n{\n"
                                   + FIXED_WRITE_OLD + FIXED_GROW_OLD + "\n   }\n}\n")
                 old = FIXED_RETRO_OLD.replace("   st.initial_malloc = 0;\n", "") if core == "mednafen_vb" else FIXED_RETRO_OLD
-                entry.write_text((NGP_OLD + "\n" if core == "mednafen_ngp" else "") + old)
+                prefix = {"mednafen_ngp": NGP_OLD, "mednafen_wswan": WSWAN_ROTATE_OLD}.get(core, "")
+                entry.write_text(prefix + "\n" + old)
+                graphics = None
+                if core == "mednafen_ngp":
+                    graphics = root / "mednafen/ngp/gfx.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text(NGP_SCANLINE_OLD + "\n" + NGP_DRAW_OLD)
+                elif core == "mednafen_wswan":
+                    graphics = root / "mednafen/wswan/tcache.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text(WSWAN_TCACHE_TABLE_OLD + WSWAN_TCACHE_OLD)
+                    color = graphics.with_name("gfx.c")
+                    color.write_text(WSWAN_COLOR_HEAD_OLD + WSWAN_COLOR_BG_OLD + WSWAN_COLOR_FG_OLD + WSWAN_WINDOW_OLD
+                                     + WSWAN_SPRITE_HEAD_OLD + WSWAN_SPRITE_OLD
+                                     + WSWAN_RESOLVED_HEAD_OLD
+                                     + WSWAN_RESOLVED_WRITE_OLD
+                                     + WSWAN_RESOLVED_FORMAT_OLD
+                                     + WSWAN_RESOLVED_RESET_OLD
+                                     + WSWAN_RESOLVED_SCAN_OLD + WSWAN_MONO_HEAD_OLD + WSWAN_MONO_SCAN_OLD)
+                elif core == "mednafen_vb":
+                    graphics = root / "mednafen/vb/vip.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text("\n".join((VB_LUT_OLD, VB_BRIGHT_OLD, VB_SELECT_OLD, VB_CALL_OLD, VB_PRESCALE_OLD)))
+                elif core == "mednafen_lynx":
+                    graphics = root / "mednafen/lynx/mikie.cpp"
+                    graphics.parent.mkdir()
+                    graphics.write_text(LYNX_LINE_OLD)
+                    collision = graphics.with_name("susie.cpp")
+                    collision.write_text(LYNX_COLLISION_OLD)
                 # A late anchor mismatch must not partially apply the NGP AV fix
                 # or leave a modified state writer/header behind.
                 original_writer = writer.read_text()
@@ -128,6 +202,36 @@ void co_switch(cothread_t handle) {
                 self.assertEqual(header.read_text(), original_header)
                 self.assertEqual(entry.read_text(), original_entry)
                 writer.write_text(original_writer)
+                if graphics is not None:
+                    original_graphics = graphics.read_text()
+                    late_anchor = {"mednafen_ngp": NGP_DRAW_OLD, "mednafen_vb": VB_CALL_OLD,
+                                   "mednafen_wswan": WSWAN_TCACHE_OLD,
+                                   "mednafen_lynx": LYNX_LINE_OLD}[core]
+                    graphics.write_text(original_graphics.replace(late_anchor, "/* graphics drift */"))
+                    changed_graphics = graphics.read_text()
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(writer.read_text(), original_writer)
+                    self.assertEqual(header.read_text(), original_header)
+                    self.assertEqual(entry.read_text(), original_entry)
+                    self.assertEqual(graphics.read_text(), changed_graphics)
+                    graphics.write_text(original_graphics)
+                if core == "mednafen_wswan":
+                    original_color = color.read_bytes()
+                    color.write_bytes(original_color.replace(WSWAN_SPRITE_OLD.encode(), b"/* late color drift */"))
+                    snapshot = {p: p.read_bytes() for p in (writer, header, entry, graphics, color)}
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(snapshot, {p: p.read_bytes() for p in snapshot})
+                    color.write_bytes(original_color)
+                if core == "mednafen_lynx":
+                    original_collision = collision.read_bytes()
+                    collision.write_bytes(b"/* late collision drift */")
+                    snapshot = {p: p.read_bytes() for p in (writer, header, entry, graphics, collision)}
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(snapshot, {p: p.read_bytes() for p in snapshot})
+                    collision.write_bytes(original_collision)
                 prepare_hotpaths(root, core)
                 self.assertIn(FIXED_RETRO_NEW, entry.read_text())
                 self.assertIn(FIXED_WRITE_NEW, writer.read_text())
@@ -136,6 +240,24 @@ void co_switch(cothread_t handle) {
                 self.assertIn("bool AmbientSaveFixed", header.read_text())
                 if core == "mednafen_ngp":
                     self.assertIn(NGP_NEW, entry.read_text())
+                    self.assertIn(NGP_SCANLINE_NEW, graphics.read_text())
+                    self.assertIn(NGP_DRAW_NEW, graphics.read_text())
+                elif core == "mednafen_wswan":
+                    self.assertIn(WSWAN_ROTATE_NEW, entry.read_text())
+                    self.assertEqual(graphics.read_text(), WSWAN_TCACHE_TABLE_NEW + WSWAN_TCACHE_NEW)
+                    self.assertEqual(color.read_text(), WSWAN_COLOR_HEAD_NEW + WSWAN_COLOR_BG_NEW + WSWAN_COLOR_FG_NEW
+                                     + WSWAN_WINDOW_NEW + WSWAN_SPRITE_HEAD_NEW + WSWAN_SPRITE_NEW
+                                     + WSWAN_RESOLVED_HEAD_NEW
+                                     + WSWAN_RESOLVED_WRITE_NEW
+                                     + WSWAN_RESOLVED_FORMAT_NEW
+                                     + WSWAN_RESOLVED_RESET_NEW
+                                     + WSWAN_RESOLVED_SCAN_NEW + WSWAN_MONO_HEAD_NEW + WSWAN_MONO_SCAN_NEW)
+                elif core == "mednafen_vb":
+                    for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW):
+                        self.assertIn(new, graphics.read_text())
+                elif core == "mednafen_lynx":
+                    self.assertIn(LYNX_LINE_NEW, graphics.read_text())
+                    self.assertEqual(collision.read_text(), LYNX_COLLISION_NEW)
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
 

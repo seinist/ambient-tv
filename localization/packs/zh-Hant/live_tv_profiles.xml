@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">直播電視 · 依寬度設定音訊和影片</string>
+    <string name="live_profiles_hint">依來源寬度為直播頻道設定獨立預設值；於下次啟動頻道時套用。</string>
+    <string name="live_profiles_resolution">來源寬度 · 任意高度</string>
+    <string name="live_profiles_section">設定</string>
+    <string name="live_profiles_edit_renderer">要編輯的算繪器設定</string>
+    <string name="live_profiles_inherited">沒有直播電視預設：使用此寬度的一般預設，否則使用全域預設值。</string>
+    <string name="live_profiles_active">已為此寬度儲存獨立的直播電視預設。</string>
+    <string name="live_profiles_reset">使用此寬度的一般預設</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_detail_connection_required">Je nutné připojení</string>
+    <string name="offline_detail_connection_description">Znovu se připojte pro přehrávání a další podrobnosti.</string>
+    <string name="offline_detail_retry">Zkusit znovu</string>
+    <string name="offline_detail_checking">Kontrola připojení…</string>
+    <string name="offline_detail_waking">Probouzení…</string>
+    <string name="offline_detail_wake_description">Server je v režimu spánku. Probuďte jej pro přehrávání a zobrazení dalších podrobností.</string>
+</resources>

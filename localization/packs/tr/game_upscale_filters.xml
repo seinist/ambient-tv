@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Piksel sanatında eğrileri ve çapraz çizgileri yumuşatır; daha fazla performans gerektirir</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Piksel sanatı ayrıntılarını koruyarak çapraz kenarları yumuşatır</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">2D oyunlarda köşeleri ve çapraz çizgileri yumuşatır</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Her görüntü boyutunda ince kenar yumuşatma</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Karıştırılmış piksel kenarlarıyla klasik yumuşak ölçekleme</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Sprite’lar ve dokulu arka planlar için klasik yumuşatma</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Daha yumuşak 2D görüntü için yuvarlatılmış piksel kenarları</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Belirgin hatları koruyarak küçük piksel desenlerini yumuşatır</string>
+</resources>

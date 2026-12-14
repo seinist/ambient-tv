@@ -5,7 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -161,29 +162,33 @@ internal fun AmbientSurfaceBackdropLayer(
         if (bitmap != null && active) {
             val image = remember(bitmap) { bitmap.asImageBitmap() }
             // A 32 px frame upscaled bilinearly is already soft; blur (API 31+) smooths the rest.
-            Canvas(Modifier.fillMaxSize()
+            Spacer(Modifier.fillMaxSize()
                 .then(if (reducedEffects) Modifier else Modifier.blur(48.dp))
-                .graphicsLayer { alpha = 0.6f }) {
-                // Read in the draw phase: each glide step redraws without recomposing.
-                version
-                val scale = maxOf(size.width / image.width, size.height / image.height)
-                val width = image.width * scale
-                val height = image.height * scale
-                drawImage(
-                    image = image,
-                    dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
-                    dstSize = IntSize(width.roundToInt(), height.roundToInt()),
-                    filterQuality = FilterQuality.Low,
-                )
-            }
+                .graphicsLayer { alpha = 0.6f }
+                .drawWithCache {
+                    val scale = maxOf(size.width / image.width, size.height / image.height)
+                    val width = image.width * scale
+                    val height = image.height * scale
+                    val destination = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt())
+                    val dimensions = IntSize(width.roundToInt(), height.roundToInt())
+                    onDrawBehind {
+                        // Only the pixels change during a glide. The geometry is cached above.
+                        version
+                        drawImage(image = image, dstOffset = destination, dstSize = dimensions,
+                            filterQuality = FilterQuality.Low)
+                    }
+                })
         }
         // Fade into black towards the controls at the bottom, like YouTube; in landscape
         // towards the screen edges left and right.
-        Box(Modifier.fillMaxSize().background(if (landscape) Brush.horizontalGradient(
-            0f to Color.Black.copy(alpha = 0.6f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f),
-        ) else Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.35f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f),
-        )))
+        val fade = remember(landscape) {
+            if (landscape) Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = 0.6f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f),
+            ) else Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.35f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.7f),
+            )
+        }
+        Box(Modifier.fillMaxSize().background(fade))
     }
 }
 

@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import coil3.request.allowHardware
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +53,7 @@ import com.ambient.tv.ui.common.PlayerIconButton
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.mobile.LocalHandheldUi
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
@@ -93,6 +95,25 @@ class PlaybackNavigationState {
 }
 val LocalPlaybackNavigation = staticCompositionLocalOf<PlaybackNavigationState?> { null }
 
+/** Only ownership/generation and the timeline length drive chapter-provider composition. */
+internal data class PlaybackNavigationSnapshot(val generation: Long, val durationMs: Long)
+
+internal fun playbackNavigationSnapshot(
+    snapshot: BackgroundPlaybackSession.Snapshot,
+    route: String,
+): PlaybackNavigationSnapshot = PlaybackNavigationSnapshot(
+    generation = snapshot.generation,
+    durationMs = if (snapshot.metadata?.route == route) snapshot.status.durationMs else 0L,
+)
+
+@Composable
+internal fun rememberPlaybackNavigationSnapshot(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    route: String,
+): State<PlaybackNavigationSnapshot> = remember(transport, route) {
+    derivedStateOf(structuralEqualityPolicy()) { playbackNavigationSnapshot(transport.value, route) }
+}
+
 @Composable
 fun PlaybackNavigationProvider(
     metadata: PlaybackMetadata,
@@ -108,9 +129,9 @@ fun PlaybackNavigationProvider(
     content: @Composable () -> Unit,
 ) {
     val state = navigationState ?: remember(key) { PlaybackNavigationState() }
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
-    val rendererDurationMs = snapshot.takeIf { it.metadata?.route == metadata.route }?.status?.durationMs
-        ?.takeIf { it > 0L }?.plus(metadata.timelineOffsetMs)
+    val transport = BackgroundPlaybackSession.snapshot.collectAsState()
+    val snapshot by rememberPlaybackNavigationSnapshot(transport, metadata.route)
+    val rendererDurationMs = snapshot.durationMs.takeIf { it > 0L }?.plus(metadata.timelineOffsetMs)
     // YouTube's initial metadata is rounded to whole seconds; use the same precise duration as
     // its seek handlers once the renderer knows it. Library metadata owns transcode timelines.
     state.durationMs = if (metadata.source == "youtube") rendererDurationMs ?: metadata.durationMs
@@ -158,8 +179,9 @@ fun PlaybackNavigationProvider(
         SegmentSkipOverlay(metadata, key, state, onSeek, nextUpVisible, onPlayNext, canAutoAdvance, creditsHandledByNextUp, content)
         state.chapterNotice?.takeIf { enabled }?.let { ChapterNotice(state.timeline, it) { state.chapterNotice = null } }
         if (state.chaptersOpen && enabled && handheld) {
-            val position = snapshot.status.positionMs + metadata.timelineOffsetMs
-            ChapterDialog(state.timeline, position,
+            // The dialog also highlights the currently playing chapter. Observe only
+            // chapter-index changes inside it, not every transport-position update.
+            ChapterDialog(state.timeline, transport, metadata.timelineOffsetMs,
                 onDismiss = { state.chaptersOpen = false },
                 onChoose = { target ->
                     state.interact()
@@ -243,9 +265,8 @@ internal fun ChapterStrip() {
         exit = androidx.compose.animation.shrinkVertically(tween(350, easing = androidx.compose.animation.core.FastOutSlowInEasing)) + fadeOut(tween(200)),
     ) {
         val timeline = navigation.timeline
-        val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
         val offset = LocalPlaybackMetadata.current?.timelineOffsetMs ?: 0L
-        val positionMs = remember { snapshot.status.positionMs + offset }
+        val positionMs = remember { BackgroundPlaybackSession.snapshot.value.status.positionMs + offset }
         val selected = shownChapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
         val initialFocus = remember { FocusRequester() }
@@ -352,9 +373,27 @@ internal fun ChapterStrip() {
 }
 
 @Composable
-private fun ChapterDialog(timeline: PlaybackTimeline, positionMs: Long, onDismiss: () -> Unit, onChoose: (Long) -> Unit) {
+internal fun rememberPlayingChapterIndex(
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    chapters: List<VideoChapter>,
+    timelineOffsetMs: Long,
+): State<Int> = remember(transport, chapters, timelineOffsetMs) {
+    derivedStateOf(structuralEqualityPolicy()) {
+        val position = transport.value.status.positionMs + timelineOffsetMs
+        chapters.indexOfLast { it.startMs <= position }.coerceAtLeast(0)
+    }
+}
+
+@Composable
+private fun ChapterDialog(
+    timeline: PlaybackTimeline,
+    transport: State<BackgroundPlaybackSession.Snapshot>,
+    timelineOffsetMs: Long,
+    onDismiss: () -> Unit,
+    onChoose: (Long) -> Unit,
+) {
     val chapters = timeline.chapters
-    val selected = chapters.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
+    val selected by rememberPlayingChapterIndex(transport, chapters, timelineOffsetMs)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selected)
     val initialFocus = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
@@ -368,7 +407,7 @@ private fun ChapterDialog(timeline: PlaybackTimeline, positionMs: Long, onDismis
         widthFraction = if (handheld) 0.96f else 0.88f,
         maxWidth = 1100.dp,
         footer = {
-            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = Modifier.focusRequester(closeFocus))
+            TvActionButton(stringResource(R.string.back), onClick = onDismiss, modifier = (Modifier.focusRequester(closeFocus)).dialogFooterStart())
         },
     ) {
         LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(6.dp)) {
@@ -393,7 +432,7 @@ private fun ChapterDialog(timeline: PlaybackTimeline, positionMs: Long, onDismis
         LaunchedEffect(Unit) {
             if (!handheld) {
                 delay(120)
-                if (runCatching { initialFocus.requestFocus() }.isFailure) runCatching { closeFocus.requestFocus() }
+                if (runCatching { initialFocus.requestFocus() }.isFailure) runBestEffort { closeFocus.requestFocus() }
             }
         }
     }

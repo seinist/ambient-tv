@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.ambient.tv.ui.common.artworkSkeletonPlate
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -63,6 +64,7 @@ import com.ambient.tv.ui.common.RegisterBrowseFocusFallback
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.LocalBrowseFocusReturnState
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -135,7 +137,7 @@ fun SpotifyHomeScreen(
         delay(140)
         // The grid state was created while loading (no items yet): bring the saved tile into view first.
         val savedIndex = state.items.indexOfFirst { spotifyFocusId(it) == focusItemId }
-        if (!failed && savedIndex > 0) runCatching { gridState.scrollToItem(savedIndex) }
+        if (!failed && savedIndex > 0) runBestEffort { gridState.scrollToItem(savedIndex) }
         val requester = when {
             // With an error the header still offers sign-in or Now playing.
             failed -> if (!state.webAuthorized) signInFocusRequester else nowPlayingFocusRequester
@@ -170,7 +172,6 @@ fun SpotifyHomeScreen(
             TvChip(stringResource(R.string.action_now_playing), modifier = Modifier.focusRequester(nowPlayingFocusRequester), icon = Icons.Default.PlayArrow, iconOnly = true, onClick = onNowPlaying)
             TvChip(stringResource(R.string.action_reload), icon = Icons.Filled.Refresh,
                 iconOnly = true, loading = state.loading || state.refreshing,
-                loadingOnlyAfterClick = true,
                 enabled = state.webAuthorized && !state.authBusy,
                 onClick = { initialContentFocusPending = false; viewModel.reload() })
         }) {
@@ -180,12 +181,12 @@ fun SpotifyHomeScreen(
             Text("$webStatus  •  $connectStatus", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!state.nativeAvailable) {
-            Text(stringResource(R.string.spotify_native_missing), color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(stringResource(R.string.spotify_native_missing), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
         val browseError = state.errorRes?.let { stringResource(it) } ?: state.error
         // Keep refresh failures as a small banner only when cached tiles remain visible.
         if (state.items.isNotEmpty()) browseError?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR)
         }
         when {
             state.awaitingInitialContent(expectedSectionKey) -> SpotifyHomeSkeleton()
@@ -210,7 +211,7 @@ fun SpotifyHomeScreen(
                     title = com.ambient.tv.ui.common.systemString(com.ambient.tv.ui.common.MediaSystem.SPOTIFY, R.string.spotify_empty),
                 )
             }
-            else -> LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(gridState).pageContentUp(focusChain).focusGroup(), state = gridState, contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            else -> com.ambient.tv.ui.common.ArtworkAheadScope(gridState, modelAt = { state.items.getOrNull(it)?.artworkUrl }) { LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(gridState).pageContentUp(focusChain).focusGroup(), state = gridState, contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(state.items, key = { "${it.type}:${it.id}" }) { item ->
                     SpotifyTile(
                         item,
@@ -220,7 +221,7 @@ fun SpotifyHomeScreen(
                         modifier = if (spotifyFocusId(item) == focusItemId) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
                     )
                 }
-            }
+            } }
         }
     }
 }
@@ -300,10 +301,11 @@ private fun spotifyFocusId(item: SpotifyBrowseItem): String = "${item.type}:${it
 
 @Composable
 private fun SpotifyHomeSkeleton() {
+    val pulse = com.ambient.tv.ui.common.rememberSkeletonPulseOrNull()
     LazyVerticalGrid(columns = GridCells.Adaptive(deviceDp(190.dp, 144.dp)), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         items(12) {
             Column(Modifier.width(deviceDp(190.dp, 160.dp)).padding(10.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.62f)))
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).artworkSkeletonPlate { com.ambient.tv.ui.common.skeletonLayerAlpha(pulse?.value) })
                 Box(Modifier.fillMaxWidth(.76f).height(14.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.55f), RoundedCornerShape(999.dp)))
                 // SpotifyTile has no separate 44 dp action button: that old fake button made
                 // every placeholder noticeably taller than the tile after its first load.

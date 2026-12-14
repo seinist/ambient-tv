@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mpv_unresponsive_title">Oynatıcı yanıt vermiyor</string>
+    <string name="mpv_unresponsive_body">Video işleme beklenenden uzun sürüyor. Bekleyebilir veya oynatmayı kapatabilirsiniz. Oynatıcı yeniden yanıt verdiğinde kaynaklarını serbest bırakır.</string>
+    <string name="mpv_unresponsive_wait">Bekle</string>
+</resources>

@@ -1,5 +1,6 @@
 package com.ambient.tv.livetv
 
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -72,9 +73,9 @@ class TimeshiftBuffer private constructor(
         stopped = true
         upstream.close()
         synchronized(lock) { lock.notifyAll() }
-        runCatching { server?.close() }
-        connections.forEach { runCatching { it.close() } }
-        runCatching { ring.close() }
+        runBestEffort { server?.close() }
+        connections.forEach { runBestEffort { it.close() } }
+        runBestEffort { ring.close() }
         synchronized(activeFiles) { file.delete(); activeFiles.remove(file) }
     }
 
@@ -206,7 +207,7 @@ class TimeshiftBuffer private constructor(
             // Player closed the connection (seek, stop, channel change).
         } finally {
             connections -= socket
-            runCatching { socket.close() }
+            runBestEffort { socket.close() }
         }
     }
 
@@ -467,7 +468,7 @@ object LiveTimeshift {
     fun deleteLeftovers(context: android.content.Context, olderThanWallMs: Long) {
         listOfNotNull(context.externalCacheDir, context.cacheDir).map { File(it, "timeshift") }.distinct().forEach { directory ->
             directory.listFiles()?.filter { isLeftoverBuffer(it.name, it.lastModified(), olderThanWallMs) }
-                ?.forEach { runCatching { it.delete() } }
+                ?.forEach { runBestEffort { it.delete() } }
         }
     }
 

@@ -55,6 +55,19 @@ class ScopedVideoSettingsTest {
         assertEquals(10, cleared.subtitleDelayMs)
     }
 
+    @Test fun videoPanelAreasShowTheOriginOfWhatTheyHold() {
+        val origins = VideoSettingOrigins(renderer = VideoSettingOrigin.SERIES, picture = VideoSettingOrigin.TITLE,
+            deinterlace = VideoSettingOrigin.RESOLUTION, output = VideoSettingOrigin.SEASON,
+            audio = VideoSettingOrigin.DEFAULT, delay = VideoSettingOrigin.DEFAULT)
+        assertEquals(VideoSettingOrigin.SERIES, videoSectionOrigin("renderer", origins))
+        assertEquals(VideoSettingOrigin.TITLE, videoSectionOrigin("filters", origins))
+        assertEquals(VideoSettingOrigin.TITLE, videoSectionOrigin("color", origins))
+        assertEquals(VideoSettingOrigin.RESOLUTION, videoSectionOrigin("motion", origins))
+        assertEquals(VideoSettingOrigin.SEASON, videoSectionOrigin("output", origins))
+        // Scaling also holds format and zoom: no origin label.
+        assertEquals(VideoSettingOrigin.DEFAULT, videoSectionOrigin("scaling", origins))
+    }
+
     @Test fun originsNameTheScopeTheWidthProfileOrTheDefault() {
         val layers = videoScopeLayers("plex:1", "plex", episode, emptyMap())
         val values = listOf(layers[0] to TitleVideoSettings(audioDelayMs = 20), layers[1] to null,

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">라이브 방송이 아직 시작되지 않았습니다</string>
+    <string name="youtube_live_planned">예정됨</string>
+    <string name="youtube_live_start_at">예정: %1$s</string>
+    <string name="youtube_live_countdown">%1$s 후 시작</string>
+    <string name="youtube_live_delayed">방송이 아직 시작되지 않았습니다. 예정 시작 시간이 지났습니다.</string>
+    <string name="youtube_live_unknown_time">아직 라이브 방송이 아닙니다. 시작 시간 정보가 없습니다.</string>
+    <string name="youtube_live_wait">시작 대기</string>
+    <string name="youtube_live_stop_waiting">대기 중지</string>
+    <string name="youtube_live_check">다시 확인</string>
+    <string name="youtube_live_checking">방송 확인 중…</string>
+    <string name="youtube_live_waiting_hint">이 화면이 열려 있는 동안 30초마다 확인하고 방송을 사용할 수 있게 되면 재생합니다.</string>
+    <string name="youtube_live_check_failed">방송을 확인할 수 없습니다. 다시 시도하세요.</string>
+</resources>

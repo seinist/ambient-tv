@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.settings
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +60,7 @@ internal fun BackupPassphraseDialog(
                 onClick = { onPassphrase(passphrase.toCharArray()); passphrase = ""; repeated = "" },
                 enabled = skip || (longEnough && matches),
             )
-            TvActionButton(text = stringResource(R.string.files_cancel), onClick = onDismiss)
+            TvActionButton(text = stringResource(R.string.files_cancel), onClick = onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         TvTextField(passphrase, { passphrase = it }, stringResource(R.string.settings_backup_passphrase),
@@ -75,7 +76,7 @@ internal fun BackupPassphraseDialog(
             else -> null
         }
         problem?.let {
-            Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR)
         }
     }
 }

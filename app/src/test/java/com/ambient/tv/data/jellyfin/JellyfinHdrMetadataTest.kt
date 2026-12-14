@@ -1,5 +1,6 @@
 package com.ambient.tv.data.jellyfin
 
+import com.ambient.tv.data.mediabrowser.inferredVideoDynamicRange
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test

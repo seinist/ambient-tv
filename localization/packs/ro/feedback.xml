@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Acces refuzat. Verifică contul și permisiunile.</string>
+    <string name="feedback_connection_hint">Verifică serverul și conexiunea la rețea, apoi încearcă din nou.</string>
+    <string name="feedback_retry_hint">Operațiunea nu a putut fi finalizată. Încearcă din nou.</string>
+    <string name="feedback_recording_failed">Acțiunea de înregistrare a eșuat</string>
+    <string name="feedback_live_load_failed">Nu s-a putut încărca televiziunea în direct</string>
+    <string name="feedback_live_partial">Unele date TV în direct nu sunt disponibile</string>
+    <string name="feedback_live_partial_hint">Canalele și înregistrările disponibile rămân accesibile. Actualizează pentru a încerca preluarea datelor lipsă.</string>
+    <string name="feedback_source_removed">Acest server nu mai este configurat. Selectează alt server.</string>
+    <string name="feedback_folder_added">Dosar adăugat</string>
+    <string name="feedback_folder_updated">Dosar actualizat</string>
+    <string name="feedback_source_removed_success">Sursă eliminată</string>
+    <string name="feedback_server_added">Server adăugat</string>
+    <string name="feedback_server_removed">Server eliminat</string>
+    <string name="feedback_settings_save_failed">Setările nu au putut fi salvate</string>
+    <string name="feedback_import_refresh_warning">Setări importate. Unele servicii nu au putut fi actualizate. Redeschide aplicația pentru a aplica toate modificările.</string>
+    <string name="feedback_playback_command_failed">Comanda de redare a eșuat</string>
+</resources>

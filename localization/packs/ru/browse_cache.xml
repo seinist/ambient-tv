@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Источник недоступен · показ сохранённого контента</string>
+    <string name="browse_playback_unavailable">Этот источник недоступен. Начать воспроизведение невозможно.</string>
+    <string name="browse_item_removed">Этот элемент больше недоступен.</string>
+</resources>

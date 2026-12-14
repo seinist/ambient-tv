@@ -7,12 +7,14 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
+import androidx.navigationevent.findViewTreeNavigationEventDispatcherOwner
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -101,6 +103,9 @@ class UiRenderInputTest {
             assertSame(activity, content.findViewTreeViewModelStoreOwner())
             assertSame(dialog.window, content.findUiRenderWindow())
             assertSame(dialog, (content.parent as View).findViewTreeOnBackPressedDispatcherOwner())
+            // NavHost and BackHandler resolve this owner; without it the embedded UI crashes at start.
+            assertNotNull(content.findViewTreeNavigationEventDispatcherOwner())
+            assertNotNull((content.parent as View).findViewTreeNavigationEventDispatcherOwner())
             assertSame(content, host.takeContentView())
             assertNull(content.parent)
             assertSame(dialog, content.findViewTreeSavedStateRegistryOwner())

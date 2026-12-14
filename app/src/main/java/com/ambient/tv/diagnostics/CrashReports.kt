@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
+import com.ambient.tv.util.runBestEffort
 import java.io.File
 
 /**
@@ -23,7 +24,7 @@ object CrashReports {
         appContext = app
         store = CrashReportStore(app.filesDir.resolve("crash"))
         // Exit records are a binder call plus trace IO: never on the main thread.
-        Thread({ runCatching { collectExitReasons(app, header()) } }, "CrashReports").apply {
+        Thread({ runBestEffort { collectExitReasons(app, header()) } }, "CrashReports").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
             start()
@@ -37,11 +38,32 @@ object CrashReports {
         store.writeUncaught(System.currentTimeMillis(), thread.name, error, header, playback, CrashBreadcrumbs.snapshot())
     }
 
+    /** Always on, independent of the optional log (see [CrashReportStore.writeIncident]). */
+    fun recordIncident(kind: String, description: String, details: String) {
+        val store = store ?: return
+        val header = runCatching { DiagnosticLog.deviceSummary() }.getOrDefault("")
+        val playback = runCatching { playbackDescription() }.getOrDefault("unknown")
+        store.writeIncident(System.currentTimeMillis(), kind, description,
+            "Playback: $playback\n\n$details\n\nRecent events:\n" + CrashBreadcrumbs.snapshot().joinToString("\n").ifEmpty { "(none)" },
+            header)
+    }
+
     private fun collectExitReasons(context: Context, header: String) {
         if (Build.VERSION.SDK_INT < 30) return
         val store = store ?: return
         val manager = context.getSystemService(ActivityManager::class.java) ?: return
-        val records = manager.getHistoricalProcessExitReasons(context.packageName, 0, 10).mapNotNull { info ->
+        val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 10)
+        // Every reason, also kills for memory, by the user or the system, as one log line each.
+        if (DiagnosticLog.enabled) {
+            val logged = store.lastLoggedExitMs()
+            exits.filter { it.timestamp > logged }.sortedBy { it.timestamp }.forEach { info ->
+                val level = if (info.reason in QUIET_EXIT_REASONS) DiagnosticLevel.INFO else DiagnosticLevel.WARN
+                DiagnosticLog.log(level, "exit", processExitLogLine(info.timestamp, info.reason, info.status,
+                    info.importance, info.pss, info.rss, info.processName, info.description), deduplicate = false)
+            }
+            exits.maxOfOrNull { it.timestamp }?.let(store::markLoggedExit)
+        }
+        val records = exits.mapNotNull { info ->
             val kind = when (info.reason) {
                 ApplicationExitInfo.REASON_CRASH -> "crash"
                 ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash_native"
@@ -58,6 +80,9 @@ object CrashReports {
         val written = store.recordExits(records, header)
         if (written > 0) DiagnosticLog.log(DiagnosticLevel.WARN, "crash", "Recorded $written earlier process exit(s)", null)
     }
+
+    private val QUIET_EXIT_REASONS = setOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED,
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED)
 
     fun latest(): CrashSummary? = store?.latest()
 

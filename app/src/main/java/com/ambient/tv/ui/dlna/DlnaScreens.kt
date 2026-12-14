@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.dlna
 
 import com.ambient.tv.ui.common.collectAsCurrentState
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
 import com.ambient.tv.ui.common.BrowseFocusContentIdentity
 import com.ambient.tv.ui.common.BrowseFocusInitialTarget
 import com.ambient.tv.ui.common.RegisterBrowseFocusGrid
@@ -83,9 +85,11 @@ import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.common.LocalNetworkPermissionSetting
 import com.ambient.tv.ui.common.overlayLazyScrollbar
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -173,12 +177,13 @@ fun DlnaManageScreen(onOpen: (String) -> Unit, onBack: () -> Unit, viewModel: Dl
             onDismiss = { removeServer = null },
             title = server.name,
             hint = stringResource(R.string.dlna_remove_confirm, server.name),
+            captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null })
                 TvActionButton(stringResource(R.string.dlna_remove, server.name), {
                     removeServer = null
                     viewModel.remove(server)
                 })
+                TvActionButton(stringResource(R.string.files_cancel), { removeServer = null }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
             },
         )
     }
@@ -226,7 +231,7 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
     LaunchedEffect(restoreOptionsFocus) {
         if (restoreOptionsFocus) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { optionsFocus.requestFocus() }
+            runBestEffort { optionsFocus.requestFocus() }
             restoreOptionsFocus = false
         }
     }
@@ -291,7 +296,9 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
     // like every other server-based source; its server's other services share the state.
     val hostOffline = com.ambient.tv.ui.home.rememberHostOffline(state.server?.id?.let { "dlna:$it" })
     val savedOffline = hostOffline && nodes.isNotEmpty()
-    val dlnaOfflineStatus = if (savedOffline) state.server?.let { com.ambient.tv.ui.common.offlineTitle(it.name) } else null
+    val dlnaOfflineStatus = if (savedOffline) state.server?.let {
+        com.ambient.tv.ui.common.pageSourceStatus(it.name, listOf("dlna:${it.id}"))
+    } else null
     Box(Modifier.fillMaxSize()) {
         val focusChain = com.ambient.tv.ui.common.rememberPageFocusChain()
         Column(Modifier.fillMaxSize().focusProperties { onEnter = { if (showOptions) cancelFocusChange() } }.focusGroup().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(), top = com.ambient.tv.ui.common.pageHeaderTop(screenGutter())), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,7 +307,7 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                 TvChip(stringResource(R.string.files_back), modifier = Modifier.leftKeyAction { if (!viewModel.up()) onBack() }, icon = Icons.AutoMirrored.Filled.ArrowBack, iconOnly = true, onClick = { if (!viewModel.up()) onBack() })
                 TvChip(stringResource(R.string.dlna_servers), icon = Icons.Default.Storage, iconOnly = true, onClick = onManage)
                 TvChip(stringResource(R.string.action_reload), icon = Icons.Default.Refresh,
-                    loading = state.loading || state.refreshing, loadingOnlyAfterClick = true, iconOnly = true,
+                    loading = state.loading || state.refreshing, iconOnly = true,
                     onClick = { keepHeaderFocus = true; viewModel.refresh() })
                 com.ambient.tv.ui.common.ViewOptionsChip(0, { keepHeaderFocus = true; showOptions = true }, Modifier.focusRequester(optionsFocus))
             }) {
@@ -344,10 +351,16 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                 val columns = GridCells.Fixed(columnCount)
                 val pulse = if (emptyPending) com.ambient.tv.ui.common.rememberSkeletonPulseOrNull() else null
                 SoftViewChange(state.viewMode, Modifier.fillMaxSize()) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                com.ambient.tv.ui.common.ArtworkAheadScope(contentGrid, modelAt = { index ->
+                    if (emptyPending || state.viewMode == DlnaViewMode.LIST) null
+                    else nodes.getOrNull(index)?.let { com.ambient.tv.ui.common.mediaTileAheadArtwork(it.toMediaItem(), style, aheadHandheld) }
+                }) {
                 LazyVerticalGrid(
                     columns = columns,
                     state = contentGrid,
-                    modifier = Modifier.fillMaxSize().then(playbackReturn.modifier).overlayLazyGridScrollbar(contentGrid),
+                    modifier = Modifier.fillMaxSize().skeletonReveal(loading = emptyPending)
+                        .then(playbackReturn.modifier).overlayLazyGridScrollbar(contentGrid),
                     contentPadding = PaddingValues(end = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -384,6 +397,7 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                             }
                         }
                     }
+                }
                 }
                 }
                 if (nodes.isEmpty() && !emptyPending && state.error == null) {

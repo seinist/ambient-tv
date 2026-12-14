@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Transfer data</string>
+    <string name="sync_no_devices">Belum ada perangkat yang dipasangkan. Pasangkan kedua perangkat terlebih dahulu.</string>
+    <string name="sync_accounts">Hanya akun dan sumber</string>
+    <string name="sync_all">Pengaturan + akun dan sumber</string>
+    <string name="sync_sounds">Hanya suara menu</string>
+    <string name="sync_select_all">Semua kecuali WireGuard</string>
+    <string name="sync_select_none">Batalkan semua pilihan</string>
+    <string name="sync_save_first">Simpan terlebih dahulu pengaturan yang tertunda. Konfigurasi tersimpan akan ditransfer.</string>
+    <string name="sync_waiting">Menunggu konfirmasi pada perangkat penerima.</string>
+    <string name="sync_profiles_omitted">Profil gambar judul dan serial terlalu besar untuk ditransfer dan tetap berada pada perangkat ini; perangkat penerima mempertahankan profilnya sendiri.</string>
+    <string name="sync_another">Transfer lain</string>
+</resources>

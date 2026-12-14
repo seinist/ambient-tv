@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Крестовина</string>
+    <string name="remote_tab_mouse">Мышь</string>
+    <string name="remote_tab_keyboard">Клавиатура</string>
+    <string name="remote_disconnected">Телевизор отключён</string>
+    <string name="remote_ready">Готово к управлению телевизором</string>
+    <string name="remote_waiting">Управление неактивно</string>
+    <string name="remote_reconnect_hint">Подключитесь к телевизору снова, чтобы продолжить управление.</string>
+    <string name="remote_dpad_hint">Перемещайтесь стрелками. Подтверждайте центральной кнопкой.</string>
+    <string name="remote_up">Вверх</string>
+    <string name="remote_down">Вниз</string>
+    <string name="remote_left">Влево</string>
+    <string name="remote_right">Вправо</string>
+    <string name="remote_ok">OK · Выбрать</string>
+    <string name="remote_click">Нажать на телевизоре</string>
+    <string name="remote_mouse_hint">Перемещайте одним пальцем\nКоснитесь для нажатия\nПрокручивайте двумя пальцами</string>
+    <string name="remote_sensitivity">Чувствительность</string>
+    <string name="remote_keyboard_hint">Сначала выберите текстовое поле на телевизоре. Вставка отправляет набранный текст; удаление и Enter действуют на поле телевизора.</string>
+    <string name="remote_rewind">Назад на 10 секунд</string>
+    <string name="remote_forward">Вперёд на 10 секунд</string>
+    <string name="remote_player_options">Другие параметры плеера</string>
+    <string name="remote_tv_back">Назад на телевизоре</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">เมนูเกมบนทีวี</string>
+    <string name="companion_gamepad_busy">โปรดรอ…</string>
+    <string name="companion_gamepad_background">เปิด Ambient TV บนทีวีเพื่อดำเนินการต่อ</string>
+</resources>

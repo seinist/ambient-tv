@@ -50,17 +50,33 @@ internal fun mpvSdrSurfaceDataSpace(
     vo: String?, sourceTransfer: String?, filteredTransfer: String?, primaries: String?,
     targetTransfer: String?, targetPrimaries: String?, converting: Boolean,
     toneMappedToSdr: Boolean = false,
+): Int? = mpvSdrSurfaceDataSpaceLazy(
+    vo, { sourceTransfer }, { filteredTransfer }, { primaries },
+    { targetTransfer }, { targetPrimaries }, converting, toneMappedToSdr,
+) { false }
+
+/** Live, short-circuiting property reads: no metadata is cached across output transitions. */
+internal inline fun mpvSdrSurfaceDataSpaceLazy(
+    vo: String?, sourceTransfer: () -> String?, filteredTransfer: () -> String?, primaries: () -> String?,
+    targetTransfer: () -> String?, targetPrimaries: () -> String?, converting: Boolean,
+    toneMappedToSdr: Boolean,
+    hasCustomColorProfile: () -> Boolean,
 ): Int? {
-    if (converting || vo !in setOf("gpu", "gpu-next")) return null
-    if (!toneMappedToSdr && (sourceTransfer != "bt.1886" || filteredTransfer != "bt.1886" || primaries != "bt.709")) return null
+    if (converting || (vo != "gpu" && vo != "gpu-next")) return null
+    if (!toneMappedToSdr && (sourceTransfer() != "bt.1886" || filteredTransfer() != "bt.1886" || primaries() != "bt.709")) return null
     // Both renderers publish their actual target; never infer it from the source alone.
-    if (targetPrimaries != "bt.709") return null
-    return when (targetTransfer) {
+    if (targetPrimaries() != "bt.709") return null
+    val desired = when (targetTransfer()) {
         "bt.1886" -> MPV_BT709_FULL
         "gamma2.2" -> MPV_BT709_GAMMA22_FULL
-        else -> null
+        else -> return null
     }
+    return if (hasCustomColorProfile()) null else desired
 }
+
+/** Avoid allocating a list on every surface/conversion poll. */
+internal inline fun mpvHasCustomColorProfile(read: (String) -> String?): Boolean =
+    !read("icc-profile").isNullOrBlank() || !read("image-lut").isNullOrBlank() || !read("target-lut").isNullOrBlank()
 
 /** Stats label for the tag in use. */
 internal fun mpvSdrSurfaceLabel(dataSpace: Int?): String = when (dataSpace) {

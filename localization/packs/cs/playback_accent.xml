@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Pokračovat od %1$s</string>
+    <string name="settings_accent_pair_hint">Každá předvolba kombinuje hlavní barvu a barvu přehrávání; Vlastní umožňuje vybrat obě.</string>
+    <string name="settings_primary_accent">Hlavní barva</string>
+    <string name="settings_playback_accent">Barva přehrávání</string>
+    <string name="settings_primary_accent_hint">Používá se pro akce, vybrané možnosti a identitu aplikace.</string>
+    <string name="settings_playback_accent_hint">Používá se pro stav a průběh přehrávání. Změna hlavní barvy tuto volbu zachová.</string>
+    <string name="settings_choose_primary_accent">Vybrat hlavní barvu</string>
+    <string name="settings_choose_playback_accent">Vybrat barvu přehrávání</string>
+    <string name="settings_artwork_playback_accent_hint">Odstíny obrázků platí pouze pro daný titul. Jinde se pro akce používá zlatá a pro přehrávání modrá.</string>
+    <string name="settings_accent_single_hint">Jedna barva pro akce, výběr, stav a průběh přehrávání.</string>
+    <string name="settings_dual_accent">Samostatná barva přehrávání</string>
+    <string name="settings_dual_accent_hint">Použít druhou barvu pro stav a průběh přehrávání. Vypnuto: vše používá hlavní barvu.</string>
+    <string name="settings_accent_style">Styl zvýraznění</string>
+    <string name="settings_accent_style_satin">Satén</string>
+    <string name="settings_accent_style_glass">Sklo</string>
+    <string name="settings_accent_style_glow">Záře</string>
+    <string name="settings_accent_style_pearl">Perleť</string>
+    <string name="settings_accent_style_ceramic">Keramika</string>
+    <string name="settings_accent_style_chrome">Kov</string>
+    <string name="settings_accent_style_facet">Fasety</string>
+    <string name="settings_accent_style_light">Plochý</string>
+    <string name="settings_accent_style_smoke">Kouřové sklo</string>
+    <string name="settings_accent_style_lacquer">Lak</string>
+    <string name="settings_accent_style_guilloche">Giloš</string>
+    <string name="settings_accent_style_velvet">Samet</string>
+    <string name="settings_accent_style_filigree">Filigrán</string>
+    <string name="settings_accent_style_anodized">Eloxovaný</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">يد تحكم</string>
+    <string name="companion_gamepad_title">وحدة تحكم بالألعاب</string>
+    <string name="companion_gamepad_back">العودة إلى جهاز التحكم بالتلفزيون</string>
+    <string name="companion_gamepad_player">اللاعب %1$d · متصل</string>
+    <string name="companion_gamepad_menu">قائمة اللعبة</string>
+    <string name="companion_gamepad_no_game">ابدأ لعبة على التلفزيون.</string>
+    <string name="companion_gamepad_not_claimed">لم يُعيّن لاعب. تحقق من تعيينات اللاعبين على التلفزيون.</string>
+    <string name="companion_gamepad_paused">اللعبة متوقفة مؤقتًا. استأنف من قائمة اللعبة.</string>
+    <string name="companion_gamepad_claim">توصيل وحدة التحكم</string>
+    <string name="companion_gamepad_input_pad">يد تحكم</string>
+    <string name="companion_gamepad_input_touch">لمس / قلم</string>
+    <string name="companion_gamepad_input_mouse">فأرة</string>
+    <string name="companion_gamepad_input_gun">مسدس ضوئي</string>
+    <string name="companion_gamepad_region_full">الإطار الكامل</string>
+    <string name="companion_gamepad_region_lower">الشاشة السفلية</string>
+    <string name="companion_gamepad_region_upper">الشاشة العلوية</string>
+    <string name="companion_gamepad_region_left">الشاشة اليسرى</string>
+    <string name="companion_gamepad_region_right">الشاشة اليمنى</string>
+    <string name="companion_gamepad_motion_on">التحكم بالحركة مفعّل</string>
+    <string name="companion_gamepad_motion_off">التحكم بالحركة متوقف</string>
+    <string name="companion_gamepad_reload">إعادة التلقيم</string>
+    <string name="companion_gamepad_touch_hint">المس أو اسحب للتحكم في اللعبة</string>
+    <string name="companion_gamepad_mouse_hint">اسحب للتحريك · المس للنقر</string>
+    <string name="companion_gamepad_gun_hint">صوّب والمس للإطلاق</string>
+</resources>

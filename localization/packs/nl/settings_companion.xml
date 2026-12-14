@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Koppel apparaten, bedien je tv, draag accounts en instellingen over en stel verbindingen in.</string>
+    <string name="settings_companion_devices">Apparaten en afstandsbediening</string>
+    <string name="settings_companion_receiver">Verbindingen op deze tv toestaan</string>
+    <string name="settings_companion_receiver_hint">Gekoppelde apparaten kunnen verbinden zolang Ambient TV geopend is.</string>
+    <string name="settings_companion_transfer">Accounts en instellingen overdragen</string>
+    <string name="settings_companion_transfer_hint">Verzend accounts, instellingen of menugeluiden; het ontvangende apparaat bevestigt de import.</string>
+    <string name="settings_companion_network">Beschikbaarheid en netwerk</string>
+    <string name="settings_companion_select_device">Apparaatverbinding: selecteer een gekoppeld apparaat. Pas wijzigingen hier toe met ‘Verbinding opslaan’.</string>
+</resources>

@@ -33,6 +33,22 @@ class CflChromaShaderTest {
         assertFalse(mpvGpuNextVulkan(null, null))
     }
 
+    @Test fun gatherRequiresBothChromaAndLumaSupport() {
+        for ((key, luma) in listOf("cfl_lite" to "LUMA_LOWRES", "cfl" to "LUMA_LR")) {
+            val asset = MPV_IMAGE_SHADERS.getValue(key)
+            val source = java.io.File("src/main/res/raw/${asset.fileName}").readText()
+            val old = "#ifdef HOOKED_gather"
+            val guard = "#if defined(HOOKED_gather) && defined(${luma}_gather)"
+            assertEquals(2, source.split(old).size)
+            assertTrue(source.contains("${luma}_gather("))
+            val prepared = mpvShaderSourceFor(asset, source, null, openGl = false)
+            assertEquals(source.replace(old, guard), prepared)
+            assertEquals(source, prepared.replace(guard, old))
+            assertEquals(prepared, mpvShaderSourceFor(asset, prepared, null, openGl = false))
+            assertEquals(source, mpvShaderSourceFor(MPV_IMAGE_SHADERS.getValue("krig"), source, null, openGl = false))
+        }
+    }
+
     @Test fun bundledCflSourcesArePinnedAndUnmodified() {
         val raw = java.io.File("src/main/res/raw").listFiles()!!.filter { it.name.startsWith("quality_cfl") }
         assertEquals(2, raw.size)

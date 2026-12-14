@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +76,8 @@ import com.ambient.tv.ui.common.MetaBadge
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
 import com.ambient.tv.ui.player.VideoPresentation
+import com.ambient.tv.ui.player.resizeKey
+import com.ambient.tv.ui.player.aspectKey
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
 import com.ambient.tv.ui.player.PlayerBufferingSpinner
@@ -91,7 +95,7 @@ import com.ambient.tv.ui.player.backend.VlcVideoSurface
 import com.ambient.tv.ui.player.backend.rememberVlcPlaybackController
 import com.ambient.tv.ui.player.backend.audioFormatLabel
 import com.ambient.tv.ui.player.backend.videoSizeLabel
-import com.ambient.tv.ui.player.backend.rememberVlcPlaybackSnapshot
+import com.ambient.tv.ui.player.backend.rememberVlcPlaybackSnapshotState
 import com.ambient.tv.ui.player.PlaybackFpsOverlay
 import com.ambient.tv.ui.player.PlaybackPerformanceNotice
 import com.ambient.tv.ui.player.PlaybackNerdStatsOverlay
@@ -136,6 +140,7 @@ internal fun VlcTvheadendPlaybackSurface(
     nextEvent: TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackError: (String) -> Unit,
     initialDeinterlaceMode: String,
     initialDeinterlaceFilter: String,
@@ -173,10 +178,16 @@ internal fun VlcTvheadendPlaybackSurface(
     val rendererEntryTitle = stringResource(R.string.player_renderer)
     com.ambient.tv.ui.player.VlcRenderOverloadDialog(controller, panelNavigation) { panelNavigation.openVideoSettings() }
     // Back is owned by the dispatcher, so nested panels/popups close one level per press.
-    val snapshot = rememberVlcPlaybackSnapshot(
+    val controlsState = com.ambient.tv.ui.player.rememberPlayerControlsVisible()
+    var controlsVisible by controlsState
+    val snapshotState = rememberVlcPlaybackSnapshotState(
         controller,
         controller.audioSession.performanceHint || controller.audioSession.showFpsOverlay,
     )
+    // Keep native track/diagnostic refreshes while chrome is visible. A hidden player's
+    // advancing position alone should not rebuild the rendering surface or panel models.
+    val keepClock = controlsVisible || panel != UnifiedPlayerPanel.NONE || controller.audioSession.performanceHint
+    val snapshot by rememberTvhChromeSnapshot(snapshotState, keepClock, ::projectTvhVlcChrome)
     LaunchedEffect(controller, onVideoFormatChanged) {
         var lastFormat = ""
         while (true) {
@@ -222,7 +233,6 @@ internal fun VlcTvheadendPlaybackSurface(
         }
     }
     val osd = com.ambient.tv.ui.player.rememberPlayerOsdController()
-    var controlsVisible by com.ambient.tv.ui.player.rememberPlayerControlsVisible()
     val chromeState = com.ambient.tv.ui.player.LocalPlayerChromeState.current
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     // Videos follow the Back setting on every device. Radio keeps playing on a handheld,
@@ -266,9 +276,11 @@ internal fun VlcTvheadendPlaybackSurface(
         appliedVideoVisualGate = gate
         controller.refreshEffectiveOverrides(preservePosition = !source.isLive)
     }
-    var resizeKey by remember(playbackKey) { mutableStateOf("fit") }
-    var aspectKey by remember(playbackKey) { mutableStateOf("auto") }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(1f) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(playbackKey) { mutableStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(controller)
@@ -318,7 +330,7 @@ internal fun VlcTvheadendPlaybackSurface(
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
         // Timeshift owns Rewind/Forward while it buffers a live channel; media keys act with a panel open too.
-        if (source.isLive && handleTimeshiftMediaKey(event, snapshot.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
+        if (source.isLive && handleTimeshiftMediaKey(event, snapshotState.value.positionMs, seekJumpMs) { osd.reveal() }) return@osdKeys true
         // Shared remote handling (PlayerOsdKeys); only the actions below are VLC's own.
         handlePlayerOsdKey(
             event.key, event.type == KeyEventType.KeyDown,
@@ -386,20 +398,21 @@ internal fun VlcTvheadendPlaybackSurface(
             pinchZoom = if (audioOnlyContent) null else PlayerPinchZoom(
                 key = controller,
                 enabled = panel == UnifiedPlayerPanel.NONE,
-                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor),
+                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() },
                 onChanged = {
                     resizeKey = "fit"
                     aspectKey = "auto"
                     zoomFactor = it.zoom
-                    controller.setVideoPresentation(resizeKey, null, zoomFactor)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
         val tvhVlcPlan = controller.audioSession.outputPlan()
         LaunchedEffect(tvhVlcPlan.needsMpv, tvhVlcPlan.mode) {
-            if (tvhVlcPlan.needsMpv && com.ambient.tv.ui.player.AudioEngineRedirectGuard.once(source.url)) {
-                onRendererSelected("mpv", if (source.isLive) snapshot.positionMs else seek.positionMs, false)
+            if (tvhVlcPlan.needsMpv && BackgroundPlaybackSession.tryAudioRedirect(controller, source.url)) {
+                onRendererSelected("mpv", if (source.isLive) snapshotState.value.positionMs else seek.positionMs, false)
             }
         }
         PlaybackPerformanceNotice(vlcLoadHint(controller, snapshot, controller.deinterlaceMode != "off"))
@@ -419,6 +432,7 @@ internal fun VlcTvheadendPlaybackSurface(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -426,6 +440,11 @@ internal fun VlcTvheadendPlaybackSurface(
         val selectedAudioLabel = controller.audioTracks()
             .firstOrNull { it.first == controller.currentAudioTrackId() }
             ?.second
+        val osdPosition = remember(snapshotState, seek, source.isLive) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                if (source.isLive) snapshotState.value.positionMs else seek.positionMs
+            }
+        }
         com.ambient.tv.ui.player.PublishPlayerOsd(LiveOsdModel(
             source = source,
             channel = channel,
@@ -434,7 +453,8 @@ internal fun VlcTvheadendPlaybackSurface(
             artworkFallbackUrls = panelArtworkFallbackUrls,
             nowEvent = nowEvent,
             nextEvent = nextEvent,
-            positionMs = if (source.isLive) snapshot.positionMs else seek.positionMs,
+            positionMs = 0L,
+            positionState = osdPosition,
             durationMs = snapshot.durationMs,
             playing = snapshot.isPlaying,
             loading = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
@@ -450,7 +470,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 snapshot.runtimeStats?.audioFormatLabel() ?: selectedAudioLabel,
             ),
             seekJumpMs = seekJumpMs,
-            svpBadge = com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState),
+            svpState = snapshot.svpState,
             audioBadge = com.ambient.tv.ui.player.audioOutputBadge(controller.audioSession),
             onTogglePlayback = BackgroundPlaybackSession::userToggle,
             onSeekBy = { delta -> userSeekBy(delta); controlsVisible = true },
@@ -458,6 +478,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },
@@ -487,9 +508,9 @@ internal fun VlcTvheadendPlaybackSurface(
                 aspectKey = aspectKey,
                 zoomFactor = zoomFactor,
                 speed = speed,
-                onScalingChanged = { resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onAspectChanged = { aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onZoomChanged = { zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onScalingChanged = { panX = 0f; panY = 0f; resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
                 onSpeedChanged = if (source.isLive || controller.bitstreamPermitted) null else ({ v -> speed = v; controller.setSpeed(v) }),
                 audioOptions = audioOptions,
                 selectedAudio = selectedAudio,
@@ -500,7 +521,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 sleepTimer = sleepTimer,
                 onSleepChanged = { sleepTimer = it },
                 rendererKey = rendererKey,
-                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshot.positionMs else seek.positionMs, global) },
+                onRendererSelected = { key, global -> onRendererSelected(key, if (source.isLive) snapshotState.value.positionMs else seek.positionMs, global) },
                 infoLines = buildList {
                     add(stringResource(R.string.player_nerd_backend) to "VLC")
                     add(stringResource(R.string.player_playback_info) to (source.streamProfile ?: if (source.isLive) "Live TV" else "Recording"))
@@ -527,7 +548,7 @@ internal fun VlcTvheadendPlaybackSurface(
                         formatNerdBytes(stats.readBytes)?.let { add(stringResource(R.string.player_nerd_input_read) to it) }
                         formatNerdBytes(stats.demuxReadBytes)?.let { add(stringResource(R.string.player_nerd_demux_read) to it) }
                     }
-                    add(stringResource(R.string.player_info_audio_output) to if (controller.bitstreamPermitted) "HDMI Passthrough angefordert" else "PCM")
+                    add(stringResource(R.string.player_info_audio_output) to if (controller.bitstreamPermitted) stringResource(R.string.diag_mode_passthrough) else "PCM")
                     (snapshot.runtimeStats?.audioFormatLabel() ?: audioOptions.firstOrNull { it.first == selectedAudio }?.second)?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.player_audio) to it) }
                     snapshot.runtimeStats?.let { stats ->
                         formatNerdBitrate(stats.audioBitrateBitsPerSecond)?.let { add(stringResource(R.string.player_nerd_audio_bitrate) to it) }
@@ -542,8 +563,3 @@ internal fun VlcTvheadendPlaybackSurface(
     }
     }
 }
-
-private fun formatVlcClock(epochSeconds: Long): String =
-    java.time.Instant.ofEpochSecond(epochSeconds).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-
-private fun formatVlcDuration(ms: Long): String = com.ambient.tv.ui.common.formatPlaybackClock(ms)

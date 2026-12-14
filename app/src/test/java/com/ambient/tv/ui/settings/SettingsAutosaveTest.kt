@@ -56,6 +56,22 @@ class SettingsAutosaveTest {
         org.junit.Assert.assertNotEquals(saved.editableValues(), draft.editableValues())
     }
 
+    @Test fun `source NextUp settings merge independent edits`() {
+        val draft = saved.copy(nextUp = saved.nextUp.copy(
+            smartTube = saved.nextUp.smartTube.copy(minimalEnabled = true),
+        ))
+        val stored = saved.copy(nextUp = saved.nextUp.copy(
+            smartTube = saved.nextUp.smartTube.copy(leadSeconds = 60),
+            monogram = saved.nextUp.monogram.copy(autoplay = true),
+            leadSeconds = 10,
+        ))
+        val merged = mergeStoredSettings(draft, saved, stored)
+        assertEquals(stored.nextUp.smartTube.copy(minimalEnabled = true), merged.nextUp.smartTube)
+        assertEquals(stored.nextUp.monogram, merged.nextUp.monogram)
+        assertEquals(10, merged.nextUpLeadSeconds)
+        org.junit.Assert.assertNotEquals(saved.editableValues(), draft.editableValues())
+    }
+
     @Test fun `accent colour is saved only once it is a complete hex value`() {
         assertEquals("#E5A00D", saved.copy(customAccentHex = "#12").deferredSettingsFrom(saved).customAccentHex)
         assertEquals("#123456", saved.copy(customAccentHex = "#123456").deferredSettingsFrom(saved).customAccentHex)

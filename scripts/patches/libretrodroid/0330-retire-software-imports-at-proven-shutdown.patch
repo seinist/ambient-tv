@@ -1,0 +1,35 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -245,6 +245,18 @@
+     bool close() noexcept {
+         if (gpuOwned_) return false;
+         destroy();
+         return true;
+     }
++    // Shutdown only: device-idle or device-loss proof permits destruction
++    // even if recording failed before the foreign release barrier. Unlike
++    // retireRead(), this must never authorize reuse by an external producer.
++    bool closeAfterDeviceRetired(bool deviceRetired) noexcept {
++        if (!deviceRetired) return !buffer_ && !image_ && !memory_ && !view_ && !gpuOwned_;
++        destroy();
++        gpuOwned_ = false;
++        releaseRecorded_ = false;
++        queueFamily_ = VK_QUEUE_FAMILY_IGNORED;
++        return true;
++    }
++
+     AHardwareBuffer* buffer() const noexcept { return buffer_; }
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1850,6 +1850,8 @@
+     softwareNormalizerPath.clear();
+     softwareNormalizer.setPresetPath("");
+     for (auto& source : softwareSources) {
+-        if (!source.retireRead(true) || !source.close()) return false;
++        // Only final teardown may discard an incomplete ownership ledger.
++        // Device-idle/loss was established above; no source is republished.
++        if (!source.closeAfterDeviceRetired(true)) return false;
+     }
+     softwareSourceNext = 0;

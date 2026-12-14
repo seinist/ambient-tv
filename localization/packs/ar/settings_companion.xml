@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">اقرن الأجهزة وتحكم في التلفزيون وانقل الحسابات والإعدادات واضبط الاتصالات.</string>
+    <string name="settings_companion_devices">الأجهزة والتحكم عن بُعد</string>
+    <string name="settings_companion_receiver">السماح بالاتصالات على هذا التلفزيون</string>
+    <string name="settings_companion_receiver_hint">يمكن للأجهزة المقترنة الاتصال أثناء فتح Ambient TV.</string>
+    <string name="settings_companion_transfer">نقل الحسابات والإعدادات</string>
+    <string name="settings_companion_transfer_hint">أرسل الحسابات أو الإعدادات أو أصوات القائمة؛ يؤكد الجهاز المستقبِل الاستيراد.</string>
+    <string name="settings_companion_network">التوفر والشبكة</string>
+    <string name="settings_companion_select_device">اتصال الجهاز: اختر جهازًا مقترنًا. طبّق التغييرات هنا باستخدام «حفظ الاتصال».</string>
+</resources>

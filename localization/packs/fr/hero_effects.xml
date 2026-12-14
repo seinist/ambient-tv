@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Aurore</string>
+    <string name="settings_home_hero_cinema">Lumière de cinéma</string>
+    <string name="settings_home_hero_prism">Prisme</string>
+    <string name="settings_home_hero_dusk">Crépuscule</string>
+    <string name="settings_home_hero_ember">Braise</string>
+    <string name="settings_home_hero_tide">Marée</string>
+    <string name="settings_home_hero_focus">Mise au point</string>
+    <string name="settings_home_hero_moon">Clair de lune</string>
+    <string name="settings_home_hero_mist">Brume</string>
+    <string name="settings_home_hero_candle">Lueur de bougie</string>
+    <string name="settings_home_hero_stardust">Poussière d’étoiles</string>
+    <string name="settings_home_hero_projector">Projecteur</string>
+    <string name="settings_home_hero_breath">Respiration chromatique</string>
+</resources>

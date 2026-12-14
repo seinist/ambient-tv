@@ -21,11 +21,29 @@ class PlaybackNerdStatsOverlayTest {
                 if (mode == null || mode == AudioOutputMode.PCM) {
                     assertEquals(null, bitstream)
                 } else {
-                    assertEquals("Active", bitstream?.value)
-                    assertTrue(model.audio.any { it.label == "Audio output" })
+                    assertEquals("Planned (unconfirmed)", bitstream?.value)
+                    assertTrue(model.audio.any { it.label == "Output plan" })
                 }
             }
         }
+    }
+
+    @Test fun mpvReportsObservedTransportAndWarnsWhenPlanDisagrees() {
+        fun bitstream(format: String?, mode: AudioOutputMode?) =
+            buildMpvNerdOverlayModel(MpvPlaybackSnapshot(audioOutputFormat = format),
+                audioOutputMode = mode).audio.singleOrNull { it.metricId == "bitstream" }
+        val encoded = bitstream("spdif-eac3 · 2 ch", AudioOutputMode.PASSTHROUGH)!!
+        assertEquals("spdif-eac3", encoded.value)
+        assertFalse(encoded.warn)
+        val failed = bitstream("s16 · stereo · 2 ch", AudioOutputMode.PASSTHROUGH)!!
+        assertEquals("PCM", failed.value)
+        assertTrue(failed.warn)
+        val unexpected = bitstream("spdif-dts · 2 ch", AudioOutputMode.PCM)!!
+        assertEquals("spdif-dts", unexpected.value)
+        assertTrue(unexpected.warn)
+        assertFalse(bitstream("spdif-ac3 · 2 ch", null)!!.warn)
+        assertEquals(null, bitstream("floatp · stereo · 2 ch", AudioOutputMode.PCM))
+        assertEquals("Planned (unconfirmed)", bitstream(null, AudioOutputMode.LOCAL_AC3)?.value)
     }
 
     @Test fun cadenceUsesActiveOutputAcrossBackends() {
@@ -61,7 +79,7 @@ class PlaybackNerdStatsOverlayTest {
         assertTrue(model.audio.any { it.label == "Audio underruns" && it.warn })
         assertTrue(model.system.any { it.value == "Media3" })
         assertTrue(model.system.any { it.label == "Display refresh" })
-        assertTrue(model.audio.any { it.label == "Audio output" && it.value == "PCM" })
+        assertTrue(model.audio.any { it.label == "Output plan" && it.value == "PCM" })
     }
 
     @Test

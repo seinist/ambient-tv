@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Menghaluskan kurva dan diagonal pada seni piksel; lebih berat</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Menghaluskan tepi diagonal sambil mempertahankan detail seni piksel</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Menghaluskan sudut dan garis diagonal dalam gim 2D</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Penghalusan tepi halus pada ukuran gambar apa pun</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Penskalaan lembut klasik dengan tepi piksel yang dicampur</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Penghalusan klasik untuk sprite dan latar bertekstur</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Tepi piksel membulat untuk gambar 2D yang lebih lembut</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Menghaluskan pola piksel kecil sambil mempertahankan garis tepi yang jelas</string>
+</resources>

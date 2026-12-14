@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Živá televize · Zvuk a video podle šířky</string>
+    <string name="live_profiles_hint">Samostatné výchozí hodnoty pro živé kanály podle šířky zdroje; použijí se při příštím spuštění kanálu.</string>
+    <string name="live_profiles_resolution">Šířka zdroje · libovolná výška</string>
+    <string name="live_profiles_section">Nastavení</string>
+    <string name="live_profiles_edit_renderer">Nastavení vykreslovače k úpravě</string>
+    <string name="live_profiles_inherited">Bez předvolby živé televize: použije se běžná předvolba pro tuto šířku, jinak globální výchozí hodnoty.</string>
+    <string name="live_profiles_active">Pro tuto šířku je uložena samostatná předvolba živé televize.</string>
+    <string name="live_profiles_reset">Použít běžnou předvolbu pro tuto šířku</string>
+</resources>

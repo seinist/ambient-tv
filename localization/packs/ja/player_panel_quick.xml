@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">次にも適用 …</string>
+    <string name="playback_profile_apply_more_hint">この映像・音声の値をシーズン、シリーズ、この幅のすべての動画、または既定として保持します。</string>
+    <string name="playback_profile_layers_many">%1$d レベルに保存済み</string>
+    <string name="playback_profile_layers_one">1 レベルに保存済み</string>
+    <string name="playback_profile_remember_section">保持またはリセット</string>
+    <string name="playback_profile_reset_title_hint">この動画に保存された内容を消去し、シーズン、シリーズ、幅、または既定の値が再び適用されます。確定するには 2 回押してください。</string>
+    <string name="player_quick_audio">音声トラック</string>
+    <string name="player_quick_change">クイック切替</string>
+    <string name="player_quick_format">画面フォーマット</string>
+    <string name="player_section_origin">この項目の値：%1$s</string>
+</resources>

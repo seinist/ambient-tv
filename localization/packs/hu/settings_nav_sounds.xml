@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Menühangok</string>
+    <string name="settings_nav_sounds_page_hint">Menühangok, hangerő és hangszerkesztő</string>
+    <string name="settings_nav_sounds_draft_hint">A módosítások a beállításaiddal együtt mentődnek. Az előnézet kikapcsolt menühangok esetén is működik.</string>
+</resources>

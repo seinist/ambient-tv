@@ -86,7 +86,7 @@ diff --git a/src/main/cpp/audiocallbackcontrols.h b/src/main/cpp/audiocallbackco
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/audiocallbackcontrols.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,63 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +
@@ -111,8 +111,14 @@ new file mode 100644
 +        bool preservePitch;
 +    };
 +
-+    void setSpeed(double value) noexcept { speed.store(value, std::memory_order_relaxed); }
-+    void setVolume(float value) noexcept { volume.store(value, std::memory_order_relaxed); }
++    // Invalid controls must never reach FIFO ratio math or SoundTouch.
++    // Keep the last valid value; legitimate finite gains (including inversion) are unchanged.
++    void setSpeed(double value) noexcept {
++        if (std::isfinite(value) && value > 0.0) speed.store(value, std::memory_order_relaxed);
++    }
++    void setVolume(float value) noexcept {
++        if (std::isfinite(value)) volume.store(value, std::memory_order_relaxed);
++    }
 +    void setPreservePitch(bool value) noexcept { preservePitch.store(value, std::memory_order_relaxed); }
 +
 +    Snapshot snapshot() const noexcept {
@@ -129,7 +135,7 @@ new file mode 100644
 +// Apply a single callback's volume after resampling. Muting still consumes the
 +// same audio and preserves the timing controller and time-stretcher state.
 +inline void applyAudioCallbackVolume(int16_t* output, int32_t frames, float volume) {
-+    if (frames <= 0 || volume == 1.0f) return;
++    if (frames <= 0 || !std::isfinite(volume) || volume == 1.0f) return;
 +    const auto samples = static_cast<std::size_t>(frames) * 2;
 +    if (volume == 0.0f) {
 +        std::fill_n(output, samples, int16_t{0});

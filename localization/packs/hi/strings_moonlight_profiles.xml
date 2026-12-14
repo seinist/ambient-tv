@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">वैश्विक डिफ़ॉल्ट</string>
+    <string name="moonlight_profile_scope">इसके लिए सेटिंग्स</string>
+    <string name="moonlight_profile_override">अलग प्रोफ़ाइल इस्तेमाल करें</string>
+    <string name="moonlight_profile_override_hint">इस PC के वैश्विक डिफ़ॉल्ट को बदलता है। बदलाव अगले कनेक्शन पर लागू होंगे।</string>
+</resources>

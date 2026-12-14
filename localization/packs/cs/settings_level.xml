@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_level">Zobrazená nastavení</string>
+    <string name="settings_level_simple">Základní</string>
+    <string name="settings_level_advanced">Pokročilá</string>
+    <string name="settings_level_expert">Expertní</string>
+    <string name="settings_add_group_games_files">Hry &amp; soubory</string>
+    <string name="settings_add_group_media_servers">Mediální servery</string>
+    <string name="settings_add_group_streaming">Streamování &amp; rádio</string>
+    <string name="settings_add_group_tv">TV</string>
+    <string name="settings_level_more_rows">Další nastavení v „%1$s“</string>
+    <string name="setup_step_choose">Vyberte systém</string>
+    <string name="setup_step_done">Hotovo</string>
+    <string name="setup_step_sign_in">Přihlásit se</string>
+</resources>

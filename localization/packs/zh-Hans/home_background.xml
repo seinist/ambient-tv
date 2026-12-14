@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">所有屏幕使用首页背景</string>
+    <string name="settings_home_background_everywhere_hint">在其他屏幕后方也显示首页效果；低性能模式下关闭。</string>
+    <string name="settings_focus_artwork_backdrop">内容图片背景</string>
+    <string name="settings_focus_artwork_backdrop_hint">在首页、媒体库和 YouTube 后方显示当前选中标题的图片。</string>
+</resources>

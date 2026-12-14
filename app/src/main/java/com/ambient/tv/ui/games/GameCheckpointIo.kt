@@ -1,7 +1,7 @@
 package com.ambient.tv.ui.games
 
 import android.util.Log
-import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
 
 /**
  * Captured bytes survive leaving the player. One process-wide writer preserves checkpoint
@@ -10,16 +10,21 @@ import java.util.concurrent.Executors
  */
 internal object GameCheckpointIo {
     private val queue = GameCheckpointQueue(
-        writer = Executors.newSingleThreadExecutor { task ->
+        writer = ScheduledThreadPoolExecutor(1) { task ->
             Thread(task, "GameCheckpointIO").apply { isDaemon = true }
-        },
+        }.apply { removeOnCancelPolicy = true },
         onFailure = { Log.w("GameCheckpointIO", "Could not persist game checkpoint", it) },
     )
 
-    fun <T> reserve(write: (T) -> Unit): GameCheckpointTicket<T> = queue.reserve(write)
+    fun <T> reserve(
+        targets: Set<GameCheckpointTarget>,
+        select: (T) -> Set<GameCheckpointTarget>,
+        captureFailure: (T) -> Throwable?,
+        write: (T, Set<GameCheckpointTarget>) -> Unit,
+    ): GameCheckpointTicket<T> = queue.reserve(targets, select, captureFailure, write)
 
-    fun execute(write: () -> Unit) = queue.execute(write)
+    fun execute(target: GameCheckpointTarget, write: () -> Unit) = queue.execute(target, write)
 
     /** Called only from the prepare-game IO dispatcher before reading a previous session. */
-    fun awaitPendingWrites() = queue.awaitPendingWrites()
+    fun awaitPendingWrites(targets: Set<GameCheckpointTarget>? = null) = queue.awaitPendingWrites(targets)
 }

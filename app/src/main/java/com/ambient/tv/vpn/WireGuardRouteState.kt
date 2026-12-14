@@ -4,5 +4,6 @@ sealed interface WireGuardRouteState {
     data object Idle : WireGuardRouteState
     data object Connecting : WireGuardRouteState
     data object Up : WireGuardRouteState
-    data class Failed(val message: String) : WireGuardRouteState
+    /** [missingConfig]: no complete profile or key is imported; retrying cannot help. */
+    data class Failed(val message: String, val missingConfig: Boolean = false) : WireGuardRouteState
 }

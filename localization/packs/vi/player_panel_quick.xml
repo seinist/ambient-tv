@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="playback_profile_apply_more">Áp dụng thêm cho …</string>
+    <string name="playback_profile_apply_more_hint">Giữ các giá trị hình ảnh và âm thanh này cho mùa, bộ phim, mọi video cùng độ rộng hoặc làm mặc định.</string>
+    <string name="playback_profile_layers_many">Đã lưu ở %1$d cấp</string>
+    <string name="playback_profile_layers_one">Đã lưu ở 1 cấp</string>
+    <string name="playback_profile_remember_section">Giữ hoặc đặt lại</string>
+    <string name="playback_profile_reset_title_hint">Quên những gì đã ghi nhớ cho video này; giá trị của mùa, bộ phim, độ rộng hoặc mặc định sẽ áp dụng lại. Nhấn hai lần để xác nhận.</string>
+    <string name="player_quick_audio">Rãnh âm thanh</string>
+    <string name="player_quick_change">Đổi nhanh</string>
+    <string name="player_quick_format">Định dạng hình</string>
+    <string name="player_section_origin">Giá trị của mục này: %1$s</string>
+</resources>

@@ -1,6 +1,8 @@
 package com.ambient.tv.spotify
 
+import com.ambient.tv.network.withBlockingHttpCancellation
 import com.ambient.tv.util.suspendResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -20,6 +22,7 @@ import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import java.io.IOException
@@ -178,7 +181,7 @@ class SpotifyWebApi @Inject constructor(
 
     suspend fun artist(token: String, id: String): SpotifyArtistDetail = withContext(Dispatchers.IO) {
         val artistRoot = get(token, "/artists/$id")
-        val albums = runCatching {
+        val albums = suspendResult {
             get(token, "/artists/$id/albums?include_groups=album,single&limit=30")["items"]
                 ?.jsonArray?.map { parseAlbum(it.jsonObject) }.orEmpty()
         }.getOrDefault(emptyList())
@@ -186,7 +189,7 @@ class SpotifyWebApi @Inject constructor(
         // Search endpoint as a best-effort replacement and keep only tracks that actually
         // contain this artist id. The page remains useful even if Search is unavailable.
         val artistName = artistRoot.str("name").orEmpty()
-        val tracks = runCatching {
+        val tracks = suspendResult {
             val q = java.net.URLEncoder.encode("artist:\"$artistName\"", "UTF-8")
             get(token, "/search?q=$q&type=track&limit=$SEARCH_LIMIT")["tracks"]?.jsonObject?.get("items")?.jsonArray
                 ?.mapNotNull { row -> runCatching { parseTrack(row.jsonObject) }.getOrNull() }
@@ -252,8 +255,8 @@ class SpotifyWebApi @Inject constructor(
             .header("Authorization", "Bearer $token")
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code == 204) return@withContext null
+        exchange(request) { response ->
+            if (response.code == 204) return@exchange null
             val raw = response.body.string().orEmpty()
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
             val root = json.parseToJsonElement(raw).jsonObject
@@ -278,7 +281,7 @@ class SpotifyWebApi @Inject constructor(
             .addQueryParameter("uri", uri).addQueryParameter("device_id", deviceId).build()
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
             .post("".toRequestBody("application/json".toMediaType())).build()
-        client.newCall(request).execute().use { response ->
+        exchange(request) { response ->
             if (!response.isSuccessful) throw apiException(response.code, response.message, response.body.string().orEmpty(), response.header("Retry-After"))
         }
     }
@@ -290,25 +293,43 @@ class SpotifyWebApi @Inject constructor(
         }.orEmpty()
     }
 
-    private fun put(token: String, path: String, jsonBody: String) {
+    private suspend fun put(token: String, path: String, jsonBody: String) {
         val body = jsonBody.toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("https://api.spotify.com/v1$path").header("Authorization", "Bearer $token").put(body).build()
-        client.newCall(request).execute().use { response ->
+        exchange(request) { response ->
             val raw = response.body.string().orEmpty()
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
         }
     }
 
-    private fun get(token: String, path: String): JsonObject = getUrl(token, "https://api.spotify.com/v1$path")
+    private suspend fun get(token: String, path: String): JsonObject = getUrl(token, "https://api.spotify.com/v1$path")
 
-    private fun getUrl(token: String, url: String): JsonObject {
+    private suspend fun getUrl(token: String, url: String): JsonObject {
         // Paging links come from API responses; the bearer token never goes to another host.
         require(url.toHttpUrlOrNull()?.let { it.isHttps && it.host == "api.spotify.com" } == true) { "Unexpected Spotify API URL" }
         val request = Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()
-        client.newCall(request).execute().use { response ->
+        return exchange(request) { response ->
             val raw = response.body.string().orEmpty()
             if (!response.isSuccessful) throw apiException(response.code, response.message, raw, response.header("Retry-After"))
-            return json.parseToJsonElement(raw).jsonObject
+            json.parseToJsonElement(raw).jsonObject
+        }
+    }
+
+    private suspend fun <T> exchange(request: Request, consume: (Response) -> T): T {
+        checkSpotifyRequestCurrent()
+        val call = client.newCall(request)
+        return withBlockingHttpCancellation(call::cancel) {
+            checkSpotifyRequestCurrent()
+            val result = try {
+                call.execute().use(consume)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                checkSpotifyRequestCurrent()
+                throw error
+            }
+            checkSpotifyRequestCurrent()
+            result
         }
     }
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Avanzado</string>
+    <string name="companion_connect">Conectar</string>
+    <string name="companion_detail_connection">Conexión</string>
+    <string name="companion_detail_connection_hint">VPN, puerto y Wake-on-LAN para este televisor. Solo es necesario si no se encuentra automáticamente o si hay que despertarlo.</string>
+    <string name="companion_details">Detalles</string>
+    <string name="companion_empty_body">Vincula este teléfono con tu televisor una sola vez. Después podrás controlarlo, enviarle contenido y transferir ajustes.</string>
+    <string name="companion_empty_title">Aún no hay ningún televisor vinculado</string>
+    <string name="companion_overview_connected">Conectado a %1$s</string>
+    <string name="companion_overview_disconnected">No conectado</string>
+    <string name="companion_overview_paired_count">Televisores vinculados: %1$d</string>
+    <string name="companion_pair_tv">Vincular un televisor</string>
+    <string name="companion_pairing_cant_scan">¿No puedes escanearlo? Introduce el código</string>
+    <string name="companion_pairing_compare_title">Compara los códigos</string>
+    <string name="companion_pairing_done">Listo</string>
+    <string name="companion_pairing_done_body">Ya puedes controlar el televisor, enviarle contenido y transferir ajustes.</string>
+    <string name="companion_pairing_done_title">Vinculado con %1$s</string>
+    <string name="companion_pairing_failed">No se pudo vincular. Crea un código nuevo en el televisor y vuelve a intentarlo.</string>
+    <string name="companion_pairing_found">Encontrado: %1$s</string>
+    <string name="companion_pairing_more">Más opciones</string>
+    <string name="companion_pairing_next_scan">Siguiente: escanea el código QR</string>
+    <string name="companion_pairing_no_tv_found">Aún no se ha encontrado ningún televisor. ¿Está abierto «Vincular teléfono» en el televisor y están ambos dispositivos en la misma red Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Abre Ambient TV en el televisor: Ajustes › Dispositivos y red › Vincular teléfono › «Vincular teléfono». El televisor mostrará un código QR y un código. Ambos dispositivos deben estar en la misma red Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Inicia la vinculación en el televisor</string>
+    <string name="companion_pairing_scan_title">Escanea el código QR del televisor</string>
+    <string name="companion_pairing_step">Paso %1$d de 3</string>
+    <string name="companion_pairing_title">Vincular un televisor</string>
+    <string name="companion_pairing_wait_tv">Esperando confirmación en el televisor…</string>
+    <string name="companion_qr_expires">Válido durante %1$s</string>
+    <string name="companion_qr_renew">Crear código nuevo</string>
+    <string name="companion_tv_controlled">%1$s está controlando este televisor</string>
+    <string name="companion_tv_no_phones">Aún no hay ningún teléfono vinculado.</string>
+    <string name="companion_tv_paired_phones">Teléfonos vinculados</string>
+    <string name="companion_tv_status_off">La recepción está desactivada: los teléfonos no pueden conectarse. «Vincular teléfono» la activa.</string>
+    <string name="companion_tv_status_on">Recepción activa · Teléfonos vinculados: %1$d</string>
+</resources>

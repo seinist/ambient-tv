@@ -25,24 +25,34 @@
 #   ./build.sh cores-key [--manual]  # configure signing or prepare the key for a browser upload
 #   ./build.sh cores-release      # build and publish all signed Libretro cores
 #   ./build.sh cores-status       # show recent Core workflow runs
-#   ./build.sh cores-rename-releases [--apply] # normalize release titles, never tags/assets
+#   ./build.sh cores-rename-releases [--apply] # normalize core/shader release titles, never tags/assets
 #   ./build.sh nnedi3-shaders # pre-bundle additional NNEDI3 win8x4/win8x6 assets
 #   ./build.sh clean-mpv      # rebuild native MPV libraries from scratch
 #   ./build.sh gen-keystore   # create keystore/release.jks
+#   ./build.sh lang-packs [tag,...|all]       # signed language packs into dist/lang-packs (DEBUG=1: debug key)
+#   ./build.sh lang-packs-push [tag,...|all]  # build + adb push to /sdcard/Download for "install from file"
+#   ./build.sh lang-packs-publish <v-tag>     # GitHub workflow: publish packs for a released app version
 #   ./build.sh deps-check [key]  # check Gradle Maven catalog pins (stable by default)
 #   ./build.sh build-deps [key]  # update Maven pins, compile/test, rollback on failure
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
-#   ./build.sh cores-update [id[,id...]] # update emulator core pins only
-#   ./build.sh libs-check [svp|monogram|libretro]  # check managed libraries, or only one
-#   ./build.sh libs-update [svp|monogram|libretro] # update pins/assets/lockfile (no native build)
-#                               #                               # includes Monogram and LibretroDroid; cores use their own updater
+#   ./build.sh cores-update [id[,id...]] # validate native builds and update core pins
+#   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
+#   ./build.sh libs-check [svp|monogram|libretro|moonlight]  # check managed libraries, or only one
+#   ./build.sh libs-update [svp|monogram|libretro|moonlight] # update pins/assets/lockfile (no native build)
+#                               # includes Monogram, LibretroDroid and Moonlight; cores use their own updater
+#                               # Moonlight remains pinned when a reviewed patch no longer applies.
 #
 # Environment overrides:
 #   MONOGRAM_NATIVE=1         Include Monogram in debug or single-ABI APKs (GPL distribution).
 #   MONOGRAM_NATIVE=0         Omit Monogram from ./build.sh release.
+#   MOONLIGHT_NATIVE=1        Include the native Moonlight/Sunshine GameStream client (GPL-3.0).
+#                             Default for release and release-arm. Set to 0 to omit it.
+#                             Pinned sources are prepared automatically when enabled.
 #   MONOGRAM_ABIS="arm64-v8a" Restrict standalone Monogram native build to ABI(s).
 #   SKIP_MPV_NATIVE=1         Do not build/check MPV before Android artifacts.
+#   RESET_GRADLE_CACHE=1     Explicitly discard project Gradle state (troubleshooting only).
+#   GRADLE_CONFIGURATION_CACHE=1  Opt in to configuration cache (experimental).
 #   REBUILD_MPV=1             Force rebuilding MPV even when .so files exist.
 #   REBUILD_SVP=1             Run SVP tests/build even when the runtime is cached.
 #   SVP_ABIS="arm64-v8a"      Restrict a standalone SVP build (default: all four).
@@ -56,6 +66,7 @@
 #   REFRESH_YOUTUBE_ENGINE=1  Developer-only: test independent upstream heads instead of pinned pair.
 #   SKIP_NNEDI3_VENDOR=1     Do not pre-bundle additional NNEDI3 shader assets.
 #   ADB_DEVICE=<ip[:port]>     Wireless ADB target for *-adb modes (default port 5555).
+#   LANG_BUILTIN=all          Build every UI language into the APK instead of language packs.
 #   PRIVATE_KEYS=1            Private release: build the account keys from private-keys.env
 #                             (git-ignored; template: private-keys.env.example) into the APK.
 #                             Settings then hide those inputs. PRIVATE_KEYS=<file> uses another
@@ -76,6 +87,19 @@
 #   Expected keys: storeFile, storePassword, keyAlias, keyPassword.
 
 set -euo pipefail
+
+# PyGObject's warning category cannot be resolved during Python startup.
+if [[ "${PYTHONWARNINGS:-}" == *:PyGIDeprecationWarning* ]]; then
+    IFS=, read -r -a python_warning_filters <<< "$PYTHONWARNINGS"
+    PYTHONWARNINGS=
+    for python_warning_filter in "${python_warning_filters[@]}"; do
+        case "$python_warning_filter" in
+            *:*:PyGIDeprecationWarning|*:*:PyGIDeprecationWarning:*) continue ;;
+        esac
+        PYTHONWARNINGS+="${PYTHONWARNINGS:+,}$python_warning_filter"
+    done
+    export PYTHONWARNINGS
+fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
@@ -270,7 +294,9 @@ ensure_android_sdk() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     if [[ -n "$sdk" ]]; then
         [[ -d "$sdk" ]] || fail "ANDROID_HOME/ANDROID_SDK_ROOT does not exist: $sdk"
-        printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        if ! cmp -s <(printf 'sdk.dir=%s\n' "$sdk") "$ROOT_DIR/local.properties"; then
+            printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        fi
         return 0
     fi
 
@@ -403,6 +429,7 @@ ensure_root_build_kts() {
 verify_build_toolchain_matrix() {
     local catalog="$ROOT_DIR/gradle/libs.versions.toml"
     local wrapper="$ROOT_DIR/gradle/wrapper/gradle-wrapper.properties"
+    local gradle_version
     [[ -f "$catalog" ]] || fail "Missing Gradle version catalog: $catalog"
     [[ -f "$wrapper" ]] || fail "Missing Gradle wrapper properties: $wrapper"
     # AGP and KSP are checked by Gradle plugin resolution/compilation; do not pin
@@ -410,9 +437,11 @@ verify_build_toolchain_matrix() {
     grep -Eq '^agp[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid AGP catalog pin."
     grep -Eq '^kotlin[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Kotlin catalog pin."
     grep -Eq '^ksp[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid KSP catalog pin."
-    grep -Eq '^hilt[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Hilt catalog pin."
-    grep -F 'gradle-9.8.1-bin.zip' "$wrapper" >/dev/null || fail "Unexpected Gradle wrapper. Expected Gradle 9.8.1."
+    grep -Eq '^hilt[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+(\.[0-9]+)?([.-][A-Za-z0-9.-]+)?"' "$catalog" || fail "Invalid Hilt catalog pin."
+    gradle_version=$(sed -nE 's#^distributionUrl=.*/gradle-([0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9.-]+)?)-(bin|all)\.zip[[:space:]]*$#\1#p' "$wrapper")
+    [[ -n "$gradle_version" && "$gradle_version" != *$'\n'* ]] || fail "Invalid Gradle distributionUrl in $wrapper."
     grep -F 'alias(libs.plugins.android.library) apply false' "$ROOT_DIR/build.gradle.kts" >/dev/null || fail "Android library plugin is not aligned to the AGP catalog pin."
+    printf '%s\n' "$gradle_version"
 }
 
 require_project() {
@@ -420,9 +449,13 @@ require_project() {
     disable_legacy_gradle_shadow_files
     verify_kotlin_dsl_entrypoints
     ensure_root_build_kts
-    rm -rf "$ROOT_DIR/.gradle"
-    verify_build_toolchain_matrix
-    log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle 9.8.1 / JVM bytecode 17"
+    if [[ "${RESET_GRADLE_CACHE:-0}" == 1 ]]; then
+        log "Explicit Gradle project cache reset"
+        rm -rf "$ROOT_DIR/.gradle"
+    fi
+    local gradle_version
+    gradle_version=$(verify_build_toolchain_matrix)
+    log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle $gradle_version / JVM bytecode 17"
     [[ -f "$APP_GRADLE" ]] || fail "Run this script from the Ambient TV project root. Missing app/build.gradle.kts."
     [[ -x "$ROOT_DIR/gradlew" ]] || chmod +x "$ROOT_DIR/gradlew"
     [[ -x "$ROOT_DIR/gradlew" ]] || fail "gradlew is not executable."
@@ -432,27 +465,25 @@ require_project() {
 
 mpv_libs_ready() {
     bash "$ROOT_DIR/scripts/prepare_local_audio.sh" --check "${SUPPORTED_ABIS[@]}" || return 1
-    local abi marker expected_ref
+    . "$ROOT_DIR/scripts/mpv_runtime_stamp.sh" || return 1
+    local abi marker expected_ref ffmpeg_ref ffmpeg_commit pipeline=0 svp_hash shim_hash patch_hash
     marker="$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
     expected_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
+    ffmpeg_ref="${FFMPEG_REF:-$(external_version FFMPEG_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "mpv_android_ref=${expected_ref}" "$marker" >/dev/null || return 1
-    local built_abis
-    built_abis="$(sed -n 's/^abis=//p' "$marker")"
-    for abi in "${SUPPORTED_ABIS[@]}"; do
-        [[ " $built_abis " == *" $abi "* ]] || return 1
-    done
+    ffmpeg_commit="$(sed -n 's/^ffmpeg_commit=//p' "$marker")"
+    [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || return 1
     if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
+        pipeline=1
         grep -Fx 'vulkan_pipeline=1' "$marker" >/dev/null || return 1
     fi
+    svp_hash="$(svp_adapter_hash mpv)" || return 1
+    shim_hash="$(mpv_shim_hash)" || return 1
+    patch_hash="$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" || return 1
     for abi in "${SUPPORTED_ABIS[@]}"; do
-        local dir="$ROOT_DIR/app/src/main/jniLibs/$abi"
-        [[ -s "$dir/libmpv.so" && -s "$dir/libambientmpv.so" ]] || return 1
-        [[ -f "$dir/.svp-mpv" && "$(<"$dir/.svp-mpv")" == "$(svp_adapter_hash mpv)" ]] || return 1
-        # The JNI shim is compiled with the runtime; a changed shim source needs a rebuild.
-        [[ -f "$dir/.projectm-pcm" ]] || return 1
-        [[ -f "$dir/.ambientmpv-src" && "$(<"$dir/.ambientmpv-src")" == "$(mpv_shim_hash)" ]] || return 1
-        [[ -f "$dir/.mpv-patches" && "$(<"$dir/.mpv-patches")" == "$(bash "$ROOT_DIR/scripts/mpv_patch_hash.sh")" ]] || return 1
+        mpv_runtime_ready "$ROOT_DIR/app/src/main/jniLibs/$abi" "$pipeline" "$expected_ref" \
+            "$ffmpeg_ref" "$ffmpeg_commit" "$svp_hash" "$shim_hash" "$patch_hash" || return 1
     done
     return 0
 }
@@ -489,6 +520,7 @@ build_mpv() {
     else
         "$MPV_SCRIPT"
     fi
+    mpv_libs_ready || fail "MPV build finished without matching per-ABI runtime markers"
     verify_mpv_libs
 }
 
@@ -545,7 +577,7 @@ youtube_engine_ready() {
     local shared="$ROOT_DIR/third_party/smarttube/SharedModules"
     [[ -f "$engine_version" ]] || return 1
     [[ -d "$msc/.git" && -d "$shared/.git" ]] || return 1
-    grep -Fx 'COMPAT_PATCHSET=live-v113' "$engine_version" >/dev/null || return 1
+    grep -Fx 'COMPAT_PATCHSET=live-v117' "$engine_version" >/dev/null || return 1
     grep -Fx 'BUILD_INTEGRATION=host-wrappers-live-patch' "$engine_version" >/dev/null || return 1
     grep -Fx 'JVM_TARGET=17' "$engine_version" >/dev/null || return 1
     grep -Fx 'CRONET=143.7445.0' "$engine_version" >/dev/null || return 1
@@ -591,6 +623,18 @@ ensure_monogram_native() {
     MONOGRAM_ABIS="$selected" bash "$MONOGRAM_BUILD_SCRIPT"
 }
 
+moonlight_native_enabled() {
+    case "${MOONLIGHT_NATIVE:-0}" in 1|true|TRUE|True) return 0 ;; *) return 1 ;; esac
+}
+
+# Moonlight/Sunshine: the pinned, patched upstream release (third_party/moonlight-android), only
+# when MOONLIGHT_NATIVE=1. Gradle reads the same variable and then builds :moonlight_native.
+ensure_moonlight_sources() {
+    moonlight_native_enabled || return 0
+    log "Preparing pinned Moonlight GameStream sources (MOONLIGHT_NATIVE=1, GPL-3.0)"
+    bash "$ROOT_DIR/scripts/fetch_moonlight_sources.sh" || fail "Moonlight sources could not be prepared."
+}
+
 # Games: the pinned, patched LibretroDroid module (third_party/libretrodroid).
 ensure_libretrodroid() {
     "$ROOT_DIR/scripts/fetch_libretrodroid.sh" || fail "LibretroDroid could not be prepared."
@@ -620,11 +664,8 @@ ensure_youtube_engine() {
         return 0
     fi
     [[ -x "$YOUTUBE_ENGINE_SCRIPT" ]] || chmod +x "$YOUTUBE_ENGINE_SCRIPT"
-    rm -rf "$ROOT_DIR/.gradle" "$ROOT_DIR/build" "$ROOT_DIR/app/build"
-    rm -rf "$ROOT_DIR/smarttube_wrappers/youtubeapi/build" \
-           "$ROOT_DIR/smarttube_wrappers/sharedutils/build" \
-           "$ROOT_DIR/smarttube_wrappers/mediaserviceinterfaces/build" \
-           "$ROOT_DIR/smarttube_wrappers/j2v8/build"
+    # Gradle tracks the patched sources and wrapper build files. Preserve its
+    # execution history and unrelated app outputs when refreshing the engine.
     "$YOUTUBE_ENGINE_SCRIPT"
     youtube_engine_ready || fail "SmartTube live-patch integration did not validate after preparation."
     log "SmartTube live-patch integration ready (catalog AGP/Kotlin/JVM 17)"
@@ -767,35 +808,24 @@ ensure_vlc_vulkan() {
     [[ "${SKIP_VLC_VULKAN:-0}" == 1 ]] && return 0
     local artifact="$ROOT_DIR/app/libs/libvlc-vulkan.aar"
     if [[ "${REBUILD_VLC_VULKAN:-0}" != 1 && -s "$artifact" ]]; then
-        local abi complete=1
-        local vlc_source_hash
-        vlc_source_hash="$(bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)"
-        for abi in "${SUPPORTED_ABIS[@]}"; do
-            [[ -f "$ROOT_DIR/app/libs/.vlc-source-$abi" && "$(<"$ROOT_DIR/app/libs/.vlc-source-$abi")" == "$vlc_source_hash" ]] || complete=0
-            unzip -l "$artifact" "jni/$abi/libvlcjni.so" | grep -q "jni/$abi/libvlcjni.so" || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.projectm-pcm-vlc-$abi" ]] || complete=0
-            [[ -f "$ROOT_DIR/app/libs/.svp-vlc-$abi" && "$(<"$ROOT_DIR/app/libs/.svp-vlc-$abi")" == "$(svp_adapter_hash vlc)" ]] || complete=0
-        done
-        if [[ "$complete" == 1 ]]; then
-            if [[ "${VLC_DEX_MODULE:-0}" != 1 ]] || python3 "$ROOT_DIR/scripts/check_vlc_shared_native.py" "$artifact" --abis "${SUPPORTED_ABIS[*]}"; then
-                return 0
-            fi
-            log "Cached VLC is missing required shared native exports; rebuilding"
+        local vlc_source_hash vlc_toolchain_hash vlc_svp_hash
+        if vlc_source_hash="$(VLC_EXPERIMENTAL_AHB=1 bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --hash)" &&
+           vlc_toolchain_hash="$(VLC_EXPERIMENTAL_AHB=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh" --toolchain-hash)" &&
+           vlc_svp_hash="$(svp_adapter_hash vlc)" &&
+           python3 "$ROOT_DIR/scripts/vlc_runtime_receipt.py" check "$ROOT_DIR/app/libs" \
+               "$vlc_source_hash" "$vlc_toolchain_hash" "$vlc_svp_hash" 1 "${SUPPORTED_ABIS[@]}"; then
+            return 0
         fi
     fi
     log "Building Vulkan-enabled LibVLC for ${SUPPORTED_ABIS[*]}"
-    bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
+    VLC_EXPERIMENTAL_AHB=1 VLC_INSTALL_APP=1 VLC_VULKAN_ABIS="${SUPPORTED_ABIS[*]}" bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
 }
 
 svp_adapter_hash() {
     bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash "$1"
 }
 
-# Release-only native size optimization. Source jniLibs are restored after each build,
-# so debug builds keep the original symbols while release artifacts get stripped copies.
-NATIVE_RELEASE_BACKUP_DIR=""
-NATIVE_RELEASE_STRIP_TOOL=""
-
+# Release symbol stripping runs on AGP output, never on source jniLibs.
 find_native_strip_tool() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     local ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
@@ -841,80 +871,6 @@ find_native_strip_tool() {
     fi
     return 1
 }
-# Every packaged .so. FFmpeg is built with --disable-stripping, and SVP keeps its
-# symtab, so the allow-list used to miss libambientsvp.so and libc++_shared.so.
-native_release_library_selected() {
-    [[ "$(basename "$1")" == *.so ]]
-}
-
-human_bytes() {
-    local bytes="$1"
-    if command -v numfmt >/dev/null 2>&1; then
-        numfmt --to=iec-i --suffix=B "$bytes"
-    else
-        printf '%s bytes\n' "$bytes"
-    fi
-}
-
-prepare_native_release_libs() {
-    [[ -z "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-
-    NATIVE_RELEASE_STRIP_TOOL="$(find_native_strip_tool || true)"
-    if [[ -z "$NATIVE_RELEASE_STRIP_TOOL" ]]; then
-        warn "NDK llvm-strip not found; release build continues without manual native stripping."
-        return 0
-    fi
-
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    [[ -d "$jni_root" ]] || return 0
-    NATIVE_RELEASE_BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ambient-tv-native.XXXXXX")"
-
-    local before=0 after=0 count=0 so rel size_before size_after backup
-    while IFS= read -r -d '' so; do
-        native_release_library_selected "$so" || continue
-        rel="${so#$jni_root/}"
-        backup="$NATIVE_RELEASE_BACKUP_DIR/$rel"
-        mkdir -p "$(dirname "$backup")"
-        cp -p "$so" "$backup"
-        size_before="$(wc -c < "$so")"
-        before=$((before + size_before))
-
-        if "$NATIVE_RELEASE_STRIP_TOOL" --strip-unneeded "$so" >/dev/null 2>&1; then
-            size_after="$(wc -c < "$so")"
-            after=$((after + size_after))
-            count=$((count + 1))
-            printf '    %-48s %10s -> %10s\n' "$rel" "$(human_bytes "$size_before")" "$(human_bytes "$size_after")"
-        else
-            cp -p "$backup" "$so"
-            after=$((after + size_before))
-            warn "Could not strip $rel; keeping original library."
-        fi
-    done < <(find "$jni_root" -type f -name '*.so' -print0)
-
-    if (( count > 0 )); then
-        local saved=$((before - after))
-        log "Native release strip: $count libraries, $(human_bytes "$before") -> $(human_bytes "$after") (saved $(human_bytes "$saved"))"
-    else
-        rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-        NATIVE_RELEASE_BACKUP_DIR=""
-    fi
-}
-
-restore_native_release_libs() {
-    [[ -n "$NATIVE_RELEASE_BACKUP_DIR" && -d "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    local backup rel dest
-    while IFS= read -r -d '' backup; do
-        rel="${backup#$NATIVE_RELEASE_BACKUP_DIR/}"
-        dest="$jni_root/$rel"
-        mkdir -p "$(dirname "$dest")"
-        cp -p "$backup" "$dest"
-    done < <(find "$NATIVE_RELEASE_BACKUP_DIR" -type f -name '*.so' -print0)
-    rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-    NATIVE_RELEASE_BACKUP_DIR=""
-    log "Restored unstripped native libraries for debug/development builds"
-}
-
 # PRIVATE_KEYS=1 -> private-keys.env in the repository; any other non-empty value is a path.
 private_keys_file() {
     local choice="${PRIVATE_KEYS:-}"
@@ -926,28 +882,31 @@ private_keys_file() {
     printf '%s' "$file"
 }
 
+run_gradle() {
+    local -a options=()
+    # CI is intentionally isolated; local builds reuse the warm Gradle daemon.
+    if [[ -n "${CI:-}" ]]; then options+=(--no-daemon); fi
+    if [[ "${GRADLE_CONFIGURATION_CACHE:-0}" == 1 ]]; then
+        options+=(--configuration-cache)
+    else
+        options+=(--no-configuration-cache)
+    fi
+    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "$@"
+}
+
 run_release_gradle() {
-    # Resolved before set +e below, so a missing key file still stops the build.
-    local keys_file
-    keys_file="$(private_keys_file)" || exit 1
-    prepare_native_release_libs
-    local rc=0
-    set +e
+    local keys_file strip_tool
+    keys_file="$(private_keys_file)" || return 1
+    strip_tool="$(find_native_strip_tool || true)"
     local -a strip_args=()
-    [[ -n "$NATIVE_RELEASE_STRIP_TOOL" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$NATIVE_RELEASE_STRIP_TOOL")
+    [[ -n "$strip_tool" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$strip_tool")
     if [[ -n "$keys_file" ]]; then
         strip_args+=("-PprivateKeysFile=$keys_file")
         log "Private build: account keys from $keys_file are built in (do not publish this APK)"
     fi
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" "${strip_args[@]}" "$@"
-    rc=$?
-    set -e
-    restore_native_release_libs
-    return "$rc"
+    run_gradle "${strip_args[@]}" "$@"
 }
 
-# Safety net: never leave release-stripped binaries in the development source tree.
-trap restore_native_release_libs EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -1027,7 +986,7 @@ sign_release_apk() {
 
 verify_gradle_build_graph() {
     log "Verifying active Gradle build graph and SmartTube JVM targets"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" "$@" verifySmartTubeBuildGraph
+    run_gradle "$@" verifySmartTubeBuildGraph
 }
 
 prepare_nnedi3_quality_ladder() {
@@ -1042,11 +1001,18 @@ prepare_nnedi3_quality_ladder() {
     fi
 }
 
+verify_frame_transport_apk() {
+    local strip_tool
+    strip_tool="$(find_native_strip_tool || true)"
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$1" "$ROOT_DIR/app/src/main/jniLibs" "${@:2}" --strip-tool "$strip_tool"
+}
+
 build_debug() {
     ensure_monogram_native "${SUPPORTED_ABIS[*]}"
     prepare_nnedi3_quality_ladder
     ensure_spotify
     ensure_libretrodroid
+    ensure_moonlight_sources
     ensure_librashader_native "${SUPPORTED_ABIS[*]}"
     ensure_youtube_engine
     ensure_mpv
@@ -1054,7 +1020,7 @@ build_debug() {
     ensure_projectm
     verify_gradle_build_graph
     log "Building Ambient TV DEBUG APK"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" assembleDebug
+    run_gradle assembleDebug
     mkdir -p "$DIST_DIR"
     local debug_dir="$ROOT_DIR/app/build/outputs/apk/debug"
     local src name code metadata label dest
@@ -1067,6 +1033,7 @@ build_debug() {
     label="$(apk_version_label "$name" "$code")"
     dest="$DIST_DIR/ambient-tv-debug-${label}.apk"
     [[ -n "$src" && -f "$src" ]] || fail "Debug APK was not created under $debug_dir"
+    verify_frame_transport_apk "$src"
     cp "$src" "$dest"
     log "Debug APK: ${dest#$ROOT_DIR/}"
 }
@@ -1083,7 +1050,19 @@ package_release_variant_output() {
             fail "APK metadata does not match the reserved build version."
     fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
+    python3 "$ROOT_DIR/scripts/check_optional_shader_assets.py" \
+        --source "$ROOT_DIR/app/src/main/assets/games/slang" --apk "$src"
 
+    local expected_native_abis
+    case "$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')" in
+        arm64|arm64-v8a) expected_native_abis=arm64-v8a ;;
+        armv7|armeabi-v7a) expected_native_abis=armeabi-v7a ;;
+        x86) expected_native_abis=x86 ;;
+        x86_64) expected_native_abis=x86_64 ;;
+        universal) expected_native_abis=arm64-v8a,armeabi-v7a,x86,x86_64 ;;
+        *) fail "Unknown native APK variant: $variant" ;;
+    esac
+    verify_frame_transport_apk "$src" "$expected_native_abis"
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
@@ -1110,6 +1089,25 @@ package_release_variant_output() {
         warn "No complete signing config (env or keystore.properties) found; ${variant} APK remains unsigned."
         log "Unsigned ${variant} APK: ${unsigned_dest#$ROOT_DIR/}"
     fi
+    keep_r8_mapping "$suffix" "$label"
+}
+
+# Crash and ANR reports from release builds name only obfuscated classes
+# ("r8-map-id-<hash>"); retrace needs exactly this build's mapping. R8 overwrites
+# app/build/outputs/mapping on every build, so keep one copy per packaged APK.
+keep_r8_mapping() {
+    local suffix="$1" label="$2"
+    local mapping="$ROOT_DIR/app/build/outputs/mapping/release/mapping.txt"
+    if [[ ! -f "$mapping" ]]; then
+        warn "No R8 mapping found; crash stacks of this build cannot be resolved."
+        return 0
+    fi
+    local id dest
+    id="$(sed -nE 's/^# pg_map_id: ([0-9a-f]+).*/\1/p' "$mapping" | head -n 1)"
+    mkdir -p "$DIST_DIR/mappings"
+    dest="$DIST_DIR/mappings/ambient-tv-${suffix}-${label}${id:+-${id:0:12}}.txt"
+    cp "$mapping" "$dest"
+    log "R8 mapping: ${dest#$ROOT_DIR/}"
 }
 
 # Only APKs produced by this invocation are eligible; stale dist artifacts must not leak in.
@@ -1150,6 +1148,7 @@ build_release_variant() {
     ensure_monogram_native "$abi_mode"
     ensure_spotify
     ensure_libretrodroid
+    ensure_moonlight_sources
     ensure_librashader_native "$abi_mode"
     ensure_youtube_engine
     ensure_mpv
@@ -1261,6 +1260,7 @@ build_release_variant_adb() {
 
 build_release() {
     local abi_mode="${1:-all}"
+    local -x MOONLIGHT_NATIVE="${MOONLIGHT_NATIVE-1}"
     local -a variants=(ARM64 ARMV7 X86 X86_64)
     local -a release_abis=("${SUPPORTED_ABIS[@]}")
     if [[ "$abi_mode" == arm-only ]]; then
@@ -1269,8 +1269,9 @@ build_release() {
         # Bash locals are dynamically scoped: every preparation and cache check
         # in this release sees the same ABI set. Environment overrides are also
         # local to the function, so subsequent full builds remain unchanged.
+        # Native runtimes (MPV/FFmpeg, SVP, LibVLC) read SUPPORTED_ABIS; build only what ships.
         local -a SUPPORTED_ABIS=("${release_abis[@]}")
-        local -x MPV_ANDROID_ABIS="${release_abis[*]}"
+        local -x MPV_ANDROID_ABIS="arm64 armv7l"
         local -x MPV_VULKAN_ABIS="arm64 armv7l"
         local -x PROJECTM_ABIS="arm64-v8a,armeabi-v7a"
         local -x PROJECTM_CACHE_PARTIAL=1
@@ -1290,6 +1291,7 @@ build_release() {
     prepare_nnedi3_quality_ladder
     ensure_spotify
     ensure_libretrodroid
+    ensure_moonlight_sources
     ensure_librashader_native "${release_abis[*]}"
     ensure_youtube_engine
     ensure_mpv
@@ -1310,9 +1312,6 @@ build_release() {
         local -a module_audit_args=()
         if [[ "${SKIP_VLC_VULKAN:-0}" != 1 ]]; then
             module_audit_args+=(--expect-vlc-external)
-        fi
-        if [[ "${VLC_DEX_MODULE:-0}" == 1 ]]; then
-            module_audit_args+=(--expect-vlc-dex)
         fi
         if [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]]; then
             module_audit_args+=(--expect-libretro-dex)
@@ -1402,7 +1401,7 @@ run_cores_command() {
         cores)
             shift
             local -a inputs=(-f publish=false)
-            local selected="" profile="baseline" abis="" comparison="none" core_ref="main" publish_experimental=false force_rebuild=false
+            local selected="" profile="baseline" abis="" comparison="none" core_ref="main" publish_experimental=false force_rebuild=false pgo_run_id="" pgo_sha256=""
             while [[ $# -gt 0 ]]; do
                 case "$1" in
                     --profile)
@@ -1411,6 +1410,12 @@ run_cores_command() {
                     --abis)
                         [[ $# -ge 2 ]] || fail "--abis requires a comma-separated ABI list"
                         abis="$2"; shift 2 ;;
+                    --pgo-run-id)
+                        [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || fail "--pgo-run-id requires a numeric training workflow run ID"
+                        pgo_run_id="$2"; shift 2 ;;
+                    --pgo-sha256)
+                        [[ $# -ge 2 && "$2" =~ ^[0-9a-f]{64}$ ]] || fail "--pgo-sha256 requires the exact lowercase profile SHA-256"
+                        pgo_sha256="$2"; shift 2 ;;
                     --publish-experimental)
                         publish_experimental=true; shift ;;
                     --force)
@@ -1428,7 +1433,20 @@ run_cores_command() {
                         selected="$1"; shift ;;
                 esac
             done
-            case "$profile" in baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths) ;; *) fail "Unknown core profile: $profile" ;; esac
+            case "$profile" in baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use) ;; *) fail "Unknown core profile: $profile" ;; esac
+            if [[ "$profile" == pgo-generate || "$profile" == pgo-use ]]; then
+                [[ "$selected" =~ ^[a-z0-9_]+$ && "$abis" =~ ^(arm64-v8a|armeabi-v7a|x86_64|x86)$ &&
+                   "$publish_experimental" == false && "$comparison" == none ]] ||
+                    fail "PGO requires one explicit core and ABI; artifact-only, no comparison"
+                if [[ "$profile" == pgo-use ]]; then
+                    [[ -n "$pgo_run_id" && -n "$pgo_sha256" ]] || fail "pgo-use requires --pgo-run-id and --pgo-sha256"
+                    inputs+=(-f "pgo_run_id=$pgo_run_id" -f "pgo_sha256=$pgo_sha256")
+                else
+                    [[ -z "$pgo_run_id$pgo_sha256" ]] || fail "pgo-generate does not accept a training artifact"
+                fi
+            else
+                [[ -z "$pgo_run_id$pgo_sha256" ]] || fail "PGO artifact options require --profile pgo-use"
+            fi
             if [[ -n "$selected" ]]; then inputs+=(-f "cores=$selected"); fi
             if [[ -n "$abis" ]]; then inputs+=(-f "abis=$abis"); fi
             if [[ "$profile" != baseline ]]; then inputs+=(-f "profile=$profile"); fi
@@ -1438,7 +1456,7 @@ run_cores_command() {
                 inputs+=(-f "comparison=$comparison")
             fi
             if [[ "$publish_experimental" == true ]]; then
-                [[ "$core_ref" == main && ( "$profile" == optimized || "$profile" == optimized-a57 ) && "$comparison" == none ]] || fail "Experimental release requires main, optimized or optimized-a57, and no comparison"
+                [[ "$core_ref" == main && ( "$profile" == optimized || "$profile" == optimized-a57 || "$profile" == citra-arm64-jit || "$profile" == yabause-arm64-jit ) && "$comparison" == none ]] || fail "Experimental release requires main, a supported signed profile, and no comparison"
                 inputs+=(-f publish_experimental=true)
                 if [[ "$force_rebuild" == true ]]; then inputs+=(-f force_rebuild=true); fi
             elif [[ "$force_rebuild" == true ]]; then
@@ -1468,17 +1486,14 @@ run_cores_command() {
             ;;
         cores-rename-releases)
             [[ $# -eq 1 || ( $# -eq 2 && "${2:-}" == --apply ) ]] || fail "Usage: $0 cores-rename-releases [--apply]"
-            local rows tag old title profile date run
-            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name,.name] | @tsv')"
-            while IFS=$'\t' read -r tag old; do
-                if [[ "$tag" =~ ^cores-([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]+)(-[0-9]+)?$ ]]; then
-                    date="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
-                    title="Ambient TV cores"
-                elif [[ "$tag" =~ ^core-experiments-(optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths)--([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]+-[0-9]+$ ]]; then
-                    profile="${BASH_REMATCH[1]}"
-                    date="${BASH_REMATCH[2]}-${BASH_REMATCH[3]}-${BASH_REMATCH[4]}"
-                    title="Ambient TV cores – $profile"
+            local rows tag old title published status
+            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name, (.name // ""), (.published_at // "")] | join("\u001f")')"
+            while IFS=$'\x1f' read -r tag old published; do
+                if title="$(bash scripts/release_titles.sh "$tag" "$published")"; then
+                    :
                 else
+                    status=$?
+                    [[ "$status" == 1 ]] || return "$status"
                     continue
                 fi
                 [[ "$old" != "$title" ]] || continue
@@ -1499,6 +1514,72 @@ run_cores_command() {
     esac
 }
 
+# UI language packs (every language except German and English; scripts/lang_packs.py).
+# Built from the working tree and signed with the APK key, so the app built from the same tree
+# accepts them: the release keystore by default, the debug keystore with DEBUG=1.
+LANG_PACK_DIR="$DIST_DIR/lang-packs"
+
+lang_pack_tags() {
+    local -a tags=()
+    local arg
+    for arg in "$@"; do
+        IFS=',' read -r -a parts <<< "$arg"
+        tags+=("${parts[@]}")
+    done
+    [[ ${#tags[@]} -gt 0 ]] || tags=(all)
+    printf '%s\n' "${tags[@]}"
+}
+
+build_lang_packs() {
+    command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+    command -v openssl >/dev/null 2>&1 || fail "openssl is required to sign language packs"
+    command -v keytool >/dev/null 2>&1 || fail "keytool (JDK) is required to read the signing key"
+    local -a tags
+    mapfile -t tags < <(lang_pack_tags "$@")
+    local keystore alias store_password key_password
+    if [[ "${DEBUG:-0}" == 1 ]]; then
+        keystore="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+        [[ -f "$keystore" ]] || fail "Debug keystore not found: $keystore (it appears after the first ./build.sh debug)"
+        alias=androiddebugkey store_password=android key_password=android
+    else
+        signing_available || fail "No release signing configuration (keystore.properties or AMBIENT_TV_KEYSTORE_*). DEBUG=1 signs for debug APKs."
+        keystore="$(prop_value storeFile)"
+        [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+        alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
+    fi
+    rm -rf "$LANG_PACK_DIR"
+    log "Building language packs (${tags[*]}) signed with $(basename "$keystore")"
+    AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
+        python3 "$ROOT_DIR/scripts/lang_packs.py" build "${tags[@]}" --out "$LANG_PACK_DIR" \
+        --keystore "$keystore" --alias "$alias" --app-version "local" || fail "Language packs could not be built"
+}
+
+push_lang_packs() {
+    local adb target
+    adb="$(find_adb_binary || true)"
+    [[ -n "$adb" ]] || fail "adb was not found in PATH or Android SDK platform-tools"
+    local -a device=()
+    if [[ -n "${ADB_DEVICE:-}" ]]; then
+        target="$(normalize_adb_target "$ADB_DEVICE")"
+        "$adb" connect "$target" >/dev/null 2>&1 || true
+        device=(-s "$target")
+    fi
+    local zip
+    for zip in "$LANG_PACK_DIR"/*.zip; do
+        "$adb" "${device[@]}" push "$zip" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$zip")"
+    done
+    log "Copied to /sdcard/Download. Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
+}
+
+publish_lang_packs() {
+    local app_tag="${1:-}"
+    [[ "$app_tag" =~ ^v[0-9][0-9A-Za-z._+-]*$ ]] || fail "Usage: $0 lang-packs-publish <app-release-tag, e.g. v1.0.123>"
+    command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) is required"
+    # Signed on GitHub with the release keystore secrets, from the tag's texts.
+    gh workflow run lang-packs.yml --repo seinist/ambient-tv --ref main -f tag="$app_tag"
+    log "Started. Watch: gh run list --repo seinist/ambient-tv --workflow lang-packs.yml"
+}
+
 print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
@@ -1507,23 +1588,32 @@ Android: debug, release, release-full, release-arm, release-modular, release-mod
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
+Cache: cache-status, clean-native [--dry-run] [--all] (managed VLC and Monogram caches)
+Language packs (all UI languages except German/English; published by GitHub only for a released app):
+  lang-packs [tag[,tag...]|all]       Build signed packs into dist/lang-packs (DEBUG=1: for debug APKs)
+  lang-packs-push [tag[,tag...]|all]  Build and copy them to /sdcard/Download via adb (ADB_DEVICE)
+  lang-packs-publish <v-tag>          Run the GitHub workflow for an already published app release
+  LANG_BUILTIN=all ./build.sh ...     APK with every language built in (no packs needed)
 Maven: deps-check [key], deps-update [key], build-deps [key]
        check-deps / update-deps remain legacy aliases
        build-deps validates changes and restores the previous catalog on failure.
        MAVEN_CHANNEL=prerelease, MEDIA3_CHANNEL=prerelease, MAVEN_ALLOW_MAJOR=1
-Libraries: libs-check [svp|monogram|libretro], libs-update [svp|monogram|libretro],
+Libraries: libs-check [svp|monogram|libretro|moonlight], libs-update [svp|monogram|libretro|moonlight],
            monogram-check, monogram-update, monogram-size [abi|all]
-Core pins: cores-check [id[,id...]], cores-update [id[,id...]] (all by default; no native build)
+Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
+cores-update requires the CI Android NDK and verifies all public builds for the selected cores.
+           (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):
-  cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths] [--abis ABI[,ABI...]]
+  cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use] [--abis ABI[,ABI...]]
+        PGO: --pgo-run-id ID --pgo-sha256 SHA256 (pgo-use only; one core and ABI)
         [--comparison baseline-thinlto|o3-o3-thinlto] [--ref branch] [--publish-experimental [--force]]
-                      Build artifacts by default. --publish-experimental signs optimized or optimized-a57 on main; other profiles are diagnostic only.
+                      Build artifacts by default. --publish-experimental signs optimized, optimized-a57 or validated ARM64 JIT profiles on main.
   cores-key [--manual] Generate signing keys. Upload the secret in the browser if gh is unavailable.
                        Commit and push cores/signing-public.pem and rebuild the app to embed it.
-  cores-release [--force]  Build/publish baseline, optimized and optimized-a57 in one run; --force rebuilds all.
+  cores-release [--force]  Publish baseline and promote exact device-tested optimized/optimized-a57 candidates; --force rebuilds baseline and requires fresh optimized evidence.
   cores-status        Show recent Core workflow runs using gh or the public API (Python 3).
-  cores-rename-releases [--apply]  Preview or update only core release titles (gh).
+  cores-rename-releases [--apply]  Preview or update only core/shader release titles (gh).
   Release workflow    https://github.com/seinist/ambient-tv/actions/workflows/cores-all.yml
   Single profile      https://github.com/seinist/ambient-tv/actions/workflows/cores.yml
 EOT
@@ -1539,8 +1629,42 @@ case "$MODE" in
         print_usage
         exit 0
         ;;
+    cache-status|clean-native)
+        command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+        shift
+        if [[ "$MODE" == cache-status ]]; then
+            [[ $# -eq 0 ]] || fail "Usage: $0 cache-status"
+            cache_command=status
+        else
+            cache_command=prune
+            for arg in "$@"; do
+                [[ "$arg" == --dry-run || "$arg" == --all ]] ||
+                    fail "Usage: $0 clean-native [--dry-run] [--all]"
+            done
+        fi
+        cache_result=0
+        for scope in vlc monogram; do
+            python3 "$ROOT_DIR/scripts/native_cache.py" "$cache_command" --root "$ROOT_DIR/.native" \
+                --scope "$scope" "$@" || cache_result=$?
+        done
+        exit "$cache_result"
+        ;;
     cores|cores-key|cores-release|cores-status|cores-rename-releases)
         run_cores_command "$@"
+        exit 0
+        ;;
+    lang-packs)
+        build_lang_packs "${@:2}"
+        exit 0
+        ;;
+    lang-packs-push)
+        build_lang_packs "${@:2}"
+        push_lang_packs
+        exit 0
+        ;;
+    lang-packs-publish)
+        [[ $# -eq 2 ]] || fail "Usage: $0 lang-packs-publish <app-release-tag>"
+        publish_lang_packs "$2"
         exit 0
         ;;
 esac
@@ -1559,7 +1683,7 @@ if [[ "$MODE" == "deps-check" || "$MODE" == "deps-update" || "$MODE" == "check-d
     exit 0
 fi
 # Explicit previous core-only spelling remains a compatibility alias.
-if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
+if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" || "$MODE" == "cores-audit" ||
       ( ( "$MODE" == "libs-check" || "$MODE" == "libs-update" ) && "${2:-}" == cores ) ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$CORE_UPDATE_SCRIPT" ]] || fail "Missing core updater: $CORE_UPDATE_SCRIPT"
@@ -1570,7 +1694,9 @@ if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
     else
         [[ $# -eq 2 ]] || fail "Usage: $0 $MODE cores"
     fi
-    if [[ "$MODE" == *-check ]]; then
+    if [[ "$MODE" == "cores-audit" ]]; then
+        python3 "$CORE_UPDATE_SCRIPT" --audit-pins "${core_args[@]}"
+    elif [[ "$MODE" == *-check ]]; then
         python3 "$CORE_UPDATE_SCRIPT" --check "${core_args[@]}"
     else
         python3 "$CORE_UPDATE_SCRIPT" --apply "${core_args[@]}"
@@ -1580,19 +1706,19 @@ fi
 if [[ "$MODE" == "libs-check" || "$MODE" == "lib-check" || "$MODE" == "libraries-check" ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$LIB_UPDATE_SCRIPT" ]] || fail "Missing library updater: $LIB_UPDATE_SCRIPT"
-    [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro]"
+    [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --check "${library_args[@]}"
     exit 0
 fi
 if [[ "$MODE" == "libs-update" || "$MODE" == "lib-update" || "$MODE" == "libraries-update" ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$LIB_UPDATE_SCRIPT" ]] || fail "Missing library updater: $LIB_UPDATE_SCRIPT"
-    [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro]"
+    [[ $# -le 2 ]] || fail "Usage: $0 $MODE [svp|monogram|libretro|moonlight]"
     library_args=()
     [[ $# -eq 1 ]] || library_args=(--only "$2")
-    python3 "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
+    python3 -E "$LIB_UPDATE_SCRIPT" --apply "${library_args[@]}"
     log "External pins updated. Review the diff and rebuild/test before committing."
     exit 0
 fi
@@ -1600,7 +1726,7 @@ fi
 if [[ "$MODE" == "monogram-check" || "$MODE" == "monogram-update" ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$LIB_UPDATE_SCRIPT" ]] || fail "Missing library updater: $LIB_UPDATE_SCRIPT"
-    python3 "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
+    python3 -E "$LIB_UPDATE_SCRIPT" "$([[ "$MODE" == "monogram-update" ]] && echo --apply || echo --check)" --only monogram
     if [[ "$MODE" == "monogram-update" ]]; then
         log "External pins updated. Review the diff and rebuild/test before committing."
     fi

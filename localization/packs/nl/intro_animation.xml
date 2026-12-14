@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Opstartanimatie</string>
+    <string name="settings_intro_animation_hint">Maximaal 5 seconden bij het opstarten, in jouw kleuren. Verbindingen worden op de achtergrond voortgezet.</string>
+    <string name="settings_intro_off">Uit</string>
+    <string name="settings_intro_bloom">Lichtveld</string>
+    <string name="settings_intro_horizon">Dageraad</string>
+    <string name="settings_intro_signature">Handtekening</string>
+    <string name="settings_intro_prism">Prisma</string>
+    <string name="settings_intro_preview">Voorbeeld</string>
+    <string name="intro_skip_hint">Druk op een willekeurige toets om door te gaan</string>
+    <string name="intro_skip_touch_hint">Tik om door te gaan</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Ecrã</string>
+    <string name="game_display_rate">Ajustar a taxa de atualização</string>
+    <string name="game_display_rate_off">Desativado</string>
+    <string name="game_display_rate_on">Ao iniciar e parar</string>
+    <string name="game_display_resolution">Resolução do ecrã</string>
+    <string name="game_display_system">Predefinição do sistema</string>
+    <string name="game_display_display">Automático · resolução total do ecrã</string>
+    <string name="game_display_game">Automático · resolução do jogo</string>
+    <string name="game_display_performance">Automático · desempenho (até 1080p)</string>
+    <string name="game_display_prefer_double">Preferir o dobro da taxa de atualização</string>
+    <string name="game_display_scope">Aplicar definições a</string>
+    <string name="game_display_global">Todos os jogos</string>
+    <string name="game_display_core">Núcleo</string>
+    <string name="game_display_game_scope">Jogo</string>
+    <string name="game_display_inherit">Usar predefinições herdadas</string>
+    <string name="game_display_source">Saída do jogo</string>
+    <string name="game_display_output">Saída do ecrã</string>
+    <string name="game_display_unavailable">Modo guardado indisponível</string>
+    <string name="game_display_failed">Nenhum modo de ecrã compatível disponível.</string>
+    <string name="game_display_hint">Só estão disponíveis os modos de ecrã suportados. A resolução interna do jogo mantém-se inalterada. O modo de ecrã original é restaurado ao sair.</string>
+    <string name="game_display_fixed_hint">Um modo selecionado manualmente fixa a resolução e a taxa de atualização.</string>
+    <string name="game_display_switching">A ajustar o ecrã…</string>
+    <string name="game_display_netplay">As mudanças de modo de ecrã são desativadas durante o jogo em rede.</string>
+    <string name="game_display_unknown">Desconhecido</string>
+    <string name="game_display_prefer_double_on">Ativado</string>
+</resources>

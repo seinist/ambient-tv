@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Запомнено для этого канала.</string>
+    <string name="channel_renderer_default">Общее значение по умолчанию: %1$s</string>
+    <string name="channel_renderer_saved">Сохранено для этого канала: %1$s</string>
+    <string name="channel_renderer_live_preset">Предустановка прямого эфира: %1$s</string>
+    <string name="channel_renderer_video_preset">Общая предустановка по ширине видео: %1$s</string>
+    <string name="channel_renderer_manual">Ручной выбор: %1$s</string>
+    <string name="channel_renderer_recovery">Резервный режим после ошибки воспроизведения: %1$s</string>
+    <string name="channel_renderer_dv">Защита Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV недоступен. Активный рендерер: %1$s</string>
+</resources>

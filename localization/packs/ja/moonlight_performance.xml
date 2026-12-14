@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">レンダーコールバック</string>
+    <string name="moonlight_perf_released_fps">デコーダー出力</string>
+    <string name="moonlight_perf_rtt">ネットワーク RTT</string>
+    <string name="moonlight_perf_target_fps">目標フレーム間隔</string>
+    <string name="moonlight_perf_received_fps">受信フレーム</string>
+    <string name="moonlight_perf_network_gap">ネットワーク上のフレーム欠落</string>
+    <string name="moonlight_perf_input_rejected">拒否された入力 / 区間</string>
+    <string name="moonlight_perf_output_discarded">破棄された出力 / 区間</string>
+    <string name="moonlight_perf_rtt_variance">RTT 分散</string>
+    <string name="moonlight_perf_underruns">音声バッファ不足 / 区間</string>
+    <string name="moonlight_perf_decoder">デコーダー</string>
+    <string name="moonlight_perf_input_path">デコーダー入力</string>
+    <string name="moonlight_perf_assembly">フレーム組み立て p95</string>
+    <string name="moonlight_perf_release">デコーダー解放 p95</string>
+    <string name="moonlight_perf_presentation">レンダーコールバック p95</string>
+    <string name="moonlight_perf_dispatch">入力送信 p95</string>
+    <string name="moonlight_perf_video_queue">動画キュー（フレーム）</string>
+    <string name="moonlight_perf_input_queue">入力キュー</string>
+    <string name="moonlight_perf_audio_queue">推定音声キュー</string>
+    <string name="moonlight_perf_output_discard_share">デコーダー出力の破棄率</string>
+    <string name="moonlight_perf_callback_deficit">レンダーコールバックの頻度不足</string>
+</resources>

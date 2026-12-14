@@ -612,28 +612,16 @@ source text, pass order, scaling, sampling, framebuffer precision and
 intensity are unchanged. Existing shader policy tests use the host model;
 a separate conversion test verifies the vendor mapping.
 
-### Experimental VLC Java/DEX candidate
+### VLC module format
 
-Set VLC_DEX_MODULE=1 when building release-modular-preview to strip the
-VLC implementation and vendor Java classes (retaining Android resource
-classes). The Full candidate uses exportVlcAdapterDex and packages the
-exact signed APK native roots plus a private C++ runtime. A DEX-specific
-host fingerprint, entrypoint allowlist and retained-class boundary scan
-prevent mixing the native-only and DEX formats. The Vulkan module-bank
-probe runs inside VLC JNI, not the host linker namespace.
-
-The Build release workflow accepts vlc_dex_candidate with module_candidate=vlc.
-This is opt-in; the stable Modular release deliberately rejects the flag
-until native cross-namespace SVP and ProjectM PCM integration is validated.
-The isolated adapter now registers a versioned borrowed SVP function table
-and ProjectM PCM callback from the already loaded host providers. The
-host retains their linker handles for process lifetime. The VLC filter
-never creates a separate SVP engine, and the audio callback uses the
-same host PCM ring. The experimental AAR build checks core and JNI dynamic
-exports; a missing registration fails the isolated engine closed. Actual
-Android linker/renderer validation is still required before stable promotion.
-The default native-only VLC path stays unchanged. Device validation must
-cover JNI load, seek, audio, subtitles, Vulkan and release before promotion.
+VLC is a native-only module: libvlc.so and libvlcjni.so come from the signed
+package and LibVLC's Java bindings stay in the host APK. The pinned Java
+loader (scripts/patch_vlc_module_loader.py) loads exactly the verified
+libraries of the selected package. An earlier experimental Java/DEX variant
+(VLC_DEX_MODULE, exportVlcAdapterDex, borrowed SVP/ProjectM callbacks) was
+removed when main's evolved VLC controller (HDR scene passes, native
+retirement, timed metadata) was merged: the player keeps using LibVLC
+directly, so no player code is wrapped behind an extra port.
 
 ROM content preparation now uses host-owned GameVirtualFile descriptors;
 only the bundled frontend adapter constructs vendor VirtualFile instances.

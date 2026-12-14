@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">%1$s से जारी रखें</string>
+    <string name="settings_accent_pair_hint">हर प्रीसेट मुख्य रंग और प्लेबैक रंग को जोड़ता है; कस्टम में दोनों चुन सकते हैं।</string>
+    <string name="settings_primary_accent">मुख्य रंग</string>
+    <string name="settings_playback_accent">प्लेबैक रंग</string>
+    <string name="settings_primary_accent_hint">कार्रवाइयों, चुने गए विकल्पों और ऐप की पहचान के लिए इस्तेमाल होता है।</string>
+    <string name="settings_playback_accent_hint">प्लेबैक स्थिति और प्रगति के लिए इस्तेमाल होता है। मुख्य रंग बदलने पर यह चयन बना रहता है।</string>
+    <string name="settings_choose_primary_accent">मुख्य रंग चुनें</string>
+    <string name="settings_choose_playback_accent">प्लेबैक रंग चुनें</string>
+    <string name="settings_artwork_playback_accent_hint">आर्टवर्क के रंग उसी शीर्षक तक सीमित रहते हैं। बाकी जगह कार्रवाइयों के लिए सुनहरा और प्लेबैक के लिए नीला रंग होता है।</string>
+    <string name="settings_accent_single_hint">कार्रवाइयों, चयन, प्लेबैक स्थिति और प्रगति के लिए एक रंग।</string>
+    <string name="settings_dual_accent">अलग प्लेबैक रंग</string>
+    <string name="settings_dual_accent_hint">प्लेबैक स्थिति और प्रगति के लिए दूसरा रंग इस्तेमाल करें। बंद: हर जगह मुख्य रंग इस्तेमाल होता है।</string>
+    <string name="settings_accent_style">एक्सेंट शैली</string>
+    <string name="settings_accent_style_satin">सैटिन</string>
+    <string name="settings_accent_style_glass">काँच</string>
+    <string name="settings_accent_style_glow">चमक</string>
+    <string name="settings_accent_style_pearl">मोती</string>
+    <string name="settings_accent_style_ceramic">सिरेमिक</string>
+    <string name="settings_accent_style_chrome">धातु</string>
+    <string name="settings_accent_style_facet">बहुफलकीय</string>
+    <string name="settings_accent_style_light">समतल</string>
+    <string name="settings_accent_style_smoke">धुँधला काँच</string>
+    <string name="settings_accent_style_lacquer">लैकर</string>
+    <string name="settings_accent_style_guilloche">गियोशे</string>
+    <string name="settings_accent_style_velvet">मखमल</string>
+    <string name="settings_accent_style_filigree">फ़िलिग्री</string>
+    <string name="settings_accent_style_anodized">एनोडाइज़्ड</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Přenést data</string>
+    <string name="sync_no_devices">Zatím žádná spárovaná zařízení. Nejprve obě zařízení spárujte.</string>
+    <string name="sync_accounts">Pouze účty a zdroje</string>
+    <string name="sync_all">Nastavení + účty a zdroje</string>
+    <string name="sync_sounds">Pouze zvuky nabídky</string>
+    <string name="sync_select_all">Vše kromě WireGuard</string>
+    <string name="sync_select_none">Zrušit výběr všech</string>
+    <string name="sync_save_first">Nejprve uložte neuložená nastavení. Přenáší se uložená konfigurace.</string>
+    <string name="sync_waiting">Čeká se na potvrzení na přijímajícím zařízení.</string>
+    <string name="sync_profiles_omitted">Obrazové profily titulů a seriálů byly příliš velké pro přenos a zůstaly na tomto zařízení; přijímající zařízení si ponechá vlastní.</string>
+    <string name="sync_another">Další přenos</string>
+</resources>

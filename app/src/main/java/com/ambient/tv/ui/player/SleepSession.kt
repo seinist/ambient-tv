@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ambient.tv.data.local.AppPreferences
+import com.ambient.tv.util.runBestEffort
 import java.time.ZoneId
 
 /** What the sleep timer controls: the shared video/audio session or Spotify. Main thread. */
@@ -246,7 +247,7 @@ object SleepSession {
         val ending = target ?: return
         ending.sleepStop()
         // Visible after the player closes, and in the history for whoever finds the TV stopped.
-        runCatching {
+        runBestEffort {
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                 "playback:sleep", com.ambient.tv.R.string.notice_sleep_stopped,
                 kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,

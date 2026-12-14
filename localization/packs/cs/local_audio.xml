@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Pouze PCM</string>
+    <string name="player_local_audio_failed">Zvuk nelze s dostupnými přehrávači a tímto formátem videa přehrát místně. Zkuste jinou zvukovou stopu nebo změňte zvukový výstup. Překódování na serveru nebylo vyžádáno.</string>
+    <string name="player_video_compatibility_failed">Video se nepodařilo přehrát místně a kompatibilní stream ze serveru selhal nebo není dostupný.</string>
+    <string name="notice_audio_ac3_conversion">Mediální server převádí vybranou zvukovou stopu na AC3; video lze kopírovat bez překódování.</string>
+    <string name="notice_audio_local_ac3_conversion">Převádění zvuku na AC3 v tomto zařízení pro aktuální výstup.</string>
+    <string name="notice_audio_aac_conversion">AC3 není dostupné nebo selhalo. Zkouší se kompatibilní zvukový stream AAC.</string>
+    <string name="notice_audio_conversion_failed">Převod zvuku selhal. Zkuste jinou stopu nebo to zkuste znovu; AAC je nabídnuto, pokud je dostupné.</string>
+    <string name="player_audio_ac3_failed">Zvuk AC3 se nepodařilo přehrát. Zkuste AAC nebo vyberte jinou zvukovou stopu.</string>
+    <string name="player_audio_conversion_failed">Kompatibilní zvukový stream se nepodařilo vytvořit. Zkuste jinou stopu nebo to zkuste znovu.</string>
+    <string name="player_try_aac">Zkusit AAC</string>
+</resources>

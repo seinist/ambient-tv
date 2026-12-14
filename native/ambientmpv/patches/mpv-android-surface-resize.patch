@@ -1,0 +1,181 @@
+diff --git a/video/out/android_common.c b/video/out/android_common.c
+--- a/video/out/android_common.c
++++ b/video/out/android_common.c
+@@ -24,6 +24,8 @@
+ struct vo_android_state {
+     struct mp_log *log;
+     ANativeWindow *native_window;
++    bool geometry_valid;
++    int geometry_w, geometry_h, geometry_format;
+ };
+ 
+ bool vo_android_init(struct vo *vo)
+@@ -77,6 +79,28 @@ ANativeWindow *vo_android_native_window(struct vo *vo)
+     return ctx->native_window;
+ }
+ 
++void vo_android_update_geometry(struct vo *vo, int w, int h)
++{
++    struct vo_android_state *ctx = vo->android;
++    ANativeWindow *window = ctx->native_window;
++    if (!window)
++        return;
++
++    int format = ANativeWindow_getFormat(window);
++    // Only skip a previously successful request if the native window still
++    // reports the same extent and format. The first request always reaches
++    // Android; failures and externally changed buffers must be retried.
++    if (ctx->geometry_valid && ctx->geometry_w == w && ctx->geometry_h == h &&
++        ctx->geometry_format == format && ANativeWindow_getWidth(window) == w &&
++        ANativeWindow_getHeight(window) == h)
++        return;
++
++    ctx->geometry_valid = ANativeWindow_setBuffersGeometry(window, w, h, format) == 0;
++    ctx->geometry_w = w;
++    ctx->geometry_h = h;
++    ctx->geometry_format = format;
++}
++
+ bool vo_android_surface_size(struct vo *vo, int *out_w, int *out_h)
+ {
+     struct vo_android_state *ctx = vo->android;
+diff --git a/video/out/android_common.h b/video/out/android_common.h
+--- a/video/out/android_common.h
++++ b/video/out/android_common.h
+@@ -25,4 +25,5 @@
+ bool vo_android_init(struct vo *vo);
+ void vo_android_uninit(struct vo *vo);
+ ANativeWindow *vo_android_native_window(struct vo *vo);
++void vo_android_update_geometry(struct vo *vo, int w, int h);
+ bool vo_android_surface_size(struct vo *vo, int *w, int *h);
+diff --git a/video/out/opengl/context_android.c b/video/out/opengl/context_android.c
+--- a/video/out/opengl/context_android.c
++++ b/video/out/opengl/context_android.c
+@@ -116,11 +116,7 @@ static bool android_reconfig(struct ra_ctx *ctx)
+         return false;
+ 
+     // Update window geometry to prevent screen tearing
+-    ANativeWindow *native_window = vo_android_native_window(ctx->vo);
+-    if (native_window) {
+-        int32_t current_format = ANativeWindow_getFormat(native_window);
+-        ANativeWindow_setBuffersGeometry(native_window, w, h, current_format);
+-    }
++    vo_android_update_geometry(ctx->vo, w, h);
+ 
+     ctx->vo->dwidth = w;
+     ctx->vo->dheight = h;
+diff --git a/video/out/vulkan/context_android.c b/video/out/vulkan/context_android.c
+--- a/video/out/vulkan/context_android.c
++++ b/video/out/vulkan/context_android.c
+@@ -71,14 +71,17 @@ static bool android_reconfig(struct ra_ctx *ctx)
+         return false;
+ 
+     // Update window geometry to prevent screen tearing
+-    ANativeWindow *native_window = vo_android_native_window(ctx->vo);
+-    if (native_window) {
+-        int32_t current_format = ANativeWindow_getFormat(native_window);
+-        ANativeWindow_setBuffersGeometry(native_window, w, h, current_format);
+-    }
++    vo_android_update_geometry(ctx->vo, w, h);
+ 
+-    ra_vk_ctx_resize(ctx, w, h);
++    // A transient swapchain resize failure must not invalidate the VO.
++    // libplacebo already retries OUT_OF_DATE during frame acquisition.
++    int old_w = ctx->vo->dwidth, old_h = ctx->vo->dheight;
++    if (!ra_vk_ctx_resize(ctx, w, h)) {
++        ctx->vo->dwidth = old_w > 0 && old_h > 0 ? old_w : w;
++        ctx->vo->dheight = old_w > 0 && old_h > 0 ? old_h : h;
++        MP_VERBOSE(ctx, "Deferring Android Vulkan resize until frame acquisition.\n");
++    }
+     return true;
+ }
+ 
+ static int android_control(struct ra_ctx *ctx, int *events, int request, void *arg)
+diff --git a/video/out/gpu/context.h b/video/out/gpu/context.h
+--- a/video/out/gpu/context.h
++++ b/video/out/gpu/context.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <string.h>
+ #include <libplacebo/colorspace.h>
+ 
+ #include "video/out/vo.h"
+@@ -53,5 +54,18 @@
+     void (*uninit)(struct ra_ctx *ctx);
+ };
+ 
++// Only Android Vulkan can defer a resize until successful frame acquisition.
++// The acquired framebuffer is authoritative, not the failed resize request.
++static inline bool ra_ctx_accept_android_vk_extent(struct ra_ctx *ctx, int w, int h)
++{
++    struct vo *vo = ctx->vo;
++    if (w <= 0 || h <= 0 || (w == vo->dwidth && h == vo->dheight) ||
++        strcmp(ctx->fns->name, "androidvk") != 0)
++        return false;
++    vo->dwidth = w;
++    vo->dheight = h;
++    return true;
++}
++
+ typedef struct pl_color_space pl_color_space_t;
+ 
+diff --git a/video/out/vo_gpu.c b/video/out/vo_gpu.c
+--- a/video/out/vo_gpu.c
++++ b/video/out/vo_gpu.c
+@@ -79,6 +79,8 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+     if (!sw->fns->start_frame(sw, &fbo))
+         return VO_FALSE;
+ 
++    if (ra_ctx_accept_android_vk_extent(p->ctx, fbo.tex->params.w, fbo.tex->params.h))
++        resize(vo);
+     gl_video_render_frame(p->renderer, frame, &fbo, RENDER_FRAME_DEF);
+     if (!sw->fns->submit_frame(sw, frame)) {
+         MP_ERR(vo, "Failed presenting frame!\n");
+diff --git a/video/out/vo_gpu_next.c b/video/out/vo_gpu_next.c
+--- a/video/out/vo_gpu_next.c
++++ b/video/out/vo_gpu_next.c
+@@ -1338,5 +1338,6 @@
+ static void update_hook_opts_dynamic(struct priv *p, const struct pl_hook *hook,
+                                      const struct mp_image *mpi);
++static void resize_internal(struct vo *vo, bool update_swapchain);
+ 
+ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+ {
+@@ -1575,6 +1576,11 @@ static bool draw_frame(struct vo *vo, struct vo_frame *frame)
+         return VO_FALSE;
+     }
+ 
++    // The acquired swapchain frame may be the first after OUT_OF_DATE.
++    // Update crop/OSD geometry only; never resize a swapchain while acquired.
++    if (ra_ctx_accept_android_vk_extent(p->ra_ctx, swframe.fbo->params.w, swframe.fbo->params.h))
++        resize_internal(vo, false);
++
+     bool valid = false;
+     p->is_interpolated = false;
+ 
+@@ -1820,10 +1826,10 @@
+-static void resize(struct vo *vo)
++static void resize_internal(struct vo *vo, bool update_swapchain)
+ {
+     struct priv *p = vo->priv;
+     struct mp_rect src, dst;
+     struct mp_osd_res osd;
+     vo_get_src_dst_rects(vo, &src, &dst, &osd);
+-    if (vo->dwidth && vo->dheight) {
++    if (update_swapchain && vo->dwidth && vo->dheight) {
+         gpu_ctx_resize(p->context, vo->dwidth, vo->dheight);
+         vo->want_redraw = true;
+     }
+@@ -1838,6 +1844,11 @@
+     p->dst = dst;
+ }
+ 
++static void resize(struct vo *vo)
++{
++    resize_internal(vo, true);
++}
++
+ static int reconfig(struct vo *vo, struct mp_image_params *params)
+ {
+     struct priv *p = vo->priv;

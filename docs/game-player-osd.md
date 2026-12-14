@@ -35,16 +35,17 @@ routes core vibration events only to assigned physical gamepads connected to the
 ## Available actions
 
 The action bar uses the full available width and the video player's transport order:
-Rewind, Continue, Restart, Stop, Fast-forward. Quick save, quick load and saved states follow
+Rewind, Continue, Restart, Stop, Fast-forward. An optional Speed up button follows (off by default),
+then quick save, quick load and saved states
 in that left group; picture, core, control, information and settings actions form the right
-group. Every game system uses the same positions and simply omits unavailable or hidden
-actions. Phones use the same fullscreen grouping without requiring the video player's
+group. Every game system uses the same positions, omits unsupported or explicitly hidden
+actions, and retains temporarily unavailable transport and supported save actions as disabled icons. Phones use the same fullscreen grouping without requiring the video player's
 orientation switch, and overflowing groups remain horizontally scrollable.
 
-The game OSD only composes actions which can currently be used. Unsupported core features,
-unavailable saves, an empty rewind history and actions blocked by hardcore/netplay or an active
-state operation do not appear as disabled icons. The OSD button settings use the same available
-action list. Explicit hidden-button preferences continue to use the existing backup/TV-sync path.
+The game OSD distinguishes support and visibility from immediate availability. The rewind and
+forward buttons stay visible at both timeline limits and with an empty buffer; unavailable
+supported save actions are dimmed and skipped by D-pad focus. The OSD button settings retain
+the transport buttons and the independent opt-in Speed up switch. Explicit hidden-button preferences continue to use the existing backup/TV-sync path.
 
 Quickload selects the newest compatible manual state. State cards still allow managing old
 files; their Load action is absent when the current session cannot load the selected file.
@@ -98,16 +99,18 @@ page after a delayed acknowledgement.
 
 ## Rewind
 
-Rewind appears when enabled in Games settings, supported by the current core/session, and actual
-native history is present. Hardcore/netplay restrictions still apply. Hold to rewind and release
-to stop:
+Rewind is enabled when the current core/session supports it and actual native history is present.
+Hardcore/netplay restrictions still apply.
 
-- In the OSD, holding previews rewind while game input stays blocked; releasing pauses again.
+- In the paused OSD, Rewind and Fast-forward seek within the native history in one-second steps;
+  the preview does not consume history. The forward button stops at the original live state.
+  Continuing from a past position discards the newer history. Speed up separately toggles 2× playback.
+  Pending native previews block conflicting save, load and resume operations.
 - On a phone playing locally, a separate touch control rewinds without opening the OSD.
 - A Companion phone assigned to player one can hold its rewind control while the TV is playing.
 
 The displayed duration is approximate and comes from the currently stored history and core
-frame rate, not the configured target. Fast-forward can capture multiple emulated frames between
+frame rate, not the configured target. Speed up can capture multiple emulated frames between
 stored states. The existing target of 20 seconds and 64 MiB buffer budget remain upper limits;
 large serialized states can leave less history or make rewind unavailable.
 

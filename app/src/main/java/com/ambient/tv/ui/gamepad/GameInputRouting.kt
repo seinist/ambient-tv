@@ -46,6 +46,7 @@ object GameInputRouting {
         if (old == null) {
             _gameStartEpoch.value += 1
             com.ambient.tv.data.browse.BrowseWorkBudget.speculativeJob?.cancel()
+            com.ambient.tv.data.browse.BrowseWorkBudget.onGameOwnershipChanged()
         }
         if (old?.owner !== owner || old.mode != mode || old.context != context) changed()
     }
@@ -60,6 +61,7 @@ object GameInputRouting {
     fun detach(owner: Any) {
         if (session?.owner !== owner) return
         session = null
+        com.ambient.tv.data.browse.BrowseWorkBudget.onGameOwnershipChanged()
         changed()
     }
 

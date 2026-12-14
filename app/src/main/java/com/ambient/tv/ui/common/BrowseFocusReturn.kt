@@ -81,9 +81,58 @@ internal class BrowseFocusSlotIndex(private val slots: () -> List<BrowseFocusSlo
 }
 
 /** A removed selection stays in its row when possible, otherwise at the top of the content. */
-internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: List<BrowseFocusSlot>): BrowseFocusKey? {
-    val available = slots.map { it.key }.filter { it.content }
-    return available.firstOrNull { it.row == lost.row } ?: available.firstOrNull()
+internal fun missingBrowseFocusFallback(lost: BrowseFocusKey, slots: Iterable<BrowseFocusSlot>): BrowseFocusKey? {
+    var first: BrowseFocusKey? = null
+    for (slot in slots) {
+        val key = slot.key
+        if (!key.content) continue
+        if (key.row == lost.row) return key
+        if (first == null) first = key
+    }
+    return first
+}
+
+/** Registration order, not callback order, decides between simultaneous focused targets.
+ * Focus changes traverse only the small active subset (typically a tile and its enclosing group).
+ * All calls are confined to the composition dispatcher, like the surrounding focus registry.
+ */
+internal class BrowseFocusTargetRegistry<T : Any> {
+    private val registered = LinkedHashMap<T, Long>()
+    // Usually one or two active targets; reuse storage instead of allocating a tree
+    // node or a new sorted snapshot on each focus transition.
+    private val active = ArrayList<T>(4)
+    private var nextOrder = 0L
+
+    val keys: Set<T> get() = registered.keys
+    val focused: List<T> get() = active
+    operator fun contains(target: T): Boolean = target in registered
+
+    fun register(target: T, hasFocus: Boolean) {
+        val _ = registered.getOrPut(target) { nextOrder++ }
+        focusChanged(target, hasFocus)
+    }
+
+    fun focusChanged(target: T, hasFocus: Boolean) {
+        val order = registered[target] ?: return
+        if (!hasFocus) {
+            active.remove(target)
+            return
+        }
+        if (target in active) return
+        var index = active.size
+        while (index > 0 && registered.getValue(active[index - 1]) > order) index--
+        active.add(index, target)
+    }
+
+    fun remove(target: T) {
+        if (registered.remove(target) != null) active.remove(target)
+    }
+
+    fun clear() {
+        active.clear()
+        registered.clear()
+        nextOrder = 0L
+    }
 }
 
 /** One destination's return address; neither Android saved state nor preferences retain its nodes. */
@@ -128,7 +177,7 @@ internal class BrowseFocusReturnState(
             requestScroll(slot.index)
         }
     }
-    private val targets = linkedMapOf<Target, Unit>()
+    private val targets = BrowseFocusTargetRegistry<Target>()
     private val collections = linkedMapOf<Any, Collection>()
     private var last: Target? = null
     private var lastKey: BrowseFocusKey? = null
@@ -158,7 +207,7 @@ internal class BrowseFocusReturnState(
     private var disposed = false
     private val active: Boolean get() = !disposed && isNavigationActive()
 
-    fun register(target: Target) { targets[target] = Unit }
+    fun register(target: Target) { targets.register(target, target.hasFocus) }
     fun unregister(target: Target) {
         if (target.hasFocus && last === target && target.key.content) recoverMissingContent(target.key)
         targets.remove(target)
@@ -171,11 +220,11 @@ internal class BrowseFocusReturnState(
     fun focusChanged(target: Target, hasFocus: Boolean) {
         if (!hasFocus && target.hasFocus && last === target && target.key.content) recoverMissingContent(target.key)
         target.hasFocus = hasFocus
+        targets.focusChanged(target, hasFocus)
         // A shared MediaTile may also have a precise row/item modifier supplied by its
         // caller (for example Detail). Prefer that address regardless of callback order.
         var selected: Target? = null
-        for (candidate in targets.keys) {
-            if (!candidate.hasFocus) continue
+        for (candidate in targets.focused) {
             if (candidate.key == playbackReturnTarget) {
                 selected = candidate
                 break
@@ -267,13 +316,13 @@ internal class BrowseFocusReturnState(
     }
 
     fun hasFocus(target: BrowseFocusKey): Boolean =
-        targets.keys.any { it.key == target && it.hasFocus && it.visible }
+        targets.focused.any { it.key == target && it.visible }
 
     /** Focus acceptance can start a second, animated TV comfort-zone relocation. Await it
      * while the return is still hidden, including any outer row's concurrent centering. */
     suspend fun settlePlaybackViewport(address: BrowseFocusKey): Boolean {
         if (!active || holdEntry || !hasFocus(address)) return false
-        val target = targets.keys.firstOrNull { it.key == address && it.hasFocus && it.visible } ?: return false
+        val target = targets.focused.firstOrNull { it.key == address && it.visible } ?: return false
         try {
             target.bringIntoView.bringIntoView()
             fun viewport(): Map<Any, BrowseViewportPosition>? {
@@ -316,8 +365,8 @@ internal class BrowseFocusReturnState(
 
     /** Actual content ownership, excluding the remembered tile while a header owns focus. */
     val focusedContentKey: BrowseFocusKey?
-        get() = (targets.keys.firstOrNull { it.key.content && it.hasFocus && it.key.row != null }
-            ?: targets.keys.firstOrNull { it.key.content && it.hasFocus })?.key
+        get() = (targets.focused.firstOrNull { it.key.content && it.key.row != null }
+            ?: targets.focused.firstOrNull { it.key.content })?.key
 
     /**
      * While true, entering the page waits (requestFocus answers null, so the Sidebar and the
@@ -440,7 +489,11 @@ internal class BrowseFocusReturnState(
             // nested Rows (Home/SmartTube). Ordinary focus moves retain the old item, so check
             // cached membership before allocating/scanning a full merged fallback list.
             if (contentStillPresent(lost) || sources.any { !it.allowRecovery() }) return@launch
-            val defaultDestination = if (anchor == null) missingBrowseFocusFallback(lost, sources.flatMap { it.slots() }) else null
+            val defaultDestination = if (anchor == null) {
+                // Recovery is rare, but merging all nested catalog slots can be very large.
+                // Visit them in their original order and stop at the first matching row.
+                missingBrowseFocusFallback(lost, sources.asSequence().flatMap { it.slots().asSequence() }.asIterable())
+            } else null
             repeat(12) {
                 if (!active || holdEntry || generation != recoveryGeneration || identity != contentIdentity ||
                     NavReselect.restoreTop.value || collections.values.any { !it.allowRecovery() } ||
@@ -503,6 +556,28 @@ internal class BrowseFocusReturnState(
     fun requestContentFocus(target: BrowseFocusKey): Boolean? =
         requestFocusInternal(contentOnly = true, requested = target)
 
+    /**
+     * Escape for an entry that keeps answering "still laying out" (null): a prepared tile that
+     * never became focusable (its row was replaced or hidden meanwhile) must not trap the remote
+     * outside the content. Drops that preparation and enters the remembered tile if it is on
+     * screen, otherwise the top-most visible content tile.
+     */
+    fun recoverContentEntry(): Boolean {
+        if (!active || holdEntry) return false
+        preparation?.cancel()
+        preparation = null
+        prepared = null
+        val visible = targets.keys.filter { it.key.content && it.visible }
+        val remembered = lastContentKey
+        val target = visible.firstOrNull { it.key == remembered }
+            ?: visible.minWithOrNull(compareBy<Target>(
+                { it.coordinates?.boundsInWindow()?.top ?: Float.MAX_VALUE },
+                { it.coordinates?.boundsInWindow()?.left ?: Float.MAX_VALUE },
+            ))
+            ?: return false
+        return runCatching { target.requester.requestFocus() }.getOrDefault(false)
+    }
+
     /** null means the tile is being laid out; true means focus moved synchronously. */
     private fun requestFocusInternal(contentOnly: Boolean, requested: BrowseFocusKey? = null): Boolean? {
         if (!active) return false
@@ -550,7 +625,7 @@ internal class BrowseFocusReturnState(
         ) {
             // A container can accept entry before its leaf's focus event arrives. An explicit
             // return must never mistake a still-focused old child for the requested tile.
-            return if (requested == null || targets.keys.any { it.key == wanted && it.hasFocus }) true else null
+            return if (requested == null || targets.focused.any { it.key == wanted }) true else null
         }
         // A prepared row still needs a new frame before it exposes its inner tile.
         if (prepared == wanted && requested == null) return if (contentOnly) null else false
@@ -645,7 +720,7 @@ internal class BrowsePlaybackReturn internal constructor(
         // Every relocation places the container again. Do not restart focus/BringIntoView
         // from those layout callbacks while the requested leaf is already settling.
         if (owner?.hasFocus(address) == true) return true
-        request { owner?.requestContentFocus(address) }
+        val _ = request { owner?.requestContentFocus(address) }
         // requestFocus can enter a container while its previous child still owns focus.
         return owner?.hasFocus(address) == true
     }
@@ -959,3 +1034,58 @@ private fun RegisterBrowseFocusCollection(
     // resolve a formerly unavailable address before this collection's next measure.
     SideEffect { owner.prepareCollectionReturn(token) }
 }
+
+/**
+ * Down from a control that floats over the page (Home's overview header, the network icon) into
+ * the page's last focused tile. Geometric Down search from there may find nothing or only another
+ * floating control, and lazy rows can be offscreen or not yet composed after a refresh: one Down
+ * press asks for their placement and retries only while focus still belongs to this control, so
+ * it cannot steal focus after Back, another key or a dialog. Without tiles (offline, empty) the
+ * normal focus search runs. Unchanged where no browse page provides its focus state.
+ */
+@Composable
+internal fun Modifier.downIntoBrowseContent(): Modifier {
+    val contentFocus = LocalBrowseFocusReturnState.current ?: return this
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var hasFocus by remember { mutableStateOf(false) }
+    var pendingDown by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Never leave the remote stuck here: the remembered entry, then any visible tile, then
+    // the ordinary downward search.
+    fun recover() {
+        pendingDown = 0
+        if (!contentFocus.recoverContentEntry()) {
+            val _ = runCatching { focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+        }
+    }
+    LaunchedEffect(pendingDown, hasFocus) {
+        if (pendingDown == 0 || !hasFocus) return@LaunchedEffect
+        repeat(16) {
+            withFrameNanos { }
+            if (!hasFocus) return@LaunchedEffect
+            when (contentFocus.requestContentFocus()) {
+                true -> { pendingDown = 0; return@LaunchedEffect }
+                false -> { recover(); return@LaunchedEffect }
+                null -> Unit
+            }
+        }
+        // The prepared tile never became focusable (row replaced or hidden meanwhile).
+        if (hasFocus) recover()
+    }
+    return this
+        .onFocusChanged { hasFocus = it.hasFocus }
+        .onPreviewKeyEvent { event ->
+            if (event.key != Key.DirectionDown) {
+                if (event.type == KeyEventType.KeyDown) pendingDown = 0
+                return@onPreviewKeyEvent false
+            }
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+            // A second Down while an earlier one still waits: the entry is stuck, recover now.
+            if (pendingDown > 0) { recover(); return@onPreviewKeyEvent true }
+            when (contentFocus.requestContentFocus()) {
+                true -> { pendingDown = 0; true }
+                null -> { pendingDown++; true }
+                false -> if (contentFocus.recoverContentEntry()) true else false
+            }
+        }
+}
+

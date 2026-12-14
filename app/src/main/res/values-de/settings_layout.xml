@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_area_av">Bild &amp; Ton</string>
+    <string name="settings_area_network">Netzwerk &amp; Geräte</string>
+    <string name="settings_page_language_clock_title">Sprache &amp; Uhr</string>
+    <string name="settings_page_language_clock_hint">Sprache der Oberfläche und Metadaten, Uhr und Netzwerksymbol</string>
+    <string name="settings_page_design_title">Design &amp; Hintergrund</string>
+    <string name="settings_page_design_hint">Design, Farben, Größe, Oberflächen-HDR und der Hintergrund der Startseite</string>
+    <string name="settings_page_player_display_title">Player &amp; Anzeige</string>
+    <string name="settings_page_player_display_hint">Player, Leistung, Bildwiederholrate und Bildmodus</string>
+    <string name="settings_page_seek_next_title">Spulen, Fortsetzen &amp; nächste Folge</string>
+    <string name="settings_page_seek_next_hint">Sprungweite, Fortsetzen, Intros, Abspann und die nächste Folge</string>
+    <string name="settings_page_photos_visualizer_title">Fotos &amp; Visualisierung</string>
+    <string name="settings_page_photos_visualizer_hint">Diashow, Foto-Infos und die Audio-Visualisierung</string>
+</resources>

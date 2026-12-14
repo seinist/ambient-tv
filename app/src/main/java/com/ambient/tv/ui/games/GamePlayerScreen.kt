@@ -1,7 +1,11 @@
 package com.ambient.tv.ui.games
 
 import android.graphics.Bitmap
+import com.ambient.tv.ui.common.dialogFooterStart
+import com.ambient.tv.ui.common.initialDialogFocus
+import com.ambient.tv.ui.performance.GameCorePerformanceOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import com.ambient.tv.ui.player.AmbientSurfaceBackdropLayer
 import com.ambient.tv.ui.player.osdButtonVisible
 import com.ambient.tv.ui.player.osdHiddenButtons
@@ -52,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import com.ambient.tv.games.GameBiosState
 import com.ambient.tv.games.GameStateEntry
 import com.ambient.tv.games.GameStateKind
+import com.ambient.tv.ui.settings.titleRes
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.activateOnTvKey
 import kotlinx.coroutines.currentCoroutineContext
@@ -62,6 +67,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -80,6 +87,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,6 +119,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.ambient.tv.BuildConfig
 import com.ambient.tv.R
 import com.ambient.tv.games.GameAspect
 import com.ambient.tv.games.GameCheat
@@ -131,6 +140,7 @@ import com.ambient.tv.ui.player.sdrReferenceWhiteChoices
 import com.ambient.tv.ui.player.sdrReferenceWhiteForChoice
 import com.ambient.tv.games.GameShader
 import com.ambient.tv.games.GameHdrToneMap
+import com.ambient.tv.games.GamePresentationRenderer
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.common.MetaBadge
 import com.ambient.tv.ui.common.PlayerControlBar
@@ -159,6 +169,7 @@ import com.ambient.tv.ui.player.ReferencePlayerBottomContent
 import com.ambient.tv.ui.player.ReferencePlayerClock
 import com.ambient.tv.ui.player.ReferencePlayerHeader
 import com.ambient.tv.ui.player.ReferencePlayerOverlayBackground
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -184,6 +195,13 @@ fun GamePlayerScreen(onBack: () -> Unit, model: GamePlayerViewModel = hiltViewMo
         )
         onDispose { GameInputRouting.detach(preparingInputOwner) }
     }
+    // The display's game mode (ALLM / low-latency panel mode) for the whole game route.
+    val lowLatencyDisplay = GameSettings.state.lowLatencyDisplay
+    DisposableEffect(activity, lowLatencyDisplay) {
+        val window = activity?.window
+        com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, lowLatencyDisplay, "game")
+        onDispose { com.ambient.tv.ui.display.LowLatencyDisplayRequest.set(window, false, "game") }
+    }
     // A game and a film or song do not play together.
     LaunchedEffect(Unit) {
         if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()
@@ -197,10 +215,11 @@ fun GamePlayerScreen(onBack: () -> Unit, model: GamePlayerViewModel = hiltViewMo
                 val core = current.core
                 StatePanel(
                     title = stringResource(R.string.game_core_needed, core.name),
-                    body = if (current.source.experimentalProfile != null) stringResource(R.string.games_core_experimental_hint) + "\n" + core.license else stringResource(
-                        if (core.freeLicense) R.string.game_core_needed_body else R.string.game_core_needed_body_noncommercial,
-                        current.game.system.name, core.license,
-                    ),
+                    body = stringResource(if (current.source in com.ambient.tv.games.GameCoreSource.regular)
+                        current.source.titleRes() else current.source.experimentTitle) + " · " + core.license + "\n" +
+                        if (current.source == com.ambient.tv.games.GameCoreSource.BUILDBOT)
+                            stringResource(R.string.game_buildbot_confirm_body, core.name)
+                        else stringResource(R.string.games_core_selection_save_hint),
                     actionLabel = stringResource(R.string.game_core_load),
                     onAction = model::downloadCore,
                     secondaryActionLabel = stringResource(if (model.testingCore) R.string.games_core_test_play_regular else R.string.back),
@@ -255,6 +274,7 @@ private fun GameFailure.titleRes(): Int = when (this) {
     GameFailure.CORE_DOWNLOAD -> R.string.game_failed_core_download
     GameFailure.CORE_INCOMPATIBLE -> R.string.game_failed_core_incompatible
     GameFailure.NO_ABI -> R.string.game_failed_no_abi
+    GameFailure.NO_VULKAN -> R.string.game_failed_no_vulkan
     GameFailure.START, GameFailure.DIRECT_ACCESS -> R.string.game_failed_start
     GameFailure.BIOS_MISSING -> R.string.game_failed_bios_missing
     GameFailure.PREVIOUS_SESSION -> R.string.game_failed_previous_session
@@ -276,8 +296,25 @@ private class GameLifecycleOwner : LifecycleOwner {
     }
 }
 
-/** Rewind targets [GAME_REWIND_SECONDS] of history within this total memory budget. */
-private const val REWIND_BUDGET_BYTES = 64L * 1024 * 1024
+/**
+ * Rewind targets [GAME_REWIND_SECONDS] of history within a total memory budget. Scratch
+ * copies take about four save states, so large states (N64 ≈ 16 MB) need more than 64 MB;
+ * devices with plenty of RAM get it, small TV boxes keep 64 MB.
+ */
+internal fun gameRewindBudgetBytes(totalRamBytes: Long): Long {
+    val gib = 1024L * 1024 * 1024
+    return when {
+        totalRamBytes >= 6 * gib -> 160L * 1024 * 1024
+        totalRamBytes >= 4 * gib -> 112L * 1024 * 1024
+        else -> 64L * 1024 * 1024
+    }
+}
+
+private fun deviceRewindBudgetBytes(context: android.content.Context): Long = runCatching {
+    val info = android.app.ActivityManager.MemoryInfo()
+    (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(info)
+    gameRewindBudgetBytes(info.totalMem)
+}.getOrDefault(64L * 1024 * 1024)
 /** The category key of options without one, when others have one. */
 private const val OTHER_CATEGORY = "\u0000other"
 
@@ -291,7 +328,8 @@ private suspend fun RetroViewPort.preview(
         val height = (frame.height * 480 / frame.width.toFloat()).roundToInt().coerceAtLeast(1)
         Bitmap.createScaledBitmap(frame, 480, height, true).also { if (it !== frame) frame.recycle() }
     }
-    if (!verifiedHdrSource || input == GameHdrToneMap.OFF) return@withContext scaled
+    // Native capture already converts signed scRGB before RGBA8 quantization.
+    if (!verifiedHdrSource || input == GameHdrToneMap.OFF || input == GameHdrToneMap.SCRGB) return@withContext scaled
     // CaptureRawFrame is before GLES shaders: do not write a raw PQ frame into
     // a conventional SDR save-state preview when the HDR source is confirmed.
     GameHdrPreviewToneMap.transformSmallBitmap(scaled, input).also {
@@ -310,7 +348,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val handheld = LocalHandheldUi.current
     val scope = rememberCoroutineScope()
     val activityLifecycle = LocalLifecycleOwner.current.lifecycle
-    val nativeOwner = remember(session) { GameNativeSessionOwner() }
+    val nativeOwner = remember(session) { GameNativeSessionOwner(cacheLease = session.game.cacheLease) }
     val nativeClosed = nativeOwner.closed
     if (nativeClosed == null) {
         LaunchedEffect(session) { model.previousSessionUnavailable() }
@@ -331,86 +369,159 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
     }
     val settings = GameSettings.state
+    // Vulkan 1.1 on the device: the core renderer and the native presentation need it. Without
+    // it these choices are hidden and everything stays on OpenGL ES.
+    val deviceVulkan = remember(context) { com.ambient.tv.diagnostics.DeviceCapabilities.gameVulkan(context) }
+    val nativeShaders = BuildConfig.LIBRASHADER_NATIVE && deviceVulkan
     val gameDisplayProfile = settings.displayProfile(core.id, game.saveKey)
     val shader = settings.shader(system, game.saveKey)
     val shaderIntensity = settings.shaderStrength(system, game.saveKey)
     val selectedPack = settings.packShader(system, game.saveKey)
+    val migratedUpscaler = com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack) != null
     // The extra effect needs the GLES chain and its single prefix; packs and HDR conversion keep theirs.
-    val effect = settings.effect(system, game.saveKey)
+    val storedEffect = settings.effect(system, game.saveKey)
+    val fallbackShader = GameShaderPackPicturePolicy.fallbackShader(selectedPack, shader)
     val gamePictureScope = settings.gamePictureScope(game.saveKey)
     var resolvedPack by remember(session) {
-        mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig))
+        mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig, session.initialPackDigest))
     }
-    val selectedPackPending = selectedPack != null && !resolvedPack.matches(selectedPack)
+    val packRevision by model.shaderPacks.revision.collectAsState()
+    var resolvedPackRevision by remember(session) { mutableStateOf(-1L) }
+    val selectedPackPending = selectedPack != null &&
+        (!resolvedPack.matches(selectedPack) || resolvedPackRevision != packRevision)
     val selectedPackConfig = resolvedPack.configFor(selectedPack)
-    LaunchedEffect(session, selectedPack) {
-        if (resolvedPack.matches(selectedPack)) return@LaunchedEffect
+    val selectedPackDigest = resolvedPack.manifestDigest.takeIf { resolvedPack.matches(selectedPack) }
+    LaunchedEffect(session, selectedPack, packRevision) {
+        if (resolvedPack.matches(selectedPack) && resolvedPackRevision == packRevision) return@LaunchedEffect
         // Switching to a built-in filter needs no disk work or intermediate wait.
         if (selectedPack == null) {
             resolvedPack = GameShaderPackResolution(null, null)
+            resolvedPackRevision = packRevision
             return@LaunchedEffect
         }
-        val verified = withContext(Dispatchers.IO) { model.shaderPacks.config(selectedPack) }
+        val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(selectedPack) }
         // Cancellation alone cannot interrupt blocking disk IO. Check the live selection too.
-        if (GameSettings.state.packShader(system, game.saveKey) == selectedPack) {
-            resolvedPack = GameShaderPackResolution(selectedPack, verified)
+        if (GameSettings.state.packShader(system, game.saveKey) == selectedPack &&
+            model.shaderPacks.revision.value == packRevision) {
+            resolvedPack = GameShaderPackResolution(selectedPack, verified?.first, verified?.second)
+            resolvedPackRevision = packRevision
         }
     }
     var pendingPackChoice by remember(session) { mutableStateOf<GameShaderPackChoice?>(null) }
-    LaunchedEffect(session, pendingPackChoice) {
+    LaunchedEffect(session, pendingPackChoice, packRevision) {
         val request = pendingPackChoice ?: return@LaunchedEffect
-        val verified = withContext(Dispatchers.IO) { model.shaderPacks.config(request.selection) }
+        val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(request.selection) }
         // Another picture choice, scope change or settings reload wins over stale IO.
-        if (pendingPackChoice !== request) return@LaunchedEffect
+        if (pendingPackChoice !== request || model.shaderPacks.revision.value != packRevision) return@LaunchedEffect
         pendingPackChoice = null
         if (verified != null && request.stillApplies(GameSettings.state, system, game.saveKey)) {
-            resolvedPack = GameShaderPackResolution(request.selection, verified)
+            resolvedPack = GameShaderPackResolution(request.selection, verified.first, verified.second)
+            resolvedPackRevision = packRevision
             GameSettings.update {
                 it.withPackShader(system, game.saveKey.takeIf { request.forGame }, request.selection)
             }
         }
     }
-    // A remembered Vulkan input mode must not suppress GLES SDR-as-HDR output
-    // after switching the same core back to OpenGL ES.
-    val toneMap = if (session.vulkan) settings.hdrToneMap(core) else GameHdrToneMap.OFF
+    // Presentation preference is fixed for this session, independently
+    // of the core's graphics API and any live direct-transport changes.
+    val sessionOutputRenderer = remember(session) { settings.presentationRenderer(core) }
+    val softwareNativeOutput = remember(session) {
+        !session.vulkan && settings.softwareNativePresentation(core, nativeShaders)
+    }
+    val glesNativeOutput = remember(session) {
+        settings.glesNativePresentation(core, session.vulkan, nativeShaders)
+    }
+    // Pixel-format negotiation and the matching GLES conversion are fixed at
+    // core startup. Live frame-transport changes may change the copying path,
+    // but must not remove conversion from an already negotiated PQ/HLG frame.
+    val toneMap = remember(session) {
+        GameVulkanTransferGate.sessionInputMode(settings.hdrToneMap(core), session.vulkan,
+            softwareCore = !core.hardware, softwareNativeOutput = softwareNativeOutput)
+    }
     val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
+    val frontendNativeOutput = softwareNativeOutput || glesNativeOutput
+    val nativeOutputEligible = sessionOutputRenderer != GamePresentationRenderer.GLES &&
+        (session.vulkan || (glesNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR) || (softwareNativeOutput &&
+            (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
+                nativeTransfer == GameVulkanTransferMode.PQ_BT2020 || nativeTransfer == GameVulkanTransferMode.HLG_BT2020)))
+    val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
     val touchControls = settings.touchControls(system)
-    val touchMode = settings.touchMode(system)
     val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariants[system.id].orEmpty()
-    val touchPresentation = remember(system.id, touchVariant) { gameTouchPresentation(system.id, touchVariant) }
+    val touchVariant = RetroInputSettings.config.touchVariant(system.id, game.saveKey)
     var hidingGamepadId by remember(game.saveKey) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
     // A trusted small Slang preset may opt into the experimental native WSI.
-    // Existing GLES filters remain available for all other choices and for HDR.
+    // Only the audited PQ scaler is eligible for HDR; other presets keep GLES.
     // Extract and verify only the selected, eligible built-in preset off the UI thread.
     // Key the result to the request so a previous shader can never be presented as the new one.
     val nativeSlangRequest = shader.takeIf {
-        session.vulkan && effect == null &&
-            nativeTransfer == GameVulkanTransferMode.SDR &&
+        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
-            GameVulkanSlangPresets.supports(shader, selectedPack)
+            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer, frontendNativeOutput)
     }
-    var nativeSlangPreparation by remember(context, nativeSlangRequest) {
+    val packTransfer = when (nativeTransfer) {
+        GameVulkanTransferMode.SDR -> "sdr"
+        GameVulkanTransferMode.PQ_BT2020 -> "pq"
+        GameVulkanTransferMode.HLG_BT2020 -> "hlg"
+        GameVulkanTransferMode.SCRGB_LINEAR -> "scrgb"
+    }
+    val nativePackRequest = selectedPack?.takeIf {
+        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
+            selectedPackConfig != null &&
+            selectedPackDigest != null && !selectedPackPending
+    }
+    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
         mutableStateOf<Pair<Boolean, String?>>(false to null)
     }
-    LaunchedEffect(context, nativeSlangRequest) {
-        val requested = nativeSlangRequest ?: return@LaunchedEffect
+    LaunchedEffect(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
+        if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
-            GameVulkanSlangPresets.prepare(context.applicationContext, requested, null)
+            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest), packTransfer)
+            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer, frontendNativeOutput)
         }
         nativeSlangPreparation = true to prepared
     }
     val nativeSlangPath = nativeSlangPreparation.second
-    val nativeSlangPending = nativeSlangRequest != null && !nativeSlangPreparation.first
+    // A temporal pack cannot choose its own normalization shader. Prepare
+    // the pinned 1:1 sampler separately, and key it to this output transfer.
+    var softwareNormalizerPreparation by remember(context, frontendNativeOutput, nativeTransfer) {
+        mutableStateOf<Pair<Boolean, String?>>(false to null)
+    }
+    LaunchedEffect(context, frontendNativeOutput, nativeTransfer) {
+        if (!frontendNativeOutput) return@LaunchedEffect
+        val prepared = withContext(Dispatchers.IO) {
+            when (nativeTransfer) {
+                GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
+                    context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
+                GameVulkanTransferMode.PQ_BT2020, GameVulkanTransferMode.HLG_BT2020, GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
+                    context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
+            }
+        }
+        // Null after completed IO is different from a not-yet-prepared path.
+        softwareNormalizerPreparation = true to prepared
+    }
+    val softwareNormalizerPath = softwareNormalizerPreparation.second
+    val nativeSlangPending = GameShaderPackPicturePolicy.pending(
+        selectedPackPending, nativeSlangRequest != null || nativePackRequest != null, nativeSlangPreparation.first,
+        normalizerRequested = frontendNativeOutput,
+        normalizerPreparationDone = softwareNormalizerPreparation.first,
+    )
     // SDR as HDR10 is fixed when the view is created (EGL config and PQ surface); a change restarts.
     val sdrToHdrSession = remember(session) {
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
     }
-    val nativePictureSupported = selectedPack == null && effect == null && !sdrToHdrSession &&
-        (GameVulkanPictureCompatibility.rawFullscreenEligible(shader) || nativeSlangPath != null)
+    val nativePictureSupported = effect == null && !sdrToHdrSession &&
+        nativeOutputEligible &&
+        (nativeSlangPath != null || (session.vulkan && selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
+    // Which output path this session takes: SDR as HDR10 keeps the picture on OpenGL ES
+    // (PQ surface, HDR composition), so it is worth seeing next to frame-time complaints.
+    LaunchedEffect(session) {
+        com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game output core=${core.id} " +
+            "graphics=${if (session.vulkan) "vulkan" else "gles"} sdrToHdr=$sdrToHdrSession " +
+            "nativePicture=$nativePictureSupported transportMode=${settings.frameTransportMode}")
+    }
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
 
@@ -424,7 +535,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var installedShaders by remember(model) {
         mutableStateOf<List<com.ambient.tv.games.InstalledGameShaderPreset>>(emptyList())
     }
-    LaunchedEffect(model, panel == GamePanel.PICTURE) {
+    LaunchedEffect(model, panel == GamePanel.PICTURE, packRevision) {
         if (panel == GamePanel.PICTURE) {
             installedShaders = withContext(Dispatchers.IO) { model.shaderPacks.installed() }
         }
@@ -441,6 +552,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             nativeTransfer == GameVulkanTransferMode.PQ_BT2020 && displayHdr.hdr10 ->
                 android.view.Display.HdrCapabilities.HDR_TYPE_HDR10
             nativeTransfer == GameVulkanTransferMode.HLG_BT2020 && displayHdr.hlg ->
+                android.view.Display.HdrCapabilities.HDR_TYPE_HLG
+            nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR && displayHdr.hdr10 ->
+                android.view.Display.HdrCapabilities.HDR_TYPE_HDR10
+            nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR && displayHdr.hlg ->
                 android.view.Display.HdrCapabilities.HDR_TYPE_HLG
             else -> null
         }
@@ -488,29 +603,46 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var displayFailed by remember { mutableStateOf(false) }
     // Once armed, continue refreshing the native clock even when the user disables matching.
     var displayTimingArmed by remember { mutableStateOf(gameDisplayProfile.active) }
-    val backgroundVideo by BackgroundPlaybackSession.snapshot.collectAsState()
-    val videoOwnsDisplay = backgroundVideo.active || backgroundVideo.replacingSource
+    // Background video position/metadata ticks do not affect the game's display ownership.
+    val videoOwnsDisplay by rememberGameDisplayOwnership(BackgroundPlaybackSession.snapshot)
+    val mediaOwnerGeneration by rememberGameMediaOwnerGeneration(BackgroundPlaybackSession.snapshot)
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
-    var vulkanFrameStatus by remember { mutableStateOf(GameVulkanFrameStatus()) }
+    var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
+    var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
     /** Native VkImage pixel layout, NOT color transfer or HDR source provenance. */
-    var vulkanCoreSourceFormat by remember { mutableStateOf(GameVulkanCoreSourceFormat()) }
+    var vulkanCoreSourceFormat by remember(session) { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
-    var coreHdrHandshake by remember { mutableStateOf(GameCoreHdrPixelHandshake()) }
-    val nativeSourceContract = GameVulkanHdrSourceEvidence.observe(
+    var coreHdrHandshake by remember(session) { mutableStateOf(GameCoreHdrPixelHandshake()) }
+    val nativeSourceContract = if (!core.hardware) {
+        GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(coreHdrHandshake)
+    } else GameVulkanHdrSourceEvidence.observe(
         core.id, session.vulkan,
         settings.effectiveCoreOptions(core, game.saveKey) + if (session.vulkan) core.vulkanOptions else core.glOptions,
         vulkanCoreSourceFormat,
         coreHdrHandshake,
     )
+    val hdrInputConfirmed = nativeTransfer != GameVulkanTransferMode.SDR &&
+        nativeSourceContract.supports(nativeTransfer)
     /** Native WSI format pairs on a separate real Android Surface, NOT active HDR. */
     var vulkanSurfaceFormats by remember { mutableStateOf(GameVulkanSurfaceFormats()) }
     var nativeSdrDiagnostic by remember { mutableStateOf(false) }
     var nativeSdrStatus by remember { mutableStateOf(GameVulkanSdrStatus()) }
+    // A saved renderer choice is a preference, never a saved proof of
+    // presentation. Try once per fresh session, then require real WSI proof.
+    var nativeOutputAttemptPending by remember(session) {
+        mutableStateOf(sessionOutputRenderer == GamePresentationRenderer.VULKAN)
+    }
+    var nativeOutputPromotionPending by remember(session) {
+        mutableStateOf(sessionOutputRenderer == GamePresentationRenderer.VULKAN)
+    }
     /** Explicitly armed per session; never restored from settings or a backup. */
     var nativeSdrFullscreenRequested by remember { mutableStateOf(false) }
     /** Core-reported serialized size must be nonzero and safe for this device's heap. */
     var stateAvailable by remember { mutableStateOf(false) }
     var stateBusy by remember { mutableStateOf(false) }
+    var stateLoadInProgress by remember { mutableStateOf(false) }
+    var stateRecoveryRequired by remember { mutableStateOf(false) }
+    var protectAutoState by remember { mutableStateOf(session.autoState != null) }
     var serializationPolicy by remember { mutableStateOf(GameSerializationPolicy()) }
     var message by remember { mutableStateOf<String?>(null) }
     var optionsVersion by remember { mutableIntStateOf(0) }
@@ -518,16 +650,25 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var fastForward by remember { mutableStateOf(false) }
     var rewinding by remember { mutableStateOf(false) }
     var companionRewinding by remember { mutableStateOf(false) }
-    var menuRewinding by remember { mutableStateOf(false) }
-    var rewindHistory by remember { mutableStateOf(GameRewindHistory()) }
+    val rewindHistoryState = remember { mutableStateOf(GameRewindHistory()) }
+    var rewindHistory by rewindHistoryState
+    // Native history grows at 4 Hz, but the running core only needs its availability.
+    val rewindHistoryAvailable by rememberGameRewindAvailable(rewindHistoryState)
     var rewindFps by remember { mutableStateOf(60.0) }
     /** Paused timeline seek: requested and natively shown distance before live (0 = live). */
     var rewindSeekTargetMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var rewindSeekShownFrames by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var rewindSeekVersion by remember { mutableIntStateOf(0) }
-    val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+    var rewindSeekPending by remember { mutableStateOf(false) }
+    var rewindSeekInFlight by remember { mutableStateOf(false) }
+    val previewPending = rewindSeekPending || rewindSeekInFlight
+    var rewindSeekRequestId by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Pair<Long, Long>>(kotlinx.coroutines.channels.Channel.CONFLATED) }
     var stateDialogOpen by remember { mutableStateOf(false) }
+    val stateSelection = remember(session) { GameStateStripSelection() }
     var resetConfirmOpen by remember { mutableStateOf(false) }
+    // While a reset runs every playback control is disabled, so focus escapes to the
+    // last enabled control (settings). Bring it back to Continue once the reset is done.
+    var focusContinueAfterReset by remember { mutableStateOf(false) }
     var removeCoreConfirmOpen by remember { mutableStateOf(false) }
     var discCount by remember { mutableIntStateOf(0) }
     var currentDisc by remember { mutableIntStateOf(0) }
@@ -561,49 +702,78 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val playRequester = remember { FocusRequester() }
     val statesRequester = remember { FocusRequester() }
     val settingsRequester = remember { FocusRequester() }
-    val legacyCoreStamp by produceState<String?>(null, session) {
-        value = withContext(Dispatchers.IO) { GameStateStore.legacyCoreStamp(session.coreFile) }
-    }
     val hardcoreRules = achievements.hardcore || (hardcoreRequested && !achievementsInitialized)
-    val rewindPermitted = core.rewind && stateAvailable && serializationPolicy.frameExact &&
+    val rewindPermitted = !stateRecoveryRequired && core.rewind && stateAvailable && serializationPolicy.frameExact &&
         settings.rewindForPlayback && !hardcoreRules && !netplay.busy
     val availability = GameOsdAvailability(
         loaded = loaded && coreReady && activityResumed && !exiting && !destroyed,
-        busy = stateBusy || displayHold, stateAvailable = stateAvailable, frameExact = serializationPolicy.frameExact,
+        busy = stateBusy || displayHold, recoveryRequired = stateRecoveryRequired, stateAvailable = stateAvailable, frameExact = serializationPolicy.frameExact,
         hardcore = hardcoreRules, netplay = netplay.busy,
         supportsCheats = core.cheats, supportsNetplay = core.netplay, directContent = game.direct,
         // The core panel also chooses and removes the core, so it is always there.
         supportsCoreOptions = true,
         achievements = achievements.state != GameAchievementState.Off, discCount = discCount,
-        states = saveStates, coreId = core.id, coreStamp = session.coreStamp, legacyCoreStamp = legacyCoreStamp,
-        rewindAvailable = rewindPermitted && rewindHistory.available,
+        states = saveStates, coreId = core.id,
+        rewindAvailable = rewindPermitted && rewindHistoryAvailable,
+        rewindShownFrames = rewindSeekShownFrames,
+        // Exact endpoint eligibility matters in the paused menu and its panels.
+        // During gameplay only the Boolean rewind gate is consumed.
+        rewindHistoryFrames = gameRewindFramesForChrome(rewindHistoryState, menuOpen || panel != null || statesOpen),
+        previewPending = previewPending,
     )
     val latestAvailability by rememberUpdatedState(availability)
 
     val owner = remember { GameLifecycleOwner() }
+    DisposableEffect(owner) {
+        onDispose { GameFrameTransportTelemetry.clear(owner) }
+    }
+    LaunchedEffect(owner) { GameNativeLogRelay.run(owner, session.core.id) }
     val retroView = remember {
+        GameFrameTransportTelemetry.begin(owner)
+        // Before the core exists, so its start-up log lines reach the diagnostics file too.
+        GameNativeLogRelay.prepare(owner)
+        // Set the atomic transport preference before the new renderer can submit.
+        RetroCoreRuntime.core.setPreferDirectBridge(settings.directBridge)
+        // Mupen's v1 negotiated device could opt into both fence directions (two sync
+        // slots). Off until validated on a device: on an Adreno 730 it showed only noise
+        // (2026-12-03). The native diagnostic property debug.ambient.game_sync_fd still
+        // enables it for testing.
+        RetroCoreRuntime.core.setPreferAsyncCoreBridge(false)
+        RetroCoreRuntime.core.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
+        RetroCoreRuntime.core.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
+        RetroCoreRuntime.core.resetSoftwareFramebufferStatus()
         RetroCoreRuntime.core.createView(context, RetroViewConfig(
             coreFilePath = session.coreFile.absolutePath,
+            // The fork owns FDs after its VFS initializes, and seeks the original SAF/NAS ROM.
             gameFilePath = game.file.absolutePath.takeUnless { game.direct },
             gameVirtualFiles = if (game.direct) requireNotNull(game.directContent).virtualFiles else emptyList(),
             systemDirectory = session.systemDirectory.absolutePath,
             savesDirectory = session.savesDirectory.absolutePath,
+            // The graphics interface decides the GPU cores' renderer options.
             variables = (settings.effectiveCoreOptions(core, game.saveKey) + if (session.vulkan) core.vulkanOptions else core.glOptions)
                 .map { (key, value) -> RetroVariable(key, value) }.toTypedArray(),
             saveRAMState = session.sram,
             sdrToHdrReferenceWhiteNits = if (sdrToHdrSession) gameSdrWhiteNits(settings.sdrReferenceWhite, displayHdr) else 0,
             shader = GameHdrToneMapShader.forConfig(
-                selectedPackConfig ?: shader.config(shaderIntensity),
-                toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null },
+                selectedPackConfig ?: fallbackShader.config(shaderIntensity),
+                toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
+                effect = effect, softwareHdr = softwareNativeOutput,
             ),
+            // A requested cadence must never change the core's native game speed.
             forceSoftwareTiming = gameDisplayProfile.active,
             preferVulkan = session.vulkan,
-            configuredHdrOutputMode = GameVulkanTransferGate.configuredCoreOutputMode(toneMap, displayHdr, session.vulkan),
+            // Before retro_init an HDR-aware Vulkan core may ask for configured PQ output;
+            // distinguish capability from the later verified real-surface HDR signal.
+            configuredHdrOutputMode = GameVulkanTransferGate.configuredCoreOutputMode(
+                toneMap, displayHdr, session.vulkan, softwareCore = !core.hardware,
+                softwareNativeOutput = softwareNativeOutput,
+            ),
             preferHighPrecisionVulkanFrames = GameHdrToneMapShader.prefersFp16Bridge(toneMap, session.vulkan),
         )).apply {
+            // Input reaches the core through RetroPadInput only.
             surface.isFocusable = false
             surface.isFocusableInTouchMode = false
+            // Starts paused: the first composition decides whether it runs.
             suppressAutoResume = true
             aspectRatioOverride = aspect.ratio ?: -1f
             this.integerScalingAuto = integerScaling == GameIntegerScaling.AUTO
@@ -612,15 +782,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // Install before native creation, so even an abandoned first composition has
             // a cleanup path. The complete player cleanup replaces this once constructed.
             nativeOwner.cleanup = {
-                view.pauseEmulation()
-                runCatching {
-                    view.destroyNative { error ->
-                        if (error == null) nativeClosed.complete(Unit)
-                        else nativeClosed.completeExceptionally(error)
-                    }
-                }.onFailure(nativeClosed::completeExceptionally)
-                owner.move(Lifecycle.State.DESTROYED)
-                game.close()
+                gameNativeTeardown(
+                    beforeDestroy = listOf({ view.pauseEmulation() }, { destroyed = true }),
+                    requestDestroy = { done -> view.destroyNative { error -> done(error) } },
+                    afterDestroy = listOf({ owner.move(Lifecycle.State.DESTROYED) }),
+                    closeContent = { game.close() },
+                    complete = nativeOwner::complete,
+                    reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+                )
             }
             view.beforeDetach = nativeOwner::release
             view.surface.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -638,32 +807,103 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
 
+    var gameAudioFocusState by remember(session) { mutableStateOf(GameAudioFocusState.IDLE) }
+    val gameAudioFocus = remember(session, retroView) {
+        GameAudioFocusOwner(AndroidGameAudioFocusTransport(context)) { next ->
+            gameAudioFocusState = next
+            if (next != GameAudioFocusState.GRANTED) {
+                retroView.suppressAutoResume = true
+                retroView.pauseEmulation()
+                if (next != GameAudioFocusState.IDLE)
+                    GameInputRouting.update(session, GameInputMode.BLOCKED)
+            }
+            if (next == GameAudioFocusState.UNAVAILABLE && !destroyed && !exiting) {
+                // A permanent loss or denied request is a user-visible pause, not an
+                // automatic resume when another app later abandons focus.
+                menuOpen = true
+                osd.expand()
+                message = context.getString(R.string.game_audio_focus_unavailable)
+                rewinding = false
+                companionRewinding = false
+            }
+        }
+    }
+    DisposableEffect(gameAudioFocus) {
+        onDispose { gameAudioFocus.setWanted(false) }
+    }
+
+    // Snapshot the exact source before the system file picker pauses emulation.
+    var pendingFp16Export by remember(session) { mutableStateOf<ByteArray?>(null) }
+    var fp16ExportBusy by remember(session) { mutableStateOf(false) }
+    val fp16ExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val snapshot = pendingFp16Export
+        pendingFp16Export = null
+        if (uri == null || snapshot == null) {
+            fp16ExportBusy = false
+        } else scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                        GameFp16ExrExport.write(snapshot, it)
+                    }
+                }
+                message = context.getString(R.string.game_fp16_export_done)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                message = context.getString(R.string.game_fp16_export_failed)
+            } finally {
+                fp16ExportBusy = false
+            }
+        }
+    }
+
     // Settings are the sole source of truth for live picture changes. A pending
     // signed pack keeps the last verified picture until its selection is resolved.
     LaunchedEffect(retroView, shader, shaderIntensity, selectedPack, selectedPackPending, selectedPackConfig, toneMap, effect) {
         if (!selectedPackPending && !destroyed && !exiting) {
             retroView.shader = GameHdrToneMapShader.forConfig(
-                selectedPackConfig ?: shader.config(shaderIntensity),
-                toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null },
+                selectedPackConfig ?: fallbackShader.config(shaderIntensity),
+                toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
+                effect = effect, softwareHdr = softwareNativeOutput,
             )
         }
     }
 
     // Maintain the old GLES renderer unchanged. The extra 1×1 real Android
     // surface exists only for Vulkan WSI probing and never displays game frames.
-    val vulkanSurfaceHost = remember(retroView, session.vulkan, nativeTransfer) {
-        if (session.vulkan) GameVulkanSurfaceHost(
+    val vulkanSurfaceHost = remember(retroView, nativeOutputEligible, nativeTransfer) {
+        if (nativeOutputEligible) GameVulkanSurfaceHost(
             context, retroView,
             outputTransfer = nativeTransfer,
+            vulkanCore = session.vulkan,
             onFormats = { vulkanSurfaceFormats = it },
             onNativeStatus = { nativeSdrStatus = it },
             onFullscreenLost = { nativeSdrFullscreenRequested = false },
-            onDiagnosticLost = { nativeSdrDiagnostic = false },
+            onDiagnosticLost = {
+                nativeSdrDiagnostic = false
+                nativeSdrFullscreenRequested = false
+                nativeOutputPromotionPending = false
+            },
         ) else null
     }
+    val latestVulkanSurfaceHost by rememberUpdatedState(vulkanSurfaceHost)
     DisposableEffect(vulkanSurfaceHost) {
         onDispose { vulkanSurfaceHost?.dispose() }
+    }
+    com.ambient.tv.ui.display.RegisterNativeUiHdrOutput(
+        active = loaded && activityResumed && !destroyed && !exiting && !videoOwnsDisplay &&
+            (sdrToHdrSession || (nativeSdrFullscreenRequested && nativeTransfer != GameVulkanTransferMode.SDR)),
+    ) {
+        // The small WSI diagnostic never counts. The host checks full-size
+        // surface generation, actual presentation and core transfer evidence.
+        val wsi = vulkanSurfaceHost?.confirmedUiHdrTransfer()
+        val glesPq = sdrToHdrSession && retroView.surface.isAttachedToWindow && retroView.surface.isShown &&
+            retroView.surface.holder.surface?.isValid == true && retroView.sdrToHdrActive &&
+            (vulkanSurfaceHost == null || vulkanSurfaceHost.presentationSurface() === retroView.surface)
+        gameUiHdrTransfer(wsi, glesPq)
     }
     LaunchedEffect(displayHdr, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateDisplayHdr(displayHdr)
@@ -671,11 +911,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(integerScaling, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateIntegerScaling(integerScaling)
     }
-    LaunchedEffect(nativeSlangPath, nativeSlangPending, vulkanSurfaceHost) {
+    LaunchedEffect(nativeSlangPath, nativeSlangPending, softwareNormalizerPath, vulkanSurfaceHost) {
         // Disarm fullscreen before replacing the active shader. Do not publish
         // a transient empty (raw Pixel) preset while an IO request is pending.
-        if (nativeSlangPending) vulkanSurfaceHost?.setFullscreenRequested(false)
-        else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath)
+        if (nativeSlangPending) {
+            // A pending new pack cannot inherit the old preset's user approval.
+            nativeSdrFullscreenRequested = false
+            vulkanSurfaceHost?.setFullscreenRequested(false)
+            nativeSdrStatus = GameVulkanSdrStatus(1)
+        } else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath, softwareNormalizerPath)
     }
     LaunchedEffect(coreReady, vulkanSurfaceHost) {
         if (coreReady) vulkanSurfaceHost?.coreReady()
@@ -683,8 +927,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(nativeSourceContract, vulkanSurfaceHost) {
         vulkanSurfaceHost?.updateSourceContract(nativeSourceContract.transfer)
     }
-    LaunchedEffect(nativeSdrDiagnostic, coreReady, vulkanSurfaceHost) {
-        if (coreReady) vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
+    LaunchedEffect(coreReady, nativeOutputEligible, nativePictureSupported, nativeSlangPending,
+        nativeTransfer, nativeSourceContract, vulkanSurfaceFormats, displayHdr, netplay.busy, vulkanSurfaceHost) {
+        if (nativeOutputAttemptPending && coreReady && nativeOutputEligible && nativePictureSupported &&
+            !nativeSlangPending && !netplay.busy && nativeSourceContract.supports(nativeTransfer) &&
+            GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)) {
+            nativeOutputAttemptPending = false
+            nativeSdrDiagnostic = true
+        }
+    }
+    LaunchedEffect(nativeSdrDiagnostic, nativeSlangPending, coreReady, vulkanSurfaceHost) {
+        if (coreReady && GameShaderPackPicturePolicy.diagnosticChangeReady(nativeSdrDiagnostic, nativeSlangPending))
+            vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
     }
     LaunchedEffect(nativeSdrStatus, vulkanSurfaceHost) {
         vulkanSurfaceHost?.observeNativeStatus(nativeSdrStatus)
@@ -692,7 +946,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     val cheatUpdates = remember(retroView) {
         GameCheatUpdates(
-            enqueue = { task -> retroView.queueEvent { runCatching(task) } },
+            enqueue = { task -> retroView.queueEvent { runBestEffort(task) } },
             reset = { RetroCoreRuntime.core.resetCheat() },
             enable = { index, code -> RetroCoreRuntime.core.setCheat(index, true, code) },
         )
@@ -703,7 +957,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (!loaded || destroyed) return
         val allowed = core.cheats && !achievements.hardcore &&
             !(hardcoreRequested && !achievementsInitialized) && !netplay.busy
-        runCatching {
+        runBestEffort {
             cheatUpdates.apply(if (allowed) list.filter { it.enabled }.map { it.code } else emptyList())
         }
     }
@@ -720,43 +974,43 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
      * GL timeouts, followed by disk/JPEG IO, during Home and TV standby transitions.
      */
     fun persist() {
-        if (!loaded || destroyed) return
-        val captureState = stateAvailable
+        if (!loaded || destroyed || stateLoadInProgress || stateRecoveryRequired) return
+        val captureState = stateAvailable && !protectAutoState
         val ticket = model.reserveCheckpoint(session, snapshot)
         runCatching {
             retroView.queueEvent {
                 // This task precedes destroyNative() in the same FIFO. Call native capture here:
                 // the view's synchronous wrappers can reject work once destruction is requested.
                 if (!ticket.pending) return@queueEvent
-                val sram = runCatching { RetroCoreRuntime.core.serializeSRAM() }
-                val state = if (captureState) runCatching { RetroCoreRuntime.core.serializeState() } else null
-                if (sram.isFailure && (state == null || state.isFailure)) {
-                    ticket.fail(checkNotNull(sram.exceptionOrNull()))
-                } else {
-                    ticket.complete(sram.getOrNull() to state?.getOrNull())
-                }
+                ticket.complete(captureGameCheckpoint(
+                    maxSramBytes = com.ambient.tv.games.GameSaveFileIO.MAX_BYTES,
+                    maxStateBytes = GameStateStore.MAX_STATE_BYTES,
+                    captureSram = { RetroCoreRuntime.core.serializeSRAM() },
+                    captureAuto = if (captureState) ({ RetroCoreRuntime.core.serializeState() }) else null,
+                ))
             }
         }.onFailure(ticket::fail)
     }
 
-    /** Ends the core while its thread still runs; nothing reaches it afterwards. */
-    fun destroy() {
-        if (destroyed) return
-        cheatUpdates.close()
-        netplay.release()
-        achievements.stop(retroView)
-        retroView.pauseEmulation()
-        persist()
-        destroyed = true
-        runCatching {
-            retroView.destroyNative { error ->
-                if (error == null) nativeClosed.complete(Unit)
-                else nativeClosed.completeExceptionally(error)
-            }
-        }.onFailure(nativeClosed::completeExceptionally)
-        game.close()
+    /** Explicit stops and view detach share one native teardown, even if an ancillary step fails. */
+    fun destroy() = nativeOwner.releaseForExit()
+    nativeOwner.cleanup = {
+        gameNativeTeardown(
+            beforeDestroy = listOf(
+                { gameAudioFocus.setWanted(false) },
+                { cheatUpdates.close() },
+                { netplay.release() },
+                { achievements.stop(retroView) },
+                { retroView.pauseEmulation() },
+                { persist() },
+                { destroyed = true },
+            ),
+            requestDestroy = { done -> retroView.destroyNative { error -> done(error) } },
+            closeContent = { game.close() },
+            complete = nativeOwner::complete,
+            reportFailure = { error -> android.util.Log.e("GamePlayer", "Game teardown step failed", error) },
+        )
     }
-    nativeOwner.cleanup = { destroy() }
 
     fun stateTitle(entry: GameStateEntry): String = entry.label?.takeIf { it.isNotBlank() } ?: when (entry.kind) {
         GameStateKind.AUTO -> context.getString(R.string.game_state_auto)
@@ -774,19 +1028,34 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     val resume: () -> Unit = resume@ {
-        if (stateBusy || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
-        menuRewinding = false
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
+        if (message == context.getString(R.string.game_audio_focus_unavailable)) message = null
+        // Explicit Continue owns playback, just like launching a game. Acknowledge the
+        // resulting generation only after stopping the competing media owner.
+        if (BackgroundPlaybackSession.snapshot.value.active) BackgroundPlaybackSession.stop()
+        gameAudioFocus.allowExplicitResume(BackgroundPlaybackSession.snapshot.value.generation)
         menuOpen = false
         osd.hideImmediately()
+    }
+    val resumeAutomatically: () -> Unit = {
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (gameAudioFocus.canResumeAutomatically(media.generation, media.active)) {
+            resume()
+        } else if (!destroyed && !exiting) {
+            // A conflated takeover can be detected before the media observer opened
+            // the menu. Leave a visible explicit Continue action, not a frozen game.
+            menuOpen = true
+            osd.expand()
+        }
     }
     val openMenu: () -> Unit = {
         if (!menuOpen && !destroyed && !exiting) {
             // Pause at once; the preview is the frame the player saw last.
+            gameAudioFocus.setWanted(false)
             retroView.pauseEmulation()
             rewinding = false
             companionRewinding = false
-            menuRewinding = false
             GameInputRouting.update(session, GameInputMode.MENU)
             menuOpen = true
             message = null
@@ -816,7 +1085,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     /** Loads [entry]; the moment before is kept as "Before loading" so the step can be undone. */
     val loadState: (GameStateEntry) -> Unit = loadState@ { entry ->
-        if (stateBusy || destroyed || exiting) return@loadState
+        if (stateBusy || rewindSeekPending || destroyed || exiting) return@loadState
         if (!latestAvailability.canLoad(entry)) {
             message = context.getString(
                 when {
@@ -827,6 +1096,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
         } else {
             stateBusy = true
+            stateLoadInProgress = true
+            retroView.pauseEmulation()
             GameInputRouting.update(session, GameInputMode.BLOCKED)
             message = context.getString(R.string.game_state_working)
             val preview = snapshot
@@ -844,26 +1115,41 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         return@launch
                     }
                     val previous = withContext(Dispatchers.Default) { runCatching { retroView.serializeState() }.getOrNull() }
-                    if (previous != null) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                    if (destroyed || exiting || achievements.hardcore || netplay.busy) return@launch
-                    val restored = withContext(Dispatchers.Default) {
-                        runCatching {
-                            retroView.unserializePersistedState(bytes)
-                        }.getOrDefault(false)
+                    if (previous == null || previous.isEmpty()) {
+                        message = context.getString(R.string.game_message_load_failed)
+                        return@launch
                     }
-                    if (restored) { message = null; stateBusy = false; resume() }
-                    else message = context.getString(R.string.game_message_load_failed)
+                    val wasRecoveryRequired = stateRecoveryRequired
+                    if (!wasRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                    if (destroyed || exiting || !activityResumed || achievements.hardcore || (hardcoreRequested && !achievementsInitialized) || netplay.busy) return@launch
+                    val restored = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+                        restoreGameState(bytes, previous, retroView::unserializePersistedState)
+                    }
+                    when (restored) {
+                        GameStateRestoreResult.RESTORED -> {
+                            stateRecoveryRequired = false
+                            if (entry.kind == GameStateKind.UNDO && !wasRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                            if (!gameAudioFocus.requiresExplicitResume) message = null
+                            stateBusy = false
+                            resumeAutomatically()
+                        }
+                        GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
+                        GameStateRestoreResult.RECOVERY_FAILED -> {
+                            stateRecoveryRequired = true
+                            message = context.getString(R.string.game_state_recovery_failed)
+                        }
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     message = context.getString(R.string.game_message_load_failed)
-                } finally { stateBusy = false }
+                } finally { stateLoadInProgress = false; stateBusy = false }
             }
         }
     }
 
     val saveManualState: () -> Unit = {
-        if (!stateBusy && !destroyed && !exiting && activityResumed && latestAvailability.save) {
+        if (!stateBusy && !rewindSeekPending && !rewindSeekInFlight && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
             osd.interact()
             stateBusy = true
             GameInputRouting.update(session, GameInputMode.BLOCKED)
@@ -885,7 +1171,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     /** Starts the game over; the moment before is kept as the undo state, like a load. */
     val resetGame: () -> Unit = resetGame@ {
-        if (stateBusy || destroyed || exiting || !latestAvailability.reset) return@resetGame
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || destroyed || exiting || !latestAvailability.reset) return@resetGame
         stateBusy = true
         GameInputRouting.update(session, GameInputMode.BLOCKED)
         val preview = snapshot
@@ -893,21 +1179,22 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             var reset = false
             try {
                 val previous = withContext(Dispatchers.Default) { runCatching { retroView.serializeState() }.getOrNull() }
-                if (previous != null && !destroyed && !exiting) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                if (previous != null && !stateRecoveryRequired && !destroyed && !exiting) model.saveState(session, GameStateKind.UNDO, previous, preview)
                 if (destroyed || exiting) return@launch
                 withContext(Dispatchers.Default) {
                     retroView.reset()
                     retroView.clearRewindBuffer()
                 }
                 rewindHistory = GameRewindHistory()
-                model.clearAutoState(game)
+                stateRecoveryRequired = false
+                if (!protectAutoState) model.clearAutoState(game)
                 reset = true
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 message = context.getString(R.string.game_reset_failed)
             } finally { stateBusy = false }
-            if (reset) resume()
+            if (reset) resumeAutomatically()
         }
     }
 
@@ -974,27 +1261,42 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         val strict = gameDisplayProfile.active
         retroView.queueEvent { RetroCoreRuntime.core.setGameDisplayTiming(actual.refreshRate, strict) }
     }
-    val running = coreReady && activityResumed && !menuOpen && panel == null &&
-        !exiting && !destroyed && !stateBusy && !netplay.synchronizing && !displayHold
-    val rewindPreview = menuOpen && panel == null && !statesOpen && menuRewinding &&
-        availability.rewind && activityResumed && !displayHold
-    val activeRewinding = rewindPermitted && (rewindPreview ||
-        (running && rewindHistory.available && (rewinding || companionRewinding)))
-    val emulating = running || rewindPreview
-    LaunchedEffect(emulating, activeRewinding, fastForward, netplay.synchronizing) {
-        // Set rewind before releasing the frame gate; an OSD hold must never advance one frame.
+    // Keep focus through internal display/state pauses, but never through an
+    // explicit menu pause, backgrounding, another playback owner or destruction.
+    val wantsGameFocus = coreReady && activityResumed && !menuOpen && panel == null &&
+        !exiting && !destroyed && !videoOwnsDisplay
+    LaunchedEffect(gameAudioFocus, wantsGameFocus, gameAudioFocusState, coreReady,
+        mediaOwnerGeneration, videoOwnsDisplay) {
+        // A media takeover also invalidates automatic continuation while the game
+        // is already in its menu. Before core readiness the initial launch itself
+        // stops the previous media owner in GamePlayerScreen.
+        val media = BackgroundPlaybackSession.snapshot.value
+        if (coreReady && !destroyed && !exiting) {
+            gameAudioFocus.observeMediaOwner(media.generation, media.active)
+            if (gameAudioFocus.requiresExplicitResume && !menuOpen) openMenu()
+        }
+        gameAudioFocus.setWanted(wantsGameFocus && !menuOpen && !media.active)
+    }
+    val running = wantsGameFocus && gameAudioFocusState == GameAudioFocusState.GRANTED &&
+        !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
+    val activeRewinding = rewindPermitted && running && rewindHistoryAvailable && (rewinding || companionRewinding)
+    val emulating = running
+    LaunchedEffect(emulating, activeRewinding, fastForward, availability.accelerate, netplay.synchronizing) {
+        // Set rewind before releasing the frame gate; held controller rewind never advances play.
         if (!emulating) retroView.pauseEmulation()
         retroView.isRewinding = activeRewinding
-        retroView.frameSpeed = if (fastForward && !activeRewinding) 2 else 1
+        retroView.frameSpeed = if (fastForward && availability.accelerate && !activeRewinding) 2 else 1
         retroView.suppressAutoResume = !emulating
         if (emulating) retroView.resumeEmulation()
+    }
+    LaunchedEffect(availability.accelerate) {
+        if (!availability.accelerate) fastForward = false
     }
     LaunchedEffect(running, menuOpen, panel, statesOpen, availability.rewind) {
         if (!running || !availability.rewind) {
             rewinding = false
             companionRewinding = false
         }
-        if (!menuOpen || panel != null || statesOpen || !availability.rewind) menuRewinding = false
     }
     // Reconfigure only on real capability/settings changes, never on OSD/panel navigation.
     // Leaving netplay starts a fresh history rather than exposing pre-netplay checkpoints.
@@ -1006,7 +1308,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             val fps = withContext(Dispatchers.Default) {
                 runCatching {
                     val rate = RetroCoreRuntime.core.getContentFps().takeIf { it.isFinite() && it in 1.0..240.0 } ?: 60.0
-                    retroView.initRewindBuffer((GAME_REWIND_SECONDS * rate).roundToInt(), REWIND_BUDGET_BYTES)
+                    retroView.initRewindBuffer((GAME_REWIND_SECONDS * rate).roundToInt(), deviceRewindBudgetBytes(context))
                     rate
                 }.getOrNull()
             }
@@ -1014,7 +1316,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 rewindFps = fps
                 retroView.rewindEnabled = true
             }
-        } else withContext(Dispatchers.Default) { runCatching { retroView.destroyRewindBuffer() } }
+        } else withContext(Dispatchers.Default) { runBestEffort { retroView.destroyRewindBuffer() } }
     }
     // One cheap atomic read four times per second, including paused OSD previews. No GL wait.
     LaunchedEffect(retroView, loaded, activityResumed, destroyed, rewindPermitted) {
@@ -1032,48 +1334,79 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Paused timeline seek like a timeshift: native shows the chosen stored state without
     // consuming history; continuing play keeps that point and drops the newer history.
     // Requests are conflated, so fast scrubbing renders only the latest target.
+    val rewindPreviewValid by rememberUpdatedState(menuOpen && rewindPermitted && rewindHistoryAvailable &&
+        activityResumed && !destroyed && !exiting)
     val rewindSeekAllowed by rememberUpdatedState(
-        menuOpen && panel == null && !statesOpen && !menuRewinding && !stateBusy && !running &&
+        menuOpen && panel == null && !statesOpen && !stateBusy && !running &&
             availability.rewind && !destroyed && !exiting,
     )
-    LaunchedEffect(retroView, loaded, destroyed) {
-        if (!loaded || destroyed) return@LaunchedEffect
-        for (target in rewindSeekRequests) {
-            if (!rewindSeekAllowed) continue
-            val shown = withContext(Dispatchers.Default) {
-                runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
-            }
-            if (shown >= 0L) {
-                rewindSeekShownFrames = shown
-                rewindSeekVersion++
+    val requestRewindSeek: (Long) -> Unit = { delta ->
+        // Read the latest history at input time rather than capture a stale duration.
+        val historyMs = gameRewindHistoryMillis(rewindHistory.historyFrames, rewindFps)
+        if (rewindSeekAllowed && historyMs > 0L) {
+            val target = gameRewindSeekTarget(rewindSeekTargetMs, delta, historyMs)
+            if (target != rewindSeekTargetMs) {
+                rewindSeekTargetMs = target
+                rewindSeekRequestId++
+                val id = rewindSeekRequestId
+                rewindSeekPending = rewindSeekRequests.trySend(id to gameRewindSeekFrames(target, rewindFps)).isSuccess
             }
         }
     }
-    // Leaving the menu or holding Rewind continues from the shown point (native commits it).
-    LaunchedEffect(menuOpen, menuRewinding) {
-        if (!menuOpen || menuRewinding) {
+    val latestPreviewToneMap by rememberUpdatedState(toneMap)
+    val latestPreviewFloat by rememberUpdatedState(
+        nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer)
+    )
+    LaunchedEffect(retroView, loaded, destroyed) {
+        if (!loaded || destroyed) return@LaunchedEffect
+        for ((id, target) in rewindSeekRequests) {
+            if (id != rewindSeekRequestId) continue
+            rewindSeekInFlight = true
+            try {
+                if (rewindSeekAllowed) {
+                    val shown = withContext(Dispatchers.Default) {
+                        runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
+                    }
+                    if (shown >= 0L && rewindPreviewValid) {
+                        rewindSeekShownFrames = shown
+                        if (id == rewindSeekRequestId) {
+                            val image = try {
+                                retroView.preview(latestPreviewToneMap, latestPreviewFloat)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) { null }
+                            if (id == rewindSeekRequestId && rewindPreviewValid) snapshot = image
+                        }
+                    } else if (id == rewindSeekRequestId) {
+                        rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+                    }
+                } else if (id == rewindSeekRequestId) {
+                    rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+                }
+            } finally {
+                rewindSeekInFlight = false
+                if (id == rewindSeekRequestId) rewindSeekPending = false
+            }
+        }
+    }
+    // Continuing commits the preview and discards newer history in the native core.
+    LaunchedEffect(menuOpen, rewindPermitted, rewindHistoryAvailable) {
+        if (!menuOpen || !rewindPermitted || !rewindHistoryAvailable) {
+            rewindSeekRequestId++
+            rewindSeekPending = false
             rewindSeekTargetMs = 0L
             rewindSeekShownFrames = 0L
         }
     }
-    // Saves made from the menu preview the picture that is actually shown.
-    LaunchedEffect(rewindSeekVersion) {
-        if (rewindSeekVersion == 0 || !menuOpen || !loaded || destroyed || exiting) return@LaunchedEffect
-        kotlinx.coroutines.delay(300)
-        snapshot = retroView.preview(toneMap,
-            nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer))
-    }
-    val setMenuRewind: (Boolean) -> Unit = { held ->
-        if (held && latestAvailability.rewind && menuOpen && panel == null && !statesOpen) {
-            // Capture at the new position when the hold finishes, not on every rewind frame.
-            menuRewinding = true
-        } else if (menuRewinding) {
-            menuRewinding = false
-            retroView.pauseEmulation()
-            if (menuOpen && loaded && !destroyed && !exiting) scope.launch {
-                snapshot = retroView.preview(toneMap,
-                    nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer))
-            }
+    LaunchedEffect(nativeSdrDiagnostic, nativeSdrStatus, running, nativePictureSupported,
+        nativeSlangPending, nativeSlangPath, nativeOutputEligible, toneMap, displayHdr,
+        vulkanSurfaceFormats, netplay.busy, vulkanSurfaceHost) {
+        if (nativeOutputPromotionPending && running && nativePictureSupported && !nativeSlangPending &&
+            (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
+            GameVulkanFullscreenPolicy.canEnable(nativeOutputEligible, toneMap, nativeSdrDiagnostic,
+                nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats)) {
+            nativeOutputPromotionPending = false
+            nativeSdrFullscreenRequested = true
         }
     }
     LaunchedEffect(nativePictureSupported, nativeSlangPending, nativeSdrFullscreenRequested, vulkanSurfaceHost) {
@@ -1106,6 +1439,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     activityResumed = false
+                    gameAudioFocus.requireExplicitResume()
                     GameInputRouting.update(session, GameInputMode.BLOCKED)
                     // Gate frames immediately. Capture, native pause and resume then run FIFO
                     // on GL, with disk writes on IO; this callback performs no latch or IO wait.
@@ -1138,8 +1472,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // First frame: the game is loaded; continue where the player left off, then keep rewind ready.
     LaunchedEffect(retroView) {
         var lastStatusPollMs = -2_000L
+        var vulkanVideoLogged = false
+        var softwareUploadPolls = 0
         var lastInitializationPollMs = -1_000L
         var pendingAuto = session.autoState.takeUnless { hardcoreRequested }
+        if (hardcoreRequested) protectAutoState = false
         suspend fun refreshStateSupport() {
             serializationPolicy = GameSerializationPolicy(runCatching { RetroCoreRuntime.core.getSerializationQuirks() }.getOrDefault(0L))
             stateAvailable = core.saveStates && serializationPolicy.persistentStates && withContext(Dispatchers.Default) {
@@ -1150,41 +1487,107 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
             if (!serializationPolicy.persistentStates) pendingAuto = null
             if (!stateAvailable) return
+            if (!activityResumed || destroyed || exiting || stateBusy || netplay.busy) return
             pendingAuto?.let { bytes ->
                 pendingAuto = null
-                val restored = withContext(Dispatchers.Default) {
-                    runCatching { retroView.unserializePersistedState(bytes) }.getOrDefault(false)
+                stateBusy = true
+                stateLoadInProgress = true
+                retroView.pauseEmulation()
+                try {
+                    val previous = withContext(Dispatchers.Default) {
+                        runCatching { retroView.serializeState() }.getOrNull()
+                    }
+                    if (previous == null || previous.isEmpty()) {
+                        protectAutoState = true
+                        openMenu()
+                        message = context.getString(R.string.game_message_load_failed)
+                    } else if (!destroyed && !exiting && activityResumed) {
+                        val restored = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
+                            restoreGameState(bytes, previous, retroView::unserializePersistedState)
+                        }
+                        when (restored) {
+                            GameStateRestoreResult.RESTORED -> {
+                                protectAutoState = false
+                                message = context.getString(R.string.game_message_continued)
+                            }
+                            GameStateRestoreResult.REJECTED -> {
+                                protectAutoState = true
+                                openMenu()
+                                message = context.getString(R.string.game_message_load_failed)
+                            }
+                            GameStateRestoreResult.RECOVERY_FAILED -> {
+                                protectAutoState = true
+                                stateRecoveryRequired = true
+                                openMenu()
+                                message = context.getString(R.string.game_state_recovery_failed)
+                            }
+                        }
+                    } else {
+                        // No restore took place: keep the original AUTO, not a rejected archive.
+                        protectAutoState = true
+                        pendingAuto = bytes
+                    }
+                    if (protectAutoState && pendingAuto == null && !destroyed && !exiting) {
+                        protectAutoState = try {
+                            !model.archiveRejectedAuto(session, bytes)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            true
+                        }
+                    }
+                } finally {
+                    stateLoadInProgress = false
+                    stateBusy = false
                 }
-                if (restored) message = context.getString(R.string.game_message_continued)
             }
         }
         retroView.getGLRetroEvents().collect { event ->
             val now = android.os.SystemClock.elapsedRealtime()
             val statusIntervalMs = if (nativeSdrFullscreenRequested) 500L else 2_000L
             if (event == RetroRenderEvent.FrameRendered &&
-                session.vulkan && now - lastStatusPollMs >= statusIntervalMs) {
+                now - lastStatusPollMs >= statusIntervalMs) {
                 lastStatusPollMs = now
-                // Frame notifications are conflated; keep status reads on a wall-clock cadence.
-                // A driver may switch to
-                // RGBA8 on resize, so a startup-only snapshot would become inaccurate.
-                val status = GameVulkanFrameStatus(runCatching {
-                    RetroCoreRuntime.core.getVulkanFrameStatus()
-                }.getOrDefault(0))
-                if (vulkanFrameStatus != status) vulkanFrameStatus = status
-                val source = GameVulkanCoreSourceFormat(runCatching {
-                    RetroCoreRuntime.core.getVulkanCoreSourceFormat()
-                }.getOrDefault(0))
-                if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
                 val handshake = GameCoreHdrPixelHandshake(runCatching {
                     RetroCoreRuntime.core.getCoreHdrPixelFormatStatus()
                 }.getOrDefault(0))
                 if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
-                if (nativeSdrDiagnostic) {
-                    val direct = GameVulkanSdrStatus(runCatching {
-                        RetroCoreRuntime.core.getNativeSdrVulkanStatus()
+                if (!session.vulkan) {
+                    softwareFramebufferStatus = runCatching { RetroCoreRuntime.core.getSoftwareFramebufferStatus() }.getOrDefault(0)
+                    // 2 = texture upload: the shared buffer was asked for but this core did not take it.
+                    // Two polls in a row (not a start-up state); told once per core.
+                    softwareUploadPolls = if (softwareFramebufferStatus == 2) softwareUploadPolls + 1 else 0
+                    if (softwareUploadPolls == 2 && GameSettings.state.softwareFramebufferEnabled)
+                        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.GAME_TRANSPORT, core.id)
+                }
+                if (session.vulkan) {
+                    // A driver may switch to RGBA8 on resize.
+                    val status = GameVulkanFrameStatus(runCatching {
+                        RetroCoreRuntime.core.getVulkanFrameStatus()
                     }.getOrDefault(0))
+                    val source = GameVulkanCoreSourceFormat(runCatching {
+                        RetroCoreRuntime.core.getVulkanCoreSourceFormat()
+                    }.getOrDefault(0))
+                    // Diagnostics only: shows whether a black start lacks core frames or the bridge.
+                    if (!vulkanVideoLogged || vulkanFrameStatus != status || vulkanCoreSourceFormat != source) {
+                        vulkanVideoLogged = true
+                        com.ambient.tv.diagnostics.DiagnosticLog.info("games",
+                            gameVulkanVideoStatusLogLine(session.core.id, status, source))
+                    }
+                    if (vulkanFrameStatus != status) vulkanFrameStatus = status
+                    if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
+                }
+                // Native output is independent of the core's graphics API.
+                // The long-lived collector must use the current surface host.
+                if (nativeSdrDiagnostic) {
+                    val direct = latestVulkanSurfaceHost?.readNativeStatus() ?: GameVulkanSdrStatus()
                     if (nativeSdrStatus != direct) nativeSdrStatus = direct
                 }
+                GameFrameTransportTelemetry.publish(owner, GameFrameTransportSnapshot(
+                    vulkanBridgeCopies = if (session.vulkan) vulkanFrameStatus.bridgeCopies else null,
+                    softwarePath = if (!session.vulkan) softwareFramebufferStatus else 0,
+                    directNativeSource = session.vulkan && vulkanFrameStatus.directNativeSource,
+                ))
             }
             // Readiness and sampled frame notifications are independent. A completed
             // frame also proves that native initialization succeeded.
@@ -1192,6 +1595,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 event == RetroRenderEvent.FrameRendered) coreReady = true
             if (event == RetroRenderEvent.FrameRendered && !loaded) {
                 loaded = true
+                com.ambient.tv.diagnostics.DiagnosticLog.info("games",
+                    "Game running core=${session.core.id} graphics=${if (session.vulkan) "vulkan" else if (session.core.hardware) "opengl-es" else "software"}")
                 // Do not park the renderer before the core has delivered its first frame.
                 retroView.enablePausedPresentationOnDemand()
                 lastInitializationPollMs = now
@@ -1212,18 +1617,25 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 .filter { it.visible }
                     }
                 }.onSuccess { (declared, parsed) ->
-                    if (!model.testingCore) model.saveDeclaredOptions(core, declared)
+                    model.saveDeclaredOptions(core, declared)
                     coreOptionsSnapshot = parsed
                 }
                 (0 until RetroPorts.COUNT).forEach { port ->
-                    GameSettings.state.controllerType(core, port)?.let { type -> runCatching { retroView.setControllerType(port, type) } }
+                    GameSettings.state.controllerType(core, port, system.id)?.let { type ->
+                        runBestEffort {
+                            if (core.id != "dolphin" || retroView.getControllers().getOrNull(port).orEmpty().any { it.id == type })
+                                retroView.setControllerType(port, type)
+                        }
+                    }
                 }
                 applyCheats(cheats)
                 achievements.start(retroView, game, !game.direct && core.achievements && GameSettings.state.achievements, hardcoreRequested)
                 achievementsInitialized = true
             } else if (event == RetroRenderEvent.FrameRendered && loaded &&
-                !stateAvailable && core.saveStates && serializationPolicy.persistentStates &&
-                serializationPolicy.mustInitialize && now - lastInitializationPollMs >= 1_000L) {
+                core.saveStates && serializationPolicy.persistentStates &&
+                ((!stateAvailable && serializationPolicy.mustInitialize) ||
+                    (pendingAuto != null && activityResumed && !stateBusy && !netplay.busy)) &&
+                now - lastInitializationPollMs >= 1_000L) {
                 // A slow-starting core gets another probe after a second of real elapsed time,
                 // independent of notification sampling or the emulated system's frame rate.
                 lastInitializationPollMs = now
@@ -1234,7 +1646,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(retroView) {
         retroView.getGLRetroErrors().collect { code ->
             // Vulkan not available after all: once more with OpenGL ES.
-            if (session.vulkan && !loaded && model.retryWithoutVulkan()) return@collect
+            com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
+                "Core error code=$code core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
+            if (session.vulkan && !loaded && model.retryWithoutVulkan(code)) return@collect
             // A broken core update is restored from the previous installed version, with
             // its own state stamp. Only if no rollback exists is the bad library removed.
             if (code.loadLibrary) {
@@ -1264,13 +1678,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             },
             onMenu = { latestOpenMenu() },
             onRewind = { held -> rewinding = held && latestAvailability.rewind },
-            onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
+            onFastForward = { if (latestAvailability.accelerate) fastForward = !fastForward },
         )
     }
     var coreInputDescriptions by remember(retroView) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val coreInputActions = remember(coreInputDescriptions) {
         List(RetroPorts.COUNT) { com.ambient.tv.games.GameInputDescriptions.forPort(coreInputDescriptions, it) }
     }
+    val effectiveTouchVariant = remember(system.id, touchVariant, game.entry.name, coreInputActions[0]) {
+        gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    }
+    val touchPresentation = remember(system.id, effectiveTouchVariant) { gameTouchPresentation(system.id, effectiveTouchVariant) }
+    val touchMode = settings.touchModeOverride(system) ?: touchPresentation.preferredMode ?: settings.touchMode(system)
     var contentAspectRatio by remember(retroView) { mutableFloatStateOf(aspect.ratio ?: (4f / 3f)) }
     // Drawn source size for whole-number scaling. The phone surface then matches the exact
     // integer picture, so the ambient fill reaches the picture edge instead of a black border.
@@ -1333,6 +1752,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     DisposableEffect(input, handheld, system.id, core.id, game.saveKey) {
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.attach(
             input, system.id, core.id, game.file.nameWithoutExtension, system.pointerInput,
+            touchRomExtension = game.entry.name.substringAfterLast('.', ""),
+            touchGameKey = game.saveKey,
+            touchGameVariant = RetroInputSettings.config.touchGameVariants[game.saveKey],
             onMenu = { latestCompanionMenu() },
             onRewind = { held -> companionRewinding = held && latestAvailability.rewind },
             onPointer = { port, pointer ->
@@ -1347,13 +1769,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val types = runCatching { retroView.getControllers().getOrNull(port).orEmpty() }
                         .getOrDefault(emptyArray())
                     val requested = com.ambient.tv.companion.companionCoreDeviceType(kind)
-                    val selection = if (kind == null) {
-                        GameSettings.state.controllerType(core, port)
+                    // Dolphin accepts pointer/IR alongside its JOYPAD extension. Closing a
+                    // companion pointer must not reset Nunchuk, Classic or MotionPlus.
+                    val selection = if (core.id == "dolphin") null else if (kind == null) {
+                        GameSettings.state.controllerType(core, port, system.id)
                             ?.let { wanted -> types.firstOrNull { it.id == wanted } }
                             ?: types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     } else types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     selection?.let { chosen ->
-                        runCatching { retroView.setControllerType(port, chosen.id) }
+                        runBestEffort { retroView.setControllerType(port, chosen.id) }
                     }
                     if (kind == null) companionInputKinds.remove(port)
                     else companionInputKinds[port] = kind
@@ -1384,20 +1808,20 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         !coreReady || !loaded -> CompanionGamepadInteraction.LOADING
         gameDialogOpen -> CompanionGamepadInteraction.DIALOG
         menuOpen || panel != null -> CompanionGamepadInteraction.MENU
-        netplay.synchronizing -> CompanionGamepadInteraction.BUSY
+        netplay.synchronizing || !running -> CompanionGamepadInteraction.BUSY
         else -> CompanionGamepadInteraction.PLAYING
     }
     val gameInputMode = when {
-        !activityResumed || exiting || destroyed || stateBusy || !coreReady || !loaded || (displayHold && !menuOpen) -> GameInputMode.BLOCKED
+        !activityResumed || exiting || destroyed || stateBusy || !coreReady || !loaded || (displayHold && !menuOpen) || (stateRecoveryRequired && !menuOpen) -> GameInputMode.BLOCKED
         gameDialogOpen -> GameInputMode.DIALOG
         menuOpen || panel != null -> GameInputMode.MENU
-        netplay.synchronizing -> GameInputMode.BLOCKED
+        netplay.synchronizing || !running -> GameInputMode.BLOCKED
         else -> GameInputMode.RUNNING
     }
     val showGamePointer = gamePointerVisible(
         menuVisible = gameInputMode == GameInputMode.MENU || gameInputMode == GameInputMode.DIALOG,
         directPointer = system.pointerInput,
-        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it) },
+        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it, system.id) },
     )
     val hiddenPointer = remember(context) {
         android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
@@ -1441,9 +1865,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanSurfaceHost?.pointerIcon = if (showGamePointer) null else hiddenPointer
         if (!handheld) {
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
-                canResume = !netplay.synchronizing)
-            CompanionGamepadSession.setRewind(input, availability.rewind, rewindHistory.seconds)
+                canResume = !stateRecoveryRequired && !stateBusy && !netplay.synchronizing)
+            CompanionGamepadSession.setTouchGameVariant(input, RetroInputSettings.config.touchGameVariants[game.saveKey])
         }
+    }
+    if (!handheld) key(input, system.id, core.id, game.saveKey) {
+        // Keep the companion duration current without invalidating the native game host.
+        PublishCompanionRewind(input, availability.rewind, rewindHistoryState)
     }
     LaunchedEffect(input, handheld, coreInputDescriptions) {
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.setInputDescriptions(input, coreInputDescriptions)
@@ -1451,7 +1879,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Vibration goes to the controllers of the player the core addresses.
     val runningNow by rememberUpdatedState(running)
     LaunchedEffect(Unit) {
-        if (core.hardware && settings.vulkan(core) && !session.vulkan) message = context.getString(R.string.game_vulkan_fallback)
+        if (core.hardware && settings.vulkan(core) && !session.vulkan) message = context.getString(
+            if (gameVulkanNeedsLleRsp(core.id, android.os.Process.is64Bit())) R.string.game_vulkan_lle_rsp_32bit
+            else R.string.game_vulkan_fallback)
     }
     LaunchedEffect(retroView) {
         retroView.getRumbleEvents().collect { event ->
@@ -1473,14 +1903,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (netplay.state is NetplayState.Connected) {
             rewinding = false
             applyCheats(cheats)
-            resume()
+            resumeAutomatically()
         } else if (loaded && !destroyed) {
             // A netplay session temporarily disables rewind and cheats. Restore both on
             // disconnect, rejected connection, timeout or cancel, without restarting a game.
             applyCheats(cheats)
             // Host negotiation pauses the core before exchanging its state. A failed
             // handshake must not leave an otherwise running single-player game frozen.
-            if (running) runCatching { retroView.resumeEmulation() }
+            if (running) runBestEffort { retroView.resumeEmulation() }
         }
     }
     DisposableEffect(input, retroView) {
@@ -1489,10 +1919,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         input.onPortChanged = changed@{ port ->
             if (destroyed) return@changed
             val range = RetroPadInput.ANALOG_MAX.toFloat()
-            RetroCoreRuntime.core.onInputSnapshot(port, input.buttons(port),
-                input.analog(port, 0, 0) / range, input.analog(port, 0, 1) / range,
-                input.analog(port, 1, 0) / range, input.analog(port, 1, 1) / range,
-                input.trigger(port, 0) / range, input.trigger(port, 1) / range)
+            val sample = input.snapshot(port)
+            RetroCoreRuntime.core.onInputSnapshot(port, sample.buttons,
+                sample.leftX / range, sample.leftY / range,
+                sample.rightX / range, sample.rightY / range,
+                sample.leftTrigger / range, sample.rightTrigger / range)
         }
         val onRemoved: (Int) -> Unit = { id ->
             input.deviceRemoved(id)
@@ -1536,10 +1967,24 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             currentDisc = withContext(Dispatchers.Default) { runCatching { retroView.getCurrentDisk() }.getOrDefault(0) }
         }
     }
-    LaunchedEffect(osd.visible.value) { if (!osd.visible.value && panel == null) menuOpen = false }
+    LaunchedEffect(osd.visible.value, stateRecoveryRequired, panel) {
+        if (!osd.visible.value && panel == null) {
+            if (stateRecoveryRequired || menuOpen && gameAudioFocus.requiresExplicitResume) osd.expand()
+            else menuOpen = false
+        }
+    }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
+    LaunchedEffect(focusContinueAfterReset, stateBusy, menuOpen) {
+        if (!focusContinueAfterReset || stateBusy) return@LaunchedEffect
+        focusContinueAfterReset = false
+        if (menuOpen && gamePanels.panel == null) {
+            // One frame for the re-enabled button to rejoin focus traversal.
+            kotlinx.coroutines.yield()
+            runBestEffort { playRequester.requestFocus() }
+        }
+    }
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
-    BackHandler(enabled = panel == null) {
+    BackHandler(enabled = panel == null && !stateDialogOpen) {
         when {
             statesOpen -> gamePanels.closeStates()
             menuOpen -> resume()
@@ -1553,6 +1998,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LocalPlayerChromeState provides chrome,
         LocalPlayerControlFocus provides chrome.focus,
         LocalPlayerPanelNavigation provides gamePanels.navigation,
+        com.ambient.tv.ui.performance.LocalPerformanceShowNow provides resume,
     ) {
         // The game is paused while its menu shows, so the menu never hides on its own.
         PlayerControlsAutoHide(
@@ -1578,6 +2024,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             GamePlayerTouchLayout(
                 handheld = handheld,
                 directPointer = system.pointerInput,
+                pointerUnderControls = system.id == "nds" || system.id == "n3ds",
                 touchEnabled = touchControls,
                 touchMode = touchMode,
                 touchStyle = touchStyle,
@@ -1596,6 +2043,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onMenu = openMenu,
                 onButton = { button, pressed -> input.touchButton(button, pressed) },
                 onStick = { index, x, y -> input.touchStick(index, x, y) },
+                onFrame = input::touchState,
                 surface = { surfaceModifier ->
                     AndroidView(factory = { vulkanSurfaceHost ?: retroView.surface }, modifier = surfaceModifier)
                 },
@@ -1609,26 +2057,29 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onDismiss = { resetConfirmOpen = false },
                 title = stringResource(R.string.game_reset_confirm_title),
                 hint = stringResource(R.string.game_reset_confirm_hint),
+                captureInitialFocus = false,
                 footer = {
-                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { resetConfirmOpen = false })
                     com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.game_reset), onClick = {
                         resetConfirmOpen = false
+                        focusContinueAfterReset = true
                         resetGame()
                     })
+                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { resetConfirmOpen = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
                 }, content = null,
             )
             if (removeCoreConfirmOpen) com.ambient.tv.ui.common.AppDialog(
                 onDismiss = { removeCoreConfirmOpen = false },
                 title = stringResource(R.string.games_remove_confirm, core.name),
                 hint = stringResource(R.string.game_core_remove_hint),
+                captureInitialFocus = false,
                 footer = {
-                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { removeCoreConfirmOpen = false })
                     com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = {
                         removeCoreConfirmOpen = false
                         model.removeCore(core, session.coreSource)
                         message = context.getString(R.string.game_message_core_removed)
                         closePanel()
                     })
+                    com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { removeCoreConfirmOpen = false }, modifier = Modifier.initialDialogFocus().dialogFooterStart())
                 }, content = null,
             )
             GameAchievementBanner(achievements.banner, Modifier.align(Alignment.TopCenter).padding(top = 32.dp))
@@ -1637,6 +2088,40 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 Modifier.align(Alignment.TopCenter).padding(top = 32.dp),
             )
 
+            // Modal windows must not inherit the action bar's translated/animated subtree.
+            val renameGameState: (GameStateEntry, String) -> Unit = { entry, label ->
+                scope.launch {
+                    try { model.renameState(game, entry, label) }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { message = context.getString(R.string.game_message_save_failed) }
+                }
+            }
+            GameStateStripDialog(
+                selection = stateSelection, open = menuOpen && statesOpen && panel == null,
+                enabled = !stateBusy && activityResumed && !destroyed && !exiting,
+                states = saveStates, title = ::stateTitle, canLoad = availability::canLoad,
+                onLoad = loadState, onDelete = { model.deleteState(game, it) },
+                onRename = renameGameState, onClose = { gamePanels.closeStates() },
+                onDialogVisibilityChanged = { stateDialogOpen = it },
+                loadBlockedReason = availability::loadBlockedReason,
+                screenshot = { model.screenshot(game, it) },
+                compatible = availability::compatible,
+            )
+
+            val avoidTouchArea = handheld && touchControls &&
+                !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
+            PerformanceOsd(
+                mediaPlayback = false, gaming = true, draw = (!menuOpen || panel != null) && !stateDialogOpen,
+                avoidBottom = avoidTouchArea,
+            )
+            var lastCoreFps by remember(retroView) { mutableStateOf<Double?>(null) }
+            val rateBadgeRequested = com.ambient.tv.ui.player.playerTechBadgesVisible()
+            GameCorePerformanceOverlay(
+                running = running && !activeRewinding && !fastForward && coreReady,
+                sessionKey = retroView, avoidBottom = avoidTouchArea, drawerOpen = panel != null,
+                rateBadgeRequested = rateBadgeRequested,
+                onRateSample = { lastCoreFps = it },
+            )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
                 ReferencePlayerClock(modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 48.dp))
@@ -1648,21 +2133,17 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         subtitle = message ?: stringResource(if (running) R.string.game_running else R.string.game_paused),
                         showPaused = !running,
                     )
-                    if (availability.rewind && rewindHistory.available) {
+                    val historyMs = gameRewindHistoryMillis(rewindHistory.historyFrames, rewindFps)
+                    if (availability.rewind && historyMs > 0L) {
                         // The rewind history as a timeline: oldest stored moment on the left, now
                         // on the right. Seeking shows that moment; Continue plays on from there.
-                        val historyMs = (rewindHistory.seconds * 1000f).roundToInt().toLong().coerceAtLeast(1L)
                         val shownMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
                             .coerceIn(0L, historyMs)
                         com.ambient.tv.ui.player.TvPlayerSeekBar(
                             positionMs = historyMs - shownMs,
                             durationMs = historyMs,
-                            interactive = !stateBusy && !menuRewinding,
-                            onSeekBy = { delta ->
-                                val target = gameRewindSeekTarget(rewindSeekTargetMs, delta, historyMs)
-                                rewindSeekTargetMs = target
-                                rewindSeekRequests.trySend(gameRewindSeekFrames(target, rewindFps))
-                            },
+                            interactive = !stateBusy,
+                            onSeekBy = requestRewindSeek,
                             onInteraction = osd::interact,
                             onTogglePlayback = resume,
                             onPlay = resume,
@@ -1684,9 +2165,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     PlayerTechBadgeRow {
                         MetaBadge("libretro", emphasized = true)
                         MetaBadge(core.name)
-                        if (session.coreSource.experimentalProfile != null) {
-                            MetaBadge(stringResource(session.coreSource.experimentTitle))
+                        com.ambient.tv.ui.player.osdFpsLabel(lastCoreFps)?.let {
+                            MetaBadge("$it · ${stringResource(R.string.statistics_last_sample)}")
                         }
+                        MetaBadge(stringResource(if (session.coreSource in com.ambient.tv.games.GameCoreSource.regular)
+                            session.coreSource.titleRes() else session.coreSource.experimentTitle))
                         if (game.direct) MetaBadge(stringResource(R.string.game_direct_source))
                         if (core.hardware) MetaBadge(vulkanFrameStatus.badge(session.vulkan))
                         if (sdrToHdrSession && retroView.sdrToHdrActive) MetaBadge(stringResource(R.string.game_badge_sdr_to_hdr))
@@ -1696,10 +2179,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GameVulkanTransferMode.SDR -> R.string.game_badge_native_sdr_test
                                 GameVulkanTransferMode.PQ_BT2020 -> R.string.game_badge_native_pq_test
                                 GameVulkanTransferMode.HLG_BT2020 -> R.string.game_badge_native_hlg_test
+                                GameVulkanTransferMode.SCRGB_LINEAR -> R.string.game_info_native_hdr_test
                             }))
                         }
-                        if (session.vulkan && vulkanFrameStatus.active && toneMap != GameHdrToneMap.OFF &&
-                            nativeSourceContract.supports(nativeTransfer) &&
+                        if ((session.vulkan && vulkanFrameStatus.active || !core.hardware) &&
+                            toneMap != GameHdrToneMap.OFF && hdrInputConfirmed &&
                             !(nativeSdrFullscreenRequested &&
                                 GameVulkanTransferGate.frameConfirmed(nativeTransfer, nativeSdrStatus))) {
                             MetaBadge(stringResource(R.string.game_badge_hdr_to_sdr))
@@ -1726,21 +2210,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             open = statesOpen,
                             canLoad = availability::canLoad,
                             compatible = availability::compatible,
-                            onDialogVisibilityChanged = { stateDialogOpen = it },
+                            selection = stateSelection, hostDialog = false,
                             states = saveStates,
-                            coreStamp = session.coreStamp,
+                            coreId = core.id,
                             title = ::stateTitle,
                             screenshot = { model.screenshot(game, it) },
                             onLoad = loadState,
                             onDelete = { model.deleteState(game, it) },
-                            onRename = { entry, label ->
-                                scope.launch {
-                                    try { model.renameState(game, entry, label) }
-                                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                    catch (_: Exception) { message = context.getString(R.string.game_message_save_failed) }
-                                }
-                            },
-                            enabled = !stateBusy,
+                            onRename = renameGameState,
+                            enabled = !stateBusy && activityResumed && !destroyed && !exiting,
                             onClose = { gamePanels.closeStates() },
                         )
                         },
@@ -1754,8 +2232,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         leftContent = {
                             GamePlayerTransportControls(
                                 availability = availability,
-                                canResume = !stateBusy && !netplay.synchronizing,
-                                fastForward = fastForward, rewinding = menuRewinding, statesOpen = statesOpen,
+                                canResume = !stateBusy && !previewPending && !stateRecoveryRequired && !netplay.synchronizing,
+                                fastForward = fastForward, statesOpen = statesOpen,
                                 onResume = resume, onExit = exit, onSave = saveManualState,
                                 onLoad = {
                                     latestAvailability.latestLoadableManual?.let(loadState)
@@ -1770,8 +2248,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         resetConfirmOpen = true
                                     }
                                 },
-                                onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
-                                onRewind = setMenuRewind,
+                                onFastForward = { if (latestAvailability.fastForward) requestRewindSeek(1000L) },
+                                onRewind = { if (latestAvailability.seekBack) requestRewindSeek(-1000L) },
+                                onAccelerate = { if (latestAvailability.accelerate) fastForward = !fastForward },
                                 resumeModifier = Modifier.focusRequester(playRequester),
                                 statesModifier = Modifier.focusRequester(statesRequester),
                             )
@@ -1781,10 +2260,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             PlayerIconButton(Icons.Filled.Wallpaper, stringResource(R.string.game_panel_picture), {
                                 gamePanels.open(GamePanel.PICTURE)
                             }, selected = panel == GamePanel.PICTURE, osd = OsdButton.GAME_PICTURE)
-                            if (availability.coreOptions) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
+                            if (availability.coreOptions || (previewPending && availability.copy(previewPending = false).coreOptions)) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
                                 optionsVersion++
                                 gamePanels.open(GamePanel.CORE)
-                            }, selected = panel == GamePanel.CORE, osd = OsdButton.GAME_CORE)
+                            }, selected = panel == GamePanel.CORE, enabled = availability.coreOptions, osd = OsdButton.GAME_CORE)
                             PlayerIconButton(Icons.Filled.SportsEsports, stringResource(R.string.game_panel_controls), {
                                 gamePanels.open(GamePanel.CONTROLS)
                             }, selected = panel == GamePanel.CONTROLS, osd = OsdButton.GAME_CONTROLS)
@@ -1792,15 +2271,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 Icons.Filled.EmojiEvents, stringResource(R.string.game_panel_achievements), {
                                     gamePanels.open(GamePanel.ACHIEVEMENTS)
                                 }, selected = panel == GamePanel.ACHIEVEMENTS, osd = OsdButton.GAME_ACHIEVEMENTS)
-                            if (availability.cheats) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
+                            if (availability.cheats || (previewPending && availability.copy(previewPending = false).cheats)) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
                                 gamePanels.open(GamePanel.CHEATS)
-                            }, selected = panel == GamePanel.CHEATS, osd = OsdButton.GAME_CHEATS)
-                            if (availability.netplaySetup) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
+                            }, selected = panel == GamePanel.CHEATS, enabled = availability.cheats, osd = OsdButton.GAME_CHEATS)
+                            if (availability.netplaySetup || (previewPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
                                 gamePanels.open(GamePanel.NETPLAY)
-                            }, selected = panel == GamePanel.NETPLAY, osd = OsdButton.GAME_NETPLAY)
-                            if (availability.discs) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
+                            }, selected = panel == GamePanel.NETPLAY, enabled = availability.netplaySetup, osd = OsdButton.GAME_NETPLAY)
+                            if (discCount > 1) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
                                 gamePanels.open(GamePanel.DISC)
-                            }, selected = panel == GamePanel.DISC, osd = OsdButton.GAME_DISC)
+                            }, selected = panel == GamePanel.DISC, enabled = availability.discs, osd = OsdButton.GAME_DISC)
                             PlayerIconButton(Icons.Filled.Info, stringResource(R.string.game_panel_info), {
                                 gamePanels.open(GamePanel.INFO)
                             }, selected = panel == GamePanel.INFO, osd = OsdButton.GAME_INFO)
@@ -1834,7 +2313,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         val value = values[item.key] ?: item.default
                         RetroVariable(item.key, value).takeIf { value != item.value }
                     }
-                    if (changes.isNotEmpty()) runCatching { retroView.updateVariables(*changes.toTypedArray()) }
+                    if (changes.isNotEmpty()) runBestEffort { retroView.updateVariables(*changes.toTypedArray()) }
                     optionsVersion++
                 }
                 fun changeDisc(index: Int) {
@@ -1847,6 +2326,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     panels = gamePanels,
                     title = when {
                         open == GamePanel.SETTINGS -> stringResource(R.string.player_playback_settings)
+                        open == GamePanel.PERFORMANCE -> gamePanels.page?.statistics?.let {
+                            com.ambient.tv.ui.player.statisticsPanelTitle(it)
+                        } ?: stringResource(R.string.performance_osd_title)
+                        open == GamePanel.OSD_INFO -> stringResource(R.string.player_osd_info)
                         open == GamePanel.OSD_BUTTONS -> stringResource(R.string.osd_buttons)
                         open == GamePanel.CORE && category != null -> categoryTitle.orEmpty()
                         open == GamePanel.PICTURE -> stringResource(R.string.game_panel_picture)
@@ -1871,23 +2354,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 ) {
                     when {
                         open == GamePanel.SETTINGS -> {
-                            val offered = availability.buttons()
-                            val hidden = osdHiddenButtons()
                             fun openSettingsPanel(target: GamePanel) {
                                 if (target == GamePanel.CORE) optionsVersion++
                                 gamePanels.open(target)
                             }
-                            GamePanelChoice(
-                                text = stringResource(R.string.osd_buttons),
-                                subtitle = stringResource(R.string.osd_buttons_summary,
-                                    offered.count { osdButtonVisible(it, OsdPlayer.GAMES, hidden) }, offered.size),
-                                icon = Icons.Filled.ViewWeek,
-                                selected = false,
-                                onClick = { openSettingsPanel(GamePanel.OSD_BUTTONS) },
-                            )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
-                            if (availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
+                            GamePanelChoice(
                                 stringResource(R.string.game_display_title), selected = false,
                                 icon = Icons.Filled.Tv, onClick = { openSettingsPanel(GamePanel.DISPLAY) })
                             if (availability.coreOptions) GamePanelChoice(stringResource(R.string.game_panel_core), selected = false,
@@ -1905,6 +2378,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.Groups,
                                 onClick = { openSettingsPanel(GamePanel.NETPLAY) })
                             if (availability.discs) GameDiscSelector(discCount, currentDisc, ::changeDisc)
+                            GamePanelChoice(
+                                text = stringResource(R.string.player_osd_info),
+                                icon = Icons.Filled.Tune,
+                                selected = false,
+                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
+                            )
                             GamePanelChoice(stringResource(R.string.game_panel_info), selected = false,
                                 icon = Icons.Filled.Info, onClick = { openSettingsPanel(GamePanel.INFO) })
                             if (model.testingCore) GamePanelChoice(
@@ -1919,22 +2398,133 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelChoice(stringResource(R.string.game_exit), selected = false,
                                 icon = Icons.Filled.Stop, onClick = exit)
                         }
+                        open == GamePanel.OSD_INFO -> {
+                            val performancePrefs = com.ambient.tv.ui.player.videoImagePreferences(context)
+                            val offered = availability.buttons().filter { it != OsdButton.PERFORMANCE || performancePrefs.performanceOsdMode != 0 }
+                            val hidden = osdHiddenButtons()
+                            GamePanelChoice(
+                                text = stringResource(R.string.osd_buttons),
+                                subtitle = stringResource(R.string.osd_buttons_summary,
+                                    offered.count { osdButtonVisible(it, OsdPlayer.GAMES, hidden) }, offered.size),
+                                icon = Icons.Filled.ViewWeek, selected = false,
+                                onClick = { gamePanels.open(GamePanel.OSD_BUTTONS) },
+                            )
+                            com.ambient.tv.ui.player.StatisticsPanelEntry(
+                                performancePrefs, null, hasVideo = true, game = true,
+                                onOpen = { gamePanels.openStatistics(com.ambient.tv.ui.player.StatisticsPanelDestination()) },
+                            )
+                        }
+                        open == GamePanel.PERFORMANCE -> {
+                            val gamePage = gamePanels.page
+                            val statistics = gamePage?.statistics
+                            if (statistics == null) {
+                                com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)
+                            } else androidx.compose.runtime.key(statistics) {
+                                com.ambient.tv.ui.player.StatisticsPanelControls(
+                                    com.ambient.tv.ui.player.videoImagePreferences(context),
+                                    statistics, null, hasVideo = true, game = true,
+                                    onOpen = gamePanels::openStatistics, onShowNow = resume,
+                                    onUnavailable = { gamePanels.back(gamePage) },
+                                )
+                            }
+                        }
                         open == GamePanel.OSD_BUTTONS -> PlayerOsdButtonPanelControls(
                             hasVideo = true,
                             player = OsdPlayer.GAMES,
                             offered = availability.buttons(),
                         )
-                        open == GamePanel.DISPLAY -> GameDisplayPanel(
-                            core.id, game.saveKey, availableGameModes, handheld, displayFormat, actualGameMode,
-                            displaySwitching, displayFailed, netplay.busy,
-                        )
+                        open == GamePanel.DISPLAY -> {
+                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && deviceVulkan && !netplay.busy && !exiting) {
+                                GamePanelHeading(stringResource(R.string.game_picture_graphics))
+                                listOf(false, true).forEach { vulkan ->
+                                    GamePanelChoice(
+                                        text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
+                                        description = stringResource(R.string.game_picture_graphics_hint, core.name),
+                                        selected = settings.vulkan(core) == vulkan,
+                                        onClick = {
+                                            GameSettings.update { it.withVulkan(core, vulkan) }
+                                            // The renderer is chosen when the core starts: start again with it.
+                                            if (vulkan != session.vulkan && !exiting && !netplay.busy) {
+                                                exiting = true
+                                                destroy()
+                                                model.restart(retryVulkan = vulkan)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                            GamePanelHeading(stringResource(R.string.game_picture_output))
+                            GamePresentationRenderer.entries.forEach { choice ->
+                                val available = choice != GamePresentationRenderer.VULKAN ||
+                                    session.vulkan || nativeShaders
+                                GamePanelChoice(
+                                    text = stringResource(choice.titleRes),
+                                    subtitle = stringResource(if (available) R.string.game_picture_output_hint
+                                        else R.string.game_picture_output_unavailable),
+                                    selected = sessionOutputRenderer == choice,
+                                    enabled = available && !netplay.busy && !exiting && !destroyed,
+                                    onClick = {
+                                        if (choice != sessionOutputRenderer && !netplay.busy && !exiting && !destroyed) {
+                                            GameSettings.update { it.withPresentationRenderer(core, choice) }
+                                            exiting = true
+                                            destroy()
+                                            model.restart(retryVulkan = session.vulkan)
+                                        }
+                                    },
+                                )
+                            }
+                            GamePanelHeading(stringResource(R.string.game_transport_title))
+                            listOf("auto", "1", "0").forEach { mode ->
+                                val label = when (mode) {
+                                    "1" -> R.string.game_transport_prefer
+                                    "0" -> R.string.game_transport_compatible
+                                    else -> R.string.game_transport_auto
+                                }
+                                val hint = when (mode) {
+                                    "1" -> R.string.game_transport_prefer_hint
+                                    "0" -> R.string.game_transport_compatible_hint
+                                    else -> R.string.game_transport_auto_hint
+                                }
+                                GamePanelChoice(
+                                    text = stringResource(label),
+                                    subtitle = stringResource(hint),
+                                    selected = settings.frameTransportMode == mode,
+                                    enabled = !netplay.busy && !exiting && !destroyed,
+                                    onClick = {
+                                        GameSettings.update { it.withFrameTransportMode(mode) }
+                                        RetroCoreRuntime.core.setPreferDirectBridge(mode != "0")
+                                        RetroCoreRuntime.core.setSoftwareFramebufferEnabled(mode != "0")
+                                        // Direct transport is optional. Native output may
+                                        // continue through a copied software source.
+                                    },
+                                )
+                            }
+                            if (session.vulkan) {
+                                val copies = vulkanFrameStatus.bridgeCopies
+                                GamePanelInfo(if (copies == null) stringResource(R.string.game_transport_pending)
+                                    else stringResource(R.string.game_transport_copies, copies))
+                                if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
+                            } else if (softwareFramebufferStatus != 0 || !core.hardware) {
+                                GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
+                                    1 -> R.string.game_transport_software_shared
+                                    2 -> R.string.game_transport_software_upload
+                                    3 -> R.string.game_transport_software_copy
+                                    4 -> R.string.game_transport_gles_vulkan_copy
+                                    else -> R.string.game_transport_pending
+                                }))
+                            }
+                            GameDisplayPanel(
+                                core.id, game.saveKey, availableGameModes, handheld, displayFormat, actualGameMode,
+                                displaySwitching, displayFailed, netplay.busy,
+                            )
+                        }
                         open == GamePanel.PICTURE -> {
-                            if (session.vulkan && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
+                            if (nativeOutputEligible && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
                                 GamePanelText(stringResource(R.string.game_picture_native_limit))
                             }
-                            if (session.vulkan && toneMap != GameHdrToneMap.OFF) {
+                            if (toneMap != GameHdrToneMap.OFF) {
                                 GamePanelText(stringResource(R.string.game_picture_hdr_filter_note))
-                                if (loaded && !nativeSourceContract.supports(nativeTransfer)) {
+                                if (loaded && !hdrInputConfirmed) {
                                     GamePanelText(stringResource(R.string.game_picture_hdr_unconfirmed))
                                 }
                             }
@@ -1964,11 +2554,23 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     }
                                 },
                             )
+                            val activeExternal = installedShaders.firstOrNull { it.selection == selectedPack }
+                            if (activeExternal != null && packTransfer in activeExternal.guidedTransfers) {
+                                GamePanelText(stringResource(R.string.game_shader_hdr_guided))
+                            }
+                            if (activeExternal?.nativeOnly == true &&
+                                (!nativeSdrFullscreenRequested || !nativeSdrStatus.shaderPresenting ||
+                                    nativeSdrStatus.presentingTransfer != nativeTransfer)) {
+                                GamePanelText(stringResource(R.string.game_shader_native_fallback))
+                            }
                             GamePictureFilterSelector(
                                 system = system,
                                 shader = shader,
                                 selectedPack = selectedPack,
-                                installedPresets = installedShaders,
+                                installedPresets = installedShaders.filter {
+                                    !it.nativeOnly || (BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible &&
+                                        packTransfer in it.nativeTransfers) || it.selection == selectedPack
+                                },
                                 onShaderSelected = { choice ->
                                     pendingPackChoice = null
                                     GameSettings.update {
@@ -1982,6 +2584,49 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     )
                                 },
                             )
+                            // Expose the same explicit diagnostic/fullscreen gates here,
+                            // next to a selected Vulkan-capable pack. Never arm WSI merely
+                            // because a filter was downloaded or selected from a backup.
+                            if (activeExternal != null && nativeOutputEligible &&
+                                BuildConfig.LIBRASHADER_NATIVE && packTransfer in activeExternal.nativeTransfers) {
+                                val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
+                                    GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)
+                                if (nativeSlangPending) {
+                                    GamePanelText(stringResource(R.string.games_vulkan_shader_pending))
+                                } else if (nativeSlangPath == null) {
+                                    GamePanelText(stringResource(R.string.game_shader_pack_native_unavailable))
+                                } else if (transferSupported && nativePictureSupported) {
+                                    GamePanelChoice(
+                                        text = stringResource(R.string.game_shader_pack_test_output),
+                                        description = stringResource(R.string.game_shader_pack_test_output_hint),
+                                        selected = nativeSdrDiagnostic,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
+                                        onClick = {
+                                            nativeOutputAttemptPending = false
+                                            nativeOutputPromotionPending = false
+                                            nativeSdrDiagnostic = !nativeSdrDiagnostic
+                                            if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
+                                        },
+                                    )
+                                    val available = !nativeSlangPending && nativeSdrStatus.shaderPresenting &&
+                                        GameVulkanFullscreenPolicy.canEnable(
+                                            nativeOutputEligible, toneMap, nativeSdrDiagnostic,
+                                            nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
+                                        )
+                                    if (nativeSdrDiagnostic || nativeSdrFullscreenRequested) {
+                                        GamePanelChoice(
+                                            text = stringResource(R.string.game_shader_pack_use_native),
+                                            description = stringResource(R.string.game_shader_pack_use_native_hint),
+                                            selected = nativeSdrFullscreenRequested,
+                                            enabled = !exiting && (nativeSdrFullscreenRequested || available),
+                                            onClick = { nativeSdrFullscreenRequested = !nativeSdrFullscreenRequested },
+                                        )
+                                    }
+                                } else {
+                                    GamePanelText(stringResource(R.string.game_shader_pack_native_unavailable))
+                                }
+                            }
                             if (selectedPack == null && GameRetroShaders.isCustom(shader)) {
                                 val percent = (shaderIntensity * 100).roundToInt()
                                 com.ambient.tv.ui.common.PlayerValueSlider(
@@ -2000,7 +2645,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 )
                             }
                             // Second stage: an effect on the original frame in front of the filter.
-                            if (selectedPack == null && !(session.vulkan && toneMap != GameHdrToneMap.OFF)) {
+                            if ((selectedPack == null || migratedUpscaler) && !(session.vulkan && toneMap != GameHdrToneMap.OFF)) {
                                 val noEffect = stringResource(R.string.game_picture_effect_none)
                                 val effectOptions = listOf("" to noEffect) +
                                     GamePictureDefaults.effects.map { it.key to stringResource(it.titleRes) }
@@ -2061,11 +2706,17 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             }))
                             // HDR is offered only where a core is known to output it (or to switch it off again).
                             val hdrOption = GameVulkanHdrSourceEvidence.hdrOption(core.id)
-                            if (session.vulkan && core.hardware && core.supportsVulkan && !netplay.busy && !exiting &&
-                                (hdrOption != null || toneMap != GameHdrToneMap.OFF)) {
+                            if ((session.vulkan && core.hardware && core.supportsVulkan || !core.hardware) &&
+                                !netplay.busy && !exiting) {
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
-                                GameHdrToneMap.entries.filter { it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG }.forEach { choice ->
+                                GameHdrToneMap.entries.filter {
+                                    if (!core.hardware) GameVulkanTransferGate.softwareInputChoiceAvailable(
+                                        it, toneMap,
+                                        settings.softwareNativePresentation(core, nativeShaders),
+                                        displayHdr,
+                                    ) else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
+                                }.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),
                                         subtitle = if (choice == GameHdrToneMap.OFF) null
@@ -2092,7 +2743,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_sdr_to_hdr))
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_picture_sdr_to_hdr_switch),
-                                    subtitle = stringResource(R.string.game_picture_sdr_to_hdr_hint),
+                                    description = stringResource(R.string.game_picture_sdr_to_hdr_hint),
                                     selected = settings.sdrToHdr,
                                     enabled = !netplay.busy && !exiting,
                                     onClick = {
@@ -2126,31 +2777,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     }
                                 }
                             }
-                            if (core.hardware && core.supportsVulkan && !core.requiresVulkan && !netplay.busy && !exiting) {
-                                GamePanelHeading(stringResource(R.string.game_picture_graphics))
-                                listOf(false, true).forEach { vulkan ->
-                                    GamePanelChoice(
-                                        text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
-                                        subtitle = stringResource(R.string.game_picture_graphics_hint, core.name),
-                                        selected = settings.vulkan(core) == vulkan,
-                                        onClick = {
-                                            GameSettings.update { it.withVulkan(core, vulkan) }
-                                            // The renderer is chosen when the core starts: start again with it.
-                                            if (vulkan != session.vulkan && !exiting && !netplay.busy) {
-                                                exiting = true
-                                                destroy()
-                                                model.restart(retryVulkan = vulkan)
-                                            }
-                                        },
-                                    )
-                                }
-                            }
                         }
                         open == GamePanel.CORE -> {
                             if (category == null && !model.testingCore && system.alternatives.isNotEmpty()) {
                                 // Which core plays this game; switching saves and starts it again.
                                 GamePanelHeading(stringResource(R.string.game_info_core_choice))
-                                val own = settings.ownGameCore(system, game.saveKey)
                                 system.cores.forEach { choice ->
                                     GamePanelChoice(
                                         text = choice.name,
@@ -2162,19 +2793,20 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             stringResource(R.string.game_info_core_needs_bios).takeIf { choice.needsBios },
                                         ).joinToString(" · "),
                                         selected = choice.id == core.id,
-                                        enabled = !netplay.busy,
+                                        enabled = !netplay.busy && !exiting && android.os.Build.SUPPORTED_ABIS.any {
+                                            com.ambient.tv.games.GameCoreSource.AUTO.supportsCore(choice, it) &&
+                                                ((it == "arm64-v8a" || it == "x86_64") == android.os.Process.is64Bit())
+                                        },
                                         focusKey = "game-core-choice:${choice.id}",
                                         onClick = {
-                                            if (choice.id != core.id || own != null) {
+                                            if (choice.id != core.id && !exiting && !netplay.busy) {
                                                 GameSettings.update {
-                                                    it.withGameCore(system, game.saveKey, choice.takeIf { c -> c.id != it.systemCore(system).id })
+                                                    it.withGameCoreSelection(system, game.saveKey, choice, com.ambient.tv.games.GameCoreSource.AUTO)
                                                 }
-                                                if (choice.id != core.id && !exiting) {
-                                                    // Saves, ends this core and starts the game with the other one.
-                                                    exiting = true
-                                                    destroy()
-                                                    model.restart()
-                                                }
+                                                // Save and stop before starting the newly selected emulator.
+                                                exiting = true
+                                                destroy()
+                                                model.restart()
                                             }
                                         },
                                     )
@@ -2215,7 +2847,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     option = item,
                                     origin = settings.coreOptionOrigin(core, game.saveKey, item.key),
                                     onSelected = { value ->
-                                        runCatching { retroView.updateVariables(RetroVariable(item.key, value)) }
+                                        runBestEffort { retroView.updateVariables(RetroVariable(item.key, value)) }
                                         // Choosing the inherited value clears this scope's override.
                                         val inherited = if (gameScope) settings.coreOptions(core)[item.key] ?: item.default
                                             else item.default
@@ -2232,7 +2864,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val own = settings.gameCoreOptions(core, game.saveKey)
                                 if (own.isNotEmpty()) GamePanelChoice(
                                     text = stringResource(R.string.game_core_game_reset),
-                                    subtitle = stringResource(R.string.game_core_game_reset_hint),
+                                    description = stringResource(R.string.game_core_game_reset_hint),
                                     selected = false,
                                     onClick = {
                                         val forAll = settings.coreOptions(core)
@@ -2243,7 +2875,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val forAll = settings.coreOptions(core)
                                 if (forAll.isNotEmpty()) GamePanelChoice(
                                     text = stringResource(R.string.game_core_options_reset),
-                                    subtitle = stringResource(R.string.game_core_options_reset_hint),
+                                    description = stringResource(R.string.game_core_options_reset_hint),
                                     selected = false,
                                     onClick = {
                                         val gameOwn = settings.gameCoreOptions(core, game.saveKey)
@@ -2253,7 +2885,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 )
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_core_remove),
-                                    subtitle = stringResource(R.string.game_core_remove_hint),
+                                    description = stringResource(R.string.game_core_remove_hint),
                                     selected = false,
                                     onClick = { removeCoreConfirmOpen = true },
                                 )
@@ -2266,30 +2898,33 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_touch_layout))
                                 GamePanelChoice(
                                     text = stringResource(R.string.game_touch_controls),
-                                    subtitle = stringResource(R.string.game_touch_controls_hint),
+                                    description = stringResource(R.string.game_touch_controls_hint),
                                     selected = touchControls,
                                     onClick = { GameSettings.update { it.withTouchControls(system, !touchControls) } },
                                 )
+                                GamePanelChoice(text = stringResource(R.string.game_touch_system_layout),
+                                    selected = settings.touchModeOverride(system) == null, enabled = touchControls,
+                                    onClick = { GameSettings.update { it.withAutomaticTouchMode(system) } })
                                 GameTouchMode.entries.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),
-                                        selected = choice == touchMode,
+                                        selected = choice == settings.touchModeOverride(system),
                                         enabled = touchControls,
                                         onClick = { GameSettings.update { it.withTouchMode(system, choice) } },
                                     )
                                 }
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                             // The panel is already called "Players"; the heading only separates it from touch.
                             if (handheld) GamePanelHeading(stringResource(R.string.game_panel_controls))
                             GameControlsPanel()
                             GameDeviceTypesPanel(
                                 controllers = remember(open) { runCatching { retroView.getControllers() }.getOrDefault(emptyArray()) },
-                                current = { port -> settings.controllerType(core, port) },
+                                current = { port -> settings.controllerType(core, port, system.id) },
                                 enabled = !netplay.busy,
                                 onChoose = { port, type ->
-                                    runCatching { retroView.setControllerType(port, type) }
-                                    GameSettings.update { it.withControllerType(core, port, type) }
+                                    runBestEffort { retroView.setControllerType(port, type) }
+                                    GameSettings.update { it.withControllerType(core, port, type, system.id) }
                                 },
                             )
                             coreInputActions.forEachIndexed { port, actions ->
@@ -2299,7 +2934,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (!handheld) {
                                 // On a TV these shape the touch pad of the companion phone.
                                 GamePanelHeading(stringResource(R.string.game_touch_companion))
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                         }
                         open == GamePanel.ACHIEVEMENTS -> GameAchievementsPanel(achievements)
@@ -2341,15 +2976,35 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         )
                         gamePanels.diagnosticsOpen -> {
                             GamePanelInfo(stringResource(R.string.game_info_hdr_display_capabilities, displayHdr.supportedTypesLabel()))
-                            if (session.vulkan) {
-                                GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
-                                GamePanelInfo(stringResource(R.string.game_info_vulkan_core_source_format, vulkanCoreSourceFormat.label))
-                                GamePanelInfo(stringResource(when {
-                                    coreHdrHandshake.hdr10Accepted -> R.string.game_info_hdr_core_accepts_pq
-                                    coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
-                                    coreHdrHandshake.scrgbRequested -> R.string.game_info_hdr_core_rejects_scrgb
-                                    else -> R.string.game_info_hdr_core_not_negotiated
+                            if (!session.vulkan && (softwareFramebufferStatus != 0 || !core.hardware)) {
+                                GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
+                                    1 -> R.string.game_transport_software_shared
+                                    2 -> R.string.game_transport_software_upload
+                                    3 -> R.string.game_transport_software_copy
+                                    4 -> R.string.game_transport_gles_vulkan_copy
+                                    else -> R.string.game_transport_pending
                                 }))
+                            }
+                            if (session.vulkan || !core.hardware) {
+                                GamePanelInfo(stringResource(when (coreHdrHandshake.outcome) {
+                                    GameCoreHdrPixelHandshake.Outcome.INCONSISTENT -> R.string.game_info_hdr_core_inconsistent
+                                    GameCoreHdrPixelHandshake.Outcome.SCRGB_ACCEPTED -> R.string.game_info_hdr_core_accepts_scrgb
+                                    GameCoreHdrPixelHandshake.Outcome.HLG_ACCEPTED -> R.string.game_info_hdr_core_accepts_hlg
+                                    GameCoreHdrPixelHandshake.Outcome.PQ_ACCEPTED -> R.string.game_info_hdr_core_accepts_pq
+                                    GameCoreHdrPixelHandshake.Outcome.PQ_REJECTED -> R.string.game_info_hdr_core_rejects_pq
+                                    GameCoreHdrPixelHandshake.Outcome.SCRGB_REJECTED -> R.string.game_info_hdr_core_rejects_scrgb
+                                    GameCoreHdrPixelHandshake.Outcome.HLG_REJECTED -> R.string.game_info_hdr_core_rejects_hlg
+                                    GameCoreHdrPixelHandshake.Outcome.NOT_NEGOTIATED -> R.string.game_info_hdr_core_not_negotiated
+                                }))
+                            }
+                            if (nativeOutputEligible) {
+                                GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
+                                if (session.vulkan) {
+                                GamePanelInfo(stringResource(R.string.game_info_vulkan_core_source_format, vulkanCoreSourceFormat.label))
+                                val bridgeCopies = vulkanFrameStatus.bridgeCopies
+                                GamePanelInfo(if (bridgeCopies == null) stringResource(R.string.game_transport_pending)
+                                    else stringResource(R.string.game_transport_copies, bridgeCopies))
+                                if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
                                 if (nativeTransfer != GameVulkanTransferMode.SDR) {
                                     GamePanelInfo(stringResource(if (nativeSourceContract.supports(nativeTransfer))
                                         R.string.game_info_vulkan_hdr_core_declared
@@ -2357,6 +3012,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     GamePanelInfo(stringResource(R.string.game_info_vulkan_hdr_mastering_unknown))
                                 } else {
                                     GamePanelInfo(stringResource(R.string.game_info_vulkan_source_transfer_unknown))
+                                }
                                 }
                                 val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
                                     GameVulkanTransferGate.supported(
@@ -2377,16 +3033,19 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         subtitle = stringResource(if (nativeTransfer == GameVulkanTransferMode.SDR)
                                             R.string.game_info_native_sdr_test_hint else R.string.game_info_native_hdr_test_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
                                         onClick = {
+                                            nativeOutputAttemptPending = false
+                                            nativeOutputPromotionPending = false
                                             nativeSdrDiagnostic = !nativeSdrDiagnostic
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
                                     )
-                                    val fullscreenAvailable = nativePictureSupported &&
+                                    val fullscreenAvailable = !nativeSlangPending && nativePictureSupported &&
                                         (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
                                         GameVulkanFullscreenPolicy.canEnable(
-                                            session.vulkan, toneMap, nativeSdrDiagnostic,
+                                            nativeOutputEligible, toneMap, nativeSdrDiagnostic,
                                             nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
                                         )
                                     if (nativeSlangPath != null) {
@@ -2433,10 +3092,40 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelInfo(stringResource(R.string.game_info_bios, status.bios.file, stringResource(status.state.titleRes())))
                             }
                             GamePanelInfo(stringResource(R.string.game_info_core_source))
+                            if (toneMap == GameHdrToneMap.SCRGB) GamePanelChoice(
+                                text = stringResource(R.string.game_fp16_export),
+                                description = stringResource(R.string.game_fp16_export_hint),
+                                selected = false,
+                                enabled = loaded && hdrInputConfirmed && !fp16ExportBusy && !destroyed && !exiting && !netplay.busy,
+                                onClick = {
+                                    if (!fp16ExportBusy) scope.launch {
+                                        fp16ExportBusy = true
+                                        try {
+                                            val bytes = withContext(Dispatchers.Default) { retroView.captureScRgbFp16() }
+                                            checkNotNull(bytes)
+                                            GameFp16ExrExport.validate(bytes)
+                                            if (destroyed || exiting) {
+                                                fp16ExportBusy = false
+                                            } else {
+                                                pendingFp16Export = bytes
+                                                fp16ExportLauncher.launch("ambient-game-scrgb.exr")
+                                            }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            pendingFp16Export = null
+                                            fp16ExportBusy = false
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            pendingFp16Export = null
+                                            fp16ExportBusy = false
+                                            message = context.getString(R.string.game_fp16_export_failed)
+                                        }
+                                    }
+                                },
+                            )
                             // Renderer and HDR details are opt-in, like the video "Stats for nerds".
                             if (core.hardware && core.supportsVulkan) GamePanelChoice(
                                 text = stringResource(R.string.game_info_diagnostics),
-                                subtitle = stringResource(R.string.game_info_diagnostics_hint),
+                                description = stringResource(R.string.game_info_diagnostics_hint),
                                 selected = false,
                                 trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 onClick = gamePanels::openDiagnostics,
@@ -2447,6 +3136,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
         }
     }
+}
+
+@Composable
+private fun PublishCompanionRewind(input: RetroPadInput, available: Boolean, history: State<GameRewindHistory>) {
+    // Observe in this small composition, not inside SideEffect (which does not subscribe).
+    val seconds = rememberGameRewindSeconds(history).value
+    SideEffect { CompanionGamepadSession.setRewind(input, available, seconds) }
 }
 
 internal fun GameBiosState.titleRes(): Int = when (this) {

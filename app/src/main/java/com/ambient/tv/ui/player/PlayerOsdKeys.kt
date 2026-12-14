@@ -191,9 +191,10 @@ internal fun handlePlayerOsdKey(
             }
             return true
         }
-        Key.MediaPlayPause, Key.Spacebar -> { target.togglePlayback(); target.showOsd(); return true }
-        Key.MediaPlay -> { target.play(); target.showOsd(); return true }
-        Key.MediaPause -> { target.pause(); target.showOsd(); return true }
+        // Play and Pause toggle as well, as in Kodi.
+        Key.MediaPlayPause, Key.Spacebar, Key.MediaPlay, Key.MediaPause -> {
+            target.togglePlayback(); target.showOsd(); return true
+        }
         Key.MediaStop -> { target.stop(); return true }
         Key.MediaRewind, Key.MediaFastForward -> {
             // Live TV: the caller's timeshift handling owns these keys.

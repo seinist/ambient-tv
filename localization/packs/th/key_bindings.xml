@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">เลือกการทำงานแล้วกดปุ่มสั้น ๆ หรือกดค้าง OK จะลบการกำหนดปุ่ม ส่วนย้อนกลับจะยกเลิก ปุ่มทิศทาง OK ย้อนกลับ หน้าหลัก และระดับเสียงยังคงทำงานตามเดิม ในเครื่องเล่น ปุ่มเฉพาะของเครื่องเล่นจะมีลำดับความสำคัญเหนือปุ่มทั่วไป</string>
+    <string name="key_bindings_scope_global">ทุกที่</string>
+    <string name="key_bindings_scope_player">ในเครื่องเล่น</string>
+    <string name="key_bindings_reset">ลบการกำหนดปุ่มทั้งหมด</string>
+    <string name="key_binding_none">ยังไม่ได้กำหนด</string>
+    <string name="key_binding_listening">กดปุ่ม… (กดค้างสำหรับการกดแบบยาว)</string>
+    <string name="key_binding_long">%1$s (กดค้าง)</string>
+    <string name="key_binding_replaced">“%1$s” เดิมคือ “%2$s” ตอนนี้เป็น “%3$s”</string>
+    <string name="key_binding_unavailable">“%1$s” ไม่พร้อมใช้งานที่นี่</string>
+    <string name="key_action_start_page">หน้าหลัก</string>
+    <string name="key_action_sidebar">เปิดแถบด้านข้าง</string>
+    <string name="key_action_open_player">เปิดการเล่นปัจจุบัน</string>
+    <string name="key_action_live_tv">ทีวีสด</string>
+    <string name="key_action_screensaver">เริ่มโปรแกรมรักษาหน้าจอ</string>
+    <string name="key_action_play_pause">เล่น/หยุดชั่วคราว</string>
+    <string name="key_action_show_osd">แสดงปุ่มควบคุม</string>
+    <string name="key_action_seek_back">ข้ามย้อนกลับ</string>
+    <string name="key_action_seek_forward">ข้ามไปข้างหน้า</string>
+    <string name="key_action_previous_item">ก่อนหน้า</string>
+    <string name="key_action_next_item">ถัดไป</string>
+    <string name="key_action_subtitles">คำบรรยาย</string>
+    <string name="key_action_audio_tracks">แทร็กเสียง</string>
+    <string name="key_name_red">แดง</string>
+    <string name="key_name_green">เขียว</string>
+    <string name="key_name_yellow">เหลือง</string>
+    <string name="key_name_blue">น้ำเงิน</string>
+    <string name="key_name_channel_up">ช่อง +</string>
+    <string name="key_name_channel_down">ช่อง −</string>
+    <string name="key_name_menu">เมนู</string>
+    <string name="key_name_space">เว้นวรรค</string>
+    <string name="key_name_digit">ปุ่ม %1$d</string>
+</resources>

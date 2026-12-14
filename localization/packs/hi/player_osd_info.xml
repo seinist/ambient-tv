@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD और जानकारी</string>
+    <string name="player_osd_info_controls">कंट्रोल</string>
+    <string name="player_osd_info_information">जानकारी</string>
+    <string name="player_osd_info_buttons_summary">बटन</string>
+    <string name="player_osd_navigation_indicator">नेविगेशन आइकन</string>
+    <string name="player_osd_navigation_seek">सीधे आगे-पीछे करना</string>
+    <string name="player_osd_navigation_timeline">टाइमलाइन (नीचे का बटन कंट्रोल खोलता है)</string>
+    <string name="player_osd_navigation_buttons">कंट्रोल</string>
+    <string name="player_osd_navigation_chapters">अध्याय</string>
+    <string name="player_osd_info_duration">दिखाने का समय</string>
+    <string name="player_osd_info_codecs_summary">कोडेक जानकारी पट्टी</string>
+    <string name="player_osd_header">शीर्षक और चित्र</string>
+    <string name="player_osd_header_hint">टाइमलाइन के ऊपर शीर्षक, चित्र और विवरण दिखाता है।</string>
+    <string name="player_frame_drop_overlay">फ़्रेम ड्रॉप ओवरले</string>
+    <string name="player_frame_drop_overlay_auto">स्वचालित</string>
+    <string name="player_frame_drop_overlay_always">हमेशा दिखाएँ</string>
+    <string name="player_frame_drop_presentation">फ़्रेम ड्रॉप प्रदर्शन</string>
+    <string name="player_frame_drop_compact">संक्षिप्त</string>
+    <string name="player_frame_drop_with_history">इतिहास सहित</string>
+    <string name="osd_buttons_section_picture_sound">चित्र और ध्वनि</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">दिखाया गया</string>
+    <string name="osd_button_hidden">छिपा हुआ</string>
+</resources>

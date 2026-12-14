@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">詳細設定</string>
+    <string name="companion_connect">接続</string>
+    <string name="companion_detail_connection">接続</string>
+    <string name="companion_detail_connection_hint">このテレビの VPN、ポート、Wake-on-LAN の設定です。自動で見つからない場合や、スリープ解除が必要な場合にのみ使用します。</string>
+    <string name="companion_details">詳細</string>
+    <string name="companion_empty_body">このスマートフォンをテレビと一度ペアリングしてください。その後、テレビの操作、メディアの送信、設定の転送ができます。</string>
+    <string name="companion_empty_title">ペアリング済みのテレビはまだありません</string>
+    <string name="companion_overview_connected">%1$s に接続済み</string>
+    <string name="companion_overview_disconnected">未接続</string>
+    <string name="companion_overview_paired_count">ペアリング済みのテレビ：%1$d</string>
+    <string name="companion_pair_tv">テレビをペアリング</string>
+    <string name="companion_pairing_cant_scan">スキャンできない場合はコードを入力</string>
+    <string name="companion_pairing_compare_title">コードを照合してください</string>
+    <string name="companion_pairing_done">完了</string>
+    <string name="companion_pairing_done_body">テレビの操作、メディアの送信、設定の転送ができるようになりました。</string>
+    <string name="companion_pairing_done_title">%1$s とペアリングしました</string>
+    <string name="companion_pairing_failed">ペアリングできませんでした。テレビで新しいコードを作成して、もう一度お試しください。</string>
+    <string name="companion_pairing_found">検出：%1$s</string>
+    <string name="companion_pairing_more">その他のオプション</string>
+    <string name="companion_pairing_next_scan">次へ：QR コードをスキャン</string>
+    <string name="companion_pairing_no_tv_found">テレビがまだ見つかりません。テレビで「スマートフォンをペアリング」が開いていて、両方の端末が同じ Wi-Fi に接続されているか確認してください。</string>
+    <string name="companion_pairing_prepare_body">テレビで Ambient TV を開き、［設定 › 端末とネットワーク › スマートフォンをペアリング › 「スマートフォンをペアリング」］を選択します。テレビに QR コードとコードが表示されます。両方の端末が同じ Wi-Fi に接続されている必要があります。</string>
+    <string name="companion_pairing_prepare_title">テレビでペアリングを開始</string>
+    <string name="companion_pairing_scan_title">テレビの QR コードをスキャン</string>
+    <string name="companion_pairing_step">ステップ %1$d/3</string>
+    <string name="companion_pairing_title">テレビをペアリング</string>
+    <string name="companion_pairing_wait_tv">テレビでの確認を待っています…</string>
+    <string name="companion_qr_expires">有効期限：%1$s</string>
+    <string name="companion_qr_renew">新しいコードを作成</string>
+    <string name="companion_tv_controlled">%1$s がこのテレビを操作しています</string>
+    <string name="companion_tv_no_phones">ペアリング済みのスマートフォンはまだありません。</string>
+    <string name="companion_tv_paired_phones">ペアリング済みのスマートフォン</string>
+    <string name="companion_tv_status_off">受信はオフです。スマートフォンから接続できません。「スマートフォンをペアリング」でオンになります。</string>
+    <string name="companion_tv_status_on">受信中 · ペアリング済みのスマートフォン：%1$d</string>
+</resources>

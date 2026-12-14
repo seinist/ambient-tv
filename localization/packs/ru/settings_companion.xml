@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Сопрягайте устройства, управляйте телевизором, переносите учётные записи и настройки и настраивайте подключения.</string>
+    <string name="settings_companion_devices">Устройства и пульт управления</string>
+    <string name="settings_companion_receiver">Разрешить подключения к этому телевизору</string>
+    <string name="settings_companion_receiver_hint">Сопряжённые устройства могут подключаться, пока Ambient TV открыто.</string>
+    <string name="settings_companion_transfer">Перенос учётных записей и настроек</string>
+    <string name="settings_companion_transfer_hint">Отправляйте учётные записи, настройки или звуки меню; принимающее устройство подтверждает импорт.</string>
+    <string name="settings_companion_network">Доступность и сеть</string>
+    <string name="settings_companion_select_device">Подключение устройства: выберите сопряжённое устройство. Примените изменения здесь кнопкой «Сохранить подключение».</string>
+</resources>

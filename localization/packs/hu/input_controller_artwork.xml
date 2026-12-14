@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Kontrollerillusztrációk</string>
+    <string name="input_controller_artwork_credit">A kontrollerillusztrációkat Kieran McClung készítette.</string>
+    <string name="input_controller_artwork_details">Forrás, módosítások és licenc</string>
+    <string name="input_controller_artwork_modifications">Az eredeti SVG-útvonalakat Android-vektorokká alakítottuk, a margókat levágva, az arányokat megőrizve, a téma színeit használva.</string>
+</resources>

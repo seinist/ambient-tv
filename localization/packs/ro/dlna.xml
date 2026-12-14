@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Găsește servere multimedia în rețeaua locală și adaugă-le pe cele pe care dorești să le explorezi.</string>
+    <string name="dlna_search">Caută servere DLNA</string>
+    <string name="dlna_saved_servers">Servere salvate</string>
+    <string name="dlna_found_servers">Servere găsite</string>
+    <string name="dlna_no_servers_found">Nu s-au găsit servere DLNA noi.</string>
+    <string name="dlna_notification_search_failed">Căutarea serverelor DLNA a eșuat</string>
+    <string name="dlna_notification_browse_failed">Dosarul DLNA nu a putut fi încărcat</string>
+    <string name="dlna_remove">Elimină %1$s</string>
+    <string name="dlna_remove_confirm">Elimini %1$s din bara laterală și ștergi progresul local de redare?</string>
+    <string name="dlna_servers">Servere</string>
+    <string name="dlna_root">Multimedia</string>
+    <string name="dlna_empty">Acest dosar nu conține fișiere media care pot fi redate sau subdosare.</string>
+    <string name="settings_page_dlna_hint">Servere multimedia DLNA și UPnP în rețeaua locală</string>
+    <string name="dlna_view_hint">Alege modul de afișare a fișierelor media.</string>
+    <string name="dlna_loading_more">Se încarcă mai multe elemente…</string>
+    <string name="dlna_page_failed">Nu s-au putut încărca mai multe elemente.</string>
+</resources>

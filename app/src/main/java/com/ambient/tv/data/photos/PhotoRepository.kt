@@ -29,8 +29,6 @@ class PhotoRepository @Inject constructor(
         _photoSections.update { current -> current.filterValues { it.system != owner } + entries }
     }
 
-    fun filesImageReader(): FilesPhotoSource = files
-
     suspend fun libraries(system: PhotoSystem? = null): List<PhotoLibrary> = sources
         .filter { it.available() && (system == null || it.system == system) }
         .flatMap { source -> suspendResult { source.libraries() }.getOrDefault(emptyList()) }

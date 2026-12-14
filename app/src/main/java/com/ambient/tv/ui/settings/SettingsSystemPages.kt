@@ -1,5 +1,8 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.youtube.preferenceKey
+import com.ambient.tv.ui.common.dialogFooterStart
+
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +40,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.data.local.HomeRowDefinition
+import com.ambient.tv.data.local.SourceNextUpSettings
 import com.ambient.tv.data.local.systemHomeRowTypes
 import com.ambient.tv.domain.model.DiscoveredPlexServer
 import com.ambient.tv.domain.model.EmbyServerProfile
@@ -77,6 +81,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.theme.appControlSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 /** System & account settings pages extracted from [SettingsScreen]. Shared chrome stays there. */
@@ -96,6 +101,13 @@ internal fun LazyListScope.settingsSystemCategoryItems(
     vlcAvailable: Boolean = com.ambient.tv.modules.SystemModuleAvailability.state(com.ambient.tv.modules.SystemModule.VLC).usable,
 ) {
     when (category) {
+        SettingsCategory.MOONLIGHT -> {
+            item(key = "moonlight-settings") {
+                com.ambient.tv.ui.moonlight.MoonlightSettingsSection(
+                    nameField = { SystemNameField(MediaSystem.MOONLIGHT, uiState, viewModel) },
+                )
+            }
+        }
         SettingsCategory.ROMM -> {
             item(key = "romm-settings") {
                 com.ambient.tv.ui.romm.RommSettingsSection(
@@ -116,7 +128,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             item { SettingsPageLink(SettingsCategory.WAKE, "files-network", R.string.settings_network_link) }
             item { Text(stringResource(R.string.files_backup_hint), style = MaterialTheme.typography.bodySmall) }
             if (uiState.filesEnabled) item {
-                SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                     SubmenuSettingsRow(MediaSystem.FILES, uiState, viewModel::onSidebarSettingsShortcutChanged)
                 }
             }
@@ -148,91 +160,87 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                     }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverServers,
-                        loading = uiState.isDiscoveringServers,
-                    )
-                }
-                if (uiState.discoveredServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredServers, key = { _, it -> "${it.host}:${it.port}" }) { index, server ->
-                        DiscoveredServerButton(
-                            server = server,
-                            onClick = { viewModel.selectDiscoveredServer(server) },
-                            modifier = Modifier.focusFirstDiscovered(index, "plex", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out) as before.
+                item(key = "plex-connect") { MediaServerConnectEntry("plex", uiState, viewModel) }
+                if (uiState.plexSignedIn || uiState.savedServers.isNotEmpty()) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverServers,
+                            loading = uiState.isDiscoveringServers,
                         )
                     }
-                }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.host, onValueChange = viewModel::onHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.port, onValueChange = viewModel::onPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.token, onValueChange = viewModel::onTokenChanged, label = stringResource(R.string.settings_token_label), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredServers, key = { _, it -> "${it.host}:${it.port}" }) { index, server ->
+                            DiscoveredServerButton(
+                                server = server,
+                                onClick = { viewModel.selectDiscoveredServer(server) },
+                                modifier = Modifier.focusFirstDiscovered(index, "plex", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item {
-                    SettingsGroup {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (uiState.isLinkingAccount) {
-                                Text(stringResource(R.string.settings_link_instructions))
-                                uiState.linkCode?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
-                                    ?: CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                val qrUrl = uiState.linkQrUrl
-                                val linkCode = uiState.linkCode
-                                if (!qrUrl.isNullOrBlank() && !linkCode.isNullOrBlank()) {
-                                    var dismissedQr by remember(qrUrl) { mutableStateOf(false) }
-                                    if (!dismissedQr) {
-                                        com.ambient.tv.ui.common.QrCodeDialog(
-                                            title = stringResource(R.string.action_sign_in),
-                                            hint = stringResource(R.string.settings_link_instructions),
-                                            payload = qrUrl,
-                                            code = linkCode,
-                                            onDismiss = { dismissedQr = true },
-                                            footer = {
-                                                TvActionButton(
-                                                    text = stringResource(R.string.action_close),
-                                                    onClick = { dismissedQr = true },
-                                                )
-                                            },
-                                        )
+                    item(key = "plex-known-server") { KnownServerPicker(currentHost = uiState.host) { viewModel.useKnownServer("plex", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.host, onValueChange = viewModel::onHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.port, onValueChange = viewModel::onPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.token, onValueChange = viewModel::onTokenChanged, label = stringResource(R.string.settings_token_label), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item {
+                        SettingsGroup {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (uiState.isLinkingAccount) {
+                                    Text(stringResource(R.string.settings_link_instructions))
+                                    uiState.linkCode?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
+                                        ?: CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    val qrUrl = uiState.linkQrUrl
+                                    val linkCode = uiState.linkCode
+                                    if (!qrUrl.isNullOrBlank() && !linkCode.isNullOrBlank()) {
+                                        var dismissedQr by remember(qrUrl) { mutableStateOf(false) }
+                                        if (!dismissedQr) {
+                                            com.ambient.tv.ui.common.QrCodeDialog(
+                                                title = stringResource(R.string.action_sign_in),
+                                                hint = stringResource(R.string.settings_link_instructions),
+                                                payload = qrUrl,
+                                                code = linkCode,
+                                                onDismiss = { dismissedQr = true },
+                                                footer = {
+                                                    TvActionButton(
+                                                        text = stringResource(R.string.action_close),
+                                                        onClick = { dismissedQr = true },
+                                                    )
+                                                },
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            // Keep this action in the same composition slot when linking starts or
-                            // stops. Replacing the entire subtree discarded DPAD focus.
-                            SettingsSingleAction(
-                                text = stringResource(
-                                    when {
-                                        uiState.isLinkingAccount -> R.string.settings_link_cancel
-                                        uiState.plexSignedIn -> R.string.action_sign_out
-                                        else -> R.string.action_sign_in
+                                // Keep this action in the same composition slot when linking starts or
+                                // stops. Replacing the entire subtree discarded DPAD focus.
+                                SettingsSingleAction(
+                                    text = stringResource(
+                                        when {
+                                            uiState.isLinkingAccount -> R.string.settings_link_cancel
+                                            uiState.plexSignedIn -> R.string.action_sign_out
+                                            else -> R.string.action_sign_in
+                                        },
+                                    ),
+                                    onClick = when {
+                                        uiState.isLinkingAccount -> viewModel::cancelAccountLinking
+                                        uiState.plexSignedIn -> viewModel::signOutPlex
+                                        else -> viewModel::startAccountLinking
                                     },
-                                ),
-                                onClick = when {
-                                    uiState.isLinkingAccount -> viewModel::cancelAccountLinking
-                                    uiState.plexSignedIn -> viewModel::signOutPlex
-                                    else -> viewModel::startAccountLinking
-                                },
-                            )
+                                )
+                            }
                         }
                     }
                 }
                 item(key = "plex-network-section") { SettingsSubheader(stringResource(R.string.settings_system_connection_start)) }
                 item { TvSettingRow(stringResource(R.string.settings_plex_https), stringResource(R.string.settings_plex_https_hint), uiState.plexUseHttps, viewModel::onPlexHttpsChanged) }
-                // Connection test right below address and sign-in, before Wake-on-LAN.
-                item {
-                    SettingsActionRow {
-                        TvActionButton(
-                            text = if (uiState.isTestingConnection) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                            onClick = viewModel::testConnection,
-                            loading = uiState.isTestingConnection,
-                        )
-                    }
-                }
                 item { SettingsPageLink(SettingsCategory.WAKE, "plex-network", R.string.settings_network_link) }
                 item { TvSettingRow(stringResource(R.string.settings_choose_server_startup), stringResource(R.string.settings_choose_server_startup_hint), uiState.chooseServerOnStartup, viewModel::onChooseServerOnStartupToggled) }
                 uiState.plexDirectSuggestion?.let { suggestion ->
@@ -284,7 +292,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.plexConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.plexLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -327,90 +335,92 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 if (uiState.jellyfinConfigured) {
                     item { Text(stringResource(R.string.settings_jellyfin_configured, uiState.jellyfinUsername), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverJellyfinServers,
-                        loading = uiState.isDiscoveringJellyfin,
-                    )
-                }
-                if (uiState.discoveredJellyfinServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredJellyfinServers, key = { _, it -> "discovered-jellyfin-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
-                        ServerSurface(
-                            title = server.name,
-                            subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
-                            onClick = { viewModel.selectDiscoveredJellyfinServer(server) },
-                            modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "jellyfin", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out, reconnect) as before.
+                item(key = "jellyfin-connect") { MediaServerConnectEntry("jellyfin", uiState, viewModel) }
+                if (uiState.jellyfinConfigured) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverJellyfinServers,
+                            loading = uiState.isDiscoveringJellyfin,
                         )
                     }
-                }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.jellyfinHost, onValueChange = viewModel::onJellyfinHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinPort, onValueChange = viewModel::onJellyfinPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinBasePath, onValueChange = viewModel::onJellyfinBasePathChanged, label = stringResource(R.string.settings_jellyfin_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvSettingRow(stringResource(R.string.settings_jellyfin_https), stringResource(R.string.settings_jellyfin_https_hint), uiState.jellyfinUseHttps, viewModel::onJellyfinHttpsChanged)
-                            TvTextField(value = uiState.jellyfinUsername, onValueChange = viewModel::onJellyfinUsernameChanged, label = stringResource(R.string.settings_jellyfin_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.jellyfinPassword, onValueChange = viewModel::onJellyfinPasswordChanged, label = stringResource(R.string.settings_jellyfin_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredJellyfinServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredJellyfinServers, key = { _, it -> "discovered-jellyfin-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
+                            ServerSurface(
+                                title = server.name,
+                                subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
+                                onClick = { viewModel.selectDiscoveredJellyfinServer(server) },
+                                modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "jellyfin", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item(key = "jellyfin-sign-in") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsActionRow {
-                            TvActionButton(
-                                text = when {
-                                    uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null -> stringResource(R.string.action_signing_in)
-                                    uiState.jellyfinConfigured -> stringResource(R.string.action_sign_out)
-                                    else -> stringResource(R.string.action_sign_in)
-                                },
-                                onClick = if (uiState.jellyfinConfigured) viewModel::signOutJellyfin else viewModel::signInJellyfin,
-                                enabled = uiState.jellyfinAuth.code == null,
-                                loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
-                            )
-                            if (!uiState.jellyfinConfigured) {
+                    item(key = "jellyfin-known-server") { KnownServerPicker(currentHost = uiState.jellyfinHost) { viewModel.useKnownServer("jellyfin", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.jellyfinHost, onValueChange = viewModel::onJellyfinHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinPort, onValueChange = viewModel::onJellyfinPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinBasePath, onValueChange = viewModel::onJellyfinBasePathChanged, label = stringResource(R.string.settings_jellyfin_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvSettingRow(stringResource(R.string.settings_jellyfin_https), stringResource(R.string.settings_jellyfin_https_hint), uiState.jellyfinUseHttps, viewModel::onJellyfinHttpsChanged)
+                                TvTextField(value = uiState.jellyfinUsername, onValueChange = viewModel::onJellyfinUsernameChanged, label = stringResource(R.string.settings_jellyfin_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.jellyfinPassword, onValueChange = viewModel::onJellyfinPasswordChanged, label = stringResource(R.string.settings_jellyfin_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item(key = "jellyfin-sign-in") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsActionRow {
                                 TvActionButton(
-                                    text = if (uiState.jellyfinAuth.code != null) {
-                                        stringResource(R.string.settings_link_cancel)
-                                    } else {
-                                        stringResource(R.string.settings_jellyfin_quick_connect)
+                                    text = when {
+                                        uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null -> stringResource(R.string.action_signing_in)
+                                        uiState.jellyfinConfigured -> stringResource(R.string.action_sign_out)
+                                        else -> stringResource(R.string.action_sign_in)
                                     },
-                                    onClick = if (uiState.jellyfinAuth.code != null) {
-                                        viewModel::cancelJellyfinQuickConnect
-                                    } else {
-                                        viewModel::startJellyfinQuickConnect
-                                    },
+                                    onClick = if (uiState.jellyfinConfigured) viewModel::signOutJellyfin else viewModel::signInJellyfin,
+                                    enabled = uiState.jellyfinAuth.code == null,
                                     loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
                                 )
-                            }
-                            TvActionButton(
-                                text = if (uiState.jellyfinAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                onClick = viewModel::testJellyfinConnection,
-                                enabled = uiState.jellyfinConfigured, loading = uiState.jellyfinAuth.testing,
-                            )
-                        }
-                        uiState.jellyfinAuth.code?.let { code ->
-                            AppDialog(
-                                onDismiss = viewModel::cancelJellyfinQuickConnect,
-                                title = stringResource(R.string.settings_jellyfin_quick_connect),
-                                footer = {
+                                if (!uiState.jellyfinConfigured) {
                                     TvActionButton(
-                                        text = stringResource(R.string.settings_link_cancel),
-                                        onClick = viewModel::cancelJellyfinQuickConnect,
+                                        text = if (uiState.jellyfinAuth.code != null) {
+                                            stringResource(R.string.settings_link_cancel)
+                                        } else {
+                                            stringResource(R.string.settings_jellyfin_quick_connect)
+                                        },
+                                        onClick = if (uiState.jellyfinAuth.code != null) {
+                                            viewModel::cancelJellyfinQuickConnect
+                                        } else {
+                                            viewModel::startJellyfinQuickConnect
+                                        },
+                                        loading = uiState.jellyfinAuth.busy && uiState.jellyfinAuth.code == null,
                                     )
-                                },
-                            ) {
-                                Text(
-                                    stringResource(R.string.settings_jellyfin_quick_connect_hint),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    code,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                                }
+                            }
+                            uiState.jellyfinAuth.code?.let { code ->
+                                AppDialog(
+                                    onDismiss = viewModel::cancelJellyfinQuickConnect,
+                                    title = stringResource(R.string.settings_jellyfin_quick_connect),
+                                    footer = {
+                                        TvActionButton(
+                                            text = stringResource(R.string.settings_link_cancel),
+                                            onClick = viewModel::cancelJellyfinQuickConnect,
+                                            modifier = Modifier.dialogFooterStart(),
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        stringResource(R.string.settings_jellyfin_quick_connect_hint),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        code,
+                                        style = MaterialTheme.typography.displaySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -421,7 +431,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.jellyfinConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.jellyfinLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -464,85 +474,86 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 if (uiState.embyConfigured) {
                     item { Text(stringResource(R.string.settings_emby_configured, uiState.embyUsername), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = stringResource(R.string.action_server_search),
-                        onClick = viewModel::discoverEmbyServers,
-                        loading = uiState.isDiscoveringEmby,
-                    )
-                }
-                if (uiState.discoveredEmbyServers.isNotEmpty()) {
-                    item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
-                    itemsIndexed(uiState.discoveredEmbyServers, key = { _, it -> "discovered-emby-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
-                        ServerSurface(
-                            title = server.name,
-                            subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
-                            onClick = { viewModel.selectDiscoveredEmbyServer(server) },
-                            modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "emby", uiState, viewModel),
+                // Not signed in: one entry opens the stepped connect dialog. Signed in: the full form
+                // (address, discovery, sign-out, reconnect) as before.
+                item(key = "emby-connect") { MediaServerConnectEntry("emby", uiState, viewModel) }
+                if (uiState.embyConfigured) {
+                    item {
+                        SettingsSingleAction(
+                            text = stringResource(R.string.action_server_search),
+                            onClick = viewModel::discoverEmbyServers,
+                            loading = uiState.isDiscoveringEmby,
                         )
                     }
-                }
-                item {
-                    SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvTextField(value = uiState.embyHost, onValueChange = viewModel::onEmbyHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyPort, onValueChange = viewModel::onEmbyPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyBasePath, onValueChange = viewModel::onEmbyBasePathChanged, label = stringResource(R.string.settings_emby_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvSettingRow(stringResource(R.string.settings_emby_https), stringResource(R.string.settings_emby_https_hint), uiState.embyUseHttps, viewModel::onEmbyHttpsChanged)
-                            TvTextField(value = uiState.embyUsername, onValueChange = viewModel::onEmbyUsernameChanged, label = stringResource(R.string.settings_emby_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
-                            TvTextField(value = uiState.embyPassword, onValueChange = viewModel::onEmbyPasswordChanged, label = stringResource(R.string.settings_emby_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                    if (uiState.discoveredEmbyServers.isNotEmpty()) {
+                        item { ConnectionListCaption(stringResource(R.string.settings_discovered_servers)) }
+                        itemsIndexed(uiState.discoveredEmbyServers, key = { _, it -> "discovered-emby-${it.serverId ?: "${it.host}:${it.port}"}" }) { index, server ->
+                            ServerSurface(
+                                title = server.name,
+                                subtitle = "${if (server.useHttps) "https" else "http"}://${server.host}:${server.port}${server.basePath}",
+                                onClick = { viewModel.selectDiscoveredEmbyServer(server) },
+                                modifier = Modifier.fillMaxWidth().focusFirstDiscovered(index, "emby", uiState, viewModel),
+                            )
                         }
                     }
-                }
-                item(key = "emby-sign-in") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsActionRow {
-                            TvActionButton(
-                                text = when {
-                                    uiState.embyAuth.busy && uiState.embyAuth.code == null -> stringResource(R.string.action_signing_in)
-                                    uiState.embyConfigured -> stringResource(R.string.action_sign_out)
-                                    else -> stringResource(R.string.action_sign_in)
-                                },
-                                onClick = if (uiState.embyConfigured) viewModel::signOutEmby else viewModel::signInEmby,
-                                enabled = uiState.embyAuth.code == null,
-                                loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
-                            )
-                            if (!uiState.embyConfigured) {
+                    item(key = "emby-known-server") { KnownServerPicker(currentHost = uiState.embyHost) { viewModel.useKnownServer("emby", it) } }
+                    item {
+                        SettingsGroup(title = stringResource(R.string.settings_manual_connection), card = true) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvTextField(value = uiState.embyHost, onValueChange = viewModel::onEmbyHostChanged, label = stringResource(R.string.settings_host_label), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyPort, onValueChange = viewModel::onEmbyPortChanged, label = stringResource(R.string.settings_port_label), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyBasePath, onValueChange = viewModel::onEmbyBasePathChanged, label = stringResource(R.string.settings_emby_base_path), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvSettingRow(stringResource(R.string.settings_emby_https), stringResource(R.string.settings_emby_https_hint), uiState.embyUseHttps, viewModel::onEmbyHttpsChanged)
+                                TvTextField(value = uiState.embyUsername, onValueChange = viewModel::onEmbyUsernameChanged, label = stringResource(R.string.settings_emby_username), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth())
+                                TvTextField(value = uiState.embyPassword, onValueChange = viewModel::onEmbyPasswordChanged, label = stringResource(R.string.settings_emby_password), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    item(key = "emby-sign-in") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SettingsActionRow {
                                 TvActionButton(
-                                    text = if (uiState.embyAuth.code != null) {
-                                        stringResource(R.string.settings_link_cancel)
-                                    } else {
-                                        stringResource(R.string.settings_emby_connect_pin)
+                                    text = when {
+                                        uiState.embyAuth.busy && uiState.embyAuth.code == null -> stringResource(R.string.action_signing_in)
+                                        uiState.embyConfigured -> stringResource(R.string.action_sign_out)
+                                        else -> stringResource(R.string.action_sign_in)
                                     },
-                                    onClick = if (uiState.embyAuth.code != null) {
-                                        viewModel::cancelEmbyConnect
-                                    } else {
-                                        viewModel::startEmbyConnect
-                                    },
+                                    onClick = if (uiState.embyConfigured) viewModel::signOutEmby else viewModel::signInEmby,
+                                    enabled = uiState.embyAuth.code == null,
                                     loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
                                 )
-                            }
-                            TvActionButton(
-                                text = if (uiState.embyAuth.testing) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                                onClick = viewModel::testEmbyConnection,
-                                enabled = uiState.embyConfigured,
-                                loading = uiState.embyAuth.testing,
-                            )
-                        }
-                        uiState.embyAuth.code?.let { code ->
-                            com.ambient.tv.ui.common.QrCodeDialog(
-                                title = stringResource(R.string.settings_emby_connect_pin),
-                                hint = stringResource(R.string.settings_emby_connect_pin_hint),
-                                payload = "https://emby.media/pin",
-                                code = code,
-                                onDismiss = viewModel::cancelEmbyConnect,
-                                footer = {
+                                if (!uiState.embyConfigured) {
                                     TvActionButton(
-                                        text = stringResource(R.string.settings_link_cancel),
-                                        onClick = viewModel::cancelEmbyConnect,
+                                        text = if (uiState.embyAuth.code != null) {
+                                            stringResource(R.string.settings_link_cancel)
+                                        } else {
+                                            stringResource(R.string.settings_emby_connect_pin)
+                                        },
+                                        onClick = if (uiState.embyAuth.code != null) {
+                                            viewModel::cancelEmbyConnect
+                                        } else {
+                                            viewModel::startEmbyConnect
+                                        },
+                                        loading = uiState.embyAuth.busy && uiState.embyAuth.code == null,
                                     )
-                                },
-                            )
+                                }
+                            }
+                            uiState.embyAuth.code?.let { code ->
+                                com.ambient.tv.ui.common.QrCodeDialog(
+                                    title = stringResource(R.string.settings_emby_connect_pin),
+                                    hint = stringResource(R.string.settings_emby_connect_pin_hint),
+                                    payload = "https://emby.media/pin",
+                                    code = code,
+                                    onDismiss = viewModel::cancelEmbyConnect,
+                                    footer = {
+                                        TvActionButton(
+                                            text = stringResource(R.string.settings_link_cancel),
+                                            onClick = viewModel::cancelEmbyConnect,
+                                            modifier = Modifier.dialogFooterStart(),
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -552,7 +563,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     SystemCustomizationTabs(
                         showStartPageTab = uiState.embyConfigured,
                         submenuContent = {
-                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                            SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                                 uiState.embyLibrarySections.forEach { section ->
                                     TvSettingRow(
                                         title = section.title,
@@ -578,6 +589,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             if (uiState.tvheadendEnabled) {
                 item { SystemNameField(MediaSystem.TVHEADEND, uiState, viewModel) }
                 item(key = "tvheadend-connection-section") { SettingsSubheader(stringResource(R.string.settings_system_server_access)) }
+                item(key = "tvheadend-known-server") { KnownServerPicker(currentHost = uiState.tvheadendHost) { viewModel.useKnownServer("tvheadend", it) } }
                 item {
                     SettingsGroup(card = true) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -590,18 +602,11 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         }
                     }
                 }
-                item {
-                    SettingsSingleAction(
-                        text = if (uiState.isTestingTvheadend) stringResource(R.string.settings_test_connection_progress) else stringResource(R.string.settings_reconnect_server),
-                        onClick = viewModel::testTvheadendConnection,
-                        loading = uiState.isTestingTvheadend,
-                    )
-                }
                 item { SettingsPageLink(SettingsCategory.WAKE, "tvheadend-network", R.string.settings_network_link) }
                 item { Text(stringResource(R.string.settings_tvh_permissions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item(key = "tvheadend-menu-section") { SettingsSubheader(stringResource(R.string.settings_system_menu_home)) }
                 item {
-                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "live" to stringResource(R.string.tvh_live),
                             "guide" to stringResource(R.string.tvh_guide),
@@ -651,7 +656,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         } else {
                             ImageChoice(R.string.tvh_deinterlace_state, uiState.tvheadendDeinterlaceModeKey, listOf(
                                 "off" to stringResource(R.string.player_off), "auto" to stringResource(R.string.tvh_deinterlace_auto), "on" to stringResource(R.string.player_on),
-                            ), viewModel::onTvheadendDeinterlaceModeChanged)
+                            ), changed = viewModel::onTvheadendDeinterlaceModeChanged)
                             com.ambient.tv.ui.player.DeinterlaceMethodChoice(
                                 backend = uiState.tvheadendPlaybackBackendKey,
                                 key = if (uiState.tvheadendPlaybackBackendKey == "mpv") uiState.tvheadendMpvDeinterlaceFilterKey else uiState.tvheadendDeinterlaceFilterKey,
@@ -684,9 +689,22 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             }
             if (uiState.telegramEnabled) {
                 item { SystemNameField(MediaSystem.TELEGRAM, uiState, viewModel) }
+                item(key = "telegram-next-up") {
+                    SettingsGroup(title = stringResource(R.string.settings_section_general_next_title)) {
+                        val options = uiState.nextUp.monogram
+                        SourceNextUpRows(
+                            options = options.presentation,
+                            autoplay = options.autoplay,
+                            stillWatching = options.stillWatchingEvery,
+                            onOptionsChanged = { viewModel.onMonogramNextUpChanged(options.copy(presentation = it)) },
+                            onAutoplayChanged = { viewModel.onMonogramNextUpChanged(options.copy(autoplay = it)) },
+                            onStillWatchingChanged = { viewModel.onMonogramNextUpChanged(options.copy(stillWatchingEvery = it)) },
+                        )
+                    }
+                }
                 item(key = "telegram-submenu") {
                     SettingsGroup(title = stringResource(R.string.settings_submenu_items),
-                        subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                        subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "recent" to R.string.telegram_recent,
                             "channels" to R.string.telegram_channels,
@@ -729,7 +747,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 item(key = "radio-menu") {
                     SettingsGroup(
                         title = stringResource(R.string.settings_submenu_items),
-                        subtitle = stringResource(R.string.settings_submenu_items_hint),
+                        subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true,
                         collapsible = true,
                     ) {
                         listOf(
@@ -804,7 +822,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         com.ambient.tv.BuildConfig.SPOTIFY_QR_REDIRECT_URI.takeIf(String::isNotBlank)?.let { qrRedirect ->
                             Text(stringResource(R.string.settings_spotify_qr_redirect, qrRedirect), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        uiState.spotifyAuthError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        uiState.spotifyAuthError?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                         SettingsActionRow {
                             TvActionButton(
                                 text = if (uiState.spotifyWebAuthorized) stringResource(R.string.action_sign_out) else stringResource(R.string.action_sign_in),
@@ -836,7 +854,7 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             item(key = "spotify-display-section") { SettingsSubheader(stringResource(R.string.settings_system_menu_display)) }
             if (uiState.spotifyEnabled) {
                 item {
-                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), collapsible = true) {
+                    SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
                         listOf(
                             "home" to stringResource(R.string.nav_spotify_home),
                             "liked" to stringResource(R.string.nav_spotify_liked),
@@ -932,13 +950,13 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         }
                     }
                     uiState.youtubeAuthErrorRes?.let { res ->
-                        Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(res), com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                     uiState.youtubeAuthError?.let { error ->
-                        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(error, com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                     if (!uiState.youtubeAvailable) {
-                        Text(stringResource(R.string.setup_youtube_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        com.ambient.tv.ui.common.StatusLine(stringResource(R.string.setup_youtube_unavailable), com.ambient.tv.ui.common.StatusTone.ERROR)
                     }
                 }
             }
@@ -957,16 +975,22 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                         )
                         if (uiState.youtubeSponsorBlockEnabled) SponsorBlockCategorySettings()
                         TvSettingRow(
-                            title = stringResource(R.string.settings_youtube_autoplay_next),
-                            body = stringResource(R.string.settings_youtube_autoplay_next_hint),
-                            checked = uiState.youtubeAutoplayNextEnabled,
-                            onCheckedChange = viewModel::onYoutubeAutoplayNextChanged,
-                        )
-                        TvSettingRow(
                             title = stringResource(R.string.settings_youtube_subtitles),
                             body = stringResource(R.string.settings_youtube_subtitles_hint),
                             checked = uiState.youtubeSubtitlesEnabled,
                             onCheckedChange = viewModel::onYoutubeSubtitlesChanged,
+                        )
+                    }
+                }
+                item(key = "youtube-next-up") {
+                    SettingsGroup(title = stringResource(R.string.settings_section_general_next_title)) {
+                        SourceNextUpRows(
+                            options = uiState.nextUp.smartTube,
+                            autoplay = uiState.youtubeAutoplayNextEnabled,
+                            stillWatching = uiState.nextUp.youtubeStillWatching,
+                            onOptionsChanged = viewModel::onSmartTubeNextUpChanged,
+                            onAutoplayChanged = viewModel::onYoutubeAutoplayNextChanged,
+                            onStillWatchingChanged = viewModel::onYoutubeNextUpStillWatchingChanged,
                         )
                     }
                 }
@@ -1011,27 +1035,18 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     }
                 }
                 item(key = "youtube-quality-section") { SettingsSubheader(stringResource(R.string.settings_system_video_quality)) }
-                item(key = "youtube-video-preset") {
-                    val youtubeContext = LocalContext.current
-                    val devicePreset = remember {
-                        com.ambient.tv.youtube.YouTubeDeviceVideo.videoTarget(youtubeContext, com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO, 0)
-                    }
+                items(count = 5, key = { "youtube-quality-field-$it" }) { index ->
+                    val profile = com.ambient.tv.youtube.youtubeDesiredQuality(uiState.youtubeVideoPreset)
+                    val field = com.ambient.tv.ui.youtube.youtubeQualityFields(profile)[index]
                     SettingsSelect(
-                        label = stringResource(R.string.settings_youtube_video_preset),
-                        description = stringResource(R.string.settings_youtube_quality_hint),
-                        options = buildList {
-                            add(SettingsSelectOption(
-                                text = stringResource(R.string.settings_youtube_video_preset_auto, devicePreset.label),
-                                selected = uiState.youtubeVideoPreset == com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO,
-                                onClick = { viewModel.onYoutubeVideoPresetChanged(com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO) },
-                            ))
-                            com.ambient.tv.youtube.YOUTUBE_VIDEO_PRESETS.forEach { preset ->
-                                add(SettingsSelectOption(
-                                    text = preset.label,
-                                    selected = uiState.youtubeVideoPreset == preset.key,
-                                    onClick = { viewModel.onYoutubeVideoPresetChanged(preset.key) },
-                                ))
-                            }
+                        label = field.label,
+                        description = if (index == 0) stringResource(R.string.youtube_quality_future_videos) else null,
+                        options = field.options.map { (key, label) ->
+                            SettingsSelectOption(
+                                text = label,
+                                selected = key == field.selected,
+                                onClick = { viewModel.onYoutubeVideoPresetChanged(field.update(profile, key).preferenceKey()) },
+                            )
                         },
                     )
                 }
@@ -1101,17 +1116,38 @@ private fun ConnectionListCaption(title: String) {
 @Composable
 internal fun SystemNameField(system: MediaSystem, uiState: SettingsUiState, viewModel: SettingsViewModel) {
     val provider = system.brand ?: stringResource(system.label)
-    SettingsGroup(
+    val hint = stringResource(R.string.settings_system_name_hint, provider)
+    val current = uiState.systemNames[system.key].orEmpty()
+    var editing by androidx.compose.runtime.saveable.rememberSaveable(system.key) { mutableStateOf(false) }
+    // A row with the present name; the field only opens to change it.
+    SettingsNavigationRow(
         title = stringResource(R.string.settings_system_name),
-        subtitle = stringResource(R.string.settings_system_name_hint, provider),
-    ) {
-        TvTextField(
-            value = uiState.systemNames[system.key].orEmpty(),
-            onValueChange = { viewModel.onSystemNameChanged(system.key, it) },
-            label = stringResource(R.string.settings_system_name_label, provider),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        value = current.ifBlank { provider },
+        description = hint,
+        onClick = { editing = true },
+    )
+    if (editing) {
+        var draft by remember { mutableStateOf(current) }
+        AppDialog(
+            onDismiss = { editing = false },
+            title = stringResource(R.string.settings_system_name),
+            hint = hint,
+            footer = {
+                TvActionButton(stringResource(R.string.files_save), {
+                    viewModel.onSystemNameChanged(system.key, draft.trim())
+                    editing = false
+                }, prominent = true)
+                TvActionButton(stringResource(R.string.files_cancel), { editing = false }, modifier = Modifier.dialogFooterStart())
+            },
+        ) {
+            TvTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = stringResource(R.string.settings_system_name_label, provider),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -1129,7 +1165,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
         if (imported != previousImported) {
             previousImported = imported
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { (if (imported) testFocus else importFocus).requestFocus() }
+            runBestEffort { (if (imported) testFocus else importFocus).requestFocus() }
         }
     }
     var filePicker by remember { mutableStateOf(false) }
@@ -1138,15 +1174,15 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
     if (confirmRemove) {
         // Focus starts on Cancel so a repeated OK press can't delete the tunnel by accident.
         val cancelFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { delay(80); runCatching { cancelFocus.requestFocus() } }
+        LaunchedEffect(Unit) { delay(80); runBestEffort { cancelFocus.requestFocus() } }
         AppDialog(
             onDismiss = { confirmRemove = false },
             title = stringResource(R.string.wg_remove_title),
             hint = MediaSystem.renamedAll(stringResource(R.string.wg_remove_hint)),
             captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus))
                 TvActionButton(stringResource(R.string.wg_remove), { confirmRemove = false; viewModel.removeWireGuardConfig() })
+                TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, Modifier.focusRequester(cancelFocus).dialogFooterStart())
             },
         )
     }
@@ -1169,7 +1205,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 {
                     filePicker = false
                     // .conf has no registered MIME type, so the picker cannot filter reliably.
-                    runCatching { documentPicker.launch(arrayOf("*/*")) }
+                    runBestEffort { documentPicker.launch(arrayOf("*/*")) }
                 }
             } else null,
             onDismiss = { filePicker = false },
@@ -1210,7 +1246,7 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
         WireGuardRouteState.Up -> stringResource(R.string.wg_status_up)
         is WireGuardRouteState.Failed -> stringResource(R.string.wg_status_failed, route.message)
     }
-    SettingsGroup(subtitle = stringResource(R.string.wg_hint), card = true) {
+    SettingsGroup(subtitle = stringResource(R.string.wg_hint), explains = true, card = true) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (uiState.wireGuardSummary.isBlank()) {
                 Text(
@@ -1224,8 +1260,15 @@ internal fun WireGuardRouteSection(uiState: SettingsUiState, viewModel: Settings
                 profile?.let { WireGuardTunnelDetails(it) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            if (uiState.wireGuardSummary.isBlank()) {
-                // Import: paste or load a file. Hidden once a tunnel is stored; remove it to import another.
+            // A stored tunnel without its key looks set up but can never connect: say so and
+            // offer the import again right here.
+            // Read on every recomposition: a re-import changes the stored key, not necessarily the summary.
+            val keyMissing = viewModel.wireGuardPrivateKeyMissing()
+            if (keyMissing) {
+                com.ambient.tv.ui.common.StatusLine(stringResource(R.string.wg_key_missing), com.ambient.tv.ui.common.StatusTone.ERROR)
+            }
+            if (uiState.wireGuardSummary.isBlank() || keyMissing) {
+                // Import: paste or load a file. Hidden once a complete tunnel is stored; remove it to import another.
                 TvTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1402,7 +1445,7 @@ internal fun SystemCustomizationTabs(
 internal fun SystemHomeRowsGroup(system: String, state: SettingsUiState, onChange: (String, String, Boolean) -> Unit) {
     val context = LocalContext.current
     val mediaSystem = MediaSystem.fromKey(system)
-    SettingsGroup(title = stringResource(R.string.settings_system_home_title), subtitle = stringResource(R.string.settings_system_home_hint)) {
+    SettingsGroup(title = stringResource(R.string.settings_system_home_title), subtitle = stringResource(R.string.settings_system_home_hint), explains = true) {
         systemHomeRowTypes(system).forEach { type ->
             TvSettingRow(
                 title = systemHomeRowTypeTitle(context, type),
@@ -1508,14 +1551,14 @@ internal fun DiscoveredServerButton(server: DiscoveredPlexServer, onClick: () ->
 
 /** Moves DPAD focus onto the first result of a server search that just finished, once. */
 @Composable
-private fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: SettingsUiState, viewModel: SettingsViewModel): Modifier {
+internal fun Modifier.focusFirstDiscovered(index: Int, system: String, uiState: SettingsUiState, viewModel: SettingsViewModel): Modifier {
     if (index != 0) return this
     val requester = remember { FocusRequester() }
     val pending = uiState.discoveredFocusSystem == system
     LaunchedEffect(pending) {
         if (!pending) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        runBestEffort { requester.requestFocus() }
         viewModel.consumeDiscoveredFocus(system)
     }
     return focusRequester(requester)
@@ -1559,7 +1602,7 @@ internal fun ServerSurface(
 private fun YouTubeTvLinkSection(viewModel: SettingsViewModel) {
     var enabled by remember { mutableStateOf(viewModel.youtubeTvLinkEnabled()) }
     var showCode by remember { mutableStateOf(false) }
-    SettingsGroup(title = stringResource(R.string.youtube_link_title), subtitle = stringResource(R.string.youtube_link_hint)) {
+    SettingsGroup(title = stringResource(R.string.youtube_link_title), subtitle = stringResource(R.string.youtube_link_hint), explains = true) {
         TvSettingRow(
             title = stringResource(R.string.youtube_link_enabled),
             body = stringResource(R.string.youtube_link_enabled_hint),
@@ -1578,13 +1621,13 @@ private fun YouTubeTvLinkSection(viewModel: SettingsViewModel) {
         AppDialog(
             onDismiss = { showCode = false },
             title = stringResource(R.string.youtube_link_code_title),
-            footer = { TvActionButton(stringResource(R.string.settings_home_genre_done), { showCode = false }, selected = true) },
+            footer = { TvActionButton(stringResource(R.string.settings_home_genre_done), { showCode = false }, prominent = true) },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.youtube_link_code_instructions), style = MaterialTheme.typography.bodyLarge)
                 when (val value = code) {
                     null -> Text(stringResource(R.string.youtube_link_code_loading), style = MaterialTheme.typography.bodyMedium)
-                    "" -> Text(stringResource(R.string.youtube_link_code_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    "" -> com.ambient.tv.ui.common.StatusLine(stringResource(R.string.youtube_link_code_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
                     else -> Text(value.replace('-', ' '), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -1662,5 +1705,78 @@ private fun YouTubeExtraSettings() {
             hideLive, { hideLive = it; prefs.youtubeHideLiveInSubscriptions = it })
         TvSettingRow(stringResource(R.string.settings_youtube_dearrow), stringResource(R.string.settings_youtube_dearrow_hint),
             deArrow, { deArrow = it; prefs.youtubeDeArrow = it })
+    }
+}
+
+/** Same controls in both source pages, but all values and writes belong to that source alone. */
+@Composable
+private fun SourceNextUpRows(
+    options: SourceNextUpSettings,
+    autoplay: Boolean,
+    stillWatching: Int,
+    onOptionsChanged: (SourceNextUpSettings) -> Unit,
+    onAutoplayChanged: (Boolean) -> Unit,
+    onStillWatchingChanged: (Int) -> Unit,
+) {
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_enabled),
+        checked = options.enabled,
+        onCheckedChange = { onOptionsChanged(options.copy(enabled = it)) },
+    )
+    if (!options.enabled) return
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_overlay),
+        body = stringResource(R.string.settings_next_up_overlay_hint),
+        checked = options.overlayEnabled,
+        onCheckedChange = { onOptionsChanged(options.copy(overlayEnabled = it)) },
+    )
+    if (options.overlayEnabled) {
+        TvSettingRow(
+            title = stringResource(R.string.settings_next_up_minimal),
+            body = stringResource(R.string.settings_next_up_minimal_hint),
+            checked = options.minimalEnabled,
+            onCheckedChange = { onOptionsChanged(options.copy(minimalEnabled = it)) },
+        )
+        SettingsSelect(
+            label = stringResource(R.string.settings_next_up_lead_time),
+            options = listOf(10, 20, 30, 60).map { seconds ->
+                SettingsSelectOption(
+                    text = stringResource(R.string.settings_next_up_seconds, seconds),
+                    selected = options.leadSeconds == seconds,
+                    onClick = { onOptionsChanged(options.copy(leadSeconds = seconds)) },
+                )
+            },
+        )
+    }
+    TvSettingRow(
+        title = stringResource(R.string.settings_next_up_source_autoplay),
+        checked = autoplay,
+        onCheckedChange = onAutoplayChanged,
+    )
+    if (autoplay) {
+        SettingsSelect(
+            label = stringResource(R.string.settings_next_up_still_watching),
+            options = listOf(0, 2, 3, 5).map { advances ->
+                SettingsSelectOption(
+                    text = if (advances == 0) stringResource(R.string.settings_next_up_off)
+                        else stringResource(R.string.settings_next_up_advances, advances),
+                    selected = stillWatching == advances,
+                    onClick = { onStillWatchingChanged(advances) },
+                )
+            },
+        )
+        if (stillWatching > 0) {
+            SettingsSelect(
+                label = stringResource(R.string.settings_next_up_confirmation_timeout),
+                options = listOf(10, 30, 60, 120, 0).map { seconds ->
+                    SettingsSelectOption(
+                        text = if (seconds == 0) stringResource(R.string.settings_next_up_confirmation_unlimited)
+                            else stringResource(R.string.settings_next_up_confirmation_seconds, seconds),
+                        selected = options.confirmationTimeoutSeconds == seconds,
+                        onClick = { onOptionsChanged(options.copy(confirmationTimeoutSeconds = seconds)) },
+                    )
+                },
+            )
+        }
     }
 }

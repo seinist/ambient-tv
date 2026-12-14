@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Анимация запуска</string>
+    <string name="settings_intro_animation_hint">До 5 секунд при запуске, в ваших цветах. Подключения продолжаются в фоновом режиме.</string>
+    <string name="settings_intro_off">Отключена</string>
+    <string name="settings_intro_bloom">Световое поле</string>
+    <string name="settings_intro_horizon">Рассвет</string>
+    <string name="settings_intro_signature">Подпись</string>
+    <string name="settings_intro_prism">Призма</string>
+    <string name="settings_intro_preview">Предпросмотр</string>
+    <string name="intro_skip_hint">Нажмите любую кнопку, чтобы продолжить</string>
+    <string name="intro_skip_touch_hint">Коснитесь, чтобы продолжить</string>
+</resources>

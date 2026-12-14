@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">En attente du VPN</string>
+    <string name="notice_waiting_for_network">En attente du réseau</string>
+    <string name="notice_wake_cancelled">Tentative de réveil annulée</string>
+    <string name="notice_vpn_failed_reason">Échec de la connexion VPN : %1$s</string>
+</resources>

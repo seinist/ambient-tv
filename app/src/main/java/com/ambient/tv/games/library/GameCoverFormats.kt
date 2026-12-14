@@ -27,12 +27,12 @@ object GameCoverFormats {
         "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
         "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
         "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-        "pet", "cbm2", "a7800", "a5200", "sega32x",
+        "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
     )
 
     private val neutralComputers = setOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")
     private val archiveExtensions = setOf("zip", "7z", "gz", "rar")
-    private val regionTags = Regex("""\(([^)]*)\)|\[([^]]*)]""")
+    private val regionTags = java.util.regex.Pattern.compile("""\(([^)]*)\)|\[([^]]*)]""")
     private enum class Region { JAPAN, WESTERN, OTHER }
 
     /** Positive, finite width / height. Layout bounds belong to the caller, not the image. */
@@ -45,8 +45,14 @@ object GameCoverFormats {
         platform: String? = null,
     ): Float {
         if (GameArtworkFiles.validDimensions(width, height)) return width!!.toFloat() / height!!
-        val location = filenameRegion(filename) ?: metadataRegion(region)
-        return when (platformId(systemId, filename, platform)) {
+        val resolved = platformId(systemId, filename, platform)
+        // Fixed-shape platforms never consult region tags.
+        val location = when (resolved) {
+            "snes", "n64", "nes", "gb", "gbc", "gba", "gamegear", "pce", "ngp", "ngpc", "vb", "saturn", "gamecube" ->
+                filenameRegion(filename) ?: metadataRegion(region)
+            else -> null
+        }
+        return when (resolved) {
             "snes", "n64" -> if (location == Region.JAPAN) JAPANESE_CARTRIDGE else CARTRIDGE_LANDSCAPE
             "nes" -> when {
                 // Famicom packages vary substantially; do not invent one Japanese shape.
@@ -64,7 +70,9 @@ object GameCoverFormats {
             "wswan", "wswancolor" -> 0.8f
             "lynx", "a2600", "a5200", "a7800", "sega32x" -> PORTRAIT
             "vb" -> if (location == Region.JAPAN) JAPANESE_CARTRIDGE else CARTRIDGE_LANDSCAPE
-            "psx", "dreamcast" -> DISC_CASE
+            "doom", "quake", "quake2", "intellivision", "jaguar", "vectrex", "odyssey2", "colecovision" -> PORTRAIT
+            "pokemini" -> HANDHELD_BOX
+            "psx", "dreamcast", "3do", "jaguarcd" -> DISC_CASE
             "saturn" -> if (location == Region.JAPAN) DISC_CASE else PORTRAIT
             "nds", "dsi", "n3ds" -> 0.9f
             "psp" -> PSP_CASE
@@ -77,7 +85,11 @@ object GameCoverFormats {
 
     /** Known ROM suffixes win over metadata; namespaces resolve otherwise opaque archives. */
     fun platformId(systemId: String, filename: String, platform: String? = null): String {
-        val extension = romExtension(filename)
+        // Only combined systems need to inspect suffixes or provider namespaces.
+        val extension = when (systemId) {
+            "nes", "gb", "megadrive", "pce", "ngp", "wswan", "jaguar", "nds" -> romExtension(filename)
+            else -> return systemId
+        }
         return when (systemId) {
             "nes" -> when (extension) {
                 "fds" -> "fds"
@@ -116,6 +128,12 @@ object GameCoverFormats {
                 "ws" -> "wswan"
                 else -> if (matches(platform, "Bandai - WonderSwan Color")) "wswancolor" else "wswan"
             }
+            "jaguar" -> when (extension) {
+                "cue", "chd", "cdi" -> "jaguarcd"
+                "j64", "jag", "abs", "cof", "prg", "rom", "bin" -> "jaguar"
+                else -> if (matches(platform, "Atari - Jaguar CD") || matches(platform, "Atari Jaguar CD") ||
+                    matches(platform, "Jaguar CD")) "jaguarcd" else "jaguar"
+            }
             "nds" -> when (extension) {
                 "dsi", "ids" -> "dsi"
                 "nds" -> "nds"
@@ -128,24 +146,42 @@ object GameCoverFormats {
     private fun matches(value: String?, name: String): Boolean = value?.equals(name, ignoreCase = true) == true
 
     private fun romExtension(filename: String): String {
-        var name = filename.substringAfterLast('/').substringAfterLast('\\')
-        repeat(2) {
-            if (name.substringAfterLast('.', "").lowercase(Locale.ROOT) in archiveExtensions)
-                name = name.substringBeforeLast('.')
+        val start = maxOf(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1
+        var end = filename.length
+        // Unwrap at most two archive suffixes, as before. Ordinary ROMs need one
+        // extraction and lowercase conversion instead of three.
+        repeat(3) { layer ->
+            val dot = filename.lastIndexOf('.', end - 1)
+            if (dot < start) return ""
+            val suffix = filename.substring(dot + 1, end).lowercase(Locale.ROOT)
+            if (layer == 2 || suffix !in archiveExtensions) return suffix
+            end = dot
         }
-        return name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ""
     }
 
     /** Only explicit region tags, never title substrings such as "Japan Pro Golf". */
     private fun filenameRegion(filename: String): Region? {
-        val regions = regionTags.findAll(filename.substringAfterLast('/').substringAfterLast('\\'))
-            .flatMap { it.groupValues[1].ifEmpty { it.groupValues[2] }.split(',', '/', '+').asSequence() }
-            .mapNotNull(::metadataRegion).toSet()
-        return when {
-            regions.size == 1 -> regions.first()
-            regions.isNotEmpty() -> Region.OTHER // A multi-region filename is not a Japanese edition.
-            else -> null
+        val start = maxOf(filename.lastIndexOf('/'), filename.lastIndexOf('\\')) + 1
+        if (filename.indexOf('(', start) < 0 && filename.indexOf('[', start) < 0) return null
+        var region: Region? = null
+        val tags = regionTags.matcher(filename).region(start, filename.length)
+        while (tags.find()) {
+            val group = if (tags.start(1) >= 0) 1 else 2
+            val end = tags.end(group)
+            var partStart = tags.start(group)
+            // Avoid MatchResult/groupValues/substring-list allocation for every tag.
+            for (at in partStart..end) {
+                if (at != end && filename[at] != ',' && filename[at] != '/' && filename[at] != '+') continue
+                val candidate = metadataRegion(filename.substring(partStart, at))
+                if (candidate != null) {
+                    if (candidate == Region.OTHER || (region != null && region != candidate)) return Region.OTHER
+                    region = candidate
+                }
+                partStart = at + 1
+            }
         }
+        return region
     }
 
     private fun metadataRegion(value: String?): Region? = when (value?.trim()?.lowercase(Locale.ROOT)) {
@@ -158,15 +194,8 @@ object GameCoverFormats {
     }
 }
 
-/** SQLite already contains every input; resolving this value cannot open a file or wake a NAS. */
-val LibraryGame.coverAspectRatio: Float
-    get() = GameCoverFormats.aspectRatio(systemId, filename, metadataRegion, coverWidth, coverHeight, metadataPlatform)
-
-/** The cover for an image loader: an artwork file on this device, or a server image address (RomM). */
-val LibraryGame.coverModel: Any? get() = coverPath?.let(::gameArtworkModel)
-
-/** The background image for an image loader; see [coverModel]. */
-val LibraryGame.backdropModel: Any? get() = backdropPath?.let(::gameArtworkModel)
+/** The background image for an image loader; see [LibraryGame.coverModel]. */
+val LocalGameBrowseItem.backdropModel: Any? get() = backdropPath?.let(::gameArtworkModel)
 
 fun gameArtworkModel(path: String): Any =
     if (path.startsWith("https://") || path.startsWith("http://")) path else java.io.File(path)

@@ -25,14 +25,24 @@ import java.lang.ref.WeakReference
 object Media3AudioProcessing {
     private val sessions = WeakHashMap<ExoPlayer, AudioSession>()
     private val listeners = WeakHashMap<ExoPlayer, Player.Listener>()
+    private val restartCancels = WeakHashMap<ExoPlayer, () -> Unit>()
+    private const val AUDIO_RECONFIGURE_COALESCE_MS = 100L
     fun session(player: ExoPlayer): AudioSession? = sessions[player]
 
     fun attach(player: ExoPlayer, session: AudioSession, context: Context) {
         sessions[player] = session
         val playerRef = WeakReference(player)
-        fun reconfigure(reason: String) {
+        val restartHandler = Handler(player.applicationLooper)
+        var restartTask: Runnable? = null
+        fun cancelRestart() {
+            restartTask?.let(restartHandler::removeCallbacks)
+            restartTask = null
+        }
+        restartCancels.remove(player)?.invoke()
+        restartCancels[player] = ::cancelRestart
+        fun reconfigureNow(reason: String) {
             val target = playerRef.get() ?: return
-            if (target.mediaItemCount == 0) return
+            if (sessions[target] !== session || target.mediaItemCount == 0) return
             // Still waiting for the previous MPV/VLC player to close: nothing is open yet, and
             // previousReleaseSettled() prepares with the new route/options. Opening here would
             // start the stream while the old player still holds the audio output.
@@ -40,16 +50,31 @@ object Media3AudioProcessing {
                 com.ambient.tv.diagnostics.CrashBreadcrumbs.add("media3", "audio $reason restart deferred until previous player released")
                 return
             }
+            // An unprepared or completed item does not own active audio output. The next
+            // prepare will configure the sink with the latest settings without reopening now.
+            if (target.playbackState == Player.STATE_IDLE || target.playbackState == Player.STATE_ENDED) return
             val playing = target.playWhenReady
+            val index = target.currentMediaItemIndex
             val position = target.currentPosition
             val live = target.isCurrentMediaItemLive
             target.stop()
             // Timeshift: continue where the viewer is instead of jumping to the thin live edge.
             if (!target.reopenTimeshiftKeepingPosition("media3-audio-$reason")) {
-                if (live) target.seekToDefaultPosition() else target.seekTo(position)
+                if (live) target.seekToDefaultPosition(index) else target.seekTo(index, position)
             }
             target.prepare()
             target.playWhenReady = playing
+        }
+        fun reconfigure(reason: String) {
+            // HDMI/AudioTrack and profile callbacks can arrive as a burst; perform a single
+            // reopen with the latest options and capture the user's current transport intent.
+            cancelRestart()
+            val task = Runnable {
+                restartTask = null
+                reconfigureNow(reason)
+            }
+            restartTask = task
+            restartHandler.postDelayed(task, AUDIO_RECONFIGURE_COALESCE_MS)
         }
         session.apply = update@ { old, next ->
             val target = playerRef.get() ?: return@update
@@ -58,12 +83,20 @@ object Media3AudioProcessing {
         }
         session.routeChanged = { _, _ -> reconfigure("route") }
         val listener = object : Player.Listener {
+            private var lastItem = player.currentMediaItem
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                val previous = lastItem
+                lastItem = mediaItem
+                if (previous != null && previous != mediaItem) session.resetAudioSource()
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 val format = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.firstNotNullOfOrNull { group ->
                     (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
                 } ?: playerRef.get()?.audioFormat ?: tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }?.getTrackFormat(0)
                 // Unsupported tracks are never selected. Keep their source codec/channels so
                 // local recovery and diagnostics can distinguish E-AC-3 from a silent file.
+                if (format != null) session.selectAudioStream(com.ambient.tv.ui.player.audio.media3AudioStreamKey(format))
                 session.sourceCodec = format?.let { codecKey(it.sampleMimeType) ?: normalizeSourceCodec(it.codecs) ?: it.sampleMimeType }
                 session.sourceChannels = format?.channelCount?.takeIf { it > 0 }
                 if (tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }) {
@@ -79,6 +112,7 @@ object Media3AudioProcessing {
     }
 
     fun release(player: ExoPlayer) {
+        restartCancels.remove(player)?.invoke()
         listeners.remove(player)?.let(player::removeListener)
         sessions.remove(player)?.release()
     }
@@ -92,8 +126,48 @@ object Media3AudioProcessing {
             old.upmix != next.upmix || old.localAc3 != next.localAc3 || old.localFallback != next.localFallback ||
             old.pcmChannelLimit != next.pcmChannelLimit || old.forceChannels != next.forceChannels
 
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /**
+     * The native bitstream [session] passed through when the audio sink failed, or null when the
+     * failure was not a refused passthrough (decoder, local renderer, PCM, already rejected).
+     */
+    internal fun failedPassthroughCodec(session: AudioSession, error: androidx.media3.common.PlaybackException): String? {
+        val exo = error as? androidx.media3.exoplayer.ExoPlaybackException ?: return null
+        if (exo.type != androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER ||
+            exo.rendererName == "LocalAudioRenderer") return null
+        val sinkFailed = generateSequence<Throwable>(error) { it.cause }
+            .any { it is AudioSink.InitializationException || it is AudioSink.WriteException }
+        if (!sinkFailed) return null
+        val format = exo.rendererFormat ?: return null
+        val key = codecKey(format.sampleMimeType) ?: return null
+        val streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format)
+        if (key in session.codecRejects.current(streamKey).rejected) return null
+        val plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 }, streamKey = streamKey)
+        return key.takeIf { plan.mode == AudioOutputMode.PASSTHROUGH && it in plan.spdifCodecs }
+    }
+
+    /**
+     * Handles a refused native passthrough like mpv's AO-init recovery: rejects the codec for this
+     * stream, remembers it for this output and lets the caller restart Media3 with the fallback
+     * plan (local AC3 or PCM) instead of handing the title to another renderer.
+     */
+    internal fun recoverRefusedPassthrough(context: Context, session: AudioSession, error: androidx.media3.common.PlaybackException,
+                                           scope: String?): Boolean {
+        val codec = failedPassthroughCodec(session, error) ?: return false
+        session.codecRejects.reject(codec)
+        // A sink that failed while the output was switching (HDMI replug, mode change) says
+        // nothing about the output: avoid the bitstream for this playback only.
+        if (!PlaybackOutputTransition.active())
+            AudioOutputFailureMemory.record(context, session.effectiveRoute, codec, AudioBitstreamTransport.NATIVE)
+        logAudioRouteLine("Media3 audio sink refused $codec passthrough; re-planning without it")
+        com.ambient.tv.notifications.PlaybackFallbackNotices.post(com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM, scope)
+        return true
+    }
+
     fun factory(context: Context, session: AudioSession, analyzer: AudioSpectrumAnalyzer): DefaultRenderersFactory =
         object : DefaultRenderersFactory(context) {
+            init { AudioOutputFailureMemory.preload(context) }
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink {
                 // Deprecated without replacement; false keeps speed changes in the Sonic processor,
                 // which bitstream passthrough and the profile DSP rely on.
@@ -111,18 +185,30 @@ object Media3AudioProcessing {
                     override fun supportsFormat(format: Format): Boolean = getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
                     override fun getFormatSupport(format: Format): Int {
                         if (format.sampleMimeType != MimeTypes.AUDIO_RAW) {
-                            if (session.audioOnly || session.forceStereoPcm) return AudioSink.SINK_FORMAT_UNSUPPORTED
+                            if (session.audioOnly) return AudioSink.SINK_FORMAT_UNSUPPORTED
                             val key = codecKey(format.sampleMimeType)
                             // Format support is queried on ExoPlayer's playback thread. Do not
                             // overwrite the monitored route here: that would hide the transition
                             // from the main-thread callback responsible for reconfiguring the sink.
                             val route = AudioPassthroughPolicy.probeCached(context).copy(mpvAvailable = session.route.mpvAvailable)
-                            val plan = planAudioOutput(
-                                if (session.forcedChannelsFailed) session.options.withoutForcing() else session.options,
-                                key, route, session.backend, session.sourcePassthrough,
-                                rejectedCodecs = AudioCodecRejects.snapshot(),
-                            )
-                            if (!plan.encoded || key == null || key !in plan.spdifCodecs) {
+                            val streamKey = com.ambient.tv.ui.player.audio.media3AudioStreamKey(format)
+                            var plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                routeOverride = route, streamKey = streamKey)
+                            if (plan.mode == AudioOutputMode.PASSTHROUGH && key != null &&
+                                AudioOutputFailureMemory.failed(context, route, key, AudioBitstreamTransport.NATIVE)) {
+                                // This output refused the same native bitstream before: plan the
+                                // fallback now instead of waiting for the sink to fail again.
+                                session.codecRejects.reject(key)
+                                logAudioRouteLine("Media3: $key bitstream failed on this output recently; re-planning without it")
+                                mainHandler.post {
+                                    com.ambient.tv.notifications.PlaybackFallbackNotices.post(
+                                        com.ambient.tv.notifications.PlaybackFallback.AUDIO_BITSTREAM,
+                                        com.ambient.tv.notifications.PlaybackFallbackNotices.DEVICE)
+                                }
+                                plan = session.outputPlanFor(key, format.channelCount.takeIf { it > 0 },
+                                    routeOverride = route, streamKey = streamKey)
+                            }
+                            if (plan.mode != AudioOutputMode.PASSTHROUGH || key == null || key !in plan.spdifCodecs) {
                                 return AudioSink.SINK_FORMAT_UNSUPPORTED
                             }
                         }
@@ -165,6 +251,46 @@ object Media3AudioProcessing {
                         .setEventListener(eventListener)
                         .setMaxDroppedFramesToNotify(50),
                 ) {
+                    private val frameTimeline = session.media3Frames
+                    private var previousCodec: androidx.media3.exoplayer.mediacodec.MediaCodecAdapter? = null
+                    override fun onPositionReset(positionUs: Long, joining: Boolean, sampleStreamIsResetToKeyFrame: Boolean) {
+                        super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame)
+                        frameTimeline.rendererReset(retainHistory = true)
+                    }
+
+                    override fun onStreamChanged(formats: Array<Format>, startPositionUs: Long, offsetUs: Long,
+                        mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId) {
+                        super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
+                        frameTimeline.rendererReset()
+                    }
+
+                    override fun onDisabled() {
+                        try { super.onDisabled() } finally { previousCodec = null; frameTimeline.rendererReset() }
+                    }
+
+                    override fun processOutputBuffer(
+                        positionUs: Long, elapsedRealtimeUs: Long,
+                        codec: androidx.media3.exoplayer.mediacodec.MediaCodecAdapter?,
+                        buffer: java.nio.ByteBuffer?, bufferIndex: Int, bufferFlags: Int, sampleCount: Int,
+                        bufferPresentationTimeUs: Long, isDecodeOnlyBuffer: Boolean, isLastBuffer: Boolean,
+                        format: Format,
+                    ): Boolean {
+                        if (previousCodec != null && previousCodec !== codec) frameTimeline.clear()
+                        previousCodec = codec
+                        val token = frameTimeline.beginOutput()
+                        val ptsUs = bufferPresentationTimeUs - getOutputStreamOffsetUs()
+                        return try {
+                            val consumed = super.processOutputBuffer(positionUs, elapsedRealtimeUs, codec, buffer,
+                                bufferIndex, bufferFlags, sampleCount, bufferPresentationTimeUs,
+                                isDecodeOnlyBuffer, isLastBuffer, format)
+                            val picture = !isDecodeOnlyBuffer && bufferFlags and
+                                (android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG or android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0
+                            frameTimeline.outputResult(if (consumed && picture) ptsUs else -1L,
+                                if (!consumed && picture) ptsUs else -1L, token)
+                            consumed
+                        } finally { frameTimeline.endOutput() }
+                    }
+
                     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
                         // Shift only video scheduling relative to the audio master clock. Adding
                         // PCM silence would be cancelled by the sink clock and break seeks.

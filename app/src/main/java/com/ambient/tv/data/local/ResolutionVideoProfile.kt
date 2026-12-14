@@ -60,7 +60,23 @@ object VideoResolutionClass {
         return if (live) "live:$resolution" else resolution
     }
 
-    fun label(key: String): String = normalizeKey(key)?.removePrefix("width:")?.let { "$it × *" } ?: key
+    /**
+     * Name a viewer knows for a width class: "1080p", "4K". Profiles go by the picture width, so a
+     * widescreen film (1920×800) is still "1080p". Other widths read "1440 px".
+     */
+    fun label(key: String): String {
+        val width = normalizeKey(key)?.removePrefix("width:")?.toIntOrNull() ?: return key
+        return when (width) {
+            720 -> "SD"
+            854 -> "480p"
+            1280 -> "720p"
+            1920 -> "1080p"
+            2560 -> "1440p"
+            3840 -> "4K"
+            7680 -> "8K"
+            else -> "$width px"
+        }
+    }
 
     /** Canonical width entries win; otherwise prefer the old standard format, then largest height.
      * Sort ties as well so imports do not depend on JSON map order. Never combine filter chains. */
@@ -125,5 +141,14 @@ internal fun withLiveResolutionProfile(
     val exact = VideoResolutionClass.normalizeKey(resolution)
     require(exact != null)
     val key = "live:$exact"
+    return if (profile == null) profiles - key else profiles + (key to profile)
+}
+
+/** [profiles] with the library/web width profile of [resolution] set to [profile] (null removes it). */
+internal fun withResolutionProfile(
+    profiles: Map<String, ResolutionVideoProfile>, resolution: String, profile: ResolutionVideoProfile?,
+): Map<String, ResolutionVideoProfile> {
+    val key = VideoResolutionClass.normalizeKey(resolution)
+    require(key != null)
     return if (profile == null) profiles - key else profiles + (key to profile)
 }

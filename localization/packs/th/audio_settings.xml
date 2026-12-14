@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">ส่งผ่านเสียงโดยตรง (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (ทีวีหรือเครื่องรับ)</string>
+    <string name="audio_profile_reason_hdmi">เสียงออกจากอุปกรณ์นี้ผ่าน HDMI โดย Android ไม่สามารถแยกได้ว่าเชื่อมต่อกับทีวีหรือเครื่องรับ โปรไฟล์ HDMI จึงใช้กับทั้งสองแบบ รูปแบบและช่องสัญญาณขึ้นอยู่กับอุปกรณ์ที่เชื่อมต่อเสมอ</string>
+    <string name="audio_profile_reason_arc">เสียงส่งไปยังซาวด์บาร์หรือเครื่องรับผ่าน HDMI ARC หรือ eARC รูปแบบและช่องสัญญาณขึ้นอยู่กับอุปกรณ์นั้น</string>
+    <string name="audio_profile_reason_speaker">เสียงเล่นผ่านลำโพงทีวี</string>
+    <string name="audio_profile_reason_personal">เสียงส่งไปยังหูฟังหรือผ่าน Bluetooth</string>
+    <string name="audio_profile_reason_mixed">ใช้โปรไฟล์ทีวี รูปแบบและช่องสัญญาณขึ้นอยู่กับเอาต์พุตปัจจุบัน</string>
+    <string name="audio_unsupported">เสียงที่ไม่รองรับ</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">เซิร์ฟเวอร์สื่อ</string>
+    <string name="audio_unsupported_hint">สำหรับเสียงที่เอาต์พุตไม่สามารถเล่นได้โดยตรง</string>
+</resources>

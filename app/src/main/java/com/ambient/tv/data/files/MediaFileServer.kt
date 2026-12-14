@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.Closeable
 import java.io.InputStream
 import java.net.InetAddress
@@ -118,7 +119,7 @@ class MediaFileServer @Inject constructor() : Closeable {
             monitorNotifyAll()
             current
         }
-        if (!kept) runCatching { media?.close() }
+        if (!kept) runBestEffort { media?.close() }
     }
 
 
@@ -136,7 +137,7 @@ class MediaFileServer @Inject constructor() : Closeable {
     private fun closeIdle(resource: Resource) {
         val handles = resource.idle.map { it.media }
         resource.idle.clear()
-        if (handles.isNotEmpty()) readers.execute { handles.forEach { runCatching { it.close() } } }
+        if (handles.isNotEmpty()) readers.execute { handles.forEach { runBestEffort { it.close() } } }
     }
 
     private fun reapIdle() {
@@ -147,7 +148,7 @@ class MediaFileServer @Inject constructor() : Closeable {
                 while (resource.idle.firstOrNull()?.let { it.since < limit } == true) expired += resource.idle.removeFirst().media
             }
         }
-        expired.forEach { runCatching { it.close() } }
+        expired.forEach { runBestEffort { it.close() } }
     }
 
     private fun line(input: InputStream): String {
@@ -236,7 +237,7 @@ class MediaFileServer @Inject constructor() : Closeable {
             // Reads still in flight must finish before the handle is reused or closed (a cancelled
             // Future would report done while its read still runs, so they are awaited instead).
             stopped.set(true)
-            pending.forEach { runCatching { it.get(READ_DRAIN_SECONDS, TimeUnit.SECONDS) } }
+            pending.forEach { runBestEffort { it.get(READ_DRAIN_SECONDS, TimeUnit.SECONDS) } }
             if (pending.any { !it.isDone }) handle.broken = true
         }
     }
@@ -288,11 +289,11 @@ class MediaFileServer @Inject constructor() : Closeable {
             synchronized(lock) {
                 if (current !== failed) return // Another read-ahead worker already reopened.
                 if (++reopens > MAX_REOPENS) { broken = true; throw error }
-                runCatching { failed.close() }
+                runBestEffort { failed.close() }
                 current = null
                 Thread.sleep(REOPEN_BACKOFF_MS * reopens)
                 val fresh = try { resource.open() } catch (second: Exception) { broken = true; second.addSuppressed(error); throw second }
-                if (fresh.size != failed.size) { runCatching { fresh.close() }; broken = true; throw error }
+                if (fresh.size != failed.size) { runBestEffort { fresh.close() }; broken = true; throw error }
                 current = fresh
             }
         }
@@ -308,7 +309,7 @@ class MediaFileServer @Inject constructor() : Closeable {
     }
     @Synchronized override fun close() {
         listener?.close(); listener = null
-        sockets.forEach { runCatching { it.close() } }; sockets.clear()
+        sockets.forEach { runBestEffort { it.close() } }; sockets.clear()
         workers?.shutdownNow(); workers = null
         reaper?.shutdownNow(); reaper = null
         resources.values.forEach(::closeIdle); resources.clear()

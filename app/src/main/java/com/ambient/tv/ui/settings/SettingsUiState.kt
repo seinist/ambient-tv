@@ -43,11 +43,14 @@ data class MediaServerAuthLiveState(
     val resolvingMac: Boolean = false,
 )
 
-/** Display and pointer visibility drafts share one slot to stay within the JVM method limit. */
+/** Display, pointer visibility and HDR look drafts share one slot to stay within the JVM method limit. */
 data class UiDisplayDraft(
     val scale: Float = 1f,
     val renderResolutionKey: String = UiRenderResolutionPolicy.SYSTEM,
     val mousePointerHideSeconds: Int = MousePointerSettings.DEFAULT_SECONDS,
+    val vlcExperimentalFeaturesEnabled: Boolean = false,
+    val vlcHdrGpuEnabled: Boolean = false,
+    val projectmHdrVivid: Boolean = false,
 )
 
 /** Keep Next Up drafts together; the parent constructor is at the JVM parameter-slot limit. */
@@ -60,6 +63,10 @@ data class NextUpSettingsDraft(
     val overlayEnabled: Boolean = true,
     val minimalEnabled: Boolean = false,
     val stillWatchingEpisodes: Int = 3,
+    val youtubeStillWatching: Int = 0,
+    val smartTube: SourceNextUpSettings = SourceNextUpSettings(),
+    val monogram: MonogramNextUpSettings = MonogramNextUpSettings(),
+    val confirmationTimeoutSeconds: Int = 60,
 )
 
 data class SettingsUiState(
@@ -125,6 +132,7 @@ data class SettingsUiState(
     val rommEnabled: Boolean = false,
     /** RomM has an address and a stored sign-in. */
     val rommConfigured: Boolean = false,
+    val moonlightConfigured: Boolean = false,
     val spotifyClientId: String = "",
     val fanartApiKey: String = "",
     val spotifyWebAuthorized: Boolean = false,
@@ -243,7 +251,7 @@ data class SettingsUiState(
     val pendingSourceWakeAuto: Map<String, Boolean> = emptyMap(),
     val youtubeSponsorBlockEnabled: Boolean = true,
     val youtubeAutoplayNextEnabled: Boolean = false,
-    val youtubeSubtitlesEnabled: Boolean = true,
+    val youtubeSubtitlesEnabled: Boolean = false,
     val youtubeFeedKeys: List<String> = AppPreferences.DEFAULT_YOUTUBE_FEEDS,
     val youtubeStartFeedKey: String = "home",
     val youtubeSupportedFeedKeys: Set<String> = AppPreferences.YOUTUBE_FEED_KEYS,
@@ -300,6 +308,8 @@ data class SettingsUiState(
     val pendingEncryptedImport: android.net.Uri? = null,
     val backupPassphraseWrong: Boolean = false,
     val uiLanguageReloadRequired: Boolean = false,
+    /** UI language whose pack is being downloaded before it is selected. */
+    val languagePackDownload: String? = null,
     val linkCode: String? = null,
     /** app.plex.tv auth URL encoded by the link QR. Not a plex.tv/link PIN URL. */
     val linkQrUrl: String? = null,
@@ -324,6 +334,9 @@ data class SettingsUiState(
     val uiScale: Float get() = uiDisplay.scale
     val uiRenderResolutionKey: String get() = uiDisplay.renderResolutionKey
     val mousePointerHideSeconds: Int get() = uiDisplay.mousePointerHideSeconds
+    val vlcExperimentalFeaturesEnabled: Boolean get() = uiDisplay.vlcExperimentalFeaturesEnabled
+    val vlcHdrGpuEnabled: Boolean get() = uiDisplay.vlcHdrGpuEnabled
+    val projectmHdrVivid: Boolean get() = uiDisplay.projectmHdrVivid
     val nextUpEnabled: Boolean get() = nextUp.enabled
     val nextUpLeadSeconds: Int get() = nextUp.leadSeconds
     val nextUpCreditsDelaySeconds: Int get() = nextUp.creditsDelaySeconds
@@ -449,6 +462,8 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     mpvVideoDecoderKey,
     mpvHdrGpuEnabled,
     vlcVideoOutputModeKey,
+    vlcExperimentalFeaturesEnabled,
+    vlcHdrGpuEnabled,
     autoPictureInPicture,
     visibleBackgroundVideoPlayback,
     backgroundVideoDimPercent,
@@ -459,6 +474,7 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     projectmQualityKey,
     projectmResolutionKey,
     projectmHdr4kAllowed,
+    projectmHdrVivid,
     projectmShowPresetName,
     projectmPresetCategoryKey,
     seekPlayback,
@@ -472,6 +488,10 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     nextUpOverlayEnabled,
     nextUpMinimalEnabled,
     nextUpStillWatchingEpisodes,
+    nextUp.youtubeStillWatching,
+    nextUp.smartTube,
+    nextUp.monogram,
+    nextUp.confirmationTimeoutSeconds,
     sleepAutoStartKey,
     sleepWarningMinutes,
     wolRetryCount,
@@ -606,6 +626,10 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     forcedSubtitlesInUiLanguage = if (draft.forcedSubtitlesInUiLanguage != baseline.forcedSubtitlesInUiLanguage) draft.forcedSubtitlesInUiLanguage else stored.forcedSubtitlesInUiLanguage,
     forcedSubtitlesEnabled = if (draft.forcedSubtitlesEnabled != baseline.forcedSubtitlesEnabled) draft.forcedSubtitlesEnabled else stored.forcedSubtitlesEnabled,
     uiDisplay = UiDisplayDraft(
+        vlcHdrGpuEnabled = if (draft.vlcHdrGpuEnabled != baseline.vlcHdrGpuEnabled) draft.vlcHdrGpuEnabled else stored.vlcHdrGpuEnabled,
+        projectmHdrVivid = if (draft.projectmHdrVivid != baseline.projectmHdrVivid) draft.projectmHdrVivid else stored.projectmHdrVivid,
+        vlcExperimentalFeaturesEnabled = if (draft.vlcExperimentalFeaturesEnabled != baseline.vlcExperimentalFeaturesEnabled)
+            draft.vlcExperimentalFeaturesEnabled else stored.vlcExperimentalFeaturesEnabled,
         scale = if (draft.uiScale != baseline.uiScale) draft.uiScale else stored.uiScale,
         renderResolutionKey = if (draft.uiRenderResolutionKey != baseline.uiRenderResolutionKey)
             draft.uiRenderResolutionKey else stored.uiRenderResolutionKey,
@@ -672,6 +696,10 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
         overlayEnabled = if (draft.nextUpOverlayEnabled != baseline.nextUpOverlayEnabled) draft.nextUpOverlayEnabled else stored.nextUpOverlayEnabled,
         minimalEnabled = if (draft.nextUpMinimalEnabled != baseline.nextUpMinimalEnabled) draft.nextUpMinimalEnabled else stored.nextUpMinimalEnabled,
         stillWatchingEpisodes = if (draft.nextUpStillWatchingEpisodes != baseline.nextUpStillWatchingEpisodes) draft.nextUpStillWatchingEpisodes else stored.nextUpStillWatchingEpisodes,
+        youtubeStillWatching = if (draft.nextUp.youtubeStillWatching != baseline.nextUp.youtubeStillWatching) draft.nextUp.youtubeStillWatching else stored.nextUp.youtubeStillWatching,
+        smartTube = draft.nextUp.smartTube.mergeEdits(baseline.nextUp.smartTube, stored.nextUp.smartTube),
+        monogram = draft.nextUp.monogram.mergeEdits(baseline.nextUp.monogram, stored.nextUp.monogram),
+        confirmationTimeoutSeconds = if (draft.nextUp.confirmationTimeoutSeconds != baseline.nextUp.confirmationTimeoutSeconds) draft.nextUp.confirmationTimeoutSeconds else stored.nextUp.confirmationTimeoutSeconds,
     ),
     sleepAutoStartKey = if (draft.sleepAutoStartKey != baseline.sleepAutoStartKey) draft.sleepAutoStartKey else stored.sleepAutoStartKey,
     sleepWarningMinutes = if (draft.sleepWarningMinutes != baseline.sleepWarningMinutes) draft.sleepWarningMinutes else stored.sleepWarningMinutes,
@@ -708,6 +736,8 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     tvheadendUsername = if (draft.tvheadendUsername != baseline.tvheadendUsername) draft.tvheadendUsername else stored.tvheadendUsername,
     tvheadendPassword = if (draft.tvheadendPassword != baseline.tvheadendPassword) draft.tvheadendPassword else stored.tvheadendPassword,
     tvheadendStreamProfile = if (draft.tvheadendStreamProfile != baseline.tvheadendStreamProfile) draft.tvheadendStreamProfile else stored.tvheadendStreamProfile,
+    tvheadendShowOnHome = if (draft.tvheadendShowOnHome != baseline.tvheadendShowOnHome) draft.tvheadendShowOnHome else stored.tvheadendShowOnHome,
+    fanartApiKey = if (draft.fanartApiKey != baseline.fanartApiKey) draft.fanartApiKey else stored.fanartApiKey,
     tvheadendDeinterlaceModeKey = if (draft.tvheadendDeinterlaceModeKey != baseline.tvheadendDeinterlaceModeKey) draft.tvheadendDeinterlaceModeKey else stored.tvheadendDeinterlaceModeKey,
     tvheadendDeinterlaceFilterKey = if (draft.tvheadendDeinterlaceFilterKey != baseline.tvheadendDeinterlaceFilterKey) draft.tvheadendDeinterlaceFilterKey else stored.tvheadendDeinterlaceFilterKey,
     tvheadendMpvDeinterlaceFilterKey = if (draft.tvheadendMpvDeinterlaceFilterKey != baseline.tvheadendMpvDeinterlaceFilterKey) draft.tvheadendMpvDeinterlaceFilterKey else stored.tvheadendMpvDeinterlaceFilterKey,

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Manette</string>
+    <string name="companion_gamepad_title">Manette de jeu</string>
+    <string name="companion_gamepad_back">Retour à la télécommande TV</string>
+    <string name="companion_gamepad_player">Joueur %1$d · Connecté</string>
+    <string name="companion_gamepad_menu">Menu du jeu</string>
+    <string name="companion_gamepad_no_game">Lancez un jeu sur le téléviseur.</string>
+    <string name="companion_gamepad_not_claimed">Aucun joueur attribué. Vérifiez les attributions sur le téléviseur.</string>
+    <string name="companion_gamepad_paused">Jeu en pause. Reprenez depuis le menu du jeu.</string>
+    <string name="companion_gamepad_claim">Connecter la manette</string>
+    <string name="companion_gamepad_input_pad">Manette</string>
+    <string name="companion_gamepad_input_touch">Tactile / stylet</string>
+    <string name="companion_gamepad_input_mouse">Souris</string>
+    <string name="companion_gamepad_input_gun">Pistolet optique</string>
+    <string name="companion_gamepad_region_full">Image entière</string>
+    <string name="companion_gamepad_region_lower">Écran inférieur</string>
+    <string name="companion_gamepad_region_upper">Écran supérieur</string>
+    <string name="companion_gamepad_region_left">Écran gauche</string>
+    <string name="companion_gamepad_region_right">Écran droit</string>
+    <string name="companion_gamepad_motion_on">Mouvement activé</string>
+    <string name="companion_gamepad_motion_off">Mouvement désactivé</string>
+    <string name="companion_gamepad_reload">Recharger</string>
+    <string name="companion_gamepad_touch_hint">Touchez ou faites glisser pour contrôler le jeu</string>
+    <string name="companion_gamepad_mouse_hint">Glissez pour déplacer · Touchez pour cliquer</string>
+    <string name="companion_gamepad_gun_hint">Visez et touchez pour tirer</string>
+</resources>

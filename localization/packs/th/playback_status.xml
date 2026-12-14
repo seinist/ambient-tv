@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">ทีวีเครื่องนี้</string>
+    <string name="playback_status_playing">กำลังเล่น</string>
+    <string name="playback_status_paused">หยุดชั่วคราว</string>
+    <string name="playback_status_loading">กำลังโหลด…</string>
+    <string name="playback_status_error">ข้อผิดพลาดในการเล่น</string>
+    <string name="playback_status_idle">ไม่มีรายการที่กำลังเล่น</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">เปิดการเล่น</string>
+</resources>

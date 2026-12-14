@@ -42,6 +42,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -406,6 +407,25 @@ class BrowseFocusReturnTest {
         returnFromSidebar(fixture)
         focused(fixture.tileTag("item-later"))
         rule.onNodeWithTag(fixture.tileTag("item-later"), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test fun stuckEntryRecoversToTheRememberedOrTopVisibleTile() {
+        // Home's network icon: Down must always reach the rows, even when a prepared entry
+        // never becomes focusable. Recovery takes the remembered tile if it is on screen…
+        val fixture = mount()
+        focused(fixture.tileTag("item-0"))
+        val owner = checkNotNull(fixture.owners[Destinations.HOME])
+        rule.onNodeWithTag("${Destinations.HOME}:sort", useUnmergedTree = true).requestFocus()
+        rule.runOnIdle { assertTrue(owner.recoverContentEntry()) }
+        rule.waitForIdle()
+        focused(fixture.tileTag("item-0"))
+        // …otherwise the top-most visible tile.
+        rule.onNodeWithTag("${Destinations.HOME}:sort", useUnmergedTree = true).requestFocus()
+        rule.runOnIdle { fixture.itemIds = fixture.itemIds - "item-0" }
+        rule.waitForIdle()
+        rule.runOnIdle { assertTrue(owner.recoverContentEntry()) }
+        rule.waitForIdle()
+        focused(fixture.tileTag("item-1"))
     }
 
     @Test fun coldEntryFocusesTheFirstTileDespiteEarlierHeaderAndChipTargets() {

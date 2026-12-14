@@ -141,6 +141,82 @@ class CompanionGamepadTest {
         }
     }
 
+    @Test fun discreteStickTapsSurviveCorePollsAndPauseClearsRetainedAxes() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val press = CompanionGamepadState(rightX = -1f, touchDirections = 0x10)
+            val neutral = CompanionGamepadState()
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            assertTrue(CompanionGamepadSession.input("phone", neutral))
+            assertEquals(-32767, input.analog(0, 1, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(35L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            assertTrue(CompanionGamepadSession.input("phone", neutral))
+            CompanionGamepadSession.setReady(input, false)
+            assertEquals(0, input.analog(0, 1, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun buttonAndDigitalStickShareEarliestWakeupWithoutExtendingEitherPulse() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val stick = CompanionGamepadState(rightX = 1f, touchDirections = 0x20)
+            val both = stick.copy(buttons = RetroPadButton.B.mask)
+            assertTrue(CompanionGamepadSession.input("phone", stick))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+            assertTrue(CompanionGamepadSession.input("phone", both))
+            assertTrue(CompanionGamepadSession.input("phone", stick))
+            // The button timer is due in 35ms, but the stick release is due in 25ms.
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(leftX = .5f)))
+            assertEquals(32767, input.analog(0, 1, 0))
+            assertEquals(16384, input.analog(0, 0, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(25L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertEquals(RetroPadButton.B.mask, input.buttons(0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.buttons(0))
+            assertEquals(16384, input.analog(0, 0, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun digitalStickBacklogOverflowHardReleasesAndNextSampleStartsFresh() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val press = CompanionGamepadState(rightX = -1f, touchDirections = 0x10)
+            val neutral = CompanionGamepadState()
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            repeat(32) { index ->
+                assertTrue(CompanionGamepadSession.input("phone", if (index % 2 == 0) neutral else press))
+            }
+            assertFalse(CompanionGamepadSession.input("phone", neutral))
+            assertEquals(0, input.analog(0, 1, 0))
+            assertEquals(0, input.buttons(0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(2_000L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertTrue(CompanionGamepadSession.input("phone",
+                CompanionGamepadState(rightX = 1f, touchDirections = 0x20)))
+            assertEquals(32767, input.analog(0, 1, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
     @Test fun deadmanClearsHeldInputWhenPacketsStopArriving() {
         val input = pad()
         try {
@@ -151,6 +227,60 @@ class CompanionGamepadTest {
             assertEquals(RetroPadButton.A.mask, input.buttons(0))
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
             assertEquals(0, input.buttons(0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun pointerOnlyAimAndMotionExpireWithoutHeartbeat() {
+        val input = pad()
+        val pointers = mutableListOf<CompanionPointerState?>()
+        val motions = mutableListOf<CompanionMotionState?>()
+        try {
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Game", true,
+                onPointer = { _, pointer -> pointers += pointer },
+                onMotion = { _, motion -> motions += motion }, onMenu = {})
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val aim = CompanionPointerState(kind = "gun",
+                contacts = listOf(CompanionPointerContact(0, .4f, .5f, pressed = false)))
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(pointer = aim)))
+            assertEquals(aim, pointers.last())
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertNull(pointers.last())
+            val sensor = CompanionMotionState(mask = 1, az = 1f)
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(motion = sensor)))
+            assertEquals(sensor, motions.last())
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertNull(motions.last())
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun synchronousPointerContextSwitchDropsRemainingMotionAndWatchdog() {
+        val input = pad()
+        val pointers = mutableListOf<CompanionPointerState?>()
+        val motions = mutableListOf<CompanionMotionState?>()
+        try {
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Game", true,
+                onPointer = { _, pointer ->
+                    pointers += pointer
+                    if (pointer != null) CompanionGamepadSession.setReady(input, false)
+                },
+                onMotion = { _, motion -> motions += motion }, onMenu = {})
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val info = requireNotNull(CompanionGamepadSession.info("phone"))
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(
+                pointer = CompanionPointerState(kind = "mouse", dx = .2f),
+                motion = CompanionMotionState(mask = 1, az = 1f),
+                sessionId = info.sessionId, contextRevision = info.contextRevision)))
+            assertNull(pointers.last())
+            assertTrue(motions.all { it == null })
+            val count = pointers.size
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertEquals(count, pointers.size)
         } finally {
             CompanionGamepadSession.detach(input)
         }
@@ -198,6 +328,35 @@ class CompanionGamepadTest {
         } finally {
             CompanionGamepadSession.detach(input)
             CompanionGamepadSession.detach(next)
+        }
+    }
+
+    @Test fun combinedSegaTouchHintSurvivesCompactFramesAndGameChanges() {
+        val input = pad()
+        try {
+            for ((extension, expected) in listOf("SMS" to "sms", "sg" to "sms", "GG" to "gg",
+                "md" to "md6", "/private/game.gg" to "md6")) {
+                CompanionGamepadSession.attach(input, "megadrive", "genesis_plus_gx", "Same", false,
+                    touchRomExtension = extension) {}
+                val info = requireNotNull(CompanionGamepadSession.info(includeDescriptions = false))
+                val frame = CompanionFrame(type = "state", gamepadInfo = info)
+                val restored = companionRealtimeJson.decodeFromString<CompanionFrame>(
+                    companionRealtimeJson.encodeToString(CompanionFrame.serializer(), frame))
+                val hint = restored.gamepadInfo?.touchRomExtension
+                assertEquals(info.touchRomExtension, hint)
+                assertEquals(expected, com.ambient.tv.ui.games.gameTouchVariant("megadrive", "auto",
+                    filename = hint?.let { ".$it" }))
+                assertEquals("retropad", com.ambient.tv.ui.games.gameTouchVariant("megadrive", "retropad",
+                    filename = hint?.let { ".$it" }))
+                if (expected == "md6") assertNull(hint)
+            }
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Same", false,
+                touchRomExtension = "gg") {}
+            assertNull(CompanionGamepadSession.info()?.touchRomExtension)
+            val legacy = companionJson.decodeFromString<CompanionGamepadInfo>("""{"systemId":"megadrive"}""")
+            assertNull(legacy.touchRomExtension)
+        } finally {
+            CompanionGamepadSession.detach(input)
         }
     }
 
@@ -311,4 +470,59 @@ class CompanionGamepadTest {
         assertEquals(GameTouchMode.HYBRID, companionDefaultTouchMode("n64"))
         assertEquals(GameTouchMode.DUAL, companionDefaultTouchMode("psx"))
     }
+
+    @Test fun gameTouchMetadataUpdatesWithoutReclaimingPortsOrChangingContext() {
+        val input = pad()
+        val key = "a".repeat(40)
+        val nextKey = "b".repeat(40)
+        val settings = com.ambient.tv.ui.gamepad.retro.RetroInputSettings
+        settings.attach(emptyMap()) {}
+        try {
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = key, touchGameVariant = "hexen-classic") {}
+            CompanionGamepadSession.setReady(input, true)
+            assertNull(CompanionGamepadSession.info()?.touchGameKey)
+            assertNull(CompanionGamepadSession.info("unclaimed")?.touchGameVariant)
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            val original = requireNotNull(CompanionGamepadSession.info("phone"))
+            assertEquals(key, original.touchGameKey)
+            assertEquals("hexen-classic", original.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, "heretic-modern")
+            val ack = requireNotNull(CompanionGamepadSession.info("phone", includeDescriptions = false))
+            assertEquals(original.sessionId, ack.sessionId)
+            assertEquals(original.contextRevision, ack.contextRevision)
+            assertEquals(0, CompanionGamepadSession.port("phone"))
+            assertTrue(ack.ready)
+            assertEquals("heretic-modern", ack.touchGameVariant)
+            assertEquals(key, ack.touchGameKey)
+            val encoded = companionRealtimeJson.encodeToString(CompanionGamepadInfo.serializer(), ack)
+            assertEquals(ack, companionJson.decodeFromString(CompanionGamepadInfo.serializer(), encoded))
+            val oldPeer = companionJson.decodeFromString(CompanionGamepadInfo.serializer(), """{"sessionId":"legacy","systemId":"doom"}""")
+            assertNull(oldPeer.touchGameKey)
+            assertNull(oldPeer.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, null)
+            val cleared = requireNotNull(CompanionGamepadSession.info("phone", includeDescriptions = false))
+            assertNull(companionGamepadInfoWithMetadata(original, cleared)?.touchGameVariant)
+            CompanionGamepadSession.setTouchGameVariant(input, "/private/path")
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameVariant)
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = nextKey, touchGameVariant = "auto") {}
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameKey)
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            val next = requireNotNull(CompanionGamepadSession.info("phone"))
+            assertNotEquals(original.sessionId, next.sessionId)
+            assertEquals(nextKey, next.touchGameKey)
+            assertEquals("auto", next.touchGameVariant)
+            assertFalse(next.ready)
+            CompanionGamepadSession.attach(input, "doom", "prboom", "Game", false,
+                touchGameKey = "/private/path", touchGameVariant = "classic") {}
+            assertEquals(0, CompanionGamepadSession.claim("phone", "paired-phone"))
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameKey)
+            assertNull(CompanionGamepadSession.info("phone")?.touchGameVariant)
+        } finally {
+            CompanionGamepadSession.detach(input)
+            settings.attach(emptyMap()) {}
+        }
+    }
+
 }

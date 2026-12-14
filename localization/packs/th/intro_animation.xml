@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">ภาพเคลื่อนไหวตอนเริ่ม</string>
+    <string name="settings_intro_animation_hint">นานสูงสุด 5 วินาทีเมื่อเริ่มแอปด้วยสีที่คุณเลือก การเชื่อมต่อยังคงทำงานในเบื้องหลัง</string>
+    <string name="settings_intro_off">ปิด</string>
+    <string name="settings_intro_bloom">สนามแสง</string>
+    <string name="settings_intro_horizon">รุ่งอรุณ</string>
+    <string name="settings_intro_signature">ลายเซ็น</string>
+    <string name="settings_intro_prism">ปริซึม</string>
+    <string name="settings_intro_preview">ดูตัวอย่าง</string>
+    <string name="intro_skip_hint">กดปุ่มใดก็ได้เพื่อดำเนินการต่อ</string>
+    <string name="intro_skip_touch_hint">แตะเพื่อดำเนินการต่อ</string>
+</resources>

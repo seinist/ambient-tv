@@ -69,16 +69,18 @@ class HomeRefreshRowsTest {
         assertEquals(listOf(available, another), homeContinueItems(cached, setOf("plex"), 10))
         assertEquals(listOf(sleeping, another), homeContinueItems(cached, emptySet(), 10))
         assertEquals(listOf(available), homeContinueItems(cached, setOf("plex"), 1))
-        assertEquals(listOf(sleeping, another), homeContinueItems(cached, cached.keys, 10))
+        assertEquals(emptyList<MediaItem>(), homeContinueItems(cached, cached.keys, 10))
     }
 
     @Test
-    fun offlineOnlyTitlesRemainAlongsideReachableTitlesWithTheirOriginalProgress() {
+    fun offlineOnlyTitlesReturnWithTheirOriginalProgressAfterRecovery() {
         val saved = item("123", "Only on Plex", lastViewedAt = 30).copy(viewOffsetMs = 9000L)
         val online = item("j:abc", "Jellyfin title", lastViewedAt = 20)
         val results = homeContinueItems(mapOf("plex" to listOf(saved), "jellyfin" to listOf(online)), setOf("plex"), 10)
-        assertEquals(listOf(saved, online), results)
-        assertEquals(9000L, results.first().viewOffsetMs)
+        assertEquals(listOf(online), results)
+        val recovered = homeContinueItems(mapOf("plex" to listOf(saved), "jellyfin" to listOf(online)), emptySet(), 10)
+        assertEquals(listOf(saved, online), recovered)
+        assertEquals(9000L, recovered.first().viewOffsetMs)
     }
 
     private fun item(key: String, title: String, lastViewedAt: Long = 0) = MediaItem(

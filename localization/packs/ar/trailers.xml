@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">على خادمك</string>
+    <string name="trailers_play">إعلان تشويقي</string>
+    <string name="trailers_cinema">يُعرض الآن في السينما</string>
+    <string name="trailers_upcoming">قريبًا</string>
+    <string name="trailers_movies">أفلام شائعة</string>
+    <string name="trailers_series">مسلسلات شائعة</string>
+    <string name="trailers_empty">لم يُعثر على إعلانات قابلة للتشغيل.</string>
+    <string name="trailers_failed">تعذر تحميل الإعلانات. حاول مجددًا.</string>
+    <string name="trailers_unconfigured">أضف مفتاح API الخاص بك من TMDB لمشاهدة الإعلانات.</string>
+    <string name="trailers_setup_hint">باستخدام مفتاح TMDB الخاص بك.</string>
+    <string name="trailers_api_key">مفتاح TMDB أو رمز القراءة</string>
+    <string name="trailers_key_help">أنشئ مفتاحًا على themoviedb.org/settings/api والصقه هنا؛ لا يلزم تسجيل الدخول في هذا التطبيق.</string>
+    <string name="trailers_connect">التحقق والحفظ</string>
+    <string name="trailers_disconnect">إزالة مفتاح API</string>
+    <string name="trailers_connected">تم إعداد الوصول إلى TMDB</string>
+    <string name="trailers_key_invalid">رفض TMDB هذا المفتاح. تحقق منه وحاول مجددًا.</string>
+    <string name="trailers_settings">إعدادات الإعلانات</string>
+    <string name="trailers_enable">تفعيل الإعلانات</string>
+    <string name="trailers_language">لغة الإعلانات المفضلة</string>
+    <string name="trailers_auto">لغة الجهاز</string>
+    <string name="trailers_retry">إعادة المحاولة</string>
+    <string name="trailers_back">رجوع</string>
+    <string name="trailers_partial_failure">تعذر التحقق من إعلانات بعض العناوين. تُعرض النتائج المتاحة.</string>
+    <string name="trailers_empty_filtered">لا توجد عناوين تطابق مرشح الإعلانات المحدد.</string>
+    <string name="trailers_empty_title">لا يتوفر على TMDB إعلان YouTube قابل للتشغيل لهذا العنوان.</string>
+    <string name="trailers_rate_limited">يفرض TMDB حاليًا حدًا على الطلبات.</string>
+    <string name="trailers_retry_seconds">حاول مجددًا بعد %1$d ث.</string>
+    <string name="trailers_not_found">لم يعد هذا العنوان متاحًا على TMDB.</string>
+    <string name="trailers_service_unavailable">TMDB غير متاح مؤقتًا.</string>
+    <string name="trailers_view_landscape">أفقي</string>
+    <string name="trailers_view_poster">ملصقات</string>
+    <string name="trailers_view_list">قائمة</string>
+    <string name="trailers_sort_default">ترتيب TMDB</string>
+    <string name="trailers_sort_date">تاريخ الإصدار</string>
+    <string name="trailers_filter_official">الرسمية فقط</string>
+    <string name="trailers_filter_trailers">الإعلانات الكاملة فقط</string>
+    <string name="trailers_filter_teasers">المقاطع التشويقية القصيرة فقط</string>
+</resources>

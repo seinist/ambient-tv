@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the selected Libretro GLES upscalers from pinned, unmodified sources.
 
-The originals live outside Android assets, so the APK contains only the generated
-Kotlin strings. --check verifies provenance and that generation is reproducible;
+The originals live outside Android assets. Only the small stock normalization
+shader is generated into Kotlin; advanced shaders are emitted in the signed V4 pack. --check verifies provenance and that generation is reproducible;
 --validate compiles and links the actual GLES 100 programs with glslangValidator.
 No network access, untrusted preset imports, LUTs, or native shader runtime needed.
 """
@@ -113,9 +113,27 @@ varying highp vec2 vTexCoord;
 """ + common + fragment + "\n#endif\n"
 
 
+def adapt_xsal_2x(source: str) -> str:
+    """Use reciprocals for xSaL's positive texture dimensions; retain all four taps."""
+    source = adapt_glsl(source)
+    # The pinned shader calculates quarter-texel offsets from TextureSize.
+    # A reciprocal avoids two general pow operations per fragment without
+    # adding varyings, changing the pixel grid, or reducing filter support.
+    for axis in ("x", "y"):
+        original = f"pow(texsize.{axis}, -1.0) * 0.25"
+        replacement = f"(1.0 / texsize.{axis}) * 0.25"
+        if source.count(original) != 1:
+            raise ValueError(f"xSaL quarter-texel expression changed: {axis}")
+        source = source.replace(original, replacement)
+    return source
+
+
 def adapted_sources() -> dict[str, str]:
     result = {}
     for name, source in originals().items():
+        if name == "XSAL_2X":
+            result[name] = adapt_xsal_2x(source)
+            continue
         result[name] = adapt_super_2xsai(source) if name == "SUPER_2XSAI" else adapt_glsl(source)
     result["STOCK"] = STOCK
     return result
@@ -161,7 +179,8 @@ def generated() -> str:
         "// Each source retains its upstream copyright and license notices.",
         "package com.ambient.tv.ui.games", "", "internal object GameUpscaleShaderSources {",
     ]
-    for name, source in adapted_sources().items():
+    # Advanced source bytes are now emitted only by the optional V4 builder.
+    for name, source in {"STOCK": STOCK}.items():
         if '"""' in source or "$" in source:
             raise ValueError(f"Kotlin raw string delimiter in upstream {name}")
         lines.append(f'    const val {name} = """\n{source.rstrip()}\n"""')

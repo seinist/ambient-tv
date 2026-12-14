@@ -25,7 +25,11 @@ data class RadioBrowseQueueSource(
 
 @Singleton
 class RadioPlaybackQueue @Inject constructor() {
-    @Volatile private var state = State()
+    private val mutableQueue = MutableStateFlow(State())
+    internal val queueState = mutableQueue.asStateFlow()
+    private var state: State
+        get() = mutableQueue.value
+        set(value) { mutableQueue.value = value }
     private var nextReturnRevision = 0
     private val _pendingReturn = MutableStateFlow<State?>(null)
     val pendingReturn = _pendingReturn.asStateFlow()

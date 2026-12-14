@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">Πλήκτρα κατεύθυνσης</string>
+    <string name="remote_tab_mouse">Ποντίκι</string>
+    <string name="remote_tab_keyboard">Πληκτρολόγιο</string>
+    <string name="remote_disconnected">Η τηλεόραση αποσυνδέθηκε</string>
+    <string name="remote_ready">Έτοιμο για έλεγχο της τηλεόρασής σου</string>
+    <string name="remote_waiting">Ο έλεγχος δεν είναι ενεργός</string>
+    <string name="remote_reconnect_hint">Συνδέσου ξανά στην τηλεόραση για να συνεχίσεις τον έλεγχο.</string>
+    <string name="remote_dpad_hint">Περιηγήσου με τα βέλη. Επιβεβαίωσε με το κεντρικό κουμπί.</string>
+    <string name="remote_up">Πάνω</string>
+    <string name="remote_down">Κάτω</string>
+    <string name="remote_left">Αριστερά</string>
+    <string name="remote_right">Δεξιά</string>
+    <string name="remote_ok">OK · Επιλογή</string>
+    <string name="remote_click">Κλικ στην τηλεόραση</string>
+    <string name="remote_mouse_hint">Μετακίνησε με ένα δάχτυλο\nΆγγιξε για κλικ\nΚάνε κύλιση με δύο δάχτυλα</string>
+    <string name="remote_sensitivity">Ευαισθησία</string>
+    <string name="remote_keyboard_hint">Πρώτα επίλεξε πεδίο κειμένου στην τηλεόραση. Η εισαγωγή στέλνει το κείμενό σου· η διαγραφή και το Enter λειτουργούν στο πεδίο της τηλεόρασης.</string>
+    <string name="remote_rewind">Πίσω 10 δευτερόλεπτα</string>
+    <string name="remote_forward">Μπροστά 10 δευτερόλεπτα</string>
+    <string name="remote_player_options">Περισσότερες επιλογές αναπαραγωγής</string>
+    <string name="remote_tv_back">Πίσω στην τηλεόραση</string>
+</resources>

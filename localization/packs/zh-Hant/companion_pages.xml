@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">進階</string>
+    <string name="companion_connect">連線</string>
+    <string name="companion_detail_connection">連線</string>
+    <string name="companion_detail_connection_hint">此電視的 VPN、連接埠和網路喚醒 (Wake-on-LAN)。僅在無法自動找到電視或需要喚醒時才需要設定。</string>
+    <string name="companion_details">詳細資料</string>
+    <string name="companion_empty_body">只要將這支手機與電視配對一次，即可控制電視、傳送媒體並轉移設定。</string>
+    <string name="companion_empty_title">尚未配對電視</string>
+    <string name="companion_overview_connected">已連線至 %1$s</string>
+    <string name="companion_overview_disconnected">未連線</string>
+    <string name="companion_overview_paired_count">已配對的電視：%1$d</string>
+    <string name="companion_pair_tv">配對電視</string>
+    <string name="companion_pairing_cant_scan">無法掃描？請輸入代碼</string>
+    <string name="companion_pairing_compare_title">比對代碼</string>
+    <string name="companion_pairing_done">完成</string>
+    <string name="companion_pairing_done_body">你現在可以控制電視、傳送媒體並轉移設定。</string>
+    <string name="companion_pairing_done_title">已與 %1$s 配對</string>
+    <string name="companion_pairing_failed">配對失敗。請在電視上產生新代碼後再試一次。</string>
+    <string name="companion_pairing_found">已找到：%1$s</string>
+    <string name="companion_pairing_more">更多選項</string>
+    <string name="companion_pairing_next_scan">下一步：掃描 QR 碼</string>
+    <string name="companion_pairing_no_tv_found">尚未找到電視。電視上是否已開啟「配對手機」，且兩部裝置連上同一個 Wi-Fi？</string>
+    <string name="companion_pairing_prepare_body">在電視上開啟 Ambient TV：設定 › 裝置與網路 › 配對手機 ›「配對手機」。電視會顯示 QR 碼和代碼。兩部裝置必須連上同一個 Wi-Fi。</string>
+    <string name="companion_pairing_prepare_title">在電視上開始配對</string>
+    <string name="companion_pairing_scan_title">掃描電視上的 QR 碼</string>
+    <string name="companion_pairing_step">步驟 %1$d/3</string>
+    <string name="companion_pairing_title">配對電視</string>
+    <string name="companion_pairing_wait_tv">正在等待電視確認…</string>
+    <string name="companion_qr_expires">有效時間：%1$s</string>
+    <string name="companion_qr_renew">產生新代碼</string>
+    <string name="companion_tv_controlled">%1$s 正在控制這台電視</string>
+    <string name="companion_tv_no_phones">尚未配對手機。</string>
+    <string name="companion_tv_paired_phones">已配對的手機</string>
+    <string name="companion_tv_status_off">接收功能已關閉，手機無法連線。「配對手機」會開啟此功能。</string>
+    <string name="companion_tv_status_on">接收中 · 已配對的手機：%1$d</string>
+</resources>

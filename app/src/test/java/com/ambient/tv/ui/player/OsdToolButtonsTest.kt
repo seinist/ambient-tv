@@ -43,6 +43,16 @@ class OsdToolButtonsTest {
         assertFalse(OsdButton.FPS in OsdPlayer.RADIO.buttons)
     }
 
+    @Test fun performanceIsOptInForEveryPlayerIncludingAudioOnly() {
+        OsdPlayer.entries.forEach { player ->
+            assertTrue(OsdButton.PERFORMANCE in player.buttons)
+            assertFalse(osdButtonVisible(OsdButton.PERFORMANCE, player, emptySet()))
+            assertTrue(osdButtonVisible(OsdButton.PERFORMANCE, player, setOf("+GAMES/PERFORMANCE")))
+        }
+        assertEquals(listOf(OsdButton.PERFORMANCE),
+            filterVideoOnlyOsdButtons(listOf(OsdButton.PERFORMANCE, OsdButton.FPS, OsdButton.STATS), false))
+    }
+
     @Test fun youtubePreviousAndNextVisibilityIsIndependentOfOtherPlayers() {
         val hidden = setOf("YOUTUBE/NEXT")
         assertFalse(osdButtonVisible(OsdButton.NEXT, OsdPlayer.YOUTUBE, hidden))

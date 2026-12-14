@@ -6,6 +6,51 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SvpPolicyTest {
+    @Test fun hdrResidentRoutingRequiresCompatibleRendererAndDecoder() {
+        for (hdr in listOf(com.ambient.tv.ui.player.HdrStandard.HDR10, com.ambient.tv.ui.player.HdrStandard.HLG)) {
+            assertTrue(svpStaticHdrResident(hdr))
+            assertTrue(svpMpvHdrResident(hdr, "mediacodec"))
+            assertTrue(svpMpvHdrResident(hdr, "vulkan"))
+        }
+        for (hdr in listOf(com.ambient.tv.ui.player.HdrStandard.HDR10_PLUS, com.ambient.tv.ui.player.HdrStandard.DOLBY_VISION)) {
+            assertFalse(svpStaticHdrResident(hdr))
+            assertFalse(svpMpvHdrResident(hdr, "mediacodec"))
+            assertTrue(svpMpvHdrResident(hdr, "vulkan"))
+        }
+        assertFalse(svpMpvHdrResident(null, "vulkan"))
+    }
+
+    @Test fun qualityProbeVerdictSurvivesOnlyEditsTheProbeDoesNotSee() {
+        val svp = com.ambient.tv.data.local.SvpOptions()
+        val quality = MpvImageOptions(svpMode = "quality", svp = svp)
+        // Detail values are dropped by svpProbeOptions: the probe filter would be identical.
+        for (edited in listOf(svp.copy(artifacts = 3), svp.copy(scene = 1), svp.copy(algorithm = 13),
+            svp.copy(block = 8), svp.copy(overlap = 3), svp.copy(pel = 2), svp.copy(search = 3))) {
+            assertEquals(svpProbeOptions(svp), svpProbeOptions(edited))
+            assertTrue(mpvSvpQualityProbeStillValid(quality, quality.copy(svp = edited)))
+        }
+        // Everything the probe runs with needs a new probe.
+        for (edited in listOf(svp.copy(rateDivisor = 2), svp.copy(backend = 1), svp.copy(threads = 2),
+            svp.copy(maxHeight = 2160), svp.copy(filmOnly = false), svp.copy(hardwareResident = true),
+            svp.copy(hdrTwoPass = true))) {
+            assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(svp = edited)))
+        }
+        assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(frameTransport = "copy")))
+        // A mode change always probes again, in both directions.
+        assertFalse(mpvSvpQualityProbeStillValid(quality.copy(svpMode = "light"), quality))
+        assertFalse(mpvSvpQualityProbeStillValid(quality, quality.copy(svpMode = "balanced")))
+        assertFalse(mpvSvpQualityProbeStillValid(quality.copy(svpMode = "off"), quality.copy(svpMode = "off")))
+    }
+
+    @Test fun adaptiveIsExplicitAndReachesBothNativePlayers() {
+        assertEquals("light", MpvImageOptions(svpMode = "auto").normalized().svpMode)
+        assertEquals("adaptive", MpvImageOptions(svpMode = "adaptive").normalized().svpMode)
+        assertEquals("adaptive", VlcImageOptions(svpMode = "adaptive").normalized().svpMode)
+        assertEquals("off", effectiveMpvImageOptions(MpvImageOptions(svpMode = "adaptive"), true, true).svpMode)
+        assertTrue(mpvSvpFilter("adaptive", 24.0, 60.0)!!.contains("preset=4"))
+        assertTrue(vlcImageMediaOptions(VlcImageOptions(svpMode = "adaptive"), 60.0).joinToString().contains("preset=4"))
+    }
+
     @Test fun changedDisplayTargetRestartsActiveSvpOnly() {
         assertTrue(svpTargetChanged("light", 24.0, 60.0))
         assertTrue(svpTargetChanged("quality", 60.0, 59.94))
@@ -64,8 +109,9 @@ class SvpPolicyTest {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val options = MpvImageOptions(svpMode = "balanced", svp = com.ambient.tv.data.local.SvpOptions(block = 8, algorithm = 23))
         assertEquals(options, json.decodeFromString(MpvImageOptions.serializer(), json.encodeToString(MpvImageOptions.serializer(), options)))
-        assertEquals(com.ambient.tv.data.local.SvpOptions(), json.decodeFromString(MpvImageOptions.serializer(), "{} ").svp)
-        assertEquals(options.svp, effectiveMpvImageOptions(options, true, false).svp)
+        assertEquals(com.ambient.tv.data.local.SvpOptions.MPV_DEFAULT, json.decodeFromString(MpvImageOptions.serializer(), "{} ").svp)
+        // Overrides survive; frame transport "auto" only adds SVP zero-copy (#718).
+        assertEquals(options.svp.copy(hardwareResident = true), effectiveMpvImageOptions(options, true, false).svp)
         val bad = com.ambient.tv.data.local.SvpOptions(rateDivisor = 0, algorithm = 999, block = -1, threads = 99)
         assertEquals(com.ambient.tv.data.local.SvpOptions(), bad.normalized())
     }
@@ -90,5 +136,31 @@ class SvpPolicyTest {
         assertEquals(probe, update.live.svp)
         assertEquals(live, update.stored)
         assertEquals(probe, mpvSvpLevelAfterHeavyFailure(live, live, saveImageDefaults = true)!!.stored.svp)
+    }
+
+    @Test
+    fun frameModeOnlyWhereTheCopyingRouteRunsIt() {
+        val defaults = mpvSvpFilter("balanced", 24.0, 60.0)!!
+        // Defaults never change the former option string, supported or not.
+        assertEquals(defaults, mpvSvpFilter("balanced", 24.0, 60.0, frameModeSupported = true))
+        val o = com.ambient.tv.data.local.SvpOptions(frameMode = 2, sceneBlend = true)
+        assertTrue(mpvSvpFilter("balanced", 24.0, 60.0, o, frameModeSupported = true)!!.endsWith(":frames=2:sceneblend=1"))
+        // An older native filter would reject the option: not sent without the marker.
+        assertFalse(mpvSvpFilter("balanced", 24.0, 60.0, o)!!.contains("frames="))
+        // The GPU-resident route keeps its own timing (and its ":hwresident=1" suffix).
+        val resident = o.copy(hardwareResident = true)
+        val filter = mpvSvpFilter("balanced", 24.0, 60.0, resident, 1920, 1080, hardwareResident = true, frameModeSupported = true)!!
+        assertTrue(filter.endsWith(":hwresident=1"))
+        assertFalse(filter.contains("frames="))
+        // Experimental switch: the resident route takes frames= (no scene blend), before ":hwresident=1".
+        val switched = mpvSvpFilter("balanced", 24.0, 60.0, resident.copy(frameModeResident = true), 1920, 1080,
+            hardwareResident = true, frameModeSupported = true, frameModeResidentSupported = true)!!
+        assertTrue(switched.endsWith(":frames=2:hwresident=1"))
+        assertFalse(switched.contains("sceneblend"))
+        // Switch on, but a filter without resident timing: nothing is sent.
+        assertFalse(mpvSvpFilter("balanced", 24.0, 60.0, resident.copy(frameModeResident = true), 1920, 1080,
+            hardwareResident = true, frameModeSupported = true)!!.contains("frames="))
+        assertEquals(0, com.ambient.tv.data.local.SvpOptions(frameMode = 7).normalized().frameMode)
+        assertEquals(2, svpProbeOptions(o).frameMode)
     }
 }

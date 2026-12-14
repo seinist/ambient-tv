@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">Gegevens overdragen</string>
+    <string name="sync_no_devices">Nog geen gekoppelde apparaten. Koppel eerst beide apparaten.</string>
+    <string name="sync_accounts">Alleen accounts en bronnen</string>
+    <string name="sync_all">Instellingen + accounts en bronnen</string>
+    <string name="sync_sounds">Alleen menugeluiden</string>
+    <string name="sync_select_all">Alles behalve WireGuard</string>
+    <string name="sync_select_none">Alles deselecteren</string>
+    <string name="sync_save_first">Sla eerst je openstaande instellingen op. De opgeslagen configuratie wordt overgedragen.</string>
+    <string name="sync_waiting">Wachten op bevestiging op het ontvangende apparaat.</string>
+    <string name="sync_profiles_omitted">Beeldprofielen van titels en series waren te groot voor de overdracht en zijn op dit apparaat gebleven; het ontvangende apparaat behoudt zijn eigen profielen.</string>
+    <string name="sync_another">Nog een overdracht</string>
+</resources>

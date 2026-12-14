@@ -28,3 +28,21 @@ class SavedProfileEntriesTest {
         assertEquals(listOf(SavedProfilePart.OUTPUT), byKey.getValue("series:jellyfin:3:srv:xyz").parts)
     }
 }
+
+class ResolutionLabelTest {
+    @org.junit.Test fun widthsReadAsResolutionNames() {
+        val label = com.ambient.tv.data.local.VideoResolutionClass::label
+        org.junit.Assert.assertEquals("1080p", label("width:1920"))
+        org.junit.Assert.assertEquals("4K", label("width:3840"))
+        org.junit.Assert.assertEquals("720p", label("width:1280"))
+        org.junit.Assert.assertEquals("SD", label("width:720"))
+        org.junit.Assert.assertEquals("1440 px", label("width:1440"))
+    }
+
+    @org.junit.Test fun widthEntriesAreSortedByWidth() {
+        val p = com.ambient.tv.data.local.ResolutionVideoProfile(rendererKey = "mpv")
+        val keys = savedProfileEntries(mapOf("width:3840" to p, "width:1280" to p, "width:1920" to p), emptyMap(), emptyMap())
+            .map { it.key }
+        org.junit.Assert.assertEquals(listOf("width:1280", "width:1920", "width:3840"), keys)
+    }
+}

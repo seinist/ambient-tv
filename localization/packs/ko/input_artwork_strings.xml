@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">위</string>
+    <string name="input_artwork_down">아래</string>
+    <string name="input_artwork_left">왼쪽</string>
+    <string name="input_artwork_right">오른쪽</string>
+    <string name="input_artwork_space">스페이스</string>
+    <string name="input_artwork_power">전원</string>
+    <string name="input_artwork_menu">메뉴</string>
+    <string name="input_artwork_home">홈</string>
+    <string name="input_artwork_back">뒤로</string>
+    <string name="input_artwork_play_pause">재생/일시 정지</string>
+    <string name="input_artwork_red">빨간색</string>
+    <string name="input_artwork_green">초록색</string>
+    <string name="input_artwork_yellow">노란색</string>
+    <string name="input_artwork_blue">파란색</string>
+</resources>

@@ -100,6 +100,8 @@ data class MpvPlaybackSnapshot(
     val sparsam: Boolean = false,
     /** Same sample as [svpStatus]; drives the OSD SVP chip. */
     val svpState: SvpState? = null,
+    /** Running smoothing (source, presented rates), same cadence; drives the OSD smoothing chip. */
+    val smoothingRates: Pair<Double, Double>? = null,
     /** False on direct output, where mpv's `scale` property is not the path in effect. */
     val gpuScalerExposed: Boolean = false,
 )
@@ -116,6 +118,7 @@ fun rememberMpvPlaybackController(
     knownAudioCodec: String? = null,
     /** A recovered signed live URL may be unchanged, but still needs a fresh decoder. */
     refreshToken: Int = 0,
+    startupTraceNs: Long = 0L,
 ): MpvPlaybackController? {
     var retainedController by remember { mutableStateOf<MpvPlaybackController?>(null) }
     if (com.ambient.tv.ui.player.LocalPlayerChangingItem.current && retainedController != null) return retainedController
@@ -129,12 +132,23 @@ fun rememberMpvPlaybackController(
     val startSize = remember(metadata?.route, url) { MpvStartSize() }
     val profileSize = startSize.resolve(mpvSourceSize(metadata?.sourceWidth, metadata?.sourceHeight))
     val profileMetadata = metadata?.let { mpvProfileMetadata(it, profileSize) }
+    // Panel, profile actions and Settings read the width profile through this lock (same size as here).
+    if (metadata != null && profileSize != null) BackgroundPlaybackSession.lockProfileSize(metadata.route, profileSize)
     val resolution = remember(metadata?.route, profileSize) { com.ambient.tv.ui.player.ResolutionVideoProfileStore.load(context, profileMetadata) }
     val settings = BackgroundPlaybackSession.videoSettings(metadata,
         com.ambient.tv.ui.player.PlayerVideoSettings.from(preferences).copy(mpvOutput = videoOutputMode)
             .withResolution(resolution).withTitle(title))
-    val decoderMode = effectiveMpvDecoder(settings.mpvDecoder, com.ambient.tv.ui.player.RuntimeCodecSupport.hasHardwareVideoDecoder)
-    val declaredHdr = metadata?.handheldHdrStandard
+    val ready = metadata?.resumeState as? com.ambient.tv.ui.player.PlayerUiState.Ready
+    val softwareDvAv1 = ready?.let {
+        (it.forceMpvSoftware || !it.hardwareVideoDecoder) && com.ambient.tv.ui.player.RendererCapabilityPolicy.nativeDolbyVisionAllowed(
+            it.videoCodec, it.videoDynamicRange, it.videoProfile,
+            it.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
+            it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
+    } == true
+    // Device-wide hardware support (e.g. H.264) says nothing about this AV1 stream.
+    val decoderMode = if (softwareDvAv1) "software" else
+        effectiveMpvDecoder(settings.mpvDecoder, com.ambient.tv.ui.player.RuntimeCodecSupport.hasHardwareVideoDecoder)
+    val declaredHdr = if (softwareDvAv1) HdrStandard.DOLBY_VISION else metadata?.handheldHdrStandard
     val displayHdr = HdrSupport.displayStandards(context)
     // HDR über GPU: HDR10 → HDR10 display through gpu-next/Vulkan passthrough instead of the direct surface.
     val capabilities by VideoAccelerationRuntime.capabilities.collectAsState()
@@ -142,6 +156,9 @@ fun rememberMpvPlaybackController(
     // Failures and detections follow the title (source + id), not the URL: Plex remux URLs share one path.
     val mediaKey = mpvHdrGpuMediaKey(metadata, url)
     val resolutionKey = mpvHdrGpuResolutionKey(profileMetadata)
+    // Keep failures scoped to the actual media/variant instead of all codecs on this device.
+    // Unknown resolutions still have a per-media scope. Do not put credentials in the scope.
+    val zeroCopyScope = mpvZeroCopyScope(metadata, resolutionKey)
     val hdrFailure = MpvHdrGpuSession.failure(mediaKey, resolutionKey, displayKey)
     // The player's own HDR "direct" (automaticHdrDirect) is no explicit choice.
     val explicitDirect = mpvHdrGpuExplicitDirect(BackgroundPlaybackSession.videoSettingsOverride(metadata)?.mpvOutput,
@@ -157,12 +174,25 @@ fun rememberMpvPlaybackController(
         explicitDirect = explicitDirect, effectsActive = effectsActive, tvDevice = tvDevice)
     // Dolby Vision read by the running player wins at once, before the server/runtime HDR10 of
     // its base layer can route this file onto the passthrough.
-    val hdrGpu = decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
+    val softwareCaps = if (softwareDvAv1) remember(url, settings.mpvOutput, softwareDvAv1) {
+        VideoAccelerationRuntime.current(context)
+    } else capabilities
+    val hdrGpu = if (softwareDvAv1) mpvSoftwareDvHdr10Decision(
+        com.ambient.tv.ui.player.dolbyVision10CompatibleBase(ready.videoCodec, ready.videoDynamicRange, ready.videoProfile),
+        displayHdr, softwareCaps, settings.mpvOutput, hdrFailure)
+    else decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
         dolbyVisionRuntime = activeSame?.dolbyVisionDetected == true))
     // A recorded failure plays "Direkt" without a session override, so nothing reaches the title store.
-    val outputMode = mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
-    val nativeHdr = nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpu.gpu
-    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpu.gpu, refreshToken)
+    val outputMode = if (softwareDvAv1) {
+        // The capability snapshot is fixed until a deliberate output change; only a verified
+        // HDR10 route or its recorded runtime failure may change the negotiated output.
+        if (hdrGpu.gpu) if (hdrGpu.openGl) "gpu" else "vulkan"
+        else if (settings.mpvOutput != "gpu" && softwareCaps.mpvVulkanOutput && hdrFailure != MpvHdrGpuReason.VULKAN_FALLBACK) "vulkan" else "gpu"
+    } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
+    val hdrGpuPassthrough = hdrGpu.gpu
+    val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
+    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken,
+        (metadata?.resumeState as? com.ambient.tv.youtube.YouTubePlayback)?.accountStateVersion)
     val controller = remember(metadata?.route, key) {
         runCatching {
             val previous = (BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController)
@@ -176,10 +206,15 @@ fun rememberMpvPlaybackController(
             val resumeMs = com.ambient.tv.ui.player.rendererReopenPositionMs(metadata?.isLive == true,
                 previous?.positionMs()?.takeIf { it > 0L } ?: startPositionMs)
             val create = { MpvPlaybackController(context.applicationContext, url, resumeMs, headers, audioPassthroughEnabled, outputMode, imageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdr,
-                liveStream = metadata?.isLive == true, declaredHdr = declaredHdr, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
+                liveStream = metadata?.isLive == true, declaredHdr = declaredHdr,
+                // YouTube declares HDR from the chosen format's codec string; its WebM may lack it.
+                declaredColourFromCodec = metadata?.source == "youtube" && !softwareDvAv1,
+                audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
-                hdrGpuPassthrough = hdrGpu.gpu).also {
+                hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,
+                expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true,
+                startupTraceNs = startupTraceNs).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->
@@ -208,7 +243,7 @@ fun rememberMpvPlaybackController(
         // Remembered per title: with "HDR über GPU" a detected HDR10 reopens on the passthrough route.
         // Live channels keep it only for a while and reopen at most once per window.
         if (detectedHdr != null && mediaKey != null) MpvHdrGpuSession.recordDetected(mediaKey, detectedHdr, live = metadata?.isLive == true)
-        if (controller != null && metadata != null && controller.supportsGpuFilters && !controller.hdrGpuPassthrough &&
+        if (!softwareDvAv1 && controller != null && metadata != null && controller.supportsGpuFilters && !controller.hdrGpuPassthrough &&
             nativeHdrSurfacePreferred(runtimeHdr, displayHdr) && !decide(detectedHdr).gpu && settings.mpvOutput != "direct") {
             // Marked automatic: routes this playback, but is neither a choice for "HDR über GPU"
             // nor stored for the title or a profile.
@@ -267,12 +302,16 @@ fun MpvVideoSurface(
 ) {
     val presentation by controller.videoPresentation.collectAsState()
     var sourceAspectRatio by remember(controller, sourceAspectRatioHint) { mutableStateOf(sourceAspectRatioHint) }
+    // Render resolution "Video": the GPU buffer follows the decoder's picture size.
+    var sourceVideoSize by remember(controller) { mutableStateOf<Pair<Int, Int>?>(null) }
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     LaunchedEffect(controller) {
         var pendingAspect: Float? = null
         var pendingCount = 0
+        val sizeFilter = StableVideoSize()
         while (true) {
             val candidate = controller.videoAspectRatio()?.takeIf { it.isFinite() && it in 0.25f..4f }
+            sizeFilter.offer(parseVideoSize(controller.videoSize()))?.let { sourceVideoSize = it }
             if (candidate != null) {
                 val current = sourceAspectRatio
                 if (current == null) {
@@ -311,9 +350,11 @@ fun MpvVideoSurface(
         },
         onRelease = { it.release() },
         update = { view ->
-            view.renderResolutionTarget = gpuRenderTargetMode(
+            // Size first: a switch to VIDEO then sizes the buffer once.
+            view.renderVideoSize = sourceVideoSize
+            view.renderResolutionTarget = com.ambient.tv.ui.player.mpvRenderTargetMode(
                 videoImagePreferences(view.context).gpuRenderResolutionKey,
-                controller.supportsGpuFilters, controller.gpuRenderAtPanel,
+                controller.supportsGpuFilters, controller.gpuRenderAtPanel, controller.gpuLowEndPlainOutput, sourceVideoSize,
             )
             view.presentation = presentation
             view.sourceAspectRatio = sourceAspectRatio
@@ -351,7 +392,7 @@ private class MpvSurfaceHost(
     init {
         renderResolutionTarget = gpuRenderTargetMode(
             videoImagePreferences(context).gpuRenderResolutionKey,
-            controller.supportsGpuFilters, controller.gpuRenderAtPanel,
+            controller.supportsGpuFilters, controller.gpuRenderAtPanel, followsVideoSize = true,
         )
         videoSurface.holder.addCallback(this)
         lifecycle.addObserver(lifecycleObserver)
@@ -392,8 +433,16 @@ private class MpvSurfaceHost(
 fun rememberMpvPlaybackSnapshot(
     controller: MpvPlaybackController,
     nerdStatsEnabled: Boolean = false,
-): MpvPlaybackSnapshot {
-    var snapshot by remember(controller) { mutableStateOf(MpvPlaybackSnapshot(wantsToPlay = controller.wantsToPlay())) }
+): MpvPlaybackSnapshot = rememberMpvPlaybackSnapshotState(controller, nerdStatsEnabled).value
+
+/** Exposes the existing sampler without forcing its caller to read the entire snapshot. */
+@Composable
+internal fun rememberMpvPlaybackSnapshotState(
+    controller: MpvPlaybackController,
+    nerdStatsEnabled: Boolean = false,
+): androidx.compose.runtime.State<MpvPlaybackSnapshot> {
+    val snapshotState = remember(controller) { mutableStateOf(MpvPlaybackSnapshot(wantsToPlay = controller.wantsToPlay())) }
+    var snapshot by snapshotState
     val appVisible by com.ambient.tv.ui.player.rememberAppVisible()
     val changingItem = com.ambient.tv.ui.player.LocalPlayerChangingItem.current
     val sparsam by androidx.compose.runtime.rememberUpdatedState(
@@ -479,6 +528,7 @@ fun rememberMpvPlaybackSnapshot(
                 activeDeinterlace = if (pollNerdStats) controller.activeDeinterlace() else snapshot.activeDeinterlace,
                 svpState = svp,
                 svpStatus = if (sampleSvp) formatSvpStatus(svp) else snapshot.svpStatus,
+                smoothingRates = if (sampleSvp) controller.smoothingChipRates() else snapshot.smoothingRates,
                 gpuScalerExposed = if (pollNerdStats) controller.supportsGpuFilters else snapshot.gpuScalerExposed,
             )
             if (pollNerdStats) lastNerdPollMs = now
@@ -497,7 +547,7 @@ fun rememberMpvPlaybackSnapshot(
             }
         }
     }
-    return snapshot
+    return snapshotState
 }
 
 /** Shortest gap between two snapshot rebuilds, so a burst of property changes costs one. */
@@ -544,3 +594,36 @@ internal fun mpvStartSize(started: Pair<Int, Int>?, current: Pair<Int, Int>?): P
 /** [metadata] with the size the start key uses; unchanged when no size is known. */
 internal fun mpvProfileMetadata(metadata: com.ambient.tv.ui.player.PlaybackMetadata, size: Pair<Int, Int>?) =
     if (size == null) metadata else metadata.copy(sourceWidth = size.first, sourceHeight = size.second)
+
+/** "1920×1080" as reported by the engine; null for anything else. */
+internal fun parseVideoSize(text: String?): Pair<Int, Int>? {
+    val parts = text?.split('×')?.takeIf { it.size == 2 } ?: return null
+    val width = parts[0].trim().toIntOrNull() ?: return null
+    val height = parts[1].trim().toIntOrNull() ?: return null
+    return (width to height).takeIf { width > 0 && height > 0 }
+}
+
+/**
+ * Source size for the "Video" render target. The first size is taken at once; a change must be
+ * seen on [CONFIRMATIONS] samples in a row, so a decoder flush or reconfiguration that briefly
+ * reports other dimensions does not reallocate the GPU buffer. Null samples keep the last size.
+ */
+internal class StableVideoSize {
+    private var accepted: Pair<Int, Int>? = null
+    private var pending: Pair<Int, Int>? = null
+    private var count = 0
+
+    /** The size to use after this sample, or null while none is known yet. */
+    fun offer(sample: Pair<Int, Int>?): Pair<Int, Int>? {
+        if (sample == null || sample == accepted) {
+            if (sample != null) { pending = null; count = 0 }
+            return accepted
+        }
+        if (accepted == null) { accepted = sample; return sample }
+        if (sample == pending) count++ else { pending = sample; count = 1 }
+        if (count >= CONFIRMATIONS) { accepted = sample; pending = null; count = 0 }
+        return accepted
+    }
+
+    private companion object { const val CONFIRMATIONS = 3 }
+}

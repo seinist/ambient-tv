@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_media3_source_dolby_vision">네이티브 처리와 동적 메타데이터를 유지하기 위해 Dolby Vision의 화면 필터가 비활성화됩니다.</string>
+    <string name="image_media3_source_hdr">현재 Media3 화면 필터는 SDR을 지원합니다. HDR 동영상에서는 꺼진 상태로 유지됩니다.</string>
+    <string name="image_media3_source_protected">이 동영상 트랙은 DRM으로 보호됩니다. 화면 효과를 사용할 수 없습니다.</string>
+    <string name="image_media3_source_unknown_color">SDR 색상 형식을 감지할 수 없습니다. 화면 효과는 꺼진 상태로 유지됩니다.</string>
+    <string name="image_media3_source_waiting">사용 가능한 화면 효과를 확인하기 위해 동영상 트랙 세부 정보를 기다리는 중입니다.</string>
+    <string name="image_media3_effects_failed">오류 발생 후 화면 효과가 비활성화되었습니다. 필터 선택 사항은 유지됩니다.</string>
+    <string name="image_media3_filter_budget_detail">%1$s 건너뜀: %2$d × %3$d, 예상 %4$s fps는 이 필터에 너무 높은 부하입니다.</string>
+    <string name="image_media3_scaler_fallback">%1$s: 이 동영상에서는 %2$s 대신 %3$s을(를) 사용합니다. 선택한 설정은 유지됩니다.</string>
+    <string name="image_media3_reconstruction_reduced">이 동영상 부하에서는 SSimSuperRes가 비활성 상태입니다. 선택한 설정은 유지됩니다.</string>
+    <string name="image_media3_antiring_reduced">링잉 억제: 선택 %1$d%%, %3$s 사용 시 적용 %2$d%%.</string>
+    <string name="image_media3_sigmoid_reduced">현재 이미지 처리에서는 시그모이드 업스케일링을 사용할 수 없습니다. 선택 사항은 유지됩니다.</string>
+    <string name="image_media3_stage_not_applied">이 동영상에서 %1$s은(는) 비활성 상태입니다. 선택한 설정은 유지됩니다.</string>
+    <string name="image_media3_filter_named">%1$s · %2$s</string>
+    <string name="image_media3_denoise">노이즈 제거</string>
+</resources>

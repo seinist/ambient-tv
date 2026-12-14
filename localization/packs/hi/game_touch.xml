@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">टच लेआउट</string>
+    <string name="game_touch_customization_hint">फ़ोन पर गेम खेलने और टीवी के गेम नियंत्रित करने के लिए।</string>
+    <string name="game_touch_size">कंट्रोल का आकार</string>
+    <string name="game_touch_opacity">कंट्रोल की अपारदर्शिता</string>
+    <string name="game_touch_button_haptics">बटन वाइब्रेशन</string>
+    <string name="game_touch_button_haptics_hint">दिशा पैड और एनालॉग स्टिक को छोड़कर बटन दबाने पर हल्का वाइब्रेशन।</string>
+    <string name="game_touch_portrait_position">पोर्ट्रेट स्थिति</string>
+    <string name="game_touch_landscape_position">लैंडस्केप स्थिति</string>
+    <string name="game_touch_position_upper">ऊपर</string>
+    <string name="game_touch_position_middle">बीच में</string>
+    <string name="game_touch_position_lower">नीचे</string>
+    <string name="game_touch_deadzone">स्टिक डेडज़ोन</string>
+    <string name="game_touch_diagonals">दिशा पैड के तिरछे इनपुट</string>
+    <string name="game_touch_diagonals_narrow">सँकरे</string>
+    <string name="game_touch_diagonals_equal">संतुलित</string>
+    <string name="game_touch_diagonals_wide">चौड़े</string>
+    <string name="game_touch_hide_gamepad">कंट्रोलर इस्तेमाल होने पर छिपाएँ</string>
+    <string name="game_touch_hide_gamepad_hint">कनेक्ट किए गए कंट्रोलर के इस्तेमाल पर छिप जाते हैं। स्क्रीन कंट्रोल फिर दिखाने के लिए गेमपैड बटन इस्तेमाल करें।</string>
+    <string name="game_touch_show">टच कंट्रोल दिखाएँ</string>
+    <string name="game_touch_system_layout">मूल (स्वचालित)</string>
+    <string name="game_touch_full_retropad">सामान्य (RetroPad)</string>
+    <string name="game_touch_profile_global">डिफ़ॉल्ट कंट्रोलर प्रोफ़ाइल</string>
+    <string name="game_touch_profile_system">इस सिस्टम की कंट्रोलर प्रोफ़ाइल</string>
+    <string name="game_touch_profile_game">इस गेम की कंट्रोलर प्रोफ़ाइल</string>
+    <string name="game_touch_profile_inherit">इनहेरिट की गई प्रोफ़ाइल इस्तेमाल करें</string>
+</resources>

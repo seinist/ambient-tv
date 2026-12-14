@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">Live-tv · Audio en video per breedte</string>
+    <string name="live_profiles_hint">Afzonderlijke standaardwaarden voor live-zenders per bronbreedte; toegepast bij de volgende zenderstart.</string>
+    <string name="live_profiles_resolution">Bronbreedte · elke hoogte</string>
+    <string name="live_profiles_section">Instellingen</string>
+    <string name="live_profiles_edit_renderer">Te bewerken rendererinstellingen</string>
+    <string name="live_profiles_inherited">Geen live-tv-voorinstelling: gebruikt de gewone voorinstelling voor deze breedte of de algemene standaardwaarden.</string>
+    <string name="live_profiles_active">Er is een afzonderlijke live-tv-voorinstelling voor deze breedte opgeslagen.</string>
+    <string name="live_profiles_reset">Gebruik de gewone voorinstelling voor deze breedte</string>
+</resources>

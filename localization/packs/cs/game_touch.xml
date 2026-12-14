@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Dotykové rozložení</string>
+    <string name="game_touch_customization_hint">Pro hraní na telefonu a ovládání her na televizoru.</string>
+    <string name="game_touch_size">Velikost ovládacích prvků</string>
+    <string name="game_touch_opacity">Neprůhlednost ovládacích prvků</string>
+    <string name="game_touch_button_haptics">Vibrace tlačítek</string>
+    <string name="game_touch_button_haptics_hint">Lehké vibrace při stisku tlačítek kromě směrového kříže a analogových páček.</string>
+    <string name="game_touch_portrait_position">Pozice na výšku</string>
+    <string name="game_touch_landscape_position">Pozice na šířku</string>
+    <string name="game_touch_position_upper">Výše</string>
+    <string name="game_touch_position_middle">Uprostřed</string>
+    <string name="game_touch_position_lower">Níže</string>
+    <string name="game_touch_deadzone">Mrtvá zóna páčky</string>
+    <string name="game_touch_diagonals">Diagonály směrového kříže</string>
+    <string name="game_touch_diagonals_narrow">Úzké</string>
+    <string name="game_touch_diagonals_equal">Vyvážené</string>
+    <string name="game_touch_diagonals_wide">Široké</string>
+    <string name="game_touch_hide_gamepad">Skrýt při použití ovladače</string>
+    <string name="game_touch_hide_gamepad_hint">Skryje se při použití připojeného ovladače. Tlačítkem gamepadu znovu zobrazíte ovládací prvky na obrazovce.</string>
+    <string name="game_touch_show">Zobrazit dotykové ovládání</string>
+    <string name="game_touch_system_layout">Původní (automaticky)</string>
+    <string name="game_touch_full_retropad">Obecné (RetroPad)</string>
+    <string name="game_touch_profile_global">Výchozí profil ovladače</string>
+    <string name="game_touch_profile_system">Profil ovladače pro tento systém</string>
+    <string name="game_touch_profile_game">Profil ovladače pro tuto hru</string>
+    <string name="game_touch_profile_inherit">Použít zděděný profil</string>
+</resources>

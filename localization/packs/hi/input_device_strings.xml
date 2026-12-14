@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">कंट्रोलर की दिखावट</string>
+    <string name="input_device_model_hint">%1$s के चित्र और बटन लेबल समायोजित करें।</string>
+    <string name="input_device_model_auto">स्वचालित: %1$s</string>
+    <string name="input_device_model_generic">सामान्य कंट्रोलर</string>
+    <string name="input_device_model_xbox">Xbox परिवार</string>
+    <string name="input_device_model_playstation">PlayStation परिवार</string>
+    <string name="input_device_model_nintendo">Nintendo परिवार</string>
+    <string name="input_device_phone_offline">पेयर किया गया · ऑफ़लाइन</string>
+    <string name="input_device_phone_connected">कनेक्ट है</string>
+    <string name="input_device_phone_active">सक्रिय · खिलाड़ी %1$d</string>
+    <string name="input_device_connect_phone">फ़ोन कनेक्ट करें</string>
+    <string name="input_device_no_controller">बटन असाइन करने के लिए डिवाइस कनेक्ट करें या फ़ोन पेयर करें।</string>
+    <string name="input_device_touch_available">कोई बाहरी डिवाइस कनेक्ट नहीं है।</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Obrazovka</string>
+    <string name="game_display_rate">Přizpůsobit obnovovací frekvenci</string>
+    <string name="game_display_rate_off">Vypnuto</string>
+    <string name="game_display_rate_on">Při spuštění a zastavení</string>
+    <string name="game_display_resolution">Rozlišení obrazovky</string>
+    <string name="game_display_system">Výchozí nastavení systému</string>
+    <string name="game_display_display">Automaticky · plné rozlišení obrazovky</string>
+    <string name="game_display_game">Automaticky · rozlišení hry</string>
+    <string name="game_display_performance">Automaticky · výkon (až 1080p)</string>
+    <string name="game_display_prefer_double">Upřednostnit dvojnásobnou obnovovací frekvenci</string>
+    <string name="game_display_scope">Použít nastavení pro</string>
+    <string name="game_display_global">Všechny hry</string>
+    <string name="game_display_core">Jádro</string>
+    <string name="game_display_game_scope">Hra</string>
+    <string name="game_display_inherit">Použít zděděná výchozí nastavení</string>
+    <string name="game_display_source">Výstup hry</string>
+    <string name="game_display_output">Výstup obrazovky</string>
+    <string name="game_display_unavailable">Uložený režim není dostupný</string>
+    <string name="game_display_failed">Není dostupný kompatibilní režim obrazovky.</string>
+    <string name="game_display_hint">Dostupné jsou pouze podporované režimy obrazovky. Interní rozlišení hry se nemění. Při ukončení se obnoví původní režim obrazovky.</string>
+    <string name="game_display_fixed_hint">Ručně vybraný režim pevně nastaví rozlišení i obnovovací frekvenci.</string>
+    <string name="game_display_switching">Úprava obrazovky…</string>
+    <string name="game_display_netplay">Změny režimu obrazovky jsou během síťové hry zakázány.</string>
+    <string name="game_display_unknown">Neznámé</string>
+    <string name="game_display_prefer_double_on">Zapnuto</string>
+</resources>

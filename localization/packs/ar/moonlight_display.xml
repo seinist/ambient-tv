@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">الشاشة</string>
+    <string name="moonlight_display_refresh">مطابقة معدل تحديث الشاشة</string>
+    <string name="moonlight_display_output">إخراج الشاشة الفعلي</string>
+    <string name="moonlight_display_system">إعداد النظام الافتراضي</string>
+    <string name="moonlight_display_stream">تلقائي · دقة البث</string>
+    <string name="moonlight_display_full">تلقائي · دقة الشاشة الكاملة</string>
+    <string name="moonlight_display_performance">تلقائي · الأداء (حتى 1080p)</string>
+    <string name="moonlight_display_double">تفضيل ضعف معدل التحديث</string>
+    <string name="moonlight_display_off">إيقاف</string>
+    <string name="moonlight_display_on">تشغيل</string>
+    <string name="moonlight_display_unavailable">الوضع المحفوظ غير متاح</string>
+    <string name="moonlight_display_hint">يُطبق عند الاتصال التالي. تبقى دقة البث ومعدل إطاراته دون تغيير. تستخدم الأوضاع غير المدعومة بديلًا آمنًا؛ ويُستعاد إعداد الشاشة السابق عند الخروج.</string>
+    <string name="moonlight_display_switching">جارٍ ضبط الشاشة…</string>
+    <string name="moonlight_display_fallback">وضع الشاشة المطلوب غير متاح؛ يُستخدم الإخراج الحالي.</string>
+    <string name="moonlight_display_actual">إخراج الشاشة: %1$s</string>
+    <string name="moonlight_display_source">طلب البث: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">غير معروف</string>
+</resources>

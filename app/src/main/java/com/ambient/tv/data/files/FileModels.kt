@@ -51,6 +51,21 @@ data class FileSource(
             share == other.share && rootPath == other.rootPath
     }
 
+    /** A root can expose different files under a different principal or TLS/SSH peer.
+     * Display, wake, routing and performance options are not catalog identities. */
+    internal fun sameAccessIdentity(other: FileSource): Boolean =
+        sameLocation(other) && (kind == FileKinds.LOCAL ||
+            username == other.username && domain == other.domain && guest == other.guest &&
+            nfsUid == other.nfsUid && nfsGid == other.nfsGid &&
+            (kind != FileKinds.WEBDAV || secure == other.secure) &&
+            (kind != FileKinds.WEBDAV && kind != FileKinds.SFTP || serverKey == other.serverKey))
+
+    /** An implicit credential restore must also preserve the SMB security contract.
+     * Explicit interactive changes can still supply or retain credentials as before. */
+    internal fun sameCredentialIdentity(other: FileSource): Boolean =
+        sameAccessIdentity(other) &&
+            (kind != FileKinds.SMB || smbVersion == other.smbVersion && encrypt == other.encrypt)
+
     fun validated(): FileSource {
         require(id.matches(Regex("[a-zA-Z0-9-]{1,80}")))
         require(name.isNotBlank() && name.length <= 160)
@@ -122,7 +137,7 @@ data class FileEntry(
     val playable: Boolean get() = !directory && (audio || mime.startsWith("video/") || FilePaths.extension(name) in FilePaths.videoExtensions)
     val image: Boolean get() = !directory && com.ambient.tv.data.photos.PhotoFormats.isImage(name, mime)
     /** A game file (ROM, disc image or archive) a libretro core can play. */
-    val game: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isGame(name)
+    val game: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isGame(name, path)
     /** A console firmware file (BIOS) a core needs; opening it takes it over for games. */
     val bios: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isBios(name)
     /** A libretro core file; opening it installs the core. */

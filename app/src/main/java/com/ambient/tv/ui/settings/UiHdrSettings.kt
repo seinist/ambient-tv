@@ -8,10 +8,17 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.TvSettingRow
 import android.os.Build
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
 import com.ambient.tv.ui.display.LocalUiHdrState
+import com.ambient.tv.ui.display.UiHdrWindowStatus
+import com.ambient.tv.ui.display.uiHdrWindowStatus
 import com.ambient.tv.ui.display.SdrToHdrPlayerKind
 import com.ambient.tv.ui.display.SdrToHdrStatus
 import com.ambient.tv.ui.display.SdrToHdrSwitchFacts
@@ -20,6 +27,11 @@ import com.ambient.tv.ui.display.sdrToHdrSwitchEnabled
 import com.ambient.tv.ui.display.sdrToHdrSwitchVisible
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.ui.player.HdrDiagnosticDemand
+import com.ambient.tv.ui.player.PlaybackHandle
+import com.ambient.tv.ui.player.hdrDiagnosticDemand
+import com.ambient.tv.ui.player.observeHdrDiagnosticDemand
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 // Preserve existing positional calls with (mode, onModeChanged).
 @Composable
@@ -41,7 +53,7 @@ internal fun UiHdrSettings(
     showConversion: Boolean = true,
 ) {
     val state = LocalUiHdrState.current
-    val facts = rememberHdrControlFacts(mode)
+    val facts = rememberHdrControlFacts(mode, inspectVideoPlayback = showConversion)
     val showChoice = showInterface && hdrInterfaceChoiceVisible(facts.sdk, facts.displayHdr, facts.wideColor)
     val showSwitch = showConversion && sdrToHdrSwitchVisible(facts)
     if (!showChoice && !showConversion) return
@@ -58,11 +70,20 @@ internal fun UiHdrSettings(
                 SettingsSelectOption(stringResource(R.string.settings_ui_hdr_force), mode == "force", { onModeChanged("force") }),
                 SettingsSelectOption(stringResource(R.string.settings_ui_hdr_sdr), mode == "sdr", { onModeChanged("sdr") }),
             ))
-            Text(stringResource(when {
-                state?.failed == true -> R.string.settings_ui_hdr_failed
-                state != null && state.headroom > 1f -> R.string.settings_ui_hdr_requested
-                else -> R.string.settings_ui_hdr_default
-            }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val windowStatus = uiHdrWindowStatus(
+                mode, state?.canvasHdrSupported != false, state?.failed == true,
+                state?.requestedWindowHeadroom ?: 1f, facts.ratio,
+            )
+            val statusText = when (windowStatus) {
+                UiHdrWindowStatus.FAILED -> stringResource(R.string.settings_ui_hdr_failed)
+                UiHdrWindowStatus.EMBEDDED_SDR -> stringResource(R.string.settings_ui_hdr_embedded_sdr)
+                UiHdrWindowStatus.REQUESTED_REPORTED_RATIO -> stringResource(
+                    R.string.settings_ui_hdr_requested_reported, checkNotNull(facts.ratio), state?.headroom ?: 1f)
+                UiHdrWindowStatus.REQUESTED_UNKNOWN_RATIO -> stringResource(R.string.settings_ui_hdr_requested_unknown)
+                UiHdrWindowStatus.SDR -> stringResource(R.string.settings_ui_hdr_default)
+            }
+            Text(statusText, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (showConversion) {
             com.ambient.tv.ui.display.sdrToHdrUnavailableReason(facts)?.let { reason ->
@@ -108,33 +129,65 @@ internal fun UiHdrSettings(
     }
 }
 
+/** Only actual control inputs reach Compose; playback position is not a control input. */
 @Composable
 internal fun rememberHdrControlFacts(mode: String, inspectVideoPlayback: Boolean = true): SdrToHdrSwitchFacts {
     val view = LocalView.current
     val reduced = LocalPerformanceProfile.current.gateSdrToHdr
-    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
-    // Music, Spotify and other audio-only playback has no video path to judge.
-    val handle = if (inspectVideoPlayback && snapshot.active && snapshot.metadata?.hasVideo == true) BackgroundPlaybackSession.activeHandle() else null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val refreshRequests = remember(view, lifecycle, inspectVideoPlayback) {
+        if (inspectVideoPlayback) MutableSharedFlow<Unit>(extraBufferCapacity = 1) else null
+    }
+    val display = rememberHdrControlDisplayFacts(view, refreshRequests)
+    val empty = remember {
+        SdrToHdrSwitchFacts(Build.VERSION.SDK_INT, false, false, "auto", false, null, null,
+            hdr10Supported = false)
+    }
+    val playback = if (inspectVideoPlayback) key(view, lifecycle) {
+        val initial = remember {
+            hdrControlPlaybackFacts(empty, BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand(),
+                BackgroundPlaybackSession::activeHandle)
+        }
+        val observed by produceState(initial) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                observeHdrDiagnosticDemand(BackgroundPlaybackSession.snapshot,
+                    onInactive = { value = empty },
+                    onSample = { demand ->
+                        if (BackgroundPlaybackSession.snapshot.value.hdrDiagnosticDemand() == demand) {
+                            value = hdrControlPlaybackFacts(empty, demand, BackgroundPlaybackSession::activeHandle)
+                            refreshRequests?.tryEmit(Unit)
+                        }
+                    })
+            }
+        }
+        observed
+    } else empty
+    return playback.withHdrControlDisplay(display, mode, reduced)
+}
+
+internal fun SdrToHdrSwitchFacts.withHdrControlDisplay(
+    display: HdrControlDisplayFacts, mode: String, reduced: Boolean,
+): SdrToHdrSwitchFacts = copy(
+    mode = mode, reducedEffects = reduced,
+    displayHdr = display.displayHdr, wideColor = display.wideColor,
+    ratio = display.ratio, peakNits = display.peakNits, hdr10Supported = display.hdr10Supported,
+)
+
+/** Reset stale renderer facts together, and never query an absent/non-video owner. */
+internal fun hdrControlPlaybackFacts(
+    facts: SdrToHdrSwitchFacts,
+    demand: HdrDiagnosticDemand?,
+    activeHandle: () -> PlaybackHandle?,
+): SdrToHdrSwitchFacts {
+    val handle = if (demand != null) activeHandle() else null
     val path = handle?.sdrToHdrPath()
-    val display = view.display
-    val sdk = Build.VERSION.SDK_INT
-    val ratio = if (Build.VERSION.SDK_INT >= 34 && display?.isHdrSdrRatioAvailable == true) display.hdrSdrRatio else null
-    return SdrToHdrSwitchFacts(
-        sdk = sdk,
-        displayHdr = display?.isHdr == true,
-        wideColor = display?.isWideColorGamut == true,
-        mode = mode,
-        reducedEffects = reduced,
-        ratio = ratio,
-        peakNits = display?.hdrCapabilities?.desiredMaxLuminance,
+    return facts.copy(
         player = path?.kind ?: if (handle == null) SdrToHdrPlayerKind.NONE else SdrToHdrPlayerKind.MPV_UNSUPPORTED,
         frameWidth = path?.width ?: 0,
         frameHeight = path?.height ?: 0,
         frameRate = path?.fps ?: 0f,
         pathReason = path?.reason,
         pathBlocked = handle != null && (path == null || path.blocked),
-        hdr10Supported = display != null && android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 in
-            com.ambient.tv.ui.player.HdrSupport.enabledHdrTypes(display),
     )
 }
 

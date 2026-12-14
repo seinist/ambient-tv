@@ -73,6 +73,7 @@ internal interface RetroViewPort {
     fun changeDisk(index: Int): Unit
     fun queueEvent(task: () -> Unit)
     fun captureRawFrame(maxWidth: Int): Bitmap?
+    fun captureScRgbFp16(): ByteArray?
     fun getVariables(): Array<RetroVariable>
     fun updateVariables(vararg variables: RetroVariable)
     fun getControllers(): Array<Array<RetroController>>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Megjegyezve ehhez a csatornához.</string>
+    <string name="channel_renderer_default">Globális alapérték: %1$s</string>
+    <string name="channel_renderer_saved">Mentve ehhez a csatornához: %1$s</string>
+    <string name="channel_renderer_live_preset">Élő TV-előbeállítás: %1$s</string>
+    <string name="channel_renderer_video_preset">Általános videó-előbeállítás szélesség szerint: %1$s</string>
+    <string name="channel_renderer_manual">Kézi kiválasztás: %1$s</string>
+    <string name="channel_renderer_recovery">Tartalékbeállítás lejátszási hiba után: %1$s</string>
+    <string name="channel_renderer_dv">Dolby Vision-védelem: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV nem érhető el. Aktív renderelő: %1$s</string>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">Выберите действие, затем кратко нажмите кнопку или удерживайте её. OK удаляет назначение, Назад отменяет. Стрелки, OK, Назад, Домой и громкость сохраняют свои функции. В плеере назначения кнопок плеера имеют приоритет над общими.</string>
+    <string name="key_bindings_scope_global">Везде</string>
+    <string name="key_bindings_scope_player">В плеере</string>
+    <string name="key_bindings_reset">Удалить все назначения</string>
+    <string name="key_binding_none">Не назначено</string>
+    <string name="key_binding_listening">Нажмите кнопку… (удерживайте для долгого нажатия)</string>
+    <string name="key_binding_long">%1$s (удержание)</string>
+    <string name="key_binding_replaced">«%1$s»: было «%2$s», теперь «%3$s».</string>
+    <string name="key_binding_unavailable">«%1$s» здесь недоступно.</string>
+    <string name="key_action_start_page">Главная страница</string>
+    <string name="key_action_sidebar">Открыть боковое меню</string>
+    <string name="key_action_open_player">Открыть текущее воспроизведение</string>
+    <string name="key_action_live_tv">Прямой эфир</string>
+    <string name="key_action_screensaver">Запустить заставку</string>
+    <string name="key_action_play_pause">Воспроизведение/Пауза</string>
+    <string name="key_action_show_osd">Показать управление</string>
+    <string name="key_action_seek_back">Переход назад</string>
+    <string name="key_action_seek_forward">Переход вперёд</string>
+    <string name="key_action_previous_item">Предыдущий</string>
+    <string name="key_action_next_item">Следующий</string>
+    <string name="key_action_subtitles">Субтитры</string>
+    <string name="key_action_audio_tracks">Звуковая дорожка</string>
+    <string name="key_name_red">Красная</string>
+    <string name="key_name_green">Зелёная</string>
+    <string name="key_name_yellow">Жёлтая</string>
+    <string name="key_name_blue">Синяя</string>
+    <string name="key_name_channel_up">Канал +</string>
+    <string name="key_name_channel_down">Канал −</string>
+    <string name="key_name_menu">Меню</string>
+    <string name="key_name_space">Пробел</string>
+    <string name="key_name_digit">Кнопка %1$d</string>
+</resources>

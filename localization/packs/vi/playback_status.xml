@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">TV này</string>
+    <string name="playback_status_playing">Đang phát</string>
+    <string name="playback_status_paused">Đã tạm dừng</string>
+    <string name="playback_status_loading">Đang tải…</string>
+    <string name="playback_status_error">Lỗi phát</string>
+    <string name="playback_status_idle">Không có nội dung đang phát</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Mở phát</string>
+</resources>

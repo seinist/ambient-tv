@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_internet_required">インターネットに接続できないため、WireGuard 接続を開始しませんでした</string>
+</resources>

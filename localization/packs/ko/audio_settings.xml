@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">패스스루</string>
+    <string name="audio_profile_hdmi">HDMI(TV 또는 리시버)</string>
+    <string name="audio_profile_reason_hdmi">오디오가 이 기기에서 HDMI를 통해 출력됩니다. Android는 연결된 TV와 리시버를 구별할 수 없으므로 HDMI 프로필은 둘 다에 적용됩니다. 형식과 채널은 항상 연결된 기기에 따라 결정됩니다.</string>
+    <string name="audio_profile_reason_arc">오디오가 HDMI ARC 또는 eARC를 통해 사운드바나 리시버로 전달됩니다. 형식과 채널은 해당 기기에 따라 결정됩니다.</string>
+    <string name="audio_profile_reason_speaker">오디오가 TV 스피커에서 재생됩니다.</string>
+    <string name="audio_profile_reason_personal">오디오가 헤드폰 또는 Bluetooth로 출력됩니다.</string>
+    <string name="audio_profile_reason_mixed">TV 프로필이 적용됩니다. 형식과 채널은 현재 출력에 따라 결정됩니다.</string>
+    <string name="audio_unsupported">지원되지 않는 오디오</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">미디어 서버</string>
+    <string name="audio_unsupported_hint">출력에서 직접 재생할 수 없는 오디오에 적용됩니다.</string>
+</resources>

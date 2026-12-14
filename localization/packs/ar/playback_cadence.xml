@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_cadence">إيقاع العرض</string>
+    <string name="player_cadence_double">مضاعفة معدل الإطارات</string>
+    <string name="player_cadence_pulldown">تحويل 3:2 pulldown</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">Oyun kumandası çizimleri</string>
+    <string name="input_controller_artwork_credit">Oyun kumandası çizimleri Kieran McClung’a aittir.</string>
+    <string name="input_controller_artwork_details">Kaynak, değişiklikler ve lisans</string>
+    <string name="input_controller_artwork_modifications">Özgün SVG yolları, kenar boşlukları kırpılarak, oranlar korunarak ve tema renkleriyle Android vektörlerine dönüştürüldü.</string>
+</resources>

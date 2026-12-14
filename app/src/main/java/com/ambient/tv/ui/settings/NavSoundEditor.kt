@@ -19,6 +19,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -43,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NavSoundEditor(
     value: String,
@@ -65,25 +69,27 @@ internal fun NavSoundEditor(
     var previewOnChange by rememberSaveable { mutableStateOf(true) }
     var pendingPreview by remember { mutableStateOf<Job?>(null) }
     var exportSnapshot by rememberSaveable { mutableStateOf("") }
+    // The bank before the last pack change, so one press brings custom tweaks back.
+    var undoBank by remember { mutableStateOf<String?>(null) }
     fun stop() {
         pendingPreview?.cancel(); pendingPreview = null
         sequence?.cancel(); sequence = null
         player?.stopPreview()
     }
-    fun startPreview(kind: UiSound, next: NavSoundDesign): Boolean {
+    fun startPreview(kind: UiSound, next: NavSoundDesign, gain: Float = volume): Boolean {
         message = null
-        val accepted = player?.preview(kind, next, volume) { started ->
+        val accepted = player?.preview(kind, next, gain) { started ->
             if (!started) message = R.string.nav_editor_output_failed
         } == true
         if (!accepted) message = R.string.nav_editor_muted
         return accepted
     }
-    fun previewChange(kind: UiSound, next: NavSoundDesign) {
+    fun previewChange(kind: UiSound, next: NavSoundDesign, gain: Float = volume) {
         stop()
         if (previewOnChange && next.enabled) {
             pendingPreview = scope.launch {
                 delay(200)
-                startPreview(kind, next)
+                startPreview(kind, next, gain)
             }
         }
     }
@@ -110,33 +116,60 @@ internal fun NavSoundEditor(
                     NavSoundBank.import(bytes.toString(Charsets.UTF_8))
                 }
             }
-            result.onSuccess { onValueChange(it.encode()); previewChange(event, it.design(event)); message = R.string.nav_editor_imported }
+            result.onSuccess { undoBank = null; onValueChange(it.encode()); previewChange(event, it.design(event)); message = R.string.nav_editor_imported }
                 .onFailure { message = R.string.nav_editor_file_error }
             busy = false
         }
     }
-    var section by rememberSaveable { mutableStateOf("tone") }
+    var section by rememberSaveable { mutableStateOf("voice") }
+    var fineTune by rememberSaveable { mutableStateOf(false) }
     val design = bank.design(event)
     fun update(next: NavSoundDesign) {
         val normalized = next.normalized()
         if (normalized == bank.design(event)) return
         onValueChange(bank.with(event, normalized).encode())
         message = null
+        undoBank = null
         previewChange(event, normalized)
     }
-    val presets = listOf(
-        "warm" to R.string.nav_editor_warm, "glass" to R.string.nav_editor_glass,
-        "deep" to R.string.nav_editor_deep, "minimal" to R.string.nav_editor_minimal,
-        "wood" to R.string.nav_editor_wood, "crystal" to R.string.nav_editor_crystal,
-        "sonar" to R.string.nav_editor_sonar, "airy" to R.string.nav_editor_airy,
-        "tape" to R.string.nav_editor_tape,
-    )
+    val collator = rememberLabelCollator()
+    val presets = sortedByLabel(NavSoundDesign.presetNames.map { it to stringResource(navSoundPresetLabel(it)) }, collator)
     val identityFocus = remember { FocusRequester() }
-    val previewFocus = remember { FocusRequester() }
-    val sequenceFocus = remember { FocusRequester() }
     val transferFocus = remember { FocusRequester() }
+    val sequenceFocus = remember { FocusRequester() }
     fun focusFirst(vararg targets: FocusRequester) = targets.any { runCatching { it.requestFocus() }.getOrDefault(false) }
-    val preset = presets.firstOrNull { design == NavSoundDesign.preset(it.first, event) }?.first ?: "custom"
+    // A preset describes the sound, not whether the event is switched on.
+    fun matches(sound: NavSoundDesign, name: String, kind: UiSound) =
+        sound.copy(enabled = true) == NavSoundDesign.preset(name, kind).copy(enabled = true).normalized()
+    val preset = presets.firstOrNull { matches(design, it.first, event) }?.first ?: "custom"
+    val activePack = presets.firstOrNull { (name, _) -> UiSound.entries.all { matches(bank.design(it), name, it) } }?.first
+    /** Every event takes the pack's sound; which events are switched on stays as it is. */
+    fun applyPack(name: String) {
+        var next = bank
+        UiSound.entries.forEach { kind ->
+            next = next.with(kind, NavSoundDesign.preset(name, kind).copy(enabled = bank.design(kind).enabled))
+        }
+        val encoded = next.encode()
+        if (encoded != bank.encode()) {
+            undoBank = bank.encode()
+            onValueChange(encoded)
+        }
+        message = null
+        previewChange(UiSound.SELECT, next.design(UiSound.SELECT))
+    }
+    /** Resting on a pack plays its focus and select sounds, so packs are compared without leaving the list. */
+    fun demoPack(name: String) {
+        stop()
+        if (!previewOnChange) return
+        pendingPreview = scope.launch {
+            delay(300)
+            for (kind in listOf(UiSound.FOCUS, UiSound.SELECT)) {
+                val sound = NavSoundDesign.preset(name, kind)
+                if (!startPreview(kind, sound)) break
+                delay((sound.audibleMs() + 150).coerceAtMost(1200).toLong())
+            }
+        }
+    }
     val transferActions: @Composable RowScope.() -> Unit = {
                 TvActionButton(stringResource(R.string.nav_editor_import), {
                     stop()
@@ -160,6 +193,25 @@ internal fun NavSoundEditor(
                 player?.suppressNavigationInput(native.keyCode, native.eventTime)
             false
         }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val playSequence: () -> Unit = {
+                val running = sequence != null
+                stop()
+                if (!running) {
+                    sequence = scope.launch {
+                        val self = coroutineContext[Job]
+                        try {
+                            for (kind in UiSound.entries) {
+                                val sound = bank.design(kind)
+                                if (!sound.enabled) continue
+                                if (!startPreview(kind, sound)) break
+                                delay((sound.audibleMs() + 200).coerceAtMost(2500).toLong())
+                            }
+                        } finally {
+                            if (sequence === self) sequence = null
+                        }
+                    }
+                }
+            }
             val general: @Composable ColumnScope.() -> Unit = {
                 SettingsSubheader(stringResource(R.string.settings_section_general_sound_general))
                 TvSettingRow(
@@ -171,146 +223,123 @@ internal fun NavSoundEditor(
                     title = stringResource(R.string.settings_nav_sounds_volume),
                     value = (volume * 100).toInt(), valueRange = 0..100, step = 5,
                     valueLabel = "${(volume * 100).toInt()}%",
-                    onValueChange = { onVolumeChange(it / 100f) },
+                    onValueChange = {
+                        onVolumeChange(it / 100f)
+                        // Hear the new level right away instead of pressing Play afterwards.
+                        previewChange(event, bank.design(event), it / 100f)
+                    },
                 )
+                TvSettingRow(stringResource(R.string.nav_editor_preview_on_change), checked = previewOnChange,
+                    onCheckedChange = { previewOnChange = it; stop() })
                 Text(stringResource(R.string.settings_nav_sounds_draft_hint),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            val sequenceButton: @Composable RowScope.() -> Unit = {
+                TvActionButton(stringResource(if (sequence != null) R.string.nav_editor_stop else R.string.nav_editor_sequence),
+                    playSequence, Modifier.focusRequester(sequenceFocus), prominent = true)
+            }
+            val packs: @Composable ColumnScope.() -> Unit = {
+                SettingsSubheader(stringResource(R.string.nav_editor_packs))
+                Text(stringResource(if (activePack == null) R.string.nav_editor_packs_custom else R.string.nav_editor_packs_hint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presets.forEach { (name, label) ->
+                        var focused by remember { mutableStateOf(false) }
+                        TvActionButton(
+                            if (name == NavSoundDesign.DEFAULT_PRESET) stringResource(R.string.nav_editor_pack_default, label) else label,
+                            { applyPack(name) },
+                            Modifier.onFocusChanged { state ->
+                                val now = state.hasFocus
+                                if (now && !focused) demoPack(name)
+                                focused = now
+                            },
+                            selected = activePack == name,
+                        )
+                    }
+                }
+                // Test right beside the packs: hear the whole bank without leaving the list.
+                SettingsActionRow {
+                    sequenceButton()
+                    undoBank?.let { previous ->
+                        TvActionButton(stringResource(R.string.nav_editor_undo), {
+                            // Undo disappears once used; keep focus beside it on the test button.
+                            if (!handheld) focusFirst(sequenceFocus)
+                            undoBank = null
+                            onValueChange(previous)
+                            message = null
+                            previewChange(event, NavSoundBank.decode(previous).design(event))
+                        })
+                    }
+                }
+                message?.let {
+                    Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             val identity: @Composable ColumnScope.() -> Unit = {
-                if (handheld) general()
                 SettingsSubheader(stringResource(R.string.settings_section_general_sound_event))
                 SettingsSelect(label = stringResource(R.string.nav_editor_event), options = UiSound.entries.map { kind ->
                     SettingsSelectOption(stringResource(soundLabel(kind)), event == kind, { if (event != kind) { event = kind; message = null; previewChange(kind, bank.design(kind)) } })
                 })
                 SettingsSelect(label = stringResource(R.string.nav_editor_preset), options = (if (preset == "custom") listOf(SettingsSelectOption(stringResource(R.string.nav_editor_custom), true, {})) else emptyList()) +
-                    presets.map { (name, label) -> SettingsSelectOption(stringResource(label), preset == name,
-                        { update(NavSoundDesign.preset(name, event)) }) })
-                TvSettingRow(stringResource(R.string.nav_editor_preview_on_change), checked = previewOnChange,
-                    onCheckedChange = { previewOnChange = it; stop() })
+                    presets.map { (name, label) -> SettingsSelectOption(label, preset == name,
+                        { update(NavSoundDesign.preset(name, event).copy(enabled = design.enabled)) }) })
                 TvSettingRow(stringResource(R.string.nav_editor_enabled), checked = design.enabled,
                     onCheckedChange = { update(design.copy(enabled = it)) })
                 SettingsActionRow {
-                    TvActionButton(stringResource(R.string.nav_editor_reset), { update(NavSoundDesign.preset("warm", event)) })
-                }
-            }
-            val playPreview = {
-                stop()
-                startPreview(event, design)
-                Unit
-            }
-            val playSequence = {
-                stop()
-                sequence = scope.launch {
-                    for (kind in listOf(UiSound.FOCUS, UiSound.SELECT, UiSound.BACK)) {
-                        val sound = bank.design(kind)
-                        if (!sound.enabled) continue
-                        if (!startPreview(kind, sound)) break
-                        delay((sound.lengthMs + sound.releaseMs + maxOf(if (sound.reverb > 0) sound.tailMs else 0,
-                            if (sound.echo > 0) sound.echoMs * 8 else 0) + 300).toLong())
-                    }
-                }
-            }
-            val previewControls: @Composable ColumnScope.() -> Unit = {
-                SettingsSubheader(stringResource(R.string.settings_section_general_sound_preview))
-                message?.let {
-                    Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                SettingsActionRow {
-                    TvActionButton(stringResource(R.string.nav_editor_play), playPreview, enabled = design.enabled, selected = true)
-                    TvActionButton(stringResource(R.string.nav_editor_sequence), playSequence)
-                    TvActionButton(stringResource(R.string.nav_editor_stop), ::stop)
+                    TvActionButton(stringResource(R.string.nav_editor_play), {
+                        stop()
+                        startPreview(event, design)
+                    }, enabled = design.enabled, prominent = true)
+                    TvActionButton(stringResource(R.string.nav_editor_reset), { update(NavSoundDesign.preset(NavSoundDesign.DEFAULT_PRESET, event)) })
                 }
             }
             val controls: @Composable ColumnScope.() -> Unit = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("tone" to R.string.nav_editor_tone, "space" to R.string.nav_editor_space, "echo" to R.string.nav_editor_echo_section).forEach { (key, label) ->
-                        TvActionButton(stringResource(label), selected = section == key, onClick = { section = key })
-                    }
-                }
-                Text(stringResource(when (section) {
-                    "space" -> R.string.nav_editor_space_hint
-                    "echo" -> R.string.nav_editor_echo_hint
-                    else -> R.string.nav_editor_tone_hint
-                }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                when (section) {
-                    "tone" -> {
-                        SettingsSelect(listOf("sine" to R.string.nav_editor_sine, "bell" to R.string.nav_editor_bell, "pad" to R.string.nav_editor_pad).map { (voice, label) ->
-                            SettingsSelectOption(stringResource(label), design.voice == voice, { update(design.copy(voice = voice)) })
-                        })
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_pitch), design.pitchHz, 110..880, { update(design.copy(pitchHz = it)) }, step = 10, valueLabel = "${design.pitchHz} Hz")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_length), design.lengthMs, 30..1500, { update(design.copy(lengthMs = it)) }, step = 10, valueLabel = "${design.lengthMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_attack), design.attackMs, 5..300, { update(design.copy(attackMs = it)) }, step = 5, valueLabel = "${design.attackMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_release), design.releaseMs, 10..1000, { update(design.copy(releaseMs = it)) }, step = 10, valueLabel = "${design.releaseMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_warmth), design.warmth, 0..100, { update(design.copy(warmth = it)) }, step = 5)
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_detune), design.detune, 0..30, { update(design.copy(detune = it)) }, valueLabel = "${design.detune} ct")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_volume), design.volume, 0..100, { update(design.copy(volume = it)) }, step = 5, valueLabel = "${design.volume} %")
-                    }
-                    "space" -> {
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_reverb), design.reverb, 0..70, { update(design.copy(reverb = it)) }, step = 5, valueLabel = "${design.reverb} %")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_room), design.room, 0..100, { update(design.copy(room = it)) }, step = 5)
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_tail), design.tailMs, 100..4000, { update(design.copy(tailMs = it)) }, step = 100, valueLabel = "${design.tailMs} ms")
-                    }
-                    else -> {
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_echo), design.echo, 0..60, { update(design.copy(echo = it)) }, step = 5, valueLabel = "${design.echo} %")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_delay), design.echoMs, 40..600, { update(design.copy(echoMs = it)) }, step = 10, valueLabel = "${design.echoMs} ms")
-                        RightPanelValueSlider(stringResource(R.string.nav_editor_feedback), design.feedback, 0..60, { update(design.copy(feedback = it)) }, step = 5, valueLabel = "${design.feedback} %")
-                    }
-                }
+                NavSoundSectionTabs(section) { section = it }
+                Text(stringResource(navSoundSectionHint(section)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NavSoundSectionControls(section, design, collator, ::update)
+            }
+            val fineTuning: @Composable ColumnScope.() -> Unit = {
+                identity()
+                Spacer(Modifier.height(4.dp))
+                controls()
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // The footer owns preview and file actions. A short slot cannot hold two columns
+                // The footer owns the file actions. A short slot cannot hold two columns
                 // above that bar, so it stacks into the one scrolling panel.
                 val sideBySide = !handheld && maxWidth >= 680.dp && maxHeight >= 220.dp
-                val leaveEditor = { focusFirst(previewFocus, sequenceFocus, transferFocus) }
+                val leaveEditor = { focusFirst(transferFocus) }
                 if (sideBySide) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        EditorPanel(Modifier.width(300.dp).fillMaxHeight(), focus = identityFocus,
+                        EditorPanel(Modifier.width(340.dp).fillMaxHeight(), focus = identityFocus,
                             down = leaveEditor) {
                             general()
-                            identity()
+                            packs()
                         }
-                        EditorPanel(Modifier.weight(1f).fillMaxHeight(), content = controls,
-                            down = leaveEditor, left = { focusFirst(identityFocus) })
+                        EditorPanel(Modifier.weight(1f).fillMaxHeight(),
+                            down = leaveEditor, left = { focusFirst(identityFocus) }, content = fineTuning)
                     }
                 } else {
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EditorPanel(Modifier.weight(1f).fillMaxWidth(), focus = identityFocus,
-                            down = leaveEditor) {
-                            if (!handheld) general()
-                            identity()
-                            Spacer(Modifier.height(12.dp))
-                            controls()
-                            if (handheld) {
-                                SettingsSubheader(stringResource(R.string.settings_section_general_transfer))
-                                SettingsActionRow(content = transferActions)
-                                NavSoundSync(bank.encode(), volume, soundsEnabled)
-                            }
+                    EditorPanel(Modifier.fillMaxSize(), focus = identityFocus, down = leaveEditor) {
+                        general()
+                        packs()
+                        TvSettingRow(stringResource(R.string.nav_editor_fine_tune),
+                            body = stringResource(R.string.nav_editor_fine_tune_hint),
+                            checked = fineTune, onCheckedChange = { fineTune = it })
+                        if (fineTune) fineTuning()
+                        if (handheld) {
+                            SettingsSubheader(stringResource(R.string.settings_section_general_transfer))
+                            SettingsActionRow(content = transferActions)
+                            NavSoundSync(bank.encode(), volume, soundsEnabled)
                         }
-                        if (handheld) Column(content = previewControls)
                     }
                 }
             }
             if (!handheld) {
-                message?.let {
-                    Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsSubheader(stringResource(R.string.settings_section_general_sound_preview))
-                        SettingsActionRow {
-                            TvActionButton(stringResource(R.string.nav_editor_play), playPreview,
-                                Modifier.focusRequester(previewFocus), enabled = design.enabled, selected = true)
-                            TvActionButton(stringResource(R.string.nav_editor_sequence), playSequence,
-                                Modifier.focusRequester(sequenceFocus))
-                            TvActionButton(stringResource(R.string.nav_editor_stop), ::stop)
-                        }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsSubheader(stringResource(R.string.settings_section_general_transfer))
-                        SettingsActionRow(content = transferActions)
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsSubheader(stringResource(R.string.settings_section_general_transfer))
+                    SettingsActionRow(content = transferActions)
                 }
                 NavSoundSync(bank.encode(), volume, soundsEnabled)
             }

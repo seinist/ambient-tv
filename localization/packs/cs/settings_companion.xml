@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_companion_hint">Párujte zařízení, ovládejte televizor, přenášejte účty a nastavení a nastavujte připojení.</string>
+    <string name="settings_companion_devices">Zařízení a dálkové ovládání</string>
+    <string name="settings_companion_receiver">Povolit připojení k tomuto televizoru</string>
+    <string name="settings_companion_receiver_hint">Spárovaná zařízení se mohou připojit, když je Ambient TV otevřená.</string>
+    <string name="settings_companion_transfer">Přenést účty a nastavení</string>
+    <string name="settings_companion_transfer_hint">Odesílejte účty, nastavení nebo zvuky nabídky; přijímající zařízení potvrdí import.</string>
+    <string name="settings_companion_network">Dostupnost a síť</string>
+    <string name="settings_companion_select_device">Připojení zařízení: vyberte spárované zařízení. Změny zde použijte tlačítkem „Uložit připojení“.</string>
+</resources>

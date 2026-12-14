@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">サンプルのフレーム落ち：予想フレーム数の %1$s</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · 目標 %2$s</string>
+    <string name="player_frame_drop_measured_fps">出力 %1$s FPS · フレーム落ち %2$s</string>
+    <string name="player_frame_drop_history_title">フレーム落ち · %1$d 秒</string>
+    <string name="player_frame_drop_history_estimated">推定</string>
+    <string name="player_frame_drop_history_now">現在</string>
+    <string name="player_frame_drop_history_age">−%1$d 秒</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

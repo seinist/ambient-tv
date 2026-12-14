@@ -44,6 +44,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.noSurfaceScale
 import com.ambient.tv.ui.common.transparentSurfaceColors
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 @Composable
@@ -54,7 +55,7 @@ fun ServerSelectScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val initialFocus = remember { FocusRequester() }
-    LaunchedEffect(state.servers, state.activeServerId) { delay(70); runCatching { initialFocus.requestFocus() } }
+    LaunchedEffect(state.servers, state.activeServerId) { delay(70); runBestEffort { initialFocus.requestFocus() } }
     val initialServerId = state.servers.firstOrNull { it.id == state.activeServerId }?.id ?: state.servers.firstOrNull()?.id
     Box(Modifier.fillMaxSize().then(if (com.ambient.tv.ui.common.LocalHomeBackgroundVisible.current) Modifier else Modifier.background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color.Black)))), contentAlignment = Alignment.Center) {
         Column(
@@ -79,7 +80,7 @@ fun ServerSelectScreen(
             DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvActionButton(text = stringResource(R.string.server_manage), onClick = onSettings, modifier = if (state.servers.isEmpty()) Modifier.focusRequester(initialFocus) else Modifier)
                 state.servers.firstOrNull { it.id == state.activeServerId }?.let {
-                    TvActionButton(text = stringResource(R.string.server_use_last), onClick = onContinue, selected = true)
+                    TvActionButton(text = stringResource(R.string.server_use_last), onClick = onContinue, prominent = true)
                 }
             }
         }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s（ダウンロード）</string>
+    <string name="settings_language_downloading">%1$s（ダウンロード中…）</string>
+    <string name="settings_language_pack_outdated">一部のテキストは言語パックより新しいため、言語パックが更新されるまで英語で表示されます。</string>
+    <string name="settings_language_pack_file">ファイルから言語パックをインストール</string>
+    <string name="settings_language_pack_file_hint">このデバイス、USB ストレージ、または「ファイル」のソースから言語パック（ambient-tv-lang-….zip）をダウンロードせずにインストールします。</string>
+    <string name="settings_language_pack_file_title">言語パックを選択</string>
+    <string name="settings_language_pack_file_empty">フォルダーまたは言語パック（.zip）がありません。</string>
+    <string name="feedback_language_pack_installed">言語パック %1$s をインストールしました</string>
+    <string name="feedback_language_pack_unavailable">%1$s の言語パックはまだありません</string>
+    <string name="feedback_language_pack_invalid">このアプリの言語パックではありません</string>
+</resources>

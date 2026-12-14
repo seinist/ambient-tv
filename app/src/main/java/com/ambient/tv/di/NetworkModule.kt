@@ -83,6 +83,8 @@ object NetworkModule {
         // /identity answers without a token; every other call shows whether the token works.
         .addInterceptor(com.ambient.tv.data.remote.LoginStateInterceptor({ it.startsWith("/identity") }) { accepted ->
             preferences.plexLoginVerified = accepted
+            // Remembered so the app can say which sign-in needs attention (see LoginProblems).
+            preferences.activeServerId?.let { preferences.setLoginRejected(com.ambient.tv.data.local.plexLoginKey(it), !accepted) }
         })
         .apply {
             if (BuildConfig.DEBUG) {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">Wywołania zwrotne renderowania</string>
+    <string name="moonlight_perf_released_fps">Wyjście dekodera</string>
+    <string name="moonlight_perf_rtt">RTT sieci</string>
+    <string name="moonlight_perf_target_fps">Docelowa kadencja</string>
+    <string name="moonlight_perf_received_fps">Odebrane klatki</string>
+    <string name="moonlight_perf_network_gap">Braki klatek w sieci</string>
+    <string name="moonlight_perf_input_rejected">Odrzucone wejścia / interwał</string>
+    <string name="moonlight_perf_output_discarded">Odrzucone wyjścia / interwał</string>
+    <string name="moonlight_perf_rtt_variance">Wariancja RTT</string>
+    <string name="moonlight_perf_underruns">Niedobory danych audio / interwał</string>
+    <string name="moonlight_perf_decoder">Dekoder</string>
+    <string name="moonlight_perf_input_path">Wejście dekodera</string>
+    <string name="moonlight_perf_assembly">Składanie klatek p95</string>
+    <string name="moonlight_perf_release">Zwalnianie dekodera p95</string>
+    <string name="moonlight_perf_presentation">Wywołanie zwrotne renderowania p95</string>
+    <string name="moonlight_perf_dispatch">Wysyłanie wejścia p95</string>
+    <string name="moonlight_perf_video_queue">Kolejka wideo (klatki)</string>
+    <string name="moonlight_perf_input_queue">Kolejka wejścia</string>
+    <string name="moonlight_perf_audio_queue">Szacowana kolejka audio</string>
+    <string name="moonlight_perf_output_discard_share">Udział odrzuconych wyjść dekodera</string>
+    <string name="moonlight_perf_callback_deficit">Deficyt kadencji wywołań zwrotnych renderowania</string>
+</resources>

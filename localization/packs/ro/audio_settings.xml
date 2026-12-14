@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">Transmitere directă (passthrough)</string>
+    <string name="audio_profile_hdmi">HDMI (TV sau receptor)</string>
+    <string name="audio_profile_reason_hdmi">Sunetul iese din acest dispozitiv prin HDMI. Android nu poate distinge între un televizor și un receptor conectat, așa că profilul HDMI se aplică ambelor. Formatele și canalele depind întotdeauna de dispozitivul conectat.</string>
+    <string name="audio_profile_reason_arc">Sunetul ajunge la o bară de sunet sau la un receptor prin HDMI ARC sau eARC. Formatele și canalele depind de acel dispozitiv.</string>
+    <string name="audio_profile_reason_speaker">Sunetul este redat prin difuzoarele televizorului.</string>
+    <string name="audio_profile_reason_personal">Sunetul este transmis către căști sau prin Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">Se aplică profilul TV. Formatele și canalele depind de ieșirea curentă.</string>
+    <string name="audio_unsupported">Audio neacceptat</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">Server multimedia</string>
+    <string name="audio_unsupported_hint">Pentru sunetul pe care ieșirea nu îl poate reda direct.</string>
+</resources>

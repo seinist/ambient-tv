@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">PCM เท่านั้น</string>
+    <string name="player_local_audio_failed">ไม่สามารถเล่นเสียงในเครื่องด้วยตัวเล่นที่พร้อมใช้งานและรูปแบบวิดีโอนี้ ลองแทร็กเสียงอื่นหรือเปลี่ยนเอาต์พุตเสียง ไม่ได้ขอให้เซิร์ฟเวอร์แปลงรหัส</string>
+    <string name="player_video_compatibility_failed">ไม่สามารถเล่นวิดีโอในเครื่อง และสตรีมที่เข้ากันได้จากเซิร์ฟเวอร์ล้มเหลวหรือไม่พร้อมใช้งาน</string>
+    <string name="notice_audio_ac3_conversion">เซิร์ฟเวอร์สื่อแปลงแทร็กเสียงที่เลือกเป็น AC3 ส่วนวิดีโอยังคัดลอกได้โดยไม่ต้องเข้ารหัสใหม่</string>
+    <string name="notice_audio_local_ac3_conversion">กำลังแปลงเสียงเป็น AC3 บนอุปกรณ์นี้สำหรับเอาต์พุตปัจจุบัน</string>
+    <string name="notice_audio_aac_conversion">AC3 ไม่พร้อมใช้งานหรือล้มเหลว กำลังลองสตรีมเสียง AAC ที่เข้ากันได้</string>
+    <string name="notice_audio_conversion_failed">การแปลงเสียงล้มเหลว ลองแทร็กเสียงอื่นหรือลองอีกครั้ง มีตัวเลือก AAC เมื่อพร้อมใช้งาน</string>
+    <string name="player_audio_ac3_failed">ไม่สามารถเล่นเสียง AC3 ได้ ลอง AAC หรือเลือกแทร็กเสียงอื่น</string>
+    <string name="player_audio_conversion_failed">ไม่สามารถสร้างสตรีมเสียงที่เข้ากันได้ ลองแทร็กเสียงอื่นหรือลองอีกครั้ง</string>
+    <string name="player_try_aac">ลอง AAC</string>
+</resources>

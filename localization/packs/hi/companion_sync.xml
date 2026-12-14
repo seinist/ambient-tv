@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">डेटा ट्रांसफ़र करें</string>
+    <string name="sync_no_devices">अभी कोई डिवाइस पेयर नहीं है। पहले दोनों डिवाइस पेयर करें।</string>
+    <string name="sync_accounts">केवल खाते और स्रोत</string>
+    <string name="sync_all">सेटिंग्स + खाते और स्रोत</string>
+    <string name="sync_sounds">केवल मेनू की ध्वनियाँ</string>
+    <string name="sync_select_all">WireGuard को छोड़कर सभी</string>
+    <string name="sync_select_none">सभी का चयन हटाएँ</string>
+    <string name="sync_save_first">पहले लंबित सेटिंग्स सहेजें। सहेजा गया कॉन्फ़िगरेशन ट्रांसफ़र होता है।</string>
+    <string name="sync_waiting">प्राप्त करने वाले डिवाइस पर पुष्टि की प्रतीक्षा है।</string>
+    <string name="sync_profiles_omitted">शीर्षक और सीरीज़ के चित्र प्रोफ़ाइल ट्रांसफ़र के लिए बहुत बड़े थे और इस डिवाइस पर रह गए; प्राप्त करने वाला डिवाइस अपने प्रोफ़ाइल रखता है।</string>
+    <string name="sync_another">एक और ट्रांसफ़र</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Hanya PCM</string>
+    <string name="player_local_audio_failed">Audio tidak dapat diputar secara lokal dengan pemutar yang tersedia dan format video ini. Coba trek audio lain atau ubah keluaran audio. Transkode server tidak diminta.</string>
+    <string name="player_video_compatibility_failed">Video tidak dapat diputar secara lokal dan aliran kompatibel dari server gagal atau tidak tersedia.</string>
+    <string name="notice_audio_ac3_conversion">Server media mengonversi trek audio yang dipilih ke AC3; video tetap dapat disalin tanpa pengodean ulang.</string>
+    <string name="notice_audio_local_ac3_conversion">Mengonversi audio ke AC3 di perangkat ini untuk keluaran saat ini.</string>
+    <string name="notice_audio_aac_conversion">AC3 tidak tersedia atau gagal. Mencoba aliran audio AAC yang kompatibel.</string>
+    <string name="notice_audio_conversion_failed">Konversi audio gagal. Coba trek audio lain atau coba lagi; AAC ditawarkan jika tersedia.</string>
+    <string name="player_audio_ac3_failed">Audio AC3 tidak dapat diputar. Coba AAC atau pilih trek audio lain.</string>
+    <string name="player_audio_conversion_failed">Aliran audio yang kompatibel tidak dapat dibuat. Coba trek audio lain atau coba lagi.</string>
+    <string name="player_try_aac">Coba AAC</string>
+</resources>

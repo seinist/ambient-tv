@@ -57,10 +57,10 @@ object DirectAvDiagnostics {
             } else {
                 context.getString(R.string.diag_pcm)
             }
-            val mode = planMode?.let { " · ${modeLabel(context, it)}" }.orEmpty()
+            val mode = planMode?.let { " · ${context.getString(R.string.audio_route_output_plan)}: ${modeLabel(context, it)}" }.orEmpty()
             return "$name → $output ($format)$mode"
         }
-        planMode?.let { return "$name · ${modeLabel(context, it)}" }
+        planMode?.let { return "$name · ${context.getString(R.string.audio_route_output_plan)}: ${modeLabel(context, it)}" }
         if (!enabled) return context.getString(R.string.diag_pcm_codec, name)
         if (!AudioPassthroughPolicy.isBitstreamCodec(codec)) return context.getString(R.string.diag_pcm_codec, name)
         val decision = AudioPassthroughPolicy.assess(context, enabled, codec)

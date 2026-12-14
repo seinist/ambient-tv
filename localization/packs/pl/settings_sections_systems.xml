@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Źródła i sieć</string>
+    <string name="settings_system_tunnel_import">Importuj konfigurację</string>
+    <string name="settings_system_tunnel_status">Tunel i stan</string>
+    <string name="settings_system_server_account">Serwery i logowanie</string>
+    <string name="settings_system_connection_start">Połączenie i uruchamianie</string>
+    <string name="settings_system_library_display">Biblioteka i wygląd</string>
+    <string name="settings_system_server_access">Serwer i dostęp</string>
+    <string name="settings_system_menu_home">Menu i ekran główny</string>
+    <string name="settings_system_live_playback">Odtwarzanie telewizji na żywo</string>
+    <string name="settings_system_account_setup">Konto i konfiguracja</string>
+    <string name="settings_system_device_playback">Urządzenie i odtwarzanie</string>
+    <string name="settings_system_menu_display">Menu i wygląd</string>
+    <string name="settings_system_playback">Odtwarzanie</string>
+    <string name="settings_system_menu_start">Menu i sekcja początkowa</string>
+    <string name="settings_system_video_quality">Jakość wideo</string>
+    <string name="settings_system_network_buffer">Sieć i buforowanie</string>
+    <string name="settings_system_account_devices">Konto i łączenie urządzeń</string>
+    <string name="settings_system_sources_devices">Źródła i urządzenia</string>
+    <string name="settings_system_wake_servers">Wybudź serwery</string>
+    <string name="settings_system_wake_behaviour">Działanie Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Odbiornik i nazwa urządzenia</string>
+    <string name="settings_system_receiver_access">Dostęp i zaufani nadawcy</string>
+    <string name="settings_system_connection_pairing">Połączenie i parowanie</string>
+    <string name="settings_system_receiver_background">Odbiornik i uruchamianie w tle</string>
+    <string name="settings_system_connection_network">Połączenie i sieć</string>
+    <string name="settings_system_wake_device">Wybudź to urządzenie</string>
+    <string name="settings_system_paired_tvs">Sparowane telewizory</string>
+    <string name="settings_system_device_management">Zarządzaj urządzeniem</string>
+    <string name="settings_system_playlists_sources">Listy odtwarzania i źródła</string>
+    <string name="settings_system_source">Źródło</string>
+    <string name="settings_system_programme_guide">Przewodnik po programach</string>
+    <string name="settings_system_connection_options">Opcje połączenia</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">連線至電視</string>
+    <string name="companion_pair_phone">配對手機</string>
+    <string name="companion_tv_only_hint">在手機上開啟 Companion 並掃描 QR 碼。此電視接收連線，不搜尋其他電視。</string>
+    <string name="companion_role_required">不支援此裝置角色。請更新兩部裝置上的應用程式，並將手機連線至電視。</string>
+</resources>

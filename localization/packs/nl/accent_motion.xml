@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">Lichtbeweging</string>
+    <string name="settings_accent_gesture_breath">Ademen</string>
+    <string name="settings_accent_gesture_breath_hint">Rand en vlak ademen één keer op.</string>
+    <string name="settings_accent_gesture_brushed">Haarlijnband</string>
+    <string name="settings_accent_gesture_brushed_hint">Een zachte band glijdt omlaag over fijne haarlijnen.</string>
+    <string name="settings_accent_gesture_engraving">Gegraveerd licht</string>
+    <string name="settings_accent_gesture_engraving_hint">Een voorbijtrekkend licht onthult fijne gegraveerde golven.</string>
+    <string name="settings_accent_gesture_flash">Flits</string>
+    <string name="settings_accent_gesture_flash_hint">Een snelle, smalle lichtflits.</string>
+    <string name="settings_accent_gesture_glint">Randglinstering</string>
+    <string name="settings_accent_gesture_glint_hint">Een glinstering loopt langs de bovenrand.</string>
+    <string name="settings_accent_gesture_gloss">Glansstreep</string>
+    <string name="settings_accent_gesture_gloss_hint">Een smalle streep glijdt langs de bovenste weerspiegeling.</string>
+    <string name="settings_accent_gesture_halo">Halo</string>
+    <string name="settings_accent_gesture_halo_hint">Een halo rond het element pulseert zachtjes.</string>
+    <string name="settings_accent_gesture_iridescence">Kleurenspel</string>
+    <string name="settings_accent_gesture_iridescence_hint">Naburige tinten van de accentkleur bewegen rond de rand.</string>
+    <string name="settings_accent_gesture_lamp">Lampreflectie</string>
+    <string name="settings_accent_gesture_lamp_hint">Een zachte lampreflectie dwaalt langs de bovenkant.</string>
+    <string name="settings_accent_gesture_material">Passend bij materiaal</string>
+    <string name="settings_accent_gesture_material_hint">Elk materiaal gebruikt een eigen beweging, hier: %1$s.</string>
+    <string name="settings_accent_gesture_nap">Fluweelstreek</string>
+    <string name="settings_accent_gesture_nap_hint">Eerst schaduw, dan licht dat eroverheen strijkt, zoals bij het borstelen van fluweel.</string>
+    <string name="settings_accent_gesture_sheen">Glans</string>
+    <string name="settings_accent_gesture_sheen_hint">Een brede, zachte glans glijdt erlangs.</string>
+    <string name="settings_accent_gesture_smoke">Rooksluier</string>
+    <string name="settings_accent_gesture_smoke_hint">Een zachte sluier zonder randen drijft voorbij.</string>
+    <string name="settings_accent_gesture_spark">Randvonk</string>
+    <string name="settings_accent_gesture_spark_hint">Eén vonk loopt eenmaal rond de rand.</string>
+    <string name="settings_accent_gesture_sparkle">Fonkeling</string>
+    <string name="settings_accent_gesture_sparkle_hint">Hoeken en vlakken fonkelen na elkaar op.</string>
+    <string name="settings_accent_motion">Accentanimaties</string>
+    <string name="settings_accent_motion_ambient">Sfeervol</string>
+    <string name="settings_accent_motion_ambient_hint">Rustige materiaaleffecten met langere pauzes op actieve elementen.</string>
+    <string name="settings_accent_motion_focus">Bij focus</string>
+    <string name="settings_accent_motion_focus_hint">Eén subtiel materiaaleffect bij focus en bij het openen van de afspeelbalk.</string>
+    <string name="settings_accent_motion_off">Uit</string>
+    <string name="settings_accent_motion_off_hint">Geen extra materiaalanimaties.</string>
+    <string name="settings_accent_motion_unavailable">Actief bij Interface → Maximale prestaties. Je keuze blijft behouden.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Bu dönüştürme MPV gerektirir. Burada yalnızca PCM veya medya sunucusunu seçin.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC bu çıkışı 5.1 ile sınırlayamaz. Stereo sınırı korur.</string>
+    <string name="audio_pcm_channels">PCM kanalları</string>
+    <string name="audio_pcm_channels_hint">Yalnızca dönüştürülmüş ses için, doğrudan çıkış için değil.</string>
+    <string name="audio_channel_mix">Kanal karıştırma / downmix</string>
+    <string name="audio_ac3_no_route">Kullanılamıyor. Çıkışın biçimi desteklemesi gerekir.</string>
+    <string name="audio_ac3_no_passthrough">Doğrudan çıkış gerekir. Ses çıkışını Otomatik olarak ayarlayın.</string>
+    <string name="audio_ac3_multichannel_pcm">Çok kanallı ses değişmeden kalır. Dönüştürme stereo sese uygulanır.</string>
+    <string name="audio_ac3_no_encoder">Yüklü oynatıcılarla AC3 kod dönüştürme kullanılamıyor.</string>
+</resources>

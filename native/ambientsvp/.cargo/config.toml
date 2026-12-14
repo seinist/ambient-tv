@@ -1,0 +1,7 @@
+# open-svpflow (pinned rev) uses `_mm_unpacklo_epi64` in its SSE2 path but only
+# imports it when SSSE3 or AVX2 is enabled, so a baseline x86-64 host build fails.
+# Every x86_64 Android ABI device and every CI runner supports SSSE3. CI sets the
+# same flag through RUSTFLAGS; this file makes local `cargo test` behave identically.
+# Remove once upstream gates the import like the function.
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-feature=+ssse3"]

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Livestream is nog niet begonnen</string>
+    <string name="youtube_live_planned">Gepland</string>
+    <string name="youtube_live_start_at">Gepland: %1$s</string>
+    <string name="youtube_live_countdown">Begint over %1$s</string>
+    <string name="youtube_live_delayed">De stream is nog niet begonnen. De geplande starttijd is verstreken.</string>
+    <string name="youtube_live_unknown_time">De stream is nog niet live. Er is geen starttijd beschikbaar.</string>
+    <string name="youtube_live_wait">Wachten op start</string>
+    <string name="youtube_live_stop_waiting">Stoppen met wachten</string>
+    <string name="youtube_live_check">Opnieuw controleren</string>
+    <string name="youtube_live_checking">Stream controleren…</string>
+    <string name="youtube_live_waiting_hint">Zolang dit scherm geopend is, controleren we elke 30 seconden en starten we het afspelen zodra de stream beschikbaar is.</string>
+    <string name="youtube_live_check_failed">De stream kon niet worden gecontroleerd. Probeer het opnieuw.</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Layar</string>
+    <string name="moonlight_display_refresh">Sesuaikan laju penyegaran layar</string>
+    <string name="moonlight_display_output">Keluaran layar fisik</string>
+    <string name="moonlight_display_system">Default sistem</string>
+    <string name="moonlight_display_stream">Otomatis · resolusi aliran</string>
+    <string name="moonlight_display_full">Otomatis · resolusi layar penuh</string>
+    <string name="moonlight_display_performance">Otomatis · kinerja (hingga 1080p)</string>
+    <string name="moonlight_display_double">Utamakan laju penyegaran ganda</string>
+    <string name="moonlight_display_off">Nonaktif</string>
+    <string name="moonlight_display_on">Aktif</string>
+    <string name="moonlight_display_unavailable">Mode tersimpan tidak tersedia</string>
+    <string name="moonlight_display_hint">Berlaku pada koneksi berikutnya. Resolusi dan laju frame aliran tetap sama. Mode yang tidak didukung menggunakan alternatif yang aman; pengaturan layar sebelumnya dipulihkan saat keluar.</string>
+    <string name="moonlight_display_switching">Menyesuaikan layar…</string>
+    <string name="moonlight_display_fallback">Mode layar yang diminta tidak tersedia; menggunakan keluaran saat ini.</string>
+    <string name="moonlight_display_actual">Keluaran layar: %1$s</string>
+    <string name="moonlight_display_source">Permintaan aliran: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Tidak diketahui</string>
+</resources>

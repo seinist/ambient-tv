@@ -10,7 +10,7 @@
     {
       "core": "nestopia",
       "repo": "https://github.com/libretro/nestopia",
-      "commit": "39e4b456cea6f5e962ce3e65bcdcd7313711a905",
+      "commit": "d613c2c38f6d30aea69394f62d26a45a8a0932dc",
       "build": "ndk",
       "jni": "libretro"
     },
@@ -24,14 +24,14 @@
     {
       "core": "gambatte",
       "repo": "https://github.com/libretro/gambatte-libretro",
-      "commit": "138bcbbf311300a271896bf93a76370c72cab339",
+      "commit": "b14881d382d251c75dcf465ccc9e0f1e1bb39ca9",
       "build": "ndk",
       "jni": "libgambatte/libretro"
     },
     {
       "core": "mgba",
       "repo": "https://github.com/libretro/mgba",
-      "commit": "7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6",
+      "commit": "1cf9aba08f86ce07e855cb255bfc254c56e24cd8",
       "build": "cmake",
       "args": "-DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON"
     },
@@ -45,7 +45,7 @@
     {
       "core": "mednafen_pce_fast",
       "repo": "https://github.com/libretro/beetle-pce-fast-libretro",
-      "commit": "4cf066e22533186d0cfad85a0fec2aced93e4e29",
+      "commit": "2e08e70fdb558ad865b738d48ffab5b03c4716e7",
       "build": "ndk",
       "jni": "."
     },
@@ -95,7 +95,7 @@
     {
       "core": "pcsx_rearmed",
       "repo": "https://github.com/libretro/pcsx_rearmed",
-      "commit": "830e0d7cc37e0437efca0298a1de2664ce007586",
+      "commit": "921faa093e588c892d702b96419af2196f3d08dc",
       "build": "ndk",
       "jni": "."
     },
@@ -173,7 +173,7 @@
     {
       "core": "parallel_n64",
       "repo": "https://github.com/libretro/parallel-n64",
-      "commit": "70c9ba647996782b17fa1bd90e8e13d51482ff5d",
+      "commit": "85e2bd30f124844679ff61c01234d4106d595c0b",
       "build": "ndk",
       "jni": "."
     },
@@ -187,10 +187,334 @@
     {
       "core": "mednafen_psx_hw",
       "repo": "https://github.com/libretro/beetle-psx-libretro",
-      "commit": "fb70b69a1aef1f60d9fc139ab7df34a5742ccdfd",
+      "commit": "03f47c07e409c0c3ab4b8127fc0f26ba4ac74df6",
       "build": "ndk",
       "jni": ".",
       "env": "HAVE_HW=1"
+    },
+    {
+      "core": "melondsds",
+      "repo": "https://github.com/JesseTG/melonds-ds",
+      "commit": "f394adbacb5722ee97c1b37c8064da9a25818310",
+      "build": "cmake",
+      "args": "-Wno-deprecated",
+      "melonds_engine": {
+        "repo": "https://github.com/JesseTG/melonDS",
+        "update_ref": "refs/heads/jtg/fix-uninitialized-opengl",
+        "commit": "16f127dbb587a73371827ce79689c5d237c4b59b"
+      },
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86_64"
+      ],
+      "abi_args": {
+        "armeabi-v7a": "-DENABLE_JIT=OFF"
+      },
+      "cppflags": "-Wno-deprecated-declarations -Wno-unknown-attributes",
+      "extended": true
+    },
+    {
+      "core": "noods",
+      "repo": "https://github.com/jonian/libretro-noods",
+      "commit": "9a2665306927ede64f4b5c109df79f4015607dbc",
+      "build": "ndk",
+      "jni": "src/libretro",
+      "extended": true
+    },
+    {
+      "core": "citra2018",
+      "repo": "https://github.com/libretro/citra2018",
+      "commit": "95e2f06c179c8daf44fa344c206f549cf332d21b",
+      "build": "cmake",
+      "args": "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "cppflags": "-Wno-invalid-specialization",
+      "extended": true
+    },
+    {
+      "core": "panda3ds",
+      "repo": "https://github.com/wheremyfoodat/Panda3DS",
+      "commit": "b18e6586a56b4d35ac0953be6359beed93586dfe",
+      "build": "cmake",
+      "args": "-DBUILD_LIBRETRO_CORE=ON -DENABLE_USER_BUILD=ON -DENABLE_VULKAN=OFF -DENABLE_LUAJIT=OFF -DENABLE_DISCORD_RPC=OFF -DENABLE_METAL=OFF",
+      "abis": [
+        "arm64-v8a"
+      ],
+      "extended": true
+    },
+    {
+      "core": "dolphin",
+      "repo": "https://github.com/libretro/dolphin",
+      "commit": "ef51acdf9160f57da0222c2f9a705b685b5690a5",
+      "build": "cmake",
+      "args": "-DLIBRETRO=ON -DENABLE_LTO=OFF",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "extended": true
+    },
+    {
+      "core": "cemu",
+      "repo": "https://github.com/WizzardSK/cemu-libretro",
+      "commit": "290dd22993e5c0fac82346c05b8a8392aacac960",
+      "build": "cmake",
+      "args": "-DENABLE_LIBRETRO=ON -DENABLE_BLUEZ=OFF -DENABLE_FERAL_GAMEMODE=OFF -DENABLE_WAYLAND=OFF -DENABLE_DISCORD_RPC=OFF -DVCPKG_HOST_TRIPLET=x64-linux",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "abi_args": {
+        "arm64-v8a": "-DVCPKG_TARGET_TRIPLET=arm64-android",
+        "x86_64": "-DVCPKG_TARGET_TRIPLET=x64-android"
+      },
+      "extended": true
+    },
+    {
+      "core": "ppsspp",
+      "repo": "https://github.com/hrydgard/ppsspp",
+      "commit": "4c2ef00f695b623cd52edb1b872d676e9c079186",
+      "build": "cmake",
+      "args": "-DLIBRETRO=ON",
+      "extended": true
+    },
+    {
+      "core": "flycast",
+      "repo": "https://github.com/flyinghead/flycast",
+      "commit": "9f4baa92a4fb9c9390e0e04f786a4a46284847aa",
+      "build": "cmake",
+      "args": "-DLIBRETRO=ON -DUSE_OPENMP=OFF -DANDROID_STL=c++_static -DANDROID_ARM_MODE=arm -DANDROID_WEAK_API_DEFS=ON",
+      "extended": true
+    },
+    {
+      "core": "mednafen_saturn",
+      "repo": "https://github.com/libretro/beetle-saturn-libretro",
+      "commit": "7126d65b83b65b4316736434ecca2f5ff4f1a3dd",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "yabasanshiro",
+      "repo": "https://github.com/libretro/yabause",
+      "commit": "10f50efbbfed745757ce20d34ced7c80f06c68dd",
+      "build": "ndk",
+      "jni": "yabause/src/libretro",
+      "extended": true,
+      "update_ref": "refs/heads/yabasanshiro"
+    },
+    {
+      "core": "yabause",
+      "repo": "https://github.com/libretro/yabause",
+      "commit": "8926b0c6c347f8c5c755911ddb0ac695420ffbf8",
+      "build": "ndk",
+      "jni": "yabause/src/libretro",
+      "extended": true,
+      "update_ref": "refs/heads/master"
+    },
+    {
+      "core": "ymir",
+      "repo": "https://github.com/warmenhoven/Emir",
+      "commit": "8174cbbeea4070654841cdd4604361b3eee8fdd1",
+      "build": "cmake",
+      "args": "-DYmir_ENABLE_LIBRETRO=ON -DYmir_DEV_BUILD=OFF -DYmir_ENABLE_GPU_API=OFF -DYmir_AVX2=OFF",
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "extended": true
+    },
+    {
+      "core": "armsx2",
+      "repo": "https://github.com/ARMSX2/ARMSX2",
+      "commit": "bcfb7fdd66f31248555e01a447b8b63795b059b2",
+      "build": "cmake",
+      "args": "-DENABLE_LIBRETRO=ON -DENABLE_QT_UI=OFF -DENABLE_SDL_FRONTEND=OFF -DENABLE_GSRUNNER=OFF -DENABLE_TESTS=OFF -DENABLE_RECOMPILER_TEST_HOOKS=OFF -DENABLE_SETCAP=OFF -DUSE_BACKTRACE=OFF -DX11_API=OFF -DWAYLAND_API=OFF -DDISABLE_ADVANCE_SIMD=TRUE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON",
+      "abis": [
+        "arm64-v8a"
+      ],
+      "extended": true
+    },
+    {
+      "core": "vice_x64sc",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=x64sc",
+      "extended": true
+    },
+    {
+      "core": "vice_x64",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=x64",
+      "extended": true
+    },
+    {
+      "core": "vice_xscpu64",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xscpu64",
+      "extended": true
+    },
+    {
+      "core": "vice_x128",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=x128",
+      "extended": true
+    },
+    {
+      "core": "vice_xvic",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xvic",
+      "extended": true
+    },
+    {
+      "core": "vice_xplus4",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xplus4",
+      "extended": true
+    },
+    {
+      "core": "vice_xpet",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xpet",
+      "extended": true
+    },
+    {
+      "core": "vice_xcbm2",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xcbm2",
+      "extended": true
+    },
+    {
+      "core": "vice_xcbm5x0",
+      "repo": "https://github.com/libretro/vice-libretro",
+      "commit": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+      "build": "ndk",
+      "jni": ".",
+      "env": "EMUTYPE=xcbm5x0",
+      "extended": true
+    },
+    {
+      "core": "prosystem",
+      "repo": "https://github.com/libretro/prosystem-libretro",
+      "commit": "8a88014287c7a01cd568067e5a557d0a2b2a051f",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "a5200",
+      "repo": "https://github.com/libretro/a5200",
+      "commit": "40c6f2f1ad4a3145b328d5baaf010fae6c7e752b",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "prboom",
+      "repo": "https://github.com/libretro/libretro-prboom",
+      "commit": "ab781e69a8bdb1e8b086df960b09a786f69850f1",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "tyrquake",
+      "repo": "https://github.com/libretro/tyrquake",
+      "commit": "956701d7ddddeb57f3ace660482c053c78c07418",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "058bbf257d0e517426ba445dd2d47b3a90a5c977",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "pokemini",
+      "repo": "https://github.com/libretro/pokemini",
+      "commit": "132111b76343559860532a1ccc094f93f1ed5650",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "freeintv",
+      "repo": "https://github.com/libretro/FreeIntv",
+      "commit": "23fdc03330c31dc7c866ef216a74baf25e4095e5",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "virtualjaguar",
+      "repo": "https://github.com/libretro/virtualjaguar-libretro",
+      "commit": "4e27ea44da58978d7f02a68a4d6bf36553cc25a2",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "opera",
+      "repo": "https://github.com/libretro/opera-libretro",
+      "commit": "973f5dd1b9a85b9631c837c3de91bfac976487c7",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vecx",
+      "repo": "https://github.com/libretro/libretro-vecx",
+      "commit": "dccff5402a16d1ea7c112095a8e42632bf149506",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "o2em",
+      "repo": "https://github.com/libretro/libretro-o2em",
+      "commit": "679d6fec04963f6e70a7ec217e3d0ebb1fe472fc",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "gearcoleco",
+      "repo": "https://github.com/drhelius/Gearcoleco",
+      "commit": "c28eef512062b8fabecd016eab44764e9cc60b1e",
+      "build": "ndk",
+      "jni": "platforms/libretro",
+      "extended": true
     }
   ]
 }

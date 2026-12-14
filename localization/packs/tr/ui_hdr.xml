@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">Sistem HDR dönüşümü (deneysel)</string>
+    <string name="hdr_conversion_experiment_bypass">Bu oynatma için atla</string>
+    <string name="hdr_conversion_experiment_failed">Sistem HDR dönüşümü geçersiz kılma işlemi başarısız oldu. HDR tanılamasına bakın.</string>
+    <string name="hdr_conversion_experiment_hint">Geçerli oynatma için HDR ister. Oynatma kapandığında özgün ayar geri yüklenir.</string>
+    <string name="sdr_hdr_reason_android">SDR’den HDR’ye dönüşüm Android 14 veya üzerini gerektirir.</string>
+    <string name="sdr_hdr_reason_auto">SDR’den HDR’ye dönüşüm Otomatik HDR yüzey modunu gerektirir.</string>
+    <string name="sdr_hdr_reason_brightness">SDR’den HDR’ye: Ekran parlaklığı bilgisi eksik veya yetersiz.</string>
+    <string name="sdr_hdr_reason_budget">SDR’den HDR’ye: OpenGL burada en fazla 60 fps’de 1080p’yi destekler.</string>
+    <string name="sdr_hdr_reason_display">SDR’den HDR’ye: Geçerli ekran modu için HDR10 desteği doğrulanmadı.</string>
+    <string name="sdr_hdr_reason_filters">SDR’den HDR’ye: Etkin işleme veya renk profilleri dönüşümle uyumsuz.</string>
+    <string name="sdr_hdr_reason_output">SDR’den HDR’ye: MPV için Vulkan, VLC için Android/OpenGL çıkışı gerekir.</string>
+    <string name="sdr_hdr_reason_path">SDR’den HDR’ye: Bu kaynak veya çıkış için kullanılamıyor ya da bir hatadan sonra devre dışı bırakıldı.</string>
+    <string name="sdr_hdr_reason_reduced">Azaltılmış video efektleri etkinken SDR’den HDR’ye dönüşüm kullanılamaz.</string>
+    <string name="sdr_hdr_reason_source">SDR’den HDR’ye: Giriş HDR veya uyumlu SDR olduğu doğrulanmadı.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR’den HDR’ye: Vulkan çıkışı HDR10’u desteklemiyor.</string>
+    <string name="sdr_hdr_reason_waiting">SDR’den HDR’ye: Bağlı bir video çıkışı ve tanımlanmış bir kaynak bekleniyor.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR’den HDR’ye: Ekran geniş renk gamı bildirmiyor.</string>
+    <string name="sdr_to_hdr_restore_failed">Özgün renk çıkışı geri yüklenemediği için video oynatma durduruldu.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Daha yüksek değer daha keskindir ancak çok daha fazla GPU gücü gerektirir; Düşük performans modu bunu 720p ile sınırlar.</string>
+    <string name="settings_sdr_to_hdr">SDR videoyu HDR’ye dönüştür</string>
+    <string name="settings_sdr_to_hdr_active">SDR’den HDR’ye: dönüşüm etkin; fiziksel ekranın HDR modu bilinmiyor</string>
+    <string name="settings_sdr_to_hdr_failed">SDR’den HDR’ye: bir hatadan sonra devre dışı bırakıldı</string>
+    <string name="settings_sdr_to_hdr_hint">Uygun SDR videoları HDR TV’de daha parlak gösterir. Full HD’ye kadar, Dolby Vision ile değil.</string>
+    <string name="settings_sdr_to_hdr_nits">SDR→HDR hedef parlaklığı</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Otomatik veya 300–600 nit. Parlaklığı TV sınırlar.</string>
+    <string name="settings_sdr_to_hdr_off">SDR’den HDR’ye: kapalı</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR’den HDR’ye: bu oynatma için kullanılamıyor</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR’den HDR’ye: hazırlanıyor</string>
+    <string name="settings_ui_hdr">HDR arayüz</string>
+    <string name="settings_ui_hdr_auto">Otomatik</string>
+    <string name="settings_ui_hdr_default">Arayüz: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Arayüz: SDR. HDR arayüz yalnızca “Arayüz çözünürlüğü: Sistem varsayılanı” ile kullanılabilir. Video çıkışı bundan bağımsızdır.</string>
+    <string name="settings_ui_hdr_failed">Arayüz: HDR bir hatadan sonra devre dışı bırakıldı</string>
+    <string name="settings_ui_hdr_force">Her zaman HDR</string>
+    <string name="settings_ui_hdr_hint">Otomatik, arayüzü HDR oynatmaya uyarlar. Her zaman HDR, desteklenen ekranlarda HDR kullanır; Her zaman SDR, arayüz HDR’sini devre dışı bırakır.</string>
+    <string name="settings_ui_hdr_requested">Arayüz: HDR istendi</string>
+    <string name="settings_ui_hdr_requested_reported">Arayüz: HDR istendi · bildirilen ekran payı %1$.2f× · arayüz kazancı %2$.2f× (HDMI doğrulanmadı)</string>
+    <string name="settings_ui_hdr_requested_unknown">Arayüz: HDR istendi · ekran payı bilinmiyor</string>
+    <string name="settings_ui_hdr_sdr">Her zaman SDR</string>
+</resources>

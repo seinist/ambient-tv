@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">Menunggu VPN</string>
+    <string name="notice_waiting_for_network">Menunggu jaringan</string>
+    <string name="notice_wake_cancelled">Upaya membangunkan dibatalkan</string>
+    <string name="notice_vpn_failed_reason">Koneksi VPN gagal: %1$s</string>
+</resources>

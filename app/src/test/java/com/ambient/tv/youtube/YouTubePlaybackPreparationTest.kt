@@ -19,6 +19,90 @@ class YouTubePlaybackPreparationTest {
     private fun stream(live: Boolean = false) = YouTubePlayback("video", "SmartTube", uri = "https://fixture.invalid/video.mpd", isLive = live)
     private fun metadata(id: String = "video") = YouTubeMetadata(id, "Title", durationMs = 120_000, percentWatched = 25)
 
+    @Test fun networkPreparationCanFinishWhileProgressStoreIsSuspended() = runBlocking {
+        val networkReady = CompletableDeferred<Unit>()
+        val sqlReady = CompletableDeferred<Unit>()
+        val published = CompletableDeferred<YouTubePlayback>()
+        val id = "prepare-suspended-sql-resume"
+        val loader = launch {
+            val result = prepareYouTubePlayback(null, { null }, {
+                val resolved = stream().copy(videoId = id, durationMs = 120_000)
+                networkReady.complete(Unit)
+                youtubeAfterProgressReady({ sqlReady.await() }) { resolved }
+            })
+            published.complete(result)
+        }
+        try {
+            withTimeout(2000) { networkReady.await() }
+            assertFalse(published.isCompleted)
+            YouTubeLocalProgress.observeRemote(id, 40)
+            sqlReady.complete(Unit)
+            assertEquals(48_000L, withTimeout(2000) { published.await() }.resumeMs)
+        } finally {
+            loader.cancel()
+            loader.join()
+        }
+    }
+
+    @Test fun cancelledOrFailedProgressBarrierDoesNotCommitLiveState() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        var committed = false
+        val loader = launch {
+            youtubeAfterProgressReady({ entered.complete(Unit); awaitCancellation() }) {
+                committed = true
+            }
+        }
+        withTimeout(2000) { entered.await() }
+        loader.cancel()
+        loader.join()
+        assertFalse(committed)
+        try {
+            youtubeAfterProgressReady({ throw IllegalStateException("SQL failed") }) {
+                committed = true
+            }
+            fail("Expected readiness failure")
+        } catch (error: IllegalStateException) {
+            assertEquals("SQL failed", error.message)
+        }
+        assertFalse(committed)
+    }
+
+    @Test fun accountTransitionsGuardBothInitialResolutionAndRenewal() {
+        val engine = java.io.File("src/main/java/com/ambient/tv/youtube/SmartTubeEngine.kt").readText()
+        val playback = engine.substringAfter("suspend fun playback(").substringBefore("private fun playbackAdaptivePair(")
+        assertTrue(playback.contains("val accountVersion = captureAccountState()"))
+        assertTrue(playback.contains("checkActive = { caller.ensureActive(); checkAccountState(accountVersion) }"))
+        assertTrue(playback.contains("checkAccountState(accountVersion)\n                    playbackFormatInfos[videoId] = info"))
+        val signOut = engine.substringAfter("suspend fun signOut()").substringBefore("fun exportAccounts(")
+        assertTrue(signOut.contains("beginAccountTransition()"))
+        assertTrue(signOut.contains("finally {"))
+        assertTrue(signOut.contains("endAccountTransition()"))
+        val oauth = engine.substringAfter("val onComplete = rxProxy(\"io.reactivex.functions.Action\")")
+        assertTrue(oauth.substringBefore("val subscription =").contains("invalidateAccountPlaybackState()"))
+    }
+
+    @Test fun originalAccountEpochReachesAllRendererRenewalAndHistoryBoundaries() {
+        val root = java.io.File("src/main/java/com/ambient/tv")
+        val engine = root.resolve("youtube/SmartTubeEngine.kt").readText()
+        val renewal = engine.substringAfter("suspend fun renewStreamUrl(").substringBefore("private var formatClientRestored")
+        assertTrue(renewal.contains("expectedAccountVersion = accountVersion"))
+        assertTrue(renewal.contains("!isPlaybackAccountCurrent(accountVersion)"))
+        val screen = root.resolve("ui/youtube/YouTubePlayerScreen.kt").readText()
+        assertTrue(screen.contains("renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)"))
+        assertEquals(2, Regex("YouTubeStreamRelay.url\\(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion\\)").findAll(screen).count())
+        for (renderer in listOf("Mpv", "Vlc")) {
+            val view = root.resolve("ui/player/backend/${renderer}PlaybackView.kt").readText()
+            val key = view.substringAfter("val key = listOf(").substringBefore("val controller = remember")
+            assertTrue(key.contains("accountStateVersion"))
+            assertFalse(key.contains("startupTraceNs"))
+        }
+        val history = engine.substringAfter("suspend fun updateHistory(").substringBefore("private fun reportWatchTime(")
+        assertTrue(history.indexOf("YouTubeLocalProgress.record(") < history.indexOf("!isPlaybackAccountCurrent(accountVersion)"))
+        assertTrue(history.contains("if (reported || !isPlaybackAccountCurrent(accountVersion)) return@io"))
+        assertTrue(root.resolve("ui/player/PlaybackService.kt").readText()
+            .contains("accountVersion = (metadata.resumeState as? YouTubePlayback)?.accountStateVersion"))
+    }
+
     @Test fun cachedDetailStartsWithoutAnotherMetadataRequestAndRetainsResume() = runBlocking {
         val result = prepareYouTubePlayback(metadata(), { error("Duplicate metadata request") }, { stream() })
         assertEquals("Title", result.title); assertEquals(30_000L, result.resumeMs)

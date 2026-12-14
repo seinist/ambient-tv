@@ -249,6 +249,24 @@ class WeatherRepositoryTest {
         }
     }
 
+    @Test fun manualRetryAfterAFailedAttemptIsNotSwallowedByTheCoalescingWindow() = runBlocking {
+        fixture { chain, attempt -> if (attempt == 1) response(chain, 503) else response(chain) }.use { fixture ->
+            val failed = fixture.repository.refresh(force = true)
+            assertEquals(WeatherError.UNAVAILABLE, failed?.error)
+            // An automatic consumer (header/screensaver) right after the failure stays coalesced.
+            assertNull(fixture.repository.refresh(force = true))
+            assertEquals(1, fixture.requests.get())
+            // The error panel's Retry / the Reload chip must really request again.
+            val retried = fixture.repository.refresh(force = true, manual = true)
+            assertEquals(place, retried?.data?.location)
+            assertNull(retried?.error)
+            assertEquals(2, fixture.requests.get())
+            // A double press directly after that success does not hit the provider again.
+            assertNull(fixture.repository.refresh(force = true, manual = true))
+            assertEquals(2, fixture.requests.get())
+        }
+    }
+
     @Test fun changingTheForecastLocationAndUnitsDoesNotCancelIndependentGeocoding() = runBlocking {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)

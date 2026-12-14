@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_system_sources_network">Источники и сеть</string>
+    <string name="settings_system_tunnel_import">Импорт конфигурации</string>
+    <string name="settings_system_tunnel_status">Туннель и состояние</string>
+    <string name="settings_system_server_account">Серверы и вход</string>
+    <string name="settings_system_connection_start">Подключение и запуск</string>
+    <string name="settings_system_library_display">Медиатека и оформление</string>
+    <string name="settings_system_server_access">Сервер и доступ</string>
+    <string name="settings_system_menu_home">Меню и главный экран</string>
+    <string name="settings_system_live_playback">Воспроизведение прямого эфира</string>
+    <string name="settings_system_account_setup">Учётная запись и настройка</string>
+    <string name="settings_system_device_playback">Устройство и воспроизведение</string>
+    <string name="settings_system_menu_display">Меню и оформление</string>
+    <string name="settings_system_playback">Воспроизведение</string>
+    <string name="settings_system_menu_start">Меню и начальный раздел</string>
+    <string name="settings_system_video_quality">Качество видео</string>
+    <string name="settings_system_network_buffer">Сеть и буферизация</string>
+    <string name="settings_system_account_devices">Учётная запись и привязка устройств</string>
+    <string name="settings_system_sources_devices">Источники и устройства</string>
+    <string name="settings_system_wake_servers">Пробуждение серверов</string>
+    <string name="settings_system_wake_behaviour">Поведение Wake-on-LAN</string>
+    <string name="settings_system_receiver_identity">Приёмник и имя устройства</string>
+    <string name="settings_system_receiver_access">Доступ и доверенные отправители</string>
+    <string name="settings_system_connection_pairing">Подключение и сопряжение</string>
+    <string name="settings_system_receiver_background">Приёмник и фоновый запуск</string>
+    <string name="settings_system_connection_network">Подключение и сеть</string>
+    <string name="settings_system_wake_device">Разбудить это устройство</string>
+    <string name="settings_system_paired_tvs">Сопряжённые телевизоры</string>
+    <string name="settings_system_device_management">Управление устройством</string>
+    <string name="settings_system_playlists_sources">Плейлисты и источники</string>
+    <string name="settings_system_source">Источник</string>
+    <string name="settings_system_programme_guide">Телепрограмма</string>
+    <string name="settings_system_connection_options">Параметры подключения</string>
+</resources>

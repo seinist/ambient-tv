@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Déplacement dans la lecture</string>
+    <string name="settings_playback_section_pause">Après une pause</string>
+    <string name="settings_playback_section_resume">Reprise</string>
+    <string name="settings_playback_scope_global">S’applique à toutes les lectures.</string>
+    <string name="settings_playback_scope_defaults">Valeurs globales par défaut</string>
+    <string name="settings_playback_scope_current">Lecture actuelle</string>
+    <string name="settings_playback_scope_remember">Mémoriser les modifications pour : %1$s</string>
+    <string name="settings_playback_scope_live_width">S’applique à la TV en direct avec la largeur de source sélectionnée.</string>
+    <string name="settings_playback_section_controls">Commandes</string>
+    <string name="settings_playback_section_streaming">Streaming et mise en mémoire tampon</string>
+    <string name="settings_playback_section_renderer">Moteur de rendu et sortie</string>
+    <string name="settings_playback_section_device_profile">Appareil et profil</string>
+    <string name="settings_playback_section_profile_scope">Profil et portée</string>
+    <string name="settings_playback_section_audio_output">Sortie et canaux</string>
+    <string name="settings_playback_section_audio_sync">Synchronisation</string>
+    <string name="settings_playback_section_audio_formats">Formats et compatibilité</string>
+    <string name="settings_playback_section_audio_mix">Canaux et mixage</string>
+    <string name="settings_playback_section_audio_dynamics">Volume et dynamique</string>
+    <string name="settings_playback_section_profile_actions">Actions du profil</string>
+    <string name="settings_playback_profile_type">Type de profil</string>
+    <string name="settings_playback_timeshift_size">Taille de la mémoire tampon</string>
+    <string name="settings_playback_live_functions">Fonctions de TV en direct</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Μόνο PCM</string>
+    <string name="player_local_audio_failed">Ο ήχος δεν μπορεί να αναπαραχθεί τοπικά με τα διαθέσιμα προγράμματα αναπαραγωγής και αυτή τη μορφή βίντεο. Δοκίμασε άλλο κομμάτι ήχου ή άλλαξε την έξοδο ήχου. Δεν ζητήθηκε μετακωδικοποίηση στον διακομιστή.</string>
+    <string name="player_video_compatibility_failed">Το βίντεο δεν αναπαράχθηκε τοπικά και η συμβατή ροή του διακομιστή απέτυχε ή δεν είναι διαθέσιμη.</string>
+    <string name="notice_audio_ac3_conversion">Ο διακομιστής πολυμέσων μετατρέπει το επιλεγμένο κομμάτι ήχου σε AC3· το βίντεο μπορεί να αντιγραφεί χωρίς επανακωδικοποίηση.</string>
+    <string name="notice_audio_local_ac3_conversion">Μετατροπή ήχου σε AC3 σε αυτήν τη συσκευή για την τρέχουσα έξοδο.</string>
+    <string name="notice_audio_aac_conversion">Το AC3 δεν είναι διαθέσιμο ή απέτυχε. Δοκιμή συμβατής ροής ήχου AAC.</string>
+    <string name="notice_audio_conversion_failed">Η μετατροπή ήχου απέτυχε. Δοκίμασε άλλο κομμάτι ήχου ή δοκίμασε ξανά· προσφέρεται AAC όταν είναι διαθέσιμο.</string>
+    <string name="player_audio_ac3_failed">Δεν ήταν δυνατή η αναπαραγωγή ήχου AC3. Δοκίμασε AAC ή επίλεξε άλλο κομμάτι ήχου.</string>
+    <string name="player_audio_conversion_failed">Δεν ήταν δυνατή η δημιουργία συμβατής ροής ήχου. Δοκίμασε άλλο κομμάτι ήχου ή δοκίμασε ξανά.</string>
+    <string name="player_try_aac">Δοκιμή AAC</string>
+</resources>

@@ -10,7 +10,7 @@ internal data class PreparedSearchPlaybackReturn(val state: SearchUiState, val t
 /** Player IDs and the UI's provider-qualified focus IDs intentionally have separate formats. */
 internal fun searchPlaybackReturnItemKey(state: SearchUiState, itemId: String): String? {
     sequenceOf(state.results, state.jellyfinResults, state.embyResults, state.rommResults, state.trailerResults, state.telegramResults)
-        .flatten().firstOrNull { itemId in it.allRatingKeys }?.let { return it.ratingKey }
+        .flatten().firstOrNull { itemId == it.ratingKey || itemId in it.linkedRatingKeys }?.let { return it.ratingKey }
     state.youtubeResults.firstOrNull { itemId == "youtube:${it.videoId}" }
         ?.let { return "search:youtube:${it.videoId}" }
     state.spotifyResults.firstOrNull { it.type == SpotifyEntityType.TRACK && itemId == "spotify:track:${it.id}" }
@@ -30,15 +30,15 @@ internal fun searchPlaybackReturnItemKey(state: SearchUiState, itemId: String): 
 internal fun searchResultFocusAddress(state: SearchUiState, itemKey: String?): BrowseFocusKey? {
     if (itemKey == null) return null
     fun address(row: String) = BrowseFocusKey(row.takeIf { state.viewMode == SearchViewMode.ROWS }, itemKey, true)
-    fun media(provider: String, groups: List<Pair<Int, List<MediaItem>>>): BrowseFocusKey? =
-        groups.firstOrNull { (_, items) -> items.any { it.ratingKey == itemKey } }
-            ?.let { (group, _) -> address("search:$provider:$group") }
-    media("plex", searchMediaGroups(state.results))?.let { return it }
-    media("jellyfin", searchMediaGroups(state.jellyfinResults))?.let { return it }
-    media("emby", searchMediaGroups(state.embyResults))?.let { return it }
-    media("romm", rommSearchGroups(state.rommResults))?.let { return it }
-    media("trailers", searchMediaGroups(state.trailerResults))?.let { return it }
-    media("telegram", telegramSearchGroups(state.telegramResults))?.let { return it }
+    fun media(provider: String, items: List<MediaItem>): BrowseFocusKey? =
+        searchMediaFocusCategory(items, itemKey)?.let { address("search:$provider:$it") }
+    media("plex", state.results)?.let { return it }
+    media("jellyfin", state.jellyfinResults)?.let { return it }
+    media("emby", state.embyResults)?.let { return it }
+    if (state.rommResults.any { it.ratingKey == itemKey })
+        return address("search:romm:${com.ambient.tv.R.string.game_library_title}")
+    media("trailers", state.trailerResults)?.let { return it }
+    telegramSearchFocusCategory(state.telegramResults, itemKey)?.let { return address("search:telegram:$it") }
     state.youtubeResults.firstOrNull { itemKey == "search:youtube:${it.videoId}" }?.let { return address("search:youtube") }
     state.spotifyResults.firstOrNull { itemKey == "search:spotify:${it.type}:${it.id}" }
         ?.let { return address("search:spotify:${it.type}") }

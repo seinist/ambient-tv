@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_gamepad_osd_title">Игровое меню на ТВ</string>
+    <string name="companion_gamepad_busy">Пожалуйста, подождите…</string>
+    <string name="companion_gamepad_background">Откройте Ambient TV на телевизоре, чтобы продолжить.</string>
+</resources>

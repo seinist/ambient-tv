@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_profile_actions">Preset pemutaran</string>
+    <string name="playback_profile_auto_title">Diingat untuk video ini.</string>
+    <string name="playback_profile_cascade_hint">Tingkat tertinggi yang memiliki pengaturan tersimpan akan diutamakan.</string>
+    <string name="playback_profile_failed">Pengaturan tidak dapat diterapkan atau disimpan</string>
+    <string name="playback_profile_global_plain">Pengaturan pemutaran</string>
+    <string name="playback_profile_includes">Suara, gambar, dan filter diingat untuk video ini.</string>
+    <string name="playback_profile_load">Muat</string>
+    <string name="playback_profile_loaded">Pengaturan audio dan video tersimpan telah dimuat</string>
+    <string name="playback_profile_not_saved">Belum disimpan</string>
+    <string name="playback_profile_reset">Atur ulang</string>
+    <string name="playback_profile_resolution_unavailable">Profil resolusi tidak tersedia: lebar video tidak diketahui atau trailer</string>
+    <string name="playback_profile_save">Simpan</string>
+    <string name="playback_profile_save_all">Simpan untuk semua video</string>
+    <string name="playback_profile_saved_all">Pengaturan audio dan video disimpan untuk semua video</string>
+    <string name="playback_profile_saved_resolution">Pengaturan audio dan video disimpan untuk lebar video ini</string>
+    <string name="playback_profile_section_cascade">Urutan</string>
+    <string name="playback_profile_section_live_width">TV langsung · lebar %1$s</string>
+    <string name="playback_profile_section_width">Lebar %1$s</string>
+    <string name="playback_profile_section_width_unknown">Lebar</string>
+    <string name="playback_profile_summary">Audio, video, dan pemutar</string>
+    <string name="playback_profile_supplies">Profil aktif: %1$s</string>
+    <string name="playback_profile_title_unavailable">Hanya berlaku untuk pemutaran ini.</string>
+    <string name="playback_profile_unavailable">Tersedia setelah pemutaran siap</string>
+    <string name="playback_scope_channel">Saluran ini</string>
+    <string name="playback_scope_collection">Koleksi “%1$s”</string>
+    <string name="playback_scope_episode">Hanya episode ini</string>
+    <string name="playback_scope_movie">Hanya film ini</string>
+    <string name="playback_scope_remember_here">Ingat di sini</string>
+    <string name="playback_scope_remembering">Disimpan di sini</string>
+    <string name="playback_scope_season">Semua episode musim ini</string>
+    <string name="playback_scope_series">Semua episode serial ini</string>
+    <string name="playback_scope_switched">Ingat perubahan untuk: %1$s. %2$s</string>
+    <string name="playback_scope_switched_broad">Perubahan selama sesi ini kini juga berlaku untuk pilihan tersebut.</string>
+    <string name="playback_scope_switched_title">Perubahan baru hanya berlaku untuk video ini.</string>
+    <string name="playback_scope_title">Hanya video ini</string>
+</resources>

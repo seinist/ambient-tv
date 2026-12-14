@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Örnekte atlanan kareler: beklenen karelerin %1$s kadarı</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Hedef %2$s</string>
+    <string name="player_frame_drop_measured_fps">Çıkış %1$s FPS · Atlanan %2$s</string>
+    <string name="player_frame_drop_history_title">Atlanan kareler · %1$d sn</string>
+    <string name="player_frame_drop_history_estimated">Tahmini</string>
+    <string name="player_frame_drop_history_now">Şimdi</string>
+    <string name="player_frame_drop_history_age">−%1$d sn</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

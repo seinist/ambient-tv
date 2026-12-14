@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">دقة الواجهة</string>
+    <string name="settings_ui_render_resolution_system">إعداد النظام الافتراضي</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">دقة الشاشة</string>
+    <string name="settings_ui_render_resolution_system_hint">يستخدم دقة الواجهة التي يوفرها النظام.</string>
+    <string name="settings_ui_render_resolution_1080_hint">يحد دقة الواجهة إلى 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">يعرض الواجهة بدقة الشاشة.</string>
+    <string name="settings_ui_render_resolution_restart">يُطبق عند بدء التطبيق في المرة التالية.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">يتطلب HDR للواجهة دقة النظام.</string>
+    <string name="settings_ui_render_resolution_unavailable">يتطلب تحديد دقة مستقلة للواجهة Android 12 أو أحدث.</string>
+</resources>

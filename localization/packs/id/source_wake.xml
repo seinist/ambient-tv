@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="source_wake_body">Tampilan ini dimuat sendiri begitu server menjawab.</string>
+    <string name="source_wake_body_attempt">Percobaan %1$d dari %2$d · tersisa paling lama %3$d dtk. Tampilan ini dimuat sendiri begitu server menjawab.</string>
+    <string name="source_wake_body_remaining">Tersisa paling lama %1$d dtk. Tampilan ini dimuat sendiri begitu server menjawab.</string>
+    <string name="source_wake_header">%1$s · membangunkan</string>
+    <string name="source_wake_header_remaining">%1$s · membangunkan (sisa %2$d dtk)</string>
+    <string name="source_wake_header_starting">%1$s · memulai</string>
+    <string name="source_wake_starting_body">Server sudah bangun. Tampilan ini akan dimuat sendiri sebentar lagi.</string>
+    <string name="source_wake_starting_title">%1$s sedang dimulai</string>
+    <string name="source_wake_title">Membangunkan %1$s</string>
+</resources>

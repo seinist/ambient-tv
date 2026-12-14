@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_status_title">연결 상태</string>
+    <string name="start_status_details">세부 정보</string>
+    <string name="start_status_empty">이 세션에 연결 활동이 없습니다.</string>
+    <string name="start_status_connecting">연결 준비 중</string>
+    <string name="start_status_connecting_vpn">VPN 연결 중</string>
+    <string name="start_status_waking_server">서버 깨우는 중</string>
+    <string name="start_status_waking_servers">여러 서버 깨우는 중</string>
+    <string name="start_status_starting_services">서비스 대기 중</string>
+    <string name="start_status_ready">연결 준비 완료</string>
+    <string name="start_status_unavailable">연결할 수 없음</string>
+    <string name="start_status_vpn_unavailable">VPN 사용 불가</string>
+    <string name="start_status_source_and_ready">%1$s · %2$d개 준비됨</string>
+    <string name="start_status_service_detail">%1$s: %2$s</string>
+    <string name="start_status_retry">다시 시도</string>
+    <string name="start_status_vpn_settings">VPN 설정</string>
+    <string name="start_status_technical_details">기술 세부 정보</string>
+    <string name="start_status_hide_technical_details">기술 세부 정보 숨기기</string>
+    <string name="start_status_packets">전송된 깨우기 패킷: %1$d / %2$d</string>
+    <string name="start_status_wait_remaining">최대 남은 대기 시간: %1$d초</string>
+    <string name="start_status_retry_in">%1$d초 후 다음 깨우기 시도</string>
+    <string name="start_status_time_budget_hint">시간 제한은 대기 가능한 시간이며 서버 시작 진행률이 아닙니다.</string>
+    <string name="start_status_login_settings">%1$s: 로그인 확인</string>
+</resources>

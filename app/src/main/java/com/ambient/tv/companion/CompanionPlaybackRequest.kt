@@ -1,6 +1,7 @@
 package com.ambient.tv.companion
 
 import androidx.compose.material3.*
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,7 +19,12 @@ internal data class CompanionPlaybackRequest(
     val starting: Boolean = false,
     val device: String = "",
     val error: Int? = null,
-)
+    /** Admits a short, non-suspending action while the original provider owner is current. */
+    val admit: (() -> Unit) -> Boolean = { action -> action(); true },
+    val identity: Any = Any(),
+) {
+    fun isCurrent(): Boolean = admit {}
+}
 
 internal fun companionStartConfirmed(request: CompanionMedia, frame: CompanionFrame, requestId: String = ""): Boolean {
     if (!frame.playbackActive || frame.phase != "playing") return false
@@ -43,7 +49,7 @@ internal fun CompanionPlaybackTargetDialog(manager: CompanionManager, state: Com
         title = stringResource(R.string.companion_choose_playback),
         footer = {
             TvActionButton(stringResource(R.string.files_cancel), manager::cancelPlaybackRequest,
-                enabled = !selection.starting)
+                enabled = !selection.starting, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (selection.title.isNotBlank()) Text(selection.title, style = MaterialTheme.typography.titleMedium)
@@ -52,7 +58,7 @@ internal fun CompanionPlaybackTargetDialog(manager: CompanionManager, state: Com
             Text(stringResource(R.string.companion_starting_on, selection.device))
             if (!state.online) state.connectionStage?.let { Text(stringResource(it)) }
         } else {
-            selection.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            selection.error?.let { com.ambient.tv.ui.common.StatusLine(stringResource(it), com.ambient.tv.ui.common.StatusTone.ERROR) }
             TvActionButton(stringResource(R.string.companion_play_here), manager::playRequestLocally, fillWidth = true)
             if (selection.media == null) Text(stringResource(R.string.companion_source_phone_only))
             state.paired.forEach { peer ->

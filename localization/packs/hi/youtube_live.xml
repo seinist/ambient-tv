@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">लाइवस्ट्रीम अभी शुरू नहीं हुई है</string>
+    <string name="youtube_live_planned">निर्धारित</string>
+    <string name="youtube_live_start_at">निर्धारित: %1$s</string>
+    <string name="youtube_live_countdown">%1$s में शुरू होगा</string>
+    <string name="youtube_live_delayed">स्ट्रीम अभी शुरू नहीं हुई है। निर्धारित शुरू होने का समय बीत चुका है।</string>
+    <string name="youtube_live_unknown_time">स्ट्रीम अभी लाइव नहीं है। शुरू होने का समय उपलब्ध नहीं है।</string>
+    <string name="youtube_live_wait">शुरू होने की प्रतीक्षा करें</string>
+    <string name="youtube_live_stop_waiting">प्रतीक्षा बंद करें</string>
+    <string name="youtube_live_check">फिर जाँचें</string>
+    <string name="youtube_live_checking">स्ट्रीम जाँची जा रही है…</string>
+    <string name="youtube_live_waiting_hint">इस स्क्रीन के खुले रहने पर हर 30 सेकंड में जाँच होती है और स्ट्रीम उपलब्ध होने पर प्लेबैक शुरू होता है।</string>
+    <string name="youtube_live_check_failed">स्ट्रीम नहीं जाँची जा सकी। फिर कोशिश करें।</string>
+</resources>

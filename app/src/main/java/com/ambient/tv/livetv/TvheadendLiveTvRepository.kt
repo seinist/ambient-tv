@@ -23,6 +23,21 @@ class TvheadendLiveTvRepository(
     override suspend fun cachedChannels(): List<LiveTvChannel>? {
         checkSource(); return delegate.cachedChannels()?.map { it.copy(sourceId = source.id) }
     }
+    internal suspend fun cachedNowEvents(): List<LiveTvProgramme> {
+        checkSource()
+        val events = delegate.cachedNowEvents()
+        checkSource()
+        return events.map { it.copy(sourceId = source.id) }
+    }
+    internal suspend fun cachedBrowseGuide(start: Long, hours: Int, now: Long): Pair<List<LiveTvProgramme>?, Boolean> {
+        checkSource()
+        val (events, fresh) = delegate.cachedBrowseGuide(start, hours, now)
+        val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            events?.map { it.copy(sourceId = source.id) }
+        }
+        checkSource()
+        return mapped to fresh
+    }
     override suspend fun cachedGuideEvents(start: Long, hours: Int): List<LiveTvProgramme>? {
         checkSource(); return delegate.cachedGuideEvents(start, hours)?.map { it.copy(sourceId = source.id) }
     }
@@ -76,14 +91,57 @@ class TvheadendLiveTvRepository(
     override suspend fun recordingStream(entry: LiveTvRecording): LiveTvPlaybackSource { checkSource(); return delegate.recordingStream(entry) }
     override suspend fun streamProfiles(force: Boolean): List<LiveTvStreamProfile> { checkSource(); return delegate.streamProfiles(force) }
     override suspend fun invalidateAll() { checkSource(); delegate.invalidateAll() }
-    override suspend fun dashboard(force: Boolean, prefetch: LiveTvDashboardPrefetch?): LiveTvDashboard {
+    override suspend fun dashboard(force: Boolean, prefetch: LiveTvDashboardPrefetch?): LiveTvDashboard =
+        dashboardProgressively(force, prefetch)
+
+    /** Browse content is published before unrelated DVR/timer requests finish. */
+    internal suspend fun dashboardProgressively(
+        force: Boolean,
+        prefetch: LiveTvDashboardPrefetch?,
+        onChannels: (suspend (List<LiveTvChannel>) -> Unit)? = null,
+        onEvents: (suspend (List<LiveTvProgramme>) -> Unit)? = null,
+        onChannelPreview: (suspend (List<LiveTvChannel>) -> Unit)? = null,
+        onEventPreview: (suspend (List<LiveTvProgramme>) -> Unit)? = null,
+    ): LiveTvDashboard {
         checkSource()
-        return delegate.dashboard(force, prefetch?.channels, infoPrepared = prefetch != null).let { d -> d.copy(
-            channels = delegate.enrichHbbtvChannels(d.channels).map { it.copy(sourceId = source.id) },
-            events = d.events.map { it.copy(sourceId = source.id) },
-            recordings = d.recordings.map { it.copy(sourceId = source.id) },
-            upcoming = d.upcoming.map { it.copy(sourceId = source.id) },
-            failedRecordings = d.failedRecordings.map { it.copy(sourceId = source.id) },
-        ) }
+        fun channelsForSource(channels: List<LiveTvChannel>) =
+            delegate.enrichHbbtvChannels(channels).map { it.copy(sourceId = source.id) }
+        fun eventsForSource(events: List<LiveTvProgramme>) = events.map { it.copy(sourceId = source.id) }
+        var previewEvents: List<LiveTvProgramme>? = null
+        var rawPreviewEvents: List<LiveTvProgramme>? = null
+        return delegate.dashboard(force, prefetch?.channels, infoPrepared = prefetch != null,
+            onBrowseChannels = onChannels?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
+            onChannelPreview = onChannelPreview?.let { publish -> { channels -> checkSource(); publish(channelsForSource(channels)) } },
+            onEventPreview = onEventPreview?.let { publish -> { events ->
+                checkSource()
+                val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
+                checkSource()
+                rawPreviewEvents = events
+                previewEvents = mapped
+                publish(mapped)
+            } },
+            onBrowseEvents = onEvents?.let { publish -> { events ->
+                checkSource()
+                val mapped = previewEvents?.takeIf { rawPreviewEvents === events }
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { eventsForSource(events) }
+                checkSource()
+                rawPreviewEvents = events
+                previewEvents = mapped
+                publish(mapped)
+            } },
+        ).let { d ->
+            checkSource()
+            val mapped = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                d.copy(
+                    channels = channelsForSource(d.channels),
+                    events = previewEvents?.takeIf { rawPreviewEvents === d.events } ?: eventsForSource(d.events),
+                    recordings = d.recordings.map { it.copy(sourceId = source.id) },
+                    upcoming = d.upcoming.map { it.copy(sourceId = source.id) },
+                    failedRecordings = d.failedRecordings.map { it.copy(sourceId = source.id) },
+                )
+            }
+            checkSource()
+            mapped
+        }
     }
 }

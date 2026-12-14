@@ -4,7 +4,7 @@
     <string name="channel_renderer_default">Global default: %1$s</string>
     <string name="channel_renderer_saved">Saved for this channel: %1$s</string>
     <string name="channel_renderer_live_preset">Live TV preset: %1$s</string>
-    <string name="channel_renderer_video_preset">General video width preset: %1$s</string>
+    <string name="channel_renderer_video_preset">Settings for videos of this resolution: %1$s</string>
     <string name="channel_renderer_manual">Manual selection: %1$s</string>
     <string name="channel_renderer_recovery">Fallback after playback error: %1$s</string>
     <string name="channel_renderer_dv">Dolby Vision protection: %1$s</string>

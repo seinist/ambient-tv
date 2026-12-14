@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sync_title">نقل البيانات</string>
+    <string name="sync_no_devices">لا توجد أجهزة مقترنة بعد. اقرن الجهازين أولًا.</string>
+    <string name="sync_accounts">الحسابات والمصادر فقط</string>
+    <string name="sync_all">الإعدادات + الحسابات والمصادر</string>
+    <string name="sync_sounds">أصوات القائمة فقط</string>
+    <string name="sync_select_all">الكل باستثناء WireGuard</string>
+    <string name="sync_select_none">إلغاء تحديد الكل</string>
+    <string name="sync_save_first">احفظ الإعدادات المعلقة أولًا. تُنقل التهيئة المحفوظة.</string>
+    <string name="sync_waiting">في انتظار التأكيد على الجهاز المستقبِل.</string>
+    <string name="sync_profiles_omitted">كانت ملفات تعريف صورة العناوين والمسلسلات أكبر من أن تُنقل وبقيت على هذا الجهاز؛ يحتفظ الجهاز المستقبِل بملفاته الخاصة.</string>
+    <string name="sync_another">نقل آخر</string>
+</resources>

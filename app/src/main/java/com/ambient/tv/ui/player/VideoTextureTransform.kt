@@ -25,4 +25,6 @@ internal fun TextureView.applyVideoPresentation(
     pivotY = viewHeight / 2f
     this.scaleX = scaleX
     this.scaleY = scaleY
+    translationX = videoPanPixels(width, targetWidth.toFloat(), presentation.normalized().panX)
+    translationY = videoPanPixels(height, targetHeight.toFloat(), presentation.normalized().panY)
 }

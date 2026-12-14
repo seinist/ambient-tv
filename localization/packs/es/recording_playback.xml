@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Reproducción de grabaciones</string>
+    <string name="live_recording_playback_failed">La grabación continúa. No se puede reproducir mientras se graba. Se requieren MPEG-TS y permiso para reproducir grabaciones.</string>
+    <string name="live_recording_seek_failed">No se pudo buscar una posición en la grabación.</string>
+    <string name="tvh_recording_started">Grabación iniciada</string>
+</resources>

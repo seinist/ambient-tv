@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.VlcImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
 import com.ambient.tv.ui.player.HdrStandard
@@ -36,6 +37,15 @@ internal fun vlcSurfaceBypassesSwscale(outputMode: String, softwareProcessing: B
 
 internal fun vlcSurfaceBypassesSwscale(androidSurface: Boolean, softwareProcessing: Boolean): Boolean =
     androidSurface && !softwareProcessing
+
+/** swscale-mode configures a conversion filter, never the independent libplacebo scaler. */
+internal fun vlcScalerRouteLabel(vulkanOutput: Boolean, androidSurface: Boolean, softwareProcessing: Boolean,
+    scaler: String): String {
+    if (vlcSurfaceBypassesSwscale(androidSurface, softwareProcessing)) return "Android Surface (hardware)"
+    if (vulkanOutput) return "libplacebo · default (kernel unverified)"
+    val label = VideoImageCatalog.vlcScalers[scaler] ?: VideoImageCatalog.vlcScalers.getValue("bilinear")
+    return "swscale · $label (configured)"
+}
 
 /**
  * Fitted scale of the video on the output (the limiting axis). Unknown geometry is
@@ -108,12 +118,35 @@ internal fun mpvSharpeningAfterOverload(sharpening: String, loadedShaders: List<
     else -> null
 }
 
+internal enum class MpvOverloadStep { SVP, SHARPENING, OPTIONS, HDR, NONE }
+
 /**
- * One lighter step of the MPV picture options after an overload, after SVP and sharpening.
+ * What "reduce" lowers after an MPV overload. SVP Quality first steps down to the preset that held;
+ * otherwise sharpening and the heavy picture options go before SVP itself, so a user who chose
+ * motion smoothing keeps it while cheaper extras can absorb the overload.
+ */
+internal fun mpvOverloadStep(
+    svpActive: Boolean, svpQuality: Boolean, sharpeningReducible: Boolean,
+    optionsReducible: Boolean, hdrPassthrough: Boolean,
+): MpvOverloadStep = when {
+    svpActive && svpQuality -> MpvOverloadStep.SVP
+    sharpeningReducible -> MpvOverloadStep.SHARPENING
+    optionsReducible -> MpvOverloadStep.OPTIONS
+    svpActive -> MpvOverloadStep.SVP
+    hdrPassthrough -> MpvOverloadStep.HDR
+    else -> MpvOverloadStep.NONE
+}
+
+/**
+ * One lighter step of the MPV picture options after an overload, after sharpening (SVP comes later).
  * Super resolution, then the lavfi denoise/deblock filters, grain and a strong deband.
  * Null when nothing heavy is left; scalers have their own backoff.
+ *
+ * [lowEndGpu]: the stock deband is the last step. On a weak GPU it is the largest single pass
+ * (Mali-G57: about 8 ms of a 1080p frame, 28 ms for a 4K source), so a "reduce" that keeps it
+ * often cannot end the overload. Capable GPUs keep it, as before.
  */
-internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOptions? {
+internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions, lowEndGpu: Boolean = false): MpvImageOptions? {
     val safe = options.normalized()
     return when {
         safe.superResolution -> safe.copy(superResolution = false)
@@ -121,6 +154,7 @@ internal fun mpvImageOptionsAfterOverload(options: MpvImageOptions): MpvImageOpt
         safe.deblock != "off" -> safe.copy(deblock = "off")
         safe.filmGrain != "off" -> safe.copy(filmGrain = "off")
         safe.deband == "strong" -> safe.copy(deband = MpvImageOptions().deband)
+        lowEndGpu && safe.deband != "off" -> safe.copy(deband = "off")
         else -> null
     }
 }
@@ -186,6 +220,23 @@ internal fun mpvSvpNativeOverloaded(bypassReason: Int, nativeCostUs: Long, secon
  */
 internal fun mpvRenderWarmupSeconds(fastSample: Boolean): Int = if (fastSample) 1 else 3
 
+/**
+ * Settling time before frame drops count once SVP starts: clocks ramp up, the GPU pipeline is
+ * built and motion analysis fills its history. Drops in this window are start-up, not overload.
+ * The immediate native bypass check is not affected.
+ */
+internal const val MPV_SVP_WARMUP_SECONDS = 4
+
+/** After the automatic profile fallback, a native overload counts again only after this (ms). */
+internal const val MPV_SVP_AUTO_LIGHT_GRACE_MS = 10_000L
+
+/**
+ * Longest playback time the render watchdog waits for plex-svp to report "settled" after a start
+ * or seek. Until then start-up stutter is not counted; an engine that never settles (older
+ * engine, permanent passthrough, real overload) is watched normally afterwards.
+ */
+internal const val MPV_SVP_SETTLE_MAX_SECONDS = 12
+
 internal fun mpvRenderSampleSeconds(fastSample: Boolean, configuredSeconds: Int = 0): Double =
     if (configuredSeconds in 2..60) configuredSeconds.toDouble() else if (fastSample) 2.0 else 6.0
 
@@ -198,6 +249,17 @@ internal const val MPV_SVP_PROBE_MODE = "light"
 
 internal fun mpvSvpAppliedMode(requested: String, qualityCleared: Boolean): String =
     if (requested == "quality" && !qualityCleared) MPV_SVP_PROBE_MODE else requested
+
+/**
+ * Whether a passed quality probe still covers an edited option set. The probe runs
+ * [MPV_SVP_PROBE_MODE] with [svpProbeOptions], which drops the detail values (artifacts, scene,
+ * algorithm, block, overlap, pel, search). An edit of only those would repeat the identical
+ * probe, so its verdict stays; everything the probe does depend on asks for a new one.
+ */
+internal fun mpvSvpQualityProbeStillValid(before: MpvImageOptions, after: MpvImageOptions): Boolean =
+    before.svpMode == "quality" && after.svpMode == "quality" &&
+        before.frameTransport == after.frameTransport &&
+        svpProbeOptions(before.svp) == svpProbeOptions(after.svp)
 
 /**
  * Quality did not hold. Live options switch to the lighter preset that is still
@@ -253,8 +315,17 @@ internal fun mpvCopyBackNeeded(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
+    rgbTwins: Boolean = false,
 ): Boolean = deinterlaceEnabled || cpuFilters ||
-    shaderKeys.any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    shaderKeys.any { key -> MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true }
+
+/**
+ * A LUMA/CHROMA shader needs separate planes (copy-back) unless its RGB twin can run instead.
+ * [rgbTwins]: one RGB plane reaches the renderer, i.e. OpenGL MediaCodec zero-copy (external
+ * texture). Chroma-only shaders have no twin and keep asking for copy-back there.
+ */
+internal fun mpvShaderNeedsReadableFrames(shader: MpvShaderAsset, rgbTwins: Boolean): Boolean =
+    shader.requiresCopyBack && !(rgbTwins && mpvRgbTwin(shader, null) != MpvRgbTwin.NONE)
 
 
 /**
@@ -265,17 +336,23 @@ internal fun mpvCopyBackNeeded(
  * RGB-only MAIN/OUTPUT hooks (including GPU deblock) do not require copy-back.
  * FFmpeg denoise and SVP need CPU-accessible frames before their vf chain can be attached.
  */
-internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
+internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions, rgbTwins: Boolean = false): Boolean =
+    mpvStartupRequiresCpuFrames(effective) ||
+        mpvImageShaderKeys(effective.normalized(), sdr = true).any { key ->
+            MPV_IMAGE_SHADERS[key]?.let { mpvShaderNeedsReadableFrames(it, rgbTwins) } == true
+        }
+
+/** The CPU part of [mpvStartupRequiresCopyBack]: FFmpeg denoise and SVP's vf chain. */
+internal fun mpvStartupRequiresCpuFrames(effective: MpvImageOptions): Boolean {
     val o = effective.normalized()
-    return o.denoise != "off" || o.svpMode != "off" ||
-        mpvImageShaderKeys(o, sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
+    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off"
 }
 
 /**
  * A GPU/YUV effect selected *during* playback cannot depend on mpv switching the running
  * MediaCodec decoder from opaque zero-copy to copy-back just by setting the hwdec property.
  * Reopen the same media once with an explicit copy-back plan; never mark this as a device
- * failure. Vulkan/native software routes are unaffected.
+ * failure. Native Vulkan Video decoding and software routes are unaffected.
  */
 internal fun mpvProcessingNeedsCopyBackReopen(
     plan: MpvAccelerationPlan,
@@ -283,8 +360,12 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
-): Boolean = plan.output == "gpu" && plan.zeroCopy && decoderInUse?.trim() == "mediacodec" &&
-    mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
+    decoderInUse?.trim() == "mediacodec" &&
+    // Resident Vulkan (raw planes or RGB plane with RGB twins) runs every shader without copy-back.
+    if (plan.vulkan && plan.residentInterop) cpuFilters || deinterlaceEnabled
+    // OpenGL zero-copy is one RGB plane as well: shaders with RGB twins run there unchanged.
+    else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled, rgbTwins = plan.zeroCopy)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.
@@ -411,7 +492,7 @@ internal fun mpvUpscalerAfterHeavyFailure(
     saveImageDefaults: Boolean = false,
 ): MpvUpscalerBackoff? {
     val current = live.normalized()
-    if (!mpvHeavyLumaUpscaler(current.scaler)) return null
+    if (!mpvHeavyLumaUpscaler(current.scaler) && !current.scaler.startsWith("ewa_")) return null
     val nextLive = current.copy(scaler = MPV_UPSCALER_FALLBACK).normalized()
     val saved = stored.normalized()
     val persist = saveImageDefaults
@@ -443,6 +524,10 @@ internal fun vlcRenderCheckSignature(
  * The controller uses this to restart its dropped-frame sample after a live
  * change. Include filter values, rather than only their labels: changing a
  * denoise preset or an SVP preset must receive a fresh measurement too.
+ *
+ * [lowEndGpu]: the stock deband, scalers and sigmoid count as processing too. They are real GPU
+ * work there; unwatched, a Mali-G57 dropped 42% of a 4K source's frames for minutes without
+ * the overload dialog. On capable GPUs an unmodified session stays unwatched, as before.
  */
 internal fun mpvRenderCheckSignature(
     shaderKeys: List<String>,
@@ -453,6 +538,7 @@ internal fun mpvRenderCheckSignature(
     options: MpvImageOptions,
     /** HDR passthrough on gpu-next: watched even without filters, the direct surface is the fallback. */
     hdrPassthrough: Boolean = false,
+    lowEndGpu: Boolean = false,
 ): String? = buildList {
     if (hdrPassthrough) add("hdr-gpu")
     shaderKeys.forEach { add("shader:$it") }
@@ -466,12 +552,12 @@ internal fun mpvRenderCheckSignature(
     // avoiding a watchdog for an otherwise unmodified Direct Play session.
     val safe = options.normalized()
     val defaults = MpvImageOptions()
-    if (safe.deband != defaults.deband) add("deband:${safe.deband}")
+    if (safe.deband != defaults.deband || lowEndGpu && safe.deband != "off") add("deband:${safe.deband}")
     if (safe.filmGrain != defaults.filmGrain) add("grain:${safe.filmGrain}")
-    if (safe.scaler != defaults.scaler) add("scale:${safe.scaler}")
-    if (safe.chromaScaler != defaults.chromaScaler) add("cscale:${safe.chromaScaler}")
-    if (safe.downscaler != defaults.downscaler) add("dscale:${safe.downscaler}")
-    if (safe.sigmoid != defaults.sigmoid) add("sigmoid:${safe.sigmoid}")
+    if (safe.scaler != defaults.scaler || lowEndGpu && safe.scaler != "bilinear") add("scale:${safe.scaler}")
+    if (safe.chromaScaler != defaults.chromaScaler || lowEndGpu && safe.chromaScaler != "bilinear") add("cscale:${safe.chromaScaler}")
+    if (safe.downscaler != defaults.downscaler || lowEndGpu && safe.downscaler != "bilinear") add("dscale:${safe.downscaler}")
+    if (safe.sigmoid != defaults.sigmoid || lowEndGpu && safe.sigmoid) add("sigmoid:${safe.sigmoid}")
     if (safe.antiring != defaults.antiring) add("antiring:${safe.antiring}")
     if (safe.toneMapping != defaults.toneMapping) add("tone-map:${safe.toneMapping}")
     if (safe.ditherDepth != defaults.ditherDepth) add("dither:${safe.ditherDepth}")
@@ -513,6 +599,7 @@ internal fun mpvImageShaderKeys(
     // Optional GPU cleanup on decoded SDR RGB pixels, before scaling and sharpening.
     // This cannot run on HDR transfer functions or Android's direct opaque surface.
     if (sdr && o.deblock != "off") add("deblock_${o.deblock}")
+    if (sdr && o.denoise != "off" && o.frameTransport == "resident") add("denoise_${o.denoise}")
     // Colour correction applies to subsequent RGB hooks.
     if (o.colorMatrix != "auto" && allowed("matrix_${o.colorMatrix}")) add("matrix_${o.colorMatrix}")
     if (o.chromaScaler in VideoImageCatalog.chromaShaders && allowed(o.chromaScaler)) add(o.chromaScaler)
@@ -576,11 +663,11 @@ internal fun mpvDeblockCpuMustRetireBeforeGpu(
 
 /** Keep the lavfi deblock as a fallback if the MPV GPU hook could not be loaded. */
 internal fun mpvCpuImageFilters(
-    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false,
+    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false, hardwareDenoise: Boolean = false,
 ): Map<String, String> = buildMap {
     if (!sdr) return@buildMap
     val o = options.normalized()
-    when (o.denoise) {
+    if (!hardwareDenoise) when (o.denoise) {
         "light" -> put("plex-denoise", "lavfi=[hqdn3d=1.5:1.5:3:3]")
         "medium" -> put("plex-denoise", "lavfi=[hqdn3d=3:2:4.5:3]")
         "strong" -> put("plex-denoise", "lavfi=[hqdn3d=6:4.5:9:6.75]")
@@ -614,8 +701,14 @@ internal fun vlcSwscaleMode(filterKey: String): Int = when (filterKey) {
 }
 
 /** Only modules confirmed in the bundled libVLC 3.7.5 ARM runtime are exposed. */
-internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double? = null): List<String> = buildList {
-    val o = options.normalized()
+internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double? = null,
+    hardwareResident: Boolean = false, hdrSceneOptions: List<String> = emptyList()): List<String> = buildList {
+    val target = svpTargetFps?.takeIf { it.isFinite() && it in 5.0..120.0 }
+    val svpOn = options.normalized().svpMode != "off" && target != null
+    // "SVP priority": with SVP on, the CPU extras (denoise, deband) and a costly scaler give way.
+    // VLC fixes its filter chain at the start, so this holds whenever SVP is switched on.
+    val o = options.normalized().let { if (svpOn && it.svp.priority) it.copy(deband = "off", denoise = "off",
+        scaler = it.scaler.takeIf { scaler -> scaler in setOf("fast_bilinear", "bilinear", "nearest") } ?: "bilinear") else it }
     add(":swscale-mode=${vlcSwscaleMode(o.scaler)}")
     val filters = mutableListOf<String>()
     if (o.softwareProcessing && o.denoise != "off") {
@@ -639,10 +732,23 @@ internal fun vlcImageMediaOptions(options: VlcImageOptions, svpTargetFps: Double
         add(":saturation=${1.0 + o.saturation / 100.0}")
         add(":gamma=${1.0 + o.gamma / 100.0}")
     }
-    val target = svpTargetFps?.takeIf { it.isFinite() && it in 5.0..120.0 }
-    if (o.svpMode != "off" && target != null) {
-        filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}}"
-        add(":no-mediacodec-dr")
+    if (svpOn) {
+        val resident = hardwareResident && !o.softwareProcessing && svpResidentRequested(o.svp)
+        // The GPU-resident route has its own (GPU) search; these modes concern the standard engine.
+        // An older filter ignores unknown options. The GPU search excludes the parallel CPU search.
+        val modes = when {
+            resident -> ""
+            o.svp.gpuMotion -> ",gpumotion=1"
+            o.svp.parallel -> ",parallel=1"
+            else -> ""
+        }
+        val transport = modes + svpFrameModeOptions(o.svp, ",", supported = true, resident = resident) +
+            if (resident) ",hwresident=1" + hdrSceneOptions.joinToString("") { ",$it" } else ""
+        filters += "ambientsvp{fps=$target,preset=${svpPreset(o.svpMode)},${svpNativeOptions(o.svp, ",")}$transport}"
+        if (resident) {
+            add(":mediacodec-dr")
+            if (hdrSceneOptions.isEmpty()) add(":mediacodec-svp-vulkan")
+        } else add(":no-mediacodec-dr")
     }
     if (filters.isNotEmpty()) add(":video-filter=${filters.joinToString(":")}")
 }
@@ -692,7 +798,8 @@ internal fun effectiveMpvImageOptions(
     allowSvp: Boolean = false,
     cheapDefaults: Boolean = reducedEffects,
 ): MpvImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport, autoResident = true)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects && !cheapDefaults) return o
     val d = MpvImageOptions()
     return o.copy(
@@ -708,7 +815,8 @@ internal fun effectiveMpvImageOptions(
 internal fun mpvSparsamReplacesDefault(stored: String, default: String, reduced: Boolean): Boolean = reduced && stored == default
 
 internal fun effectiveVlcImageOptions(options: VlcImageOptions, reducedEffects: Boolean, allowSvp: Boolean = false): VlcImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects) return o
     return o.copy(
         softwareProcessing = false,
@@ -723,9 +831,14 @@ internal fun vlcOptionsForNativeHdr(
     options: VlcImageOptions,
     nativeHdrPreferred: Boolean,
     sourceHdrStandard: com.ambient.tv.ui.player.HdrStandard? = null,
+    hdrResidentAvailable: Boolean = false,
+    hdrBridgeAvailable: Boolean = false,
 ): VlcImageOptions =
     if (!nativeHdrPreferred && sourceHdrStandard == null) options else options.copy(
-        softwareProcessing = false, svpMode = "off", deband = "off", denoise = "off",
+        softwareProcessing = false, svpMode = if (nativeHdrPreferred && hdrResidentAvailable &&
+            (svpStaticHdrResident(sourceHdrStandard) || sourceHdrStandard == com.ambient.tv.ui.player.HdrStandard.HDR10_PLUS && (options.svp.hdrTwoPass || hdrBridgeAvailable) ||
+                sourceHdrStandard == com.ambient.tv.ui.player.HdrStandard.DOLBY_VISION && hdrBridgeAvailable) && svpResidentRequested(options.svp)) options.svpMode else "off",
+        deband = "off", denoise = "off",
         brightness = 0, contrast = 0, saturation = 0, gamma = 0,
     )
 
@@ -764,3 +877,124 @@ internal fun effectiveScreensaverQualityKey(qualityKey: String, reducedEffects: 
 internal fun vlcRenderSampleFps(sourceFps: Double?, svpMode: String, targetFps: Double?): Double? =
     (if (svpMode != "off") targetFps else sourceFps)?.takeIf { it.isFinite() && it > 0.0 }
         ?: sourceFps?.takeIf { it.isFinite() && it > 0.0 }
+
+/**
+ * How vo=gpu (OpenGL) renders: mpv's single-pass mode and the format of its intermediate
+ * images. Both only engage where the picture is provably identical to the normal route.
+ */
+internal data class MpvGpuRenderPath(val singlePass: Boolean, val compactIntermediates: Boolean) {
+    val dumbMode: String get() = if (singlePass) "yes" else "auto"
+    val fboFormat: String get() = if (compactIntermediates && !singlePass) "rgb10_a2" else "auto"
+    val label: String get() = when {
+        singlePass -> "single"
+        compactIntermediates -> "rgb10_a2"
+        else -> "default"
+    }
+}
+
+/**
+ * [sourceWidth]x[sourceHeight] is the display size mpv reports for the video, [surfaceWidth]x
+ * [surfaceHeight] the render buffer. [zeroCopyFrames]: the decoder hands mpv an external RGB
+ * texture (hwdec-current=mediacodec), so mpv's chroma scaler has nothing to do.
+ *
+ * Single pass (gpu-dumb-mode=yes): mpv reads the frame and writes the screen in one shader,
+ * keeping colour conversion, tone mapping, the target curve and dithering. Without scaling
+ * the scaler kernels, sigmoid and linear light have no effect, so the only features it drops
+ * are chroma upsampling (hence zero-copy or an already bilinear choice), deband, sharpening,
+ * user shaders and a 3D LUT. It engages only when none of those is in use, and only for SDR
+ * output: HDR tone mapping keeps its peak measurement on the normal route.
+ *
+ * Compact intermediates (rgb10_a2 instead of rgba16f, half the memory traffic): Mali GPUs do
+ * not compress rgba16f render targets. 10-bit fixed point holds an SDR picture in its own
+ * gamma exactly enough for an 8-bit output, but not linear light (shadow banding) or HDR
+ * values above 1, and user shaders store signed intermediates. Fixed point also clips the
+ * overshoot of a sharp chroma upscaler or the input of sharpening a pass earlier than float.
+ * So only SDR output without linear-light scaling, shaders, sharpening or chroma upscaling.
+ */
+internal fun mpvGpuRenderPath(
+    vo: String,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+    zeroCopyFrames: Boolean,
+    options: MpvImageOptions,
+    sharpen: String,
+    shaders: List<String>,
+    sdrOutput: Boolean,
+    otherRendererWork: Boolean,
+    maliGpu: Boolean,
+    linearDownscaling: Boolean,
+): MpvGpuRenderPath {
+    if (vo != "gpu" || otherRendererWork || shaders.isNotEmpty()) return MpvGpuRenderPath(false, false)
+    val known = minOf(sourceWidth, sourceHeight, surfaceWidth, surfaceHeight) > 0
+    val nativeSize = known && sourceWidth == surfaceWidth && sourceHeight == surfaceHeight
+    val plainChroma = zeroCopyFrames || options.chromaScaler == "bilinear"
+    val noSharpen = (sharpen.toDoubleOrNull() ?: 1.0) == 0.0
+    val singlePass = nativeSize && sdrOutput && plainChroma && options.deband == "off" && noSharpen
+    val scale = if (known) mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+        else Double.POSITIVE_INFINITY
+    val linearLight = when {
+        !known -> true
+        scale > MPV_ANY_UPSCALE_SCALE -> options.sigmoid
+        scale < 1.0 / MPV_ANY_UPSCALE_SCALE -> linearDownscaling
+        else -> false
+    }
+    return MpvGpuRenderPath(singlePass, maliGpu && sdrOutput && !linearLight && plainChroma && noSharpen)
+}
+
+/** What actually runs of the chosen MPV deband. [reason] names why it was left out. */
+internal data class MpvDebandPlan(val deband: String, val range: Int, val reason: String?)
+
+private val MPV_HIGH_DEPTH_FORMAT = Regex("""p0[1-9][0-9]|p[2-4]1[0-6]|p(9|1[0-6])(le|be)?$|y21[0-6]|xv3[06]|x2[rb]g[rb]10|gbrap?1[0-6]|rgba?(48|64)""")
+
+/** A pixel format or codec profile that proves at least 10 bits per sample; unknown is not. */
+internal fun mpvHighBitDepthSource(pixelFormats: List<String?>, codecProfile: String?): Boolean {
+    if (pixelFormats.any { it != null && MPV_HIGH_DEPTH_FORMAT.containsMatchIn(it.trim().lowercase()) }) return true
+    val profile = codecProfile?.trim()?.lowercase() ?: return false
+    // HEVC/H.264 "Main 10", "High 10", "Main 12", "Rext"-style "4:2:2 10"; VP9 profiles 2 and 3.
+    return Regex("""\b1[0-6]\b|main ?1[0-6]|high ?1[0-6]""").containsMatchIn(profile) ||
+        profile == "profile 2" || profile == "profile 3"
+}
+
+/**
+ * Deband is the most expensive single pass on weak GPUs (Mali-G57: 7.8 ms of a 14.5 ms 1080p
+ * frame, 28 ms for a 4K source drawn at 1080p), because it runs at source resolution and
+ * reads five scattered samples per pixel.
+ *
+ * - 10-bit and deeper sources (including every PQ/HLG source) are left out: deband targets the
+ *   coarse steps of 8-bit material.
+ * - [lowEndGpu]: a 4K source ([largeVideoSource]) or one drawn at half size or less is left out.
+ *   Deband runs at source resolution: 28 ms per 4K frame, whether it is then averaged down to a
+ *   1080p buffer or drawn 1:1 into a 4K one ([mpvLowEndAutoFollowsVideo]); sharpness wins over
+ *   deband there. The search radius is 8 instead of 16 pixels, which keeps the scattered reads
+ *   in the texture cache.
+ */
+/** At least twice 1080p's pixels (UHD/DCI 4K). 1440p and below are not. */
+internal fun largeVideoSource(width: Int, height: Int): Boolean =
+    width > 0 && height > 0 && width.toLong() * height > 2L * 1920 * 1080
+
+internal fun mpvDebandPlan(
+    chosen: String,
+    highBitDepthSource: Boolean,
+    hdrSource: Boolean,
+    lowEndGpu: Boolean,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+): MpvDebandPlan {
+    val range = if (lowEndGpu) 8 else 16
+    if (chosen == "off") return MpvDebandPlan("off", range, null)
+    if (highBitDepthSource || hdrSource) return MpvDebandPlan("off", range, "high-bit-depth")
+    val scale = mpvFittedScale(sourceWidth.toDouble(), sourceHeight.toDouble(), surfaceWidth, surfaceHeight)
+    if (lowEndGpu && largeVideoSource(sourceWidth, sourceHeight)) return MpvDebandPlan("off", range, "4k-source")
+    if (lowEndGpu && scale <= 0.5) return MpvDebandPlan("off", range, "downscaled")
+    return MpvDebandPlan(chosen, range, null)
+}
+
+/**
+ * Frame drops are only judged at normal speed: at another rate the player drops or repeats
+ * frames by design (e.g. 1.5x of 60 fps on a 60 Hz display), which is no render overload.
+ */
+internal fun renderSampleSpeedNormal(speed: Double): Boolean = kotlin.math.abs(speed - 1.0) < 0.01

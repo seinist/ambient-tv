@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Conversie audio</string>
+    <string name="audio_conversion_local">Local pe acest dispozitiv</string>
+    <string name="audio_conversion_server">De către serverul multimedia</string>
+    <string name="audio_badge_dts_core">Nucleu DTS</string>
+    <string name="audio_badge_server">Server</string>
+    <string name="audio_route_confirmed">Ieșirea confirmă: %1$s</string>
+    <string name="audio_route_unconfirmed">Neconfirmat: %1$s</string>
+    <string name="audio_route_none">Această ieșire nu acceptă niciun format direct. Sunetul este convertit.</string>
+</resources>

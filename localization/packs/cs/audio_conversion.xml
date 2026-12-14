@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Převod zvuku</string>
+    <string name="audio_conversion_local">Místně na tomto zařízení</string>
+    <string name="audio_conversion_server">Na multimediálním serveru</string>
+    <string name="audio_badge_dts_core">Jádro DTS</string>
+    <string name="audio_badge_server">Server</string>
+    <string name="audio_route_confirmed">Výstup potvrzuje: %1$s</string>
+    <string name="audio_route_unconfirmed">Nepotvrzeno: %1$s</string>
+    <string name="audio_route_none">Tento výstup nepřijímá žádný přímý formát. Zvuk se převádí.</string>
+</resources>

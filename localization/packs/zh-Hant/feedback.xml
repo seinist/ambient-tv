@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">存取遭拒。請檢查帳號和權限。</string>
+    <string name="feedback_connection_hint">請檢查伺服器與網路連線，然後再試。</string>
+    <string name="feedback_retry_hint">無法完成操作。請再試一次。</string>
+    <string name="feedback_recording_failed">錄影操作失敗</string>
+    <string name="feedback_live_load_failed">無法載入直播電視</string>
+    <string name="feedback_live_partial">部分直播電視資料無法使用</string>
+    <string name="feedback_live_partial_hint">仍可存取可用的頻道和錄影。重新整理以嘗試取得缺少的資料。</string>
+    <string name="feedback_source_removed">此伺服器已不再設定。請選取其他伺服器。</string>
+    <string name="feedback_folder_added">已新增資料夾</string>
+    <string name="feedback_folder_updated">已更新資料夾</string>
+    <string name="feedback_source_removed_success">已移除來源</string>
+    <string name="feedback_server_added">已新增伺服器</string>
+    <string name="feedback_server_removed">已移除伺服器</string>
+    <string name="feedback_settings_save_failed">無法儲存設定</string>
+    <string name="feedback_import_refresh_warning">已匯入設定。部分服務無法重新整理。請重新開啟應用程式以套用所有變更。</string>
+    <string name="feedback_playback_command_failed">播放指令失敗</string>
+</resources>

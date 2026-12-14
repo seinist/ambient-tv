@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">Servizi del canale e riproduzione</string>
+    <string name="player_live_tv_timeshift_active">Timeshift attivo</string>
+    <string name="player_live_tv_timeshift_unavailable">Il Timeshift non è disponibile per questo flusso.</string>
+    <string name="player_live_tv_timeshift_inactive">Il Timeshift è abilitato, ma non è attivo per questo flusso.</string>
+    <string name="player_live_tv_timeshift_recording">Stai riproducendo una registrazione. Il Timeshift non può essere modificato qui.</string>
+    <string name="player_live_tv_switching">Cambio canale…</string>
+    <string name="player_live_tv_buffer_size">Dimensione buffer</string>
+    <string name="player_live_tv_buffer_hint">Modificando la dimensione si riavvia il buffer del Timeshift.</string>
+    <string name="player_live_tv_record_now">Registra il programma in corso</string>
+    <string name="player_live_tv_record_unavailable">La registrazione non è disponibile per il programma in corso.</string>
+</resources>

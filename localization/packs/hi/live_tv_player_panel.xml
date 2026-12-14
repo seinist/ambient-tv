@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">चैनल सेवाएँ और प्लेबैक</string>
+    <string name="player_live_tv_timeshift_active">टाइमशिफ़्ट सक्रिय</string>
+    <string name="player_live_tv_timeshift_unavailable">इस स्ट्रीम के लिए टाइमशिफ़्ट उपलब्ध नहीं है।</string>
+    <string name="player_live_tv_timeshift_inactive">टाइमशिफ़्ट चालू है, लेकिन इस स्ट्रीम के लिए सक्रिय नहीं है।</string>
+    <string name="player_live_tv_timeshift_recording">आप रिकॉर्डिंग चला रहे हैं। यहाँ टाइमशिफ़्ट नहीं बदला जा सकता।</string>
+    <string name="player_live_tv_switching">चैनल बदल रहा है…</string>
+    <string name="player_live_tv_buffer_size">बफ़र का आकार</string>
+    <string name="player_live_tv_buffer_hint">आकार बदलने से टाइमशिफ़्ट बफ़र फिर शुरू होता है।</string>
+    <string name="player_live_tv_record_now">वर्तमान कार्यक्रम रिकॉर्ड करें</string>
+    <string name="player_live_tv_record_unavailable">वर्तमान कार्यक्रम की रिकॉर्डिंग उपलब्ध नहीं है।</string>
+</resources>

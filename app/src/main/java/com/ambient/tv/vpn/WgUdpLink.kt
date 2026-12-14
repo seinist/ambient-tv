@@ -1,5 +1,6 @@
 package com.ambient.tv.vpn
 
+import com.ambient.tv.util.runBestEffort
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -53,10 +54,10 @@ internal class WgUdpLink(
         address = target
         sendFailures = 0
         receiveFailures = 0
-        runCatching { old?.close() }
+        runBestEffort { old?.close() }
         // close() may have run concurrently (it is not synchronized so a stop never waits for DNS):
         // a socket built after it must not stay open.
-        if (closed) runCatching { fresh.close() }
+        if (closed) runBestEffort { fresh.close() }
     }
 
     /** Rebuilds the socket, e.g. after a network change; an unresolvable name keeps the old address. */
@@ -64,7 +65,7 @@ internal class WgUdpLink(
     fun reopen() {
         if (closed) return
         val target = runCatching { pick(resolve(endpointHost)) }.getOrNull() ?: address ?: return
-        runCatching { connect(target) }
+        runBestEffort { connect(target) }
     }
 
     /** True when the name now resolves to another address and the socket was moved there. */
@@ -126,7 +127,7 @@ internal class WgUdpLink(
 
     fun close() {
         closed = true
-        runCatching { socket?.close() }
+        runBestEffort { socket?.close() }
     }
 
     companion object {

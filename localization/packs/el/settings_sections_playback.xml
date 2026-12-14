@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">Μετακίνηση στην αναπαραγωγή</string>
+    <string name="settings_playback_section_pause">Μετά από παύση</string>
+    <string name="settings_playback_section_resume">Συνέχιση</string>
+    <string name="settings_playback_scope_global">Ισχύει για κάθε αναπαραγωγή.</string>
+    <string name="settings_playback_scope_defaults">Καθολικές προεπιλογές</string>
+    <string name="settings_playback_scope_current">Τρέχουσα αναπαραγωγή</string>
+    <string name="settings_playback_scope_remember">Απομνημόνευση αλλαγών για: %1$s</string>
+    <string name="settings_playback_scope_live_width">Ισχύει για ζωντανή τηλεόραση στο επιλεγμένο πλάτος της πηγής.</string>
+    <string name="settings_playback_section_controls">Χειριστήρια</string>
+    <string name="settings_playback_section_streaming">Streaming και προσωρινή αποθήκευση</string>
+    <string name="settings_playback_section_renderer">Απόδοση γραφικών και έξοδος</string>
+    <string name="settings_playback_section_device_profile">Συσκευή και προφίλ</string>
+    <string name="settings_playback_section_profile_scope">Προφίλ και πεδίο εφαρμογής</string>
+    <string name="settings_playback_section_audio_output">Έξοδος και κανάλια</string>
+    <string name="settings_playback_section_audio_sync">Συγχρονισμός</string>
+    <string name="settings_playback_section_audio_formats">Μορφές και συμβατότητα</string>
+    <string name="settings_playback_section_audio_mix">Κανάλια και μίξη</string>
+    <string name="settings_playback_section_audio_dynamics">Ένταση και δυναμική</string>
+    <string name="settings_playback_section_profile_actions">Ενέργειες προφίλ</string>
+    <string name="settings_playback_profile_type">Τύπος προφίλ</string>
+    <string name="settings_playback_timeshift_size">Μέγεθος προσωρινής μνήμης</string>
+    <string name="settings_playback_live_functions">Λειτουργίες ζωντανής τηλεόρασης</string>
+</resources>

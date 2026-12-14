@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">रेंडर कॉलबैक</string>
+    <string name="moonlight_perf_released_fps">डिकोडर आउटपुट</string>
+    <string name="moonlight_perf_rtt">नेटवर्क RTT</string>
+    <string name="moonlight_perf_target_fps">लक्षित फ़्रेम लय</string>
+    <string name="moonlight_perf_received_fps">प्राप्त फ़्रेम</string>
+    <string name="moonlight_perf_network_gap">नेटवर्क फ़्रेम में अंतराल</string>
+    <string name="moonlight_perf_input_rejected">अस्वीकृत इनपुट / अंतराल</string>
+    <string name="moonlight_perf_output_discarded">छोड़े गए आउटपुट / अंतराल</string>
+    <string name="moonlight_perf_rtt_variance">RTT विचरण</string>
+    <string name="moonlight_perf_underruns">ऑडियो बफ़र की कमी / अंतराल</string>
+    <string name="moonlight_perf_decoder">डिकोडर</string>
+    <string name="moonlight_perf_input_path">डिकोडर इनपुट</string>
+    <string name="moonlight_perf_assembly">फ़्रेम संयोजन p95</string>
+    <string name="moonlight_perf_release">डिकोडर रिलीज़ p95</string>
+    <string name="moonlight_perf_presentation">रेंडर कॉलबैक p95</string>
+    <string name="moonlight_perf_dispatch">इनपुट प्रेषण p95</string>
+    <string name="moonlight_perf_video_queue">वीडियो कतार (फ़्रेम)</string>
+    <string name="moonlight_perf_input_queue">इनपुट कतार</string>
+    <string name="moonlight_perf_audio_queue">अनुमानित ऑडियो कतार</string>
+    <string name="moonlight_perf_output_discard_share">छोड़े गए डिकोडर आउटपुट का अनुपात</string>
+    <string name="moonlight_perf_callback_deficit">रेंडर कॉलबैक लय की कमी</string>
+</resources>

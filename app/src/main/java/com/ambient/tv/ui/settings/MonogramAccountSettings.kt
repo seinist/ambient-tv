@@ -183,7 +183,7 @@ internal fun MonogramAccountSettings(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            saveError?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
 
             SettingsActionRow {
                 TvActionButton(
@@ -203,8 +203,7 @@ internal fun MonogramAccountSettings(
                     },
                 )
             }
-            if (apiDashboardError) Text(stringResource(R.string.monogram_api_open_failed),
-                color = MaterialTheme.colorScheme.error)
+            if (apiDashboardError) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.monogram_api_open_failed), com.ambient.tv.ui.common.StatusTone.ERROR)
             }
 
             val status = when {
@@ -295,7 +294,7 @@ internal fun MonogramAccountSettings(
                             }
                         }
                     }
-                    login.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    login.error?.let { com.ambient.tv.ui.common.StatusLine(it, com.ambient.tv.ui.common.StatusTone.ERROR) }
                 }
             }
         }

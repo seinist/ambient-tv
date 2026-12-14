@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">لوحة الاتجاهات</string>
+    <string name="remote_tab_mouse">الفأرة</string>
+    <string name="remote_tab_keyboard">لوحة المفاتيح</string>
+    <string name="remote_disconnected">التلفزيون غير متصل</string>
+    <string name="remote_ready">جاهز للتحكم في التلفزيون</string>
+    <string name="remote_waiting">التحكم غير نشط</string>
+    <string name="remote_reconnect_hint">أعد الاتصال بالتلفزيون لمواصلة التحكم فيه.</string>
+    <string name="remote_dpad_hint">تنقّل بالأسهم. أكّد بالزر الأوسط.</string>
+    <string name="remote_up">أعلى</string>
+    <string name="remote_down">أسفل</string>
+    <string name="remote_left">يسار</string>
+    <string name="remote_right">يمين</string>
+    <string name="remote_ok">موافق · اختيار</string>
+    <string name="remote_click">النقر على التلفزيون</string>
+    <string name="remote_mouse_hint">حرّك بإصبع واحد\nانقر للضغط\nمرّر بإصبعين</string>
+    <string name="remote_sensitivity">الحساسية</string>
+    <string name="remote_keyboard_hint">اختر أولًا حقل نص على التلفزيون. يرسل الإدراج النص الذي أعددته؛ يعمل الحذف وEnter على حقل التلفزيون.</string>
+    <string name="remote_rewind">رجوع 10 ثوانٍ</string>
+    <string name="remote_forward">تقديم 10 ثوانٍ</string>
+    <string name="remote_player_options">المزيد من خيارات المشغل</string>
+    <string name="remote_tv_back">رجوع على التلفزيون</string>
+</resources>

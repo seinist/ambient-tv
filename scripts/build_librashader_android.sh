@@ -2,6 +2,25 @@
 # Vulkan-only librashader C API, pinned and built separately for each Android ABI.
 # MPL-2.0 OR GPL-3.0-only; native artifacts are included in ABI-specific app APKs.
 set -euo pipefail
+# Cargo encoded flags override RUSTFLAGS, even when set to an empty string.
+[[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]] || { echo "Unset CARGO_ENCODED_RUSTFLAGS to preserve required Android link flags" >&2; exit 2; }
+# Validate the complete ABI request before touching the source or output trees.
+# Split only on whitespace, never on pathname glob patterns, and keep order.
+abi_request="${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
+IFS=$' \t' read -r -a requested_abis <<< "${abi_request//$'\n'/ }"
+abis=()
+declare -A seen_abis=()
+for abi in "${requested_abis[@]}"; do
+    case "$abi" in
+        arm64-v8a|armeabi-v7a|x86|x86_64) ;;
+        *) echo "Unknown ABI $abi" >&2; exit 1 ;;
+    esac
+    if [[ -z "${seen_abis[$abi]+x}" ]]; then
+        abis+=("$abi")
+        seen_abis[$abi]=1
+    fi
+done
+(( ${#abis[@]} > 0 )) || { echo "No librashader ABIs requested" >&2; exit 1; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 prop() { sed -n "s/^$1=//p" "$ROOT/gradle/external-versions.properties" | head -1; }
 REPO="$(prop LIBRASHADER_REPO)"
@@ -32,9 +51,16 @@ command -v cargo >/dev/null && command -v rustup >/dev/null ||
 WORK="$ROOT/third_party/.librashader-src"
 CARGO_CACHE="$ROOT/third_party/.librashader-target"
 OUTPUT="$ROOT/app/src/main/jniLibs"
-PATCH_HASH="$(python3 "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
+PUBLISH="$ROOT/scripts/librashader_publication.py"
+PATCH_HASH="$(python3 -E "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
 SOURCE_STAMP="$PIN patches=$PATCH_HASH"
+# Cache the actual build recipe and toolchain, not just the source pin.
+TOOLCHAIN_STAMP="$( { sha256sum "${BASH_SOURCE[0]}" "$PUBLISH" "$ROOT/scripts/check_elf_page_alignment.py" "$NDK/source.properties"; rustc -Vv; cargo -V; printf '%s\n' "$NDK"; } | sha256sum | cut -d ' ' -f1)"
 mkdir -p "$ROOT/third_party" "$CARGO_CACHE"
+# One writer for the shared source, Cargo target, and canonical outputs.
+command -v flock >/dev/null || { echo "flock required for librashader builds" >&2; exit 1; }
+exec 9>"$CARGO_CACHE/.ambient-build.lock"
+flock -x 9
 if [[ ! -f "$WORK/.ambient-pin" || "$(cat "$WORK/.ambient-pin")" != "$SOURCE_STAMP" ]]; then
     rm -rf "$WORK"
     mkdir -p "$WORK"
@@ -43,10 +69,10 @@ if [[ ! -f "$WORK/.ambient-pin" || "$(cat "$WORK/.ambient-pin")" != "$SOURCE_STA
     git -C "$WORK" fetch -q --depth 1 origin "$PIN"
     git -C "$WORK" checkout -q FETCH_HEAD
     [[ "$(git -C "$WORK" rev-parse HEAD)" == "$PIN" ]] || exit 1
-    python3 "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
+    python3 -E "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
     printf '%s' "$SOURCE_STAMP" > "$WORK/.ambient-pin"
 else
-    python3 "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
+    python3 -E "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
 fi
 export CARGO_TARGET_DIR="$CARGO_CACHE"
 export CARGO_PROFILE_RELEASE_LTO=true
@@ -55,7 +81,7 @@ export CARGO_PROFILE_RELEASE_PANIC=abort
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=z
 export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 export PATH="$BIN:$PATH"
-for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
+for abi in "${abis[@]}"; do
     case "$abi" in
       arm64-v8a) target=aarch64-linux-android; clang=aarch64-linux-android29-clang ;;
       armeabi-v7a) target=armv7-linux-androideabi; clang=armv7a-linux-androideabi29-clang ;;
@@ -65,8 +91,9 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     esac
     dest="$OUTPUT/$abi/liblibrashader_capi.so"
     stamp="$OUTPUT/$abi/.librashader-vulkan-pin"
-    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k soname-v1"
-    if [[ -f "$dest" && -f "$stamp" && "$(cat "$stamp")" == "$expected" ]]; then
+    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k soname-v1 toolchain=$TOOLCHAIN_STAMP"
+    if [[ "${REBUILD_LIBRASHADER:-0}" != 1 ]] &&
+        python3 -E "$PUBLISH" cached "$abi" "$dest" "$stamp" "$expected"; then
         echo "Pinned librashader $abi already built"
         continue
     fi
@@ -82,13 +109,12 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
       i686-linux-android) export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$BIN/$clang" ;;
       x86_64-linux-android) export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$BIN/$clang" ;;
     esac
+    # The module host loads this library by its exact SONAME.
     cargo rustc --manifest-path "$WORK/Cargo.toml" -p librashader-capi \
-        --locked --release --target "$target" --no-default-features --features runtime-vulkan -- -C link-arg=-Wl,-soname,liblibrashader_capi.so
-    mkdir -p "$OUTPUT/$abi"
-    cp "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$dest"
-    "$BIN/llvm-strip" --strip-unneeded "$dest"
+        --locked --release --target "$target" --no-default-features --features runtime-vulkan \
+        -- -C link-arg=-Wl,-soname,liblibrashader_capi.so
+    python3 -E "$PUBLISH" publish "$abi" "$dest" "$stamp" "$expected" \
+        "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$BIN/llvm-strip" "$BIN/llvm-readelf"
     "$BIN/llvm-readelf" -d "$dest" | grep -Eq 'SONAME.*\[liblibrashader_capi\.so\]'
-    python3 "$ROOT/scripts/check_elf_page_alignment.py" "$BIN/llvm-readelf" "$dest"
-    printf '%s' "$expected" > "$stamp"
     printf '%s: %s bytes\n' "$abi" "$(stat -c%s "$dest")"
 done

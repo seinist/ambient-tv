@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">Wygładza krzywe i przekątne w pixel arcie; bardziej wymagający</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">Wygładza ukośne krawędzie, zachowując szczegóły pixel artu</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">Wygładza narożniki i ukośne linie w grach 2D</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">Precyzyjne wygładzanie krawędzi przy dowolnym rozmiarze obrazu</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">Klasyczne miękkie skalowanie z mieszaniem krawędzi pikseli</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">Klasyczne wygładzanie sprite’ów i teksturowanych teł</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">Zaokrąglone krawędzie pikseli dla łagodniejszego obrazu 2D</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">Wygładza małe wzory pikseli, zachowując wyraźne kontury</string>
+</resources>

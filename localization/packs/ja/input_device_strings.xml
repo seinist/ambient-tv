@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">コントローラーの外観</string>
+    <string name="input_device_model_hint">%1$s の画像とボタンラベルを調整します。</string>
+    <string name="input_device_model_auto">自動：%1$s</string>
+    <string name="input_device_model_generic">汎用コントローラー</string>
+    <string name="input_device_model_xbox">Xbox 系列</string>
+    <string name="input_device_model_playstation">PlayStation 系列</string>
+    <string name="input_device_model_nintendo">Nintendo 系列</string>
+    <string name="input_device_phone_offline">ペアリング済み · オフライン</string>
+    <string name="input_device_phone_connected">接続済み</string>
+    <string name="input_device_phone_active">有効 · プレーヤー %1$d</string>
+    <string name="input_device_connect_phone">スマートフォンを接続</string>
+    <string name="input_device_no_controller">ボタンを割り当てるには端末を接続するかスマートフォンをペアリングしてください。</string>
+    <string name="input_device_touch_available">外部機器が接続されていません。</string>
+</resources>

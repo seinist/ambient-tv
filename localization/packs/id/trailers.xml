@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">Di server Anda</string>
+    <string name="trailers_play">Trailer</string>
+    <string name="trailers_cinema">Sedang tayang di bioskop</string>
+    <string name="trailers_upcoming">Segera hadir</string>
+    <string name="trailers_movies">Film populer</string>
+    <string name="trailers_series">Serial populer</string>
+    <string name="trailers_empty">Tidak ditemukan trailer yang dapat diputar.</string>
+    <string name="trailers_failed">Trailer tidak dapat dimuat. Coba lagi.</string>
+    <string name="trailers_unconfigured">Tambahkan kunci API TMDB Anda sendiri untuk menonton trailer.</string>
+    <string name="trailers_setup_hint">Dengan kunci TMDB Anda sendiri.</string>
+    <string name="trailers_api_key">Kunci TMDB atau token baca</string>
+    <string name="trailers_key_help">Buat kunci di themoviedb.org/settings/api dan tempel di sini; tidak perlu masuk ke aplikasi ini.</string>
+    <string name="trailers_connect">Periksa dan simpan</string>
+    <string name="trailers_disconnect">Hapus kunci API</string>
+    <string name="trailers_connected">Akses TMDB dikonfigurasi</string>
+    <string name="trailers_key_invalid">TMDB menolak kunci ini. Periksa kunci dan coba lagi.</string>
+    <string name="trailers_settings">Pengaturan trailer</string>
+    <string name="trailers_enable">Aktifkan trailer</string>
+    <string name="trailers_language">Bahasa trailer pilihan</string>
+    <string name="trailers_auto">Bahasa perangkat</string>
+    <string name="trailers_retry">Coba lagi</string>
+    <string name="trailers_back">Kembali</string>
+    <string name="trailers_partial_failure">Trailer beberapa judul tidak dapat diperiksa. Hasil yang tersedia ditampilkan.</string>
+    <string name="trailers_empty_filtered">Tidak ada judul yang cocok dengan filter trailer terpilih.</string>
+    <string name="trailers_empty_title">TMDB tidak memiliki trailer YouTube yang dapat diputar untuk judul ini.</string>
+    <string name="trailers_rate_limited">TMDB sedang membatasi permintaan.</string>
+    <string name="trailers_retry_seconds">Coba lagi dalam %1$d dtk.</string>
+    <string name="trailers_not_found">Judul ini tidak lagi tersedia di TMDB.</string>
+    <string name="trailers_service_unavailable">TMDB tidak tersedia untuk sementara.</string>
+    <string name="trailers_view_landscape">Lanskap</string>
+    <string name="trailers_view_poster">Poster</string>
+    <string name="trailers_view_list">Daftar</string>
+    <string name="trailers_sort_default">Urutan TMDB</string>
+    <string name="trailers_sort_date">Tanggal rilis</string>
+    <string name="trailers_filter_official">Hanya resmi</string>
+    <string name="trailers_filter_trailers">Hanya trailer</string>
+    <string name="trailers_filter_teasers">Hanya teaser</string>
+</resources>

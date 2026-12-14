@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · ทดสอบ</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · ทดสอบ</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · ทดสอบ</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">ตัวเลือก</string>
+    <string name="game_info_diagnostics">รายละเอียดตัวเรนเดอร์และ HDR</string>
+    <string name="game_info_diagnostics_hint">ตรวจสอบ Vulkan และเอาต์พุต HDR</string>
+    <string name="game_picture_effect">เอฟเฟกต์เพิ่มเติม</string>
+    <string name="game_picture_effect_hint">ใช้กับภาพต้นฉบับก่อนตัวกรอง เช่น สัญญาณสีร่วมกับ Sharp Bilinear หรือตาราง LCD</string>
+    <string name="game_picture_effect_none">ไม่มี</string>
+    <string name="game_picture_hdr_steps">เมื่ออินพุตเป็น HDR10 จะเปิดเอาต์พุต HDR ของคอร์ด้วย หากต้องการสัญญาณ HDR จริงบนทีวี ให้ทดสอบเอาต์พุตเนทีฟใน ข้อมูล → รายละเอียดตัวเรนเดอร์และ HDR มิฉะนั้นภาพจะถูกแปลงเป็น SDR</string>
+    <string name="game_picture_integer_auto">อัตโนมัติ</string>
+    <string name="game_picture_integer_auto_hint">ปรับขนาดด้วยจำนวนเต็มเมื่อขอบยังเล็ก เช่น บนหน้าจอ 4K มิฉะนั้นภาพจะเต็มหน้าจอ</string>
+    <string name="game_picture_integer_off">ปิด</string>
+    <string name="game_picture_integer_on">เสมอ</string>
+    <string name="game_picture_scope_game_hint">ตัวกรอง ความเข้ม รูปร่าง และการปรับขนาดใช้กับเกมนี้เท่านั้น</string>
+    <string name="game_picture_sdr_to_hdr">แสดง SDR เป็น HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">สำหรับทุกเกมบนทีวี HDR เกมจะเริ่มใหม่ สีขาว SDR ใช้ความสว่างที่เลือก เช่นเดียวกับวิดีโอ SDR ใน HDR</string>
+    <string name="game_picture_sdr_to_hdr_switch">แสดงเกมเป็น HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">อุปกรณ์นี้ไม่มีพื้นผิว HDR10 สำหรับ OpenGL ES ภาพจึงยังเป็น SDR</string>
+    <string name="game_reset_confirm_hint">ความคืบหน้าหลังการบันทึกล่าสุดจะถูกเก็บไว้เพื่อกู้คืน</string>
+    <string name="game_reset_confirm_title">เริ่มเกมนี้ใหม่ตั้งแต่ต้นหรือไม่?</string>
+    <string name="game_shader_recommended">เหมาะกับระบบนี้</string>
+    <string name="game_touch_companion">ตัวควบคุมบนโทรศัพท์</string>
+    <string name="games_bios_import">เพิ่มเฟิร์มแวร์</string>
+    <string name="games_bios_import_hint">เปิดโฟลเดอร์ที่มีไฟล์ BIOS แล้วเลือก “นำเข้าข้อมูลเกม” ระบบจะตรวจสอบไฟล์โดยอัตโนมัติ</string>
+    <string name="games_bios_remove">เลือกเพื่อนำออก</string>
+    <string name="games_remove_confirm">นำ %1$s ออกหรือไม่?</string>
+</resources>

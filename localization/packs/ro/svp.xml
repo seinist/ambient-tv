@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_performance_maximum">Performanță maximă</string>
+    <string name="image_svp_locked">Dezactivat în modul de consum redus. Alegerea ta rămâne salvată.</string>
+    <string name="settings_svp_available">Fluidizarea mișcării (SVP) disponibilă</string>
+    <string name="settings_svp_available_hint">Pe propriul risc: dispozitivele ARM precum televizoarele și Shield de obicei nu rulează SVP fluid. „Netezire” din player funcționează aproape oriunde.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">इस रूपांतरण के लिए MPV चाहिए। यहाँ केवल PCM या मीडिया सर्वर चुनें।</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC इस आउटपुट को 5.1 तक सीमित नहीं कर सकता। स्टीरियो सीमा बनाए रखता है।</string>
+    <string name="audio_pcm_channels">PCM चैनल</string>
+    <string name="audio_pcm_channels_hint">केवल बदली गई ध्वनि के लिए, डायरेक्ट आउटपुट के लिए नहीं।</string>
+    <string name="audio_channel_mix">चैनल मिक्स / डाउनमिक्स</string>
+    <string name="audio_ac3_no_route">उपलब्ध नहीं। आउटपुट को फ़ॉर्मैट का समर्थन करना होगा।</string>
+    <string name="audio_ac3_no_passthrough">डायरेक्ट आउटपुट चाहिए। ऑडियो आउटपुट को स्वचालित पर सेट करें।</string>
+    <string name="audio_ac3_multichannel_pcm">मल्टीचैनल ध्वनि जैसी है वैसी रहती है। रूपांतरण स्टीरियो पर लागू होता है।</string>
+    <string name="audio_ac3_no_encoder">इंस्टॉल किए गए प्लेयर में AC3 ट्रांसकोडिंग उपलब्ध नहीं है।</string>
+</resources>

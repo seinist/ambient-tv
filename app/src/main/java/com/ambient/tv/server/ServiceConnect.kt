@@ -24,6 +24,14 @@ internal const val CONNECT_RETRY_GRACE_MS = 10_000L
 /** A wake that ended this long ago still explains a service that is not up yet. */
 internal const val RECENT_WAKE_MS = 5 * 60_000L
 
+/**
+ * How long a service that may not wake its machine itself waits for a sibling's wake to start.
+ * On a cold start all services connect at once; the one with the MAC starts the shared wake only
+ * after its own probes failed (log 2026-12-13: TVHeadend reported "unreachable" 2 s after start
+ * while Plex's wake brought the machine up 50 s later).
+ */
+internal const val SIBLING_WAKE_GRACE_MS = 6_000L
+
 internal fun connectBackoffMs(attempt: Int): Long =
     CONNECT_RETRY_BACKOFF_MS[attempt.coerceIn(0, CONNECT_RETRY_BACKOFF_MS.lastIndex)]
 
@@ -174,17 +182,49 @@ internal suspend fun waitForService(
     onAnswered: () -> Unit = {},
     /** A private server outside this device's networks (no tunnel): offline without any probe. */
     unreachableFromHere: Boolean = false,
+    /**
+     * The shared machine key and wake registry: with both, a machine is woken once for all its
+     * services ([MachineWakeRegistry]); a service that may not wake itself joins a running wake.
+     */
+    machine: String? = null,
+    sessions: com.ambient.tv.wol.MachineWakeRegistry? = null,
+    /** See [SIBLING_WAKE_GRACE_MS]; 0 = do not wait for a sibling's wake. */
+    siblingWakeGraceMs: Long = SIBLING_WAKE_GRACE_MS,
 ): ServiceWaitResult {
-    if (unreachableFromHere && !canWake) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+    val bundled = machine != null && sessions != null
+    // Another service or a button is already waking this machine: wait for it like the others.
+    var joinable = bundled && sessions.isWaking(machine)
+    // "Home network only" is a guess from this device's routes; a machine that answered a probe
+    // (e.g. through a VPN app) is reachable, so the service is asked after all (log 2026-12-04).
+    if (unreachableFromHere && !canWake && !joinable &&
+        hostHealth() != com.ambient.tv.connectivity.HostHealth.ONLINE
+    ) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     val hostWasOffline = hostHealth() == com.ambient.tv.connectivity.HostHealth.OFFLINE
     if (serviceReady()) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
     val machineUp = machineAwake()
-    if (!machineUp && !canWake) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+    if (!machineUp && !canWake && bundled && !sessions.isWaking(machine) && siblingWakeGraceMs > 0) {
+        // A sibling service with the MAC may be about to start the machine's wake: join it
+        // instead of reporting this service unreachable a few seconds into the start.
+        val until = nowMs() + siblingWakeGraceMs
+        while (!sessions.isWaking(machine) && nowMs() < until) kotlinx.coroutines.delay(minOf(pollMs, 250L))
+        if (sessions.isWaking(machine)) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("connect", "joins the wake of $machine started by another service")
+        }
+    }
+    joinable = bundled && sessions.isWaking(machine)
+    if (!machineUp && !canWake && !joinable)
+        return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     // Only a machine this device can wake (MAC set) gets the wake countdown. Without a MAC
     // an awake machine is connected to at once; a slow service start is covered by the
     // connect retry instead of a "waking" wait for a wake that was never sent.
-    val recentlyWoken = canWake && (hostWasOffline || nowMs() - lastWakeAtMs() in 0 until RECENT_WAKE_MS)
+    val recentlyWoken = (canWake || joinable) &&
+        (joinable || hostWasOffline || nowMs() - lastWakeAtMs() in 0 until RECENT_WAKE_MS)
     if (machineUp && !recentlyWoken) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
+    if (bundled && !machineUp) return waitForBundledWake(
+        machine = machine, sessions = sessions, canWake = canWake, serviceReady = serviceReady,
+        machineAwake = machineAwake, send = send, retries = retries, windowMs = windowMs, pollMs = pollMs,
+        setState = setState, nowMs = nowMs, onAnswered = onAnswered,
+    )
 
     val window = if (machineUp) SERVICE_START_GRACE_MS else windowMs
     val budgetMs = if (machineUp) window else com.ambient.tv.wol.wakeBudgetMs(retries, windowMs)
@@ -227,6 +267,98 @@ internal suspend fun waitForService(
         // The machine woke but the service never answered: one identity request says why.
         else -> ServiceWaitResult(null, nowMs(), waited = true)
     }
+}
+
+/**
+ * The machine is down: join its running wake or start the one shared wake for all its services,
+ * then wait until this service answers. Packets go out once per machine, however many services
+ * wait; each service only follows the shared progress and then checks its own health request.
+ */
+private suspend fun waitForBundledWake(
+    machine: String,
+    sessions: com.ambient.tv.wol.MachineWakeRegistry,
+    canWake: Boolean,
+    serviceReady: suspend () -> Boolean,
+    machineAwake: suspend () -> Boolean,
+    send: suspend (attempt: Int) -> Unit,
+    retries: Int,
+    windowMs: Long,
+    pollMs: Long,
+    setState: (ServerConnectionState) -> Unit,
+    nowMs: () -> Long,
+    onAnswered: () -> Unit,
+): ServiceWaitResult {
+    val budgetMs = com.ambient.tv.wol.wakeBudgetMs(retries, windowMs)
+    val session = sessions.current(machine) ?: if (canWake) sessions.start(machine, budgetMs) { report ->
+        val cycles = com.ambient.tv.wol.wakeCycles(retries)
+        val awake = com.ambient.tv.wol.wakeWithRetries(
+            retries = retries,
+            windowMs = windowMs,
+            pollMs = pollMs,
+            send = send,
+            reachable = machineAwake,
+            nowMs = nowMs,
+            onSent = { attempt, _ -> report(attempt + 1, cycles, windowMs) },
+            onAnswered = onAnswered,
+        )
+        if (awake) com.ambient.tv.wol.MachineWakeResult.AWAKE else com.ambient.tv.wol.MachineWakeResult.TIMED_OUT
+    } else null
+    session ?: return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+    val waitStarted = nowMs()
+    fun waking(serviceStarting: Boolean) {
+        val progress = sessions.progress.value[machine]
+        val started = progress?.startedAtMs ?: waitStarted
+        val budget = progress?.budgetMs ?: budgetMs
+        setState(ServerConnectionState.Waking(
+            elapsedSeconds = ((nowMs() - started) / 1000).toInt().coerceAtLeast(0),
+            totalSeconds = (budget / 1000).toInt(),
+            packetsSent = progress?.packetsSent ?: 0,
+            packets = progress?.packets ?: 0,
+            windowSeconds = ((progress?.windowMs ?: 0L) / 1000).toInt(),
+            serviceStarting = serviceStarting,
+        ))
+    }
+    setState(ServerConnectionState.SendingWakePacket)
+    val result = kotlinx.coroutines.coroutineScope {
+        val ticker = launch {
+            while (true) {
+                waking(serviceStarting = false)
+                delay(pollMs)
+            }
+        }
+        try { sessions.await(session) } finally { ticker.cancel() }
+    }
+    when (result) {
+        com.ambient.tv.wol.MachineWakeResult.UNREACHABLE ->
+            return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+        com.ambient.tv.wol.MachineWakeResult.TIMED_OUT ->
+            // A wake cancelled by the user or one that saw no answer: the machine still sleeps.
+            return if (machineAwake()) ServiceWaitResult(null, nowMs(), waited = true)
+            else ServiceWaitResult(ServerConnectionState.WakeTimedOut, 0L, waited = true)
+        com.ambient.tv.wol.MachineWakeResult.AWAKE -> Unit
+    }
+    // The machine answers: only this service may still be starting.
+    val serviceStarted = nowMs()
+    val ready = com.ambient.tv.wol.awaitServiceAfterWake(
+        retries = 0,
+        windowMs = SERVICE_START_GRACE_MS,
+        pollMs = pollMs,
+        serviceReady = serviceReady,
+        machineAwake = { true },
+        send = {},
+        sendPackets = false,
+        nowMs = nowMs,
+        onProgress = { progress ->
+            if (progress is com.ambient.tv.wol.ServiceWakeProgress.Waiting) setState(ServerConnectionState.Waking(
+                elapsedSeconds = ((nowMs() - waitStarted) / 1000).toInt(),
+                totalSeconds = ((budgetMs + SERVICE_START_GRACE_MS) / 1000).toInt(),
+                serviceStarting = true,
+            ))
+        },
+    )
+    return if (ready) ServiceWaitResult(null, maxOf(serviceStarted + SERVICE_START_GRACE_MS, nowMs() + CONNECT_RETRY_GRACE_MS), waited = true)
+    // The machine woke but the service never answered: one identity request says why.
+    else ServiceWaitResult(null, nowMs(), waited = true)
 }
 
 /** Runs [block] and calls [onWaking] whenever [state] shows a wake meanwhile (also for a joined run). */

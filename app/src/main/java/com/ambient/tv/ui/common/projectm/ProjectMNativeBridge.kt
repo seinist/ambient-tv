@@ -1,11 +1,18 @@
 package com.ambient.tv.ui.common.projectm
 
+import com.ambient.tv.util.runBestEffort
+
 internal object ProjectMNativeBridge {
     external fun nativeCreate(): Long
     external fun nativeSetAudioSource(handle: Long, source: Int)
     external fun nativeDestroy(handle: Long)
     external fun nativeResize(handle: Long, width: Int, height: Int, meshX: Int, meshY: Int)
-    external fun nativeRender(handle: Long)
+    /** 0 = frame rendered; 1 = the direct HDR output could not be prepared (HDR must be revoked). */
+    external fun nativeRender(handle: Long): Int
+    /** GL thread only. Direct BT.2020 PQ output into the current (10-bit, PQ) window surface. */
+    external fun nativeSetHdrOutput(handle: Long, enabled: Boolean, peakNits: Float, referenceWhiteNits: Float, vivid: Float)
+    /** Process-wide persistent GL program-binary cache; null disables persistence. */
+    external fun nativeSetProgramCacheDir(path: String?)
     external fun nativeSetFps(handle: Long, fps: Int)
     external fun nativeFeedPcm(handle: Long, samples: FloatArray)
     external fun nativeLoadPreset(handle: Long, presetData: String, smooth: Boolean)
@@ -34,7 +41,7 @@ internal fun probeProjectMRuntime(
     // projectM itself uses libc++_shared. Android normally resolves it transitively, but explicitly
     // loading the packaged runtime first also covers devices whose linker namespace does not make
     // that dependency visible until another native engine has run.
-    runCatching { loadLibrary("c++_shared") }
+    runBestEffort { loadLibrary("c++_shared") }
     return runCatching {
         loadLibrary("projectM-4")
         loadLibrary("ambientprojectm")
@@ -53,8 +60,6 @@ internal fun probeProjectMRuntime(
 }
 
 object ProjectMAvailability {
-    @Volatile private var selectedPath: String? = null
-    internal fun sharedNativePath(): String? = if (isAvailable) selectedPath else null
     /** Only expose ProjectM-specific controls after the actual runtime probe. */
     val canConfigure: Boolean
         get() = isAvailable
@@ -71,7 +76,6 @@ object ProjectMAvailability {
             external = loaded != null
             if (loaded == null && !com.ambient.tv.modules.SystemModuleAvailability.bundled(com.ambient.tv.modules.SystemModule.PROJECTM))
                 return@runCatching ProjectMRuntimeStatus(false, error = "module not installed")
-            selectedPath = loaded?.nativeDirectory?.resolve("libambientprojectm.so")?.absolutePath ?: "libambientprojectm.so"
             if (loaded == null) probeProjectMRuntime(
                 abiSupported = com.ambient.tv.ui.player.backend.NativeArmRuntime.isSupportedDevice,
                 loadLibrary = System::loadLibrary,

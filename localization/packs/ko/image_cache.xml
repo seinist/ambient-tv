@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_cache">이미지 메모리</string>
+    <string name="settings_image_cache_hint">표지 이미지용 메모리 공간입니다. 늘리면 다시 스크롤할 때 더 많은 이미지가 로드된 상태로 유지됩니다.</string>
+    <string name="settings_image_cache_mb">%1$d MB</string>
+    <string name="settings_image_cache_auto">자동(%1$d MB)</string>
+    <string name="settings_image_cache_large_warning">값이 너무 크면 성능이 낮은 TV에서 앱이 불안정해질 수 있습니다.</string>
+    <string name="settings_image_cache_usage">사용 중: %1$d / %2$d MB</string>
+    <string name="settings_card_images_1080">1080p 표지 이미지</string>
+    <string name="settings_card_images_1080_hint">4K 화면에서 메모리에 최대 4배 더 많은 표지를 유지합니다. 표지가 약간 덜 선명해집니다.</string>
+</resources>

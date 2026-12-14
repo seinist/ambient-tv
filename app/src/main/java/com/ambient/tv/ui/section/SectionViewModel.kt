@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.domain.model.MediaItem
-import com.ambient.tv.domain.model.MediaTag
 import com.ambient.tv.domain.repository.MediaRepository
 import com.ambient.tv.ui.common.PlexRefreshBus
 import com.ambient.tv.data.browse.BrowseWorkBudget
@@ -199,7 +198,7 @@ class SectionViewModel @Inject constructor(
         }
         _refreshing.value = true
         loadJob = viewModelScope.launch {
-            mediaRepository.restoreCache()
+            mediaRepository.restoreCacheFor(sectionKey)
             if (generation != loadGeneration || !scopeCurrent(requestScope)) return@launch
             if (force) {
                 collectionJob?.cancel()
@@ -235,17 +234,20 @@ class SectionViewModel @Inject constructor(
             }
             if (_uiState.value !is SectionUiState.Loaded) _uiState.value = SectionUiState.Loading
             val showPagesWhileLoading = sourceItems.isEmpty()
-            val progressiveItems = mutableListOf<MediaItem>()
+            // Keyed: Plex merges versions page by page, so a later page can return an item that
+            // an earlier page already delivered (same ratingKey). The newer, more complete merge
+            // replaces it in place; a repeated key would crash the lazy grid.
+            val progressiveItems = linkedMapOf<String, MediaItem>()
             var publishedItemCount = 0
             val result = loadCoordinator.request(mediaProvider(sectionKey), "view:items:$sectionKey", BrowseLoadPriority.VISIBLE) {
                 mediaRepository.getSectionItems(sectionKey) { pageItems ->
                 if (showPagesWhileLoading && generation == loadGeneration && scopeCurrent(requestScope)) {
-                    progressiveItems += pageItems
+                    pageItems.forEach { progressiveItems[it.ratingKey] = it }
                     // Publish the first page immediately, then update in coarse batches so a
                     // very large library does not trigger a complete sort on every 100 items.
                     if (publishedItemCount == 0 || progressiveItems.size - publishedItemCount >= PROGRESSIVE_BATCH_SIZE) {
                         publishedItemCount = progressiveItems.size
-                        val snapshot = progressiveItems.toList()
+                        val snapshot = progressiveItems.values.toList()
                         withContext(Dispatchers.Main.immediate) {
                             if (generation == loadGeneration && scopeCurrent(requestScope)) {
                                 sourceItems = snapshot
@@ -430,20 +432,6 @@ class SectionViewModel @Inject constructor(
         rebuild()
     }
 
-    fun cycleSort() {
-        val values = SectionSort.entries
-        val next = values[(values.indexOf(sort()).coerceAtLeast(0) + 1) % values.size]
-        setSort(next)
-    }
-
-    fun toggleViewMode() {
-        val modes = SELECTABLE_VIEW_MODES
-        val current = viewMode()
-        val next = modes[(modes.indexOf(current).coerceAtLeast(0) + 1) % modes.size]
-        preferences.setSectionViewMode(stateKey(), next.name)
-        rebuild()
-    }
-
     fun selectLetter(letter: Char?) {
         if (!scopeCurrent()) {
             load(force = false)
@@ -514,6 +502,9 @@ class SectionViewModel @Inject constructor(
     }
 
     private fun buildLoaded(): SectionUiState.Loaded {
+        // Every list on this page is keyed by ratingKey; a repeated key from any source (cache,
+        // partial pages, a provider) would crash the page, so each item is shown once.
+        val sourceItems = sourceItems.distinctBy { it.ratingKey }
         val title = mediaRepository.cachedLibrarySection(sectionKey)?.title ?: context.getString(R.string.library_default_title)
         val sort = sort()
         val order = sortOrder()
@@ -533,7 +524,7 @@ class SectionViewModel @Inject constructor(
         val rows = recommendationRows(sourceItems)
         val focusedRecommendationRow = (if (bufferedFocus != null) bufferedFocus.rowId else focusedRecommendationRowId ?: preferences.sectionFocusRow(focusStateKey()))
             ?.takeIf { rowId -> focused != null && rows.any { row -> row.id == rowId && row.items.any { focused in it.allRatingKeys } } }
-        val collections = collectionEntries(sourceItems, sort, order)
+        val collections = sectionCollectionEntries(sourceItems, sort, order)
         return SectionUiState.Loaded(
             title = title,
             page = page,
@@ -577,7 +568,7 @@ class SectionViewModel @Inject constructor(
             // recompute thousands of items and publish an entire tree between two key presses.
             // First usable content and explicit filter/view changes always remain immediate.
             if (background && _uiState.value is SectionUiState.Loaded) {
-                while (BrowseWorkBudget.recentlyInteracting(160L)) delay(32L)
+                BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
             }
             val loaded = buildLoaded()
             withContext(Dispatchers.Main.immediate) {
@@ -597,49 +588,18 @@ class SectionViewModel @Inject constructor(
 
 
     private fun recommendationRows(items: List<MediaItem>): List<RecommendationRow> {
-        val inProgress = sectionContinueWatching(onDeck, items).take(24)
-        val recentlyAdded = items.sortedByDescending { it.addedAt ?: 0L }.take(24)
-        val recentlyReleased = items.filter { !it.originallyAvailableAt.isNullOrBlank() }
-            .sortedByDescending { it.originallyAvailableAt }.take(24)
-        val unwatched = items.filterNot { it.isWatched }.sortedByDescending { it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0 }.take(24)
+        val inProgress = sectionContinueWatching(onDeck, items, limit = 24)
+        val recentlyAdded = sectionTopRanked(items, 24) { it.addedAt ?: 0L }
+        val recentlyReleased = sectionTopRanked(items, 24) { it.originallyAvailableAt?.takeIf(String::isNotBlank) }
+        val unwatched = sectionTopRanked(items, 24) {
+            if (it.isWatched) null else it.rating ?: it.audienceRating ?: it.criticRating?.div(10.0) ?: 0.0
+        }
         return buildList {
             if (inProgress.isNotEmpty()) add(RecommendationRow("continue", context.getString(R.string.home_continue_watching), inProgress))
             if (recentlyAdded.isNotEmpty()) add(RecommendationRow("recent-added", context.getString(R.string.home_recently_added), recentlyAdded))
             if (recentlyReleased.isNotEmpty()) add(RecommendationRow("recent-released", context.getString(R.string.home_recently_released), recentlyReleased))
             if (unwatched.isNotEmpty()) add(RecommendationRow("unwatched", context.getString(R.string.library_recommend_unwatched), unwatched))
         }
-    }
-
-    private fun collectionEntries(items: List<MediaItem>, sort: SectionSort, order: SectionSortOrder): List<CollectionEntry> {
-        val groups = linkedMapOf<String, Pair<MediaTag, MutableList<MediaItem>>>()
-        items.forEach { item -> item.collections.forEach { tag ->
-            val id = tag.id ?: return@forEach
-            groups.getOrPut(id) { tag to mutableListOf() }.second += item
-        } }
-        val entries = groups.map { (id, pair) ->
-            val members = pair.second
-            CollectionEntry(
-                id = id,
-                title = pair.first.name,
-                itemCount = members.size,
-                representative = members.maxByOrNull { it.addedAt ?: 0L } ?: members.first(),
-                newestAddedAt = members.maxOfOrNull { it.addedAt ?: 0L },
-                lastViewedAt = members.maxOfOrNull { it.lastViewedAt ?: 0L }?.takeIf { it > 0L },
-                plays = members.sumOf { it.viewCount ?: 0 },
-            )
-        }
-        val comparator = when (sort) {
-            SectionSort.TITLE -> compareBy<CollectionEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SectionSort.YEAR, SectionSort.RELEASE_DATE -> compareBy<CollectionEntry> { it.representative.year ?: Int.MIN_VALUE }
-            SectionSort.RECENTLY_ADDED -> compareBy<CollectionEntry> { it.newestAddedAt ?: 0L }
-            SectionSort.RECENTLY_VIEWED -> compareBy<CollectionEntry> { it.lastViewedAt ?: 0L }
-            SectionSort.RATING -> compareBy<CollectionEntry> { it.representative.librarySortRating() }
-            SectionSort.CRITIC_RATING -> compareBy<CollectionEntry> { it.representative.librarySortCritic() }
-            SectionSort.AUDIENCE_RATING -> compareBy<CollectionEntry> { it.representative.librarySortAudience() }
-            SectionSort.DURATION -> compareBy<CollectionEntry> { it.representative.durationMs ?: 0L }
-            SectionSort.PLAYS -> compareBy<CollectionEntry> { it.plays }
-        }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-        return entries.sortedWith(if (order == SectionSortOrder.ASCENDING) comparator else comparator.reversed())
     }
 
     companion object {

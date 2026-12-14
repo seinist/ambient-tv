@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hdr_conversion_experiment">Systemowa konwersja HDR (eksperymentalne)</string>
+    <string name="hdr_conversion_experiment_bypass">Pomiń dla tego odtwarzania</string>
+    <string name="hdr_conversion_experiment_failed">Nie udało się zmienić systemowej konwersji HDR. Zobacz diagnostykę HDR.</string>
+    <string name="hdr_conversion_experiment_hint">Żąda HDR dla bieżącego odtwarzania. Po zamknięciu odtwarzania przywracane jest pierwotne ustawienie.</string>
+    <string name="sdr_hdr_reason_android">SDR do HDR wymaga Androida 14 lub nowszego.</string>
+    <string name="sdr_hdr_reason_auto">SDR do HDR wymaga trybu powierzchni HDR Automatycznie.</string>
+    <string name="sdr_hdr_reason_brightness">SDR do HDR: brak informacji o jasności ekranu lub są niewystarczające.</string>
+    <string name="sdr_hdr_reason_budget">SDR do HDR: OpenGL obsługuje tutaj maksymalnie 1080p przy 60 fps.</string>
+    <string name="sdr_hdr_reason_display">SDR do HDR: obsługa HDR10 nie została potwierdzona dla bieżącego trybu ekranu.</string>
+    <string name="sdr_hdr_reason_filters">SDR do HDR: aktywne przetwarzanie lub profile kolorów nie są zgodne z konwersją.</string>
+    <string name="sdr_hdr_reason_output">SDR do HDR: MPV wymaga Vulkan; VLC wymaga wyjścia Android/OpenGL.</string>
+    <string name="sdr_hdr_reason_path">SDR do HDR: niedostępne dla tego źródła lub wyjścia albo wyłączone po błędzie.</string>
+    <string name="sdr_hdr_reason_reduced">SDR do HDR jest niedostępne, gdy aktywne są ograniczone efekty wideo.</string>
+    <string name="sdr_hdr_reason_source">SDR do HDR: wejście jest w HDR lub nie potwierdzono go jako zgodne SDR.</string>
+    <string name="sdr_hdr_reason_swapchain">SDR do HDR: wyjście Vulkan nie obsługuje HDR10.</string>
+    <string name="sdr_hdr_reason_waiting">SDR do HDR: oczekiwanie na podłączone wyjście wideo i rozpoznane źródło.</string>
+    <string name="sdr_hdr_reason_wide_color">SDR do HDR: wyświetlacz nie zgłasza szerokiej gamy kolorów.</string>
+    <string name="sdr_to_hdr_restore_failed">Odtwarzanie wideo zostało zatrzymane, ponieważ nie udało się przywrócić pierwotnego wyjścia kolorów.</string>
+    <string name="settings_projectm_resolution_sdr_hint">Wyższa jest ostrzejsza, ale wymaga znacznie większej mocy GPU; tryb Oszczędny ogranicza ją do 720p.</string>
+    <string name="settings_sdr_to_hdr">Wideo SDR jako HDR</string>
+    <string name="settings_sdr_to_hdr_active">SDR do HDR: konwersja aktywna; faktyczny tryb HDR wyświetlacza nieznany</string>
+    <string name="settings_sdr_to_hdr_failed">SDR do HDR: wyłączone po błędzie</string>
+    <string name="settings_sdr_to_hdr_hint">Wyświetla pasujące wideo SDR jaśniej na telewizorze HDR. Do Full HD, nie z Dolby Vision.</string>
+    <string name="settings_sdr_to_hdr_nits">Docelowa jasność SDR→HDR</string>
+    <string name="settings_sdr_to_hdr_nits_hint">Automatycznie lub 300–600 nitów. Telewizor ogranicza jasność.</string>
+    <string name="settings_sdr_to_hdr_off">SDR do HDR: wyłączone</string>
+    <string name="settings_sdr_to_hdr_unavailable">SDR do HDR: niedostępne dla tego odtwarzania</string>
+    <string name="settings_sdr_to_hdr_waiting">SDR do HDR: przygotowywanie</string>
+    <string name="settings_ui_hdr">Interfejs HDR</string>
+    <string name="settings_ui_hdr_auto">Automatycznie</string>
+    <string name="settings_ui_hdr_default">Interfejs: SDR</string>
+    <string name="settings_ui_hdr_embedded_sdr">Interfejs: SDR. Interfejs HDR jest dostępny tylko przy ustawieniu „Rozdzielczość interfejsu: Domyślna systemowa”. Wyjście wideo pozostaje niezależne.</string>
+    <string name="settings_ui_hdr_failed">Interfejs: HDR wyłączone po błędzie</string>
+    <string name="settings_ui_hdr_force">Zawsze HDR</string>
+    <string name="settings_ui_hdr_hint">Tryb Automatycznie dopasowuje interfejs do odtwarzania HDR. Zawsze HDR używa HDR na obsługiwanych ekranach; Zawsze SDR wyłącza HDR interfejsu.</string>
+    <string name="settings_ui_hdr_requested">Interfejs: zażądano HDR</string>
+    <string name="settings_ui_hdr_requested_reported">Interfejs: zażądano HDR · zgłoszony zapas jasności wyświetlacza %1$.2f× · wzmocnienie interfejsu %2$.2f× (HDMI niezweryfikowane)</string>
+    <string name="settings_ui_hdr_requested_unknown">Interfejs: zażądano HDR · zapas jasności wyświetlacza nieznany</string>
+    <string name="settings_ui_hdr_sdr">Zawsze SDR</string>
+</resources>

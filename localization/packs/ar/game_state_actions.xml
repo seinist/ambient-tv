@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_state_load">تحميل</string>
+    <string name="game_state_rename">إعادة تسمية</string>
+    <string name="game_state_name">الاسم</string>
+    <string name="game_state_delete_title">حذف «%1$s»؟</string>
+    <string name="game_state_working">جارٍ تحديث حالة الحفظ…</string>
+    <string name="game_state_kind_manual">يدوي</string>
+</resources>

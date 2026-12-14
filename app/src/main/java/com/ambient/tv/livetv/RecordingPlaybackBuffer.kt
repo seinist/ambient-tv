@@ -1,5 +1,6 @@
 package com.ambient.tv.livetv
 
+import com.ambient.tv.util.runBestEffort
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -140,8 +141,8 @@ class RecordingPlaybackBuffer private constructor(
     override fun stop() {
         closed = true
         calls.forEach { it.cancel() }
-        runCatching { server.close() }
-        sockets.forEach { runCatching { it.close() } }
+        runBestEffort { server.close() }
+        sockets.forEach { runBestEffort { it.close() } }
     }
 
     private fun serve(socket: Socket) {
@@ -180,7 +181,7 @@ class RecordingPlaybackBuffer private constructor(
             }
         } catch (_: Exception) {
             // Player disconnect / source replacement. The server recording is never stopped here.
-        } finally { sockets -= socket; runCatching { socket.close() } }
+        } finally { sockets -= socket; runBestEffort { socket.close() } }
     }
 
     private fun begin() {

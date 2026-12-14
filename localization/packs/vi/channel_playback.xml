@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_profile_auto">Đã ghi nhớ cho kênh này.</string>
+    <string name="channel_renderer_default">Mặc định chung: %1$s</string>
+    <string name="channel_renderer_saved">Đã lưu cho kênh này: %1$s</string>
+    <string name="channel_renderer_live_preset">Cài đặt sẵn TV trực tiếp: %1$s</string>
+    <string name="channel_renderer_video_preset">Cài đặt sẵn video chung theo chiều rộng: %1$s</string>
+    <string name="channel_renderer_manual">Lựa chọn thủ công: %1$s</string>
+    <string name="channel_renderer_recovery">Phương án dự phòng sau lỗi phát: %1$s</string>
+    <string name="channel_renderer_dv">Bảo vệ Dolby Vision: %1$s</string>
+    <string name="channel_renderer_unavailable">MPV không khả dụng. Trình kết xuất đang dùng: %1$s</string>
+</resources>

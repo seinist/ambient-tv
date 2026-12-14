@@ -129,11 +129,13 @@ import com.ambient.tv.ui.common.rememberPlaybackReturnVisitToken
 import com.ambient.tv.ui.common.rememberPageFocusChain
 import com.ambient.tv.ui.common.rememberRowColumnFocus
 import com.ambient.tv.ui.common.sortDirectionOptions
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.coroutineScope
@@ -287,7 +289,7 @@ fun TelegramScreen(
     LaunchedEffect(showViewOptions, restorePanelFocus) {
         if (!showViewOptions && restorePanelFocus) {
             androidx.compose.runtime.withFrameNanos { }
-            runCatching { viewOptionsFocus.requestFocus() }
+            runBestEffort { viewOptionsFocus.requestFocus() }
             restorePanelFocus = false
         }
     }
@@ -466,7 +468,6 @@ fun TelegramScreen(
                         text = stringResource(R.string.action_reload),
                         selected = false, icon = Icons.Filled.Refresh, iconOnly = true,
                         loading = state.loading || state.loadingMore,
-                        loadingOnlyAfterClick = true,
                         onClick = { viewModel.open(sectionKey, refresh = true) },
                     )
                     ViewOptionsChip(activeSortCount, onClick = { showViewOptions = true },
@@ -529,8 +530,9 @@ fun TelegramScreen(
                                         color = MaterialTheme.colorScheme.primary)
                                 }
                                 channelError?.let {
+                                    // Compact line under the channel title: the status colour, not a full status row.
                                     Text(it, style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error)
+                                        color = com.ambient.tv.ui.common.AppStatusColors.error)
                                 }
                             }
                         }
@@ -561,7 +563,8 @@ fun TelegramScreen(
                 FilterBar(filterModel, focusChain = chain,
                     modifier = Modifier.padding(horizontal = screenGutter(), vertical = 6.dp))
             }
-            Box(Modifier.weight(1f).then(playbackReturn.modifier)) {
+            Box(Modifier.weight(1f).then(playbackReturn.modifier)
+                .skeletonReveal(loading = state.loading && state.rows.isEmpty())) {
                 key(sectionKey, state.playbackReturnRevision) {
                     when {
                         !state.available -> BrowseStatusPanel(

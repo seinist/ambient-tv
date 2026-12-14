@@ -143,7 +143,7 @@ class LiveTvRegistry @Inject constructor(
             val source = LiveTvSource("iptv:${config.id}", "iptv", config.name)
             val fingerprint = listOf(config)
             val repository = instances[source.id]?.takeIf { it.first == fingerprint }?.second
-                ?: IptvLiveTvRepository(source, config, iptvClient, java.io.File(context.cacheDir, "iptv"), guideIndex,
+                ?: IptvLiveTvRepository(source, config, iptvClient, com.ambient.tv.data.local.AppStorage.cacheDir(context, "iptv"), guideIndex,
                     isCurrent = { iptv.sources().any { it.enabled && sameIptvGuideSource(it, config) } },
                     accessFailed = { availability.accessFailed(source.id) })
             instances[source.id] = fingerprint to repository

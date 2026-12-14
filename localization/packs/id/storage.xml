@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Lokasi penyimpanan</string>
+    <string name="settings_page_storage_hint">Simpan cache, basis data, dan pustaka gim pada drive eksternal</string>
+    <string name="settings_storage_intro">Data besar yang dapat dibangun ulang bisa disimpan di drive eksternal (flashdisk USB, disk USB, kartu SD) saat penyimpanan internal menipis. Pengaturan, sesi masuk, simpanan gim, dan kemajuan tontonan tetap di penyimpanan internal.</string>
+    <string name="settings_storage_location">Drive</string>
+    <string name="settings_storage_no_drive">Tidak ada drive eksternal yang terhubung. Pasang flashdisk USB atau kartu SD dan buka halaman ini kembali.</string>
+    <string name="settings_storage_internal">Penyimpanan internal (%1$s kosong)</string>
+    <string name="settings_storage_internal_short">penyimpanan internal</string>
+    <string name="settings_storage_drive">%1$s (%2$s kosong)</string>
+    <string name="settings_storage_drive_generic">Drive eksternal</string>
+    <string name="settings_storage_groups">Yang akan dipindahkan</string>
+    <string name="settings_storage_groups_hint">Pustaka gim berisi metadata yang dikumpulkan. Menyimpannya di drive menghindari pemindaian gim dan pengumpulan metadata ulang setelah instalasi ulang.</string>
+    <string name="settings_storage_group_caches">Cache dan basis data (gambar, panduan program, cache penjelajahan, tag audio, IPTV)</string>
+    <string name="settings_storage_group_games">Pustaka gim dan cache ROM</string>
+    <string name="settings_storage_app_folder_hint">Tanpa izin “Akses semua file”, data berada di folder aplikasi pada drive dan dihapus saat aplikasi dicopot. Dengan izin tersebut, data berada di folder “AmbientTV” dan tetap disimpan.</string>
+    <string name="settings_storage_existing">Data pada drive</string>
+    <string name="settings_storage_existing_hint">Drive sudah berisi data Ambient TV (terakhir digunakan: %1$s).</string>
+    <string name="settings_storage_existing_use">Gunakan data yang ada</string>
+    <string name="settings_storage_existing_replace">Timpa dengan data saat ini</string>
+    <string name="settings_storage_current">Saat ini: %1$s, digunakan %2$s</string>
+    <string name="settings_storage_missing">Drive yang dipilih tidak ditemukan. Ambient TV berjalan dari penyimpanan internal; data pada drive tidak diubah.</string>
+    <string name="settings_storage_apply">Terapkan dan mulai ulang</string>
+    <string name="settings_storage_restart_hint">Ambient TV dimulai ulang dan memindahkan data sebelum data dibuka.</string>
+    <string name="storage_drive_removed">Drive berisi data Ambient TV telah dilepas. Hubungkan kembali; hingga saat itu sebagian konten tidak dapat dimuat.</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connection_address">远程网络中的电视 IPv4 地址</string>
+    <string name="companion_connection_broadcast">广播 IPv4 地址（留空：自动）</string>
+    <string name="companion_connection_detected_mac">重新载入已保存的 MAC 地址</string>
+    <string name="companion_connection_failed">%1$s 的连接设置或测试失败</string>
+    <string name="companion_connection_invalid">请检查私有 IPv4 地址、MAC 地址和端口。</string>
+    <string name="companion_connection_mac">MAC 地址（可用时自动获取）</string>
+    <string name="companion_connection_port">电视端口（留空：%1$d）</string>
+    <string name="companion_connection_save">保存连接</string>
+    <string name="companion_connection_saved">已保存 %1$s 的连接设置</string>
+    <string name="companion_connection_settings">电视连接设置</string>
+    <string name="companion_connection_test">保存并测试连接</string>
+    <string name="companion_connection_test_wake">保存并测试唤醒</string>
+    <string name="companion_connection_vpn">正在通过 WireGuard 连接…</string>
+    <string name="companion_connection_vpn_hint">从此手机连接到远程网络中的电视。电视本身无需 VPN。请先在本地完成配对。</string>
+    <string name="companion_connection_vpn_permission">允许 VPN 连接</string>
+    <string name="companion_connection_vpn_toggle">使用内置 WireGuard</string>
+    <string name="companion_connection_wake_hint">仅在明确发起连接请求时执行。需要设备和网络支持；通过 VPN 唤醒时必须允许路由广播。</string>
+    <string name="companion_connection_wake_port">WOL UDP 端口</string>
+    <string name="companion_connection_wake_toggle">必要时通过 Wake-on-LAN 唤醒</string>
+    <string name="companion_connection_waking">正在唤醒电视并等待接收器…</string>
+    <string name="companion_launch_permission">无法自动启动应用。请在电视设置中启用接收器和“显示在其他应用上层”权限。</string>
+    <string name="companion_launch_timeout">电视应用未能及时就绪。请在电视设置中检查自动启动。</string>
+    <string name="companion_receiver_background">允许已配对设备启动此电视应用</string>
+    <string name="companion_receiver_hint">让接收器在后台以及电视重启后保持可用。打开应用需要“显示在其他应用上层”权限。</string>
+    <string name="companion_receiver_ready">已准备好接收已配对设备的播放请求</string>
+    <string name="companion_wake_failed">无法向 %1$s 发送唤醒数据包</string>
+    <string name="companion_wake_sent">已向 %1$s 发送唤醒信号。</string>
+</resources>

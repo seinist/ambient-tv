@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Ekran</string>
+    <string name="moonlight_display_refresh">Ekran yenileme hızını eşleştir</string>
+    <string name="moonlight_display_output">Fiziksel ekran çıkışı</string>
+    <string name="moonlight_display_system">Sistem varsayılanı</string>
+    <string name="moonlight_display_stream">Otomatik · akış çözünürlüğü</string>
+    <string name="moonlight_display_full">Otomatik · tam ekran çözünürlüğü</string>
+    <string name="moonlight_display_performance">Otomatik · performans (1080p’ye kadar)</string>
+    <string name="moonlight_display_double">İki kat yenileme hızını tercih et</string>
+    <string name="moonlight_display_off">Kapalı</string>
+    <string name="moonlight_display_on">Açık</string>
+    <string name="moonlight_display_unavailable">Kayıtlı mod kullanılamıyor</string>
+    <string name="moonlight_display_hint">Sonraki bağlantıda uygulanır. Akış çözünürlüğü ve kare hızı değişmez. Desteklenmeyen modlarda güvenli bir alternatif kullanılır; çıkışta önceki ekran ayarı geri yüklenir.</string>
+    <string name="moonlight_display_switching">Ekran ayarlanıyor…</string>
+    <string name="moonlight_display_fallback">İstenen ekran modu kullanılamıyor; mevcut çıkış kullanılıyor.</string>
+    <string name="moonlight_display_actual">Ekran çıkışı: %1$s</string>
+    <string name="moonlight_display_source">Akış isteği: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Bilinmiyor</string>
+</resources>

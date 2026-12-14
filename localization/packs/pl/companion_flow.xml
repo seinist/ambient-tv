@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Wybierz telewizor</string>
+    <string name="companion_add_tv">Sparuj kolejny telewizor</string>
+    <string name="companion_change_tv">Wybierz inne urządzenie</string>
+    <string name="sync_loading">Wczytywanie ustawień…</string>
+    <string name="sync_save_reload">Zapisz oczekujące ustawienia</string>
+    <string name="sync_send_action">Przenieś</string>
+    <string name="sync_retry_connection">Połącz ponownie</string>
+    <string name="sync_content_label">Co chcesz przenieść?</string>
+    <string name="sync_preferences">Tylko ustawienia</string>
+    <string name="sync_preferences_hint">Przenosi wygląd, język, preferencje odtwarzania i dźwięki menu. Konta, źródła i sesje pozostają bez zmian.</string>
+    <string name="sync_accounts_hint">Wybierz konta i źródła sieciowe do dodania lub aktualizacji na urządzeniu odbierającym.</string>
+    <string name="sync_confirmation_hint">Pozostaw Ambient TV otwarte na obu urządzeniach. Potwierdź import na telewizorze.</string>
+    <string name="sync_wireguard_hint">Wybrano WireGuard. Nie używaj tego samego klucza VPN na obu urządzeniach jednocześnie.</string>
+    <string name="sync_credentials_on">Obejmuje hasła i klucze (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Odbiorca prosi o potwierdzenie.</string>
+    <string name="sync_credentials_off">Bez haseł i kluczy. Dostęp do IPTV wymaga tej opcji.</string>
+    <string name="sync_sessions_on">Odbiorca zostaje zalogowany do Plex, Jellyfin, Emby, SmartTube i Spotify. Do Telegrama (Monogram) trzeba zalogować się osobno na odbiorcy.</string>
+    <string name="sync_sessions_off">Bez sesji logowania: zaloguj się ponownie na odbiorcy.</string>
+    <string name="companion_include_sessions">Uwzględnij sesje logowania</string>
+    <string name="sync_more_options">Więcej opcji</string>
+    <string name="sync_reload">Wczytaj ponownie bieżące ustawienia</string>
+    <string name="companion_setup_phone">Pilot TV i parowanie</string>
+    <string name="companion_setup_tv">Skonfiguruj za pomocą telefonu</string>
+    <string name="sync_phone_to_tv_only">Transfer jest możliwy tylko z telefonu do telewizora. Rozpocznij na telefonie i potwierdź tutaj na telewizorze.</string>
+</resources>

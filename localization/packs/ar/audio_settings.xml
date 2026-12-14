@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_passthrough">تمرير الصوت المباشر</string>
+    <string name="audio_profile_hdmi">HDMI (تلفزيون أو مستقبل)</string>
+    <string name="audio_profile_reason_hdmi">يخرج الصوت من هذا الجهاز عبر HDMI. لا يستطيع Android التمييز بين تلفزيون ومستقبل متصلين، لذا يُطبق ملف HDMI على كليهما. تعتمد التنسيقات والقنوات دائمًا على الجهاز المتصل.</string>
+    <string name="audio_profile_reason_arc">ينتقل الصوت إلى مكبر صوت شريطي أو مستقبل عبر HDMI ARC أو eARC. تعتمد التنسيقات والقنوات على ذلك الجهاز.</string>
+    <string name="audio_profile_reason_speaker">يُشغّل الصوت من سماعات التلفزيون.</string>
+    <string name="audio_profile_reason_personal">ينتقل الصوت إلى سماعات الرأس أو عبر Bluetooth.</string>
+    <string name="audio_profile_reason_mixed">يُطبق ملف التلفزيون. تعتمد التنسيقات والقنوات على المخرج الحالي.</string>
+    <string name="audio_unsupported">صوت غير مدعوم</string>
+    <string name="audio_unsupported_ac3">Dolby Digital (AC3)</string>
+    <string name="audio_unsupported_server">خادم الوسائط</string>
+    <string name="audio_unsupported_hint">للصوت الذي لا يستطيع المخرج تشغيله مباشرة.</string>
+</resources>

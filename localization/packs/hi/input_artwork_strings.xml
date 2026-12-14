@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_artwork_up">ऊपर</string>
+    <string name="input_artwork_down">नीचे</string>
+    <string name="input_artwork_left">बाएँ</string>
+    <string name="input_artwork_right">दाएँ</string>
+    <string name="input_artwork_space">स्पेस</string>
+    <string name="input_artwork_power">पावर</string>
+    <string name="input_artwork_menu">मेनू</string>
+    <string name="input_artwork_home">होम</string>
+    <string name="input_artwork_back">वापस</string>
+    <string name="input_artwork_play_pause">चलाएँ/रोकें</string>
+    <string name="input_artwork_red">लाल</string>
+    <string name="input_artwork_green">हरा</string>
+    <string name="input_artwork_yellow">पीला</string>
+    <string name="input_artwork_blue">नीला</string>
+</resources>

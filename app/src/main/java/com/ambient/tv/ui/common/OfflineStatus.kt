@@ -17,6 +17,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,8 +60,20 @@ class OfflineMarkers(
 
 val LocalOfflineMarkers = compositionLocalOf { OfflineMarkers.NONE }
 
+/** A page header's source status: offline, or [waking] while its server is being woken. */
+@androidx.compose.runtime.Immutable
+data class PageSourceStatus(val text: String, val waking: Boolean = false)
+
 /** Offline label for a page header; null when everything on the page is confirmed. */
-val LocalPageOfflineStatus = compositionLocalOf<String?> { null }
+val LocalPageOfflineStatus = compositionLocalOf<PageSourceStatus?> { null }
+
+/** "Plex · Offline", or "Plex · wird geweckt (noch 40 s)" while one of [systems] wakes. */
+@Composable
+fun pageSourceStatus(name: String, systems: Collection<String>): PageSourceStatus {
+    val wake = rememberSourceWakeStatus(systems)
+    return if (wake != null) PageSourceStatus(sourceWakeHeader(name, wake), waking = true)
+        else PageSourceStatus(offlineTitle(name))
+}
 
 /** "Plex · Offline": the old sidebar wording, reused for row titles and page headers. */
 @Composable
@@ -94,17 +107,25 @@ fun OfflineBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/** Small dot plus text; never focusable. Used beside existing header actions. */
+/**
+ * Small dot plus text; never focusable. Used beside existing header actions. A wake shows the
+ * accent dot pulsing with the app's shared pulse (like the network icon), offline a red dot.
+ */
 @Composable
-fun OfflineStatusLabel(text: String, modifier: Modifier = Modifier) {
+fun OfflineStatusLabel(status: PageSourceStatus, modifier: Modifier = Modifier) {
     Row(
         modifier.testTag("offline-status"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+        val reduced = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
+        val pulse = if (status.waking && !reduced) rememberSkeletonPulseOrNull() else null
+        Box(Modifier.size(7.dp)
+            .then(if (pulse != null) Modifier.graphicsLayer { alpha = pulse.value.coerceIn(.35f, 1f) } else Modifier)
+            .clip(CircleShape)
+            .background(if (status.waking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error))
         Text(
-            text = text,
+            text = status.text,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Lanjutkan pada %1$s</string>
+    <string name="settings_accent_pair_hint">Setiap preset memadukan warna utama dengan warna pemutaran; Kustom memungkinkan pemilihan keduanya.</string>
+    <string name="settings_primary_accent">Warna utama</string>
+    <string name="settings_playback_accent">Warna pemutaran</string>
+    <string name="settings_primary_accent_hint">Digunakan untuk tindakan, opsi terpilih, dan identitas aplikasi.</string>
+    <string name="settings_playback_accent_hint">Digunakan untuk status dan kemajuan pemutaran. Mengubah warna utama mempertahankan pilihan ini.</string>
+    <string name="settings_choose_primary_accent">Pilih warna utama</string>
+    <string name="settings_choose_playback_accent">Pilih warna pemutaran</string>
+    <string name="settings_artwork_playback_accent_hint">Rona gambar hanya berlaku pada judul tersebut. Di tempat lain, tindakan menggunakan emas dan pemutaran menggunakan biru.</string>
+    <string name="settings_accent_single_hint">Satu warna untuk tindakan, pilihan, status dan kemajuan pemutaran.</string>
+    <string name="settings_dual_accent">Warna pemutaran terpisah</string>
+    <string name="settings_dual_accent_hint">Gunakan warna kedua untuk status dan kemajuan pemutaran. Nonaktif: semua menggunakan warna utama.</string>
+    <string name="settings_accent_style">Gaya aksen</string>
+    <string name="settings_accent_style_satin">Satin</string>
+    <string name="settings_accent_style_glass">Kaca</string>
+    <string name="settings_accent_style_glow">Pendar</string>
+    <string name="settings_accent_style_pearl">Mutiara</string>
+    <string name="settings_accent_style_ceramic">Keramik</string>
+    <string name="settings_accent_style_chrome">Logam</string>
+    <string name="settings_accent_style_facet">Faset</string>
+    <string name="settings_accent_style_light">Datar</string>
+    <string name="settings_accent_style_smoke">Kaca gelap</string>
+    <string name="settings_accent_style_lacquer">Pernis</string>
+    <string name="settings_accent_style_guilloche">Guilloché</string>
+    <string name="settings_accent_style_velvet">Beludru</string>
+    <string name="settings_accent_style_filigree">Filigran</string>
+    <string name="settings_accent_style_anodized">Anodisasi</string>
+</resources>

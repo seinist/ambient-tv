@@ -90,7 +90,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  void Audio::stop() {
-@@ -127,14 +134,63 @@
+@@ -127,14 +134,77 @@
  }
  
  Audio::~Audio() {
@@ -101,6 +101,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
 +    // Reject new data callbacks and drain an active block before changing any
 +    // Audio storage. The shared callback object can outlive this Audio owner.
 +    if (streamCallback) streamCallback->generation.retire();
++    routeRecovery.retired();
      if (stream != nullptr) {
          stream->stop();
          stream->close();
@@ -126,10 +127,18 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
 +        if (state == oboe::StreamState::Disconnected || state == oboe::StreamState::Closed ||
 +            state == oboe::StreamState::Closing) {
 +            closeStream();
-+        } else if (state == oboe::StreamState::Started || state == oboe::StreamState::Starting ||
-+                   (!forceStart && (state == oboe::StreamState::Stopping ||
++        } else if (state == oboe::StreamState::Started) {
++            routeRecovery.started();
++            return;
++        } else if (state == oboe::StreamState::Starting) {
++            if (routeRecovery.startTimedOut(AudioRouteRecovery::Clock::now())) {
++                closeStream();
++                routeRecovery.retryLater(AudioRouteRecovery::Clock::now());
++            }
++            return;
++        } else if (!forceStart && (state == oboe::StreamState::Stopping ||
 +                                    state == oboe::StreamState::Pausing ||
-+                                    state == oboe::StreamState::Flushing))) {
++                                    state == oboe::StreamState::Flushing)) {
 +            return;
 +        }
 +    }
@@ -139,11 +148,16 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
 +    }
 +
 +    const auto result = stream->requestStart();
-+    if (result == oboe::Result::ErrorDisconnected || result == oboe::Result::ErrorClosed) {
++    if (result == oboe::Result::OK) {
++        if (routeRecovery.startTimedOut(AudioRouteRecovery::Clock::now())) {
++            closeStream();
++            routeRecovery.retryLater(AudioRouteRecovery::Clock::now());
++        }
++    } else if (routeRecovery.startFailed(result == oboe::Result::ErrorInvalidState,
++                                        AudioRouteRecovery::Clock::now())) {
++        // An open stream that refuses to start can remain Open/Stopped forever.
++        // Retire that generation; retrying the same broken stream cannot recover it.
 +        closeStream();
-+        routeRecovery.retryLater(AudioRouteRecovery::Clock::now());
-+    } else if (result != oboe::Result::OK && result != oboe::Result::ErrorInvalidState) {
-+        routeRecovery.retryLater(AudioRouteRecovery::Clock::now());
 +    }
 +}
 +
@@ -155,7 +169,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  void Audio::setPlaybackSpeed(const double newPlaybackSpeed) {
-@@ -153,7 +209,7 @@
+@@ -153,7 +223,7 @@
  }
  
  void Audio::resetBufferState() {
@@ -164,7 +178,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      errorIntegral = 0.0;
      framesToSubmit = 0.0;
      if (fifoBuffer) {
-@@ -166,7 +222,7 @@
+@@ -166,7 +236,7 @@
  }
  
  void Audio::updateTiming(int32_t newSampleRate, double newRefreshRate) {
@@ -173,7 +187,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      LOGI("Audio timing update: sampleRate %d -> %d, refreshRate %f -> %f",
           inputSampleRate, newSampleRate, contentRefreshRate, newRefreshRate);
      inputSampleRate = newSampleRate;
-@@ -188,28 +244,29 @@
+@@ -188,28 +258,29 @@
      LOGI("Audio latency change: %d -> %d ms", requestedLatencyMs, latencyMs);
      requestedLatencyMs = latencyMs;
  
@@ -218,7 +232,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
      const auto controls = callbackControls.snapshot();
      const double playbackSpeed = controls.speed;
      double dynamicBufferFactor = computeDynamicBufferConversionFactor(0.001 * numFrames);
-@@ -276,8 +333,6 @@
+@@ -276,8 +347,6 @@
      applyAudioCallbackVolume(outputArray, numFrames, controls.volume);
  
      latencyTuner->tune();
@@ -227,7 +241,7 @@ diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
  }
  
  // To prevent audio buffer overruns or underruns we set up a PI controller. The idea is to run the
-@@ -310,17 +365,4 @@
+@@ -310,17 +379,4 @@
      return (x / 2) * 2;
  }
  
@@ -344,12 +358,13 @@ diff --git a/src/main/cpp/audiostreamrecovery.h b/src/main/cpp/audiostreamrecove
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/audiostreamrecovery.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,87 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +
 +#include "audioprocessinggate.h"
 +#include <chrono>
++#include <optional>
 +#include <utility>
 +
 +namespace libretrodroid {
@@ -396,11 +411,38 @@ new file mode 100644
 +    }
 +    void retryLater(TimePoint now) noexcept {
 +        nextProbe = now + std::chrono::seconds(1);
++        startingSince.reset();
 +    }
-+    void reset() noexcept { nextProbe = TimePoint::min(); }
++    // requestStart() acknowledges a request, not actual running audio.
++    // Only Started clears this deadline; Starting can otherwise stall forever.
++    bool startTimedOut(TimePoint now) noexcept {
++        if (!startingSince) startingSince = now;
++        return now - *startingSince >= std::chrono::seconds(5);
++    }
++    // InvalidState can mean a transition is still settling. Give it a bounded
++    // chance, but retire a permanently refusing stream just like a hard error.
++    bool startFailed(bool invalidState, TimePoint now) noexcept {
++        retryLater(now);
++        if (!invalidState || ++startFailures >= 3) {
++            startFailures = 0;
++            return true;
++        }
++        return false;
++    }
++    void retired() noexcept {
++        startFailures = 0;
++        startingSince.reset();
++    }
++    void started() noexcept { retired(); }
++    void reset() noexcept {
++        started();
++        nextProbe = TimePoint::min();
++    }
 +
 +private:
 +    TimePoint nextProbe = TimePoint::min();
++    unsigned startFailures = 0;
++    std::optional<TimePoint> startingSince;
 +};
 +
 +} // namespace libretrodroid

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_filter_options_hint">Sortering en filters aanpassen.</string>
+    <string name="guide_count_filtered">%1$d van %2$d zenders</string>
+</resources>

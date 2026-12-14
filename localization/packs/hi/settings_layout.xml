@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="settings_area_av">पिक्चर और साउंड</string>
+    <string name="settings_area_network">नेटवर्क और डिवाइस</string>
+    <string name="settings_page_design_hint">थीम, रंग, आकार, इंटरफ़ेस HDR और होम बैकग्राउंड</string>
+    <string name="settings_page_design_title">डिज़ाइन और बैकग्राउंड</string>
+    <string name="settings_page_language_clock_hint">इंटरफ़ेस और मेटाडेटा की भाषा, घड़ी और नेटवर्क आइकन</string>
+    <string name="settings_page_language_clock_title">भाषा और घड़ी</string>
+    <string name="settings_page_photos_visualizer_hint">स्लाइड शो, फ़ोटो जानकारी और ऑडियो विज़ुअलाइज़र</string>
+    <string name="settings_page_photos_visualizer_title">फ़ोटो और विज़ुअलाइज़र</string>
+    <string name="settings_page_player_display_hint">प्लेयर, प्रदर्शन, रिफ़्रेश दर और डिस्प्ले मोड</string>
+    <string name="settings_page_player_display_title">प्लेयर और डिस्प्ले</string>
+    <string name="settings_page_seek_next_hint">सीक स्टेप, फिर से शुरू, इंट्रो, क्रेडिट और अगला एपिसोड</string>
+    <string name="settings_page_seek_next_title">सीक, फिर से शुरू और अगला एपिसोड</string>
+</resources>

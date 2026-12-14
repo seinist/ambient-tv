@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.runtime.Composable
+import com.ambient.tv.ui.common.describesSetting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,8 +47,7 @@ internal fun PlayerSdrToHdrControl() {
                 preferences.sdrToHdrPeakNits = key.toInt()
                 preferences.sdrToHdrEnabled = true
             }
-        },
-    )
+        }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_settings_sdr_to_hdr)))
     if (!selection.first) return
     // SDR white inside the HDR signal; applied live (mpv hdr-reference-white / GL shader uniform).
     val whiteKey = sdrReferenceWhiteChoiceKey(referenceWhite)
@@ -58,7 +58,6 @@ internal fun PlayerSdrToHdrControl() {
             if (whiteKey == SDR_REFERENCE_WHITE_CUSTOM) " · $referenceWhite nits" else "",
         options = whiteChoices,
         selectedKey = whiteKey,
-        onSelected = { key -> preferences.sdrToHdrReferenceWhiteNits = sdrReferenceWhiteForChoice(key, referenceWhite) },
-    )
+        onSelected = { key -> preferences.sdrToHdrReferenceWhiteNits = sdrReferenceWhiteForChoice(key, referenceWhite) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_sdr_reference_white)))
     SdrReferenceWhiteCustomSlider(referenceWhite) { preferences.sdrToHdrReferenceWhiteNits = it }
 }

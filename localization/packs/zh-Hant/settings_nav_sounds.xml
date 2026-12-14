@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">選單音效</string>
+    <string name="settings_nav_sounds_page_hint">選單音效、音量與音效編輯器</string>
+    <string name="settings_nav_sounds_draft_hint">變更將隨設定儲存。即使關閉選單音效，也能預覽。</string>
+</resources>

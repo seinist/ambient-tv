@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">连接电视</string>
+    <string name="companion_pair_phone">配对手机</string>
+    <string name="companion_tv_only_hint">在手机上打开 Companion 并扫描二维码。此电视接收连接，不搜索其他电视。</string>
+    <string name="companion_role_required">不支持此设备角色。请更新两台设备上的应用，并将手机连接到电视。</string>
+</resources>

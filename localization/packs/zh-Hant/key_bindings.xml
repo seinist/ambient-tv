@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">選擇動作，然後短按或長按按鍵。確定鍵移除綁定，返回鍵取消。方向鍵、確定、返回、首頁和音量鍵保留原有功能。在播放器中，播放器專用按鍵優先於全域按鍵。</string>
+    <string name="key_bindings_scope_global">全域</string>
+    <string name="key_bindings_scope_player">播放器內</string>
+    <string name="key_bindings_reset">移除所有綁定</string>
+    <string name="key_binding_none">未指派</string>
+    <string name="key_binding_listening">按下按鍵…（長按以設定長按動作）</string>
+    <string name="key_binding_long">%1$s（長按）</string>
+    <string name="key_binding_replaced">「%1$s」原為「%2$s」，現為「%3$s」。</string>
+    <string name="key_binding_unavailable">「%1$s」在此處無法使用。</string>
+    <string name="key_action_start_page">首頁</string>
+    <string name="key_action_sidebar">開啟側邊欄</string>
+    <string name="key_action_open_player">開啟目前播放</string>
+    <string name="key_action_live_tv">直播電視</string>
+    <string name="key_action_screensaver">啟動畫面保護程式</string>
+    <string name="key_action_play_pause">播放/暫停</string>
+    <string name="key_action_show_osd">顯示控制項</string>
+    <string name="key_action_seek_back">向後跳轉</string>
+    <string name="key_action_seek_forward">向前跳轉</string>
+    <string name="key_action_previous_item">上一項</string>
+    <string name="key_action_next_item">下一項</string>
+    <string name="key_action_subtitles">字幕</string>
+    <string name="key_action_audio_tracks">音軌</string>
+    <string name="key_name_red">紅色</string>
+    <string name="key_name_green">綠色</string>
+    <string name="key_name_yellow">黃色</string>
+    <string name="key_name_blue">藍色</string>
+    <string name="key_name_channel_up">頻道 +</string>
+    <string name="key_name_channel_down">頻道 −</string>
+    <string name="key_name_menu">選單</string>
+    <string name="key_name_space">空白鍵</string>
+    <string name="key_name_digit">按鍵 %1$d</string>
+</resources>

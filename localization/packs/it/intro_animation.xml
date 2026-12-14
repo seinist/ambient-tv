@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Animazione di avvio</string>
+    <string name="settings_intro_animation_hint">Fino a 5 secondi all’avvio, con i tuoi colori. Le connessioni continuano in background.</string>
+    <string name="settings_intro_off">Disattivata</string>
+    <string name="settings_intro_bloom">Campo di luce</string>
+    <string name="settings_intro_horizon">Alba</string>
+    <string name="settings_intro_signature">Firma</string>
+    <string name="settings_intro_prism">Prisma</string>
+    <string name="settings_intro_preview">Anteprima</string>
+    <string name="intro_skip_hint">Premi un tasto qualsiasi per continuare</string>
+    <string name="intro_skip_touch_hint">Tocca per continuare</string>
+</resources>

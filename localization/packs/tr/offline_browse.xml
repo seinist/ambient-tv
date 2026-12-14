@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Oynatma ve kayıtlar için yeniden bağlanın.</string>
+    <string name="offline_browse_no_cache_title">Henüz içerik yüklenmedi</string>
+    <string name="offline_browse_no_cache_body">İçerik yüklemek için yeniden bağlanın.</string>
+    <string name="offline_browse_section_unavailable">İçerik şu anda kullanılamıyor</string>
+    <string name="offline_browse_section_unavailable_body">Bu bölümü yüklemek için yeniden bağlanın.</string>
+    <string name="offline_browse_programme_unavailable">Program bilgileri kullanılamıyor</string>
+    <string name="offline_browse_search_unavailable">Bazı kaynaklarda arama yapılamadı</string>
+    <string name="offline_browse_actions_unavailable">Değişiklik yapmak için yeniden bağlanın.</string>
+    <string name="offline_browse_action_unconfirmed">Değişiklik onaylanmadı. Tekrar denemeden önce yenileyin.</string>
+</resources>

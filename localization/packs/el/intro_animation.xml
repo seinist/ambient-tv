@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_intro_animation">Κίνηση εκκίνησης</string>
+    <string name="settings_intro_animation_hint">Έως 5 δευτερόλεπτα στην εκκίνηση, με τα χρώματά σου. Οι συνδέσεις συνεχίζονται στο παρασκήνιο.</string>
+    <string name="settings_intro_off">Ανενεργή</string>
+    <string name="settings_intro_bloom">Πεδίο φωτός</string>
+    <string name="settings_intro_horizon">Αυγή</string>
+    <string name="settings_intro_signature">Υπογραφή</string>
+    <string name="settings_intro_prism">Πρίσμα</string>
+    <string name="settings_intro_preview">Προεπισκόπηση</string>
+    <string name="intro_skip_hint">Πάτησε οποιοδήποτε πλήκτρο για συνέχεια</string>
+    <string name="intro_skip_touch_hint">Άγγιξε για συνέχεια</string>
+</resources>

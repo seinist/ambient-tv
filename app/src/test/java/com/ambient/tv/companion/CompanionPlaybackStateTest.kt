@@ -123,4 +123,31 @@ class CompanionPlaybackStateTest {
         assertNotEquals(original, companionCommandIdentity("tv-a", frame.copy(media = media.copy(id = "j:next"))))
         assertEquals(original, companionCommandIdentity("tv-a", frame.copy(position = 5000, playing = true)))
     }
+
+    @Test fun mixedProviderKeysAndMalformedReferencesDoNotHideValidLinkedMatches() {
+        val sources = PlaybackBrowseSources(files = mapOf("nas" to "share"), dlna = mapOf("server" to "udn"))
+        val fileKey = FileKeys.key("nas", "Films/A.mkv")
+        val dlnaKey = DlnaKeys.key("server", "object")
+        val file = indicator(CompanionMedia("file", "Films/A.mkv", "share"))
+        val dlna = indicator(CompanionMedia("dlna", "object", "udn"))
+        val mixed = listOf("j:episode", "files:nas:%%%", "dlna:server:%%%", fileKey, dlnaKey, fileKey)
+        assertTrue(file.matches(item("42", linked = mixed), sources))
+        assertTrue(dlna.matches(item("42", linked = mixed), sources))
+        assertTrue(file.matches(item(fileKey, linked = mixed.take(3)), sources))
+        assertFalse(file.matches(item("42", linked = mixed.take(3)), sources))
+        assertFalse(dlna.matches(item("42", linked = mixed.take(3)), sources))
+        assertFalse(file.matches(item(FileKeys.key("nas", "../Films/A.mkv")), sources))
+        assertFalse(file.matches(item(fileKey), sources.copy(files = mapOf("nas" to "changed-share"))))
+        assertFalse(dlna.matches(item(dlnaKey), sources.copy(dlna = mapOf("server" to "changed-udn"))))
+    }
+
+    @Test fun explicitPhaseAndLegacyFallbackRemainEquivalent() {
+        val phases = listOf("playing", "paused", "buffering", "loading", "error", "idle", "ended")
+        for (phase in phases) {
+            assertEquals(phase, CompanionFrame(type = "state", playbackState = phase, active = false).phase)
+        }
+        assertEquals("idle", CompanionFrame(type = "state", playbackState = "unknown", active = false, playing = true).phase)
+        assertEquals("playing", CompanionFrame(type = "state", playbackState = "unknown", active = true, playing = true).phase)
+        assertEquals("paused", CompanionFrame(type = "state", playbackState = "", active = true, playing = false).phase)
+    }
 }

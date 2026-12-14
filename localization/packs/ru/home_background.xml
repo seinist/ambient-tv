@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Фон главной страницы на всех экранах</string>
+    <string name="settings_home_background_everywhere_hint">Показывает эффект главной страницы и за другими экранами; отключён в режиме низкой производительности.</string>
+    <string name="settings_focus_artwork_backdrop">Фоновое изображение</string>
+    <string name="settings_focus_artwork_backdrop_hint">Показывает изображение выбранного видео за главной страницей, медиатеками и YouTube.</string>
+</resources>

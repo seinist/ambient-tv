@@ -25,7 +25,9 @@ object YouTubeDeviceVideo {
     // One codec enumeration for warmup and playback, even if both start together.
     private val decoders: List<Decoder> by lazy { load() }
 
-    internal fun warmup() { decoders.size }
+    internal fun warmup() {
+        val _ = decoders.size
+    }
 
     /** Short side of the current display mode in pixels (TV: the HDMI output mode). */
     fun displayShortSide(context: Context): Int = runCatching {

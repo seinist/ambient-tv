@@ -49,7 +49,7 @@ class LiveTvAuditActivity : ComponentActivity() {
                         composable("audit_search") {
                             val vm: com.ambient.tv.ui.search.SearchViewModel = hiltViewModel()
                             SideEffect { search = vm }
-                            com.ambient.tv.ui.search.SearchScreen(onItemClick = {}, onYouTubeClick = {}, onSpotifyClick = {},
+                            com.ambient.tv.ui.search.SearchScreen(onItemClick = {}, onYouTubeClick = {}, onSpotifyClick = { _, _ -> },
                                 onTvheadendChannelClick = { navigation.navigate(Destinations.tvhPlayer("channel", it.uuid, it.sourceId)) },
                                 onTvheadendProgramClick = {}, onTvheadendRecordingClick = {}, onBack = { navigation.popBackStack() }, viewModel = vm)
                         }

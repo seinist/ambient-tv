@@ -1,6 +1,13 @@
 package com.ambient.tv.data.radio
 
+import com.ambient.tv.data.browse.BrowseLoadScheduler
+import com.ambient.tv.data.browse.BrowseLoadPriority
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -146,6 +153,74 @@ class RadioBrowserRepositoryTest {
         assertEquals("missing", api.lastUuid)
     }
 
+    private fun loader(scheduler: BrowseLoadScheduler) = object : RadioCatalogLoader {
+        override suspend fun <T : Any> load(key: String, priority: BrowseLoadPriority, block: suspend () -> T): T =
+            scheduler.load(key, priority, block)
+    }
+
+    @Test fun equivalentCatalogReadsShareNetworkWorkAcrossPrioritiesAndForceRefresh() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeRadioBrowserApi().apply {
+            stations = listOf(station("one", "One"))
+            searchGate = gate
+        }
+        val scheduler = BrowseLoadScheduler()
+        val repository = RadioBrowserRepository(api, loader = loader(scheduler))
+        val home = async(start = CoroutineStart.UNDISPATCHED) {
+            repository.search("  Rock ", countryCode = " de ", priority = BrowseLoadPriority.HOME)
+        }
+        try {
+            withTimeout(3_000) { api.searchStarted.await() }
+            val visible = async(start = CoroutineStart.UNDISPATCHED) {
+                repository.search("Rock", countryCode = "DE", forceRefresh = true)
+            }
+            home.cancelAndJoin()
+            gate.complete(Unit)
+            assertEquals(listOf("one"), withTimeout(3_000) { visible.await() }.items.map { it.id })
+            assertEquals(1, api.searchCalls.get())
+            assertEquals(0, scheduler.inFlightCount)
+            repository.search("Rock", countryCode = "DE", forceRefresh = true)
+            assertEquals(2, api.searchCalls.get())
+        } finally {
+            gate.complete(Unit)
+            home.cancelAndJoin()
+        }
+    }
+
+    @Test fun differentOutboundCaseCursorAndOrderCannotShareTheSameFlight() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val api = FakeRadioBrowserApi().apply { searchGate = gate }
+        val scheduler = BrowseLoadScheduler()
+        val repository = RadioBrowserRepository(api, loader = loader(scheduler))
+        val jobs = listOf(
+            async(start = CoroutineStart.UNDISPATCHED) { repository.search("Rock", limit = 10) },
+            async(start = CoroutineStart.UNDISPATCHED) { repository.search("rock", limit = 10) },
+            async(start = CoroutineStart.UNDISPATCHED) { repository.search("Rock", limit = 10, offset = 10) },
+            async(start = CoroutineStart.UNDISPATCHED) { repository.search("Rock", limit = 10, order = "name") },
+        )
+        try {
+            withTimeout(3_000) { while (api.searchCalls.get() < jobs.size) yield() }
+        } finally { gate.complete(Unit) }
+        jobs.forEach { withTimeout(3_000) { it.await() } }
+        assertEquals(4, api.searchCalls.get())
+        assertEquals(0, scheduler.inFlightCount)
+    }
+
+    @Test fun lastCatalogConsumerCancelsTransportAndDoesNotRetainTheFlight() = runBlocking {
+        val api = FakeRadioBrowserApi().apply { searchGate = CompletableDeferred() }
+        val scheduler = BrowseLoadScheduler()
+        val repository = RadioBrowserRepository(api, loader = loader(scheduler))
+        val job = async(start = CoroutineStart.UNDISPATCHED) { repository.search("Rock") }
+        try {
+            withTimeout(3_000) { api.searchStarted.await() }
+        } finally { job.cancelAndJoin() }
+        withTimeout(3_000) { api.searchCancelled.await() }
+        assertEquals(0, scheduler.inFlightCount)
+        api.searchGate?.complete(Unit)
+        repository.search("Rock")
+        assertEquals(2, api.searchCalls.get())
+    }
+
     private fun station(
         uuid: String,
         name: String,
@@ -173,6 +248,10 @@ class RadioBrowserRepositoryTest {
     )
 
     private class FakeRadioBrowserApi : RadioBrowserApiService {
+        val searchCalls = AtomicInteger()
+        val searchStarted = CompletableDeferred<Unit>()
+        val searchCancelled = CompletableDeferred<Unit>()
+        var searchGate: CompletableDeferred<Unit>? = null
         var stations: List<RadioBrowserStationDto> = emptyList()
         var countryFacets: List<RadioBrowserFacetDto> = emptyList()
         var languageFacets: List<RadioBrowserFacetDto> = emptyList()
@@ -210,6 +289,14 @@ class RadioBrowserRepositoryTest {
             lastReverse = reverse
             lastOffset = offset
             lastLimit = limit
+            searchCalls.incrementAndGet()
+            searchStarted.complete(Unit)
+            try {
+                searchGate?.await()
+            } catch (cancelled: CancellationException) {
+                searchCancelled.complete(Unit)
+                throw cancelled
+            }
             return stations
         }
 

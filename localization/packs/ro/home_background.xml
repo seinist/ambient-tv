@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_background_everywhere">Fundalul ecranului Acasă pe toate ecranele</string>
+    <string name="settings_home_background_everywhere_hint">Afișează efectul ecranului Acasă și în spatele altor ecrane; dezactivat în modul de performanță redusă.</string>
+    <string name="settings_focus_artwork_backdrop">Imagine de fundal a conținutului</string>
+    <string name="settings_focus_artwork_backdrop_hint">Afișează imaginea titlului selectat în spatele ecranului Acasă, bibliotecilor și YouTube.</string>
+</resources>

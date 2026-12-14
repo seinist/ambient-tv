@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">الشفق القطبي</string>
+    <string name="settings_home_hero_cinema">إضاءة السينما</string>
+    <string name="settings_home_hero_prism">منشور</string>
+    <string name="settings_home_hero_dusk">الغسق</string>
+    <string name="settings_home_hero_ember">جمر</string>
+    <string name="settings_home_hero_tide">المد والجزر</string>
+    <string name="settings_home_hero_focus">التركيز</string>
+    <string name="settings_home_hero_moon">ضوء القمر</string>
+    <string name="settings_home_hero_mist">ضباب</string>
+    <string name="settings_home_hero_candle">ضوء الشموع</string>
+    <string name="settings_home_hero_stardust">غبار النجوم</string>
+    <string name="settings_home_hero_projector">جهاز العرض</string>
+    <string name="settings_home_hero_breath">نبض الألوان</string>
+</resources>

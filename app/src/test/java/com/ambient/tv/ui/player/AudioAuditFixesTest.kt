@@ -125,8 +125,20 @@ class AudioAuditFixesTest {
         assertFalse(stereo.localAc3)
         val failed = serverConversionOptions(forced, forceStereoPcm = false, forcedChannelsFailed = true)
         assertEquals(0, failed.forceChannels)
-        assertEquals(0, failed.pcmChannelLimit)
+        assertEquals(6, failed.pcmChannelLimit)
         assertFalse(failed.forcesPassthrough())
+        val widerRoute = AudioRouteCapabilities(pcmChannels = 8)
+        assertEquals(6, serverAudioChannels(failed, widerRoute, 8, "aac"))
+        assertEquals(6, videoFallbackAudioChannels(failed, widerRoute, 8))
+        assertEquals("5.1", planAudioOutput(failed, "aac", widerRoute, "media3", false,
+            sourceChannels = 8).channels)
+        for (limit in listOf(0, 2, 6, 8)) {
+            val original = forced.copy(pcmChannelLimit = limit, forceChannels = 8)
+            val recovered = serverConversionOptions(original, false, true)
+            assertEquals(0, recovered.forceChannels)
+            assertEquals(limit, recovered.pcmChannelLimit)
+            assertEquals(original.withoutForcing(), recovered)
+        }
         assertEquals(forced, serverConversionOptions(forced, forceStereoPcm = false, forcedChannelsFailed = false))
         val stereoRoute = AudioRouteCapabilities(setOf("ac3"), 2)
         assertEquals("ac3", serverAudioTarget(AudioOptions(output = "auto"), stereoRoute, 6))
@@ -246,5 +258,13 @@ class AudioAuditFixesTest {
         assertEquals("webtv-h264-aac-stereo", sorted[2])
         assertEquals("pass", sorted.last())
         assertTrue(tvheadendFallbackProfileRank("h264-stereo", null) > tvheadendFallbackProfileRank("matroska-ac3", null))
+    }
+
+    // A4: LiveTV profile editor and global editor must offer night mode identically.
+    @Test fun audioEditorsShareVlcNightAvailability() {
+        assertTrue(audioEditorSupportsNight("mpv", vlcNightAvailable = false))
+        assertTrue(audioEditorSupportsNight("media3", vlcNightAvailable = false))
+        assertTrue(audioEditorSupportsNight("vlc", vlcNightAvailable = true))
+        assertTrue(!audioEditorSupportsNight("vlc", vlcNightAvailable = false))
     }
 }

@@ -115,12 +115,16 @@ import com.ambient.tv.ui.common.LocalBrowseRightIndexFocus
 import com.ambient.tv.ui.common.pageFocusStage
 import com.ambient.tv.ui.common.PageFocusLevel
 import com.ambient.tv.ui.common.skeletonPulseAlpha
+import com.ambient.tv.ui.common.artworkSkeletonPlate
+import com.ambient.tv.ui.common.skeletonLayerAlpha
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.navigation.ReportSidebarContentReady
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.theme.screenGutter
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.launch
 
 @Composable
@@ -161,7 +165,7 @@ fun RadioScreen(
     LaunchedEffect(showViewOptions, restoreViewOptionsFocus) {
         if (!showViewOptions && restoreViewOptionsFocus) {
             withFrameNanos { }
-            runCatching { viewOptionsFocusRequester.requestFocus() }
+            runBestEffort { viewOptionsFocusRequester.requestFocus() }
             restoreViewOptionsFocus = false
         }
     }
@@ -171,7 +175,10 @@ fun RadioScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     // NavHost paints before its first RESUMED callback. A reused VM can still hold an
     // old confirmed-empty error; shield the first frame with the requested route's layout.
-    var entryPending by remember(viewModel, requestedSection) { mutableStateOf(true) }
+    // Keyed by the route, not by the shown section: an in-place section switch gets no new
+    // RESUMED callback, so a flag re-armed for it would never clear and the page would show
+    // its loading skeleton forever. selectSection() already publishes that switch's loading state.
+    var entryPending by remember(viewModel, initialSectionKey) { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner, viewModel, requestedSection) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE &&
@@ -408,7 +415,6 @@ fun RadioScreen(
                         icon = Icons.Filled.Refresh,
                         iconOnly = true,
                         loading = state.loading || state.loadingMore,
-                        loadingOnlyAfterClick = true,
                         onClick = viewModel::refresh,
                     )
                     ViewOptionsChip(0, onClick = { showViewOptions = true },
@@ -491,6 +497,9 @@ fun RadioScreen(
                 }
             }
 
+            // The page content takes the rest of the column; loaded stations and categories
+            // ease in over their skeleton instead of replacing it in a single frame.
+            Box(Modifier.weight(1f).fillMaxWidth().skeletonReveal(loading = requestedPagePending)) {
             when {
                 requestedPagePending -> RadioLoadingContent(
                     layout = state.requestedLoadingLayout(requestedSection),
@@ -561,7 +570,7 @@ fun RadioScreen(
                             onReturnToContent = {
                                 val candidate = if (alphabetJumpTargetId != null) alphabetReturnRequester else initialFocusRequester
                                 if (!runCatching { candidate.requestFocus() }.getOrDefault(false)) {
-                                    runCatching { facetListFocus.requestFocus() }
+                                    runBestEffort { facetListFocus.requestFocus() }
                                 }
                             },
                             modifier = Modifier.fillMaxHeight(),
@@ -589,6 +598,7 @@ fun RadioScreen(
                         ) {
                             com.ambient.tv.ui.common.SoftViewChange(state.viewMode, Modifier.fillMaxSize().then(playbackReturn.modifier)) {
                                 if (state.viewMode == RadioViewMode.GRID) {
+                                    com.ambient.tv.ui.common.ArtworkAheadScope(gridState, maxSteps = 1, modelAt = { state.stations.getOrNull(it)?.artworkUrl?.takeIf(String::isNotBlank) }) {
                                     TvLazyVerticalGrid(
                                         columns = deviceDensityGridCells(state.gridColumns, 160.dp, 8),
                                         modifier = Modifier.fillMaxSize()
@@ -636,6 +646,7 @@ fun RadioScreen(
                                                 RadioEndPlaceholder(Modifier.width(deviceDp(190.dp, 160.dp)))
                                             }
                                         }
+                                    }
                                     }
                                 } else {
                                     RadioStationList(
@@ -706,7 +717,7 @@ fun RadioScreen(
                                         withFrameNanos { }
                                         if (runCatching { target.requestFocus() }.getOrDefault(false)) return@launch
                                     }
-                                    runCatching { stationContentFocus.requestFocus() }
+                                    runBestEffort { stationContentFocus.requestFocus() }
                                 }
                             },
                             modifier = Modifier.fillMaxHeight(),
@@ -714,6 +725,7 @@ fun RadioScreen(
                         )
                     }
                 }
+            }
             }
         }
 
@@ -974,8 +986,8 @@ private fun RadioListPlaceholder(isFacet: Boolean, rowScale: Float, pulse: State
         if (!isFacet) {
             Box(
                 Modifier.size(72.dp * rowScale)
-                    .skeletonPulseAlpha(pulse)
-                    .background(fill, RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(8.dp))
+                    .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1022,8 +1034,8 @@ private fun RadioEndPlaceholder(modifier: Modifier = Modifier, sharedPulse: Stat
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .skeletonPulseAlpha(pulse)
-                .background(fill, RoundedCornerShape(8.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .artworkSkeletonPlate { skeletonLayerAlpha(pulse?.value) },
         )
         Box(
             Modifier
@@ -1175,6 +1187,7 @@ private fun RadioStationList(
     val paginationPulse = if (loadingMore &&
         !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
     ) com.ambient.tv.ui.common.rememberSharedPulse(com.ambient.tv.ui.common.SharedArtworkPulse) else null
+    com.ambient.tv.ui.common.ArtworkAheadScope(state, maxSteps = 1, modelAt = { stations.getOrNull(it)?.artworkUrl?.takeIf(String::isNotBlank) }) {
     TvLazyColumn(
         allowUpExit = true,
         focusActionsOnRight = false,
@@ -1292,6 +1305,7 @@ private fun RadioStationList(
                 RadioListPlaceholder(isFacet = false, rowScale = rowScale, pulse = paginationPulse)
             }
         }
+    }
     }
 }
 

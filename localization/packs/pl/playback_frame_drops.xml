@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">Utracone klatki w próbce: %1$s oczekiwanych klatek</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · Cel %2$s</string>
+    <string name="player_frame_drop_measured_fps">Wyjście %1$s FPS · Utracone %2$s</string>
+    <string name="player_frame_drop_history_title">Utracone klatki · %1$d s</string>
+    <string name="player_frame_drop_history_estimated">Szacunkowo</string>
+    <string name="player_frame_drop_history_now">Teraz</string>
+    <string name="player_frame_drop_history_age">−%1$d s</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

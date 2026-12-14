@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD i informacje</string>
+    <string name="player_osd_info_controls">Sterowanie</string>
+    <string name="player_osd_info_information">Informacje</string>
+    <string name="player_osd_info_buttons_summary">Przyciski</string>
+    <string name="player_osd_navigation_indicator">Ikona nawigacji</string>
+    <string name="player_osd_navigation_seek">Bezpośrednie przewijanie</string>
+    <string name="player_osd_navigation_timeline">Oś czasu (Dół otwiera sterowanie)</string>
+    <string name="player_osd_navigation_buttons">Sterowanie</string>
+    <string name="player_osd_navigation_chapters">Rozdziały</string>
+    <string name="player_osd_info_duration">Czas wyświetlania</string>
+    <string name="player_osd_info_codecs_summary">Pasek kodeków</string>
+    <string name="player_osd_header">Tytuł i grafiki</string>
+    <string name="player_osd_header_hint">Wyświetla tytuł, grafiki i szczegóły nad osią czasu.</string>
+    <string name="player_frame_drop_overlay">Nakładka utraconych klatek</string>
+    <string name="player_frame_drop_overlay_auto">Automatycznie</string>
+    <string name="player_frame_drop_overlay_always">Zawsze pokazuj</string>
+    <string name="player_frame_drop_presentation">Wyświetlanie utraconych klatek</string>
+    <string name="player_frame_drop_compact">Kompaktowe</string>
+    <string name="player_frame_drop_with_history">Z historią</string>
+    <string name="osd_buttons_section_picture_sound">Obraz i dźwięk</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">Widoczny</string>
+    <string name="osd_button_hidden">Ukryty</string>
+</resources>

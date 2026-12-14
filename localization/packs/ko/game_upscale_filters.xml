@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_scalefx">ScaleFX</string>
+    <string name="game_shader_scalefx_hint">픽셀 아트의 곡선과 대각선을 부드럽게 처리합니다. 부하가 더 높습니다</string>
+    <string name="game_shader_sabr">SABR v3</string>
+    <string name="game_shader_sabr_hint">픽셀 아트의 세부 정보를 유지하며 대각선 가장자리를 부드럽게 처리</string>
+    <string name="game_shader_xbr_lv2">xBR Level 2</string>
+    <string name="game_shader_xbr_lv2_hint">2D 게임의 모서리와 대각선을 부드럽게 처리</string>
+    <string name="game_shader_xbrz">xBRZ Freescale</string>
+    <string name="game_shader_xbrz_hint">모든 화면 크기에서 정밀한 가장자리 평활화</string>
+    <string name="game_shader_2xsal">2xSaL</string>
+    <string name="game_shader_2xsal_hint">픽셀 가장자리를 혼합하는 고전적인 부드러운 스케일링</string>
+    <string name="game_shader_super_2xsai">Super 2xSaI</string>
+    <string name="game_shader_super_2xsai_hint">스프라이트 및 텍스처 배경을 위한 고전적 평활화</string>
+    <string name="game_shader_super_eagle">SuperEagle</string>
+    <string name="game_shader_super_eagle_hint">더 부드러운 2D 화면을 위한 둥근 픽셀 가장자리</string>
+    <string name="game_shader_scalehq2x">ScaleHQ 2x</string>
+    <string name="game_shader_scalehq2x_hint">뚜렷한 윤곽을 유지하면서 작은 픽셀 패턴을 부드럽게 처리</string>
+</resources>

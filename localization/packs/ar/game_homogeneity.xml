@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · اختبار</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · اختبار</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · اختبار</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">الخيارات</string>
+    <string name="game_info_diagnostics">تفاصيل المصيّر وHDR</string>
+    <string name="game_info_diagnostics_hint">التحقق من Vulkan وإخراج HDR</string>
+    <string name="game_picture_effect">تأثير إضافي</string>
+    <string name="game_picture_effect_hint">يُطبّق على الصورة الأصلية قبل المرشح، مثل إشارة الألوان مع Sharp Bilinear أو شبكة LCD</string>
+    <string name="game_picture_effect_none">بلا</string>
+    <string name="game_picture_hdr_steps">عند إدخال HDR10 يُفعّل أيضًا إخراج HDR الخاص بالنواة. للحصول على إشارة HDR حقيقية على التلفزيون، اختبر الإخراج الأصلي في المعلومات ← تفاصيل المصيّر وHDR؛ وبدونه تُحوّل الصورة إلى SDR.</string>
+    <string name="game_picture_integer_auto">تلقائي</string>
+    <string name="game_picture_integer_auto_hint">تكبير بمضاعفات صحيحة فقط عندما يبقى الإطار صغيرًا، كما في شاشات 4K؛ وإلا تملأ الصورة الشاشة</string>
+    <string name="game_picture_integer_off">إيقاف</string>
+    <string name="game_picture_integer_on">دائمًا</string>
+    <string name="game_picture_scope_game_hint">يُطبّق المرشح والشدة والشكل والتحجيم على هذه اللعبة فقط</string>
+    <string name="game_picture_sdr_to_hdr">عرض SDR بتنسيق HDR</string>
+    <string name="game_picture_sdr_to_hdr_hint">لجميع الألعاب على تلفزيونات HDR؛ تُعاد اللعبة. يستخدم الأبيض في SDR السطوع المختار، مثل فيديو SDR ضمن HDR.</string>
+    <string name="game_picture_sdr_to_hdr_switch">إخراج الألعاب بتنسيق HDR10</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">لا يوفر هذا الجهاز سطح HDR10 لـ OpenGL ES؛ تبقى الصورة بتنسيق SDR.</string>
+    <string name="game_reset_confirm_hint">يُحتفظ بالتقدم منذ آخر حفظ لاستعادته.</string>
+    <string name="game_reset_confirm_title">هل تريد بدء هذه اللعبة من جديد؟</string>
+    <string name="game_shader_recommended">مناسب لهذا النظام</string>
+    <string name="game_touch_companion">وحدة تحكم الهاتف</string>
+    <string name="games_bios_import">إضافة برنامج ثابت</string>
+    <string name="games_bios_import_hint">افتح المجلد الذي يحتوي على ملفات BIOS واختر «استيراد بيانات الألعاب». تُفحص الملفات تلقائيًا.</string>
+    <string name="games_bios_remove">اختر للإزالة</string>
+    <string name="games_remove_confirm">إزالة %1$s؟</string>
+</resources>

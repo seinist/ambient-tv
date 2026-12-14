@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Conversion audio</string>
+    <string name="audio_conversion_local">Localement sur cet appareil</string>
+    <string name="audio_conversion_server">Par le serveur multimédia</string>
+    <string name="audio_badge_dts_core">Noyau DTS</string>
+    <string name="audio_badge_server">Serveur</string>
+    <string name="audio_route_confirmed">La sortie confirme : %1$s</string>
+    <string name="audio_route_unconfirmed">Non confirmé : %1$s</string>
+    <string name="audio_route_none">Cette sortie n’accepte aucun format direct. Le son est converti.</string>
+</resources>

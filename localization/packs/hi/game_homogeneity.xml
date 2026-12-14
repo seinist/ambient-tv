@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_badge_fast_forward">2×</string>
+    <string name="game_badge_hdr_to_sdr">HDR → SDR</string>
+    <string name="game_badge_native_hlg_test">Vulkan HLG · जाँच</string>
+    <string name="game_badge_native_pq_test">Vulkan PQ · जाँच</string>
+    <string name="game_badge_native_sdr_test">Vulkan SDR · जाँच</string>
+    <string name="game_badge_sdr_to_hdr">SDR → HDR10</string>
+    <string name="game_core_options_heading">विकल्प</string>
+    <string name="game_info_diagnostics">रेंडरर और HDR विवरण</string>
+    <string name="game_info_diagnostics_hint">Vulkan और HDR आउटपुट जाँचें</string>
+    <string name="game_picture_effect">अतिरिक्त इफ़ेक्ट</string>
+    <string name="game_picture_effect_hint">फ़िल्टर से पहले मूल चित्र पर लागू होता है, जैसे Sharp Bilinear के साथ रंग सिग्नल या LCD ग्रिड</string>
+    <string name="game_picture_effect_none">कोई नहीं</string>
+    <string name="game_picture_hdr_steps">HDR10 इनपुट पर कोर का अपना HDR आउटपुट भी चालू होता है। टीवी पर वास्तविक HDR सिग्नल के लिए जानकारी → रेंडरर और HDR विवरण में नेटिव आउटपुट जाँचें; इसके बिना चित्र SDR में मैप होगा।</string>
+    <string name="game_picture_integer_auto">स्वचालित</string>
+    <string name="game_picture_integer_auto_hint">पूर्णांक स्केलिंग केवल छोटे बॉर्डर होने पर, जैसे 4K स्क्रीन पर; अन्यथा चित्र पूरी स्क्रीन भरता है</string>
+    <string name="game_picture_integer_off">बंद</string>
+    <string name="game_picture_integer_on">हमेशा</string>
+    <string name="game_picture_scope_game_hint">फ़िल्टर, तीव्रता, आकार और स्केलिंग केवल इस गेम पर लागू होते हैं</string>
+    <string name="game_picture_sdr_to_hdr">SDR को HDR में दिखाएँ</string>
+    <string name="game_picture_sdr_to_hdr_hint">HDR टीवी पर सभी गेम के लिए; गेम रीस्टार्ट होता है। HDR में SDR वीडियो की तरह SDR सफ़ेद चुनी गई चमक पर रहता है।</string>
+    <string name="game_picture_sdr_to_hdr_switch">गेम को HDR10 में आउटपुट करें</string>
+    <string name="game_picture_sdr_to_hdr_unavailable">यह डिवाइस OpenGL ES के लिए HDR10 सरफ़ेस नहीं देता; चित्र SDR में रहता है।</string>
+    <string name="game_reset_confirm_hint">पिछले सेव के बाद की प्रगति रिकवरी के लिए रखी जाती है।</string>
+    <string name="game_reset_confirm_title">इस गेम को फिर शुरू करें?</string>
+    <string name="game_shader_recommended">इस सिस्टम के लिए उपयुक्त</string>
+    <string name="game_touch_companion">फ़ोन कंट्रोलर</string>
+    <string name="games_bios_import">फ़र्मवेयर जोड़ें</string>
+    <string name="games_bios_import_hint">BIOS फ़ाइलों वाला फ़ोल्डर खोलें और “गेम डेटा इम्पोर्ट करें” चुनें। फ़ाइलें स्वचालित रूप से जाँची जाती हैं।</string>
+    <string name="games_bios_remove">हटाने के लिए चुनें</string>
+    <string name="games_remove_confirm">%1$s हटाएँ?</string>
+</resources>

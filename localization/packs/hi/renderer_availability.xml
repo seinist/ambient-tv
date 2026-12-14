@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">इस Dolby Vision वीडियो के लिए Media3 आवश्यक है। VLC और MPV नहीं चुने जा सकते। स्वचालित मोड भी Media3 का उपयोग करता है।</string>
+</resources>

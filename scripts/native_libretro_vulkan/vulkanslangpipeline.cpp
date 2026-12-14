@@ -50,7 +50,11 @@ void VulkanSlangPipeline::setPresetPath(const std::string& path) {
     if (presetPath == path) return;
     releaseGpu();
     presetPath = path;
+    selectedTransfer = SlangGeometryPolicy::presetTransfer(presetPath);
     geometryBudget = SlangGeometryPolicy::classify(presetPath);
+    graphBudget.parse(presetPath);
+    admissionCache.reset();
+    probeAdmissionCache.reset();
     errorForThisPreset = false;
 }
 
@@ -94,6 +98,10 @@ bool VulkanSlangPipeline::loadLibrary() {
     LOAD_MEMBER(freePreset, preset_free);
     LOAD_MEMBER(createChain, vk_filter_chain_create);
     LOAD_MEMBER(render, vk_filter_chain_frame);
+    renderBorrowed = reinterpret_cast<RenderBorrowed>(dlsym(dynamicLibrary, "libra_vk_filter_chain_frame_borrowed_view"));
+    querySampledOnly = reinterpret_cast<QuerySampledOnly>(dlsym(dynamicLibrary, "libra_vk_filter_chain_accepts_sampled_only_input"));
+    queryHistoryCount = reinterpret_cast<QueryHistoryCount>(dlsym(dynamicLibrary, "libra_vk_filter_chain_original_history_count"));
+    queryFeedbackMask = reinterpret_cast<QueryHistoryCount>(dlsym(dynamicLibrary, "libra_vk_filter_chain_pass_feedback_mask"));
     LOAD_MEMBER(freeChain, vk_filter_chain_free);
     LOAD_MEMBER(freeError, error_free);
     LOAD_MEMBER(writeError, error_write);
@@ -111,27 +119,50 @@ bool VulkanSlangPipeline::loadLibrary() {
 
 bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
                                  VkQueue graphicsQueue, PFN_vkGetInstanceProcAddr getInstanceProcAddr,
-                                 const SlangFrameGeometry* geometry) {
-    if (chain != nullptr) return !geometry ||
-        SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension);
-    if (!requested() || errorForThisPreset) return false;
+                                 const SlangFrameGeometry* geometry, uint32_t transfer) {
+    geometryRejected = false;
+    if (!requested() || errorForThisPreset || !supportsTransfer(transfer) ||
+        (graphBudget.requested() && !geometry)) return false;
+    if (!graphBudget.validForAdmission()) {
+        errorForThisPreset = true;
+        return false;
+    }
+    if (chain != nullptr) {
+        // A live filter chain owns device/queue resources. Never authorize
+        // recording through another dispatch or queue without explicit retirement.
+        if (activeTransfer != transfer || activeQueue != graphicsQueue ||
+                !deviceLimits.matches({instance, physicalDevice, device, getInstanceProcAddr})) return false;
+        geometryRejected = geometry && !allowsGeometry(*geometry);
+        return !geometryRejected;
+    }
     if (instance == VK_NULL_HANDLE || physicalDevice == VK_NULL_HANDLE || device == VK_NULL_HANDLE ||
         graphicsQueue == VK_NULL_HANDLE || getInstanceProcAddr == nullptr) {
         errorForThisPreset = true;
         return false;
     }
-    const auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
-        getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
-    if (getProperties == nullptr) {
+    const DeviceLimitKey deviceKey {instance, physicalDevice, device, getInstanceProcAddr};
+    // Reflected allocation metadata was measured for the previous device.
+    if (!deviceLimits.matches(deviceKey)) rejectedReflection.reset();
+    maxImageDimension = deviceLimits.get(deviceKey, [&]() -> uint32_t {
+        const auto getProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
+            getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties"));
+        if (!getProperties) return 0;
+        VkPhysicalDeviceProperties properties {};
+        getProperties(physicalDevice, &properties);
+        return std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
+    });
+    if (!maxImageDimension) {
         errorForThisPreset = true;
         return false;
     }
-    VkPhysicalDeviceProperties properties {};
-    getProperties(physicalDevice, &properties);
-    maxImageDimension = std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
     // Reject a known oversized or invalid frame before parsing, loading or
     // compiling its filter chain. Geometry rejection is not a preset failure.
-    if (geometry && !SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension)) return false;
+    if (!rejectedReflection.allows(geometry, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
+            return allowsGeometry(g, history, feedback);
+        })) {
+        geometryRejected = geometry != nullptr;
+        return false;
+    }
     if (!isRegular(presetPath) || !loadLibrary()) {
         errorForThisPreset = true;
         return false;
@@ -150,10 +181,15 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
 
     LIBRA_COLOR_SPACE sourceColor = LIBRA_COLOR_SPACE_SDR;
     error = presetColorSpace(&preset, &sourceColor);
-    if (error != nullptr || sourceColor != LIBRA_COLOR_SPACE_SDR) {
+    // The pinned runtime derives this enum from the final pass storage
+    // format. Its ABI has no HLG enum. Our HLG shaders explicitly implement
+    // HLG and never consume the runtime's HDRMode uniform.
+    const auto expectedColor = transfer == 3 ? LIBRA_COLOR_SPACE_SC_RGB :
+        transfer != 0 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
+    if (error != nullptr || sourceColor != expectedColor) {
         logError("preset color-space query", error);
         __android_log_print(ANDROID_LOG_WARN, TAG,
-                            "Only color-managed SDR Vulkan Slang output is enabled");
+                            "Vulkan Slang preset output transfer does not match the surface");
         freePreset(&preset);
         errorForThisPreset = true;
         return false;
@@ -163,7 +199,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     // Keep one temporal chain across both bridge slots. The backend's history
     // ownership ledger waits the last shader submission before recording again.
     options.frames_in_flight = 1;
-    options.force_no_mipmaps = false;
+    options.force_no_mipmaps = graphBudget.requested(); // signed graphs have no mipmap budget
     options.use_dynamic_rendering = false;  // Vulkan 1.0 renderpass-compatible devices
     options.disable_cache = true;           // no writable executable shader cache
 
@@ -176,7 +212,78 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
+    // External packs must not reach frame recording on an old runtime that
+    // cannot report the actual compiled history count. The bundled presets
+    // are independently verified to contain no temporal textures.
+    historyCount = 0;
+    if (queryHistoryCount) {
+        error = queryHistoryCount(&chain, &historyCount);
+        if (error || historyCount > 2) {
+            logError("Vulkan original history count", error);
+            releaseGpu();
+            errorForThisPreset = true;
+            return false;
+        }
+    } else if (graphBudget.requested()) {
+        releaseGpu();
+        errorForThisPreset = true;
+        return false;
+    }
+    feedbackMask = 0;
+    if (queryFeedbackMask) {
+        error = queryFeedbackMask(&chain, &feedbackMask);
+        if (error) {
+            logError("Vulkan pass feedback mask", error);
+            releaseGpu();
+            errorForThisPreset = true;
+            return false;
+        }
+    } else if (graphBudget.requested()) {
+        releaseGpu();
+        errorForThisPreset = true;
+        return false;
+    }
+    if (!graphBudget.acceptsReflection(historyCount, feedbackMask)) {
+        // An impossible temporal contract is not a resize-retryable budget
+        // miss. Retire this chain and keep the conservative fallback latched.
+        releaseGpu();
+        errorForThisPreset = true;
+        return false;
+    }
+    if ((historyCount || feedbackMask) && (!geometry || !allowsGeometry(*geometry))) {
+        // Release all GPU resources, but remember why the graph was rejected.
+        // Otherwise unchanged frames repeatedly compile and discard the chain.
+        const SlangRejectedReflection rejected {historyCount, feedbackMask};
+        // Only this chain is being discarded; its device remains live.
+        const auto limits = deviceLimits;
+        const auto dimension = maxImageDimension;
+        releaseGpu();
+        deviceLimits = limits;
+        maxImageDimension = dimension;
+        rejectedReflection = rejected;
+        geometryRejected = geometry != nullptr;
+        return false;
+    }
+    rejectedReflection.reset();
+    activeQueue = graphicsQueue;
+    activeTransfer = transfer;
+    // librashader creates original-history images uninitialized (UNDEFINED).
+    // The first frame of every new chain must clear them before sampling.
+    historyNeedsClear = true;
     return true;
+}
+
+bool VulkanSlangPipeline::supportsSampledOnlySource() {
+    if (!chain || !renderBorrowed || !querySampledOnly || errorForThisPreset) return false;
+    if (sampledOnlyQueried) return sampledOnlySupported;
+    bool supported = false;
+    const auto error = querySampledOnly(&chain, &supported);
+    // Cache even a rejected/failed query for this immutable chain. A new
+    // chain gets a fresh query; a failure cannot authorize borrowed sampling.
+    sampledOnlyQueried = true;
+    sampledOnlySupported = !error && supported;
+    if (error) logError("Vulkan sampled-only source query", error);
+    return sampledOnlySupported;
 }
 
 bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
@@ -186,19 +293,28 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
                                   uint32_t targetWidth, uint32_t targetHeight,
                                   float viewportX, float viewportY,
                                   uint32_t viewportWidth, uint32_t viewportHeight,
-                                  float sourceAspect, double coreFps) {
+                                  float sourceAspect, double coreFps, VkImageView borrowed) {
     const SlangFrameGeometry geometry {sourceWidth, sourceHeight, targetWidth, targetHeight,
         viewportX, viewportY, viewportWidth, viewportHeight};
     if (chain == nullptr || errorForThisPreset || commands == VK_NULL_HANDLE ||
-        input == VK_NULL_HANDLE || target == VK_NULL_HANDLE ||
-        !SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension)) return false;
+        input == VK_NULL_HANDLE || target == VK_NULL_HANDLE || input == target ||
+        inputFormat == VK_FORMAT_UNDEFINED || targetFormat == VK_FORMAT_UNDEFINED ||
+        (borrowed != VK_NULL_HANDLE ? !renderBorrowed : !render) ||
+        !allowsGeometry(geometry)) return false;
 
+    if ((activeTransfer == 1 || activeTransfer == 2) &&
+        ((inputFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
+          inputFormat != VK_FORMAT_R16G16B16A16_SFLOAT) ||
+         targetFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32)) return false;
+    if (activeTransfer == 3 && (inputFormat != VK_FORMAT_R16G16B16A16_SFLOAT ||
+                               targetFormat != VK_FORMAT_R16G16B16A16_SFLOAT)) return false;
     libra_image_vk_t source { input, inputFormat, sourceWidth, sourceHeight };
     libra_image_vk_t output { target, targetFormat, targetWidth, targetHeight };
     libra_viewport_t viewport { viewportX, viewportY, viewportWidth, viewportHeight };
     frame_vk_opt_t options {};
     options.version = LIBRASHADER_CURRENT_VERSION;
     options.frame_direction = 1;
+    options.clear_history = historyNeedsClear;
     options.total_subframes = 1;
     options.current_subframe = 1;
     options.aspect_ratio = sourceAspect;
@@ -213,16 +329,23 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     }
     previousFrameTime = now;
     hasPreviousFrameTime = true;
-    options.color_space = LIBRA_COLOR_SPACE_SDR;
+    // HLG uses its explicit shader transfer, not HDRMode. Do not label
+    // HLG pixels PQ in the runtime uniform.
+    options.color_space = activeTransfer == 3 ? LIBRA_COLOR_SPACE_SC_RGB :
+        activeTransfer == 1 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
     options.brightness_nits = 200.0f;
 
-    libra_error_t error = render(&chain, commands, static_cast<size_t>(frameCount),
-                                 source, output, &viewport, nullptr, &options);
+    libra_error_t error = borrowed != VK_NULL_HANDLE
+        ? renderBorrowed(&chain, commands, static_cast<size_t>(frameCount),
+                         source, borrowed, output, &viewport, nullptr, &options)
+        : render(&chain, commands, static_cast<size_t>(frameCount),
+                 source, output, &viewport, nullptr, &options);
     if (error != nullptr) {
         logError("Vulkan frame shader", error);
         errorForThisPreset = true;
         return false;
     }
+    historyNeedsClear = false;
     return true;
 }
 
@@ -231,6 +354,17 @@ void VulkanSlangPipeline::releaseGpu() {
         logError("Vulkan filter-chain cleanup", freeChain(&chain));
     }
     chain = nullptr;
+    activeQueue = VK_NULL_HANDLE;
+    activeTransfer = 0;
+    historyNeedsClear = false;
+    historyCount = 0;
+    feedbackMask = 0;
+    rejectedReflection.reset();
+    deviceLimits.reset();
+    maxImageDimension = 0;
+    geometryRejected = false;
+    sampledOnlyQueried = false;
+    sampledOnlySupported = false;
     hasPreviousFrameTime = false;
 }
 
@@ -246,6 +380,10 @@ void VulkanSlangPipeline::releaseLibrary() {
     freePreset = nullptr;
     createChain = nullptr;
     render = nullptr;
+    renderBorrowed = nullptr;
+    querySampledOnly = nullptr;
+    queryHistoryCount = nullptr;
+    queryFeedbackMask = nullptr;
     freeChain = nullptr;
     freeError = nullptr;
     writeError = nullptr;

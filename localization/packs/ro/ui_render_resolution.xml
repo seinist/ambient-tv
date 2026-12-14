@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">Rezoluția interfeței</string>
+    <string name="settings_ui_render_resolution_system">Implicită de sistem</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">Rezoluția ecranului</string>
+    <string name="settings_ui_render_resolution_system_hint">Folosește rezoluția interfeței oferită de sistem.</string>
+    <string name="settings_ui_render_resolution_1080_hint">Limitează interfața la 1080p.</string>
+    <string name="settings_ui_render_resolution_panel_hint">Afișează interfața la rezoluția ecranului.</string>
+    <string name="settings_ui_render_resolution_restart">Se aplică de la următoarea pornire a aplicației.</string>
+    <string name="settings_ui_render_resolution_hdr_hint">HDR-ul interfeței necesită rezoluția sistemului.</string>
+    <string name="settings_ui_render_resolution_unavailable">Rezoluția separată a interfeței necesită Android 12 sau mai recent.</string>
+</resources>

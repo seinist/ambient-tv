@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_gesture">빛 효과</string>
+    <string name="settings_accent_gesture_breath">호흡</string>
+    <string name="settings_accent_gesture_breath_hint">테두리와 표면이 한 번 숨 쉬듯 빛납니다.</string>
+    <string name="settings_accent_gesture_brushed">헤어라인 띠</string>
+    <string name="settings_accent_gesture_brushed_hint">부드러운 띠가 가는 헤어라인을 가로질러 아래로 이동합니다.</string>
+    <string name="settings_accent_gesture_engraving">음각 빛</string>
+    <string name="settings_accent_gesture_engraving_hint">지나가는 빛이 섬세하게 새겨진 물결무늬를 드러냅니다.</string>
+    <string name="settings_accent_gesture_flash">플래시</string>
+    <string name="settings_accent_gesture_flash_hint">빠르고 좁은 섬광입니다.</string>
+    <string name="settings_accent_gesture_glint">가장자리 반짝임</string>
+    <string name="settings_accent_gesture_glint_hint">위쪽 가장자리를 따라 반짝임이 지나갑니다.</string>
+    <string name="settings_accent_gesture_gloss">광택 흐름</string>
+    <string name="settings_accent_gesture_gloss_hint">좁은 줄기가 위쪽 반사광을 따라 미끄러집니다.</string>
+    <string name="settings_accent_gesture_halo">후광</string>
+    <string name="settings_accent_gesture_halo_hint">항목 주위의 후광이 부드럽게 맥동합니다.</string>
+    <string name="settings_accent_gesture_iridescence">무지갯빛</string>
+    <string name="settings_accent_gesture_iridescence_hint">강조 색상과 인접한 색조가 테두리를 따라 돕니다.</string>
+    <string name="settings_accent_gesture_lamp">램프 반사</string>
+    <string name="settings_accent_gesture_lamp_hint">부드러운 램프 반사광이 위쪽을 따라 움직입니다.</string>
+    <string name="settings_accent_gesture_material">소재에 맞춤</string>
+    <string name="settings_accent_gesture_material_hint">소재마다 고유한 효과를 사용합니다. 여기서는 %1$s입니다.</string>
+    <string name="settings_accent_gesture_nap">벨벳 결</string>
+    <string name="settings_accent_gesture_nap_hint">벨벳을 쓸어내리듯 그림자에 이어 빛이 지나갑니다.</string>
+    <string name="settings_accent_gesture_sheen">윤기</string>
+    <string name="settings_accent_gesture_sheen_hint">넓고 부드러운 은은한 빛이 지나갑니다.</string>
+    <string name="settings_accent_gesture_smoke">연기 장막</string>
+    <string name="settings_accent_gesture_smoke_hint">경계 없는 부드러운 장막이 흘러 지나갑니다.</string>
+    <string name="settings_accent_gesture_spark">가장자리 불꽃</string>
+    <string name="settings_accent_gesture_spark_hint">불꽃 하나가 테두리를 한 바퀴 돕니다.</string>
+    <string name="settings_accent_gesture_sparkle">반짝반짝</string>
+    <string name="settings_accent_gesture_sparkle_hint">모서리와 면이 차례로 반짝입니다.</string>
+    <string name="settings_accent_motion">강조 애니메이션</string>
+    <string name="settings_accent_motion_ambient">앰비언트</string>
+    <string name="settings_accent_motion_ambient_hint">활성 요소에 긴 간격을 두고 부드러운 소재 효과를 적용합니다.</string>
+    <string name="settings_accent_motion_focus">포커스 시</string>
+    <string name="settings_accent_motion_focus_hint">포커스할 때와 재생 표시줄이 열릴 때 은은한 소재 효과를 한 번 적용합니다.</string>
+    <string name="settings_accent_motion_off">끄기</string>
+    <string name="settings_accent_motion_off_hint">추가 소재 애니메이션이 없습니다.</string>
+    <string name="settings_accent_motion_unavailable">인터페이스 → 최대 성능에서 활성화됩니다. 선택한 설정은 유지됩니다.</string>
+</resources>

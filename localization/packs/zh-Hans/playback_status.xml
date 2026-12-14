@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">此电视</string>
+    <string name="playback_status_playing">正在播放</string>
+    <string name="playback_status_paused">已暂停</string>
+    <string name="playback_status_loading">正在加载…</string>
+    <string name="playback_status_error">播放错误</string>
+    <string name="playback_status_idle">没有正在播放的内容</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">打开播放</string>
+</resources>

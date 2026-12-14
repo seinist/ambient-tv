@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_dpad">方向键</string>
+    <string name="remote_tab_mouse">鼠标</string>
+    <string name="remote_tab_keyboard">键盘</string>
+    <string name="remote_disconnected">电视已断开连接</string>
+    <string name="remote_ready">已准备好控制电视</string>
+    <string name="remote_waiting">控制未启用</string>
+    <string name="remote_reconnect_hint">请重新连接电视以继续控制。</string>
+    <string name="remote_dpad_hint">使用方向键导航。按中间按钮确认。</string>
+    <string name="remote_up">上</string>
+    <string name="remote_down">下</string>
+    <string name="remote_left">左</string>
+    <string name="remote_right">右</string>
+    <string name="remote_ok">确定 · 选择</string>
+    <string name="remote_click">在电视上点击</string>
+    <string name="remote_mouse_hint">单指移动\n轻触点击\n双指滚动</string>
+    <string name="remote_sensitivity">灵敏度</string>
+    <string name="remote_keyboard_hint">先在电视上选择文本字段。“插入”会发送草稿；删除和回车作用于电视上的字段。</string>
+    <string name="remote_rewind">后退 10 秒</string>
+    <string name="remote_forward">前进 10 秒</string>
+    <string name="remote_player_options">更多播放器选项</string>
+    <string name="remote_tv_back">在电视上返回</string>
+</resources>

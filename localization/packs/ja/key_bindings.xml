@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_bindings_explanation">操作を選択し、キーを短く押すか長押ししてください。OK で割り当てを解除し、戻るでキャンセルします。矢印キー、OK、戻る、ホーム、音量は本来の機能を維持します。プレーヤー内ではプレーヤー専用キーが共通キーより優先されます。</string>
+    <string name="key_bindings_scope_global">すべての画面</string>
+    <string name="key_bindings_scope_player">プレーヤー内</string>
+    <string name="key_bindings_reset">すべての割り当てを解除</string>
+    <string name="key_binding_none">未割り当て</string>
+    <string name="key_binding_listening">キーを押してください…（長押し操作には長押し）</string>
+    <string name="key_binding_long">%1$s（長押し）</string>
+    <string name="key_binding_replaced">「%1$s」は「%2$s」から「%3$s」に変更されました。</string>
+    <string name="key_binding_unavailable">「%1$s」はここでは利用できません。</string>
+    <string name="key_action_start_page">ホーム画面</string>
+    <string name="key_action_sidebar">サイドバーを開く</string>
+    <string name="key_action_open_player">現在の再生を開く</string>
+    <string name="key_action_live_tv">ライブテレビ</string>
+    <string name="key_action_screensaver">スクリーンセーバーを起動</string>
+    <string name="key_action_play_pause">再生/一時停止</string>
+    <string name="key_action_show_osd">操作ボタンを表示</string>
+    <string name="key_action_seek_back">前に戻る</string>
+    <string name="key_action_seek_forward">先に進む</string>
+    <string name="key_action_previous_item">前の項目</string>
+    <string name="key_action_next_item">次の項目</string>
+    <string name="key_action_subtitles">字幕</string>
+    <string name="key_action_audio_tracks">音声トラック</string>
+    <string name="key_name_red">赤</string>
+    <string name="key_name_green">緑</string>
+    <string name="key_name_yellow">黄</string>
+    <string name="key_name_blue">青</string>
+    <string name="key_name_channel_up">チャンネル +</string>
+    <string name="key_name_channel_down">チャンネル −</string>
+    <string name="key_name_menu">メニュー</string>
+    <string name="key_name_space">スペース</string>
+    <string name="key_name_digit">キー %1$d</string>
+</resources>

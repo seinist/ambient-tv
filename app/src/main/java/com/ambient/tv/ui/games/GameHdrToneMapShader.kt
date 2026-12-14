@@ -28,9 +28,10 @@ internal object GameHdrToneMapShader {
      * prefix, so while the HDR conversion occupies it the effect is left out.
      */
     fun forConfig(
-        filter: ShaderConfig, input: GameHdrToneMap, vulkan: Boolean, pixel: Boolean = false, effect: GameShader? = null,
+        filter: ShaderConfig, input: GameHdrToneMap, vulkan: Boolean, pixel: Boolean = false, effect: GameShader? = null, softwareHdr: Boolean = false,
     ): ShaderConfig {
-        if (!vulkan || input == GameHdrToneMap.OFF) return GamePictureEffect.apply(filter, effect, pixel)
+        if (input == GameHdrToneMap.OFF || (!vulkan && !softwareHdr && input != GameHdrToneMap.SCRGB))
+            return GamePictureEffect.apply(filter, effect, pixel)
         // Convert PQ/HLG to SDR in a prefix, then execute the exact original
         // native CRT/LCD/CUT3/Sharp/Pixel picture shader chain unchanged.
         return ShaderConfig.PrependPass(
@@ -58,7 +59,15 @@ internal object GameHdrToneMapShader {
 
     internal fun fragment(input: GameHdrToneMap): String {
         require(input != GameHdrToneMap.OFF)
-        val hlg = if (input == GameHdrToneMap.HLG) 1 else 0
+        return fragmentForTransfer(GameVulkanTransferMode.forInput(input))
+    }
+
+    /** Linear scRGB uses Rec.709 primaries and 80 nits per unit. It must not
+     * pass through the PQ decoder or BT.2020 matrix. Only a verified native
+     * frame transfer may activate this branch. */
+    internal fun fragmentForTransfer(transfer: GameVulkanTransferMode): String {
+        require(transfer != GameVulkanTransferMode.SDR)
+        val hlg = transfer.nativeCode - 1
         return """
             precision highp float;
             // GLES sampler precision is independent of float precision. Keep
@@ -71,14 +80,14 @@ internal object GameHdrToneMapShader {
             const int INPUT_HLG = $hlg;
 
             // SMPTE ST 2084 EOTF: BT.2020 PQ -> absolute cd/m².
-            float pqEotf(float code) {
+            vec3 pqEotf(vec3 code) {
                 const float m1 = 0.1593017578125;
                 const float m2 = 78.84375;
                 const float c1 = 0.8359375;
                 const float c2 = 18.8515625;
                 const float c3 = 18.6875;
-                float p = pow(clamp(code, 0.0, 1.0), 1.0 / m2);
-                return 10000.0 * pow(max(p - c1, 0.0) / max(c2 - c3 * p, 0.00001), 1.0 / m1);
+                vec3 p = pow(clamp(code, 0.0, 1.0), vec3(1.0 / m2));
+                return 10000.0 * pow(max(p - c1, 0.0) / max(c2 - c3 * p, 0.00001), vec3(1.0 / m1));
             }
 
             // ITU-R BT.2100 HLG inverse OETF, approximate 1000-nit OOTF.
@@ -95,7 +104,7 @@ internal object GameHdrToneMapShader {
                     float sceneLuma = dot(scene, vec3(0.2627, 0.6780, 0.0593));
                     return scene * pow(max(sceneLuma, 0.00001), 0.2) * 1000.0;
                 }
-                return vec3(pqEotf(code.r), pqEotf(code.g), pqEotf(code.b));
+                return pqEotf(code);
             }
 
             vec3 sRgbEncode(vec3 linearRgb) {
@@ -107,8 +116,28 @@ internal object GameHdrToneMapShader {
 
             void main() {
                 vec4 source = texture2D(texture, coords);
-                if (ambientCoreTransfer != (INPUT_HLG == 1 ? 2 : 1)) {
+                if (ambientCoreTransfer != INPUT_HLG + 1) {
                     gl_FragColor = source;
+                    return;
+                }
+                if (INPUT_HLG == 2) {
+                    // scRGB is signed, extended linear Rec.709, 1.0 = 80 nits.
+                    // Preserve signed channels until the final SDR gamut
+                    // mapping. No intermediate UNORM conversion or PQ EOTF.
+                    vec3 nits709 = source.rgb * 80.0;
+                    float y = max(dot(nits709, vec3(0.2126, 0.7152, 0.0722)), 0.0);
+                    float white = 1000.0 / (1000.0 + 203.0);
+                    float mapped = clamp(y / (y + 203.0) / white, 0.0, 1.0);
+                    vec3 rgb = nits709 / ((y + 203.0) * white);
+                    vec3 chroma = rgb - vec3(mapped);
+                    // Scale chroma around luminance into the SDR gamut rather
+                    // than clipping individual signed or super-white channels.
+                    float k = 1.0;
+                    for (int c = 0; c < 3; ++c) {
+                        if (chroma[c] > 0.0) k = min(k, (1.0 - mapped) / chroma[c]);
+                        else if (chroma[c] < 0.0) k = min(k, mapped / -chroma[c]);
+                    }
+                    gl_FragColor = vec4(sRgbEncode(vec3(mapped) + chroma * k), source.a);
                     return;
                 }
                 vec3 nits2020 = encodedToNits(source.rgb);

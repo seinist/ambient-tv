@@ -3,6 +3,7 @@ package com.ambient.tv.romm
 import com.ambient.tv.games.GameSystem
 import com.ambient.tv.games.GameSystems
 import java.util.Locale
+import java.io.File
 
 /**
  * RomM platform slugs (its own universal slugs since 4.x, IGDB slugs before) to the consoles
@@ -42,6 +43,16 @@ object RommPlatforms {
         map("vic20", "vic-20", "vic20")
         map("plus4", "c-plus-4", "plus4", "commodore-plus-slash-4")
         map("pet", "cpet", "pet", "commodore-pet")
+        map("doom", "doom")
+        map("quake", "quake", "quake1", "quake-1")
+        map("quake2", "quake2", "quake-2")
+        map("pokemini", "pokemon-mini", "pokemini")
+        map("intellivision", "intellivision")
+        map("jaguar", "atari-jaguar", "jaguar", "jaguar-cd", "atari-jaguar-cd")
+        map("3do", "3do")
+        map("vectrex", "vectrex", "gce-vectrex")
+        map("odyssey2", "odyssey-2", "odyssey2", "videopac", "videopacplus", "videopac-g7400", "videopac-g7000")
+        map("colecovision", "colecovision", "coleco-vision", "coleco")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */
@@ -49,6 +60,10 @@ object RommPlatforms {
         listOfNotNull(slug, fsSlug).map { it.trim().lowercase(Locale.ROOT) }
             .firstNotNullOfOrNull { bySlug[it] }
             ?.takeIf { GameSystems.byId(it) != null }
+
+    /** A server platform label is an assignment, not permission to override file signatures. */
+    internal fun preparedSystem(file: File, originalName: String, assigned: GameSystem): GameSystem? =
+        GameSystems.forPreparedFile(file, originalName, assigned.id)
 
     fun system(platform: RommPlatform): GameSystem? = systemId(platform.slug, platform.fsSlug)?.let(GameSystems::byId)
 

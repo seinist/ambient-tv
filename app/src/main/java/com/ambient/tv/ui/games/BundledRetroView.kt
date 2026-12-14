@@ -94,6 +94,7 @@ internal class BundledRetroView(context: Context, config: RetroViewConfig) : Ret
     override fun changeDisk(index: Int): Unit { raw.changeDisk(index) }
     override fun queueEvent(task: () -> Unit) { raw.queueEvent { task() } }
     override fun captureRawFrame(maxWidth: Int): Bitmap? = raw.captureRawFrame(maxWidth = maxWidth)
+    override fun captureScRgbFp16(): ByteArray? = raw.captureScRgbFp16()
     override fun getVariables(): Array<RetroVariable> =
         raw.getVariables().map { RetroVariable(it.key, it.value, it.description) }.toTypedArray()
     override fun updateVariables(vararg variables: RetroVariable) =

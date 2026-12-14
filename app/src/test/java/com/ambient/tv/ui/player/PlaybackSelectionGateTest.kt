@@ -34,6 +34,44 @@ class PlaybackSelectionGateTest {
         assertFalse(gate.isPending)
     }
 
+    @Test fun explicitStopOwnsPendingStartBeforeSynchronousFutureCancellation() {
+        val events = mutableListOf<String>()
+        val gate = PlaybackSelectionGate(Executor(Runnable::run)) { events += "play:$it" }
+        val operation = SettableFuture.create<Void?>()
+        operation.addListener({ events += "cancelled" }, Executor(Runnable::run))
+        gate.start(true, { events += "finished" }) { operation }
+        gate.cancel(beforeCancellation = {
+            assertFalse(gate.isPending)
+            assertFalse(operation.isCancelled)
+            events += "stop"
+            // The service may cancel the operation itself before returning.
+            operation.cancel(false)
+        })
+        assertTrue(operation.isCancelled)
+        assertEquals(listOf("stop", "cancelled"), events)
+    }
+
+    @Test fun explicitStopDiscardsCompletedButUndispatchedPlayAndCancelsOnFailure() {
+        val callbacks = ArrayDeque<Runnable>()
+        val applied = mutableListOf<Boolean>()
+        val gate = PlaybackSelectionGate(Executor { callbacks.addLast(it) }, applied::add)
+        val completed = SettableFuture.create<Void?>()
+        gate.start(true, {}) { completed }
+        completed.set(null)
+        gate.cancel(beforeCancellation = {
+            callbacks.removeFirst().run()
+            assertTrue(applied.isEmpty())
+        })
+        val pending = SettableFuture.create<Void?>()
+        gate.start(true, {}) { pending }
+        val failure = runCatching { gate.cancel(beforeCancellation = { error("Stop failed") }) }
+        assertTrue(failure.isFailure)
+        assertTrue(pending.isCancelled)
+        callbacks.removeFirst().run()
+        assertTrue(applied.isEmpty())
+        assertFalse(gate.isPending)
+    }
+
     @Test fun completedButNotDispatchedOldOperationCannotPlayANewerSelection() {
         val callbacks = ArrayDeque<Runnable>()
         val applied = mutableListOf<Boolean>()

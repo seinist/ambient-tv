@@ -14,7 +14,8 @@ import java.net.URI
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
+import com.ambient.tv.network.withBlockingHttpCancellation
+import com.ambient.tv.util.suspendResult
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -40,7 +41,7 @@ class DlnaRepository @Inject constructor(
         start: Int = 0,
         count: Int = PAGE_SIZE,
     ): Result<DlnaBrowsePage> = withContext(Dispatchers.IO) {
-        runCatching {
+        suspendResult {
             require(start >= 0)
             require(count in 1..PAGE_SIZE)
             val server = store.server(serverId) ?: error("DLNA server was removed")
@@ -65,13 +66,14 @@ class DlnaRepository @Inject constructor(
                 parseDlnaBrowseResponse(result, server, serverId, memoizedDlnaUrlGate(preferences))
             }
             store.awaitReady()
+            currentCoroutineContext().ensureActive()
             store.withPlaybackScope(server, scope) {
                 synchronized(cache) {
                     page.nodes.forEach { node -> cache[node.key] = node.toMediaItem(store.progressFor(node.key)).copy(localProgressScope = scope) }
                 }
             }
             page
-        }.onFailure { if (it is CancellationException) throw it }
+        }
     }
 
     override fun cachedLibrarySections(): List<LibrarySection>? = null
@@ -90,7 +92,7 @@ class DlnaRepository @Inject constructor(
     override suspend fun getOnDeck(): Result<List<MediaItem>> = Result.success(emptyList())
 
     override suspend fun getMetadata(ratingKey: String): Result<MediaItem?> = withContext(Dispatchers.IO) {
-        runCatching {
+        suspendResult {
             val (serverId, objectId) = DlnaKeys.parse(ratingKey)
             val server = store.server(serverId) ?: error("DLNA server was removed")
             val scope = requireNotNull(store.playbackScope(server))
@@ -110,6 +112,7 @@ class DlnaRepository @Inject constructor(
             )
             store.awaitReady()
             val node = parseDlnaBrowseResponse(xml, server, serverId, memoizedDlnaUrlGate(preferences)).nodes.firstOrNull()
+            currentCoroutineContext().ensureActive()
             store.withPlaybackScope(server, scope) {
                 node?.toMediaItem(store.progressFor(ratingKey))
                     ?.copy(localProgressScope = scope)
@@ -132,7 +135,7 @@ class DlnaRepository @Inject constructor(
         getChildren(sectionKey).map { it.take(limit.coerceAtLeast(0)) }
     override suspend fun getRecommendation(sectionKey: String, recommendation: LibraryRecommendation, limit: Int) = Result.success(emptyList<MediaItem>())
 
-    override suspend fun getChildren(ratingKey: String): Result<List<MediaItem>> = runCatching {
+    override suspend fun getChildren(ratingKey: String): Result<List<MediaItem>> = suspendResult {
         store.awaitReady()
         val (serverId, objectId) = DlnaKeys.parse(ratingKey)
         browse(serverId, objectId).getOrThrow().nodes.map { node ->
@@ -148,7 +151,7 @@ class DlnaRepository @Inject constructor(
     override suspend fun getItemsByActor(actorId: String) = Result.success(emptyList<MediaItem>())
     override suspend fun getItemsByCollection(collectionId: String) = Result.success(emptyList<MediaItem>())
 
-    override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit> = runCatching {
+    override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit> = suspendResult {
         store.awaitReady()
         store.recordProgress(ratingKey, positionMs)
         if (state != "playing") flushProgress()
@@ -156,19 +159,19 @@ class DlnaRepository @Inject constructor(
 
     /** Player reports must use the incarnation captured when resolving their metadata. */
     suspend fun reportPlaybackProgress(ratingKey: String, positionMs: Long, scope: String?, completed: Boolean,
-                                       terminal: Boolean): Result<Unit> = runCatching {
+                                       terminal: Boolean): Result<Unit> = suspendResult {
         store.awaitReady()
         if (scope != null) store.recordProgress(ratingKey, positionMs, completed.takeIf { it }, expectedScope = scope)
         if (terminal || completed) flushProgress()
     }
 
-    override suspend fun markWatched(ratingKey: String): Result<Unit> = runCatching {
+    override suspend fun markWatched(ratingKey: String): Result<Unit> = suspendResult {
         store.awaitReady(); store.recordProgress(ratingKey, 0, completed = true); flushProgress()
     }
-    override suspend fun markUnwatched(ratingKey: String): Result<Unit> = runCatching {
+    override suspend fun markUnwatched(ratingKey: String): Result<Unit> = suspendResult {
         store.awaitReady(); store.recordProgress(ratingKey, 0, completed = false); flushProgress()
     }
-    override suspend fun removeFromContinueWatching(ratingKey: String): Result<Unit> = runCatching {
+    override suspend fun removeFromContinueWatching(ratingKey: String): Result<Unit> = suspendResult {
         store.awaitReady(); store.removeProgress(ratingKey); flushProgress()
     }
     private suspend fun flushProgress() {
@@ -177,20 +180,23 @@ class DlnaRepository @Inject constructor(
     override suspend fun getAudioCompatibleStreamUrl(ratingKey: String, mediaIndex: Int, startPositionMs: Long, audioCodec: String, audioStreamId: Long?, audioChannels: Int) = Result.failure<String>(UnsupportedOperationException("DLNA has no common transcoder API"))
     override suspend fun getVideoCompatibleStreamUrl(ratingKey: String, mediaIndex: Int, startPositionMs: Long, audioChannels: Int) = Result.failure<String>(UnsupportedOperationException("DLNA has no common transcoder API"))
 
-    private fun soap(server: DlnaServer, action: String, values: Map<String, String>): String {
+    private suspend fun soap(server: DlnaServer, action: String, values: Map<String, String>): String {
         val body = dlnaSoapEnvelope(action, server.contentDirectoryType, values)
         val request = Request.Builder().url(server.contentDirectoryUrl)
             .header("SOAPACTION", "\"${server.contentDirectoryType}#$action\"")
             .header("USER-AGENT", "Android UPnP/1.1 ${com.ambient.tv.branding.AppBrand.name}/${BuildConfig.VERSION_NAME}")
             .post(body.toRequestBody("text/xml; charset=utf-8".toMediaType()))
             .build()
-        return client.newCall(request).execute().use { response ->
-            val payload = response.limitedUtf8(MAX_SOAP_BYTES)
-            if (!response.isSuccessful) {
-                val fault = dlnaSoapFaultMessage(payload)
-                throw DlnaHttpException(response.code, fault ?: "DLNA $action failed (${response.code})")
+        val call = client.newCall(request)
+        return withBlockingHttpCancellation(call::cancel) {
+            call.execute().use { response ->
+                val payload = response.limitedUtf8(MAX_SOAP_BYTES)
+                if (!response.isSuccessful) {
+                    val fault = dlnaSoapFaultMessage(payload)
+                    throw DlnaHttpException(response.code, fault ?: "DLNA $action failed (${response.code})")
+                }
+                payload
             }
-            payload
         }
     }
 

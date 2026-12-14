@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_waiting_for_vpn">VPN 대기 중</string>
+    <string name="notice_waiting_for_network">네트워크 대기 중</string>
+    <string name="notice_wake_cancelled">깨우기 시도 취소됨</string>
+    <string name="notice_vpn_failed_reason">VPN 연결 실패: %1$s</string>
+</resources>

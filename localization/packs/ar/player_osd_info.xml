@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">قائمة الشاشة والمعلومات</string>
+    <string name="player_osd_info_controls">عناصر التحكم</string>
+    <string name="player_osd_info_information">المعلومات</string>
+    <string name="player_osd_info_buttons_summary">الأزرار</string>
+    <string name="player_osd_navigation_indicator">أيقونة التنقل</string>
+    <string name="player_osd_navigation_seek">التقديم والإرجاع المباشر</string>
+    <string name="player_osd_navigation_timeline">المخطط الزمني (زر الأسفل يفتح عناصر التحكم)</string>
+    <string name="player_osd_navigation_buttons">عناصر التحكم</string>
+    <string name="player_osd_navigation_chapters">الفصول</string>
+    <string name="player_osd_info_duration">مدة العرض</string>
+    <string name="player_osd_info_codecs_summary">شريط معلومات الترميز</string>
+    <string name="player_osd_header">العنوان والصور</string>
+    <string name="player_osd_header_hint">يعرض العنوان والصور والتفاصيل فوق المخطط الزمني.</string>
+    <string name="player_frame_drop_overlay">طبقة عرض الإطارات المفقودة</string>
+    <string name="player_frame_drop_overlay_auto">تلقائي</string>
+    <string name="player_frame_drop_overlay_always">العرض دائمًا</string>
+    <string name="player_frame_drop_presentation">عرض الإطارات المفقودة</string>
+    <string name="player_frame_drop_compact">مختصر</string>
+    <string name="player_frame_drop_with_history">مع السجل</string>
+    <string name="osd_buttons_section_picture_sound">الصورة والصوت</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">ظاهر</string>
+    <string name="osd_button_hidden">مخفي</string>
+</resources>

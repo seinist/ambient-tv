@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_touch_customize">Touchindeling</string>
+    <string name="game_touch_customization_hint">Voor games op je telefoon en bediening van games op je tv.</string>
+    <string name="game_touch_size">Grootte van bedieningselementen</string>
+    <string name="game_touch_opacity">Dekking van bedieningselementen</string>
+    <string name="game_touch_button_haptics">Knoptrilling</string>
+    <string name="game_touch_button_haptics_hint">Een lichte trilling bij het indrukken van knoppen, behalve de D-pad en analoge sticks.</string>
+    <string name="game_touch_portrait_position">Positie in portretstand</string>
+    <string name="game_touch_landscape_position">Positie in landschapsstand</string>
+    <string name="game_touch_position_upper">Hoger</string>
+    <string name="game_touch_position_middle">Midden</string>
+    <string name="game_touch_position_lower">Lager</string>
+    <string name="game_touch_deadzone">Dode zone van stick</string>
+    <string name="game_touch_diagonals">D-pad-diagonalen</string>
+    <string name="game_touch_diagonals_narrow">Smal</string>
+    <string name="game_touch_diagonals_equal">Gebalanceerd</string>
+    <string name="game_touch_diagonals_wide">Breed</string>
+    <string name="game_touch_hide_gamepad">Verbergen bij gebruik van een controller</string>
+    <string name="game_touch_hide_gamepad_hint">Verborgen bij gebruik van een verbonden controller. Gebruik de gamepadknop om de schermbediening opnieuw te tonen.</string>
+    <string name="game_touch_show">Touchbediening tonen</string>
+    <string name="game_touch_system_layout">Origineel (automatisch)</string>
+    <string name="game_touch_full_retropad">Generiek (RetroPad)</string>
+    <string name="game_touch_profile_global">Standaardcontrollerprofiel</string>
+    <string name="game_touch_profile_system">Controllerprofiel voor dit systeem</string>
+    <string name="game_touch_profile_game">Controllerprofiel voor deze game</string>
+    <string name="game_touch_profile_inherit">Overgenomen profiel gebruiken</string>
+</resources>

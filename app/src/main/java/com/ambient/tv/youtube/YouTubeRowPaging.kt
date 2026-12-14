@@ -7,6 +7,29 @@ internal fun youtubeContinuationStalled(page: YouTubeRowPage?, before: Int, afte
 /** One continuation page of a SmartTube row. [hasMore] false marks the end of the row. */
 data class YouTubeRowPage(val items: List<YouTubeItem>, val hasMore: Boolean)
 
+/** Further Home sections below the rows on screen. */
+data class YouTubeSectionPage(val rows: List<YouTubeRow>, val hasMore: Boolean)
+
+/**
+ * Appends a section page below [rows]: a section with a known ID extends that row (a section
+ * title can repeat across pages), new sections follow in source order. Positions above stay.
+ */
+internal fun appendYouTubeSections(rows: List<YouTubeRow>, incoming: List<YouTubeRow>): List<YouTubeRow> {
+    if (incoming.isEmpty()) return rows
+    val byId = incoming.groupBy { it.id }
+    val known = rows.mapTo(HashSet()) { it.id }
+    val extended = rows.map { row ->
+        val more = byId[row.id]?.flatMap { it.items } ?: return@map row
+        val ids = row.items.mapTo(HashSet()) { it.videoId }
+        val added = more.filter { ids.add(it.videoId) }
+        if (added.isEmpty()) row else row.copy(items = row.items + added)
+    }
+    val appended = incoming.filter { it.id !in known }.groupBy { it.id }.map { (_, parts) ->
+        parts.first().copy(items = parts.flatMap { it.items }.distinctBy { it.videoId })
+    }
+    return extended + appended
+}
+
 /** Appends [incoming] to the row [rowId] in one step, keeping existing order and keys stable. */
 internal fun appendYouTubeRowItems(
     rows: List<YouTubeRow>,

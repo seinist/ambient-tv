@@ -27,6 +27,7 @@ import com.ambient.tv.ui.gamepad.retro.*
 import com.ambient.tv.ui.keyboard.keyLabel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 private val systemOwnedKeys = setOf(
@@ -130,7 +131,7 @@ internal fun VisualGameControls() {
             previousDeviceId = device?.id ?: -1
             if (recoverFocus) {
                 withFrameNanos { }
-                runCatching { fallbackFocus.requestFocus() }
+                runBestEffort { fallbackFocus.requestFocus() }
             }
         }
     }
@@ -225,7 +226,7 @@ internal fun VisualGameControls() {
         )
         physicalController?.let { ControllerModelSettings(it) }
         if (device?.kind == RetroInputKind.COMPANION) {
-            SettingsHint(companionControllerStatus(availability.companion[device.descriptor]))
+            com.ambient.tv.ui.common.StatusLine(companionControllerStatus(availability.companion[device.descriptor]), com.ambient.tv.ui.common.StatusTone.INFO)
         }
         SettingsSelect(
             label = stringResource(R.string.input_mapping_system),
@@ -248,7 +249,7 @@ internal fun VisualGameControls() {
             label = stringResource(R.string.input_mapping_visual_variant),
             description = stringResource(R.string.input_mapping_visual_variant_hint),
             options = variants.map { (id, title) ->
-                SettingsSelectOption(title, id == effectiveVariant,
+                SettingsSelectOption(localizedConsoleTitle(host, title), id == effectiveVariant,
                     onClick = {
                         listening = false
                         RetroInputSettings.update { it.copy(touchVariants = it.touchVariants + (system.id to id)) }
@@ -273,11 +274,11 @@ internal fun VisualGameControls() {
                     onClick = { listening = false; scopeKey = key })
             },
         )
-        if (last == null) SettingsHint(stringResource(R.string.input_mapping_no_game))
+        if (last == null) com.ambient.tv.ui.common.StatusLine(stringResource(R.string.input_mapping_no_game), com.ambient.tv.ui.common.StatusTone.INFO)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (device == null) {
                 Column {
-                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                     InputDeviceArtwork(consoleArt, targetKey, { entry ->
                         entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                     }, modifier = Modifier.focusRequester(fallbackFocus),
@@ -293,7 +294,7 @@ internal fun VisualGameControls() {
                         }, assignments = deviceMap.labels, changedKeys = deviceMap.changed)
                     }
                     Column(Modifier.weight(1f)) {
-                        SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                        SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                         InputDeviceArtwork(consoleArt, targetKey, { entry ->
                             entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                         }, assignments = consoleMap.labels, changedKeys = consoleMap.changed)
@@ -301,7 +302,7 @@ internal fun VisualGameControls() {
                 }
             } else {
                 Column {
-                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, consoleArt.title))
+                    SettingsSubheader(stringResource(R.string.input_mapping_console_preview, localizedConsoleTitle(host, consoleArt.title)))
                     InputDeviceArtwork(consoleArt, targetKey, { entry ->
                         entry.target?.let { targetKey = it.key; menuTarget = null; listening = false }
                     }, assignments = consoleMap.labels, changedKeys = consoleMap.changed)

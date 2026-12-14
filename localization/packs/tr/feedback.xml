@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_access_denied">Erişim reddedildi. Hesabınızı ve izinlerinizi kontrol edin.</string>
+    <string name="feedback_connection_hint">Sunucuyu ve ağ bağlantısını kontrol edip tekrar deneyin.</string>
+    <string name="feedback_retry_hint">İşlem tamamlanamadı. Lütfen tekrar deneyin.</string>
+    <string name="feedback_recording_failed">Kayıt işlemi başarısız</string>
+    <string name="feedback_live_load_failed">Canlı TV yüklenemedi</string>
+    <string name="feedback_live_partial">Bazı canlı TV verileri kullanılamıyor</string>
+    <string name="feedback_live_partial_hint">Kullanılabilir kanallara ve kayıtlara erişilebilir. Eksik verileri yeniden almak için yenileyin.</string>
+    <string name="feedback_source_removed">Bu sunucu artık yapılandırılmamış. Başka bir sunucu seçin.</string>
+    <string name="feedback_folder_added">Klasör eklendi</string>
+    <string name="feedback_folder_updated">Klasör güncellendi</string>
+    <string name="feedback_source_removed_success">Kaynak kaldırıldı</string>
+    <string name="feedback_server_added">Sunucu eklendi</string>
+    <string name="feedback_server_removed">Sunucu kaldırıldı</string>
+    <string name="feedback_settings_save_failed">Ayarlar kaydedilemedi</string>
+    <string name="feedback_import_refresh_warning">Ayarlar içe aktarıldı. Bazı hizmetler yenilenemedi. Tüm değişiklikleri uygulamak için uygulamayı yeniden açın.</string>
+    <string name="feedback_playback_command_failed">Oynatma komutu başarısız</string>
+</resources>

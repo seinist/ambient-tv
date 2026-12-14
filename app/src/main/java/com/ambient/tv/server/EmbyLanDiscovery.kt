@@ -3,6 +3,7 @@ package com.ambient.tv.server
 import android.content.Context
 import android.net.wifi.WifiManager
 import com.ambient.tv.domain.model.DiscoveredEmbyServer
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -20,7 +21,7 @@ class EmbyLanDiscovery @Inject constructor(
     suspend fun discover(timeoutMs: Int = 1800): List<DiscoveredEmbyServer> = withContext(Dispatchers.IO) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val lock = wifi?.createMulticastLock("ambient-tv-emby-discovery")?.apply {
-            setReferenceCounted(false); runCatching { acquire() }
+            setReferenceCounted(false); runBestEffort { acquire() }
         }
         try {
             val payload = "who is EmbyServer?".toByteArray(Charsets.UTF_8)
@@ -45,7 +46,7 @@ class EmbyLanDiscovery @Inject constructor(
             }
             found.values.sortedBy { it.name.lowercase() }
         } finally {
-            if (lock?.isHeld == true) runCatching { lock.release() }
+            if (lock?.isHeld == true) runBestEffort { lock.release() }
         }
     }
 

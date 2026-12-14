@@ -1,0 +1,38 @@
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -60,3 +60,12 @@
+             SoftwareAhbPixelFormat::bytesPerPixel(format));
+     }
++    // Replacing a callback's private staging pixels is safe while its CPU
++    // lease is still locked in the same context. Core-owned leases must never
++    // be overwritten by the frontend.
++    static constexpr bool reusable(bool privateWriter, bool locked, bool sameContext,
++                                   unsigned w, unsigned h, int target,
++                                   unsigned oldW, unsigned oldH, int oldFormat) noexcept {
++        return privateWriter && locked && sameContext && w && h && target >= 0 &&
++            w == oldW && h == oldH && target == oldFormat;
++    }
+     static bool copy(const void* src, unsigned w, unsigned h, size_t srcPitch, int format,
+@@ -250,7 +259,20 @@
+     int queueCopy(const void* data, unsigned w, unsigned h, size_t pitch,
+                   int format, bool linear) noexcept {
+         const int target = SoftwareCopyFrame::targetFormat(format);
+-        if (writer_ >= 0 || target < 0 || !data || data == RETRO_HW_FRAME_BUFFER_VALID ||
++        if (failed_ || target < 0 || !data || data == RETRO_HW_FRAME_BUFFER_VALID ||
+             !SoftwareCopyFrame::sourceSpan(w,h,pitch,format)) return -1;
++        if (writer_ >= 0) {
++            auto& slot = slots_[writer_];
++            if (!copiedWriter_) return -1;
++            // A second ordinary callback supersedes the first staged frame.
++            // On mismatch/failure, do not publish the older staging pixels.
++            selected_ = false;
++            if (!SoftwareCopyFrame::reusable(copiedWriter_,slot.locked,
++                    slot.display == eglGetCurrentDisplay() && slot.context == eglGetCurrentContext(),
++                    w,h,target,slot.width,slot.height,slot.format)) return -1;
++            if (!SoftwareCopyFrame::copy(data,w,h,pitch,format,slot.address,slot.pitch)) return -1;
++            selected_ = true;
++            return target;
++        }
+         retro_framebuffer frame{};
+         frame.width = w; frame.height = h;

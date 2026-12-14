@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_ac3_video_constraint">Для этого преобразования требуется MPV. Здесь выберите только PCM или медиасервер.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC не может ограничить этот выход форматом 5.1. Стерео соблюдает ограничение.</string>
+    <string name="audio_pcm_channels">Каналы PCM</string>
+    <string name="audio_pcm_channels_hint">Только для преобразованного звука, не для прямого вывода.</string>
+    <string name="audio_channel_mix">Микширование каналов / понижающее микширование</string>
+    <string name="audio_ac3_no_route">Недоступно. Выход должен поддерживать формат.</string>
+    <string name="audio_ac3_no_passthrough">Требуется прямой вывод. Установите автоматический вывод звука.</string>
+    <string name="audio_ac3_multichannel_pcm">Многоканальный звук остаётся без изменений. Преобразование применяется к стерео.</string>
+    <string name="audio_ac3_no_encoder">Перекодирование AC3 недоступно в установленных плеерах.</string>
+</resources>

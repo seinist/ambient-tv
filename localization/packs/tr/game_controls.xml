@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Oyun menüsü düğme kombinasyonu</string>
+    <string name="game_controls_combo_hint">Aynı kumandadaki düğmelere aynı anda basın. Bu, Android Ana Sayfa düğmesini kendi ana ekranı için ayırdığında da çalışır.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Kapalı</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Bir oyun düğmesi veya menü eylemi seçin, ardından telefon çizimindeki bir düğmeye dokunun.</string>
+    <string name="game_controls_dpad_stick">Yön tuşları sol çubuğu da hareket ettirir</string>
+    <string name="game_controls_dpad_stick_hint">Analog çubuğu olmayan kumanda veya klavyeyle oynanan 3D oyunlar için.</string>
+    <string name="game_controls_explanation">Birden fazla cihaz aynı oyuncuyu kontrol edebilir.</string>
+    <string name="game_controls_fast_forward">İleri sarma açık/kapalı</string>
+    <string name="game_controls_listening">Bu cihazda bir tuşa basın…</string>
+    <string name="game_controls_menu">Oyun menüsünü aç</string>
+    <string name="game_controls_menu_hold">Oyun menüsünü aç (basılı tut)</string>
+    <string name="game_controls_no_devices">Oyun kumandası, klavye veya uzaktan kumanda bulunamadı.</string>
+    <string name="game_controls_players">Oyuncular</string>
+    <string name="game_controls_port_auto">Otomatik</string>
+    <string name="game_controls_port_off">Atanmadı</string>
+    <string name="game_controls_port_player">Oyuncu %1$d</string>
+    <string name="game_controls_rewind">Geri sar (basılı tut)</string>
+    <string name="retro_button_a">A (sağ)</string>
+    <string name="retro_button_b">B (alt)</string>
+    <string name="retro_button_down">Yön tuşu aşağı</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (sol çubuğa basma)</string>
+    <string name="retro_button_left">Yön tuşu sol</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (sağ çubuğa basma)</string>
+    <string name="retro_button_right">Yön tuşu sağ</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">Yön tuşu yukarı</string>
+    <string name="retro_button_x">X (üst)</string>
+    <string name="retro_button_y">Y (sol)</string>
+    <string name="retro_kind_companion">Telefon kumandası</string>
+    <string name="retro_kind_gamepad">Oyun kumandası</string>
+    <string name="retro_kind_keyboard">Klavye</string>
+    <string name="retro_kind_remote">Uzaktan kumanda</string>
+</resources>

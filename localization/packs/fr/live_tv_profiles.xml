@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_profiles_title">TV en direct · Audio et vidéo par largeur</string>
+    <string name="live_profiles_hint">Valeurs par défaut distinctes pour les chaînes en direct selon la largeur source ; appliquées au prochain démarrage d’une chaîne.</string>
+    <string name="live_profiles_resolution">Largeur source · toute hauteur</string>
+    <string name="live_profiles_section">Paramètres</string>
+    <string name="live_profiles_edit_renderer">Paramètres du moteur de rendu à modifier</string>
+    <string name="live_profiles_inherited">Aucun préréglage TV en direct : utilise le préréglage ordinaire pour cette largeur ou les valeurs globales par défaut.</string>
+    <string name="live_profiles_active">Un préréglage TV en direct distinct est enregistré pour cette largeur.</string>
+    <string name="live_profiles_reset">Utiliser le préréglage ordinaire pour cette largeur</string>
+</resources>

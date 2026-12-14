@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_controls_combo">Kombinacja przycisków menu gry</string>
+    <string name="game_controls_combo_hint">Naciśnij jednocześnie przyciski na tym samym kontrolerze. Działa to również wtedy, gdy Android rezerwuje przycisk Home dla ekranu głównego.</string>
+    <string name="game_controls_combo_l1_r1">L1 + R1</string>
+    <string name="game_controls_combo_l1_r1_start">L1 + R1 + Start</string>
+    <string name="game_controls_combo_l3_r3">L3 + R3</string>
+    <string name="game_controls_combo_off">Wyłączone</string>
+    <string name="game_controls_combo_start_select">Start + Select</string>
+    <string name="game_controls_companion_mapping_hint">Wybierz przycisk gry lub akcję menu, a następnie dotknij przycisku na ilustracji telefonu.</string>
+    <string name="game_controls_dpad_stick">Krzyżak porusza też lewym drążkiem</string>
+    <string name="game_controls_dpad_stick_hint">Do gier 3D na pilocie lub klawiaturze, które nie mają drążka.</string>
+    <string name="game_controls_explanation">Kilka urządzeń może sterować tym samym graczem.</string>
+    <string name="game_controls_fast_forward">Przyspieszenie wł./wył.</string>
+    <string name="game_controls_listening">Naciśnij klawisz na tym urządzeniu…</string>
+    <string name="game_controls_menu">Otwórz menu gry</string>
+    <string name="game_controls_menu_hold">Otwórz menu gry (przytrzymaj)</string>
+    <string name="game_controls_no_devices">Nie znaleziono kontrolera, klawiatury ani pilota.</string>
+    <string name="game_controls_players">Gracze</string>
+    <string name="game_controls_port_auto">Automatycznie</string>
+    <string name="game_controls_port_off">Nieprzypisany</string>
+    <string name="game_controls_port_player">Gracz %1$d</string>
+    <string name="game_controls_rewind">Cofanie (przytrzymaj)</string>
+    <string name="retro_button_a">A (prawy)</string>
+    <string name="retro_button_b">B (dolny)</string>
+    <string name="retro_button_down">Krzyżak w dół</string>
+    <string name="retro_button_l">L</string>
+    <string name="retro_button_l2">L2</string>
+    <string name="retro_button_l3">L3 (wciśnięcie lewego drążka)</string>
+    <string name="retro_button_left">Krzyżak w lewo</string>
+    <string name="retro_button_r">R</string>
+    <string name="retro_button_r2">R2</string>
+    <string name="retro_button_r3">R3 (wciśnięcie prawego drążka)</string>
+    <string name="retro_button_right">Krzyżak w prawo</string>
+    <string name="retro_button_select">Select</string>
+    <string name="retro_button_start">Start</string>
+    <string name="retro_button_up">Krzyżak w górę</string>
+    <string name="retro_button_x">X (górny)</string>
+    <string name="retro_button_y">Y (lewy)</string>
+    <string name="retro_kind_companion">Kontroler na telefonie</string>
+    <string name="retro_kind_gamepad">Kontroler</string>
+    <string name="retro_kind_keyboard">Klawiatura</string>
+    <string name="retro_kind_remote">Pilot</string>
+</resources>

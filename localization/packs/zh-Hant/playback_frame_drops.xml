@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_frame_drop_sample_percent">樣本中的掉幀：占預期影格數的 %1$s</string>
+    <string name="player_frame_drop_fps_deviation">Δ %1$s FPS · 目標 %2$s</string>
+    <string name="player_frame_drop_measured_fps">輸出 %1$s FPS · 掉幀 %2$s</string>
+    <string name="player_frame_drop_history_title">掉幀 · %1$d 秒</string>
+    <string name="player_frame_drop_history_estimated">估算</string>
+    <string name="player_frame_drop_history_now">現在</string>
+    <string name="player_frame_drop_history_age">−%1$d 秒</string>
+    <string name="player_frame_drop_history_ceiling">%1$d %% +</string>
+</resources>

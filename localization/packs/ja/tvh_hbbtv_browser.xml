@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tvh_hbbtv_browse_hint">TVHeadend が報告した HbbTV アプリはテレビのストリームを先に開始せずに開けます。一部のアプリは放送チャンネルが必要です。その場合は「チャンネルを視聴」とプレーヤーの HbbTV 操作を使用してください。</string>
+    <string name="tvh_hbbtv_browse_empty">これらのチャンネルには HbbTV アプリが報告されていません。TVHeadend のメタデータを確認して更新してください。</string>
+    <string name="tvh_hbbtv_watch_channel">チャンネルを視聴</string>
+    <string name="settings_tvh_htsp_port">HTSP ポート（HbbTV 検出）</string>
+</resources>

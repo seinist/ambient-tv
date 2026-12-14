@@ -1,5 +1,6 @@
 package com.ambient.tv.data.files
 
+import com.ambient.tv.util.runBestEffort
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.URI
@@ -330,8 +331,8 @@ internal fun parseMultistatus(xml: String): List<WebDavItem> {
     val factory = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
         isExpandEntityReferences = false
-        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runBestEffort { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        runBestEffort { setFeature("http://xml.org/sax/features/external-general-entities", false) }
     }
     val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
     val responses = document.getElementsByTagNameNS("DAV:", "response")

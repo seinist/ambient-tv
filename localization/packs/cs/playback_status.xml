@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">Tento televizor</string>
+    <string name="playback_status_playing">Přehrává se</string>
+    <string name="playback_status_paused">Pozastaveno</string>
+    <string name="playback_status_loading">Načítání…</string>
+    <string name="playback_status_error">Chyba přehrávání</string>
+    <string name="playback_status_idle">Nic se nepřehrává</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">Otevřít přehrávání</string>
+</resources>

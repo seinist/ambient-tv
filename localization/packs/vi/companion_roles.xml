@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_connect_tv">Kết nối với TV</string>
+    <string name="companion_pair_phone">Ghép đôi điện thoại</string>
+    <string name="companion_tv_only_hint">Mở Companion trên điện thoại và quét mã QR. TV này nhận kết nối và không tìm kiếm TV khác.</string>
+    <string name="companion_role_required">Vai trò thiết bị không được hỗ trợ. Cập nhật ứng dụng trên cả hai thiết bị rồi kết nối điện thoại với TV.</string>
+</resources>

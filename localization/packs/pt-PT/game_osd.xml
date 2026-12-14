@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Terminar jogo</string>
+    <string name="game_rewind">Recuar</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f s</string>
+    <string name="game_rewind_hold">Mantém premido para recuar</string>
+    <string name="game_rewind_timeline_live">Agora</string>
+    <string name="game_rewind_timeline_back">Há %1$.1f s</string>
+    <string name="game_reset_failed">Não foi possível reiniciar o jogo</string>
+    <string name="game_netplay_synchronizing">A sincronizar estado do jogo…</string>
+</resources>

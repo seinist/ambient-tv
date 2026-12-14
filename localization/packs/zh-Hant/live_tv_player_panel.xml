@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">頻道服務與播放</string>
+    <string name="player_live_tv_timeshift_active">時移已啟用</string>
+    <string name="player_live_tv_timeshift_unavailable">此串流不支援時移。</string>
+    <string name="player_live_tv_timeshift_inactive">時移已開啟，但對此串流未生效。</string>
+    <string name="player_live_tv_timeshift_recording">正在播放錄影，無法在此變更時移。</string>
+    <string name="player_live_tv_switching">正在切換頻道…</string>
+    <string name="player_live_tv_buffer_size">緩衝區大小</string>
+    <string name="player_live_tv_buffer_hint">變更大小會重新啟動時移緩衝區。</string>
+    <string name="player_live_tv_record_now">錄製目前節目</string>
+    <string name="player_live_tv_record_unavailable">目前節目不支援錄製。</string>
+</resources>

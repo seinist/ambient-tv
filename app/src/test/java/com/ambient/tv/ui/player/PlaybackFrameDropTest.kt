@@ -11,6 +11,51 @@ class PlaybackFrameDropTest {
     )
     private val after = before.copy(dropped = 20, rendered = 140, positionMs = 2_000, realtimeMs = 2_000)
 
+    @Test fun extendedHistoryRetainsExactlyTwoMinutesAndPreservesGaps() {
+        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
+        for (i in 0..150) {
+            history.record(before.copy(realtimeMs = i * 1000L, rendered = i * 50L,
+                dropped = 0L, playing = i != 149))
+        }
+        assertEquals(121, history.points.size)
+        assertEquals(30_000L, history.points.first().realtimeMs)
+        assertEquals(150_000L, history.points.last().realtimeMs)
+        assertNull(history.points[119].percent)
+        assertNull(history.points[120].percent)
+        assertEquals(0.0, history.points[118].percent!!, 0.001)
+    }
+
+    @Test fun mpvSmoothingMeasuresAgainstTheDisplayRateInVsyncs() {
+        // 24p smoothed to 60 Hz: target is 60 whatever the speed; 3 missed vsyncs/s → 57.
+        val start = FrameDropReading(dropped = 100, positionMs = 1_000, playing = true, fps = 60.0,
+            estimated = true, realtimeMs = 1_000, speed = 1.5, smoothing = true)
+        val current = start.copy(dropped = 103, positionMs = 2_500, realtimeMs = 2_000)
+        assertEquals(60.0, current.targetFps!!, 0.001)
+        val sample = frameDropWindow(start, current)!!
+        assertTrue(sample.smoothing)
+        assertEquals(60.0, sample.targetFps!!, 0.001)
+        assertEquals(57.0, sample.actualFps, 0.001)
+        assertEquals(5.0, sample.deficitPercent!!, 0.001)
+        // Without smoothing the same reading scales with speed.
+        assertEquals(90.0, current.copy(smoothing = false).targetFps!!, 0.001)
+    }
+
+    @Test fun smoothingStartingOrStoppingStartsANewWindow() {
+        val start = FrameDropReading(dropped = 10, positionMs = 1_000, playing = true, fps = 24.0,
+            estimated = true, realtimeMs = 1_000)
+        // Counter units change (source pictures → vsyncs): never mix them in one window.
+        assertNull(frameDropWindow(start, start.copy(dropped = 40, positionMs = 2_000, realtimeMs = 2_000, fps = 60.0, smoothing = true)))
+        assertNull(frameDropWindow(start, start.copy(dropped = 10, positionMs = 2_000, realtimeMs = 2_000, smoothing = true)))
+        val sample = FrameDropSample(58.0, 60.0, estimated = true, droppedFps = 2.0, smoothing = true)
+        assertEquals(sample.copy(actualFps = 50.0, smoothing = false),
+            smoothFrameDrop(sample, sample.copy(actualFps = 50.0, smoothing = false)))
+    }
+
+    @Test fun targetLabelNamesSmoothingOnlyWhenItSetsTheTarget() {
+        assertEquals("60 · Glättung", frameTargetLabel("60", true, "Glättung"))
+        assertEquals("24", frameTargetLabel("24", false, "Glättung"))
+    }
+
     @Test fun media3UnknownNominalRateStillUsesItsRealCounters() {
         // Raw AVC/HEVC TS can report Format.NO_VALUE even while decoder counters advance.
         val start = before.copy(fps = -1.0)

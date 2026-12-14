@@ -1,5 +1,7 @@
 package com.ambient.tv.diagnostics
 
+import com.ambient.tv.util.runBestEffort
+
 /**
  * A bounded, read-only view of the diagnostic files. The existing rotating log remains the only
  * source of truth; opening the viewer never enables logging or starts another logger.
@@ -110,7 +112,7 @@ internal fun RotatingLogFiles.snapshotForViewer(previousRevision: String?): Diag
     val parser = DiagnosticViewerParser()
     sources.forEach { source ->
         // A file may disappear following a storage issue; show any remaining readable entries.
-        runCatching {
+        runBestEffort {
             source.forEachLine(Charsets.UTF_8) { line -> parser.acceptLine(redactDiagnostic(line)) }
         }
     }

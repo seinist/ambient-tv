@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_renderer_dolby_vision_only_media3">วิดีโอ Dolby Vision นี้ต้องใช้ Media3 ไม่สามารถเลือก VLC หรือ MPV ได้ โหมดอัตโนมัติใช้ Media3 เช่นกัน</string>
+</resources>

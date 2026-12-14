@@ -1,0 +1,57 @@
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -773,4 +773,11 @@
+ std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
+     constexpr size_t maxCapturePixels = 128u * 1024u * 1024u / 4u;
++    // The existing byte-array API returns an SDR-compatible preview for linear
++    // scRGB: converting after an RGBA8 readback would irreversibly clip signed
++    // FP16 channels and highlights. No software/ES2 scRGB contract exists.
++    if (sourceTransfer == 3u && (!hwAccelerated || openGLESVersion < 3)) {
++        outWidth = outHeight = 0;
++        return {};
++    }
+     {
+         std::lock_guard<std::mutex> lock(frameMutex);
+@@ -944,6 +951,30 @@
+         "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define CAPTURE_P highp\n#else\n#define CAPTURE_P mediump\n#endif\n"
+         "precision CAPTURE_P float; uniform CAPTURE_P sampler2D texture; varying CAPTURE_P vec2 coords;\n"
+-        "void main() { gl_FragColor = vec4(texture2D(texture, coords).rgb, 1.0); }\n";
++        "uniform int ambientCaptureTransfer;\n"
++        "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
++        "vec3 captureScRgbToSdr(vec3 code) {\n"
++        "    vec3 nits = code * 80.0;\n"
++        "    float y = max(dot(nits, vec3(0.2126, 0.7152, 0.0722)), 0.0);\n"
++        "    const float white = 1000.0 / 1203.0;\n"
++        "    float mapped = clamp(y / (y + 203.0) / white, 0.0, 1.0);\n"
++        "    vec3 chroma = nits / ((y + 203.0) * white) - vec3(mapped);\n"
++        "    float k = 1.0;\n"
++        "    for (int c = 0; c < 3; ++c) {\n"
++        "        if (chroma[c] > 0.0) k = min(k, (1.0 - mapped) / chroma[c]);\n"
++        "        else if (chroma[c] < 0.0) k = min(k, mapped / -chroma[c]);\n"
++        "    }\n"
++        "    vec3 x = clamp(vec3(mapped) + chroma * k, 0.0, 1.0);\n"
++        "    return mix(12.92 * x, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055,\n"
++        "               step(vec3(0.0031308), x));\n"
++        "}\n"
++        "#endif\n"
++        "void main() {\n"
++        "    vec3 rgb = texture2D(texture, coords).rgb;\n"
++        "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
++        "    if (ambientCaptureTransfer == 3) rgb = captureScRgbToSdr(rgb);\n"
++        "#endif\n"
++        "    gl_FragColor = vec4(rgb, 1.0);\n"
++        "}\n";
+     if (!capture.copyProgram) {
+         capture.copyProgram = createProgram(rawVertex, rawFragment);
+         if (!capture.copyProgram) return {};
+@@ -962,3 +991,9 @@
+     glBindTexture(GL_TEXTURE_2D, capture.source);
+     glUniform1i(resources.textureUniform, 0);
++    // Set on every capture, including cached programs after a transfer change.
++    // On ES2 without fragment highp the uniform is optimized out; ordinary
++    // SDR/PQ capture retains its original behavior.
++    const GLint transferUniform = glGetUniformLocation(capture.copyProgram, "ambientCaptureTransfer");
++    if (sourceTransfer == 3u && transferUniform < 0) return {};
++    if (transferUniform >= 0) glUniform1i(transferUniform, static_cast<GLint>(sourceTransfer));
+     const float u = hwRenderTexture != 0 && hwFBOWidth > 0

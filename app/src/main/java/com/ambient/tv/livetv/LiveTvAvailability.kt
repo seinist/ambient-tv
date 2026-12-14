@@ -18,3 +18,14 @@ internal fun liveTvRefreshRetryable(error: Throwable): Boolean {
     return failure.kind in setOf(FailureKind.HOST, FailureKind.UNREACHABLE, FailureKind.TIMEOUT, FailureKind.VPN, FailureKind.WAKE) ||
         failure.httpCode?.let { it == 408 || it in 500..599 } == true
 }
+
+/**
+ * The Live TV machine is shown as "home network only" and has not answered a probe: a read
+ * cannot succeed from here (log 2026-12-04: Live TV waited for 8 s timeouts on mobile data).
+ */
+internal fun liveTvHomeOnly(
+    machine: String?,
+    health: HostHealth,
+    overview: com.ambient.tv.connectivity.ConnectivityOverview,
+): Boolean = machine != null && health != HostHealth.ONLINE &&
+    overview.servers.any { it.machine == machine && it.phase == com.ambient.tv.connectivity.ServerPhase.HOME_ONLY }

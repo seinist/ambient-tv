@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_section_seek">आगे-पीछे करना</string>
+    <string name="settings_playback_section_pause">पॉज़ के बाद</string>
+    <string name="settings_playback_section_resume">फिर से शुरू करना</string>
+    <string name="settings_playback_scope_global">सभी प्लेबैक पर लागू होता है।</string>
+    <string name="settings_playback_scope_defaults">सामान्य डिफ़ॉल्ट</string>
+    <string name="settings_playback_scope_current">मौजूदा प्लेबैक</string>
+    <string name="settings_playback_scope_remember">इसके लिए बदलाव याद रखें: %1$s</string>
+    <string name="settings_playback_scope_live_width">चुनी गई स्रोत चौड़ाई वाले लाइव टीवी पर लागू होता है।</string>
+    <string name="settings_playback_section_controls">कंट्रोल</string>
+    <string name="settings_playback_section_streaming">स्ट्रीमिंग और बफ़रिंग</string>
+    <string name="settings_playback_section_renderer">रेंडरर और आउटपुट</string>
+    <string name="settings_playback_section_device_profile">डिवाइस और प्रोफ़ाइल</string>
+    <string name="settings_playback_section_profile_scope">प्रोफ़ाइल और लागू होने का दायरा</string>
+    <string name="settings_playback_section_audio_output">आउटपुट और चैनल</string>
+    <string name="settings_playback_section_audio_sync">सिंक्रोनाइज़ेशन</string>
+    <string name="settings_playback_section_audio_formats">फ़ॉर्मैट और संगतता</string>
+    <string name="settings_playback_section_audio_mix">चैनल और मिक्सिंग</string>
+    <string name="settings_playback_section_audio_dynamics">वॉल्यूम और डायनैमिक्स</string>
+    <string name="settings_playback_section_profile_actions">प्रोफ़ाइल कार्रवाइयाँ</string>
+    <string name="settings_playback_profile_type">प्रोफ़ाइल का प्रकार</string>
+    <string name="settings_playback_timeshift_size">बफ़र का आकार</string>
+    <string name="settings_playback_live_functions">लाइव टीवी सुविधाएँ</string>
+</resources>

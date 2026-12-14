@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">Ecran</string>
+    <string name="game_display_rate">Potrivește rata de reîmprospătare</string>
+    <string name="game_display_rate_off">Dezactivat</string>
+    <string name="game_display_rate_on">La pornire și oprire</string>
+    <string name="game_display_resolution">Rezoluția ecranului</string>
+    <string name="game_display_system">Implicit al sistemului</string>
+    <string name="game_display_display">Automat · rezoluția completă a ecranului</string>
+    <string name="game_display_game">Automat · rezoluția jocului</string>
+    <string name="game_display_performance">Automat · performanță (până la 1080p)</string>
+    <string name="game_display_prefer_double">Preferă rata dublă de reîmprospătare</string>
+    <string name="game_display_scope">Aplică setările la</string>
+    <string name="game_display_global">Toate jocurile</string>
+    <string name="game_display_core">Nucleu</string>
+    <string name="game_display_game_scope">Joc</string>
+    <string name="game_display_inherit">Folosește valorile implicite moștenite</string>
+    <string name="game_display_source">Ieșire joc</string>
+    <string name="game_display_output">Ieșire ecran</string>
+    <string name="game_display_unavailable">Mod salvat indisponibil</string>
+    <string name="game_display_failed">Nu există un mod de afișare compatibil.</string>
+    <string name="game_display_hint">Sunt disponibile doar modurile de ecran acceptate. Rezoluția internă a jocului rămâne neschimbată. La ieșire se restabilește modul inițial al ecranului.</string>
+    <string name="game_display_fixed_hint">Un mod selectat manual fixează atât rezoluția, cât și rata de reîmprospătare.</string>
+    <string name="game_display_switching">Se ajustează ecranul…</string>
+    <string name="game_display_netplay">Schimbarea modului de afișare este dezactivată în timpul jocului în rețea.</string>
+    <string name="game_display_unknown">Necunoscut</string>
+    <string name="game_display_prefer_double_on">Activat</string>
+</resources>

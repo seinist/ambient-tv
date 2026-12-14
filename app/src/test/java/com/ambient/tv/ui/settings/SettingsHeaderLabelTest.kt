@@ -2,8 +2,6 @@ package com.ambient.tv.ui.settings
 
 import android.app.Application
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,45 +24,34 @@ import org.robolectric.annotation.Config
 class SettingsHeaderLabelTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun mainSubpageAndAddCatalogKeepTheSameHeaderTitleAndActionBaseline() {
-        val pageTitle = mutableStateOf<String?>(null)
-        val addTitle = mutableStateOf<String?>(null)
+    @Test fun areaSubpageAndAddCatalogKeepTheSameHeaderTitleAndActionBaseline() {
+        val title = mutableStateOf("Settings")
+        val path = mutableStateOf("Sources")
         rule.setContent {
             AmbientTvTheme {
                 SettingsHeaderRow(clockVisible = false, modifier = Modifier.testTag("settings-header")) {
-                    Box(Modifier.size(32.dp))
-                    SettingsHeaderLabel(
-                        settingsTitle = "Settings",
-                        areaTitle = "Systems",
-                        pageTitle = pageTitle.value,
-                        addSystemTitle = addTitle.value,
-                        modifier = Modifier.weight(1f),
-                    )
+                    SettingsShellTitle(title.value, path.value, Modifier.weight(1f).testTag("settings-title"))
                     TvChip("Search", modifier = Modifier.testTag("settings-search"), onClick = {})
                 }
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("Systems").assertExists()
-        val parentTitle = rule.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
-        val parentActionTop = rule.onNodeWithTag("settings-search").fetchSemanticsNode().boundsInRoot.top
+        rule.onNodeWithText("Sources").assertExists()
+        val areaTitle = rule.onNodeWithTag("settings-title").fetchSemanticsNode().boundsInRoot
+        val areaActionTop = rule.onNodeWithTag("settings-search").fetchSemanticsNode().boundsInRoot.top
 
-        rule.runOnIdle { pageTitle.value = "Plex" }
+        rule.runOnIdle { title.value = "Plex"; path.value = "Settings › Sources › Plex" }
         rule.waitForIdle()
-        rule.onNodeWithText("Systems › Plex").assertExists()
-        val subpageTitle = rule.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
-        val subpageActionTop = rule.onNodeWithTag("settings-search").fetchSemanticsNode().boundsInRoot.top
-        assertEquals("The main Settings title keeps its position on a subpage", parentTitle.top, subpageTitle.top, 1.01f)
-        assertEquals("The main Settings title keeps its text height on a subpage", parentTitle.height, subpageTitle.height, 1.01f)
-        assertEquals("Switching to a subpage must not move the header actions", parentActionTop, subpageActionTop, 1.01f)
+        rule.onNodeWithText("Settings › Sources › Plex").assertExists()
+        val pageTitle = rule.onNodeWithTag("settings-title").fetchSemanticsNode().boundsInRoot
+        val pageActionTop = rule.onNodeWithTag("settings-search").fetchSemanticsNode().boundsInRoot.top
+        assertEquals("The title keeps its position on a page", areaTitle.top, pageTitle.top, 1.01f)
+        assertEquals("The title block keeps its height on a page", areaTitle.height, pageTitle.height, 1.01f)
+        assertEquals("Opening a page must not move the header actions", areaActionTop, pageActionTop, 1.01f)
 
-        rule.runOnIdle {
-            pageTitle.value = null
-            addTitle.value = "Add system"
-        }
+        rule.runOnIdle { title.value = "Add system"; path.value = "Settings › Sources › Add system" }
         rule.waitForIdle()
-        rule.onNodeWithText("Systems › Add system").assertExists()
-        val catalogTitle = rule.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
-        assertEquals("The Add catalog also shares the same title position", parentTitle.top, catalogTitle.top, 1.01f)
+        val catalogTitle = rule.onNodeWithTag("settings-title").fetchSemanticsNode().boundsInRoot
+        assertEquals("The add catalog shares the same title position", areaTitle.top, catalogTitle.top, 1.01f)
     }
 }

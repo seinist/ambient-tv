@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_tv">Vybrat televizor</string>
+    <string name="companion_add_tv">Spárovat další televizor</string>
+    <string name="companion_change_tv">Vybrat jiné zařízení</string>
+    <string name="sync_loading">Načítání nastavení…</string>
+    <string name="sync_save_reload">Uložit neuložená nastavení</string>
+    <string name="sync_send_action">Přenést</string>
+    <string name="sync_retry_connection">Znovu připojit</string>
+    <string name="sync_content_label">Co chcete přenést?</string>
+    <string name="sync_preferences">Pouze nastavení</string>
+    <string name="sync_preferences_hint">Přenese vzhled, jazyk, předvolby přehrávání a zvuky nabídky. Účty, zdroje a přihlášení zůstanou beze změny.</string>
+    <string name="sync_accounts_hint">Vyberte účty a síťové zdroje, které chcete přidat nebo aktualizovat na přijímajícím zařízení.</string>
+    <string name="sync_confirmation_hint">Nechte Ambient TV otevřenou na obou zařízeních. Potvrďte import na televizoru.</string>
+    <string name="sync_wireguard_hint">Je vybrán WireGuard. Nepoužívejte stejný klíč VPN na obou zařízeních současně.</string>
+    <string name="sync_credentials_on">Zahrnuje hesla a klíče (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API). Přijímající zařízení požádá o potvrzení.</string>
+    <string name="sync_credentials_off">Bez hesel a klíčů. Přístup k IPTV vyžaduje zapnutí této možnosti.</string>
+    <string name="sync_sessions_on">Přijímající zařízení se přihlásí do Plex, Jellyfin, Emby, SmartTube a Spotify. Do Telegramu (Monogram) se tam musíte přihlásit zvlášť.</string>
+    <string name="sync_sessions_off">Bez relací přihlášení: přihlaste se znovu na přijímajícím zařízení.</string>
+    <string name="companion_include_sessions">Zahrnout relace přihlášení</string>
+    <string name="sync_more_options">Další možnosti</string>
+    <string name="sync_reload">Znovu načíst aktuální nastavení</string>
+    <string name="companion_setup_phone">Dálkové ovládání TV a párování</string>
+    <string name="companion_setup_tv">Nastavit pomocí telefonu</string>
+    <string name="sync_phone_to_tv_only">Přenos je dostupný pouze z telefonu do televizoru. Začněte na telefonu a potvrďte zde na televizoru.</string>
+</resources>

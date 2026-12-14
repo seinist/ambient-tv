@@ -2,6 +2,7 @@ package com.ambient.tv.games
 
 import com.ambient.tv.BuildConfig
 import com.ambient.tv.data.local.TokenStore
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -154,7 +155,7 @@ class RetroAchievementsClient @Inject constructor(private val tokens: TokenStore
     }
 
     suspend fun ping(account: RaAccount, gameId: Long) {
-        runCatching { request(mapOf("r" to "ping", "u" to account.user, "t" to account.token, "g" to gameId.toString())) }
+        runBestEffort { request(mapOf("r" to "ping", "u" to account.user, "t" to account.token, "g" to gameId.toString())) }
     }
 
     private suspend fun request(fields: Map<String, String>): String = withContext(Dispatchers.IO) {

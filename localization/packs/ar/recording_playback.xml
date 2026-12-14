@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">تشغيل التسجيل</string>
+    <string name="live_recording_playback_failed">يستمر التسجيل. التشغيل أثناء التسجيل غير متاح. يلزم MPEG-TS وإذن تشغيل التسجيلات.</string>
+    <string name="live_recording_seek_failed">تعذر التنقل إلى موضع في التسجيل.</string>
+    <string name="tvh_recording_started">بدأ التسجيل</string>
+</resources>

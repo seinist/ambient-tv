@@ -28,7 +28,7 @@ class CompanionReceiverAudit(private val instrumentation: Instrumentation, priva
             while (!http.isClosed) {
                 val socket = runCatching { http.accept() }.getOrNull() ?: break
                 thread(isDaemon = true) {
-                    runCatching { socket.use {
+                    val _ = runCatching { socket.use {
                         val reader = it.getInputStream().bufferedReader()
                         val first = reader.readLine().orEmpty()
                         var offset = 0

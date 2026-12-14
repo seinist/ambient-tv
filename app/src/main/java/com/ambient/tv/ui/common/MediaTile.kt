@@ -61,6 +61,7 @@ import com.ambient.tv.data.browse.browsePresentationKey
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusBorder
 import com.ambient.tv.ui.common.activateOnTvKey
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.delay
 
 private val POSTER_WIDTH = 160.dp
@@ -131,14 +132,26 @@ internal fun mediaTileWidth(style: MediaTileStyle): Dp {
 fun mediaTileImageUrl(item: MediaItem, style: MediaTileStyle): String? = when {
     // Game Home rows may mix box formats. Their artwork is always the cover, never a
     // gameplay backdrop. Older cached rows used android.resource as a fallback marker.
-    item.ratingKey.startsWith(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX) ->
+    isGameHomeTile(item) ->
         item.thumbUrl?.takeUnless { it.startsWith("android.resource:") }
     style == MediaTileStyle.POSTER || style == MediaTileStyle.AUTO -> item.posterArtUrl
     else -> item.landscapeArtUrl
 }
 
+/**
+ * The artwork a [MediaTile] of [item] in [style] shows, for [ArtworkAheadScope]. Null for Telegram
+ * cards, whose sharp thumbnails have their own bounded decoder.
+ */
+internal fun mediaTileAheadArtwork(item: MediaItem, style: MediaTileStyle, handheld: Boolean): String? = when {
+    isMonogramMediaTile(item) -> null
+    isGameHomeTile(item) -> mediaTileImageUrl(item, MediaTileStyle.POSTER)
+    else -> mediaTileImageUrl(item, resolveMediaTileStyle(style, item.type, handheld))
+}
+
 internal fun mediaTileGameCoverRatio(item: MediaItem): Float? {
-    if (!item.ratingKey.startsWith(com.ambient.tv.ui.home.GAME_HOME_ITEM_PREFIX)) return null
+    if (!isGameHomeTile(item)) return null
+    if (item.ratingKey.startsWith(com.ambient.tv.ui.home.MOONLIGHT_HOME_ITEM_PREFIX))
+        return item.gameCoverAspectRatio?.takeIf { it.isFinite() && it > 0f } ?: 2f / 3f
     return item.gameCoverAspectRatio?.takeIf { it.isFinite() && it > 0f }
         ?: com.ambient.tv.games.library.GameCoverFormats.aspectRatio(
             systemId = item.ratingKey.substringAfterLast('|', ""), filename = item.title,
@@ -207,6 +220,12 @@ fun MediaTile(
     }
 
     var focused by remember { mutableStateOf(false) }
+    // Home encodes live/upcoming together as an unknown duration; do not speculate on those.
+    if (focused && visualItem.durationMs != null) {
+        com.ambient.tv.ui.home.homeYouTubeVideoId(visualItem.ratingKey)?.let { videoId ->
+            com.ambient.tv.ui.youtube.YouTubeLocalPreparation(videoId, eligible = true)
+        }
+    }
     val tokens = LocalUiTokens.current
     val performance = LocalPerformanceProfile.current
     val focusRequester = remember { FocusRequester() }
@@ -225,7 +244,7 @@ fun MediaTile(
         if (browseFocus?.managesInitialFocus == true) return@LaunchedEffect
         if (requestInitialFocus && filterFocus?.allowContentAutoFocus != false && !handheld) {
             delay(120)
-            if (filterFocus?.allowContentAutoFocus != false) runCatching { focusRequester.requestFocus() }
+            if (filterFocus?.allowContentAutoFocus != false) runBestEffort { focusRequester.requestFocus() }
         }
     }
     // The focus scale/shadow visually grow beyond the tile's own layout bounds (Compose
@@ -245,6 +264,9 @@ fun MediaTile(
         val tileShape = RoundedCornerShape(tokens.cardRadius)
         Surface(
             onClick = activate,
+            // The artwork and animated border own the card appearance. Do not let TV
+            // Material's light inverse-surface focus fill shine through unloaded artwork.
+            colors = transparentSurfaceColors(),
             // Surface applies its own default focus-scale on top of whatever scale we set via
             // the graphics-layer transform below - left at the default, the two compounded to grow well
             // beyond what the reserved padding above accounted for, and the tile bled into its
@@ -487,20 +509,25 @@ private fun isUhd(item: MediaItem): Boolean = MediaItemStreamProperties(item).an
 
 /** HDR and object audio; 4K has its own corner badge. */
 private fun focusedTechnicalHighlights(item: MediaItem): String {
-    val highlights = MediaItemStreamProperties(item)
-        .mapNotNull { property ->
-            val label = property.label
-            when {
-                label.contains("DOLBY VISION", ignoreCase = true) -> label
-                label.startsWith("HDR", ignoreCase = true) -> label
-                label.equals("HLG", ignoreCase = true) -> label
-                label.contains("ATMOS", ignoreCase = true) -> "ATMOS"
-                else -> null
-            }
+    // At most three distinct visible labels, in original stream order. Stop as soon as
+    // the output is complete rather than mapping, deduplicating and slicing every property.
+    var first: String? = null
+    var second: String? = null
+    for (property in MediaItemStreamProperties(item)) {
+        val label = property.label
+        val highlight = when {
+            label.contains("DOLBY VISION", ignoreCase = true) -> label
+            label.startsWith("HDR", ignoreCase = true) -> label
+            label.equals("HLG", ignoreCase = true) -> label
+            label.contains("ATMOS", ignoreCase = true) -> "ATMOS"
+            else -> continue
         }
-        .distinct()
-        .take(3)
-    return highlights.joinToString(" · ")
+        if (highlight == first || highlight == second) continue
+        if (first == null) first = highlight
+        else if (second == null) second = highlight
+        else return "$first · $second · $highlight"
+    }
+    return if (second != null) "$first · $second" else first.orEmpty()
 }
 
 @Composable
@@ -514,7 +541,7 @@ private fun PosterLabels(item: MediaItem, focused: Boolean, reserveEpisodeLines:
     )
     // Episodes read like Plex: series title, episode name, then season and episode number.
     // Seasons carry the series poster title; their own name ("Season 1") is what tells them apart.
-    val episodeTitle = item.title.takeIf { item.type in setOf("episode", "season") && it.isNotBlank() && it != item.posterTitle }
+    val episodeTitle = item.title.takeIf { (item.type == "episode" || item.type == "season") && it.isNotBlank() && it != item.posterTitle }
     val secondary = buildList {
         when (item.type) {
             "episode" -> seasonEpisodeLabel(item)?.let(::add)
@@ -532,7 +559,7 @@ private fun PosterLabels(item: MediaItem, focused: Boolean, reserveEpisodeLines:
     if (secondary.isNotBlank()) MetadataLabel(secondary)
     if (reserveEpisodeLines) {
         // Keeps the row height stable while tiles with and without an episode line scroll past.
-        repeat(2 - listOfNotNull(episodeTitle, secondary.takeIf { it.isNotBlank() }).size) { SecondaryLabel("") }
+        repeat(2 - (if (episodeTitle != null) 1 else 0) - (if (secondary.isNotBlank()) 1 else 0)) { SecondaryLabel("") }
     }
 }
 
@@ -611,7 +638,7 @@ fun SkeletonTile(
     if (shimmer && !LocalPerformanceProfile.current.reducedEffects) {
         ShimmeringSkeletonTile(modifier, style, showDescription, fillCell)
     } else {
-        SkeletonTileContent(modifier, style, showDescription, fillCell) { 0.45f }
+        SkeletonTileContent(modifier, style, showDescription, fillCell) { SkeletonPulseCurve.REST_ALPHA }
     }
 }
 
@@ -651,12 +678,7 @@ private fun SkeletonTileContent(
     }
     Column(
         modifier = (if (fillCell) modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-        else modifier.wrapContentWidth(Alignment.Start).padding(horizontal = 8.dp, vertical = 8.dp).width(tileWidth))
-            .graphicsLayer {
-                // Animate only this placeholder, not every loaded card or its parent row.
-                this.alpha = alpha()
-                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-            },
+        else modifier.wrapContentWidth(Alignment.Start).padding(horizontal = 8.dp, vertical = 8.dp).width(tileWidth)),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -664,7 +686,7 @@ private fun SkeletonTileContent(
             Modifier
                 .then(if (fillCell) Modifier.fillMaxWidth() else Modifier.width(tileWidth))
                 .aspectRatio(tileAspect)
-                .clip(tileShape).drawBehind { drawRect(fill) },
+                .clip(tileShape).artworkSkeletonPlate(alpha),
         )
         // Placeholders match the loaded tile, which has no captions under a hero.
         val captions = !LocalHeroRowTiles.current
@@ -672,13 +694,23 @@ private fun SkeletonTileContent(
             Modifier
                 .fillMaxWidth(0.82f)
                 .height(13.dp)
-                .clip(textShape).drawBehind { drawRect(fill, alpha = 0.88f) },
+                .clip(textShape)
+                .graphicsLayer {
+                    this.alpha = alpha()
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
+                .drawBehind { drawRect(fill, alpha = 0.88f) },
         )
         if (captions && showDescription) Box(
             Modifier
                 .fillMaxWidth(0.52f)
                 .height(10.dp)
-                .clip(textShape).drawBehind { drawRect(fill, alpha = 0.72f) },
+                .clip(textShape)
+                .graphicsLayer {
+                    this.alpha = alpha()
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                }
+                .drawBehind { drawRect(fill, alpha = 0.72f) },
         )
     }
 }

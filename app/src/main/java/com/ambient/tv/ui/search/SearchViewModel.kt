@@ -15,6 +15,7 @@ import com.ambient.tv.data.emby.EmbyRepository
 import com.ambient.tv.youtube.SmartTubeEngine
 import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.spotify.SpotifyBrowseItem
+import com.ambient.tv.spotify.SpotifyBrowseOwner
 import com.ambient.tv.spotify.SpotifyRepository
 import com.ambient.tv.tvheadend.data.TvheadendRepository
 import com.ambient.tv.tvheadend.domain.TvhSearchResults
@@ -24,19 +25,22 @@ import com.ambient.tv.data.telegram.toMediaItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 enum class SearchViewMode { ROWS, LIST }
 enum class SearchSourceState { IDLE, DISABLED, LOADING, READY, PARTIAL, ERROR }
-enum class SearchSource { PLEX, JELLYFIN, EMBY, LIVE_TV, ROMM, TRAILERS, TELEGRAM, YOUTUBE, SPOTIFY, RADIO }
+enum class SearchSource { PLEX, JELLYFIN, EMBY, LIVE_TV, ROMM, MOONLIGHT, TRAILERS, TELEGRAM, YOUTUBE, SPOTIFY, RADIO }
 
-private val LOCAL_SEARCH_SOURCES = setOf(SearchSource.PLEX, SearchSource.JELLYFIN, SearchSource.EMBY, SearchSource.LIVE_TV, SearchSource.ROMM)
+private val LOCAL_SEARCH_SOURCES = setOf(SearchSource.PLEX, SearchSource.JELLYFIN, SearchSource.EMBY, SearchSource.LIVE_TV, SearchSource.ROMM, SearchSource.MOONLIGHT)
 internal fun defaultSearchSources(available: Set<SearchSource>): Set<SearchSource> =
     (available intersect LOCAL_SEARCH_SOURCES).ifEmpty { available }
 internal fun reconcileSearchSources(selected: Set<SearchSource>, previous: Set<SearchSource>, available: Set<SearchSource>): Set<SearchSource> =
@@ -94,6 +98,7 @@ data class SearchUiState(
     val trailerResults: List<MediaItem> = emptyList(),
     /** RomM games from the catalog on this device, as game cards (game Home keys). */
     val rommResults: List<MediaItem> = emptyList(),
+    val moonlightResults: List<com.ambient.tv.ui.moonlight.MoonlightBrowseGame> = emptyList(),
     /** Playable Telegram posts, already mapped; opened through the Telegram post detail. */
     val telegramResults: List<MediaItem> = emptyList(),
     val youtubeResults: List<YouTubeItem> = emptyList(),
@@ -109,6 +114,7 @@ data class SearchUiState(
     val embyState: SearchSourceState = SearchSourceState.IDLE,
     val trailerState: SearchSourceState = SearchSourceState.IDLE,
     val rommState: SearchSourceState = SearchSourceState.IDLE,
+    val moonlightState: SearchSourceState = SearchSourceState.IDLE,
     val telegramState: SearchSourceState = SearchSourceState.IDLE,
     /** Seconds Telegram asked to wait (FLOOD_WAIT) before the next search, if it did. */
     val telegramRetryAfterSeconds: Int? = null,
@@ -121,10 +127,17 @@ data class SearchUiState(
     /** Repeating the same external/recent query still starts a fresh content-focus request. */
     val resultResetRevision: Long = 0,
     val playbackReturnRevision: Long = 0,
+    /** Account that supplied the displayed Spotify results, not the current login. */
+    val spotifyResultAccountGeneration: Long? = null,
 ) {
-    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + trailerResults.size + telegramResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
+    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
     val hasResults: Boolean get() = resultCount > 0
-    val isSearching: Boolean get() = listOf(plexState, jellyfinState, embyState, rommState, trailerState, telegramState, youtubeState, spotifyState, radioState, tvheadendState).any { it == SearchSourceState.LOADING }
+    val isSearching: Boolean get() =
+        plexState == SearchSourceState.LOADING || jellyfinState == SearchSourceState.LOADING ||
+            embyState == SearchSourceState.LOADING || rommState == SearchSourceState.LOADING ||
+            moonlightState == SearchSourceState.LOADING || trailerState == SearchSourceState.LOADING || telegramState == SearchSourceState.LOADING ||
+            youtubeState == SearchSourceState.LOADING || spotifyState == SearchSourceState.LOADING ||
+            radioState == SearchSourceState.LOADING || tvheadendState == SearchSourceState.LOADING
 }
 
 private const val MIN_QUERY_LENGTH = 2
@@ -148,6 +161,7 @@ class SearchViewModel @Inject constructor(
     private val unreachableServers: UnreachableServerGate,
     private val telegramRepository: com.ambient.tv.data.telegram.TelegramRepository,
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
+    private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
     private var youtubeSignedIn = false
@@ -161,6 +175,7 @@ class SearchViewModel @Inject constructor(
             addAll(liveTvRegistry.configured().map { it.source.system })
             if (preferences.trailersEnabled && trailerRepository.configured) add("trailers")
             if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
+            if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences)) add("moonlight")
             if (preferences.youtubeEnabled) add("youtube")
             if (preferences.spotifyEnabled) add("spotify")
             if (preferences.radioEnabled) add("radio")
@@ -174,6 +189,8 @@ class SearchViewModel @Inject constructor(
             if (preferences.isEmbyConfigured) add(SearchSource.EMBY)
             if (liveTvRegistry.configured().any { liveTvSearchSource(it.source.system) == SearchSource.LIVE_TV }) add(SearchSource.LIVE_TV)
             if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add(SearchSource.ROMM)
+            if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences))
+                add(SearchSource.MOONLIGHT)
             if (preferences.trailersEnabled && trailerRepository.configured) add(SearchSource.TRAILERS)
             if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered,
                     preferences.telegramEnabled, telegramRepository.available)) add(SearchSource.TELEGRAM)
@@ -199,15 +216,152 @@ class SearchViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var youtubeProbe: Job? = null
     private var searchRevision = 0L
+    private var spotifyResultAccount = spotifyRepository.authState.value.accountGeneration
+    private var spotifySearchJob: Job? = null
+
+    // This is an in-memory query, not a persistent display namespace. Normal token rotation
+    // must not invalidate an otherwise current search result.
+    private fun spotifySearchScope() = "global-search"
+
+    private suspend fun loadSpotifyResults(query: String, revision: Long, owner: SpotifyBrowseOwner) {
+        loadSpotifySearchForAccount(
+            initial = owner,
+            capture = { spotifyRepository.captureBrowseOwner(::spotifySearchScope) },
+            load = { request ->
+                spotifyRepository.requireBrowseOwner(request, ::spotifySearchScope)
+                spotifyRepository.search(query, request).take(24)
+            },
+            settleRetired = { original ->
+                spotifyRepository.publishBrowseFailureForAccount(original, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = original.accountGeneration
+                        state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR,
+                            spotifyResultAccountGeneration = null)
+                    }
+                }
+            },
+            publish = { request, result ->
+                spotifyRepository.publishBrowseOwner(request, ::spotifySearchScope) {
+                    updateForQuery(query, revision) { state ->
+                        spotifyResultAccount = request.accountGeneration
+                        result.fold(
+                            onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY,
+                                spotifyResultAccountGeneration = request.accountGeneration) },
+                            onFailure = { state.copy(spotifyResults = emptyList(), spotifyState = SearchSourceState.ERROR,
+                                spotifyResultAccountGeneration = null) },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    init {
+        viewModelScope.launch {
+            spotifyRepository.authState.collectLatest {
+                val auth = spotifyRepository.authState.value
+                if (auth.authorized && auth.accountGeneration == spotifyResultAccount) return@collectLatest
+                spotifySearchJob?.cancel()
+                spotifyResultAccount = auth.accountGeneration
+                val state = _uiState.value
+                val shouldReload = auth.authorized && preferences.spotifyEnabled && spotifyRepository.nativeAvailable &&
+                    state.hasSearched && SearchSource.SPOTIFY in state.selectedSources
+                _uiState.update { it.copy(spotifyResults = emptyList(), spotifyResultAccountGeneration = null, spotifyState =
+                    if (shouldReload) SearchSourceState.LOADING else SearchSourceState.DISABLED) }
+                if (shouldReload) {
+                    val owner = spotifyRepository.captureBrowseOwner(::spotifySearchScope)
+                    val revision = searchRevision
+                    val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { loadSpotifyResults(state.query.trim(), revision, owner) }
+                    spotifySearchJob = job
+                    job.start()
+                }
+            }
+        }
+    }
     private var resultSourceIdentity = currentSourceIdentity()
     private fun currentSourceIdentity(): List<String> = listOf("plex", "jellyfin", "emby").map(browseScopes::forProvider) +
-        liveTvRegistry.configured().map { liveTvRegistry.displayCacheIdentity(it).orEmpty() }
+        liveTvRegistry.configured().map { liveTvRegistry.displayCacheIdentity(it).orEmpty() } +
+        (if (preferences.hasMoonlightHosts) preferences.moonlightHosts.map {
+            "moonlight:${it.id}:${it.host}:${it.port}:${moonlightStore.peerIdentity(it.id)}"
+        } else emptyList())
+
+    init {
+        viewModelScope.launch {
+            combine(moonlightStore.metadataRevisions, moonlightStore.trustRevisions) { metadata, trust -> metadata to trust }
+                .collectLatest {
+                    val snapshot = _uiState.value
+                    if (!snapshot.hasSearched || SearchSource.MOONLIGHT !in snapshot.selectedSources) return@collectLatest
+                    if (currentSourceIdentity() != resultSourceIdentity) {
+                        startSearch(preserveResults = false)
+                    } else {
+                        val query = snapshot.query.trim()
+                        val revision = searchRevision
+                        val result = suspendResult { cachedMoonlightResults(query) }
+                        updateForQuery(query, revision) { state ->
+                            result.fold(
+                                onSuccess = { state.copy(moonlightResults = it, moonlightState = SearchSourceState.READY) },
+                                onFailure = { state.copy(moonlightState = SearchSourceState.ERROR) },
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            var seen = moonlightStore.artworkChanges.value.values.maxOrNull() ?: 0L
+            moonlightStore.artworkChanges.collectLatest { changes ->
+                val keys = changes.filterValues { it > seen }.keys
+                val snapshot = _uiState.value
+                if (keys.isEmpty() || !snapshot.hasSearched || SearchSource.MOONLIGHT !in snapshot.selectedSources) return@collectLatest
+                val revision = searchRevision
+                val query = snapshot.query.trim()
+                val replacements = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    snapshot.moonlightResults.filter { it.key in keys }.associate { game ->
+                        val art = moonlightStore.artworkInfo(game.host.id, game.app.id)
+                        game.key to game.copy(artworkPath = art?.file?.absolutePath, artworkRatio = art?.aspectRatio ?: 2f / 3f)
+                    }
+                }
+                updateForQuery(query, revision) { state ->
+                    if (state.moonlightResults !== snapshot.moonlightResults) state
+                    else state.copy(moonlightResults = state.moonlightResults.map { replacements[it.key] ?: it })
+                }
+                seen = changes.values.maxOrNull() ?: seen
+            }
+        }
+    }
+
+    private suspend fun cachedMoonlightResults(query: String) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val favorites = moonlightStore.favorites()
+            val recent = moonlightStore.recent().withIndex().associate { it.value to it.index }
+            val searchContext = coroutineContext
+            preferences.moonlightHosts.asSequence().flatMap { host ->
+                searchContext.ensureActive()
+                moonlightStore.catalog(host.id)?.apps.orEmpty().asSequence()
+                    .filter { app ->
+                        searchContext.ensureActive()
+                        app.title.contains(query, ignoreCase = true)
+                    }
+                    .map { app -> host to app }
+            }.stableTopMatches(60, compareBy(String.CASE_INSENSITIVE_ORDER) { it.second.title }).map { (host, app) ->
+                searchContext.ensureActive()
+                val key = host.id + ":" + app.id
+                val artwork = moonlightStore.artworkInfo(host.id, app.id)
+                com.ambient.tv.ui.moonlight.MoonlightBrowseGame(
+                    host, app, key in favorites, recent[key] ?: Int.MAX_VALUE,
+                    artworkPath = artwork?.file?.absolutePath, artworkRatio = artwork?.aspectRatio ?: 2f / 3f,
+                )
+            }
+        }
 
     fun refreshSources() = refreshSources(preserveResults = false)
 
     private fun refreshSources(preserveResults: Boolean) {
         val currentIdentity = currentSourceIdentity()
         if (currentIdentity != resultSourceIdentity) {
+            spotifySearchJob?.cancel()
             searchJob?.cancel()
             searchRevision++
             resultSourceIdentity = currentIdentity
@@ -217,6 +371,7 @@ class SearchViewModel @Inject constructor(
         if (available != _uiState.value.availableSources) {
             val selected = reconcileSearchSources(_uiState.value.selectedSources, _uiState.value.availableSources, available)
             if (selected != _uiState.value.selectedSources) {
+                spotifySearchJob?.cancel()
                 searchJob?.cancel()
                 searchRevision++
             }
@@ -244,6 +399,7 @@ class SearchViewModel @Inject constructor(
 
     fun toggleSource(source: SearchSource) {
         if (source !in _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources =
@@ -252,6 +408,7 @@ class SearchViewModel @Inject constructor(
 
     fun selectAllSources() {
         if (_uiState.value.selectedSources == _uiState.value.availableSources) return
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { state -> clearResults(state.copy(selectedSources = state.availableSources)) }
@@ -261,6 +418,7 @@ class SearchViewModel @Inject constructor(
     private var telegramAnsweredQuery: String? = null
 
     fun onQueryChanged(query: String) {
+        spotifySearchJob?.cancel()
         searchJob?.cancel()
         searchRevision++
         _uiState.update { clearResults(it.copy(query = query)) }
@@ -271,10 +429,13 @@ class SearchViewModel @Inject constructor(
         return state.copy(
             resultResetRevision = state.resultResetRevision + 1,
             results = emptyList(), jellyfinResults = emptyList(), embyResults = emptyList(),
-            trailerResults = emptyList(), rommResults = emptyList(), telegramResults = emptyList(), youtubeResults = emptyList(), spotifyResults = emptyList(), radioResults = emptyList(),
+            trailerResults = emptyList(), rommResults = emptyList(), moonlightResults = emptyList(),
+            telegramResults = emptyList(), youtubeResults = emptyList(), spotifyResults = emptyList(), radioResults = emptyList(),
+            spotifyResultAccountGeneration = null,
             tvheadendResults = TvhSearchResults(), hasSearched = false,
             plexState = SearchSourceState.IDLE, jellyfinState = SearchSourceState.IDLE,
-            embyState = SearchSourceState.IDLE, trailerState = SearchSourceState.IDLE, rommState = SearchSourceState.IDLE,
+            embyState = SearchSourceState.IDLE, trailerState = SearchSourceState.IDLE,
+            rommState = SearchSourceState.IDLE, moonlightState = SearchSourceState.IDLE,
             telegramState = SearchSourceState.IDLE, telegramRetryAfterSeconds = null,
             youtubeState = SearchSourceState.IDLE, spotifyState = SearchSourceState.IDLE, radioState = SearchSourceState.IDLE,
             tvheadendState = SearchSourceState.IDLE,
@@ -300,6 +461,7 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun startSearch(preserveResults: Boolean) {
+        spotifySearchJob?.cancel()
         refreshSources(preserveResults)
         val state = _uiState.value
         if (state.query.trim().length < MIN_QUERY_LENGTH || state.selectedSources.isEmpty()) return
@@ -330,6 +492,16 @@ class SearchViewModel @Inject constructor(
 
     internal fun resultFocusRequest(): SearchFocusRequest = resultFocus.request()
 
+    internal fun selectSpotifyResult(item: SpotifyBrowseItem, displayedAccount: Long?, displayedRevision: Long,
+        onSelected: (SpotifyBrowseItem, Long) -> Unit) {
+        val owner = spotifyRepository.captureBrowseOwner(::spotifySearchScope)
+        val state = _uiState.value
+        if (!preferences.spotifyEnabled || !spotifyRepository.nativeAvailable ||
+            !spotifySearchSelectionAllowed(owner, displayedAccount, state.spotifyResultAccountGeneration,
+                displayedRevision, state.resultResetRevision, state.hasSearched && item in state.spotifyResults)) return
+        if (spotifyRepository.publishBrowseOwner(owner, ::spotifySearchScope) {}) onSelected(item, owner.requestGeneration)
+    }
+
     private suspend fun performSearch(rawQuery: String, selected: Set<SearchSource>, revision: Long, preserveResults: Boolean) {
         val query = rawQuery.trim()
         if (query.length < MIN_QUERY_LENGTH) return
@@ -339,6 +511,7 @@ class SearchViewModel @Inject constructor(
         val embyEnabled = SearchSource.EMBY in enabled
         val trailersEnabled = SearchSource.TRAILERS in enabled
         val rommEnabled = SearchSource.ROMM in enabled
+        val moonlightEnabled = SearchSource.MOONLIGHT in enabled
         val telegramEnabled = SearchSource.TELEGRAM in enabled
         // Returning to the page re-runs the search (entry/reconnect refresh). Telegram rate-limits
         // searches (FLOOD_WAIT): keep its answer to this exact query instead of asking again.
@@ -346,6 +519,9 @@ class SearchViewModel @Inject constructor(
             _uiState.value.telegramState == SearchSourceState.READY
         val youtubeEnabled = SearchSource.YOUTUBE in enabled
         val spotifyEnabled = SearchSource.SPOTIFY in enabled
+        val spotifyOwner = if (spotifyEnabled) spotifyRepository.captureBrowseOwner(::spotifySearchScope) else null
+        val retainSpotify = spotifyOwner != null && spotifyOwner.accountGeneration == _uiState.value.spotifyResultAccountGeneration
+        if (spotifyOwner != null) spotifyResultAccount = spotifyOwner.accountGeneration
         val radioEnabled = SearchSource.RADIO in enabled
         val tvRepositories = liveTvRegistry.configured().filter { repo ->
             liveTvSearchSource(repo.source.system)?.let { it in enabled } == true
@@ -361,10 +537,12 @@ class SearchViewModel @Inject constructor(
                 embyResults = if (preserveResults && embyEnabled) it.embyResults else emptyList(),
                 trailerResults = if (preserveResults && trailersEnabled) it.trailerResults else emptyList(),
                 rommResults = if (preserveResults && rommEnabled) it.rommResults else emptyList(),
+                moonlightResults = if (preserveResults && moonlightEnabled) it.moonlightResults else emptyList(),
                 telegramResults = if (preserveResults && telegramEnabled) it.telegramResults else emptyList(),
                 telegramRetryAfterSeconds = null,
                 youtubeResults = if (preserveResults && youtubeEnabled) it.youtubeResults else emptyList(),
-                spotifyResults = if (preserveResults && spotifyEnabled) it.spotifyResults else emptyList(),
+                spotifyResults = if (preserveResults && retainSpotify) it.spotifyResults else emptyList(),
+                spotifyResultAccountGeneration = if (preserveResults && retainSpotify) it.spotifyResultAccountGeneration else null,
                 radioResults = if (preserveResults && radioEnabled) it.radioResults else emptyList(),
                 tvheadendResults = if (preserveResults && tvheadendEnabled) it.tvheadendResults else TvhSearchResults(),
                 hasSearched = true,
@@ -373,6 +551,7 @@ class SearchViewModel @Inject constructor(
                 embyState = if (embyEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 trailerState = if (trailersEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 rommState = if (rommEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
+                moonlightState = if (moonlightEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 telegramState = if (reuseTelegram) SearchSourceState.READY
                     else if (telegramEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 youtubeState = if (youtubeEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
@@ -384,6 +563,17 @@ class SearchViewModel @Inject constructor(
         }
         coroutineScope {
             // The device's catalog copy: no request to the server, so it answers offline too.
+            // Search the locally authenticated catalog only; no Sunshine login/network
+            // request on each keystroke. A title can be discovered while its PC is offline.
+            if (moonlightEnabled) launch {
+                val result = suspendResult { cachedMoonlightResults(query) }
+                updateForQuery(query, revision) { state ->
+                    result.fold(
+                        onSuccess = { state.copy(moonlightResults = it, moonlightState = SearchSourceState.READY) },
+                        onFailure = { state.copy(moonlightState = SearchSourceState.ERROR) },
+                    )
+                }
+            }
             if (rommEnabled) launch {
                 val result = suspendResult {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -404,8 +594,9 @@ class SearchViewModel @Inject constructor(
             }
             if (plexEnabled) launch {
                 val result = suspendResult {
-                    val keys = mediaRepository.getLibrarySections().getOrThrow()
-                        .filterNot { it.key in preferences.plexHiddenSectionKeys }.map { it.key }
+                    val sections = mediaRepository.getLibrarySections().getOrThrow()
+                    val hidden = preferences.plexHiddenSectionKeys
+                    val keys = sections.mapNotNull { section -> section.key.takeUnless { it in hidden } }
                     mediaRepository.search(keys, query).getOrThrow().distinctBy { it.canonicalContentKey }
                 }
                 updateForQuery(query, revision) { state ->
@@ -491,14 +682,10 @@ class SearchViewModel @Inject constructor(
                     )
                 }
             }
-            if (spotifyEnabled) launch {
-                val result = suspendResult { spotifyRepository.search(query).take(24) }
-                updateForQuery(query, revision) { state ->
-                    result.fold(
-                        onSuccess = { state.copy(spotifyResults = it, spotifyState = SearchSourceState.READY) },
-                        onFailure = { state.copy(spotifyState = SearchSourceState.ERROR) },
-                    )
-                }
+            if (spotifyOwner != null && spotifyOwner.accountGeneration == spotifyResultAccount) {
+                val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { loadSpotifyResults(query, revision, spotifyOwner) }
+                spotifySearchJob = job
+                job.start()
             }
             if (radioEnabled) launch {
                 val result = suspendResult { radioRepository.search(query = query, limit = 24).items }

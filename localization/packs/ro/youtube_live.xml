@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_live_event_title">Transmisiunea live nu a început</string>
+    <string name="youtube_live_planned">Programată</string>
+    <string name="youtube_live_start_at">Programată: %1$s</string>
+    <string name="youtube_live_countdown">Începe în %1$s</string>
+    <string name="youtube_live_delayed">Transmisiunea nu a început încă. Ora programată de începere a trecut.</string>
+    <string name="youtube_live_unknown_time">Transmisiunea nu este încă live. Ora de începere nu este disponibilă.</string>
+    <string name="youtube_live_wait">Așteaptă începerea</string>
+    <string name="youtube_live_stop_waiting">Oprește așteptarea</string>
+    <string name="youtube_live_check">Verifică din nou</string>
+    <string name="youtube_live_checking">Se verifică transmisiunea…</string>
+    <string name="youtube_live_waiting_hint">Cât timp acest ecran este deschis, verificăm la fiecare 30 de secunde și redăm când transmisiunea devine disponibilă.</string>
+    <string name="youtube_live_check_failed">Transmisiunea nu a putut fi verificată. Încearcă din nou.</string>
+</resources>

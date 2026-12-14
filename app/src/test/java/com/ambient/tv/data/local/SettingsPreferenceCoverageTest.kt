@@ -17,6 +17,8 @@ class SettingsPreferenceCoverageTest {
     private fun SerialDescriptor.names(): Set<String> = (0 until elementsCount).map(::getElementName).toSet()
 
     private val nested = mapOf(
+        // Joined statistics cards are encoded in the portable per-card options.
+        "statisticsCardsCombined" to "statisticsCardOptions",
         "weatherSettings" to "weather",
         "clockSettings" to "clock",
         "showContinueWatchingRow" to "showContinueWatchingHub",
@@ -45,6 +47,10 @@ class SettingsPreferenceCoverageTest {
         "hbbtvConsent" to "Device-local consent",
         "initialSetupCompleted" to "Setup state",
         "mpvZeroCopyFailed" to "Hardware probe result",
+        "mpvRawPlanesFailed" to "Hardware probe result",
+        "mpvHdrPlanesFailed" to "Hardware probe result",
+        "mpvZeroCopyHangFormats" to "Hardware probe result",
+        "svpQualityHeldKeys" to "Hardware probe result",
         "playbackBookmarksJson" to "Viewing history, not settings",
         "plexLoginVerified" to "Verification of this device's login",
         "rommAuthMode" to "This device's RomM sign-in; its token or password is never exported",
@@ -52,6 +58,7 @@ class SettingsPreferenceCoverageTest {
         "tvheadendLoginState" to "Verification of this device's login",
         "tvheadendLoginVerified" to "Legacy login-state alias",
         "videoScopeChoices" to "The player's last editing target, not its saved picture settings",
+        "settingsRecentPages" to "Which settings pages were last changed on this device (overview list), not a setting",
     )
 
     @Test fun everyMutablePreferenceHasAnExplicitBackupDecision() {
@@ -70,7 +77,7 @@ class SettingsPreferenceCoverageTest {
         assertEquals("New preferences need backup/share coverage or a specific local-state reason",
             emptySet<String>(), mutable - saved - nested.keys - localOnly.keys)
         assertEquals("Remove obsolete aliases and exclusions", emptySet<String>(), (nested.keys + localOnly.keys) - mutable)
-        assertTrue("Nested mappings must point to real backup fields", top.containsAll(nested.values))
+        assertTrue("Nested mappings must point to real backup fields", saved.containsAll(nested.values))
         assertTrue("Every exclusion needs an explanation", localOnly.values.all(String::isNotBlank))
     }
 }

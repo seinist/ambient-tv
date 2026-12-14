@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">Posizione di archiviazione</string>
+    <string name="settings_page_storage_hint">Sposta cache, database e libreria giochi su un’unità esterna</string>
+    <string name="settings_storage_intro">I dati voluminosi ricostruibili possono essere salvati su un’unità esterna (chiavetta USB, disco USB, scheda SD) quando lo spazio interno scarseggia. Impostazioni, accessi, salvataggi dei giochi e avanzamento di riproduzione restano nella memoria interna.</string>
+    <string name="settings_storage_location">Unità</string>
+    <string name="settings_storage_no_drive">Nessuna unità esterna collegata. Collega una chiavetta USB o una scheda SD e riapri questa pagina.</string>
+    <string name="settings_storage_internal">Memoria interna (%1$s liberi)</string>
+    <string name="settings_storage_internal_short">memoria interna</string>
+    <string name="settings_storage_drive">%1$s (%2$s liberi)</string>
+    <string name="settings_storage_drive_generic">Unità esterna</string>
+    <string name="settings_storage_groups">Cosa spostare</string>
+    <string name="settings_storage_groups_hint">La libreria giochi contiene i metadati raccolti. Salvarla sull’unità evita di rileggere i giochi e raccogliere nuovamente i metadati dopo la reinstallazione.</string>
+    <string name="settings_storage_group_caches">Cache e database (immagini, guida TV, cache di navigazione, tag audio, IPTV)</string>
+    <string name="settings_storage_group_games">Libreria giochi e cache ROM</string>
+    <string name="settings_storage_app_folder_hint">Senza l’autorizzazione «Accesso a tutti i file», i dati risiedono nella cartella dell’app sull’unità e vengono eliminati alla disinstallazione. Con l’autorizzazione restano nella cartella «AmbientTV».</string>
+    <string name="settings_storage_existing">Dati sull’unità</string>
+    <string name="settings_storage_existing_hint">L’unità contiene già dati di Ambient TV (ultimo utilizzo: %1$s).</string>
+    <string name="settings_storage_existing_use">Usa i dati esistenti</string>
+    <string name="settings_storage_existing_replace">Sovrascrivi con i dati attuali</string>
+    <string name="settings_storage_current">Attuale: %1$s, spazio utilizzato: %2$s</string>
+    <string name="settings_storage_missing">L’unità scelta è assente. Ambient TV usa la memoria interna; i dati sull’unità restano intatti.</string>
+    <string name="settings_storage_apply">Applica e riavvia</string>
+    <string name="settings_storage_restart_hint">Ambient TV si riavvia e sposta i dati prima che vengano aperti.</string>
+    <string name="storage_drive_removed">L’unità con i dati di Ambient TV è stata rimossa. Ricollegala; fino ad allora alcuni contenuti non potranno essere caricati.</string>
+</resources>

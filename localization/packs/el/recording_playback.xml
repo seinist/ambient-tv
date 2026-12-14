@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_recording_playback">Αναπαραγωγή εγγραφής</string>
+    <string name="live_recording_playback_failed">Η εγγραφή συνεχίζεται. Η αναπαραγωγή κατά την εγγραφή δεν είναι διαθέσιμη. Απαιτούνται MPEG-TS και άδεια αναπαραγωγής εγγραφών.</string>
+    <string name="live_recording_seek_failed">Δεν ήταν δυνατή η μετακίνηση στην εγγραφή.</string>
+    <string name="tvh_recording_started">Η εγγραφή ξεκίνησε</string>
+</resources>

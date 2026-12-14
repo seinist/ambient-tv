@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_live_tv_summary">频道服务与播放</string>
+    <string name="player_live_tv_timeshift_active">时移已启用</string>
+    <string name="player_live_tv_timeshift_unavailable">此流不支持时移。</string>
+    <string name="player_live_tv_timeshift_inactive">时移已开启，但对此流未生效。</string>
+    <string name="player_live_tv_timeshift_recording">正在播放录像，无法在此更改时移。</string>
+    <string name="player_live_tv_switching">正在切换频道…</string>
+    <string name="player_live_tv_buffer_size">缓冲区大小</string>
+    <string name="player_live_tv_buffer_hint">更改大小会重启时移缓冲区。</string>
+    <string name="player_live_tv_record_now">录制当前节目</string>
+    <string name="player_live_tv_record_unavailable">当前节目不支持录制。</string>
+</resources>

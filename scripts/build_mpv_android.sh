@@ -22,6 +22,7 @@ set -euo pipefail
 #   ./scripts/build_mpv_android.sh --clean
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT_DIR/scripts/mpv_runtime_stamp.sh"
 EXTERNAL_VERSIONS="$ROOT_DIR/gradle/external-versions.properties"
 external_version() { local key="$1"; sed -n "s/^${key}=//p" "$EXTERNAL_VERSIONS" | head -n 1; }
 [[ -f "$EXTERNAL_VERSIONS" ]] || { echo "Missing $EXTERNAL_VERSIONS" >&2; exit 1; }
@@ -30,17 +31,6 @@ MPV_ANDROID_REF="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
 ANDROID_API="${ANDROID_API:-29}"
 UPSTREAM_URL="https://github.com/mpv-android/mpv-android.git"
 CLEAN=0
-read -r -a selected_abis <<< "${MPV_ANDROID_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
-(( ${#selected_abis[@]} > 0 )) || { echo "No MPV ABI selected" >&2; exit 2; }
-selected_arches=()
-for abi in "${selected_abis[@]}"; do
-  case "$abi" in
-    arm64-v8a) selected_arches+=(arm64) ;;
-    armeabi-v7a) selected_arches+=(armv7l) ;;
-    x86|x86_64) selected_arches+=("$abi") ;;
-    *) echo "Unsupported MPV ABI: $abi" >&2; exit 2 ;;
-  esac
-done
 
 for arg in "$@"; do
   case "$arg" in
@@ -172,6 +162,9 @@ fi
 # Remove only our known patch before moving revisions. Unknown local edits are
 # left in place so checkout fails safely if they conflict.
 # Newest first: later patches of the series may change lines of earlier ones.
+if grep -q "Ambient raw Dolby bridge" "$FFMPEG_DIR/libavcodec/mediacodecdec.c"; then
+    git -C "$FFMPEG_DIR" checkout HEAD -- libavcodec/mediacodecdec.c
+fi
 ffmpeg_patches=("$ROOT_DIR"/native/ambientmpv/patches/ffmpeg-*.patch)
 for ((i = ${#ffmpeg_patches[@]} - 1; i >= 0; i--)); do
   if git -C "$FFMPEG_DIR" apply --reverse --check "${ffmpeg_patches[i]}" 2>/dev/null; then
@@ -191,6 +184,15 @@ if ! git -C "$FFMPEG_DIR" apply --check "${ffmpeg_patches[@]}" 2>/dev/null; then
     fi
   done
 fi
+# prepare_mpv_ffmpeg.sh also edits these files in place (dovi/woven/weave stages) and re-applies
+# them after checkout. When the revision changes, restore them so the checkout is not blocked.
+if [[ "$(git -C "$FFMPEG_DIR" rev-parse HEAD)" != "$(git -C "$FFMPEG_DIR" rev-parse "$ffmpeg_target^{commit}")" ]]; then
+  for f in configure libavcodec/dovi_rpudec.c libavcodec/h264_parser.c libavcodec/hevc/parser.c \
+           libavcodec/hevc/sei.c libavcodec/hevc/sei.h libavfilter/vf_interlace_vulkan.c \
+           libavfilter/vulkan/interlace.comp.glsl; do
+    git -C "$FFMPEG_DIR" cat-file -e "HEAD:$f" 2>/dev/null && git -C "$FFMPEG_DIR" checkout HEAD -- "$f"
+  done
+fi
 git -C "$FFMPEG_DIR" checkout --detach "$ffmpeg_target"
 FFMPEG_COMMIT="$(git -C "$FFMPEG_DIR" rev-parse HEAD)"
 
@@ -202,7 +204,7 @@ bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" mpv "$BUILDSCRIPTS/deps/mpv"
 # The Vulkan pass patches these reusable upstream scripts in place. Restore the
 # bootstrap configuration before rebuilding dependencies (including after --clean),
 # when glslang/SPIRV may not yet exist in the architecture's prefix.
-sed -i 's/--enable-vulkan/--disable-vulkan/' "$BUILDSCRIPTS/scripts/ffmpeg.sh"
+python3 "$ROOT_DIR/scripts/prepare_mpv_build_mode.py" "$BUILDSCRIPTS" bootstrap
 sed -i 's/build=_vulkan\$ndk_suffix/build=_build$ndk_suffix/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
 sed -i 's/-Dvulkan=.*-Ddemos=false/-Dvulkan=disabled -Dglslang=disabled -Dshaderc=disabled -Ddemos=false/' \
@@ -212,68 +214,25 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
-# Invalidate the global marker before touching any native payload; a failed
-# or partial build must never certify stale unselected ABIs.
-rm -f "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
-(
-  cd "$BUILDSCRIPTS"
-  for arch in "${selected_arches[@]}"; do
-    if [[ "$arch" == armv7l ]]; then ./buildall.sh mpv
-    else ./buildall.sh --arch "$arch" mpv; fi
-  done
-)
-
-find_ndk() {
-  local sdk_root="$BUILDSCRIPTS/sdk"
-  local sdk="$sdk_root/android-sdk-linux"
-  local candidate
-
-  if [[ -n "${ANDROID_NDK_HOME:-}" && -d "$ANDROID_NDK_HOME" ]]; then
-    printf '%s\n' "$ANDROID_NDK_HOME"
-    return 0
-  fi
-  if [[ -n "${ANDROID_NDK_ROOT:-}" && -d "$ANDROID_NDK_ROOT" ]]; then
-    printf '%s\n' "$ANDROID_NDK_ROOT"
-    return 0
-  fi
-
-  # mpv-android creates sdk/android-ndk-<rev> either as a real directory or
-  # as a symlink to android-sdk-linux/ndk/<version>. `find -type d` does not
-  # match a symlink, which made the old detection miss a perfectly valid NDK.
-  for candidate in "$sdk_root"/android-ndk-*; do
-    if [[ -d "$candidate" ]]; then
-      readlink -f "$candidate" 2>/dev/null || printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-
-  if [[ -d "$sdk/ndk" ]]; then
-    candidate="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-    if [[ -n "$candidate" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  fi
-
-  return 1
-}
-
-NDK_DIR="$(find_ndk || true)"
-[[ -n "$NDK_DIR" && -d "$NDK_DIR" ]] || {
-  echo "Android NDK not found after upstream SDK download. Looked under: $BUILDSCRIPTS/sdk" >&2
-  find "$BUILDSCRIPTS/sdk" -maxdepth 4 -type d -o -type l 2>/dev/null | sed -n '1,120p' >&2 || true
+# ARMv7 FFmpeg: upstream schedules the whole library for the in-order Cortex-A8 (2005). The 32-bit
+# devices this runs on are ARMv8 cores in AArch32 mode (MediaTek TVs: Cortex-A53/A55/A73). Keep the
+# armv7-a ISA (--cpu=armv7-a) and NEON, drop only the A8 scheduling model: LLVM's generic ARMv7
+# tuning. The instruction set is unchanged, so every ARMv7 device that ran it before still does.
+sed -i 's/ -mfpu=neon -mcpu=cortex-a8"/ -mfpu=neon"/' "$BUILDSCRIPTS/scripts/ffmpeg.sh"
+if grep -q -- '-mcpu=cortex-a8' "$BUILDSCRIPTS/scripts/ffmpeg.sh" || ! grep -q -- 'cpuflags -mfpu=neon"' "$BUILDSCRIPTS/scripts/ffmpeg.sh"; then
+  echo "Unexpected FFmpeg ARMv7 flags in mpv-android ffmpeg.sh; review the Cortex-A8 tuning edit" >&2
   exit 1
-}
-
-case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) HOST_TAG="linux-x86_64" ;;
-  Darwin-x86_64) HOST_TAG="darwin-x86_64" ;;
-  Darwin-arm64) HOST_TAG="darwin-arm64" ;;
-  *) echo "Unsupported NDK host architecture: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
-esac
-
-TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/$HOST_TAG"
-[[ -d "$TOOLCHAIN" ]] || { echo "NDK LLVM toolchain not found: $TOOLCHAIN" >&2; exit 1; }
+fi
+MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+. "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
+mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS
+NDK_DIR="$MPV_NDK_DIR"
+TOOLCHAIN="$MPV_NDK_TOOLCHAIN"
+export ANDROID_NDK_HOME="$NDK_DIR" ANDROID_NDK_ROOT="$NDK_DIR"
+for arch in $MPV_ANDROID_ABIS; do
+  case "$arch" in arm64|armv7l|x86|x86_64) ;; *) echo "Invalid MPV architecture: $arch" >&2; exit 1 ;; esac
+  (cd "$BUILDSCRIPTS"; ./buildall.sh --arch "$arch" mpv)
+done
 
 install_arch() {
   local upstream_arch="$1"
@@ -291,6 +250,7 @@ install_arch() {
   [[ -f "$prefix/include/mpv/client.h" ]] || { echo "libmpv headers missing: $prefix/include/mpv/client.h" >&2; exit 1; }
 
   mkdir -p "$dest"
+  mpv_runtime_invalidate "$dest"
   # Replace previous MPV/FFmpeg payloads only — leave projectM/Spotify libs intact.
   rm -f "$dest"/libmpv.so "$dest"/libambientmpv.so     "$dest"/libavcodec.so "$dest"/libavdevice.so "$dest"/libavfilter.so     "$dest"/libavformat.so "$dest"/libavutil.so     "$dest"/libswresample.so "$dest"/libswscale.so "$dest"/libpostproc.so
 
@@ -305,7 +265,7 @@ install_arch() {
     -I"$prefix/include" \
     "$ROOT_DIR/native/ambientmpv/ambientmpv.c" \
     -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog \
-    -Wl,-z,defs -Wl,-soname,libambientmpv.so \
+    -Wl,-z,defs,-z,max-page-size=16384 -Wl,-soname,libambientmpv.so \
     -o "$dest/libambientmpv.so"
 
   [[ -f "$dest/libmpv.so" && -f "$dest/libambientmpv.so" ]] || {
@@ -314,27 +274,28 @@ install_arch() {
   }
 
   echo "Installed $android_abi native runtime:"
-  bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash mpv > "$dest/.svp-mpv"
-  # build.sh rebuilds the shim when its source changes (see mpv_libs_ready).
-  sha256sum "$ROOT_DIR/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
-  bash "$ROOT_DIR/scripts/mpv_patch_hash.sh" > "$dest/.mpv-patches"
-    touch "$dest/.projectm-pcm"
+  python3 "$ROOT_DIR/scripts/verify_mpv_runtime_elf.py" "$dest" "$android_abi" "$TOOLCHAIN/bin/llvm-readelf"
+  mpv_runtime_publish "$ROOT_DIR" "$dest" 0 "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT"
   find "$dest" -maxdepth 1 -type f -name '*.so' -printf '  %f\n' 2>/dev/null || ls -1 "$dest"/*.so
 }
 
-for abi in "${selected_abis[@]}"; do
-  case "$abi" in
-    arm64-v8a) install_arch arm64 "$abi" aarch64-linux-android ;;
-    armeabi-v7a) install_arch armv7l "$abi" armv7a-linux-androideabi ;;
-    x86) install_arch x86 "$abi" i686-linux-android ;;
-    x86_64) install_arch x86_64 "$abi" x86_64-linux-android ;;
+for arch in $MPV_ANDROID_ABIS; do
+  case "$arch" in
+    arm64) install_arch arm64 arm64-v8a aarch64-linux-android ;;
+    armv7l) install_arch armv7l armeabi-v7a armv7a-linux-androideabi ;;
+    x86) install_arch x86 x86 i686-linux-android ;;
+    x86_64) install_arch x86_64 x86_64 x86_64-linux-android ;;
   esac
 done
-printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\nabis=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" "${selected_abis[*]}" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
+# Each ABI's .mpv-runtime receipt pins the FFmpeg commit, so stale ABIs left from an
+# earlier, wider build are still rejected; partial (e.g. arm-only) builds may update this.
+printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
-  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_VULKAN_ABIS="${selected_arches[*]}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
+  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_ANDROID_REF="$MPV_ANDROID_REF" \
+    FFMPEG_REF="$FFMPEG_REF" MPV_FFMPEG_BUILD_COMMIT="$FFMPEG_COMMIT" \
+    MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
 fi
 
 echo

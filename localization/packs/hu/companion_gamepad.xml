@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Játékvezérlő</string>
+    <string name="companion_gamepad_back">Vissza a tévé távirányítójához</string>
+    <string name="companion_gamepad_player">%1$d. játékos · Csatlakoztatva</string>
+    <string name="companion_gamepad_menu">Játékmenü</string>
+    <string name="companion_gamepad_no_game">Indíts el egy játékot a tévén.</string>
+    <string name="companion_gamepad_not_claimed">Nincs játékos hozzárendelve. Ellenőrizd a játékos-hozzárendeléseket a tévén.</string>
+    <string name="companion_gamepad_paused">A játék szünetel. Folytasd a játékmenüből.</string>
+    <string name="companion_gamepad_claim">Kontroller csatlakoztatása</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Érintés / érintőceruza</string>
+    <string name="companion_gamepad_input_mouse">Egér</string>
+    <string name="companion_gamepad_input_gun">Fénypisztoly</string>
+    <string name="companion_gamepad_region_full">Teljes kép</string>
+    <string name="companion_gamepad_region_lower">Alsó képernyő</string>
+    <string name="companion_gamepad_region_upper">Felső képernyő</string>
+    <string name="companion_gamepad_region_left">Bal képernyő</string>
+    <string name="companion_gamepad_region_right">Jobb képernyő</string>
+    <string name="companion_gamepad_motion_on">Mozgásvezérlés be</string>
+    <string name="companion_gamepad_motion_off">Mozgásvezérlés ki</string>
+    <string name="companion_gamepad_reload">Újratöltés</string>
+    <string name="companion_gamepad_touch_hint">Koppints vagy húzd az ujjad a játék vezérléséhez</string>
+    <string name="companion_gamepad_mouse_hint">Húzd a mozgatáshoz · Koppints a kattintáshoz</string>
+    <string name="companion_gamepad_gun_hint">Célozz és koppints a lövéshez</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_conversion_location">Преобразование звука</string>
+    <string name="audio_conversion_local">Локально на этом устройстве</string>
+    <string name="audio_conversion_server">На медиасервере</string>
+    <string name="audio_badge_dts_core">Ядро DTS</string>
+    <string name="audio_badge_server">Сервер</string>
+    <string name="audio_route_confirmed">Выход подтверждает: %1$s</string>
+    <string name="audio_route_unconfirmed">Не подтверждено: %1$s</string>
+    <string name="audio_route_none">Этот выход не принимает ни одного формата напрямую. Звук преобразуется.</string>
+</resources>

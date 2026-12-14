@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.games
 
+import androidx.compose.ui.unit.dp
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -197,7 +198,9 @@ class GamePanelNavigationUiTest {
     @Test fun tvDrawerEntersAndLeavesAtTheRightEdgeWithoutCrossingThePlayer() {
         mount()
         val viewport = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        val restingLeft = viewport.right - viewport.width * .38f
+        // The floating TV drawer keeps its width and sits 16dp clear of the right edge.
+        val edgeGap = with(rule.density) { 16.dp.toPx() }
+        val restingLeft = viewport.right - viewport.width * .38f - edgeGap
         rule.onNodeWithTag("settings").performClick()
         var previousLeft = Float.POSITIVE_INFINITY
         repeat(PANEL_ENTRANCE_SETTLE_FRAMES + 22) {
@@ -235,10 +238,11 @@ class GamePanelNavigationUiTest {
         click("settings")
         val viewport = rule.onNodeWithTag("game-player-viewport").fetchSemanticsNode().boundsInRoot
         val content = handheldPanelContentBounds()
-        // mdpi: the shared drawer has an 8dp outer end gap and 16dp/24dp content insets.
+        // mdpi: the shared drawer has an 8dp outer end gap and 16dp/24dp content insets; the title
+        // starts after its 4dp accent mark and 12dp gap.
         assertEquals(viewport.right - 8f - 24f, content.right, 1f)
-        assertEquals(viewport.right - viewport.width * .38f - 8f + 16f, content.left, 1f)
-        assertEquals(viewport.width * .38f - 16f - 24f, content.width, 1f)
+        assertEquals(viewport.right - viewport.width * .38f - 8f + 16f + TITLE_MARK, content.left, 1f)
+        assertEquals(viewport.width * .38f - 16f - 24f - TITLE_MARK, content.width, 1f)
         assertTrue("Landscape leaves the game visible beside the panel: $content in $viewport",
             content.left > viewport.center.x)
     }
@@ -250,9 +254,9 @@ class GamePanelNavigationUiTest {
         click("settings")
         val viewport = rule.onNodeWithTag("game-player-viewport").fetchSemanticsNode().boundsInRoot
         val content = handheldPanelContentBounds()
-        assertEquals(viewport.left + 16f, content.left, 1f)
+        assertEquals(viewport.left + 16f + TITLE_MARK, content.left, 1f)
         assertEquals(viewport.right - 8f - 24f, content.right, 1f)
-        assertEquals(viewport.width - 8f - 16f - 24f, content.width, 1f)
+        assertEquals(viewport.width - 8f - 16f - 24f - TITLE_MARK, content.width, 1f)
     }
 
     @Test fun nestedCoreBackRestoresEachOpeningRowAndFinallyTheSettingsButton() {
@@ -363,5 +367,10 @@ class GamePanelNavigationUiTest {
         rule.runOnIdle { assertTrue(panels.navigation.requestFocus("bar:States")) }
         settle()
         rule.onNodeWithTag("states").assertIsFocused()
+    }
+
+    private companion object {
+        /** mdpi px of the title's accent mark (4dp) and its gap (12dp). */
+        const val TITLE_MARK = 16f
     }
 }

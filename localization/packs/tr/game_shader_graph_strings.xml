@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Bu filtre yerel Vulkan çıkışı gerektirir. Etkin olana kadar özgün görüntü gösterilir.</string>
+    <string name="game_shader_hdr_guided">Deneysel HDR kılavuzlu yeniden oluşturma. Özgün HDR renkleri ayrı bir referans olarak kalır; model doğrudan HDR ile eğitilmemiştir.</string>
+    <string name="game_shader_pack_pixel_accurate">Piksel hassasiyetinde ölçekleme</string>
+    <string name="game_shader_pack_pixel_art">Piksel sanatı yükselticileri</string>
+    <string name="game_shader_pack_general">Genel ve 3D yükselticiler</string>
+    <string name="game_shader_pack_neural">Sinir ağı tabanlı yükselticiler</string>
+    <string name="game_shader_pack_interpolation">Enterpolasyon</string>
+    <string name="game_shader_pack_classic">Klasik piksel filtreleri</string>
+    <string name="game_shader_pack_vulkan_only">Yalnızca Vulkan</string>
+    <string name="game_shader_pack_optional">İsteğe bağlı</string>
+    <string name="game_shader_pack_test_output">Vulkan çıkışını test et</string>
+    <string name="game_shader_pack_test_output_hint">Tam ekran çıkışı etkinleştirmeden önce seçili filtreyi test etmek için oyunu sürdürün.</string>
+    <string name="game_shader_pack_use_native">Vulkan çıkışını kullan</string>
+    <string name="game_shader_pack_use_native_hint">Oynatma sürdüğünde doğrulanmış yerel filtreyi tam ekranda gösterir.</string>
+    <string name="game_shader_pack_native_unavailable">Geçerli filtre ve ekran ayarlarıyla yerel çıkış kullanılamıyor.</string>
+</resources>

@@ -1,0 +1,1 @@
+HDR transfer-aware adaptations of the exact pinned sources listed in PROVENANCE.json. Original license notices are preserved in each derivative; the upstream GPL-2.0 and GPL-3.0 license texts are included in ../upstream. Modifications: transfer decoding, perceptual edge metrics, linear-light reconstruction and output encoding. No external shader is downloaded at playback.

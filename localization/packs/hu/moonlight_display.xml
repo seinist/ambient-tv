@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_display_title">Kijelző</string>
+    <string name="moonlight_display_refresh">Kijelző frissítési frekvenciájának igazítása</string>
+    <string name="moonlight_display_output">Fizikai kijelzőkimenet</string>
+    <string name="moonlight_display_system">Rendszer alapértelmezése</string>
+    <string name="moonlight_display_stream">Automatikus · stream felbontása</string>
+    <string name="moonlight_display_full">Automatikus · teljes kijelzőfelbontás</string>
+    <string name="moonlight_display_performance">Automatikus · teljesítmény (legfeljebb 1080p)</string>
+    <string name="moonlight_display_double">Kétszeres frissítési frekvencia előnyben</string>
+    <string name="moonlight_display_off">Ki</string>
+    <string name="moonlight_display_on">Be</string>
+    <string name="moonlight_display_unavailable">A mentett mód nem érhető el</string>
+    <string name="moonlight_display_hint">A következő kapcsolódáskor lép életbe. A stream felbontása és képkockasebessége változatlan. A nem támogatott módok biztonságos alternatívát használnak; kilépéskor visszaáll az előző kijelzőbeállítás.</string>
+    <string name="moonlight_display_switching">Kijelző beállítása…</string>
+    <string name="moonlight_display_fallback">A kért kijelzőmód nem érhető el; az aktuális kimenet használata.</string>
+    <string name="moonlight_display_actual">Kijelzőkimenet: %1$s</string>
+    <string name="moonlight_display_source">Streamkérés: %1$d × %2$d · %3$d FPS</string>
+    <string name="moonlight_display_unknown">Ismeretlen</string>
+</resources>

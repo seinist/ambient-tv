@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trailers_title">TMDB</string>
+    <string name="trailers_from_server">A szervereden</string>
+    <string name="trailers_play">Előzetes</string>
+    <string name="trailers_cinema">Most a mozikban</string>
+    <string name="trailers_upcoming">Hamarosan</string>
+    <string name="trailers_movies">Népszerű filmek</string>
+    <string name="trailers_series">Népszerű sorozatok</string>
+    <string name="trailers_empty">Nem található lejátszható előzetes.</string>
+    <string name="trailers_failed">Az előzetesek nem tölthetők be. Próbáld újra.</string>
+    <string name="trailers_unconfigured">Adj hozzá saját TMDB API-kulcsot az előzetesek megtekintéséhez.</string>
+    <string name="trailers_setup_hint">Saját TMDB-kulccsal.</string>
+    <string name="trailers_api_key">TMDB-kulcs vagy olvasási token</string>
+    <string name="trailers_key_help">Hozz létre egy kulcsot a themoviedb.org/settings/api oldalon, és illeszd be ide; nem kell bejelentkezned ebbe az alkalmazásba.</string>
+    <string name="trailers_connect">Ellenőrzés és mentés</string>
+    <string name="trailers_disconnect">API-kulcs eltávolítása</string>
+    <string name="trailers_connected">TMDB-hozzáférés beállítva</string>
+    <string name="trailers_key_invalid">A TMDB elutasította ezt a kulcsot. Ellenőrizd, és próbáld újra.</string>
+    <string name="trailers_settings">Előzetesek beállításai</string>
+    <string name="trailers_enable">Előzetesek engedélyezése</string>
+    <string name="trailers_language">Előzetesek előnyben részesített nyelve</string>
+    <string name="trailers_auto">Eszköz nyelve</string>
+    <string name="trailers_retry">Újrapróbálkozás</string>
+    <string name="trailers_back">Vissza</string>
+    <string name="trailers_partial_failure">Néhány cím előzetesét nem sikerült ellenőrizni. Az elérhető eredmények jelennek meg.</string>
+    <string name="trailers_empty_filtered">Egyetlen cím sem felel meg a kiválasztott szűrőnek.</string>
+    <string name="trailers_empty_title">A TMDB nem rendelkezik lejátszható YouTube-előzetessel ehhez a címhez.</string>
+    <string name="trailers_rate_limited">A TMDB jelenleg korlátozza a kéréseket.</string>
+    <string name="trailers_retry_seconds">Próbáld újra %1$d mp múlva.</string>
+    <string name="trailers_not_found">Ez a cím már nincs a TMDB-ben.</string>
+    <string name="trailers_service_unavailable">A TMDB átmenetileg nem érhető el.</string>
+    <string name="trailers_view_landscape">Fekvő</string>
+    <string name="trailers_view_poster">Poszterek</string>
+    <string name="trailers_view_list">Lista</string>
+    <string name="trailers_sort_default">TMDB-sorrend</string>
+    <string name="trailers_sort_date">Megjelenési dátum</string>
+    <string name="trailers_filter_official">Csak hivatalos</string>
+    <string name="trailers_filter_trailers">Csak előzetesek</string>
+    <string name="trailers_filter_teasers">Csak kedvcsinálók</string>
+</resources>

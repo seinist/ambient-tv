@@ -32,12 +32,26 @@ internal interface RetroCorePort {
     fun setNativeVulkanIntegerScalingAuto(enabled: Boolean): Unit
     fun setNativeVulkanIntegerScaling(enabled: Boolean): Unit
     fun setNativeVulkanFullscreenActive(active: Boolean): Unit
-    fun setNativeSdrVulkanSurface(surface: Surface?): Unit
+    fun setNativeSdrVulkanSurface(surface: Surface?): Boolean
     fun setHdrDisplayInfo(peak: Float, average: Float, minimum: Float, eotfs: Int): Unit
     fun probeVulkanSurfaceFormats(surface: Surface): Int
     fun setNativeVulkanCoreSourceTransfer(transfer: Int): Unit
     fun setNativeVulkanOutputTransfer(transfer: Int): Unit
-    fun setNativeVulkanShaderPreset(preset: String): Unit
+    fun setNativeVulkanShaderPreset(preset: String): Boolean
+    fun setPreferDirectBridge(enabled: Boolean): Unit
+    fun setPreferAsyncCoreBridge(enabled: Boolean): Unit
+    fun setSoftwareVulkanOutputEnabled(enabled: Boolean): Unit
+    fun setSoftwareVulkanNormalizerPreset(path: String): Boolean
+    fun setSoftwareFramebufferEnabled(enabled: Boolean): Unit
+    fun resetSoftwareFramebufferStatus(): Unit
+    fun getSoftwareFramebufferStatus(): Int
+    fun setCorePerformanceEnabled(enabled: Boolean): Unit
+    fun getCorePerformanceCounters(): LongArray
+    fun getCoreFrameIntervals(): LongArray?
+    fun getGameAudioTelemetry(): LongArray
+    fun setGameAudioTimingEnabled(enabled: Boolean): Unit
+    fun setDiagnosticLogCapture(enabled: Boolean): Unit
+    fun drainDiagnosticLog(): Array<String>?
     fun computeRomHash(path: String, console: Int): String?
     fun clearAchievements(): Unit
     fun initAchievements(achievements: List<RetroAchievementDefinition>, console: Int)

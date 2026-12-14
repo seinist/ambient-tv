@@ -213,24 +213,31 @@ internal class MenuSoundsAudit(private val instrumentation: Instrumentation, pri
             }
             Thread.sleep(700)
             find(com.ambient.tv.R.string.settings_nav_sounds)
+            fun reveal(label: Int) {
+                repeat(10) {
+                    if (all().none { it.isVisibleToUser && it.text?.toString() == activity.getString(label) }) {
+                        all().firstOrNull { it.isScrollable }?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                        Thread.sleep(150)
+                    }
+                }
+            }
+            // The test sequence sits right under the sound packs and turns into Stop while it runs.
+            reveal(com.ambient.tv.R.string.nav_editor_sequence)
+            click(com.ambient.tv.R.string.nav_editor_sequence)
+            main { check(previews.firstOrNull() == UiSound.FOCUS) { "sequence previews: $previews" } }
+            click(com.ambient.tv.R.string.nav_editor_stop)
+            find(com.ambient.tv.R.string.nav_editor_sequence)
+            reveal(com.ambient.tv.R.string.nav_editor_fine_tune)
+            click(com.ambient.tv.R.string.nav_editor_fine_tune)
+            reveal(com.ambient.tv.R.string.nav_editor_play)
+            main { previews.clear() }
             click(com.ambient.tv.R.string.nav_editor_play)
             main { check(previews == listOf(UiSound.FOCUS)) }
-            click(com.ambient.tv.R.string.nav_editor_stop)
-            repeat(10) {
-                if (all().none { it.isVisibleToUser && it.text?.toString() == activity.getString(com.ambient.tv.R.string.nav_editor_enabled) }) {
-                    all().firstOrNull { it.isScrollable }?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                    Thread.sleep(150)
-                }
-            }
+            reveal(com.ambient.tv.R.string.nav_editor_enabled)
             click(com.ambient.tv.R.string.nav_editor_enabled)
             main { check(!NavSoundBank.import(requireNotNull(applied)).design(UiSound.FOCUS).enabled) }
-            // File actions remain reachable while preview controls stay in the viewport.
-            repeat(10) {
-                if (all().none { it.isVisibleToUser && it.text?.toString() == activity.getString(com.ambient.tv.R.string.nav_editor_export) }) {
-                    all().firstOrNull { it.isScrollable }?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                    Thread.sleep(150)
-                }
-            }
+            // File actions remain reachable at the end of the one scrolling panel.
+            reveal(com.ambient.tv.R.string.nav_editor_export)
             find(com.ambient.tv.R.string.nav_editor_import)
             find(com.ambient.tv.R.string.nav_editor_export)
             val orientation = if (activity.resources.configuration.screenWidthDp > activity.resources.configuration.screenHeightDp) "landscape" else "portrait"
@@ -240,7 +247,7 @@ internal class MenuSoundsAudit(private val instrumentation: Instrumentation, pri
                 }
                 bitmap.recycle()
             }
-            log("PASS handheld $orientation: preview, stop, reachable import/export and immediate settings draft update")
+            log("PASS handheld $orientation: test sequence and stop beside the packs, fine-tune preview, reachable import/export and immediate settings draft update")
         } finally { main { activity.finish() } }
     }
 

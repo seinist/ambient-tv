@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_controller_artwork_title">ภาพประกอบคอนโทรลเลอร์</string>
+    <string name="input_controller_artwork_credit">ภาพประกอบคอนโทรลเลอร์โดย Kieran McClung</string>
+    <string name="input_controller_artwork_details">แหล่งที่มา การเปลี่ยนแปลง และใบอนุญาต</string>
+    <string name="input_controller_artwork_modifications">แปลงเส้นทาง SVG ต้นฉบับเป็นเวกเตอร์ Android โดยตัดขอบ รักษาสัดส่วน และใช้สีของธีม</string>
+</resources>

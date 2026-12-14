@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">يتطلب هذا المرشح إخراج Vulkan أصليًا. تُعرض الصورة الأصلية حتى تفعيله.</string>
+    <string name="game_shader_hdr_guided">إعادة بناء تجريبية موجهة بتقنية HDR. تبقى ألوان HDR الأصلية مرجعًا منفصلًا؛ لم يُدرّب النموذج مباشرة على HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">تحجيم بدقة البكسل</string>
+    <string name="game_shader_pack_pixel_art">أدوات تكبير فن البكسل</string>
+    <string name="game_shader_pack_general">أدوات تكبير عامة وثلاثية الأبعاد</string>
+    <string name="game_shader_pack_neural">أدوات تكبير عصبية</string>
+    <string name="game_shader_pack_interpolation">استيفاء</string>
+    <string name="game_shader_pack_classic">مرشحات البكسل التقليدية</string>
+    <string name="game_shader_pack_vulkan_only">Vulkan فقط</string>
+    <string name="game_shader_pack_optional">اختياري</string>
+    <string name="game_shader_pack_test_output">اختبار إخراج Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">استأنف اللعبة لاختبار المرشح المحدد قبل تفعيل إخراج ملء الشاشة.</string>
+    <string name="game_shader_pack_use_native">استخدام إخراج Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">يعرض المرشح الأصلي الذي تم التحقق منه بملء الشاشة عند استئناف التشغيل.</string>
+    <string name="game_shader_pack_native_unavailable">الإخراج الأصلي غير متاح مع المرشح وإعدادات الشاشة الحالية.</string>
+</resources>

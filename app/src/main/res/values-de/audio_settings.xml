@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="audio_passthrough">Passthrough</string>
+    <string name="audio_passthrough">Ton durchreichen</string>
     <string name="audio_profile_hdmi">HDMI (Fernseher oder Verstärker)</string>
     <string name="audio_profile_reason_hdmi">Der Ton geht über HDMI hinaus. Android kann nicht erkennen, ob dort ein Fernseher oder ein Verstärker hängt; deshalb gilt das HDMI-Profil für beide. Formate und Kanäle kommen immer vom angeschlossenen Gerät.</string>
     <string name="audio_profile_reason_arc">Der Ton geht über HDMI ARC oder eARC an eine Soundbar oder einen Verstärker. Formate und Kanäle kommen von diesem Gerät.</string>

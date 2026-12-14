@@ -3,6 +3,7 @@ package com.ambient.tv.data.files
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -57,5 +58,5 @@ fun discoverNas(context: Context): Flow<List<DiscoveredNas>> = callbackFlow {
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }.takeIf { listener -> runCatching { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }.isSuccess }
     }.filterNotNull()
-    awaitClose { listeners.forEach { runCatching { nsd.stopServiceDiscovery(it) } } }
+    awaitClose { listeners.forEach { runBestEffort { nsd.stopServiceDiscovery(it) } } }
 }

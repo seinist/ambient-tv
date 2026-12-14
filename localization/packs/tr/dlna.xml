@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dlna_title">DLNA</string>
+    <string name="dlna_explanation">Yerel ağınızdaki medya sunucularını bulun ve göz atmak istediklerinizi ekleyin.</string>
+    <string name="dlna_search">DLNA sunucularını ara</string>
+    <string name="dlna_saved_servers">Kayıtlı sunucular</string>
+    <string name="dlna_found_servers">Bulunan sunucular</string>
+    <string name="dlna_no_servers_found">Yeni DLNA sunucusu bulunamadı.</string>
+    <string name="dlna_notification_search_failed">DLNA sunucusu araması başarısız</string>
+    <string name="dlna_notification_browse_failed">DLNA klasörü yüklenemedi</string>
+    <string name="dlna_remove">%1$s kaldır</string>
+    <string name="dlna_remove_confirm">%1$s kenar çubuğundan kaldırılsın ve yerel oynatma ilerlemesi silinsin mi?</string>
+    <string name="dlna_servers">Sunucular</string>
+    <string name="dlna_root">Medya</string>
+    <string name="dlna_empty">Bu klasörde oynatılabilir medya veya alt klasör yok.</string>
+    <string name="settings_page_dlna_hint">Yerel ağdaki DLNA ve UPnP medya sunucuları</string>
+    <string name="dlna_view_hint">Medyanın nasıl görüntüleneceğini seçin.</string>
+    <string name="dlna_loading_more">Daha fazla öğe yükleniyor…</string>
+    <string name="dlna_page_failed">Daha fazla öğe yüklenemedi.</string>
+</resources>

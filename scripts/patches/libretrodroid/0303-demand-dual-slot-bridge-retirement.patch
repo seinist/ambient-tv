@@ -1,0 +1,80 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1840,37 +1840,50 @@
+     return true;
+ }
+ 
+ bool VulkanBackend::canReleasePrimaryBridge() const {
+-    return !hasFatalError() && !shutdownReady && !wantsSpareFrame() &&
+-        !spareFramePrepared && !frameSlot.inFlight && nativeSlangUse.idle() &&
+-        !frameSlot.bridgeSync.readPending && retainedBridge.lease.token &&
+-        retainedBridge.slotIndex == 0 && frameSlot.bridgeImage.image &&
+-        retainedBridge.bridgeImage == frameSlot.bridgeImage.image &&
++    if (hasFatalError() || shutdownReady || !retainedBridge.lease.token ||
++        retainedBridge.slotIndex > 1 || !frameSlot.bridgeImage.image ||
++        frameSlot.inFlight || spareFrameSlot.inFlight || !nativeSlangUse.idle() ||
++        frameSlot.bridgeSync.readPending || spareFrameSlot.bridgeSync.readPending ||
++        !nativeAcquireState.allIdle() || !canRetireFrameSlots()) return false;
++    const auto& retainedSlot = retainedBridge.slotIndex ? spareFrameSlot : frameSlot;
++    return retainedSlot.bridgeImage.image &&
++        retainedBridge.bridgeImage == retainedSlot.bridgeImage.image &&
+         nativePresentation.isFullscreenActive() && nativePresentation.hasPresentedFrame();
+ }
+ 
+ bool VulkanBackend::releasePrimaryBridgeForNative() {
+-    // Caller has drained and released its EGL image/texture/AHB reference.
++    // Caller has drained and released BOTH EGL imports. The pinned source
++    // belongs to the core, not to the frontend slot. Both submission fences
++    // and the Slang owner have retired, so migrate its future materialization
++    // to slot zero before disposing of the optional slot.
+     if (!canReleasePrimaryBridge()) return false;
+     auto& bridge = frameSlot.bridgeImage;
+-    retainedBridge.fp16 = bridge.fp16;
++    const auto& retainedSlot = retainedBridge.slotIndex ? spareFrameSlot : frameSlot;
++    retainedBridge.fp16 = retainedSlot.bridgeImage.fp16;
++    retainedBridge.slotIndex = 0;
++    retainedBridge.bridgeImage = bridge.image;
++    if (!releaseSpareFrameBuffer()) return false;
++    // CoreSync's mask and index are intentionally unchanged: the single
++    // frontend submission slot can service either negotiated core index.
+     if (!bridge.retire(false, device != VK_NULL_HANDLE,
+             vk.destroyImage != nullptr, vk.freeMemory != nullptr,
+             [&](VkImage image) { vk.destroyImage(device, image, nullptr); },
+             [&](VkDeviceMemory memory) { vk.freeMemory(device, memory, nullptr); },
+             [](AHardwareBuffer* buffer) { AHardwareBuffer_release(buffer); }))
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retire hidden primary bridge");
+     retainedBridge.bridgeImage = VK_NULL_HANDLE;
+-    deferredBridgeReads &= ~1u; // submission fence was already completed
++    deferredBridgeReads = 0; // both submission fences were completed
++    sparePreparationDeferred = wantsSpareFrame();
+     frameSlot.colorCopy.release();
+     frameStatus.fetch_or(256u, std::memory_order_release);
+     return true;
+ }
+ 
+ bool VulkanBackend::canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible) {
+     return primaryBridgeDeferred() && compatible && !hasFatalError() && !shutdownReady &&
+-        !wantsSpareFrame() && !spareFramePrepared &&
++        !spareFramePrepared && !spareFrameImported &&
+         preferDirectBridge.load(std::memory_order_relaxed) &&
+         nativePresentation.isFullscreenActive() && nativePresentation.hasConfirmedGeneration() &&
+         nativeSdrSwapchain != VK_NULL_HANDLE && !nativeSdrDisabled && !nativeWsiDepth.shouldGrow() &&
+         (nativeOutputTransfer == 0u ||
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -185,10 +185,11 @@
+         return materializeRetainedBridge();
+     }
+     bool isStarted() const { return device != VK_NULL_HANDLE; }
+     bool primaryBridgeDeferred() const noexcept {
+-        return retainedBridge.lease.token && !retainedBridge.bridgeImage &&
+-            !frameSlot.bridgeImage.buffer;
++        return retainedBridge.lease.token && retainedBridge.slotIndex == 0 &&
++            !retainedBridge.bridgeImage && !frameSlot.bridgeImage.buffer &&
++            !spareFrameSlot.bridgeImage.buffer;
+     }
+     bool canReleasePrimaryBridge() const;
+     bool releasePrimaryBridgeForNative();
+     bool canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible);

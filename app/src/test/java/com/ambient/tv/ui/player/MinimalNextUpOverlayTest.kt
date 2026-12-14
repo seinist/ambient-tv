@@ -195,12 +195,12 @@ class MinimalNextUpOverlayTest {
         }
         val titleLayouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(fixture.candidate.value.title, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayouts) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(titleLayouts) }
         assertTrue("The title must remain compact", titleLayouts.single().lineCount in 1..2)
         for (id in listOf(R.string.player_play, R.string.next_up_close)) {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(label(id), useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
             val layout = layouts.single()
             val lineBounds = (0 until layout.lineCount).map { layout.getLineLeft(it) to layout.getLineRight(it) }
             val description = "Action '${label(id)}': size=${layout.size}, paragraphWidth=${layout.multiParagraph.width}, " +
@@ -251,19 +251,32 @@ class MinimalNextUpOverlayTest {
         action(R.string.next_up_close).assertIsNotEnabled()
         rule.onNodeWithTag("underlying-control").assertIsFocused()
         rule.runOnIdle {
-            play?.invoke()
-            close?.invoke()
+            val _ = play?.invoke()
+            val _ = close?.invoke()
             assertEquals(0, fixture.plays)
             assertEquals(0, fixture.closes)
         }
     }
 
-    @Test fun classicLayoutKeepsItsArtworkAndAutoplayAndCreditsActions() {
-        mount(minimal = false)
-        rule.onNodeWithText(label(R.string.next_up_autoplay_on)).assertIsDisplayed()
-        rule.onNodeWithText(label(R.string.player_skip_credits)).assertIsDisplayed()
+    @Test fun classicLayoutKeepsItsArtworkAndOffersOnlyTheTwoDecisions() {
+        val fixture = mount(minimal = false)
+        rule.onAllNodes(hasClickAction()).assertCountEquals(2)
         action(R.string.next_up_play_now).assertIsDisplayed()
-        rule.onNodeWithText("FSK 12", substring = true).assertIsDisplayed()
+        action(R.string.next_up_close).assertIsDisplayed()
+        rule.onNodeWithText("Example Series · S02 E04").assertIsDisplayed()
+        rule.onNodeWithText(label(R.string.next_up_starts_in_short, 12)).assertIsDisplayed()
+        // Settings and metadata no longer crowd the card.
+        rule.onNodeWithText(label(R.string.next_up_autoplay_on)).assertDoesNotExist()
+        rule.onNodeWithText(label(R.string.player_skip_credits)).assertDoesNotExist()
+        rule.onNodeWithText("FSK 12", substring = true).assertDoesNotExist()
         rule.waitUntil(timeoutMillis = 2_000) { imageRequests.get() > 0 }
+        action(R.string.next_up_play_now).performClick()
+        action(R.string.next_up_close).performClick()
+        rule.runOnIdle {
+            assertEquals(1, fixture.plays)
+            assertEquals(1, fixture.closes)
+            assertEquals(0, fixture.skips)
+            assertEquals(0, fixture.autoplayChanges)
+        }
     }
 }

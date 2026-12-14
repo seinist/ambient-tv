@@ -72,7 +72,6 @@ import com.ambient.tv.ui.common.DetailPrimaryMetaRow
 import com.ambient.tv.ui.common.DetailSummary
 import com.ambient.tv.ui.common.DetailTagline
 import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
-import com.ambient.tv.ui.common.OverlayAccentStrip
 import com.ambient.tv.ui.common.OverlayEdgeFades
 import com.ambient.tv.ui.common.OverlayScrollbar
 import com.ambient.tv.ui.common.PlayerIconButton
@@ -90,6 +89,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.mobile.deviceDp
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.domain.model.dedupeCastMembers
+import com.ambient.tv.util.runBestEffort
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -236,7 +236,7 @@ internal fun PlayerDetailDialog(
     // disappears. Recover the owned target, without stealing focus from the Close action.
     LaunchedEffect(scroll.maxValue, interactive) {
         if (scroll.maxValue <= 0 && scrollbarFocused) {
-            if (interactive && !closeFocused) runCatching { textFocus.requestFocus() }
+            if (interactive && !closeFocused) runBestEffort { textFocus.requestFocus() }
             scrollbarFocused = false
         }
     }
@@ -284,9 +284,9 @@ internal fun PlayerDetailDialog(
             pressedAction = null
             when (action) {
                 PlayerDetailKeyAction.SCROLL_DOWN, PlayerDetailKeyAction.SCROLL_UP -> scrolling.onKeyEvent(event)
-                PlayerDetailKeyAction.FOCUS_CLOSE -> runCatching { closeFocus.requestFocus() }
-                PlayerDetailKeyAction.FOCUS_TEXT -> runCatching { textFocus.requestFocus() }
-                PlayerDetailKeyAction.FOCUS_SCROLLBAR -> runCatching { scrollbarFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_CLOSE -> runBestEffort { closeFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_TEXT -> runBestEffort { textFocus.requestFocus() }
+                PlayerDetailKeyAction.FOCUS_SCROLLBAR -> runBestEffort { scrollbarFocus.requestFocus() }
                 else -> Unit
             }
             return@onPreviewKeyEvent true
@@ -353,8 +353,6 @@ internal fun PlayerDetailDialog(
                 // Back would otherwise move focus to the player's root and leave the dialog open.
                 .dispatchBackOnRelease(),
         ) {
-            OverlayAccentStrip()
-            Spacer(Modifier.height(tokens.itemGap))
             // Only the description/metadata column scrolls. Artwork stays pinned at the
             // left on TV and landscape; on a narrow phone it stays above the text viewport.
             // The footer remains outside this viewport, so Close is always accessible.
@@ -668,7 +666,6 @@ internal fun DescriptionLinkButtons(
             if (!com.ambient.tv.modules.SystemModuleAvailability.monogramOffered) null else EntryPointAccessors.fromApplication(
                 context.applicationContext, PlayerDetailTelegramEntryPoint::class.java).telegram()
         }
-        val notFound = stringResource(com.ambient.tv.R.string.monogram_link_not_found)
         telegramLinks.filter { it.chatId != null || telegram != null }.take(8).forEach { link ->
             TvActionButton(
                 text = link.label,
@@ -684,7 +681,10 @@ internal fun DescriptionLinkButtons(
                     else if (telegram != null && link.username != null) scope.launch {
                         val channel = telegram.resolveChannel(link.username)
                         if (channel != null) open(channel.chatId)
-                        else android.widget.Toast.makeText(context, notFound, android.widget.Toast.LENGTH_SHORT).show()
+                        else com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                            key = "telegram-link-not-found", message = com.ambient.tv.R.string.monogram_link_not_found,
+                            phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.LIBRARY,
+                        ))
                     }
                 },
                 modifier = Modifier

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_advanced">Avançado</string>
+    <string name="companion_connect">Conectar</string>
+    <string name="companion_detail_connection">Conexão</string>
+    <string name="companion_detail_connection_hint">VPN, porta e Wake-on-LAN para esta TV. Só é necessário se ela não for encontrada automaticamente ou precisar ser ativada.</string>
+    <string name="companion_details">Detalhes</string>
+    <string name="companion_empty_body">Pareie este telefone com sua TV uma vez. Depois, você pode controlá-la, enviar mídia para ela e transferir configurações.</string>
+    <string name="companion_empty_title">Nenhuma TV pareada ainda</string>
+    <string name="companion_overview_connected">Conectado a %1$s</string>
+    <string name="companion_overview_disconnected">Não conectado</string>
+    <string name="companion_overview_paired_count">TVs pareadas: %1$d</string>
+    <string name="companion_pair_tv">Parear uma TV</string>
+    <string name="companion_pairing_cant_scan">Não consegue escanear? Digite o código</string>
+    <string name="companion_pairing_compare_title">Compare os códigos</string>
+    <string name="companion_pairing_done">Concluído</string>
+    <string name="companion_pairing_done_body">Agora você pode controlar a TV, enviar mídia para ela e transferir configurações.</string>
+    <string name="companion_pairing_done_title">Pareado com %1$s</string>
+    <string name="companion_pairing_failed">Falha no pareamento. Gere um novo código na TV e tente novamente.</string>
+    <string name="companion_pairing_found">Encontrada: %1$s</string>
+    <string name="companion_pairing_more">Mais opções</string>
+    <string name="companion_pairing_next_scan">Próximo: escaneie o código QR</string>
+    <string name="companion_pairing_no_tv_found">Nenhuma TV encontrada ainda. “Parear telefone” está aberto na TV e os dois dispositivos estão no mesmo Wi-Fi?</string>
+    <string name="companion_pairing_prepare_body">Abra o Ambient TV na TV: Configurações › Dispositivos e rede › Parear telefone › “Parear telefone”. A TV mostrará um código QR e um código. Os dois dispositivos precisam estar no mesmo Wi-Fi.</string>
+    <string name="companion_pairing_prepare_title">Inicie o pareamento na TV</string>
+    <string name="companion_pairing_scan_title">Escaneie o código QR na TV</string>
+    <string name="companion_pairing_step">Etapa %1$d de 3</string>
+    <string name="companion_pairing_title">Parear uma TV</string>
+    <string name="companion_pairing_wait_tv">Aguardando confirmação na TV…</string>
+    <string name="companion_qr_expires">Válido por %1$s</string>
+    <string name="companion_qr_renew">Gerar novo código</string>
+    <string name="companion_tv_controlled">%1$s está controlando esta TV</string>
+    <string name="companion_tv_no_phones">Nenhum telefone pareado ainda.</string>
+    <string name="companion_tv_paired_phones">Telefones pareados</string>
+    <string name="companion_tv_status_off">Recepção desativada – os telefones não podem se conectar. “Parear telefone” a ativa.</string>
+    <string name="companion_tv_status_on">Recebendo · Telefones pareados: %1$d</string>
+</resources>

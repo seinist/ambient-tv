@@ -26,10 +26,11 @@ CHANGES = {
          "(!BuildConfig.MOONLIGHT_NATIVE || nativeAvailable)"),
     ],
     "app/src/main/java/com/ambient/tv/AmbientTvApplication.kt": [
-        (f"        if ({FEATURE}.nativeAvailable) moonlightPreloader.get().start()",
+        # Probe the selected core (bundled or module) on IO before the provider gate.
+        (f"        if ({FEATURE}.nativeAvailable) {{\n"
+         "            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {\n",
          "        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {\n"
-         f"            if ({PROBE}.probe()) moonlightPreloader.get().start()\n"
-         "        }"),
+         f"            if ({PROBE}.probe()) {{\n"),
     ],
     "app/src/main/java/com/ambient/tv/ui/moonlight/MoonlightStreamActivity.kt": [
         ("if (!BuildConfig.MOONLIGHT_NATIVE || hostId == null || appId <= 0)",
@@ -67,6 +68,31 @@ CHANGES = {
         ("    suspend fun artwork(hostId: String, appId: Int): ByteArray = backend.loadArtwork(hostId, appId)",
          "    suspend fun artwork(hostId: String, appId: Int): ByteArray {\n"
          "        requireAvailable(); return backend.loadArtwork(hostId, appId)\n"
+         "    }"),
+        # Owner-scoped browse/pairing paths share the same module gate.
+        ("    internal fun pairingOwner(hostId: String): MoonlightPairingOwner? = backend.pairingOwner(hostId)",
+         "    internal fun pairingOwner(hostId: String): MoonlightPairingOwner? =\n"
+         "        if (available) backend.pairingOwner(hostId) else null"),
+        ("    internal suspend fun pair(owner: MoonlightPairingOwner, pin: String): MoonlightPairResult = backend.pair(owner, pin)",
+         "    internal suspend fun pair(owner: MoonlightPairingOwner, pin: String): MoonlightPairResult =\n"
+         "        if (available) backend.pair(owner, pin) else MoonlightPairResult.Unavailable"),
+        ("    internal suspend fun applications(owner: MoonlightBrowseOwner): MoonlightAppCatalog =\n"
+         "        backend.loadApplications(backend.verifiedHost(owner))",
+         "    internal suspend fun applications(owner: MoonlightBrowseOwner): MoonlightAppCatalog {\n"
+         "        requireAvailable(); return backend.loadApplications(backend.verifiedHost(owner))\n"
+         "    }"),
+        ("    internal suspend fun proof(owner: MoonlightBrowseOwner): MoonlightHostProof = backend.verifiedHost(owner).let {\n"
+         "        MoonlightHostProof(it.identity, it.runningAppId)\n"
+         "    }",
+         "    internal suspend fun proof(owner: MoonlightBrowseOwner): MoonlightHostProof {\n"
+         "        requireAvailable()\n"
+         "        val host = backend.verifiedHost(owner)\n"
+         "        return MoonlightHostProof(host.identity, host.runningAppId)\n"
+         "    }"),
+        ("    internal suspend fun artwork(owner: MoonlightBrowseOwner, appId: Int): ByteArray =\n"
+         "        backend.loadArtwork(owner, appId)",
+         "    internal suspend fun artwork(owner: MoonlightBrowseOwner, appId: Int): ByteArray {\n"
+         "        requireAvailable(); return backend.loadArtwork(owner, appId)\n"
          "    }"),
         ("    suspend fun quitRemoteApp(hostId: String, expectedAppId: Int): Boolean = backend.quitRemoteApp(hostId, expectedAppId)",
          "    suspend fun quitRemoteApp(hostId: String, expectedAppId: Int): Boolean =\n"

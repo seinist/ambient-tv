@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_resume_position">Reia de la %1$s</string>
+    <string name="settings_accent_pair_hint">Fiecare presetare combină o culoare principală cu una de redare; Personalizat permite alegerea ambelor.</string>
+    <string name="settings_primary_accent">Culoare principală</string>
+    <string name="settings_playback_accent">Culoare de redare</string>
+    <string name="settings_primary_accent_hint">Folosită pentru acțiuni, opțiuni selectate și identitatea aplicației.</string>
+    <string name="settings_playback_accent_hint">Folosită pentru starea și progresul redării. Schimbarea culorii principale păstrează această alegere.</string>
+    <string name="settings_choose_primary_accent">Alege culoarea principală</string>
+    <string name="settings_choose_playback_accent">Alege culoarea de redare</string>
+    <string name="settings_artwork_playback_accent_hint">Nuanțele imaginilor rămân specifice titlului. În rest, acțiunile folosesc auriu, iar redarea albastru.</string>
+    <string name="settings_accent_single_hint">O culoare pentru acțiuni, selecție, stare și progresul redării.</string>
+    <string name="settings_dual_accent">Culoare de redare separată</string>
+    <string name="settings_dual_accent_hint">Folosește o a doua culoare pentru starea și progresul redării. Dezactivat: totul folosește culoarea principală.</string>
+    <string name="settings_accent_style">Stil de accent</string>
+    <string name="settings_accent_style_satin">Satin</string>
+    <string name="settings_accent_style_glass">Sticlă</string>
+    <string name="settings_accent_style_glow">Strălucire</string>
+    <string name="settings_accent_style_pearl">Perlă</string>
+    <string name="settings_accent_style_ceramic">Ceramică</string>
+    <string name="settings_accent_style_chrome">Metal</string>
+    <string name="settings_accent_style_facet">Fațete</string>
+    <string name="settings_accent_style_light">Plat</string>
+    <string name="settings_accent_style_smoke">Sticlă fumurie</string>
+    <string name="settings_accent_style_lacquer">Lac</string>
+    <string name="settings_accent_style_guilloche">Ghiloche</string>
+    <string name="settings_accent_style_velvet">Catifea</string>
+    <string name="settings_accent_style_filigree">Filigran</string>
+    <string name="settings_accent_style_anodized">Anodizat</string>
+</resources>

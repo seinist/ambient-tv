@@ -15,9 +15,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.ambient.tv.R
 import com.ambient.tv.data.files.WakeOnLan
 import com.ambient.tv.data.local.AppPreferences
-import com.ambient.tv.server.EmbyConnectionManager
-import com.ambient.tv.server.JellyfinConnectionManager
-import com.ambient.tv.server.ServerConnectionManager
 import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.vpn.WireGuardRouteController
 import com.ambient.tv.vpn.WireGuardRouteState
@@ -50,12 +47,9 @@ import timber.log.Timber
  */
 @Singleton
 class ResumeConnectivityMonitor @Inject constructor(
+    private val connections: javax.inject.Provider<ServerConnections>,
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
-    private val plexConnection: ServerConnectionManager,
-    private val jellyfinConnection: JellyfinConnectionManager,
-    private val embyConnection: EmbyConnectionManager,
-    private val tvheadendConnection: com.ambient.tv.server.TvheadendConnectionManager,
     private val wakeOnLan: WakeOnLan,
     private val wireGuardRoute: WireGuardRouteController,
     private val wakeMachines: com.ambient.tv.wol.WakeMachines,
@@ -345,16 +339,16 @@ class ResumeConnectivityMonitor @Inject constructor(
     ): Boolean {
         update(system, ResumeConnectivityStatus.ServerPhase.CHECKING, null)
         val ok = when (system) {
-            MediaSystem.PLEX -> plexConnection.recheckOnResume(
+            MediaSystem.PLEX -> connections.get().ensure(system.key, ConnectReason.RESUME,
                 onWaking = { update(system, ResumeConnectivityStatus.ServerPhase.WAKING, null) },
             )
-            MediaSystem.JELLYFIN -> jellyfinConnection.recheckOnResume(
+            MediaSystem.JELLYFIN -> connections.get().ensure(system.key, ConnectReason.RESUME,
                 onWaking = { update(system, ResumeConnectivityStatus.ServerPhase.WAKING, null) },
             )
-            MediaSystem.EMBY -> embyConnection.recheckOnResume(
+            MediaSystem.EMBY -> connections.get().ensure(system.key, ConnectReason.RESUME,
                 onWaking = { update(system, ResumeConnectivityStatus.ServerPhase.WAKING, null) },
             )
-            MediaSystem.TVHEADEND -> tvheadendConnection.recheckOnResume(
+            MediaSystem.TVHEADEND -> connections.get().ensure(system.key, ConnectReason.RESUME,
                 onWaking = { update(system, ResumeConnectivityStatus.ServerPhase.WAKING, null) },
             )
             MediaSystem.FILES -> recheckFiles(

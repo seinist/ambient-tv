@@ -33,6 +33,7 @@ import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -69,12 +70,15 @@ internal fun Guide(
     onArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
+    programmeLoading: Boolean = refreshing,
+    programmeUnavailable: Boolean = savedView,
 ) = LiveTvChannelBrowser(browseState, channels, events, imageHeaders, onEvent,
     firstContentFocusRequester, focusTarget, onFocused, options, onOptions, onWatch, canWatch, controls,
     refreshing = refreshing, restoreFocus = restoreFocus, preparedPlaybackReturn = preparedPlaybackReturn,
     onFocusRestored = onFocusRestored,
     pageFocusChain = pageFocusChain, listing = listing, titleArt = titleArt, onArtworkNeeded = onArtworkNeeded,
-    artworkUpdates = artworkUpdates, savedView = savedView)
+    artworkUpdates = artworkUpdates, savedView = savedView, programmeLoading = programmeLoading,
+    programmeUnavailable = programmeUnavailable)
 
 /** The same filtered rows drive rendering, alphabet jumps and restored focus. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -106,9 +110,11 @@ internal fun LiveTvChannelBrowser(
     onArtworkNeeded: (String, kotlinx.coroutines.CoroutineScope) -> Unit = { _, _ -> },
     artworkUpdates: StateFlow<Map<String, String>>? = null,
     savedView: Boolean = false,
+    programmeLoading: Boolean = refreshing,
+    programmeUnavailable: Boolean = savedView,
 ) {
-    val now = listing.now
-    val timelineOrigin = remember(now) { guideTimelineOrigin(now) }
+    val now = listing.displayNow
+    val timelineOrigin = remember(listing.now) { guideTimelineOrigin(listing.now) }
     val eventsByChannel = listing.eventsByChannel
     val visibleChannels = listing.visibleChannels
     val tags = listing.tags
@@ -136,8 +142,8 @@ internal fun LiveTvChannelBrowser(
             currentChannels.getOrNull(index)?.let { browseState.savePosition(positionKey, it.uuid, offset) }
         }
     }
-    // A large EPG previously allocated a FocusRequester for every channel on the UI thread.
-    // LazyColumn only composes visible rows; keep requesters for visited rows stable instead.
+    // Only keep requesters for composed rows, not every channel visited during a long
+    // browsing session. The lazy item owns registration and releases it on disposal.
     val rowFocus = remember(browseState, positionKey) { mutableMapOf<String, FocusRequester>() }
     val epgRowFocus = rememberRowColumnFocus()
     val alphabetFocus = remember { FocusRequester() }
@@ -182,8 +188,10 @@ internal fun LiveTvChannelBrowser(
     var jumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pendingAlphabet by remember { mutableStateOf(false) }
     val alphabetTarget = remember(options, visibleChannels) { mutableStateOf<String?>(null) }
-    val letters = remember(visibleChannels) { visibleChannels.map { guideIndexLetter(it.name) }.distinct() }
-    val showAlphabet = options.sort == GuideSort.NAME && letters.isNotEmpty()
+    val alphabetIndex = if (options.sort == GuideSort.NAME) {
+        remember(visibleChannels) { GuideAlphabetIndex(visibleChannels) }
+    } else null
+    val showAlphabet = alphabetIndex?.letters?.isNotEmpty() == true
     fun jumpTo(index: Int, focus: Boolean) {
         val channel = visibleChannels.getOrNull(index) ?: return
         if (focus) filterFocusState.enterContent()
@@ -248,7 +256,7 @@ internal fun LiveTvChannelBrowser(
             withFrameNanos { }
         }
         // A programme card outside its row's view: the channel itself is the next best target.
-        if (index >= 0 && filterFocusState.allowContentAutoFocus) runCatching { rowFocus[visibleChannels[index].uuid]?.requestFocus() }
+        if (index >= 0 && filterFocusState.allowContentAutoFocus) runBestEffort { rowFocus[visibleChannels[index].uuid]?.requestFocus() }
         // Done either way: the screen holds the shell's content entry while this is pending.
         currentOnFocusRestored()
     }
@@ -327,11 +335,20 @@ internal fun LiveTvChannelBrowser(
                         .overlayLazyScrollbar(listState, enabled = !showAlphabet),
                     verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp)) {
                     items(visibleChannels, key = { it.uuid }) { channel ->
+                        val channelRequester = remember(browseState, positionKey, channel.uuid) { FocusRequester() }
+                        DisposableEffect(rowFocus, channel.uuid, channelRequester) {
+                            rowFocus[channel.uuid] = channelRequester
+                            onDispose {
+                                if (rowFocus[channel.uuid] === channelRequester) rowFocus.remove(channel.uuid)
+                            }
+                        }
                         val rowEvents = eventsByChannel[channel.uuid].orEmpty()
                         if (channelList) {
-                            val current = rowEvents.firstOrNull { !savedView && it.isLive(now) }
-                            val next = rowEvents.firstOrNull { !savedView && it.startEpochSeconds >= now }
-                            val recording = current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
+                            // Stored programme schedules remain useful offline or during
+                            // revalidation. Playback/mutation authority is a separate concern.
+                            val (current, next) = browseProgrammePair(rowEvents, now)
+                            val programmeUnconfirmed = savedView || programmeUnavailable
+                            val recording = !programmeUnconfirmed && current?.let { event -> findProgrammeRecording(event, upcoming) != null } == true
                             // Only laid-out rows trigger TMDB work. Art updates never change row keys or size.
                             LaunchedEffect(current?.eventId, current?.title) {
                                 current?.let { onArtworkNeeded(it.title, this) }
@@ -343,14 +360,15 @@ internal fun LiveTvChannelBrowser(
                                     if (showAlphabet) alphabetTarget.value = channel.uuid
                                     contentFocused(channel.uuid, null)
                                 },
-                                art = currentArt, savedView = savedView,
-                                modifier = Modifier.focusRequester(rowFocus.getOrPut(channel.uuid) { FocusRequester() })
+                                art = currentArt, savedView = programmeUnconfirmed, programmeLoading = programmeLoading || listing.building,
+                                programmeUnavailable = programmeUnavailable,
+                                modifier = Modifier.focusRequester(channelRequester)
                                     .then(if (channel.uuid == focusTarget.contentId) Modifier.focusRequester(firstContentFocusRequester) else Modifier))
                         } else {
                             // All channels share the same timeline origin, including gaps with no EPG.
                             // Keep one LazyRow item per original event so saved focus indices stay valid.
-                            val timelineSlots = remember(rowEvents, timelineOrigin) {
-                                guideTimelineSlots(rowEvents, timelineOrigin)
+                            val timeline = remember(rowEvents, timelineOrigin) {
+                                GuideTimeline(rowEvents, timelineOrigin)
                             }
                             // A channel target (back from the player) starts at the programme running now.
                             val channelTarget = channel.uuid == focusTarget.rowId && focusTarget.contentId == "channel:${channel.uuid}"
@@ -390,7 +408,7 @@ internal fun LiveTvChannelBrowser(
                                     border = noSurfaceBorder(),
                                     shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(shape = channelShape),
                                     modifier = Modifier.width(if (handheld) 260.dp else 212.dp)
-                                        .focusRequester(rowFocus.getOrPut(channel.uuid) { FocusRequester() })
+                                        .focusRequester(channelRequester)
                                         .browseFocusTarget("channel:${channel.uuid}", rowKey = channel.uuid)
                                         .then(if ("channel:${channel.uuid}" == focusTarget.contentId) Modifier.focusRequester(firstContentFocusRequester) else Modifier)
                                         .onFocusChanged {
@@ -417,15 +435,15 @@ internal fun LiveTvChannelBrowser(
                                         }
                                     }
                                 }
-                                if (rowEvents.isEmpty() && browsePending) Box(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
+                                if (rowEvents.isEmpty() && (programmeLoading || listing.building)) Box(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
                                     androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primary)
-                                } else if (rowEvents.isEmpty()) Text(stringResource(if (savedView) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme), modifier = Modifier.padding(12.dp),
+                                } else if (rowEvents.isEmpty()) Text(stringResource(if (programmeUnavailable) R.string.offline_browse_programme_unavailable else R.string.guide_no_programme), modifier = Modifier.padding(12.dp),
                                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 else CompositionLocalProvider(LocalBringIntoViewSpec provides horizontalScrollSpec) {
                                 LazyRow(state = rowState, modifier = Modifier.containRowFocusExit(),
                                     horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                                    items(timelineSlots, key = { it.programme.eventId }) { slot ->
-                                        val event = slot.programme
+                                    items(count = timeline.size, key = { timeline.programme(it).eventId }) { index ->
+                                        val event = timeline.programme(index)
                                         GuideEventCard(event, now, onEvent, onFocused = {
                                             if (showAlphabet) alphabetTarget.value = channel.uuid
                                             contentFocused("event:${event.eventId}", channel.uuid)
@@ -433,9 +451,10 @@ internal fun LiveTvChannelBrowser(
                                             art = liveTvProgrammeArt(event, listOf(channel), titleArt),
                                             imageHeaders = imageHeaders,
                                             artworkUpdates = artworkUpdates,
-                                            gapBeforeSeconds = slot.gapBeforeSeconds,
-                                            visibleSeconds = slot.visibleSeconds,
-                                            savedView = savedView,
+                                            gapBeforeSeconds = timeline.gapBeforeSeconds(index),
+                                            visibleSeconds = timeline.visibleSeconds(index),
+                                            savedView = savedView || programmeUnavailable, programmeLoading = programmeLoading,
+                                            programmeUnavailable = programmeUnavailable,
                                             onArtworkNeeded = { onArtworkNeeded(event.title, it) },
                                             modifier = (if (channel.uuid == focusTarget.rowId && "event:${event.eventId}" == focusTarget.contentId)
                                                 Modifier.focusRequester(firstContentFocusRequester) else Modifier)
@@ -448,8 +467,8 @@ internal fun LiveTvChannelBrowser(
                     }
                 }
                 }
-                if (showAlphabet) GuideAlphabetBar(visibleChannels, letters, alphabetTarget, listState, onSelect = { letter ->
-                    val index = visibleChannels.indexOfFirst { guideIndexLetter(it.name) == letter }
+                if (showAlphabet) GuideAlphabetBar(alphabetIndex, alphabetTarget, listState, onSelect = { letter ->
+                    val index = alphabetIndex.firstIndex(letter)
                     alphabetTarget.value = visibleChannels.getOrNull(index)?.uuid
                     jumpTo(index, false)
                 }, gridFocus = contentFocus, modifier = Modifier.fillMaxHeight(), firstEntryFocusRequester = alphabetFocus,
@@ -464,11 +483,35 @@ internal fun LiveTvChannelBrowser(
     }
 }
 
+/**
+ * One normalization per channel and published ordering, not per alphabet press or
+ * viewport update. Preserve first occurrence for letter jumps and last occurrence
+ * for duplicate IDs, exactly like the previous indexOfFirst/associate operations.
+ */
+internal class GuideAlphabetIndex(channels: List<LiveTvChannel>) {
+    private val firstIndices = LinkedHashMap<Char, Int>()
+    private val lettersById = HashMap<String, Char>(channels.size)
+    private val lettersByPosition = CharArray(channels.size)
+
+    init {
+        channels.forEachIndexed { index, channel ->
+            val letter = guideIndexLetter(channel.name)
+            firstIndices.putIfAbsent(letter, index)
+            lettersById[channel.uuid] = letter
+            lettersByPosition[index] = letter
+        }
+    }
+
+    val letters: List<Char> = firstIndices.keys.toList()
+    fun firstIndex(letter: Char?): Int = letter?.let(firstIndices::get) ?: -1
+    fun letterAt(index: Int): Char? = lettersByPosition.getOrNull(index)
+    fun letterForId(id: String?): Char? = id?.let(lettersById::get)
+}
+
 /** The alphabet alone observes D-pad selection and viewport changes. */
 @Composable
 private fun GuideAlphabetBar(
-    channels: List<LiveTvChannel>,
-    letters: List<Char>,
+    alphabetIndex: GuideAlphabetIndex,
     target: State<String?>,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onSelect: (Char?) -> Unit,
@@ -477,14 +520,13 @@ private fun GuideAlphabetBar(
     firstEntryFocusRequester: FocusRequester,
     onReturnToContent: () -> Unit,
 ) {
-    val lettersById = remember(channels) { channels.associate { it.uuid to guideIndexLetter(it.name) } }
     val selectedLetter = alphabetTrackedLetter(
         LocalHandheldUi.current,
-        channels.getOrNull(listState.firstVisibleItemIndex)?.let { guideIndexLetter(it.name) },
-        target.value?.let(lettersById::get),
+        alphabetIndex.letterAt(listState.firstVisibleItemIndex),
+        alphabetIndex.letterForId(target.value),
     )
     AlphabetBar(
-        letters, selectedLetter, onSelect, gridFocus, modifier, onReturnToContent,
+        alphabetIndex.letters, selectedLetter, onSelect, gridFocus, modifier, onReturnToContent,
         firstEntryFocusRequester,
     )
 }

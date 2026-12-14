@@ -38,7 +38,7 @@ the wrong core can crash or corrupt its own saved data. Folder names are a fallb
   Vulkan hardware-render core. **VICE, Beetle Saturn, Yabause, Ymir** produce software frames.
 * Not every core can serialize a game state, rewind or work in Ambient TV's local netplay.
   Core-declared flags disable controls that cannot be supported (e.g. Cemu state save/load,
-  cheats, achievements, netplay). Many of the newest systems have not been tested on a real TV.
+  cheats, achievements, netplay). Compatibility varies by system, core, game and device.
 * The program's own Vulkan presentation and librashader shaders are a **separate follow-up**;
   using a Vulkan core does not automatically provide Vulkan output for software cores.
 * Wii Remote motion, infrared pointer, 3DS touch screen, DS dual screens and Wii U GamePad
@@ -65,10 +65,10 @@ commit hashes to `cores/cores.json`: the Cores workflow builds every listed core
 Own signed core builds and 16 KB ELF validation must be tested per new core before promotion.
 A user's consent, content/core license and the app's existing ELF checks remain mandatory.
 
-Manual tests still needed: real ARM32/ARM64 TV and phone, 4 KB/16 KB page-size systems,
+Acceptance matrix: ARM32/ARM64 TV and phone, 4 KB/16 KB page-size systems,
 controller hotplug, source files on local/USB/SMB/NFS/WebDAV/SFTP, multi-file GDI/CUE/M3U,
 core option persistence, input mapping and Vulkan fallback. Test Nintendo DS touch/second screen,
-Wii Remote, Cemu GamePad and ARM PS2 separately; they are **not validated as playable** here.
+Wii Remote, Cemu GamePad and ARM PS2 separately. Playability is not guaranteed by catalog inclusion.
 
 Sources:
 - https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/

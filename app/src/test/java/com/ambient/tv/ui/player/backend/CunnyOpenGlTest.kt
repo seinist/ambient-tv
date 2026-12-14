@@ -32,7 +32,9 @@ class CunnyOpenGlTest {
             val source = File("src/main/res/raw/${shader.fileName}").readText()
             assertTrue(key, shader.requiresGpuNext)
             assertNull(key, mpvOpenGlShaderAdapter(shader))
-            assertEquals(key, source, mpvShaderSourceFor(shader, source, null, openGl = false))
+            // Original passes unchanged; only the RGB twin is appended on gpu-next.
+            assertEquals(key, mpvRgbLumaWrappedSource(source, shader.fileName), mpvShaderSourceFor(shader, source, null, openGl = false))
+            assertTrue(key, mpvShaderSourceFor(shader, source, null, openGl = false).startsWith(source))
         }
     }
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_this_tv">このテレビ</string>
+    <string name="playback_status_playing">再生中</string>
+    <string name="playback_status_paused">一時停止中</string>
+    <string name="playback_status_loading">読み込み中…</string>
+    <string name="playback_status_error">再生エラー</string>
+    <string name="playback_status_idle">再生中のコンテンツはありません</string>
+    <string name="playback_status_on_device">%1$s · %2$s</string>
+    <string name="playback_open">再生画面を開く</string>
+</resources>

@@ -117,4 +117,28 @@ class CompanionInputCoalesceTest {
         assertNull(coalesceCompanionInput(move(0.1f, 0f), CompanionFrame(type = "status")))
         assertNull(coalesceCompanionInput(move(0.1f, 0f), CompanionFrame(type = "input", input = CompanionInput("scroll", y = 0.1f))))
     }
+
+    @Test fun discreteStickTapsAndDirectionChangesSurviveQueueCoalescing() {
+        fun frame(state: CompanionGamepadState) = CompanionFrame(type = "gamepad_input", gamepadState = state)
+        val neutral = CompanionGamepadState()
+        for (direction in 1..255) {
+            val down = neutral.copy(rightX = 1f, touchDirections = direction)
+            val next = down.copy(touchDirections = direction xor 1)
+            assertTrue(companionGamepadCriticalEdge(null, down))
+            assertNull(coalesceCompanionInput(frame(neutral), frame(down)))
+            assertNull(coalesceCompanionInput(frame(down), frame(neutral)))
+            assertNull(coalesceCompanionInput(frame(down), frame(next)))
+            val moving = down.copy(leftX = .5f)
+            assertSame(moving, coalesceCompanionInput(frame(down), frame(moving))!!.gamepadState)
+            down.validate()
+        }
+        for (invalid in listOf(-1, 256, Int.MIN_VALUE, Int.MAX_VALUE)) {
+            assertTrue(runCatching { neutral.copy(touchDirections = invalid).validate() }
+                .exceptionOrNull() is IllegalArgumentException)
+        }
+        // Old peers omit the optional ordering field; no synthetic input is inferred.
+        val legacy = companionRealtimeJson.decodeFromString<CompanionGamepadState>("{}")
+        assertEquals(0, legacy.touchDirections)
+        assertFalse(companionGamepadCriticalEdge(legacy, legacy.copy(leftX = .5f)))
+    }
 }

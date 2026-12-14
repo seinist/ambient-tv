@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">どの端末で再生しますか？</string>
+    <string name="companion_play_on">%1$s で再生 · 接続済み</string>
+    <string name="companion_reconnect_play">%1$s · 再接続して再生</string>
+    <string name="companion_starting_on">%1$s で再生を開始中…</string>
+    <string name="companion_playing_on">%1$s で再生中</string>
+    <string name="companion_start_failed">テレビで再生を開始できませんでした。接続と、テレビでこのソースが設定されているかを確認してください。再試行するか、このスマートフォンで再生してください。</string>
+    <string name="companion_target_start_timeout">テレビから再生の確認がありません。再試行する前に、テレビに確認ダイアログや再生エラーが表示されていないか確認してください。</string>
+    <string name="companion_source_phone_only">このコンテンツはこのスマートフォンでのみ利用できます。</string>
+    <string name="companion_paired">%1$s · ペアリング済み</string>
+    <string name="companion_mute">ミュート</string>
+    <string name="companion_unmute">音量を戻す</string>
+    <string name="companion_target_source_missing">このメディアソースはテレビで利用できません。テレビで設定するか、このスマートフォンで再生してください。</string>
+    <string name="companion_choose_device">再生端末を選択</string>
+    <string name="companion_play_here">このスマートフォンで再生</string>
+</resources>

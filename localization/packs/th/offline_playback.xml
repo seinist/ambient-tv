@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_playback_checking">กำลังตรวจสอบการเชื่อมต่อ</string>
+    <string name="offline_playback_checking_message">กำลังเตรียมการเล่น…</string>
+    <string name="offline_playback_locked">แหล่งที่มาไม่พร้อมใช้งาน</string>
+    <string name="offline_playback_auth">เข้าสู่ระบบ %1$s อีกครั้ง</string>
+    <string name="offline_playback_login">เข้าสู่ระบบ</string>
+    <string name="offline_playback_unavailable">%1$s ไม่พร้อมใช้งานในขณะนี้</string>
+</resources>

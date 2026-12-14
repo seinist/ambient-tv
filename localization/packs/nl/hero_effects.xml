@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Poollicht</string>
+    <string name="settings_home_hero_cinema">Bioscooplicht</string>
+    <string name="settings_home_hero_prism">Prisma</string>
+    <string name="settings_home_hero_dusk">Schemering</string>
+    <string name="settings_home_hero_ember">Gloed</string>
+    <string name="settings_home_hero_tide">Getij</string>
+    <string name="settings_home_hero_focus">Focus</string>
+    <string name="settings_home_hero_moon">Maanlicht</string>
+    <string name="settings_home_hero_mist">Mist</string>
+    <string name="settings_home_hero_candle">Kaarslicht</string>
+    <string name="settings_home_hero_stardust">Sterrenstof</string>
+    <string name="settings_home_hero_projector">Projector</string>
+    <string name="settings_home_hero_breath">Ademende kleuren</string>
+</resources>

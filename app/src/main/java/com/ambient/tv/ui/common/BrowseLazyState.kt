@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.util.runBestEffort
 
 /**
  * Vertical browse lists/grids prepare only about the next visual row. A viewport-fraction
@@ -142,7 +143,7 @@ object NavReselect {
 private fun ScrollToTopOnReselect(scroll: suspend () -> Unit) {
     val start = androidx.compose.runtime.remember { NavReselect.signal.value }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        NavReselect.signal.collect { if (it != start) runCatching { scroll() } }
+        NavReselect.signal.collect { if (it != start) runBestEffort { scroll() } }
     }
 }
 

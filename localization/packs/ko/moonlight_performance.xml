@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_perf_callback_fps">렌더링 콜백</string>
+    <string name="moonlight_perf_released_fps">디코더 출력</string>
+    <string name="moonlight_perf_rtt">네트워크 RTT</string>
+    <string name="moonlight_perf_target_fps">목표 프레임 주기</string>
+    <string name="moonlight_perf_received_fps">수신 프레임</string>
+    <string name="moonlight_perf_network_gap">네트워크 프레임 누락</string>
+    <string name="moonlight_perf_input_rejected">거부된 입력 / 구간</string>
+    <string name="moonlight_perf_output_discarded">폐기된 출력 / 구간</string>
+    <string name="moonlight_perf_rtt_variance">RTT 분산</string>
+    <string name="moonlight_perf_underruns">오디오 버퍼 부족 / 구간</string>
+    <string name="moonlight_perf_decoder">디코더</string>
+    <string name="moonlight_perf_input_path">디코더 입력</string>
+    <string name="moonlight_perf_assembly">프레임 조립 p95</string>
+    <string name="moonlight_perf_release">디코더 해제 p95</string>
+    <string name="moonlight_perf_presentation">렌더링 콜백 p95</string>
+    <string name="moonlight_perf_dispatch">입력 전달 p95</string>
+    <string name="moonlight_perf_video_queue">동영상 대기열(프레임)</string>
+    <string name="moonlight_perf_input_queue">입력 대기열</string>
+    <string name="moonlight_perf_audio_queue">예상 오디오 대기열</string>
+    <string name="moonlight_perf_output_discard_share">디코더 출력 폐기 비율</string>
+    <string name="moonlight_perf_callback_deficit">렌더링 콜백 주기 부족</string>
+</resources>

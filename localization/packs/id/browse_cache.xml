@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_offline">Sumber tidak tersedia · menampilkan konten tersimpan</string>
+    <string name="browse_playback_unavailable">Sumber ini tidak tersedia. Pemutaran tidak dapat dimulai.</string>
+    <string name="browse_item_removed">Item ini tidak lagi tersedia.</string>
+</resources>

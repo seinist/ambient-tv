@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.foundation.layout.Arrangement
+import com.ambient.tv.ui.common.dialogFooterStart
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -247,9 +248,9 @@ fun OnlineSubtitleSearchButton(info: SubtitleSearchInfo?, onLoaded: () -> Unit) 
     if (info == null) return
     val viewModel: OnlineSubtitlesViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
     if (!viewModel.configured) return
-    val playback by BackgroundPlaybackSession.snapshot.collectAsState()
-    var open by remember(info, playback.generation) { mutableStateOf(false) }
-    androidx.compose.runtime.DisposableEffect(info, playback.generation) { onDispose { viewModel.reset() } }
+    val generation = rememberPlaybackUiGeneration()
+    var open by remember(info, generation) { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(info, generation) { onDispose { viewModel.reset() } }
     TvActionButton(stringResource(R.string.online_subtitles_search), { viewModel.reset(); open = true }, fillWidth = true)
     if (open) OnlineSubtitleDialog(viewModel, info, onDismiss = { viewModel.reset(); open = false }, onLoaded = { open = false; onLoaded() })
 }
@@ -268,7 +269,7 @@ private fun OnlineSubtitleDialog(viewModel: OnlineSubtitlesViewModel, info: Subt
         title = stringResource(R.string.online_subtitles_title),
         hint = heading,
         fillHeight = true,
-        footer = { TvActionButton(stringResource(R.string.files_cancel), onDismiss) },
+        footer = { TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart()) },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             defaults.forEach { code ->
@@ -280,8 +281,7 @@ private fun OnlineSubtitleDialog(viewModel: OnlineSubtitlesViewModel, info: Subt
         }
         when {
             state.searching -> Text(stringResource(R.string.online_subtitles_searching), style = MaterialTheme.typography.bodySmall)
-            state.error != null -> Text(stringResource(state.error!!) + (state.errorDetail?.let { " ($it)" } ?: ""),
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            state.error != null -> com.ambient.tv.ui.common.StatusLine(stringResource(state.error!!) + (state.errorDetail?.let { " ($it)" } ?: ""), com.ambient.tv.ui.common.StatusTone.ERROR)
             state.results?.isEmpty() == true -> Text(stringResource(R.string.online_subtitles_none), style = MaterialTheme.typography.bodySmall)
         }
         state.results.orEmpty().take(60).forEach { subtitle ->

@@ -4,6 +4,10 @@ package com.ambient.tv.ui.common.projectm
  * Render-thread-only controller for AUTO resolution. Frame-delivery cadence, not CPU wall
  * time alone, also reflects swap/backpressure. Change only after sustained pressure;
  * never change manual quality or FPS and never catch up after a pause.
+ *
+ * A level change resizes projectM's framebuffers, which restarts the visible feedback image, so
+ * transient load must not trigger it: preset loads (shader compile) and soft transitions (two
+ * presets rendered at once) are excluded via [hold].
  */
 internal class ProjectMAdaptiveQuality {
     var level: Int = 0
@@ -16,6 +20,12 @@ internal class ProjectMAdaptiveQuality {
     private var overloaded = 0
     private var stable = 0
     private var lastTarget = 0
+    @Volatile private var holdUntil = 0L
+
+    /** Ignore frame timing until [untilNs] (System.nanoTime base). Callable from any thread. */
+    fun hold(untilNs: Long) {
+        if (untilNs > holdUntil) holdUntil = untilNs
+    }
 
     fun resetTiming() {
         last = 0
@@ -39,7 +49,7 @@ internal class ProjectMAdaptiveQuality {
             resetTiming()
         }
         val period = 1_000_000_000L / fps.coerceAtLeast(1)
-        if (last == 0L || now <= last || now - last > 250_000_000L) {
+        if (now < holdUntil || last == 0L || now <= last || now - last > 250_000_000L) {
             resetTiming()
             last = now
             windowStart = now

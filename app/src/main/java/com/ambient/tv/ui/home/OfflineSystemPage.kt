@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,7 @@ import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.mobile.DeviceActionRow
+import com.ambient.tv.util.runBestEffort
 
 /** Always verify the selected service before deciding whether its machine still needs WOL. */
 @Composable
@@ -84,13 +87,16 @@ fun rememberOfflineMarkers(failedLiveSources: Set<String> = emptySet()): com.amb
 
 /** Page-header text for [com.ambient.tv.ui.common.LocalPageOfflineStatus]; null when nothing is offline. */
 @Composable
-fun offlineSourcesStatus(sources: List<String>): String? {
+fun offlineSourcesStatus(sources: List<String>): com.ambient.tv.ui.common.PageSourceStatus? {
+    // Always composed (also for an empty list) so the wake state keeps its place in composition.
+    val wake = com.ambient.tv.ui.common.rememberSourceWakeStatus(sources)
     if (sources.isEmpty()) return null
     // map is inline, so the composable systemName() may run in it (joinToString's transform may not).
     val names = sources.distinct().map { source ->
         MediaSystem.fromKey(source)?.let { systemName(it) } ?: source
     }.joinToString(", ")
-    return com.ambient.tv.ui.common.offlineTitle(names)
+    return if (wake != null) com.ambient.tv.ui.common.PageSourceStatus(com.ambient.tv.ui.common.sourceWakeHeader(names, wake), waking = true)
+        else com.ambient.tv.ui.common.PageSourceStatus(com.ambient.tv.ui.common.offlineTitle(names))
 }
 
 @Composable
@@ -110,7 +116,7 @@ fun OfflineSystemPage(
     // this destination. BrowseFocusReturnScope handles focus while the entry stays composed.
     LaunchedEffect(system) {
         withFrameNanos { }
-        runCatching {
+        runBestEffort {
             (if (lastFocusedAction == "settings") settingsFocus else reconnectFocus).requestFocus()
         }
     }
@@ -125,14 +131,18 @@ fun OfflineSystemPage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             media?.let { SystemLogo(it, size = 48.dp) }
+            // While its server wakes (or the service starts) the page says so instead of "offline".
+            val wake = com.ambient.tv.ui.common.rememberSourceWakeStatus(listOf(system))
+            val cancelWake = wake != null && !wake.starting
+            val panel: com.ambient.tv.notifications.NetworkPanelViewModel? = if (cancelWake) hiltViewModel() else null
             Text(
-                stringResource(R.string.offline_library_title, name),
+                wake?.let { com.ambient.tv.ui.common.sourceWakeTitle(it) } ?: stringResource(R.string.offline_library_title, name),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             Text(
-                stringResource(R.string.offline_browse_no_cache_body),
+                wake?.let { com.ambient.tv.ui.common.sourceWakeBody(it) } ?: stringResource(R.string.offline_browse_no_cache_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -142,9 +152,9 @@ fun OfflineSystemPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvActionButton(
-                    text = offlineActionLabel(state),
-                    onClick = onReconnect,
-                    loading = state.retrying,
+                    text = if (cancelWake) stringResource(R.string.home_cancel_wake) else offlineActionLabel(state),
+                    onClick = { if (cancelWake && panel != null) panel.cancel(wake.server) else onReconnect() },
+                    loading = state.retrying && !cancelWake,
                     modifier = Modifier
                         .focusRequester(reconnectFocus)
                         .browseFocusTarget("offline:" + system + ":reconnect", content = false)
@@ -174,5 +184,62 @@ fun rememberHostOffline(system: String?): Boolean {
     val hostStates by vm.hosts.states.collectAsState()
     return remember(system, hostStates) {
         vm.hosts.health(system) == com.ambient.tv.connectivity.HostHealth.OFFLINE
+    }
+}
+
+/** Failed connection rows of this session (every affected service, each with its cause). */
+@Composable
+internal fun rememberConnectionProblemRows(): List<com.ambient.tv.notifications.ConnectivityRow> {
+    val snapshot by com.ambient.tv.notifications.AppNotifications.store.state.collectAsState()
+    return remember(snapshot.connectivity.rows) {
+        snapshot.connectivity.rows.filter { it.notice.phase == com.ambient.tv.notifications.NoticePhase.ERROR }
+    }
+}
+
+/**
+ * Home without any shelf because services failed: lists every failed service with its cause
+ * and the action that can actually help (sign-in settings, VPN setup, retry/wake), the same
+ * rows as the connection status panel, instead of one "retry" for the first offline system.
+ */
+@Composable
+internal fun ConnectionProblemsPage(
+    rows: List<com.ambient.tv.notifications.ConnectivityRow>,
+    onOpenSettings: (String) -> Unit,
+) {
+    val vm: UnreachableServerViewModel = hiltViewModel()
+    val firstAction = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runBestEffort { firstAction.requestFocus() }
+    }
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 640.dp).padding(24.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                stringResource(R.string.home_connection_problems_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            rows.forEachIndexed { index, row ->
+                androidx.compose.runtime.key(row.key) {
+                    Box(if (index == 0) Modifier.focusRequester(firstAction).focusGroup() else Modifier) {
+                        com.ambient.tv.notifications.ConnectionStatusDetailRow(
+                            row, reduced = false,
+                            onCancel = vm::cancelConnection,
+                            onRetry = vm::retryConnection,
+                            canRetry = vm::canRetryConnection,
+                            onOpenVpnSettings = { onOpenSettings("wireguard") },
+                            onOpenSystemSettings = onOpenSettings,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

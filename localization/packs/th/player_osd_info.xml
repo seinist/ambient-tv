@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_osd_info">OSD และข้อมูล</string>
+    <string name="player_osd_info_controls">การควบคุม</string>
+    <string name="player_osd_info_information">ข้อมูล</string>
+    <string name="player_osd_info_buttons_summary">ปุ่ม</string>
+    <string name="player_osd_navigation_indicator">ไอคอนนำทาง</string>
+    <string name="player_osd_navigation_seek">เลื่อนตำแหน่งการเล่นโดยตรง</string>
+    <string name="player_osd_navigation_timeline">ไทม์ไลน์ (ปุ่มลงเปิดการควบคุม)</string>
+    <string name="player_osd_navigation_buttons">การควบคุม</string>
+    <string name="player_osd_navigation_chapters">บท</string>
+    <string name="player_osd_info_duration">ระยะเวลาแสดงผล</string>
+    <string name="player_osd_info_codecs_summary">แถบข้อมูลตัวแปลงสัญญาณ</string>
+    <string name="player_osd_header">ชื่อเรื่องและรูปภาพ</string>
+    <string name="player_osd_header_hint">แสดงชื่อเรื่อง รูปภาพ และรายละเอียดเหนือไทม์ไลน์</string>
+    <string name="player_frame_drop_overlay">ตัวแสดงเฟรมที่ตกหล่น</string>
+    <string name="player_frame_drop_overlay_auto">อัตโนมัติ</string>
+    <string name="player_frame_drop_overlay_always">แสดงเสมอ</string>
+    <string name="player_frame_drop_presentation">การแสดงเฟรมที่ตกหล่น</string>
+    <string name="player_frame_drop_compact">กะทัดรัด</string>
+    <string name="player_frame_drop_with_history">พร้อมประวัติ</string>
+    <string name="osd_buttons_section_picture_sound">ภาพและเสียง</string>
+    <string name="osd_buttons_section_youtube">YouTube</string>
+    <string name="osd_button_shown">แสดงอยู่</string>
+    <string name="osd_button_hidden">ซ่อนอยู่</string>
+</resources>

@@ -2,13 +2,30 @@ package com.ambient.tv.ui.player
 
 import kotlin.math.roundToInt
 
-/** UI follows the embedded render buffer; WINDOW preserves the original logical window. */
-internal enum class VideoRenderTargetMode { UI, WINDOW, DISPLAY }
+/**
+ * UI follows the embedded render buffer; WINDOW preserves the original logical window; VIDEO
+ * renders at the source's own resolution (never above DISPLAY) and leaves upscaling to the
+ * display, which costs the GPU a fraction of a 4K target.
+ */
+internal enum class VideoRenderTargetMode { UI, WINDOW, DISPLAY, VIDEO }
 
 internal fun VideoRenderTargetMode.fixesBuffer(uiScaled: Boolean): Boolean = when (this) {
     VideoRenderTargetMode.UI -> false
     VideoRenderTargetMode.WINDOW -> uiScaled
-    VideoRenderTargetMode.DISPLAY -> true
+    VideoRenderTargetMode.DISPLAY, VideoRenderTargetMode.VIDEO -> true
+}
+
+/**
+ * VIDEO target: the picture rectangle at physical size ([displayWidth]x[displayHeight]) shrunk
+ * to the source resolution. Never larger than the physical rectangle (a 4K source on a 4K panel
+ * stays 4K), same shape as the rectangle, even dimensions.
+ */
+internal fun sourceVideoRenderSize(displayWidth: Int, displayHeight: Int, videoWidth: Int, videoHeight: Int): Pair<Int, Int>? {
+    if (minOf(displayWidth, displayHeight) <= 0) return null
+    if (minOf(videoWidth, videoHeight) <= 0) return displayWidth to displayHeight
+    val scale = minOf(1.0, maxOf(videoWidth.toDouble() / displayWidth, videoHeight.toDouble() / displayHeight))
+    fun even(value: Double) = ((value / 2.0).roundToInt() * 2).coerceAtLeast(2)
+    return even(displayWidth * scale) to even(displayHeight * scale)
 }
 
 /** Map the video rectangle (including letterbox/zoom/miniplayer geometry) to output pixels.

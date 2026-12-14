@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moonlight_profile_global">Algemene standaardwaarden</string>
+    <string name="moonlight_profile_scope">Instellingen voor</string>
+    <string name="moonlight_profile_override">Individueel profiel gebruiken</string>
+    <string name="moonlight_profile_override_hint">Overschrijft de algemene standaardwaarden voor deze pc. Wijzigingen gelden bij de volgende verbinding.</string>
+</resources>

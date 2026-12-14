@@ -62,10 +62,8 @@ class ModularPreviewTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "bundled SmartTube"):
                 preview.verify_no_optional_classes(dex(name, True))
         preview.verify_no_optional_classes(dex("Lcom/liskovsoft/youtubeapi/R$raw;", True))
-        for name in ("Lorg/videolan/libvlc/LibVLC;", "Lcom/ambient/tv/ui/player/backend/VlcModuleAdapter;"):
-            preview.verify_no_optional_classes(dex(name, False), expect_vlc_dex=True)
-            with self.assertRaisesRegex(ValueError, "bundled VLC"):
-                preview.verify_no_optional_classes(dex(name, True), expect_vlc_dex=True)
+        # LibVLC's Java bindings stay in the host; only native roots are external.
+        preview.verify_no_optional_classes(dex("Lorg/videolan/libvlc/LibVLC;", True))
         for name in ("Lcom/swordfish/libretrodroid/GLRetroView;", "Lcom/ambient/tv/ui/games/BundledRetroView;"):
             preview.verify_no_optional_classes(dex(name, False), expect_libretro_dex=True)
             with self.assertRaisesRegex(ValueError, "bundled LibretroDroid"):

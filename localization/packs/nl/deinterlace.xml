@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Zeer hoge belasting en vaste veldvolgorde. Vaak te langzaam voor live-tv.</string>
+    <string name="deint_group_auto">Automatisch · variabele belasting</string>
+    <string name="deint_group_light">Lage belasting · eenvoudiger beeld</string>
+    <string name="deint_group_balanced">Gebalanceerd · matige belasting</string>
+    <string name="deint_group_double">Vloeiendere beweging · dubbele beeldsnelheid</string>
+    <string name="deint_group_expert">Speciale methoden · lees de opmerkingen</string>
+    <string name="deint_group_film">Film · alleen cinema</string>
+    <string name="deint_hint_auto">De speler kiest de methode. Hardwarematige de-interlacing is niet gegarandeerd.</string>
+    <string name="deint_hint_discard">Zeer licht. Eén veld wordt weggegooid, waardoor verticaal detail afneemt.</string>
+    <string name="deint_hint_mean">Zeer licht. Veldlijnen worden gemiddeld, waardoor verticaal detail afneemt.</string>
+    <string name="deint_hint_blend">Licht. Bewegende objecten kunnen dubbele randen vertonen.</string>
+    <string name="deint_hint_bob">Vloeiende beweging. Dunne lijnen kunnen flikkeren.</string>
+    <string name="deint_hint_balanced">Matige belasting, stabiel beeld.</string>
+    <string name="deint_hint_double">Zwaarder en vloeiender, nuttig voor sport.</string>
+    <string name="deint_hint_w3fdif">Matige belasting. De variant met dubbele beeldsnelheid is vloeiender en zwaarder.</string>
+    <string name="deint_hint_estdif">Hoge belasting. Probeer het op je apparaat.</string>
+    <string name="deint_hint_nnedi">Zeer hoge belasting. Vaak te langzaam voor HD-live-tv.</string>
+    <string name="deint_hint_kernel">Vaste veldvolgorde. Kies bij schokkerige beweging een andere methode.</string>
+    <string name="deint_hint_phosphor">Kan bewegingssporen achterlaten.</string>
+    <string name="deint_hint_ivtc">Alleen film met 3:2-pulldown, niet gewone live-tv.</string>
+    <string name="deint_hint_x">Lage tot matige belasting. Sommige beelden kunnen een andere methode gebruiken.</string>
+    <string name="deint_low_override">De energiebesparingsmodus gebruikt %1$s. Je keuze blijft opgeslagen.</string>
+    <string name="deint_failure">Die methode kon niet worden toegepast. Probeer Automatisch of een andere methode.</string>
+</resources>

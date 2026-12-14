@@ -151,4 +151,17 @@ class WakeNoticesTest {
         tracker.machineOnline("mac:cc")
         assertEquals(0, posted.size)
     }
+
+    @Test
+    fun aWakeThatNeverLeftTheDeviceSaysSoInsteadOfBlamingTheServer() {
+        var blocked = true
+        val t = WakeNoticeTracker({ posted += it }, { dismissed += it }, nothingSent = { _, _ -> blocked })
+        t.begin("mac:aa", "plex", null)
+        t.finish("mac:aa", "plex", success = false)
+        assertEquals(R.string.notice_wake_not_sent, posted.last().message)
+        blocked = false
+        t.begin("mac:aa", "plex", null)
+        t.finish("mac:aa", "plex", success = false)
+        assertEquals(R.string.notice_wake_failed, posted.last().message)
+    }
 }

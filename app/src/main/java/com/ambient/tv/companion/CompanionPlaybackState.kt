@@ -16,9 +16,10 @@ internal fun samePlaybackMedia(a: CompanionMedia?, b: CompanionMedia?): Boolean 
     a != null && b != null && a.kind == b.kind && a.id == b.id && a.source == b.source && a.trailer == b.trailer
 
 internal val CompanionFrame.playbackActive: Boolean get() = active ?: title.isNotBlank()
-internal val CompanionFrame.phase: String get() = playbackState.takeIf {
-    it in setOf("playing", "paused", "buffering", "loading", "error", "idle", "ended")
-} ?: if (!playbackActive) "idle" else if (playing) "playing" else "paused"
+internal val CompanionFrame.phase: String get() = when (playbackState) {
+    "playing", "paused", "buffering", "loading", "error", "idle", "ended" -> playbackState
+    else -> if (!playbackActive) "idle" else if (playing) "playing" else "paused"
+}
 internal val CompanionFrame.playIntent: Boolean get() = playing || playWhenReady == true ||
     playWhenReady == null && phase in setOf("loading", "buffering")
 internal val CompanionFrame.seekable: Boolean get() = playbackActive && !isLive && canSeek != false && duration > 0 && phase !in setOf("loading", "error", "ended")
@@ -104,23 +105,31 @@ internal data class PlaybackIndicator(
     val remote: Boolean,
 )
 
-internal fun PlaybackIndicator.matches(item: MediaItem, sources: PlaybackBrowseSources): Boolean = item.allRatingKeys.any { key ->
-    val prefix = when { key.startsWith("j:") -> "j:"; key.startsWith("e:") -> "e:"; else -> "" }
+internal fun PlaybackIndicator.matches(item: MediaItem, sources: PlaybackBrowseSources): Boolean {
+    // A boolean match does not require the merged, deduplicated identity list. Preserve
+    // linked-key precedence and reject unrelated providers before invoking their parsers.
+    return item.linkedRatingKeys.any { matchesKey(it, item.type, sources) } ||
+        matchesKey(item.ratingKey, item.type, sources)
+}
+
+private fun PlaybackIndicator.matchesKey(key: String, itemType: String, sources: PlaybackBrowseSources): Boolean =
     when (media.kind) {
-        "library" -> media.source.isNotEmpty() && sources.library[prefix] == media.source && !media.trailer &&
-            (media.id == key || item.type in setOf("show", "season", "album", "artist") && key in parentIds)
+        "library" -> {
+            val prefix = when { key.startsWith("j:") -> "j:"; key.startsWith("e:") -> "e:"; else -> "" }
+            media.source.isNotEmpty() && sources.library[prefix] == media.source && !media.trailer &&
+                (media.id == key || (itemType == "show" || itemType == "season" || itemType == "album" || itemType == "artist") && key in parentIds)
+        }
         "device-local" -> !remote && media.id == key
-        "file" -> runCatching {
+        "file" -> com.ambient.tv.data.files.FileKeys.owns(key) && runCatching {
             val (source, path) = com.ambient.tv.data.files.FileKeys.parse(key)
             sources.files[source] == media.source && com.ambient.tv.data.files.FilePaths.relative(path) == media.id
         }.getOrDefault(false)
-        "dlna" -> runCatching {
+        "dlna" -> com.ambient.tv.data.dlna.DlnaKeys.owns(key) && runCatching {
             val (server, id) = com.ambient.tv.data.dlna.DlnaKeys.parse(key)
             sources.dlna[server] == media.source && id == media.id
         }.getOrDefault(false)
         else -> false
     }
-}
 
 internal fun validSpotifyMedia(media: CompanionMedia): Boolean =
     media.kind in setOf("spotify:track", "spotify:album", "spotify:playlist", "spotify:artist") &&

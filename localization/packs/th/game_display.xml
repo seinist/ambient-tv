@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_display_title">จอภาพ</string>
+    <string name="game_display_rate">จับคู่อัตรารีเฟรช</string>
+    <string name="game_display_rate_off">ปิด</string>
+    <string name="game_display_rate_on">เมื่อเริ่มและหยุด</string>
+    <string name="game_display_resolution">ความละเอียดจอภาพ</string>
+    <string name="game_display_system">ค่าเริ่มต้นของระบบ</string>
+    <string name="game_display_display">อัตโนมัติ · ความละเอียดเต็มของจอภาพ</string>
+    <string name="game_display_game">อัตโนมัติ · ความละเอียดเกม</string>
+    <string name="game_display_performance">อัตโนมัติ · ประสิทธิภาพ (สูงสุด 1080p)</string>
+    <string name="game_display_prefer_double">เลือกอัตรารีเฟรชสองเท่าก่อน</string>
+    <string name="game_display_scope">ใช้การตั้งค่ากับ</string>
+    <string name="game_display_global">ทุกเกม</string>
+    <string name="game_display_core">คอร์</string>
+    <string name="game_display_game_scope">เกม</string>
+    <string name="game_display_inherit">ใช้ค่าเริ่มต้นที่สืบทอดมา</string>
+    <string name="game_display_source">เอาต์พุตเกม</string>
+    <string name="game_display_output">เอาต์พุตจอภาพ</string>
+    <string name="game_display_unavailable">โหมดที่บันทึกไว้ไม่พร้อมใช้งาน</string>
+    <string name="game_display_failed">ไม่มีโหมดจอภาพที่เข้ากันได้</string>
+    <string name="game_display_hint">มีเฉพาะโหมดจอภาพที่รองรับ ความละเอียดภายในเกมไม่เปลี่ยนแปลง และระบบจะคืนโหมดจอภาพเดิมเมื่อออก</string>
+    <string name="game_display_fixed_hint">โหมดที่เลือกเองจะกำหนดความละเอียดและอัตรารีเฟรชคงที่</string>
+    <string name="game_display_switching">กำลังปรับจอภาพ…</string>
+    <string name="game_display_netplay">ปิดการสลับโหมดจอภาพระหว่างการเล่นผ่านเครือข่าย</string>
+    <string name="game_display_unknown">ไม่ทราบ</string>
+    <string name="game_display_prefer_double_on">เปิด</string>
+</resources>

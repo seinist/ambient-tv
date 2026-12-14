@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">เลือก Zero-Copy ก่อน (ทดลอง)</string>
+    <string name="frame_transport_hint">วิธีส่งภาพจากการคลายบีบอัดไปยังหน้าจอ \"อัตโนมัติ\" จะเก็บภาพไว้ในหน่วยกราฟิกเมื่อทำได้ ซึ่งเร็วที่สุด การคัดลอกช้ากว่าแต่ใช้กับตัวกรองได้มากกว่า ตัวเลือกที่กำหนดไว้ใช้กับตอนที่ SVP ทำงานด้วย มีผลเมื่อเปิดวิดีโอครั้งถัดไป</string>
+    <string name="frame_transport_active_resident">เฟรมของตัวถอดรหัสและตัวกรองที่อยู่บน GPU</string>
+    <string name="frame_transport_active_copy">การส่งเฟรมที่ใช้งาน: Copy-back</string>
+    <string name="frame_transport_svp_override">เลือกการส่งเฟรมในส่วนเอาต์พุต</string>
+    <string name="frame_transport_vlc_hint">VLC ส่งภาพไปยังหน้าจอให้ตรงที่สุดเท่าที่ทำได้ \"คัดลอก (มาตรฐาน)\" จะปิดวิธีนี้ ซึ่งช้ากว่าแต่อาจช่วยเมื่อภาพแสดงผิดพลาด</string>
+    <string name="frame_transport_media3_gpu">Media3: เริ่มต้นพื้นผิว GPU แล้ว เครื่องเล่นจัดการการส่งเฟรม</string>
+    <string name="frame_transport_media3_auto">Media3: ส่งเฟรมผ่านพื้นผิวโดยอัตโนมัติ ไม่มีสวิตช์ Copy-back แบบกำหนดเอง</string>
+    <string name="frame_transport_gpu_denoise">ลดสัญญาณรบกวน · GPU / สำรอง CPU</string>
+    <string name="frame_transport_rgb_chroma_idle">ภาพมาถึงเป็น RGB ผ่านเส้นทางนี้ การปรับขนาดและตัวกรององค์ประกอบสีจึงไม่มีผล ตัวกรองความสว่างทำงานบน GPU โดยตรง</string>
+</resources>

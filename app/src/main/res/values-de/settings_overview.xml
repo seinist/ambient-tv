@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_overview_recent">Zuletzt geändert</string>
+    <string name="settings_overview_frequent">Häufig gebraucht</string>
+    <string name="settings_sources_filter_all">Alle · %1$d</string>
+    <string name="settings_sources_filter_group">%1$s · %2$d</string>
+    <string name="settings_source_tab_connection">Verbindung</string>
+    <string name="settings_source_tab_content">Inhalte &amp; Startseite</string>
+    <string name="settings_source_tab_playback">Wiedergabe</string>
+    <string name="settings_area_summary_sources">%1$d eingerichtet</string>
+    <string name="settings_area_summary_offline">%1$s offline</string>
+    <string name="settings_overview_sources_reachable">Alle erreichbar</string>
+    <string name="settings_overview_tile_network">Netzwerk</string>
+    <string name="settings_overview_vpn_on">%1$s · VPN an</string>
+    <string name="settings_overview_wireguard">WireGuard: %1$s</string>
+    <string name="settings_overview_tile_storage">Speicher</string>
+    <string name="settings_overview_storage_free">%1$s frei</string>
+    <string name="settings_overview_storage_internal">Interner Speicher</string>
+    <string name="settings_overview_tile_app">App</string>
+    <string name="settings_overview_update_ready">Update bereit</string>
+    <string name="settings_overview_recent_empty">Noch nichts geändert.</string>
+    <string name="settings_source_tab_remove">Entfernen</string>
+    <string name="settings_group_network">Netzwerk &amp; Geräte</string>
+    <string name="settings_group_data">Daten &amp; Sicherung</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_sources_empty_title">Noch keine Quelle eingerichtet</string>
+</resources>

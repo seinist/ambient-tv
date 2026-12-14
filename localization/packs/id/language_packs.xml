@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (unduh)</string>
+    <string name="settings_language_downloading">%1$s (mengunduh…)</string>
+    <string name="settings_language_pack_outdated">Beberapa teks lebih baru daripada paket bahasa dan tampil dalam bahasa Inggris hingga paketnya diperbarui.</string>
+    <string name="settings_language_pack_file">Pasang paket bahasa dari file</string>
+    <string name="settings_language_pack_file_hint">Memasang paket bahasa (ambient-tv-lang-….zip) dari perangkat ini, penyimpanan USB, atau sumber File, tanpa mengunduh.</string>
+    <string name="settings_language_pack_file_title">Pilih paket bahasa</string>
+    <string name="settings_language_pack_file_empty">Tidak ada folder atau paket bahasa (.zip) di sini.</string>
+    <string name="feedback_language_pack_installed">Paket bahasa %1$s terpasang</string>
+    <string name="feedback_language_pack_unavailable">Belum ada paket bahasa untuk %1$s</string>
+    <string name="feedback_language_pack_invalid">Bukan paket bahasa untuk aplikasi ini</string>
+</resources>

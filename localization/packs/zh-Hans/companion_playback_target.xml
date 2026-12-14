@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_choose_playback">要在哪里播放？</string>
+    <string name="companion_play_on">在 %1$s 上播放 · 已连接</string>
+    <string name="companion_reconnect_play">%1$s · 重新连接并播放</string>
+    <string name="companion_starting_on">正在 %1$s 上开始播放…</string>
+    <string name="companion_playing_on">正在 %1$s 上播放</string>
+    <string name="companion_start_failed">电视无法开始播放。请检查连接以及电视是否已配置此来源。请重试或在此手机上播放。</string>
+    <string name="companion_target_start_timeout">电视尚未确认播放。重试前请检查电视是否显示确认对话框或播放错误。</string>
+    <string name="companion_source_phone_only">此内容仅在此手机上可用。</string>
+    <string name="companion_paired">%1$s · 已配对</string>
+    <string name="companion_mute">静音</string>
+    <string name="companion_unmute">恢复音量</string>
+    <string name="companion_target_source_missing">此媒体来源在电视上不可用。请在电视上配置或在此手机上播放。</string>
+    <string name="companion_choose_device">选择播放设备</string>
+    <string name="companion_play_here">在此手机上播放</string>
+</resources>

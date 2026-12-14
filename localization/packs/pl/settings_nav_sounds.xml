@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nav_sounds_title">Dźwięki menu</string>
+    <string name="settings_nav_sounds_page_hint">Dźwięki menu, głośność i edytor dźwięków</string>
+    <string name="settings_nav_sounds_draft_hint">Zmiany są zapisywane wraz z ustawieniami. Podgląd działa nawet przy wyłączonych dźwiękach menu.</string>
+</resources>

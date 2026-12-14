@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_render_resolution">インターフェース解像度</string>
+    <string name="settings_ui_render_resolution_system">システムの既定値</string>
+    <string name="settings_ui_render_resolution_1080">1080p</string>
+    <string name="settings_ui_render_resolution_panel">画面解像度</string>
+    <string name="settings_ui_render_resolution_system_hint">システムが提供するインターフェース解像度を使用します。</string>
+    <string name="settings_ui_render_resolution_1080_hint">インターフェースを1080pに制限します。</string>
+    <string name="settings_ui_render_resolution_panel_hint">画面解像度でインターフェースを表示します。</string>
+    <string name="settings_ui_render_resolution_restart">次回のアプリ起動から適用されます。</string>
+    <string name="settings_ui_render_resolution_hdr_hint">インターフェースの HDR にはシステム解像度が必要です。</string>
+    <string name="settings_ui_render_resolution_unavailable">個別のインターフェース解像度には Android 12 以降が必要です。</string>
+</resources>

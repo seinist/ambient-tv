@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_fallback_pcm">Somente PCM</string>
+    <string name="player_local_audio_failed">Não é possível reproduzir o áudio localmente com os players disponíveis e este formato de vídeo. Tente outra faixa de áudio ou altere a saída de áudio. Nenhuma transcodificação foi solicitada ao servidor.</string>
+    <string name="player_video_compatibility_failed">Não foi possível reproduzir o vídeo localmente e a transmissão compatível do servidor falhou ou está indisponível.</string>
+    <string name="notice_audio_ac3_conversion">O servidor de mídia converte a faixa de áudio selecionada para AC3; o vídeo pode ser copiado sem recodificação.</string>
+    <string name="notice_audio_local_ac3_conversion">Convertendo áudio para AC3 neste dispositivo para a saída atual.</string>
+    <string name="notice_audio_aac_conversion">AC3 indisponível ou com falha. Tentando uma transmissão de áudio AAC compatível.</string>
+    <string name="notice_audio_conversion_failed">Falha na conversão de áudio. Tente outra faixa ou tente novamente; AAC é oferecido quando disponível.</string>
+    <string name="player_audio_ac3_failed">Não foi possível reproduzir o áudio AC3. Tente AAC ou selecione outra faixa.</string>
+    <string name="player_audio_conversion_failed">Não foi possível criar a transmissão de áudio compatível. Tente outra faixa ou tente novamente.</string>
+    <string name="player_try_aac">Tentar AAC</string>
+</resources>

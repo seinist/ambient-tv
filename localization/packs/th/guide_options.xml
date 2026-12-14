@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guide_options">ตัวเลือกคู่มือรายการ</string>
+    <string name="guide_options_hint">รวมประเภทช่อง การรับสัญญาณ และกลุ่ม ข้อมูลที่ขาดหายจะแสดงเป็นไม่ทราบ</string>
+    <string name="guide_sort_number">หมายเลขช่อง</string>
+    <string name="guide_sort_name">ชื่อ</string>
+    <string name="guide_kind">ประเภทช่อง</string>
+    <string name="guide_tv">ทีวี</string>
+    <string name="guide_radio">วิทยุ</string>
+    <string name="guide_unknown">ไม่ทราบ</string>
+    <string name="guide_access">การรับสัญญาณ</string>
+    <string name="guide_fta">ออกอากาศฟรี (FTA)</string>
+    <string name="guide_encrypted">เข้ารหัส</string>
+    <string name="guide_group">กลุ่มช่อง</string>
+    <string name="guide_category">หมวดหมู่</string>
+    <string name="guide_hbbtv">HbbTV</string>
+    <string name="guide_epg">ข้อมูลรายการ</string>
+    <string name="guide_all_channels">ทุกช่อง</string>
+    <string name="guide_with_epg">เฉพาะช่องที่มีข้อมูลรายการ</string>
+    <string name="guide_no_matches">ไม่มีช่องตรงกับตัวกรองเหล่านี้</string>
+    <string name="guide_count">%1$d ช่อง</string>
+    <string name="guide_az">A–Z</string>
+    <string name="guide_no_programme">ไม่มีข้อมูลรายการ</string>
+    <string name="guide_options_filtered">%1$s (%2$d)</string>
+</resources>

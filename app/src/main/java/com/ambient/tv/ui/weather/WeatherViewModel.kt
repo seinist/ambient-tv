@@ -69,7 +69,7 @@ class WeatherViewModel @Inject constructor(
         forecastTicket = ticket
         forecastRetryJob = viewModelScope.launch {
             try {
-                val result = repository.refresh(force = true)
+                val result = repository.refresh(force = true, manual = true)
                 val current = settings.value
                 val stillSelected = current.selectedLocation?.let { weatherCacheKey(it, current) } == identity
                 val error = result?.error

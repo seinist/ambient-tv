@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_exit">Akhiri gim</string>
+    <string name="game_rewind">Putar mundur</string>
+    <string name="game_rewind_buffer_seconds">≈ %1$.1f dtk</string>
+    <string name="game_rewind_hold">Tahan untuk memutar mundur</string>
+    <string name="game_rewind_timeline_live">Sekarang</string>
+    <string name="game_rewind_timeline_back">%1$.1f dtk yang lalu</string>
+    <string name="game_reset_failed">Gim tidak dapat dimulai ulang</string>
+    <string name="game_netplay_synchronizing">Menyinkronkan status gim…</string>
+</resources>

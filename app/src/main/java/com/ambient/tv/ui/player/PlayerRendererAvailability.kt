@@ -53,6 +53,7 @@ internal fun currentPlayerRendererAvailability(
         is MpvPlaybackController -> handle.dolbyVisionDetected || handle.sourceHdrStandard == HdrStandard.DOLBY_VISION
         else -> false
     }
+    val ready = sourceMetadata?.resumeState as? PlayerUiState.Ready
     return RendererAvailability(
         dolbyVision = sourceMetadata?.hasVideo != false &&
             (sourceMetadata?.dolbyVisionSource == true ||
@@ -60,6 +61,11 @@ internal fun currentPlayerRendererAvailability(
                 observedDolbyVision || runtimeDolbyVision),
         mpvAvailable = mpvAvailable,
         vlcAvailable = com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable,
+        nativeDolbyVisionAllowed = ready?.let {
+            RendererCapabilityPolicy.nativeDolbyVisionAllowed(it.videoCodec, it.videoDynamicRange, it.videoProfile,
+                observedDolbyVision || runtimeDolbyVision, it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
+        } == true,
+        compatibleDvBase = ready?.let { dolbyVision10CompatibleBase(it.videoCodec, it.videoDynamicRange, it.videoProfile) != null } == true,
     )
 }
 

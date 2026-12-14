@@ -204,11 +204,9 @@ def verify(root, module, run_id, sha):
                 if hashlib.sha256(archive.read("lib/libj2v8.so")).hexdigest() != row["apkSha256"]:
                     raise ValueError("Module J2V8 differs from reviewed Full APK provenance")
             dex_mode = any(n.startswith("code/") for n in names)
-            if dex_mode and module in {"vlc", "libretrodroid"}:
-                from check_vlc_shared_native import CORE, JNI, LIBRETRO, require_exports
-                required = {"libvlc.so": CORE, "libvlcjni.so": JNI} if module == "vlc" else {"liblibretrodroid.so": LIBRETRO}
-                for name, exports in required.items():
-                    require_exports(archive.read("lib/" + name), exports, f"{abi}/{name}")
+            if dex_mode and module == "libretrodroid":
+                from check_shared_native_exports import LIBRETRO, require_exports
+                require_exports(archive.read("lib/liblibretrodroid.so"), LIBRETRO, f"{abi}/liblibretrodroid.so")
             for name in native:
                 validate_elf(archive.read("lib/" + name), abi)
             if archive.testzip() is not None:
@@ -251,8 +249,6 @@ def build(args):
             command += [f"--{args.module}-dex-dir", str(ROOT / f"app/build/outputs/system-modules/{args.module}-dex")]
         if args.module == "vlc":
             command += ["--vlc-aar", str(ROOT / "app/libs/libvlc-vulkan.aar")]
-            if args.vlc_dex:
-                command += ["--vlc-dex-dir", str(ROOT / "app/build/outputs/system-modules/vlc-dex")]
         if args.module == "libretrodroid" and args.libretro_dex:
             command += ["--libretrodroid-dex-dir", str(ROOT / "app/build/outputs/system-modules/libretrodroid-dex")]
         subprocess.run(command, cwd=ROOT, check=True)
@@ -274,7 +270,6 @@ def main():
     parser.add_argument("--apksigner", type=Path)
     parser.add_argument("--notices", type=Path)
     parser.add_argument("--source", type=Path)
-    parser.add_argument("--vlc-dex", action="store_true")
     parser.add_argument("--libretro-dex", action="store_true")
     args = parser.parse_args()
     if args.action == "build":

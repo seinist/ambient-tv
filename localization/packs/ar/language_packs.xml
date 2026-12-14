@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language_download">%1$s (تنزيل)</string>
+    <string name="settings_language_downloading">%1$s (جارٍ التنزيل…)</string>
+    <string name="settings_language_pack_outdated">بعض النصوص أحدث من حزمة اللغة وتظهر بالإنجليزية إلى أن يتم تحديثها.</string>
+    <string name="settings_language_pack_file">تثبيت حزمة لغة من ملف</string>
+    <string name="settings_language_pack_file_hint">يثبّت حزمة لغة (ambient-tv-lang-….zip) من هذا الجهاز أو من وحدة تخزين USB أو من مصدر في الملفات، دون تنزيل.</string>
+    <string name="settings_language_pack_file_title">اختيار حزمة لغة</string>
+    <string name="settings_language_pack_file_empty">لا توجد مجلدات أو حزم لغة (.zip) هنا.</string>
+    <string name="feedback_language_pack_installed">تم تثبيت حزمة اللغة %1$s</string>
+    <string name="feedback_language_pack_unavailable">لا تتوفر حزمة لغة لـ %1$s بعد</string>
+    <string name="feedback_language_pack_invalid">ليست حزمة لغة لهذا التطبيق</string>
+</resources>

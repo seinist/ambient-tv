@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">أعد الاتصال للتشغيل والوصول إلى التسجيلات.</string>
+    <string name="offline_browse_no_cache_title">لم يُحمّل أي محتوى بعد</string>
+    <string name="offline_browse_no_cache_body">أعد الاتصال لتحميل المحتوى.</string>
+    <string name="offline_browse_section_unavailable">المحتوى غير متاح حاليًا</string>
+    <string name="offline_browse_section_unavailable_body">أعد الاتصال لتحميل هذا القسم.</string>
+    <string name="offline_browse_programme_unavailable">معلومات البرنامج غير متاحة</string>
+    <string name="offline_browse_search_unavailable">تعذر البحث في بعض المصادر</string>
+    <string name="offline_browse_actions_unavailable">أعد الاتصال لإجراء تغييرات.</string>
+    <string name="offline_browse_action_unconfirmed">لم يُؤكّد التغيير. حدّث المحتوى قبل المحاولة مجددًا.</string>
+</resources>

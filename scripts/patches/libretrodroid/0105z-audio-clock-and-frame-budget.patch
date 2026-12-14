@@ -1,0 +1,186 @@
+diff --git a/src/main/cpp/audio.cpp b/src/main/cpp/audio.cpp
+--- a/src/main/cpp/audio.cpp
++++ b/src/main/cpp/audio.cpp
+@@ -49,6 +49,7 @@
+     oboe::AudioStreamBuilder builder;
+     builder.setChannelCount(2);
+     builder.setDirection(oboe::Direction::Output);
++    builder.setUsage(oboe::Usage::Game);
+     builder.setFormat(oboe::AudioFormat::I16);
+     streamCallback = std::make_shared<StreamCallback>(*this);
+     builder.setDataCallback(streamCallback);
+@@ -80,6 +81,7 @@
+             timeStretcher->setRate(1.0);
+             timeStretcher->setPitch(1.0);
+             lastStretchTempo = 1.0;
++            stretchWasActive = false;
+ 
+             // audioBufferSize is an int16 sample count (stereo interleaved). Reuse the
+             // same capacity for the float scratch buffers so even worst-case reads at
+@@ -153,6 +155,7 @@
+     stretchInputBuffer.reset();
+     stretchOutputBuffer.reset();
+     stretchBufferFrameCapacity = 0;
++    stretchWasActive = false;
+     errorIntegral = 0.0;
+     framesToSubmit = 0.0;
+ }
+@@ -221,26 +224,37 @@
+     }
+     if (timeStretcher) {
+         timeStretcher->clear();
++        timeStretcher->setTempo(1.0);
+         lastStretchTempo = 1.0;
+     }
++    stretchWasActive = false;
+ }
+ 
+ void Audio::updateTiming(int32_t newSampleRate, double newRefreshRate) {
+     AudioProcessingGate::ControlScope control(streamCallback->generation.processingGate());
+     LOGI("Audio timing update: sampleRate %d -> %d, refreshRate %f -> %f",
+          inputSampleRate, newSampleRate, contentRefreshRate, newRefreshRate);
++    if (newSampleRate <= 0 || !std::isfinite(newRefreshRate) || newRefreshRate <= 0.0) return;
++    const bool sampleRateChanged = inputSampleRate != newSampleRate;
+     inputSampleRate = newSampleRate;
+     contentRefreshRate = newRefreshRate;
+     if (stream != nullptr) {
+         baseConversionFactor = (double) inputSampleRate / stream->getSampleRate();
+     }
+-    if (timeStretcher) {
+-        timeStretcher->setSampleRate(inputSampleRate);
+-        timeStretcher->clear();
+-        lastStretchTempo = 1.0;
++    if (sampleRateChanged) {
++        // Old-rate PCM is not valid at the new rate. The render owner holds the
++        // processing gate and may retire it before new-rate samples arrive.
++        if (fifoBuffer) fifoBuffer->setReadCounter(fifoBuffer->getWriteCounter());
++        if (timeStretcher) {
++            timeStretcher->clear();
++            timeStretcher->setSampleRate(inputSampleRate);
++            timeStretcher->setTempo(1.0);
++            lastStretchTempo = 1.0;
++        }
++        stretchWasActive = false;
++        errorIntegral = 0.0;
++        framesToSubmit = 0.0;
+     }
+-    errorIntegral = 0.0;
+-    framesToSubmit = 0.0;
+ }
+ 
+ void Audio::setRequestedLatency(int32_t latencyMs) {
+@@ -273,9 +287,19 @@
+ void Audio::processAudioBlock(void* audioData, int32_t numFrames) {
+     const auto controls = callbackControls.snapshot();
+     const double playbackSpeed = controls.speed;
+-    double dynamicBufferFactor = computeDynamicBufferConversionFactor(0.001 * numFrames);
++    const double dynamicBufferFactor = computeDynamicBufferConversionFactor(
++        audioCallbackSeconds(numFrames, stream->getSampleRate()));
+     const bool stretchActive = controls.preservePitch && timeStretcher != nullptr &&
+         std::abs(playbackSpeed - 1.0) > kStretchBypassEpsilon;
++    if (stretchActive != stretchWasActive) {
++        // Pending stretched samples belong to the previous processing path.
++        // Never replay them after returning from the direct PCM path.
++        timeStretcher->clear();
++        if (stretchActive) timeStretcher->setTempo(playbackSpeed);
++        else timeStretcher->setTempo(1.0);
++        lastStretchTempo = stretchActive ? playbackSpeed : 1.0;
++        stretchWasActive = stretchActive;
++    }
+ 
+     // FIFO read rate covers sample-rate conversion, PI-controller buffer balancing, and
+     // tempo. Without stretching, resampling the oversized buffer down to numFrames yields
+@@ -284,13 +308,8 @@
+     // inputSampleRate -> stream->getSampleRate().
+     double fifoReadFactor = baseConversionFactor * dynamicBufferFactor * playbackSpeed;
+ 
+-    framesToSubmit += numFrames * fifoReadFactor;
+-    int32_t currentFramesToSubmit = std::round(framesToSubmit);
+-    framesToSubmit -= currentFramesToSubmit;
+-
+-    if (currentFramesToSubmit > stretchBufferFrameCapacity) {
+-        currentFramesToSubmit = stretchBufferFrameCapacity;
+-    }
++    int32_t currentFramesToSubmit = audioFrameBudget(
++        framesToSubmit, numFrames, fifoReadFactor, stretchBufferFrameCapacity);
+ 
+     fifoBuffer->readNow(temporaryAudioBuffer.get(), currentFramesToSubmit * 2);
+ 
+@@ -309,10 +328,8 @@
+         }
+         timeStretcher->putSamples(stretchInputBuffer.get(), currentFramesToSubmit);
+ 
+-        const int32_t wantedOutputFrames = std::min(
+-            (int32_t) std::round(currentFramesToSubmit / playbackSpeed),
+-            stretchBufferFrameCapacity
+-        );
++        const int32_t wantedOutputFrames = boundedAudioFrameCount(
++            currentFramesToSubmit / playbackSpeed, stretchBufferFrameCapacity);
+         const uint received = timeStretcher->receiveSamples(
+             stretchOutputBuffer.get(),
+             (uint) wantedOutputFrames
+@@ -360,8 +377,6 @@
+ 
+     double finalAdjustment = proportionalAdjustment + integralAdjustment;
+ 
+-    LOGD("Audio speed adjustments (p: %f) (i: %f)", proportionalAdjustment, integralAdjustment);
+-
+     return 1.0 - (finalAdjustment);
+ }
+ 
+diff --git a/src/main/cpp/audio.h b/src/main/cpp/audio.h
+--- a/src/main/cpp/audio.h
++++ b/src/main/cpp/audio.h
+@@ -77,7 +77,9 @@
+ 
+ private:
+     const double kp = 0.006;
+-    const double ki = 0.00002;
++    // Original tuning at 48 kHz: 0.00002 * 0.001 * 48000 per second.
++    // Preserve that response while integrating actual elapsed seconds at every rate.
++    const double ki = 0.00096;
+     const double maxp = 0.003;
+     const double maxi = 0.02;
+ 
+@@ -112,6 +114,7 @@
+     std::unique_ptr<float[]> stretchOutputBuffer;
+     int32_t stretchBufferFrameCapacity = 0;
+     double lastStretchTempo = 1.0;
++    bool stretchWasActive = false;
+ };
+ 
+ } // namespace libretrodroid
+diff --git a/src/main/cpp/audiocallbackcontrols.h b/src/main/cpp/audiocallbackcontrols.h
+--- a/src/main/cpp/audiocallbackcontrols.h
++++ b/src/main/cpp/audiocallbackcontrols.h
+@@ -43,6 +43,30 @@
+     std::atomic<bool> preservePitch{false};
+ };
+ 
++// Convert actual sink frames to elapsed seconds, independent of burst size or rate.
++inline double audioCallbackSeconds(int32_t frames, int32_t sampleRate) noexcept {
++    return frames > 0 && sampleRate > 0 ? static_cast<double>(frames) / sampleRate : 0.0;
++}
++
++// Bound BEFORE converting a double to an integer. A corrupt control or unusual
++// callback size must not create a negative/overflowed FIFO read or SoundTouch count.
++inline int32_t boundedAudioFrameCount(double wanted, int32_t capacity) noexcept {
++    if (capacity <= 0 || !std::isfinite(wanted) || wanted <= 0.0) return 0;
++    return static_cast<int32_t>(std::min(std::round(wanted), static_cast<double>(capacity)));
++}
++
++inline int32_t audioFrameBudget(double& phase, int32_t outputFrames, double factor, int32_t capacity) noexcept {
++    const double total = phase + outputFrames * factor;
++    if (outputFrames <= 0 || factor <= 0.0 || !std::isfinite(total) || capacity <= 0) {
++        phase = 0.0;
++        return 0;
++    }
++    const double rounded = std::round(total);
++    // Keep only fractional debt; the ring has finite capacity.
++    phase = total - rounded;
++    return boundedAudioFrameCount(rounded, capacity);
++}
++
+ // Apply a single callback's volume after resampling. Muting still consumes the
+ // same audio and preserves the timing controller and time-stretcher state.
+ inline void applyAudioCallbackVolume(int16_t* output, int32_t frames, float volume) {

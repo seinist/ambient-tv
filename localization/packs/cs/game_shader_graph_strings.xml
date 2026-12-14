@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Tento filtr vyžaduje nativní výstup Vulkan. Dokud není aktivní, zobrazuje se původní obraz.</string>
+    <string name="game_shader_hdr_guided">Experimentální rekonstrukce řízená HDR. Původní barvy HDR zůstávají samostatnou referencí; model nebyl nativně trénován na HDR.</string>
+    <string name="game_shader_pack_pixel_accurate">Škálování s přesností na pixel</string>
+    <string name="game_shader_pack_pixel_art">Upscalery pixelové grafiky</string>
+    <string name="game_shader_pack_general">Obecné a 3D upscalery</string>
+    <string name="game_shader_pack_neural">Neuronové upscalery</string>
+    <string name="game_shader_pack_interpolation">Interpolace</string>
+    <string name="game_shader_pack_classic">Klasické pixelové filtry</string>
+    <string name="game_shader_pack_vulkan_only">Pouze Vulkan</string>
+    <string name="game_shader_pack_optional">Volitelné</string>
+    <string name="game_shader_pack_test_output">Otestovat výstup Vulkan</string>
+    <string name="game_shader_pack_test_output_hint">Pokračujte ve hře a otestujte vybraný filtr před zapnutím celoobrazovkového výstupu.</string>
+    <string name="game_shader_pack_use_native">Použít výstup Vulkan</string>
+    <string name="game_shader_pack_use_native_hint">Po obnovení přehrávání zobrazí ověřený nativní filtr na celé obrazovce.</string>
+    <string name="game_shader_pack_native_unavailable">Nativní výstup není pro aktuální filtr a nastavení obrazovky dostupný.</string>
+</resources>

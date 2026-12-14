@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_tab_gamepad">Gamepad</string>
+    <string name="companion_gamepad_title">Gamecontroller</string>
+    <string name="companion_gamepad_back">Terug naar tv-afstandsbediening</string>
+    <string name="companion_gamepad_player">Speler %1$d · Verbonden</string>
+    <string name="companion_gamepad_menu">Gamemenu</string>
+    <string name="companion_gamepad_no_game">Start een game op de tv.</string>
+    <string name="companion_gamepad_not_claimed">Geen speler toegewezen. Controleer de spelertoewijzingen op de tv.</string>
+    <string name="companion_gamepad_paused">Game gepauzeerd. Hervat vanuit het gamemenu.</string>
+    <string name="companion_gamepad_claim">Controller verbinden</string>
+    <string name="companion_gamepad_input_pad">Gamepad</string>
+    <string name="companion_gamepad_input_touch">Aanraken / stylus</string>
+    <string name="companion_gamepad_input_mouse">Muis</string>
+    <string name="companion_gamepad_input_gun">Lichtpistool</string>
+    <string name="companion_gamepad_region_full">Volledig beeld</string>
+    <string name="companion_gamepad_region_lower">Onderste scherm</string>
+    <string name="companion_gamepad_region_upper">Bovenste scherm</string>
+    <string name="companion_gamepad_region_left">Linkerscherm</string>
+    <string name="companion_gamepad_region_right">Rechterscherm</string>
+    <string name="companion_gamepad_motion_on">Beweging aan</string>
+    <string name="companion_gamepad_motion_off">Beweging uit</string>
+    <string name="companion_gamepad_reload">Herladen</string>
+    <string name="companion_gamepad_touch_hint">Tik of sleep om de game te bedienen</string>
+    <string name="companion_gamepad_mouse_hint">Sleep om te bewegen · Tik om te klikken</string>
+    <string name="companion_gamepad_gun_hint">Richt en tik om te schieten</string>
+</resources>

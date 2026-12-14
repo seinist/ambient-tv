@@ -80,11 +80,14 @@ class LocalNetworkAccessTest {
             filesEnabled = false
         }
         val source = FileSource(id = "local", name = "Local", kind = "local",
-            treeUri = "content://documents/tree/primary%3AROMs", showInFiles = false).validated()
+            treeUri = "content://com.android.externalstorage.documents/tree/primary%3AROMs",
+            showInFiles = false)
         preferences.fileSources = listOf(source)
         preferences.gameLibraryFolders = listOf(GameLibraryFolder(sourceId = source.id, path = "ROMs"))
+        // Prove the valid local source actually participates in connectivity
+        // selection, rather than passing because an invalid source was discarded.
         assertEquals(listOf(source.id), preferences.activeConnectivityFileSources().map { it.id })
-        assertFalse(source.network)
+        assertFalse(preferences.activeConnectivityFileSources().single().network)
         assertFalse(LocalNetworkAccess.hasConfiguredService(preferences))
     }
 }
