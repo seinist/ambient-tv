@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Nincs telepítve (nem kompatibilis vagy sérült): %1$s</string>
     <string name="module_settings_file_invalid">Ez a fájl nem ehhez az alkalmazáshoz aláírt rendszerkönyvtár-csomag.</string>
     <string name="module_settings_installed_local">Fájlból telepítve: %1$d. verzió</string>
+    <string name="module_state_pending_restart">Telepítve – újraindítás után aktív</string>
+    <string name="module_settings_restart_now">Újraindítás most</string>
+    <string name="module_required_intro">A(z) %1$s működéséhez a(z) %2$s rendszerkönyvtár szükséges. Itt telepítheti; újraindítás után a(z) %1$s elérhető lesz.</string>
+    <string name="module_required_status">Rendszerkönyvtár szükséges</string>
+    <string name="notice_module_installed">%1$s telepítve – az alkalmazás újraindítása után aktív.</string>
 </resources>

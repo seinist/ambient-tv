@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Yüklenmedi (uyumsuz veya hasarlı): %1$s</string>
     <string name="module_settings_file_invalid">Bu dosya, bu uygulama için imzalanmış bir sistem kütüphanesi paketi değil.</string>
     <string name="module_settings_installed_local">Dosyadan yüklendi: sürüm %1$d</string>
+    <string name="module_state_pending_restart">Yüklendi – yeniden başlatmadan sonra etkin</string>
+    <string name="module_settings_restart_now">Şimdi yeniden başlat</string>
+    <string name="module_required_intro">%1$s için %2$s sistem kitaplığı gerekiyor. Buradan yükleyin; yeniden başlattıktan sonra %1$s kullanılabilir.</string>
+    <string name="module_required_status">Sistem kitaplığı gerekiyor</string>
+    <string name="notice_module_installed">%1$s yüklendi – uygulama yeniden başlatıldıktan sonra etkin.</string>
 </resources>

@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">未安裝（不相容或已損毀）：%1$s</string>
     <string name="module_settings_file_invalid">此檔案不是為此應用程式簽署的系統程式庫套件。</string>
     <string name="module_settings_installed_local">已從檔案安裝：版本 %1$d</string>
+    <string name="module_state_pending_restart">已安裝 – 重新啟動後生效</string>
+    <string name="module_settings_restart_now">立即重新啟動</string>
+    <string name="module_required_intro">%1$s 需要系統程式庫 %2$s。請在此安裝；重新啟動後即可使用 %1$s。</string>
+    <string name="module_required_status">需要系統程式庫</string>
+    <string name="notice_module_installed">已安裝 %1$s – 重新啟動應用程式後生效。</string>
 </resources>

@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Neinstalat (incompatibil sau deteriorat): %1$s</string>
     <string name="module_settings_file_invalid">Acest fișier nu este un pachet de biblioteci de sistem semnat pentru această aplicație.</string>
     <string name="module_settings_installed_local">Instalat din fișier: versiunea %1$d</string>
+    <string name="module_state_pending_restart">Instalat – activ după repornire</string>
+    <string name="module_settings_restart_now">Repornește acum</string>
+    <string name="module_required_intro">%1$s are nevoie de biblioteca de sistem %2$s. Instaleaz-o aici; %1$s va fi disponibil după repornire.</string>
+    <string name="module_required_status">Necesită o bibliotecă de sistem</string>
+    <string name="notice_module_installed">%1$s instalat – activ după repornirea aplicației.</string>
 </resources>

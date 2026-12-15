@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Nie zainstalowano (niezgodne lub uszkodzone): %1$s</string>
     <string name="module_settings_file_invalid">Ten plik nie jest pakietem bibliotek systemowych podpisanym dla tej aplikacji.</string>
     <string name="module_settings_installed_local">Zainstalowano z pliku: wersja %1$d</string>
+    <string name="module_state_pending_restart">Zainstalowano – aktywne po ponownym uruchomieniu</string>
+    <string name="module_settings_restart_now">Uruchom ponownie teraz</string>
+    <string name="module_required_intro">%1$s wymaga biblioteki systemowej %2$s. Zainstaluj ją tutaj; po ponownym uruchomieniu %1$s będzie dostępne.</string>
+    <string name="module_required_status">Wymaga biblioteki systemowej</string>
+    <string name="notice_module_installed">Zainstalowano %1$s – aktywne po ponownym uruchomieniu aplikacji.</string>
 </resources>

@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Chưa cài đặt (không tương thích hoặc bị hỏng): %1$s</string>
     <string name="module_settings_file_invalid">Tệp này không phải gói thư viện hệ thống được ký cho ứng dụng này.</string>
     <string name="module_settings_installed_local">Đã cài đặt từ tệp: phiên bản %1$d</string>
+    <string name="module_state_pending_restart">Đã cài đặt – hoạt động sau khi khởi động lại</string>
+    <string name="module_settings_restart_now">Khởi động lại ngay</string>
+    <string name="module_required_intro">%1$s cần thư viện hệ thống %2$s. Hãy cài đặt tại đây; %1$s sẽ dùng được sau khi khởi động lại.</string>
+    <string name="module_required_status">Cần thư viện hệ thống</string>
+    <string name="notice_module_installed">Đã cài đặt %1$s – hoạt động sau khi khởi động lại ứng dụng.</string>
 </resources>

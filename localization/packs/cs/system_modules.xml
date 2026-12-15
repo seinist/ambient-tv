@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Nenainstalováno (nekompatibilní nebo poškozené): %1$s</string>
     <string name="module_settings_file_invalid">Tento soubor není balíček systémových knihoven podepsaný pro tuto aplikaci.</string>
     <string name="module_settings_installed_local">Nainstalováno ze souboru: verze %1$d</string>
+    <string name="module_state_pending_restart">Nainstalováno – aktivní po restartu</string>
+    <string name="module_settings_restart_now">Restartovat nyní</string>
+    <string name="module_required_intro">%1$s potřebuje systémovou knihovnu %2$s. Nainstalujte ji zde; po restartu bude %1$s k dispozici.</string>
+    <string name="module_required_status">Vyžaduje systémovou knihovnu</string>
+    <string name="notice_module_installed">%1$s nainstalováno – aktivní po restartu aplikace.</string>
 </resources>

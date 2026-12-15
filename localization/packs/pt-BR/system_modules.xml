@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Não instalado (incompatível ou danificado): %1$s</string>
     <string name="module_settings_file_invalid">Este arquivo não é um pacote de bibliotecas do sistema assinado para este app.</string>
     <string name="module_settings_installed_local">Instalado a partir de arquivo: versão %1$d</string>
+    <string name="module_state_pending_restart">Instalado – ativo após reiniciar</string>
+    <string name="module_settings_restart_now">Reiniciar agora</string>
+    <string name="module_required_intro">%1$s precisa da biblioteca do sistema %2$s. Instale-a aqui; %1$s ficará disponível após reiniciar.</string>
+    <string name="module_required_status">Precisa de uma biblioteca do sistema</string>
+    <string name="notice_module_installed">%1$s instalado – ativo após reiniciar o app.</string>
 </resources>

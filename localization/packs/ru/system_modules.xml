@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Не установлено (несовместимо или повреждено): %1$s</string>
     <string name="module_settings_file_invalid">Этот файл не является пакетом системных библиотек, подписанным для этого приложения.</string>
     <string name="module_settings_installed_local">Установлено из файла: версия %1$d</string>
+    <string name="module_state_pending_restart">Установлено – активно после перезапуска</string>
+    <string name="module_settings_restart_now">Перезапустить сейчас</string>
+    <string name="module_required_intro">Для %1$s нужна системная библиотека %2$s. Установите её здесь; после перезапуска %1$s станет доступен.</string>
+    <string name="module_required_status">Нужна системная библиотека</string>
+    <string name="notice_module_installed">%1$s установлено – активно после перезапуска приложения.</string>
 </resources>

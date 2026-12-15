@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Tidak dipasang (tidak kompatibel atau rusak): %1$s</string>
     <string name="module_settings_file_invalid">File ini bukan paket pustaka sistem yang ditandatangani untuk aplikasi ini.</string>
     <string name="module_settings_installed_local">Dipasang dari file: versi %1$d</string>
+    <string name="module_state_pending_restart">Terpasang – aktif setelah mulai ulang</string>
+    <string name="module_settings_restart_now">Mulai ulang sekarang</string>
+    <string name="module_required_intro">%1$s memerlukan pustaka sistem %2$s. Pasang di sini; %1$s tersedia setelah mulai ulang.</string>
+    <string name="module_required_status">Memerlukan pustaka sistem</string>
+    <string name="notice_module_installed">%1$s terpasang – aktif setelah aplikasi dimulai ulang.</string>
 </resources>

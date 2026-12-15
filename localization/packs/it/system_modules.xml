@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Non installato (incompatibile o danneggiato): %1$s</string>
     <string name="module_settings_file_invalid">Questo file non è un pacchetto di librerie di sistema firmato per questa app.</string>
     <string name="module_settings_installed_local">Installato da file: versione %1$d</string>
+    <string name="module_state_pending_restart">Installato – attivo dopo il riavvio</string>
+    <string name="module_settings_restart_now">Riavvia ora</string>
+    <string name="module_required_intro">%1$s richiede la libreria di sistema %2$s. Installala qui; %1$s sarà disponibile dopo un riavvio.</string>
+    <string name="module_required_status">Richiede una libreria di sistema</string>
+    <string name="notice_module_installed">%1$s installato – attivo dopo il riavvio dell\'app.</string>
 </resources>

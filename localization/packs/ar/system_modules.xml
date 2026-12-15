@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">لم يُثبَّت (غير متوافق أو تالف): %1$s</string>
     <string name="module_settings_file_invalid">هذا الملف ليس حزمة مكتبات نظام موقّعة لهذا التطبيق.</string>
     <string name="module_settings_installed_local">تم التثبيت من ملف: الإصدار %1$d</string>
+    <string name="module_state_pending_restart">مثبّت – يعمل بعد إعادة التشغيل</string>
+    <string name="module_settings_restart_now">إعادة التشغيل الآن</string>
+    <string name="module_required_intro">يحتاج %1$s إلى مكتبة النظام %2$s. ثبّتها هنا؛ يصبح %1$s متاحًا بعد إعادة التشغيل.</string>
+    <string name="module_required_status">يحتاج إلى مكتبة نظام</string>
+    <string name="notice_module_installed">تم تثبيت %1$s – يعمل بعد إعادة تشغيل التطبيق.</string>
 </resources>

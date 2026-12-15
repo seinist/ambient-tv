@@ -222,8 +222,10 @@ internal object SystemModuleHost {
             transfer.check()
             session.runtime.matchesHost(module, it)
         })?.build
-        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
+        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED)) {
             markChanged(module, old, result)
+            announceInstalled(listOf(module))
+        }
         result
     }
 
@@ -236,8 +238,10 @@ internal object SystemModuleHost {
         val result = transport.install(session.store, module, tag, validateCandidate = {
             session.runtime.validateCandidate(module, it)
         }, compatible = { session.runtime.matchesHost(module, it) })?.build
-        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
+        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED)) {
             markChanged(module, old, result)
+            announceInstalled(listOf(module))
+        }
         return result
     }
 
@@ -263,6 +267,7 @@ internal object SystemModuleHost {
      */
     fun installLocalBundle(file: File, check: () -> Unit = {}): List<SystemModuleLocalResult> {
         val context = checkNotNull(app) { "System module host not initialized" }
+        val changed = mutableListOf<SystemModule>()
         return SystemModuleLocalBundle.open(file, trust(context)).use { bundle ->
             val modules = bundle.modules(supported)
             if (modules.isEmpty()) throw SystemModuleTrustException("Bundle contains no module of this app")
@@ -275,8 +280,10 @@ internal object SystemModuleHost {
                             validateCandidate = { session.runtime.validateCandidate(module, it) },
                             compatible = { session.runtime.matchesHost(module, it) },
                         ) { build -> bundle.open(build) }?.build
-                        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
+                        if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED)) {
                             markChanged(module, old, result)
+                            changed += module
+                        }
                         SystemModuleLocalResult(module, result, failed = false)
                     }.getOrElse { error ->
                         if (error is kotlinx.coroutines.CancellationException) throw error
@@ -285,7 +292,27 @@ internal object SystemModuleHost {
                     }
                 }
             }
-        }
+        }.also { announceInstalled(changed) }
+    }
+
+    /**
+     * One app message per install action, also when the dialog is already closed: which system
+     * libraries were installed and that they take effect after a restart (never hot-enabled).
+     */
+    private fun announceInstalled(modules: List<SystemModule>) {
+        val context = app ?: return
+        if (modules.isEmpty()) return
+        val shaders = runCatching { context.getString(com.ambient.tv.R.string.module_settings_shaders) }
+            .getOrDefault(SystemModule.SHADERS.id)
+        com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+            key = "modules:installed",
+            title = com.ambient.tv.R.string.module_settings_title,
+            message = com.ambient.tv.R.string.notice_module_installed,
+            args = listOf(modules.joinToString(", ") { it.displayName(shaders) }),
+            phase = com.ambient.tv.notifications.NoticePhase.SUCCESS,
+            kind = com.ambient.tv.notifications.NoticeKind.SETTINGS,
+            interruptPlayback = false,
+        ))
     }
 
     /** Whether the selected package of [module] came from a local bundle. */
@@ -293,6 +320,8 @@ internal object SystemModuleHost {
         runCatching { session.store.selectedTag(module)?.let(SystemModuleChannel::isLocalTag) == true }.getOrDefault(false)
 
     private fun markChanged(module: SystemModule, old: SystemModuleBuild?, new: SystemModuleBuild?) {
+        timber.log.Timber.i("System library %s: version %s -> %s (%s), active after restart", module.id,
+            old?.version ?: "none", new?.version ?: "none", new?.let { "${it.abi}/${it.profile}" } ?: "removed")
         // If the previous selection has not been loaded, never activate the
         // new version mid-process. Bundled/no-payload selection remains safe.
         if (!processSelections.containsKey(module)) {
@@ -320,6 +349,13 @@ internal object SystemModuleHost {
                         if (SystemModuleAvailability.bundled(module)) null
                         else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
                     } else session.runtime.load(module, pkg)
+                }.also { selection ->
+                    // One line per engine and process: which library this process runs (or why none).
+                    selection.onSuccess { loaded ->
+                        timber.log.Timber.i("System library %s: %s", module.id,
+                            loaded?.let { "loaded version ${it.build.version} (${it.build.abi}/${it.build.profile})" }
+                                ?: if (SystemModuleAvailability.bundled(module)) "using the APK's own copy" else "not installed")
+                    }.onFailure { timber.log.Timber.w(it, "System library %s not loaded", module.id) }
                 }
             }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
         }

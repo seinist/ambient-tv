@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Δεν εγκαταστάθηκε (μη συμβατό ή κατεστραμμένο): %1$s</string>
     <string name="module_settings_file_invalid">Αυτό το αρχείο δεν είναι πακέτο βιβλιοθηκών συστήματος υπογεγραμμένο για αυτήν την εφαρμογή.</string>
     <string name="module_settings_installed_local">Εγκαταστάθηκε από αρχείο: έκδοση %1$d</string>
+    <string name="module_state_pending_restart">Εγκαταστάθηκε – ενεργό μετά από επανεκκίνηση</string>
+    <string name="module_settings_restart_now">Επανεκκίνηση τώρα</string>
+    <string name="module_required_intro">Το %1$s χρειάζεται τη βιβλιοθήκη συστήματος %2$s. Εγκαταστήστε την εδώ· το %1$s θα είναι διαθέσιμο μετά από επανεκκίνηση.</string>
+    <string name="module_required_status">Χρειάζεται βιβλιοθήκη συστήματος</string>
+    <string name="notice_module_installed">Το %1$s εγκαταστάθηκε – ενεργό μετά την επανεκκίνηση της εφαρμογής.</string>
 </resources>

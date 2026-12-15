@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">インストールされていません（互換性なし、または破損）：%1$s</string>
     <string name="module_settings_file_invalid">このファイルは、このアプリ用に署名されたシステムライブラリのパッケージではありません。</string>
     <string name="module_settings_installed_local">ファイルからインストール済み：バージョン %1$d</string>
+    <string name="module_state_pending_restart">インストール済み – 再起動後に有効</string>
+    <string name="module_settings_restart_now">今すぐ再起動</string>
+    <string name="module_required_intro">%1$s にはシステムライブラリ %2$s が必要です。ここでインストールしてください。再起動後に %1$s を利用できます。</string>
+    <string name="module_required_status">システムライブラリが必要</string>
+    <string name="notice_module_installed">%1$s をインストールしました – アプリの再起動後に有効になります。</string>
 </resources>

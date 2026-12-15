@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Nicht installiert (inkompatibel oder beschädigt): %1$s</string>
     <string name="module_settings_file_invalid">Diese Datei ist kein für diese App signiertes Systembibliotheken-Paket.</string>
     <string name="module_settings_installed_local">Aus Datei installiert: Version %1$d</string>
+    <string name="module_state_pending_restart">Installiert – aktiv nach einem Neustart</string>
+    <string name="module_settings_restart_now">Jetzt neu starten</string>
+    <string name="module_required_intro">%1$s braucht die Systembibliothek %2$s. Installiere sie hier; nach einem Neustart steht %1$s zur Verfügung.</string>
+    <string name="module_required_status">Systembibliothek nötig</string>
+    <string name="notice_module_installed">%1$s installiert – aktiv nach einem Neustart der App.</string>
 </resources>

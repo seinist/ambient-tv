@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Not installed (incompatible or damaged): %1$s</string>
     <string name="module_settings_file_invalid">This file is not a system library bundle signed for this app.</string>
     <string name="module_settings_installed_local">Installed from file: version %1$d</string>
+    <string name="module_state_pending_restart">Installed – active after a restart</string>
+    <string name="module_settings_restart_now">Restart now</string>
+    <string name="module_required_intro">%1$s needs the system library %2$s. Install it here; %1$s is available after a restart.</string>
+    <string name="module_required_status">Needs a system library</string>
+    <string name="notice_module_installed">%1$s installed – active after restarting the app.</string>
 </resources>

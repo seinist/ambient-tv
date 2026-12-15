@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">설치되지 않음(호환되지 않거나 손상됨): %1$s</string>
     <string name="module_settings_file_invalid">이 파일은 이 앱용으로 서명된 시스템 라이브러리 패키지가 아닙니다.</string>
     <string name="module_settings_installed_local">파일에서 설치됨: 버전 %1$d</string>
+    <string name="module_state_pending_restart">설치됨 – 다시 시작한 후 활성화</string>
+    <string name="module_settings_restart_now">지금 다시 시작</string>
+    <string name="module_required_intro">%1$s에는 시스템 라이브러리 %2$s이(가) 필요합니다. 여기에서 설치하세요. 다시 시작하면 %1$s을(를) 사용할 수 있습니다.</string>
+    <string name="module_required_status">시스템 라이브러리 필요</string>
+    <string name="notice_module_installed">%1$s 설치됨 – 앱을 다시 시작한 후 활성화됩니다.</string>
 </resources>

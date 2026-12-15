@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">Niet geïnstalleerd (incompatibel of beschadigd): %1$s</string>
     <string name="module_settings_file_invalid">Dit bestand is geen voor deze app ondertekend pakket met systeembibliotheken.</string>
     <string name="module_settings_installed_local">Geïnstalleerd vanuit bestand: versie %1$d</string>
+    <string name="module_state_pending_restart">Geïnstalleerd – actief na herstart</string>
+    <string name="module_settings_restart_now">Nu herstarten</string>
+    <string name="module_required_intro">%1$s heeft de systeembibliotheek %2$s nodig. Installeer die hier; na een herstart is %1$s beschikbaar.</string>
+    <string name="module_required_status">Systeembibliotheek nodig</string>
+    <string name="notice_module_installed">%1$s geïnstalleerd – actief na het herstarten van de app.</string>
 </resources>

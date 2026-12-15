@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">ไม่ได้ติดตั้ง (เข้ากันไม่ได้หรือเสียหาย): %1$s</string>
     <string name="module_settings_file_invalid">ไฟล์นี้ไม่ใช่แพ็กเกจไลบรารีระบบที่ลงนามสำหรับแอปนี้</string>
     <string name="module_settings_installed_local">ติดตั้งจากไฟล์แล้ว: เวอร์ชัน %1$d</string>
+    <string name="module_state_pending_restart">ติดตั้งแล้ว – ใช้งานได้หลังรีสตาร์ต</string>
+    <string name="module_settings_restart_now">รีสตาร์ตเดี๋ยวนี้</string>
+    <string name="module_required_intro">%1$s ต้องใช้ไลบรารีระบบ %2$s ติดตั้งได้ที่นี่ หลังรีสตาร์ตจะใช้ %1$s ได้</string>
+    <string name="module_required_status">ต้องใช้ไลบรารีระบบ</string>
+    <string name="notice_module_installed">ติดตั้ง %1$s แล้ว – ใช้งานได้หลังรีสตาร์ตแอป</string>
 </resources>

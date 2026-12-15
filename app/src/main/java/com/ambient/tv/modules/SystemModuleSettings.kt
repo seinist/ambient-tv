@@ -8,7 +8,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.ambient.tv.R
-import com.ambient.tv.ui.common.SettingsNavigationRow
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.data.files.TextFileImporter
@@ -43,19 +42,20 @@ private fun isModuleBundle(entry: com.ambient.tv.data.files.FileEntry): Boolean 
     entry.name.startsWith("ambient-tv-modules-") && entry.name.endsWith(".zip", ignoreCase = true) &&
         entry.size in 0..SystemModuleLocalBundle.MAX_BUNDLE_BYTES
 
+/**
+ * Install, update, roll back or remove system libraries. With [only] the dialog handles that one
+ * library, e.g. from "Add system" for a system whose engine is missing ([forSystem] names it).
+ */
 @Composable
-internal fun SystemModuleSettingsCard() {
-    var open by remember { mutableStateOf(false) }
-    SettingsNavigationRow(title = stringResource(R.string.module_settings_title), onClick = { open = true })
-    if (open) ModuleDialog { open = false }
-}
-
-@Composable
-private fun ModuleDialog(dismiss: () -> Unit) {
+internal fun SystemModuleDialog(
+    only: SystemModule? = null,
+    forSystem: com.ambient.tv.ui.common.MediaSystem? = null,
+    dismiss: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val states by SystemModuleAvailability.states.collectAsState()
-    val modules = remember { SystemModuleHost.supported.sortedBy { it.id } }
-    var selected by remember { mutableStateOf(modules.first()) }
+    val modules = remember(only) { only?.let { listOf(it) } ?: SystemModuleHost.supported.sortedBy { it.id } }
+    var selected by remember(only) { mutableStateOf(modules.first()) }
     var installed by remember { mutableStateOf<SystemModuleBuild?>(null) }
     var busy by remember { mutableStateOf(true) }
     var notice by remember { mutableStateOf<Int?>(null) }
@@ -117,18 +117,8 @@ private fun ModuleDialog(dismiss: () -> Unit) {
         }
     }
 
-    val moduleNames = mapOf(
-        SystemModule.SHADERS to stringResource(R.string.module_settings_shaders),
-        SystemModule.PROJECTM to "ProjectM",
-        SystemModule.MPV to "MPV",
-        SystemModule.VLC to "VLC",
-        SystemModule.SPOTIFY to "Spotify (Rusty)",
-        SystemModule.MONOGRAM to "Monogram",
-        SystemModule.SMARTTUBE to "SmartTube",
-        SystemModule.LIBRETRODROID to "LibretroDroid",
-        SystemModule.MOONLIGHT to "Moonlight",
-        SystemModule.SVP to "SVP",
-    )
+    val shadersLabel = stringResource(R.string.module_settings_shaders)
+    val moduleNames = SystemModule.entries.associateWith { it.displayName(shadersLabel) }
     val fileInstalledText = stringResource(R.string.module_settings_file_installed)
     val fileFailedText = stringResource(R.string.module_settings_file_failed)
     val fileRestartText = stringResource(R.string.module_settings_restart)
@@ -217,8 +207,10 @@ private fun ModuleDialog(dismiss: () -> Unit) {
     }
 
     AppDialog(onDismiss = { if (!busy) dismiss() else transfer?.cancel() }, title = stringResource(R.string.module_settings_title), content = {
-        Text(stringResource(R.string.module_settings_description))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(forSystem?.let {
+            stringResource(R.string.module_required_intro, com.ambient.tv.ui.common.systemName(it), moduleNames.getValue(selected))
+        } ?: stringResource(R.string.module_settings_description))
+        if (modules.size > 1) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             modules.forEach { module ->
                 TvActionButton(
                     text = moduleNames[module] ?: module.id,
@@ -230,16 +222,23 @@ private fun ModuleDialog(dismiss: () -> Unit) {
             stringResource(if (installedLocal) R.string.module_settings_installed_local else R.string.module_settings_installed, it.version)
         } ?: stringResource(R.string.module_settings_no_override))
         val status = states.getValue(selected)
-        val stateLabel = when (status.runtime) {
+        val stateLabel = when {
+            // Installed in this process: the engine starts with the next process, not now.
+            SystemModuleRequirements.waitsForRestart(selected) -> R.string.module_state_pending_restart
+            else -> when (status.runtime) {
             ModuleRuntimeState.MISSING -> R.string.module_state_missing
             ModuleRuntimeState.BUNDLED_UNVERIFIED -> R.string.module_state_bundled
             ModuleRuntimeState.EXTERNAL_UNVERIFIED -> R.string.module_state_external
             ModuleRuntimeState.ACTIVE_BUNDLED -> R.string.module_state_active_bundled
             ModuleRuntimeState.ACTIVE_EXTERNAL -> R.string.module_state_active_external
             ModuleRuntimeState.FAILED -> R.string.module_state_failed
+            }
         }
         Text(stringResource(stateLabel), style = MaterialTheme.typography.bodyMedium)
         if (status.restartRequired) Text(stringResource(R.string.module_settings_restart))
+        // Closing the app is no restart while background playback keeps the process alive.
+        if (states.values.any { it.restartRequired }) TvActionButton(text = stringResource(R.string.module_settings_restart_now),
+            enabled = !busy, onClick = { com.ambient.tv.util.AppRestart.restart(context, "apply system library changes") })
         if (status.selectionError) Text(stringResource(R.string.module_settings_error))
         if (status.incompatibleSelection) Text(stringResource(R.string.module_settings_incompatible_selection), style = MaterialTheme.typography.bodySmall)
         if (selected == SystemModule.SPOTIFY) Text(stringResource(R.string.module_settings_spotify_experimental), style = MaterialTheme.typography.bodySmall)

@@ -40,4 +40,9 @@
     <string name="module_settings_file_failed">未安装（不兼容或已损坏）：%1$s</string>
     <string name="module_settings_file_invalid">此文件不是为此应用签名的系统库软件包。</string>
     <string name="module_settings_installed_local">已从文件安装：版本 %1$d</string>
+    <string name="module_state_pending_restart">已安装 – 重启后生效</string>
+    <string name="module_settings_restart_now">立即重启</string>
+    <string name="module_required_intro">%1$s 需要系统库 %2$s。请在此安装；重启后即可使用 %1$s。</string>
+    <string name="module_required_status">需要系统库</string>
+    <string name="notice_module_installed">已安装 %1$s – 重启应用后生效。</string>
 </resources>
