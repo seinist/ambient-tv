@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s にはシステムライブラリ %2$s が必要です。ここでインストールしてください。再起動後に %1$s を利用できます。</string>
     <string name="module_required_status">システムライブラリが必要</string>
     <string name="notice_module_installed">%1$s をインストールしました – アプリの再起動後に有効になります。</string>
+    <string name="module_restart_prompt_title">アプリを再起動しますか？</string>
+    <string name="module_restart_later">後で</string>
 </resources>

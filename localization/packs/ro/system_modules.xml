@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s are nevoie de biblioteca de sistem %2$s. Instaleaz-o aici; %1$s va fi disponibil după repornire.</string>
     <string name="module_required_status">Necesită o bibliotecă de sistem</string>
     <string name="notice_module_installed">%1$s instalat – activ după repornirea aplicației.</string>
+    <string name="module_restart_prompt_title">Repornești aplicația?</string>
+    <string name="module_restart_later">Mai târziu</string>
 </resources>

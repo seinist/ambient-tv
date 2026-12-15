@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s braucht die Systembibliothek %2$s. Installiere sie hier; nach einem Neustart steht %1$s zur Verfügung.</string>
     <string name="module_required_status">Systembibliothek nötig</string>
     <string name="notice_module_installed">%1$s installiert – aktiv nach einem Neustart der App.</string>
+    <string name="module_restart_prompt_title">App neu starten?</string>
+    <string name="module_restart_later">Später</string>
 </resources>

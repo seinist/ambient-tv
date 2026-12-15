@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s heeft de systeembibliotheek %2$s nodig. Installeer die hier; na een herstart is %1$s beschikbaar.</string>
     <string name="module_required_status">Systeembibliotheek nodig</string>
     <string name="notice_module_installed">%1$s geïnstalleerd – actief na het herstarten van de app.</string>
+    <string name="module_restart_prompt_title">App herstarten?</string>
+    <string name="module_restart_later">Later</string>
 </resources>

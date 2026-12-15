@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s için %2$s sistem kitaplığı gerekiyor. Buradan yükleyin; yeniden başlattıktan sonra %1$s kullanılabilir.</string>
     <string name="module_required_status">Sistem kitaplığı gerekiyor</string>
     <string name="notice_module_installed">%1$s yüklendi – uygulama yeniden başlatıldıktan sonra etkin.</string>
+    <string name="module_restart_prompt_title">Uygulama yeniden başlatılsın mı?</string>
+    <string name="module_restart_later">Daha sonra</string>
 </resources>

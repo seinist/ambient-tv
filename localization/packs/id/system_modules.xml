@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s memerlukan pustaka sistem %2$s. Pasang di sini; %1$s tersedia setelah mulai ulang.</string>
     <string name="module_required_status">Memerlukan pustaka sistem</string>
     <string name="notice_module_installed">%1$s terpasang – aktif setelah aplikasi dimulai ulang.</string>
+    <string name="module_restart_prompt_title">Mulai ulang aplikasi?</string>
+    <string name="module_restart_later">Nanti</string>
 </resources>

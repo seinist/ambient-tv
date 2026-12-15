@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s को सिस्टम लाइब्रेरी %2$s चाहिए। इसे यहाँ इंस्टॉल करें; रीस्टार्ट के बाद %1$s उपलब्ध होगा।</string>
     <string name="module_required_status">सिस्टम लाइब्रेरी चाहिए</string>
     <string name="notice_module_installed">%1$s इंस्टॉल हो गया – ऐप रीस्टार्ट करने के बाद सक्रिय।</string>
+    <string name="module_restart_prompt_title">ऐप रीस्टार्ट करें?</string>
+    <string name="module_restart_later">बाद में</string>
 </resources>

@@ -3,6 +3,9 @@ package com.ambient.tv.modules
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -10,6 +13,7 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
+import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.data.files.TextFileImporter
 import com.ambient.tv.util.runBestEffort
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +67,8 @@ internal fun SystemModuleDialog(
     var installedLocal by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var fileSummary by remember { mutableStateOf<String?>(null) }
+    // Names of the libraries just installed: asks right away to restart, which activates them.
+    var restartPrompt by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val importer = remember(context) {
         EntryPointAccessors.fromApplication(context.applicationContext, SystemModuleFileEntryPoint::class.java).textFileImporter()
@@ -90,6 +96,9 @@ internal fun SystemModuleDialog(
         }
     }
 
+    val shadersLabel = stringResource(R.string.module_settings_shaders)
+    val moduleNames = SystemModule.entries.associateWith { it.displayName(shadersLabel) }
+
     fun action(download: SystemModuleDownload? = null, block: (SystemModule) -> Boolean) {
         if (busy) return
         val module = selected
@@ -106,6 +115,9 @@ internal fun SystemModuleDialog(
                     SystemModuleAvailability.state(module).restartRequired -> R.string.module_settings_restart
                     else -> R.string.module_settings_unchanged
                 }
+                // A download that changed the selection; rollback and removal keep the inline button.
+                if (result && download != null && SystemModuleRequirements.waitsForRestart(module))
+                    restartPrompt = moduleNames.getValue(module)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -117,8 +129,6 @@ internal fun SystemModuleDialog(
         }
     }
 
-    val shadersLabel = stringResource(R.string.module_settings_shaders)
-    val moduleNames = SystemModule.entries.associateWith { it.displayName(shadersLabel) }
     val fileInstalledText = stringResource(R.string.module_settings_file_installed)
     val fileFailedText = stringResource(R.string.module_settings_file_failed)
     val fileRestartText = stringResource(R.string.module_settings_restart)
@@ -157,6 +167,9 @@ internal fun SystemModuleDialog(
                     if (failed.isNotEmpty()) add(fileFailedText.format(failed.joinToString(", ")))
                     if (results.any { SystemModuleAvailability.state(it.module).restartRequired }) add(fileRestartText)
                 }.joinToString("\n")
+                results.filter { !it.failed && it.build != null && SystemModuleRequirements.waitsForRestart(it.module) }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { installedNow -> restartPrompt = installedNow.joinToString(", ") { moduleNames[it.module] ?: it.module.id } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -206,6 +219,21 @@ internal fun SystemModuleDialog(
         return
     }
 
+    restartPrompt?.let { names ->
+        AppDialog(
+            onDismiss = { restartPrompt = null },
+            title = stringResource(R.string.module_restart_prompt_title),
+            hint = stringResource(R.string.notice_module_installed, names),
+            scrollable = false,
+            footer = {
+                TvActionButton(text = stringResource(R.string.module_restart_later), onClick = { restartPrompt = null },
+                    modifier = Modifier.dialogFooterStart())
+                TvActionButton(text = stringResource(R.string.module_settings_restart_now),
+                    icon = Icons.Filled.RestartAlt,
+                    onClick = { com.ambient.tv.data.local.RestartApp.now(context, "activate installed system libraries") })
+            },
+        )
+    }
     AppDialog(onDismiss = { if (!busy) dismiss() else transfer?.cancel() }, title = stringResource(R.string.module_settings_title), content = {
         Text(forSystem?.let {
             stringResource(R.string.module_required_intro, com.ambient.tv.ui.common.systemName(it), moduleNames.getValue(selected))
@@ -238,7 +266,7 @@ internal fun SystemModuleDialog(
         if (status.restartRequired) Text(stringResource(R.string.module_settings_restart))
         // Closing the app is no restart while background playback keeps the process alive.
         if (states.values.any { it.restartRequired }) TvActionButton(text = stringResource(R.string.module_settings_restart_now),
-            enabled = !busy, onClick = { com.ambient.tv.util.AppRestart.restart(context, "apply system library changes") })
+            enabled = !busy, onClick = { com.ambient.tv.data.local.RestartApp.now(context, "apply system library changes") })
         if (status.selectionError) Text(stringResource(R.string.module_settings_error))
         if (status.incompatibleSelection) Text(stringResource(R.string.module_settings_incompatible_selection), style = MaterialTheme.typography.bodySmall)
         if (selected == SystemModule.SPOTIFY) Text(stringResource(R.string.module_settings_spotify_experimental), style = MaterialTheme.typography.bodySmall)

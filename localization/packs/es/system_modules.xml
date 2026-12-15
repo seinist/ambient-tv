@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s necesita la biblioteca del sistema %2$s. Instálala aquí; %1$s estará disponible tras reiniciar.</string>
     <string name="module_required_status">Necesita una biblioteca del sistema</string>
     <string name="notice_module_installed">%1$s instalado – activo tras reiniciar la app.</string>
+    <string name="module_restart_prompt_title">¿Reiniciar la app?</string>
+    <string name="module_restart_later">Más tarde</string>
 </resources>

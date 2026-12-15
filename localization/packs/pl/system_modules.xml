@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s wymaga biblioteki systemowej %2$s. Zainstaluj ją tutaj; po ponownym uruchomieniu %1$s będzie dostępne.</string>
     <string name="module_required_status">Wymaga biblioteki systemowej</string>
     <string name="notice_module_installed">Zainstalowano %1$s – aktywne po ponownym uruchomieniu aplikacji.</string>
+    <string name="module_restart_prompt_title">Uruchomić aplikację ponownie?</string>
+    <string name="module_restart_later">Później</string>
 </resources>

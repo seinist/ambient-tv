@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s 需要系統程式庫 %2$s。請在此安裝；重新啟動後即可使用 %1$s。</string>
     <string name="module_required_status">需要系統程式庫</string>
     <string name="notice_module_installed">已安裝 %1$s – 重新啟動應用程式後生效。</string>
+    <string name="module_restart_prompt_title">重新啟動應用程式？</string>
+    <string name="module_restart_later">稍後</string>
 </resources>

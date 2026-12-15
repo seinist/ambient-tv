@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s cần thư viện hệ thống %2$s. Hãy cài đặt tại đây; %1$s sẽ dùng được sau khi khởi động lại.</string>
     <string name="module_required_status">Cần thư viện hệ thống</string>
     <string name="notice_module_installed">Đã cài đặt %1$s – hoạt động sau khi khởi động lại ứng dụng.</string>
+    <string name="module_restart_prompt_title">Khởi động lại ứng dụng?</string>
+    <string name="module_restart_later">Để sau</string>
 </resources>

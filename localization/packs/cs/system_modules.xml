@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s potřebuje systémovou knihovnu %2$s. Nainstalujte ji zde; po restartu bude %1$s k dispozici.</string>
     <string name="module_required_status">Vyžaduje systémovou knihovnu</string>
     <string name="notice_module_installed">%1$s nainstalováno – aktivní po restartu aplikace.</string>
+    <string name="module_restart_prompt_title">Restartovat aplikaci?</string>
+    <string name="module_restart_later">Později</string>
 </resources>

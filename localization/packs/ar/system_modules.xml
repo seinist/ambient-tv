@@ -45,4 +45,6 @@
     <string name="module_required_intro">يحتاج %1$s إلى مكتبة النظام %2$s. ثبّتها هنا؛ يصبح %1$s متاحًا بعد إعادة التشغيل.</string>
     <string name="module_required_status">يحتاج إلى مكتبة نظام</string>
     <string name="notice_module_installed">تم تثبيت %1$s – يعمل بعد إعادة تشغيل التطبيق.</string>
+    <string name="module_restart_prompt_title">إعادة تشغيل التطبيق؟</string>
+    <string name="module_restart_later">لاحقًا</string>
 </resources>

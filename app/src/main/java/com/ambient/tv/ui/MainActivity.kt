@@ -458,10 +458,23 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Set by "Exit app": the finished task alone leaves the process cached, and everything read only
+     * at process start (installed system libraries) would then never change. Ends it after onDestroy.
+     */
+    internal var endProcessWhenFinished = false
+
+    private fun endProcessIfExiting() {
+        if (!endProcessWhenFinished || !isFinishing) return
+        timber.log.Timber.i("App exit: ending the process")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Runtime.getRuntime().exit(0) }, 300L)
+    }
+
     override fun onDestroy() {
         releaseBrowseForeground()
         if (!ownsBrowseUiSession) {
             super.onDestroy()
+            endProcessIfExiting()
             return
         }
         PointerVisibility.stop(this)
@@ -473,6 +486,7 @@ open class MainActivity : ComponentActivity() {
         uiResolutionHost?.close()
         uiResolutionHost = null
         super.onDestroy()
+        endProcessIfExiting()
     }
 
     /** All browse positions belong to the UI session, including stores held by background services. */
@@ -3028,6 +3042,8 @@ private fun AmbientTvApp(
         BackgroundPlaybackSession.stop()
         spotifyRuntime.repository.value?.stop()
         (activity as? MainActivity)?.wireGuardRoute?.disconnect()
+        // Really ends the app: a later start is a fresh process (e.g. with newly installed system libraries).
+        (activity as? MainActivity)?.endProcessWhenFinished = true
         activity?.finishAndRemoveTask()
     }
 

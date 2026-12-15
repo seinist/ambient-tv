@@ -968,9 +968,11 @@ download; a failure of one module leaves the others installed. A restart activat
 the new selection. The installed version is shown as "installed from file".
 
 Every successful install (download or file) posts an app message naming the
-libraries. Closing the app is not a restart: background playback can keep the
-process alive, so the dialog offers "Restart now", which ends the process and
-opens the start screen in a new one. Each process logs per engine whether it
+libraries, and the dialog asks right away whether to restart the app ("Later"
+keeps a "Restart now" button in the dialog). Closing the task is not a restart:
+background playback can keep the process alive. "Restart now" (RestartApp) ends
+the process and opens the start screen in a new one, and "Exit app" now also
+ends the process after the task is finished. Each process logs per engine whether it
 loaded a downloaded version, uses the APK's own copy or has none installed.
 
 A system whose engine is missing (RomM and local games need LibretroDroid;

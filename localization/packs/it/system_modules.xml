@@ -45,4 +45,6 @@
     <string name="module_required_intro">%1$s richiede la libreria di sistema %2$s. Installala qui; %1$s sarà disponibile dopo un riavvio.</string>
     <string name="module_required_status">Richiede una libreria di sistema</string>
     <string name="notice_module_installed">%1$s installato – attivo dopo il riavvio dell\'app.</string>
+    <string name="module_restart_prompt_title">Riavviare l\'app?</string>
+    <string name="module_restart_later">Più tardi</string>
 </resources>
