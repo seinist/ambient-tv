@@ -35,9 +35,12 @@ internal object SystemModuleRequirements {
     /** The system library to install before [system] can be set up, or null when none is needed. */
     fun missingFor(system: MediaSystem): SystemModule? = moduleFor(system)?.takeIf(::installable)
 
-    /** Installed in this process; the engine only starts with the next one. */
+    /**
+     * Installed or updated in this process; that version only starts with the next one. Also true
+     * for an engine that runs its bundled or older copy until then.
+     */
     fun waitsForRestart(module: SystemModule): Boolean =
-        SystemModuleAvailability.state(module).let { it.restartRequired && it.installedVersion != null && !it.usable }
+        SystemModuleAvailability.state(module).let { it.restartRequired && it.installedVersion != null }
 
     /** The note on an "Add system" card whose engine is missing. */
     fun catalogNote(module: SystemModule): Int =
