@@ -224,7 +224,8 @@ class YouTubeViewModel @Inject constructor(
     private val visibleViewportEnds = linkedMapOf<String, Pair<Int, Boolean>>()
     /** Home sections below the loaded ones: one page at a time when the view nears the last rows. */
     private var sectionLoadJob: Job? = null
-    private var sectionFailedAt = Long.MIN_VALUE
+    /** Uptime of the last failed section page; null: none failed (no retry pause). */
+    private var sectionFailedAt: Long? = null
 
     /** Register before starting: Main.immediate may otherwise complete a job before assignment. */
     private fun startRowContinuation(rowId: String, showPlaceholder: Boolean) {
@@ -327,7 +328,7 @@ class YouTubeViewModel @Inject constructor(
         val session = paging.session ?: return
         if (session != "feed:home" || channelId != null || _uiState.value.query.isNotBlank()) return
         if (sectionLoadJob?.isActive == true || !engine.hasMoreSections(session)) return
-        if (android.os.SystemClock.uptimeMillis() - sectionFailedAt < YouTubeRowPaging.RETRY_AFTER_MS) return
+        if (youtubeSectionRetryPaused(sectionFailedAt, android.os.SystemClock.uptimeMillis())) return
         val rows = _uiState.value.rows
         val index = rows.indexOfFirst { it.id == rowId }
         if (index < 0 || index < rows.size - SECTION_PREFETCH_ROWS) return
@@ -347,7 +348,14 @@ class YouTubeViewModel @Inject constructor(
             // Append below the rows in one update once D-pad input has quietened.
             BrowseWorkBudget.awaitQuietWindow(quietMs = 160L, maxWaitMs = 1_000L)
             if (paging.token != token || displayedContentKey != session || pagingRevision != revision ||
-                contentCache.revision() != revision || page.rows.isEmpty()) return@launch
+                contentCache.revision() != revision) return@launch
+            if (page.rows.isEmpty()) {
+                // Everything on the page was filtered (e.g. a Shorts shelf): its key has moved on,
+                // and with no new row nothing would report the end again. Ask for the next page.
+                sectionLoadJob = null
+                if (page.hasMore) visibleViewportEnds.keys.toList().forEach { id -> maybeContinueSections(id.takeUnless { it == "__flat" }) }
+                return@launch
+            }
             contentCache.appendSections(session, page.rows, revision)
             _uiState.value = _uiState.value.copy(rows = appendYouTubeSections(_uiState.value.rows, page.rows))
             Timber.tag("youtube-rows").d("Home sections appended: +%d rows (more=%s)", page.rows.size, page.hasMore)
@@ -1265,6 +1273,14 @@ private fun Throwable.userMessage() = message?.takeIf { it.isNotBlank() }
 
 /** Home's next section page is requested from this many rows before the last one. */
 private const val SECTION_PREFETCH_ROWS = 3
+
+/**
+ * Whether Home section paging still pauses after a failed page at [failedAtMs] (uptime).
+ * Never failed (null) means no pause. The former Long.MIN_VALUE start overflowed in
+ * `now - failedAt` and paused paging forever, so Home never got past its first page.
+ */
+internal fun youtubeSectionRetryPaused(failedAtMs: Long?, nowMs: Long): Boolean =
+    failedAtMs != null && nowMs - failedAtMs in 0 until YouTubeRowPaging.RETRY_AFTER_MS
 
 /** Categories loaded fresh since this app process started (a cold start empties it). */
 internal object YouTubeFreshThisRun {
