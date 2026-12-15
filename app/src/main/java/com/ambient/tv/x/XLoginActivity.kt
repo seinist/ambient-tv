@@ -1,9 +1,12 @@
 package com.ambient.tv.x
 
 import android.os.Bundle
+import android.os.Message
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
@@ -19,6 +22,11 @@ import timber.log.Timber
 /**
  * Signs in to X on x.com's own login page in a WebView. Ambient TV never sees the password:
  * once x.com has set its session cookie, the cookie is taken over and the page closes.
+ *
+ * "Sign in with Google" (and Apple) on x.com opens its own window and reports back to x.com
+ * through `window.opener` before closing itself. Such windows open here as a second WebView
+ * over the login page; without that, the provider's page replaced x.com in the one WebView,
+ * had no opener to report to and stayed blank, so the sign-in never finished.
  */
 @AndroidEntryPoint
 class XLoginActivity : ComponentActivity() {
@@ -28,6 +36,9 @@ class XLoginActivity : ComponentActivity() {
     private var relay: String? = null
     private var relaySecret: String? = null
     private var webView: WebView? = null
+    /** Sign-in windows (Google, Apple) open over x.com, newest last; each keeps its opener. */
+    private val popups = ArrayList<WebView>()
+    private var container: FrameLayout? = null
     private var watcher: Job? = null
     private var completing = false
 
@@ -49,26 +60,21 @@ class XLoginActivity : ComponentActivity() {
                 confirmAndSend(session)
             }
         }
-        val view = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) { checkCookies() }
-            }
-        }
+        val view = loginWebView()
         CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
         webView = view
-        setContentView(PointerIconFrameLayout(this).apply {
-            addView(view, android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
-        })
+        val root = PointerIconFrameLayout(this).apply { addView(view, fullSize()) }
+        container = root
+        setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (view.canGoBack()) view.goBack() else { setResult(RESULT_CANCELED); finish() }
+                val window = popups.lastOrNull()
+                when {
+                    window != null && window.canGoBack() -> window.goBack()
+                    window != null -> closePopup(window)
+                    view.canGoBack() -> view.goBack()
+                    else -> { setResult(RESULT_CANCELED); finish() }
+                }
             }
         })
         // Already signed in for the TV's request: only the question shows, x.com is not loaded.
@@ -78,6 +84,59 @@ class XLoginActivity : ComponentActivity() {
             while (isActive) { delay(1_500); checkCookies() }
         }
     }
+
+    /** A WebView for x.com or a sign-in window it opens; both share the app's cookie store. */
+    private fun loginWebView(): WebView = WebView(this).apply {
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        // Google's and Apple's sign-in open in their own window and answer through window.opener.
+        settings.setSupportMultipleWindows(true)
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) { checkCookies() }
+        }
+        webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val root = container ?: return false
+                // Windows stack: a window opened by a sign-in window keeps that one as its opener.
+                if (popups.size >= MAX_POPUPS) return false
+                val window = loginWebView()
+                popups += window
+                root.addView(window, fullSize())
+                window.requestFocus()
+                transport.webView = window
+                resultMsg.sendToTarget()
+                Timber.tag("X").i("X sign-in window opened (user gesture: %s)", isUserGesture)
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                if (window != null && window in popups) {
+                    Timber.tag("X").i("X sign-in window closed by the page")
+                    closePopup(window)
+                }
+            }
+        }
+    }
+
+    private fun closePopup(window: WebView) {
+        if (!popups.remove(window)) return
+        container?.removeView(window)
+        window.stopLoading()
+        // Not destroyed inside its own callback (onCloseWindow); a frame later is safe.
+        android.os.Handler(android.os.Looper.getMainLooper()).post { window.destroy() }
+        (popups.lastOrNull() ?: webView)?.requestFocus()
+        // The provider window may have been the last step; x.com then sets its cookie.
+        checkCookies()
+    }
+
+    private fun fullSize() = FrameLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
 
     private fun checkCookies() {
         if (completing) return
@@ -131,6 +190,9 @@ class XLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         watcher?.cancel()
+        popups.forEach(WebView::destroy)
+        popups.clear()
+        container = null
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -138,6 +200,8 @@ class XLoginActivity : ComponentActivity() {
 
     companion object {
         private const val LOGIN_URL = "https://x.com/i/flow/login"
+        /** Enough for a provider window and one step it opens itself; anything beyond is refused. */
+        private const val MAX_POPUPS = 2
 
         internal fun xCookies(): Map<String, String>? =
             CookieManager.getInstance().getCookie("https://x.com")?.split(';')?.mapNotNull { part ->
