@@ -365,6 +365,12 @@ fun YouTubePlayerScreen(
                 // Source-local Auto must not silently overwrite Plex/Live TV defaults.
                 if (global && normalized != "auto") prefs.playbackBackendKey = normalized
             }
+            // Handed to the renderer below: always this composition's switchRenderer (see rememberLatestCallback).
+            val switchRendererLatestState = rememberUpdatedState(
+                @DontMemoize { key: String, positionMs: Long, global: Boolean -> switchRenderer(key, positionMs, global) })
+            val switchRendererLatest: (String, Long, Boolean) -> Unit = remember {
+                { key, positionMs, global -> switchRendererLatestState.value(key, positionMs, global) }
+            }
             val formatChanged: (Float, Int?, Int?) -> Unit = { fps, width, height ->
                 requestDisplayMode(fps, width, height)
                 if (width != null && height != null && width > 0 && height > 0) {
@@ -506,7 +512,7 @@ fun YouTubePlayerScreen(
                         YouTubeVlcPlayback(
                             externalPlayback.copy(uri = vlcSource.uri, mimeType = null, headers = if (vlcSource.relayed) emptyMap() else playback.headers),
                             vlcSource.audioUri, streamPanel,
-                            effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, prefs, onBack, onCompleted, ::switchRenderer, formatChanged,
+                            effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, prefs, onBack, onCompleted, switchRendererLatest, formatChanged,
                             refreshLiveSource, state.liveRefreshGeneration, onStreamHttpError = refreshDeniedStream,
                         )
                     } else {
@@ -527,7 +533,7 @@ fun YouTubePlayerScreen(
                     if (mpvSource != null) {
                         YouTubeMpvPlayback(
                             externalPlayback.copy(uri = mpvSource.uri, mimeType = null, headers = if (mpvSource.relayed) emptyMap() else playback.headers),
-                            streamPanel, effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, prefs, onBack, onCompleted, ::switchRenderer, formatChanged,
+                            streamPanel, effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, prefs, onBack, onCompleted, switchRendererLatest, formatChanged,
                             refreshLiveSource, state.liveRefreshGeneration, onStreamHttpError = refreshDeniedStream,
                         )
                     } else {
@@ -558,7 +564,7 @@ fun YouTubePlayerScreen(
                     media3, effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, sessionPresetKey, sessionMaxHeight,
                     prefs.mediaAudioPassthroughEnabled,
                     streamTuning,
-                    onBack, onCompleted, ::switchRenderer, formatChanged,
+                    onBack, onCompleted, switchRendererLatest, formatChanged,
                     // Engine and buffer are fixed per player: reopen at the current position, saved as the default.
                     onStreamTuning = { tuning, positionMs ->
                         prefs.youtubeNetworkEngine = tuning.networkEngine
@@ -1150,7 +1156,14 @@ private fun YouTubeMedia3Playback(
         // default live position at execution time, even when the window has just slid.
         seek((window.windowEndMs - (seekCoordinator.pendingTarget ?: position)).coerceAtLeast(0L))
     }
-    YouTubeSeekCommit(seekCommitVersion, seekCoordinator, ::commitSeek)
+    // Children and the debounce get callbacks that always run this composition's functions: a
+    // reference to a local function (::commitSeek) stayed on the first composition's copy, so after
+    // Next Up every debounced seek still checked the previous video's player and was dropped.
+    YouTubeSeekCommit(seekCommitVersion, seekCoordinator,
+        com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { target: Long -> commitSeek(target) }))
+    val seekLatest = com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { delta: Long -> seek(delta) })
+    val playFromStartLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { playFromStart() })
+    val jumpToLiveLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { jumpToLive() })
     LaunchedEffect(player, resume, playback.resumeMs, playback.resumeResolved) {
         if (!seekIsCurrent()) return@LaunchedEffect
         val target = resume.resolve(playback.isLive, playback.resumeMs, playback.resumeResolved,
@@ -1304,7 +1317,7 @@ private fun YouTubeMedia3Playback(
                 rendererKey = rendererKey,
                 seekJumpMs = bigSeekSeconds * 1000L,
                 onToggle = { BackgroundPlaybackSession.userToggle() },
-                onSeek = ::seek,
+                onSeek = seekLatest,
                 onBack = onBack,
                 onRenderer = { key, global -> onRenderer(key, position, global) },
                 info = listOfNotNull(
@@ -1394,9 +1407,9 @@ private fun YouTubeMedia3Playback(
                     },
                 ),
                 panelNavigation = panelNavigation,
-                onPlayFromStart = ::playFromStart,
+                onPlayFromStart = playFromStartLatest,
                 liveDvrWindow = liveDvrWindow,
-                onGoLive = ::jumpToLive,
+                onGoLive = jumpToLiveLatest,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
                 canSeek = runtime.canSeek,
             )
@@ -1596,7 +1609,14 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         val window = liveDvrWindow ?: return
         seek((window.windowEndMs - (seekCoordinator.pendingTarget ?: displayedPosition)).coerceAtLeast(0L))
     }
-    YouTubeSeekCommit(seekCommitVersion, seekCoordinator, ::commitSeek)
+    // Children and the debounce get callbacks that always run this composition's functions: a
+    // reference to a local function (::commitSeek) stayed on the first composition's copy, so after
+    // Next Up every debounced seek still checked the previous video's player and was dropped.
+    YouTubeSeekCommit(seekCommitVersion, seekCoordinator,
+        com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { target: Long -> commitSeek(target) }))
+    val seekLatest = com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { delta: Long -> seek(delta) })
+    val playFromStartLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { playFromStart() })
+    val jumpToLiveLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { jumpToLive() })
     LaunchedEffect(controller, resume, playback.resumeMs, playback.resumeResolved) {
         if (!seekIsCurrent()) return@LaunchedEffect
         val target = resume.resolve(playback.isLive, playback.resumeMs, playback.resumeResolved,
@@ -1715,7 +1735,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                 com.ambient.tv.ui.player.shouldShowPlayerPaused(snapshot.wantsToPlay,
                     changingItem = changingItem,
                     ended = BackgroundPlaybackSession.snapshot.value.status.ended),
-                rendererKey, bigSeekSeconds * 1000L, BackgroundPlaybackSession::userToggle, ::seek, onBack,
+                rendererKey, bigSeekSeconds * 1000L, BackgroundPlaybackSession::userToggle, seekLatest, onBack,
                 { key, global -> onRenderer(key, displayedPosition, global) },
                 if (snapshot.hasVideo) listOfNotNull(
                     snapshot.runtimeStats?.let { stats ->
@@ -1793,9 +1813,9 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                     },
                 ),
                 panelNavigation = panelNavigation,
-                onPlayFromStart = ::playFromStart,
+                onPlayFromStart = playFromStartLatest,
                 liveDvrWindow = liveDvrWindow,
-                onGoLive = ::jumpToLive,
+                onGoLive = jumpToLiveLatest,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
                 canSeek = controller.canSeekNow(),
                 svp = snapshot.svpState,
@@ -2013,7 +2033,14 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         val window = liveDvrWindow ?: return
         seek((window.windowEndMs - (seekCoordinator.pendingTarget ?: displayedPosition)).coerceAtLeast(0L))
     }
-    YouTubeSeekCommit(seekCommitVersion, seekCoordinator, ::commitSeek)
+    // Children and the debounce get callbacks that always run this composition's functions: a
+    // reference to a local function (::commitSeek) stayed on the first composition's copy, so after
+    // Next Up every debounced seek still checked the previous video's player and was dropped.
+    YouTubeSeekCommit(seekCommitVersion, seekCoordinator,
+        com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { target: Long -> commitSeek(target) }))
+    val seekLatest = com.ambient.tv.ui.player.rememberLatestCallback(@DontMemoize { delta: Long -> seek(delta) })
+    val playFromStartLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { playFromStart() })
+    val jumpToLiveLatest = com.ambient.tv.ui.player.rememberLatestAction(@DontMemoize { jumpToLive() })
     LaunchedEffect(controller, resume, playback.resumeMs, playback.resumeResolved) {
         if (!seekIsCurrent()) return@LaunchedEffect
         val target = resume.resolve(playback.isLive, playback.resumeMs, playback.resumeResolved,
@@ -2128,7 +2155,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                 com.ambient.tv.ui.player.shouldShowPlayerPaused(snapshot.wantsToPlay,
                     changingItem = changingItem,
                     ended = BackgroundPlaybackSession.snapshot.value.status.ended),
-                rendererKey, bigSeekSeconds * 1000L, BackgroundPlaybackSession::userToggle, ::seek, onBack,
+                rendererKey, bigSeekSeconds * 1000L, BackgroundPlaybackSession::userToggle, seekLatest, onBack,
                 { key, global -> onRenderer(key, displayedPosition, global) },
                 listOfNotNull(snapshot.videoSize, controller.sourceHdrStandard?.label, snapshot.videoCodec, snapshot.audioCodec, snapshot.decoder),
                 YouTubePanelConfig(
@@ -2200,9 +2227,9 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                     },
                 ),
                 panelNavigation = panelNavigation,
-                onPlayFromStart = ::playFromStart,
+                onPlayFromStart = playFromStartLatest,
                 liveDvrWindow = liveDvrWindow,
-                onGoLive = ::jumpToLive,
+                onGoLive = jumpToLiveLatest,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
                 canSeek = controller.canSeekNow(),
                 svp = snapshot.svpState,
