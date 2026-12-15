@@ -244,7 +244,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "keys", "key_bindings", "keybindings", "remote", "tasten" -> KEY_BINDINGS
             "controller", "gamepad", "joystick" -> CONTROLLER
             "game_controls", "retropad" -> GAME_CONTROLS
-            "games", "spiele", "bios", "cores", "libretro" -> GAMES.takeIf { com.ambient.tv.modules.SystemModuleAvailability.libretroOffered }
+            "games", "spiele", "bios", "cores", "libretro" -> GAMES
             "moonlight", "sunshine", "gamestream" -> MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
             "log", "logs", "logging", "debug", "diagnostics" -> DIAGNOSTICS
             "storage", "speicher", "external", "usb", "sdcard", "sd" -> STORAGE
