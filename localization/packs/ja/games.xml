@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">シェーダーのアップデートがあります</string>
     <string name="games_vulkan_shader_pending">Vulkan Slang シェーダーが選択されていますが、フィルター適用済みの SDR フレームはまだ確認されていません。GLES は引き続き利用できます。</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang シェーダー：フィルター適用済みの SDR フレームが実際の出力サーフェスに表示されました（試験運用）。</string>
-    <string name="notice_game_updates_both">レトロコア（%1$s）とシェーダーパックのアップデートがあります</string>
-    <string name="notice_game_updates_cores">レトロコアのアップデートがあります：%1$s</string>
-    <string name="notice_game_updates_shaders">シェーダーパックのアップデートがあります</string>
     <string name="game_settings_low_latency_display">テレビのゲームモード</string>
     <string name="game_settings_low_latency_display_hint">プレイ中、テレビを低遅延のゲームモード（ALLM）に切り替えます。通常テレビは動き補間や画質補正をオフにします。切り替え時に画面が一瞬暗くなることがあります。</string>
     <string name="games_cores_loading">読み込み済みのコアを確認中 …</string>

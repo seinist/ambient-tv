@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Installer, mettre à jour ou supprimer des moteurs comme MPV, VLC, SVP ou LibretroDroid</string>
     <string name="module_settings_file_hint">Un paquet (ambient-tv-modules-….zip) installe tous les modules qu\'il contient.</string>
     <string name="module_settings_page_list">Bibliothèques</string>
+    <string name="updates_title">Mises à jour</string>
+    <string name="updates_available_notice">%1$s mises à jour disponibles – icône réseau › Mises à jour</string>
+    <string name="updates_automatic">Mettre à jour automatiquement</string>
+    <string name="updates_automatic_hint">Installe bibliothèques système, cœurs, shaders et paquets de langue au repos, jamais pendant une partie. Désactivé : notification seulement. Les mises à jour de l\'app demandent toujours votre accord.</string>
+    <string name="updates_check_now">Vérifier maintenant</string>
+    <string name="updates_apply_all">Tout mettre à jour</string>
+    <string name="updates_none">Tout est à jour.</string>
+    <string name="updates_checking">Vérification …</string>
+    <string name="updates_summary_count">%1$s disponibles</string>
+    <string name="updates_version_new">Nouvelle version %1$s</string>
+    <string name="updates_cores">Cœurs rétro</string>
+    <string name="updates_cores_detail">%1$s avec une version plus récente</string>
+    <string name="updates_shaders">Paquet de shaders</string>
+    <string name="updates_new_version">Nouvelle version disponible</string>
+    <string name="updates_language_detail">Textes de cette version de l\'app</string>
+    <string name="updates_applying">Mise à jour …</string>
+    <string name="updates_failed">Échec – réessayer</string>
+    <string name="updates_open">Afficher les mises à jour</string>
 </resources>

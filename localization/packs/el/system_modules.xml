@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Εγκατάσταση, ενημέρωση ή αφαίρεση μηχανών όπως MPV, VLC, SVP ή LibretroDroid</string>
     <string name="module_settings_file_hint">Ένα πακέτο (ambient-tv-modules-….zip) εγκαθιστά όλες τις μονάδες που περιέχει.</string>
     <string name="module_settings_page_list">Βιβλιοθήκες</string>
+    <string name="updates_title">Ενημερώσεις</string>
+    <string name="updates_available_notice">%1$s διαθέσιμες ενημερώσεις – εικονίδιο δικτύου › Ενημερώσεις</string>
+    <string name="updates_automatic">Αυτόματη ενημέρωση</string>
+    <string name="updates_automatic_hint">Εγκαθιστά βιβλιοθήκες συστήματος, πυρήνες, shaders και πακέτα γλώσσας σε αδράνεια, ποτέ κατά τη διάρκεια παιχνιδιού. Ανενεργό: μόνο ειδοποίηση. Οι ενημερώσεις εφαρμογής ζητούν πάντα επιβεβαίωση.</string>
+    <string name="updates_check_now">Έλεγχος τώρα</string>
+    <string name="updates_apply_all">Ενημέρωση όλων</string>
+    <string name="updates_none">Όλα είναι ενημερωμένα.</string>
+    <string name="updates_checking">Έλεγχος …</string>
+    <string name="updates_summary_count">%1$s διαθέσιμες</string>
+    <string name="updates_version_new">Νέα έκδοση %1$s</string>
+    <string name="updates_cores">Retro πυρήνες</string>
+    <string name="updates_cores_detail">%1$s με νεότερη έκδοση</string>
+    <string name="updates_shaders">Πακέτο shaders</string>
+    <string name="updates_new_version">Διαθέσιμη νέα έκδοση</string>
+    <string name="updates_language_detail">Κείμενα αυτής της έκδοσης εφαρμογής</string>
+    <string name="updates_applying">Ενημέρωση …</string>
+    <string name="updates_failed">Απέτυχε – δοκιμάστε ξανά</string>
+    <string name="updates_open">Εμφάνιση ενημερώσεων</string>
 </resources>

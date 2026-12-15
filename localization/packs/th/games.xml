@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">มีอัปเดต shader</string>
     <string name="games_vulkan_shader_pending">เลือก shader Vulkan Slang แล้ว แต่ยังไม่ยืนยันเฟรม SDR ที่ผ่านฟิลเตอร์ ยังใช้ GLES ได้</string>
     <string name="games_vulkan_shader_presenting">shader Vulkan Slang: แสดงเฟรม SDR ที่ผ่านฟิลเตอร์บน surface เอาต์พุตจริงแล้ว (ทดลอง)</string>
-    <string name="notice_game_updates_both">มีอัปเดตสำหรับ core เรโทร (%1$s) และแพ็ก shader</string>
-    <string name="notice_game_updates_cores">มีอัปเดต core เรโทร: %1$s</string>
-    <string name="notice_game_updates_shaders">มีอัปเดตแพ็ก shader</string>
 </resources>

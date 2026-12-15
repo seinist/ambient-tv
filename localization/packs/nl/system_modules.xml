@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Engines zoals MPV, VLC, SVP of LibretroDroid installeren, bijwerken of verwijderen</string>
     <string name="module_settings_file_hint">Een pakket (ambient-tv-modules-….zip) installeert alle modules die erin zitten.</string>
     <string name="module_settings_page_list">Bibliotheken</string>
+    <string name="updates_title">Updates</string>
+    <string name="updates_available_notice">%1$s updates beschikbaar – netwerkpictogram › Updates</string>
+    <string name="updates_automatic">Automatisch bijwerken</string>
+    <string name="updates_automatic_hint">Installeert systeembibliotheken, cores, shaders en taalpakketten bij inactiviteit, nooit tijdens een game. Uit: alleen een melding. App-updates vragen altijd om bevestiging.</string>
+    <string name="updates_check_now">Nu controleren</string>
+    <string name="updates_apply_all">Alles bijwerken</string>
+    <string name="updates_none">Alles is bijgewerkt.</string>
+    <string name="updates_checking">Controleren …</string>
+    <string name="updates_summary_count">%1$s beschikbaar</string>
+    <string name="updates_version_new">Nieuwe versie %1$s</string>
+    <string name="updates_cores">Retro-cores</string>
+    <string name="updates_cores_detail">%1$s met een nieuwere build</string>
+    <string name="updates_shaders">Shaderpakket</string>
+    <string name="updates_new_version">Nieuwe versie beschikbaar</string>
+    <string name="updates_language_detail">Teksten van deze appversie</string>
+    <string name="updates_applying">Bijwerken …</string>
+    <string name="updates_failed">Mislukt – opnieuw proberen</string>
+    <string name="updates_open">Updates tonen</string>
 </resources>

@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">MPV, VLC, SVP, LibretroDroid 같은 엔진 설치, 업데이트 또는 제거</string>
     <string name="module_settings_file_hint">패키지(ambient-tv-modules-….zip)에 포함된 모든 모듈을 설치합니다.</string>
     <string name="module_settings_page_list">라이브러리</string>
+    <string name="updates_title">업데이트</string>
+    <string name="updates_available_notice">업데이트 %1$s개 – 네트워크 아이콘 › 업데이트</string>
+    <string name="updates_automatic">자동 업데이트</string>
+    <string name="updates_automatic_hint">유휴 상태일 때 시스템 라이브러리, 코어, 셰이더, 언어 팩을 설치하며 게임 중에는 설치하지 않습니다. 끄기: 알림만. 앱 업데이트는 항상 확인을 요청합니다.</string>
+    <string name="updates_check_now">지금 확인</string>
+    <string name="updates_apply_all">모두 업데이트</string>
+    <string name="updates_none">모두 최신 상태입니다.</string>
+    <string name="updates_checking">확인 중 …</string>
+    <string name="updates_summary_count">%1$s개 있음</string>
+    <string name="updates_version_new">새 버전 %1$s</string>
+    <string name="updates_cores">레트로 코어</string>
+    <string name="updates_cores_detail">%1$s개에 새 빌드</string>
+    <string name="updates_shaders">셰이더 팩</string>
+    <string name="updates_new_version">새 버전 있음</string>
+    <string name="updates_language_detail">이 앱 버전의 텍스트</string>
+    <string name="updates_applying">업데이트 중 …</string>
+    <string name="updates_failed">실패 – 다시 시도</string>
+    <string name="updates_open">업데이트 보기</string>
 </resources>

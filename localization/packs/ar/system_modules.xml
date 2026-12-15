@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">تثبيت محركات مثل MPV وVLC وSVP وLibretroDroid أو تحديثها أو إزالتها</string>
     <string name="module_settings_file_hint">تثبّت الحزمة (ambient-tv-modules-….zip) كل الوحدات التي تحتويها.</string>
     <string name="module_settings_page_list">المكتبات</string>
+    <string name="updates_title">التحديثات</string>
+    <string name="updates_available_notice">%1$s تحديثات متاحة – رمز الشبكة › التحديثات</string>
+    <string name="updates_automatic">التحديث تلقائيًا</string>
+    <string name="updates_automatic_hint">يثبّت مكتبات النظام والنوى والمظللات وحزم اللغات أثناء الخمول، وليس أثناء اللعب أبدًا. عند الإيقاف: إشعار فقط. تحديثات التطبيق تطلب موافقتك دائمًا.</string>
+    <string name="updates_check_now">التحقق الآن</string>
+    <string name="updates_apply_all">تحديث الكل</string>
+    <string name="updates_none">كل شيء محدّث.</string>
+    <string name="updates_checking">جارٍ التحقق …</string>
+    <string name="updates_summary_count">%1$s متاحة</string>
+    <string name="updates_version_new">إصدار جديد %1$s</string>
+    <string name="updates_cores">نوى ريترو</string>
+    <string name="updates_cores_detail">%1$s بإصدار أحدث</string>
+    <string name="updates_shaders">حزمة المظللات</string>
+    <string name="updates_new_version">يتوفر إصدار جديد</string>
+    <string name="updates_language_detail">نصوص إصدار التطبيق هذا</string>
+    <string name="updates_applying">جارٍ التحديث …</string>
+    <string name="updates_failed">فشل – حاول مرة أخرى</string>
+    <string name="updates_open">عرض التحديثات</string>
 </resources>

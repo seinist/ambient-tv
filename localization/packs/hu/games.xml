@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Shaderfrissítés érhető el</string>
     <string name="games_vulkan_shader_pending">Vulkan Slang shader kiválasztva, de még nincs megerősített szűrt SDR-képkocka. A GLES továbbra is elérhető.</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang shader: szűrt SDR-képkocka megjelent a valódi kimeneti felületen (kísérleti).</string>
-    <string name="notice_game_updates_both">Frissítések érhetők el a retró magokhoz (%1$s) és a shadercsomaghoz</string>
-    <string name="notice_game_updates_cores">Elérhető retró magfrissítések: %1$s</string>
-    <string name="notice_game_updates_shaders">Shadercsomag-frissítés érhető el</string>
 </resources>

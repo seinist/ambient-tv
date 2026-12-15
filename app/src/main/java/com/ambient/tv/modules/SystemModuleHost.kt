@@ -229,6 +229,36 @@ internal object SystemModuleHost {
         result
     }
 
+    /**
+     * Installed libraries (downloaded or from a file) for which the channel holds a newer
+     * compatible build, or whose installed build no longer fits this APK. Reads one release
+     * listing and the signed catalogs only; nothing is downloaded or changed. Libraries that are
+     * not installed are never looked up (the APK's own copies update with the app).
+     */
+    fun availableUpdates(transfer: SystemModuleDownload = SystemModuleDownload()): Map<SystemModule, SystemModuleBuild> {
+        if (!downloadsEnabled) return emptyMap()
+        val installed = supported.mapNotNull { module -> session.store.selectedMetadata(module)?.let { module to it } }
+        if (installed.isEmpty()) return emptyMap()
+        val transport = SystemModuleTransport(transfer)
+        val tags = transport.allReleaseTags()
+        val found = linkedMapOf<SystemModule, SystemModuleBuild>()
+        for ((module, current) in installed) {
+            transfer.check()
+            val latest = try {
+                transport.latestBuild(session.store, module, tags, compatible = { session.runtime.matchesHost(module, it) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                timber.log.Timber.w(e, "System library %s: update check failed", module.id)
+                null
+            } ?: continue
+            val fits = runCatching { session.store.isHostCompatible(current) && session.runtime.matchesHost(module, current) }
+                .getOrDefault(false)
+            if (latest.version > current.version || (!fits && latest != current)) found[module] = latest
+        }
+        return found
+    }
+
     fun install(module: SystemModule, tag: String): SystemModuleBuild? =
         synchronized(moduleLocks.getValue(module)) { install(module, tag, SystemModuleTransport()) }
 

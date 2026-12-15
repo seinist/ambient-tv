@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Установка, обновление и удаление движков, например MPV, VLC, SVP или LibretroDroid</string>
     <string name="module_settings_file_hint">Пакет (ambient-tv-modules-….zip) устанавливает все содержащиеся в нём модули.</string>
     <string name="module_settings_page_list">Библиотеки</string>
+    <string name="updates_title">Обновления</string>
+    <string name="updates_available_notice">Доступно обновлений: %1$s – значок сети › Обновления</string>
+    <string name="updates_automatic">Обновлять автоматически</string>
+    <string name="updates_automatic_hint">Устанавливает системные библиотеки, ядра, шейдеры и языковые пакеты в простое, никогда во время игры. Выкл.: только уведомление. Обновления приложения всегда требуют подтверждения.</string>
+    <string name="updates_check_now">Проверить сейчас</string>
+    <string name="updates_apply_all">Обновить всё</string>
+    <string name="updates_none">Всё обновлено.</string>
+    <string name="updates_checking">Проверка …</string>
+    <string name="updates_summary_count">Доступно: %1$s</string>
+    <string name="updates_version_new">Новая версия %1$s</string>
+    <string name="updates_cores">Ретро-ядра</string>
+    <string name="updates_cores_detail">%1$s с более новой сборкой</string>
+    <string name="updates_shaders">Пакет шейдеров</string>
+    <string name="updates_new_version">Доступна новая версия</string>
+    <string name="updates_language_detail">Тексты этой версии приложения</string>
+    <string name="updates_applying">Обновление …</string>
+    <string name="updates_failed">Ошибка – повторить</string>
+    <string name="updates_open">Показать обновления</string>
 </resources>

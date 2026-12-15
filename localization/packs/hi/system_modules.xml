@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">MPV, VLC, SVP या LibretroDroid जैसे इंजन इंस्टॉल, अपडेट या हटाएँ</string>
     <string name="module_settings_file_hint">एक पैकेज (ambient-tv-modules-….zip) उसमें मौजूद सभी मॉड्यूल इंस्टॉल करता है।</string>
     <string name="module_settings_page_list">लाइब्रेरी</string>
+    <string name="updates_title">अपडेट</string>
+    <string name="updates_available_notice">%1$s अपडेट उपलब्ध – नेटवर्क आइकन › अपडेट</string>
+    <string name="updates_automatic">अपने आप अपडेट करें</string>
+    <string name="updates_automatic_hint">सिस्टम लाइब्रेरी, कोर, शेडर और भाषा पैक खाली समय में इंस्टॉल करता है, गेम के दौरान कभी नहीं। बंद: सिर्फ़ सूचना। ऐप अपडेट हमेशा आपसे पूछते हैं।</string>
+    <string name="updates_check_now">अभी जाँचें</string>
+    <string name="updates_apply_all">सभी अपडेट करें</string>
+    <string name="updates_none">सब कुछ अप टू डेट है।</string>
+    <string name="updates_checking">जाँच हो रही है …</string>
+    <string name="updates_summary_count">%1$s उपलब्ध</string>
+    <string name="updates_version_new">नया वर्ज़न %1$s</string>
+    <string name="updates_cores">रेट्रो कोर</string>
+    <string name="updates_cores_detail">%1$s का नया बिल्ड</string>
+    <string name="updates_shaders">शेडर पैक</string>
+    <string name="updates_new_version">नया वर्ज़न उपलब्ध</string>
+    <string name="updates_language_detail">इस ऐप वर्ज़न के टेक्स्ट</string>
+    <string name="updates_applying">अपडेट हो रहा है …</string>
+    <string name="updates_failed">विफल – फिर से कोशिश करें</string>
+    <string name="updates_open">अपडेट दिखाएँ</string>
 </resources>

@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Instaluj, aktualizuj lub usuwaj silniki, takie jak MPV, VLC, SVP czy LibretroDroid</string>
     <string name="module_settings_file_hint">Pakiet (ambient-tv-modules-….zip) instaluje wszystkie zawarte w nim moduły.</string>
     <string name="module_settings_page_list">Biblioteki</string>
+    <string name="updates_title">Aktualizacje</string>
+    <string name="updates_available_notice">Dostępne aktualizacje: %1$s – ikona sieci › Aktualizacje</string>
+    <string name="updates_automatic">Aktualizuj automatycznie</string>
+    <string name="updates_automatic_hint">Instaluje biblioteki systemowe, rdzenie, shadery i pakiety językowe w czasie bezczynności, nigdy podczas gry. Wyłączone: tylko powiadomienie. Aktualizacje aplikacji zawsze wymagają potwierdzenia.</string>
+    <string name="updates_check_now">Sprawdź teraz</string>
+    <string name="updates_apply_all">Aktualizuj wszystko</string>
+    <string name="updates_none">Wszystko jest aktualne.</string>
+    <string name="updates_checking">Sprawdzanie …</string>
+    <string name="updates_summary_count">Dostępne: %1$s</string>
+    <string name="updates_version_new">Nowa wersja %1$s</string>
+    <string name="updates_cores">Rdzenie retro</string>
+    <string name="updates_cores_detail">%1$s z nowszą wersją</string>
+    <string name="updates_shaders">Pakiet shaderów</string>
+    <string name="updates_new_version">Dostępna nowa wersja</string>
+    <string name="updates_language_detail">Teksty tej wersji aplikacji</string>
+    <string name="updates_applying">Aktualizowanie …</string>
+    <string name="updates_failed">Niepowodzenie – spróbuj ponownie</string>
+    <string name="updates_open">Pokaż aktualizacje</string>
 </resources>

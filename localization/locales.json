@@ -1768,6 +1768,7 @@
         "string/tvh_timers",
         "string/unit_kbps",
         "string/unit_seconds",
+        "string/updates_title",
         "string/vlc_audio_track_fallback",
         "string/vlc_video_track_fallback",
         "string/vulkan_software",

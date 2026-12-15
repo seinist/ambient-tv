@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Je k dispozici aktualizace shaderů</string>
     <string name="games_vulkan_shader_pending">Vybrán shader Vulkan Slang, ale zatím nebyl potvrzen žádný filtrovaný SDR snímek. GLES zůstává k dispozici.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: filtrovaný SDR snímek byl zobrazen na skutečné výstupní ploše (experimentální).</string>
-    <string name="notice_game_updates_both">Jsou k dispozici aktualizace retro jader (%1$s) a balíčku shaderů</string>
-    <string name="notice_game_updates_cores">Dostupné aktualizace retro jader: %1$s</string>
-    <string name="notice_game_updates_shaders">Je k dispozici aktualizace balíčku shaderů</string>
 </resources>

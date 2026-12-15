@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">安装、更新或移除 MPV、VLC、SVP 或 LibretroDroid 等引擎</string>
     <string name="module_settings_file_hint">一个软件包（ambient-tv-modules-….zip）会安装其中包含的所有模块。</string>
     <string name="module_settings_page_list">库</string>
+    <string name="updates_title">更新</string>
+    <string name="updates_available_notice">有 %1$s 个更新 – 网络图标 › 更新</string>
+    <string name="updates_automatic">自动更新</string>
+    <string name="updates_automatic_hint">空闲时安装系统库、核心、着色器和语言包，游戏期间绝不安装。关闭：仅通知。应用更新始终需要你确认。</string>
+    <string name="updates_check_now">立即检查</string>
+    <string name="updates_apply_all">全部更新</string>
+    <string name="updates_none">一切都是最新的。</string>
+    <string name="updates_checking">正在检查 …</string>
+    <string name="updates_summary_count">%1$s 个可用</string>
+    <string name="updates_version_new">新版本 %1$s</string>
+    <string name="updates_cores">复古核心</string>
+    <string name="updates_cores_detail">%1$s 个有新版本</string>
+    <string name="updates_shaders">着色器包</string>
+    <string name="updates_new_version">有新版本</string>
+    <string name="updates_language_detail">此应用版本的文本</string>
+    <string name="updates_applying">正在更新 …</string>
+    <string name="updates_failed">失败 – 重试</string>
+    <string name="updates_open">显示更新</string>
 </resources>

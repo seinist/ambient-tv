@@ -1018,3 +1018,26 @@ from file, previous version, remove).
   module publishing still require all four ABIs.
 - The final release gate still requires combined CI, device/runtime validation,
   independent source and license review, and successful Full/Modular switching.
+
+
+## Updates (all downloadable parts)
+
+System libraries, retro cores, the shader pack, language packs and (Full build) the app
+share one update check (`updates/PackageUpdateCenter`). It reuses each part's signed
+channel and only gathers the findings:
+
+- Binding: a system library fits the app by `hostApi` and the engine's binding hash (plus
+  ABI and minSdk), not by app version; a newer app with the same engine interface keeps it.
+  A language pack fits the app's text catalog (checksum of the English texts).
+- Check: 45 s after start, in idle time, at most daily per channel; "Check now" on the page
+  forces every channel. Only installed parts are looked up (one release listing for all
+  libraries).
+- Settings > About > "Update automatically" (also on the Updates page), off by default:
+  off, a new finding is announced once ("N updates available"); on, updates are installed
+  in idle time. A system library then still becomes active only after a restart, cores and
+  shaders are never replaced during a game, and an app update always waits for the system's
+  confirmation. Language packs follow the same switch (a missing pack of the chosen UI
+  language is still fetched, as that is no update).
+- Network panel > Updates (a page inside the panel): the switch, "Restart now" while a
+  library waits for it, one row per pending update (applies it), and "Check now" /
+  "Update all" in the foot. The network icon shows a still accent dot while updates wait.

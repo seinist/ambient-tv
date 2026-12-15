@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">MPV, VLC, SVP veya LibretroDroid gibi motorları yükleyin, güncelleyin ya da kaldırın</string>
     <string name="module_settings_file_hint">Bir paket (ambient-tv-modules-….zip) içindeki tüm modülleri yükler.</string>
     <string name="module_settings_page_list">Kitaplıklar</string>
+    <string name="updates_title">Güncellemeler</string>
+    <string name="updates_available_notice">%1$s güncelleme var – ağ simgesi › Güncellemeler</string>
+    <string name="updates_automatic">Otomatik güncelle</string>
+    <string name="updates_automatic_hint">Sistem kitaplıklarını, çekirdekleri, gölgelendiricileri ve dil paketlerini boştayken yükler, oyun sırasında asla. Kapalı: yalnızca bildirim. Uygulama güncellemeleri her zaman onayınızı ister.</string>
+    <string name="updates_check_now">Şimdi denetle</string>
+    <string name="updates_apply_all">Tümünü güncelle</string>
+    <string name="updates_none">Her şey güncel.</string>
+    <string name="updates_checking">Denetleniyor …</string>
+    <string name="updates_summary_count">%1$s mevcut</string>
+    <string name="updates_version_new">Yeni sürüm %1$s</string>
+    <string name="updates_cores">Retro çekirdekler</string>
+    <string name="updates_cores_detail">%1$s için daha yeni sürüm</string>
+    <string name="updates_shaders">Gölgelendirici paketi</string>
+    <string name="updates_new_version">Yeni sürüm mevcut</string>
+    <string name="updates_language_detail">Bu uygulama sürümünün metinleri</string>
+    <string name="updates_applying">Güncelleniyor …</string>
+    <string name="updates_failed">Başarısız – yeniden dene</string>
+    <string name="updates_open">Güncellemeleri göster</string>
 </resources>

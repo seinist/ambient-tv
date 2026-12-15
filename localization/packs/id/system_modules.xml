@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Pasang, perbarui, atau hapus mesin seperti MPV, VLC, SVP, atau LibretroDroid</string>
     <string name="module_settings_file_hint">Satu paket (ambient-tv-modules-….zip) memasang semua modul di dalamnya.</string>
     <string name="module_settings_page_list">Pustaka</string>
+    <string name="updates_title">Pembaruan</string>
+    <string name="updates_available_notice">%1$s pembaruan tersedia – ikon jaringan › Pembaruan</string>
+    <string name="updates_automatic">Perbarui otomatis</string>
+    <string name="updates_automatic_hint">Memasang pustaka sistem, core, shader, dan paket bahasa saat idle, tidak pernah saat bermain game. Mati: hanya notifikasi. Pembaruan aplikasi selalu meminta konfirmasi Anda.</string>
+    <string name="updates_check_now">Periksa sekarang</string>
+    <string name="updates_apply_all">Perbarui semua</string>
+    <string name="updates_none">Semuanya sudah terbaru.</string>
+    <string name="updates_checking">Memeriksa …</string>
+    <string name="updates_summary_count">%1$s tersedia</string>
+    <string name="updates_version_new">Versi baru %1$s</string>
+    <string name="updates_cores">Core retro</string>
+    <string name="updates_cores_detail">%1$s dengan build lebih baru</string>
+    <string name="updates_shaders">Paket shader</string>
+    <string name="updates_new_version">Versi baru tersedia</string>
+    <string name="updates_language_detail">Teks versi aplikasi ini</string>
+    <string name="updates_applying">Memperbarui …</string>
+    <string name="updates_failed">Gagal – coba lagi</string>
+    <string name="updates_open">Tampilkan pembaruan</string>
 </resources>

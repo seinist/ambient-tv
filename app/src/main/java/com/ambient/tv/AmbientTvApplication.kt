@@ -75,7 +75,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     @Inject lateinit var mediaArtworkNetworkInterceptor: Provider<com.ambient.tv.network.MediaArtworkNetworkInterceptor>
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
-    @Inject lateinit var gamePackageUpdates: Provider<com.ambient.tv.games.GamePackageUpdates>
+    @Inject lateinit var packageUpdates: Provider<com.ambient.tv.updates.PackageUpdateCenter>
     @Inject @SharedOkHttp lateinit var sharedConnectionPool: ConnectionPool
     @Inject @SharedOkHttp lateinit var sharedDispatcher: Dispatcher
 
@@ -253,6 +253,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     override fun onCreate(): Unit = StartupTrace.section("startup: application create") {
         StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
+        com.ambient.tv.updates.PackageUpdateCenter.loadSwitch(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
         }
@@ -355,16 +356,17 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
             com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
                 this@AmbientTvApplication, { gameLibraryWork.get() })
         }
-        // Well after the first screen, at most once a day: only channel metadata of retro cores
-        // and shader packs that are already installed. Nothing is downloaded here.
+        // Well after the first screen, at most once a day: channel metadata of the system libraries,
+        // retro cores and shader packs that are installed, and the language packs' text version.
+        // Then installs them when automatic updates are on, otherwise announces them once.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(45_000)
             try {
-                gamePackageUpdates.get().checkWhenIdle()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+                packageUpdates.get().checkWhenIdle()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Timber.w(error, "Game package update check failed")
+                Timber.w(error, "Package update check failed")
             }
         }
         // Monogram's repository probes its selected backend on IO before exposing account UI.

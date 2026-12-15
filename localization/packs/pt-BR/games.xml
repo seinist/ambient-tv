@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">Atualização de shaders disponível</string>
     <string name="games_vulkan_shader_pending">Shader Vulkan Slang selecionado, mas nenhum quadro SDR filtrado foi confirmado ainda. O GLES continua disponível.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: um quadro SDR filtrado foi apresentado na superfície de saída real (experimental).</string>
-    <string name="notice_game_updates_both">Atualizações disponíveis para núcleos retrô (%1$s) e para o pacote de shaders</string>
-    <string name="notice_game_updates_cores">Atualizações de núcleos retrô disponíveis: %1$s</string>
-    <string name="notice_game_updates_shaders">Atualização do pacote de shaders disponível</string>
     <string name="game_settings_low_latency_display">Modo de jogo da TV</string>
     <string name="game_settings_low_latency_display_hint">Coloca a TV no modo de jogo de baixa latência (ALLM) enquanto você joga. A TV costuma desligar a suavização de movimento e os aprimoramentos de imagem; a imagem pode escurecer brevemente na troca.</string>
     <string name="games_cores_loading">Verificando os núcleos carregados …</string>

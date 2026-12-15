@@ -71,6 +71,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.RestartAlt
@@ -1890,9 +1891,12 @@ fun SettingsScreen(
                             }
                             item(key = "modules:list-header") { SettingsSubheader(stringResource(R.string.module_settings_page_list)) }
                             items(com.ambient.tv.modules.SystemModuleHost.supported.sortedBy { it.id }, key = { "module:" + it.id }) { module ->
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val pending = updates.items.firstOrNull { it.kind == com.ambient.tv.updates.PackageUpdateKind.MODULE && it.id == module.id }
+                                val stateText = stringResource(com.ambient.tv.modules.systemModuleStateLabel(module, moduleStates.getValue(module)))
                                 SettingsNavigationRow(
                                     title = com.ambient.tv.modules.systemModuleName(module),
-                                    summary = stringResource(com.ambient.tv.modules.systemModuleStateLabel(module, moduleStates.getValue(module))),
+                                    summary = pending?.to?.let { stateText + " · " + stringResource(R.string.updates_version_new, it) } ?: stateText,
                                     icon = Icons.Filled.Extension,
                                     onClick = { installModule(module) },
                                 )
@@ -1903,6 +1907,27 @@ fun SettingsScreen(
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_app_updates)) }
                             item { AboutAppCard() }
                             if (BuildConfig.MODULE_PACKAGING == "full") item { com.ambient.tv.update.UpdateSettingsCard() }
+                            // One switch for every downloadable part; the list lives in the network panel.
+                            item(key = "updates:automatic") {
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val context = LocalContext.current
+                                TvSettingRow(
+                                    title = stringResource(R.string.updates_automatic),
+                                    body = stringResource(R.string.updates_automatic_hint),
+                                    checked = updates.automatic,
+                                    onCheckedChange = { com.ambient.tv.updates.PackageUpdateCenter.setAutomatic(context, it) },
+                                )
+                            }
+                            item(key = "updates:open") {
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val statusUi = com.ambient.tv.notifications.LocalConnectionStatusUi.current
+                                if (statusUi != null) SettingsNavigationRow(
+                                    title = stringResource(R.string.updates_open),
+                                    summary = com.ambient.tv.updates.packageUpdatesSummary(updates),
+                                    icon = Icons.Filled.SystemUpdate,
+                                    onClick = { statusUi.openDetails(page = "updates") },
+                                )
+                            }
                             item { SettingsSubheader(stringResource(R.string.settings_about_playback)) }
                             items(aboutPlaybackComponents(), key = { "about-playback-${it.name}" }) { component ->
                                 AboutComponentCard(component)

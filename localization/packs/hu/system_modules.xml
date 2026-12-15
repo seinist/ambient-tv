@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Motorok, például MPV, VLC, SVP vagy LibretroDroid telepítése, frissítése vagy eltávolítása</string>
     <string name="module_settings_file_hint">Egy csomag (ambient-tv-modules-….zip) az összes benne lévő modult telepíti.</string>
     <string name="module_settings_page_list">Könyvtárak</string>
+    <string name="updates_title">Frissítések</string>
+    <string name="updates_available_notice">%1$s frissítés érhető el – hálózat ikon › Frissítések</string>
+    <string name="updates_automatic">Automatikus frissítés</string>
+    <string name="updates_automatic_hint">Tétlen állapotban telepíti a rendszerkönyvtárakat, magokat, shadereket és nyelvi csomagokat, játék közben soha. Ki: csak értesítés. Az alkalmazásfrissítéseket mindig Ön hagyja jóvá.</string>
+    <string name="updates_check_now">Ellenőrzés most</string>
+    <string name="updates_apply_all">Összes frissítése</string>
+    <string name="updates_none">Minden naprakész.</string>
+    <string name="updates_checking">Ellenőrzés …</string>
+    <string name="updates_summary_count">%1$s érhető el</string>
+    <string name="updates_version_new">Új verzió: %1$s</string>
+    <string name="updates_cores">Retro magok</string>
+    <string name="updates_cores_detail">%1$s újabb verzióval</string>
+    <string name="updates_shaders">Shadercsomag</string>
+    <string name="updates_new_version">Új verzió érhető el</string>
+    <string name="updates_language_detail">Ennek az alkalmazásverziónak a szövegei</string>
+    <string name="updates_applying">Frissítés …</string>
+    <string name="updates_failed">Sikertelen – újrapróbálás</string>
+    <string name="updates_open">Frissítések megjelenítése</string>
 </resources>

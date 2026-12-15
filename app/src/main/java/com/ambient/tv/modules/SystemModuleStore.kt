@@ -56,7 +56,15 @@ internal class SystemModuleStore(
         catalogs: Sequence<SignedCatalog>,
         profile: String = "baseline",
         compatible: (SystemModuleBuild) -> Boolean = { true },
-    ): SignedCatalog? {
+    ): SignedCatalog? = latestBuild(module, catalogs, profile, compatible)?.first
+
+    /** [latestCatalog] with the build it selected, for update checks that install nothing. */
+    fun latestBuild(
+        module: SystemModule,
+        catalogs: Sequence<SignedCatalog>,
+        profile: String = "baseline",
+        compatible: (SystemModuleBuild) -> Boolean = { true },
+    ): Pair<SignedCatalog, SystemModuleBuild>? {
         val floor = locked(module) { maxOf(1, readState(it).highWater) }
         val seen = mutableMapOf<Triple<Long, String, String>, SystemModuleBuild>()
         var winner: SignedCatalog? = null
@@ -83,7 +91,8 @@ internal class SystemModuleStore(
                 newest = candidate
             }
         }
-        return winner
+        val chosen = winner ?: return null
+        return chosen to (newest ?: return null)
     }
 
     private val json = Json { ignoreUnknownKeys = false }

@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Cài đặt, cập nhật hoặc gỡ bỏ các engine như MPV, VLC, SVP hoặc LibretroDroid</string>
     <string name="module_settings_file_hint">Một gói (ambient-tv-modules-….zip) cài đặt mọi mô-đun có trong đó.</string>
     <string name="module_settings_page_list">Thư viện</string>
+    <string name="updates_title">Cập nhật</string>
+    <string name="updates_available_notice">Có %1$s bản cập nhật – biểu tượng mạng › Cập nhật</string>
+    <string name="updates_automatic">Tự động cập nhật</string>
+    <string name="updates_automatic_hint">Cài thư viện hệ thống, lõi, shader và gói ngôn ngữ khi rảnh, không bao giờ trong lúc chơi game. Tắt: chỉ thông báo. Cập nhật ứng dụng luôn hỏi bạn.</string>
+    <string name="updates_check_now">Kiểm tra ngay</string>
+    <string name="updates_apply_all">Cập nhật tất cả</string>
+    <string name="updates_none">Mọi thứ đã mới nhất.</string>
+    <string name="updates_checking">Đang kiểm tra …</string>
+    <string name="updates_summary_count">Có %1$s</string>
+    <string name="updates_version_new">Phiên bản mới %1$s</string>
+    <string name="updates_cores">Lõi retro</string>
+    <string name="updates_cores_detail">%1$s có bản dựng mới hơn</string>
+    <string name="updates_shaders">Gói shader</string>
+    <string name="updates_new_version">Có phiên bản mới</string>
+    <string name="updates_language_detail">Văn bản của phiên bản ứng dụng này</string>
+    <string name="updates_applying">Đang cập nhật …</string>
+    <string name="updates_failed">Thất bại – thử lại</string>
+    <string name="updates_open">Hiện bản cập nhật</string>
 </resources>

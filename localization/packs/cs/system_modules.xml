@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Instalace, aktualizace nebo odebrání enginů jako MPV, VLC, SVP nebo LibretroDroid</string>
     <string name="module_settings_file_hint">Balíček (ambient-tv-modules-….zip) nainstaluje všechny moduly, které obsahuje.</string>
     <string name="module_settings_page_list">Knihovny</string>
+    <string name="updates_title">Aktualizace</string>
+    <string name="updates_available_notice">Dostupné aktualizace: %1$s – ikona sítě › Aktualizace</string>
+    <string name="updates_automatic">Aktualizovat automaticky</string>
+    <string name="updates_automatic_hint">Instaluje systémové knihovny, jádra, shadery a jazykové balíčky v nečinnosti, nikdy během hry. Vypnuto: jen upozornění. Aktualizace aplikace vždy potvrzujete sami.</string>
+    <string name="updates_check_now">Zkontrolovat nyní</string>
+    <string name="updates_apply_all">Aktualizovat vše</string>
+    <string name="updates_none">Vše je aktuální.</string>
+    <string name="updates_checking">Probíhá kontrola …</string>
+    <string name="updates_summary_count">Dostupné: %1$s</string>
+    <string name="updates_version_new">Nová verze %1$s</string>
+    <string name="updates_cores">Retro jádra</string>
+    <string name="updates_cores_detail">%1$s s novější verzí</string>
+    <string name="updates_shaders">Balíček shaderů</string>
+    <string name="updates_new_version">Je k dispozici nová verze</string>
+    <string name="updates_language_detail">Texty této verze aplikace</string>
+    <string name="updates_applying">Probíhá aktualizace …</string>
+    <string name="updates_failed">Nezdařilo se – zkusit znovu</string>
+    <string name="updates_open">Zobrazit aktualizace</string>
 </resources>

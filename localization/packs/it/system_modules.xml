@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Installa, aggiorna o rimuovi motori come MPV, VLC, SVP o LibretroDroid</string>
     <string name="module_settings_file_hint">Un pacchetto (ambient-tv-modules-….zip) installa tutti i moduli che contiene.</string>
     <string name="module_settings_page_list">Librerie</string>
+    <string name="updates_title">Aggiornamenti</string>
+    <string name="updates_available_notice">%1$s aggiornamenti disponibili – icona rete › Aggiornamenti</string>
+    <string name="updates_automatic">Aggiorna automaticamente</string>
+    <string name="updates_automatic_hint">Installa librerie di sistema, core, shader e pacchetti lingua quando inattivo, mai durante una partita. Disattivato: solo notifica. Gli aggiornamenti dell\'app chiedono sempre conferma.</string>
+    <string name="updates_check_now">Controlla ora</string>
+    <string name="updates_apply_all">Aggiorna tutto</string>
+    <string name="updates_none">Tutto è aggiornato.</string>
+    <string name="updates_checking">Controllo in corso …</string>
+    <string name="updates_summary_count">%1$s disponibili</string>
+    <string name="updates_version_new">Nuova versione %1$s</string>
+    <string name="updates_cores">Core retro</string>
+    <string name="updates_cores_detail">%1$s con una build più recente</string>
+    <string name="updates_shaders">Pacchetto shader</string>
+    <string name="updates_new_version">Nuova versione disponibile</string>
+    <string name="updates_language_detail">Testi di questa versione dell\'app</string>
+    <string name="updates_applying">Aggiornamento …</string>
+    <string name="updates_failed">Non riuscito – riprova</string>
+    <string name="updates_open">Mostra aggiornamenti</string>
 </resources>

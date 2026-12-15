@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">MPV、VLC、SVP、LibretroDroid などのエンジンをインストール・更新・削除</string>
     <string name="module_settings_file_hint">パッケージ（ambient-tv-modules-….zip）に含まれるすべてのモジュールをインストールします。</string>
     <string name="module_settings_page_list">ライブラリ</string>
+    <string name="updates_title">アップデート</string>
+    <string name="updates_available_notice">%1$s 件のアップデート – ネットワークアイコン › アップデート</string>
+    <string name="updates_automatic">自動でアップデート</string>
+    <string name="updates_automatic_hint">システムライブラリ、コア、シェーダー、言語パックをアイドル時にインストールします。ゲーム中は行いません。オフ：通知のみ。アプリのアップデートは常に確認を求めます。</string>
+    <string name="updates_check_now">今すぐ確認</string>
+    <string name="updates_apply_all">すべてアップデート</string>
+    <string name="updates_none">すべて最新です。</string>
+    <string name="updates_checking">確認中 …</string>
+    <string name="updates_summary_count">%1$s 件あり</string>
+    <string name="updates_version_new">新しいバージョン %1$s</string>
+    <string name="updates_cores">レトロコア</string>
+    <string name="updates_cores_detail">%1$s 件に新しいビルド</string>
+    <string name="updates_shaders">シェーダーパック</string>
+    <string name="updates_new_version">新しいバージョンがあります</string>
+    <string name="updates_language_detail">このアプリバージョンのテキスト</string>
+    <string name="updates_applying">アップデート中 …</string>
+    <string name="updates_failed">失敗 – もう一度試す</string>
+    <string name="updates_open">アップデートを表示</string>
 </resources>

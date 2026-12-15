@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">ติดตั้ง อัปเดต หรือลบเอนจิน เช่น MPV, VLC, SVP หรือ LibretroDroid</string>
     <string name="module_settings_file_hint">แพ็กเกจ (ambient-tv-modules-….zip) จะติดตั้งโมดูลทั้งหมดที่อยู่ในนั้น</string>
     <string name="module_settings_page_list">ไลบรารี</string>
+    <string name="updates_title">อัปเดต</string>
+    <string name="updates_available_notice">มีอัปเดต %1$s รายการ – ไอคอนเครือข่าย › อัปเดต</string>
+    <string name="updates_automatic">อัปเดตอัตโนมัติ</string>
+    <string name="updates_automatic_hint">ติดตั้งไลบรารีระบบ คอร์ เชเดอร์ และแพ็กภาษาเมื่อไม่ได้ใช้งาน ไม่ติดตั้งระหว่างเล่นเกม ปิด: แจ้งเตือนเท่านั้น การอัปเดตแอปจะถามคุณเสมอ</string>
+    <string name="updates_check_now">ตรวจสอบเดี๋ยวนี้</string>
+    <string name="updates_apply_all">อัปเดตทั้งหมด</string>
+    <string name="updates_none">ทุกอย่างเป็นเวอร์ชันล่าสุด</string>
+    <string name="updates_checking">กำลังตรวจสอบ …</string>
+    <string name="updates_summary_count">มี %1$s รายการ</string>
+    <string name="updates_version_new">เวอร์ชันใหม่ %1$s</string>
+    <string name="updates_cores">คอร์เรโทร</string>
+    <string name="updates_cores_detail">%1$s รายการมีบิลด์ใหม่</string>
+    <string name="updates_shaders">แพ็กเชเดอร์</string>
+    <string name="updates_new_version">มีเวอร์ชันใหม่</string>
+    <string name="updates_language_detail">ข้อความของแอปเวอร์ชันนี้</string>
+    <string name="updates_applying">กำลังอัปเดต …</string>
+    <string name="updates_failed">ล้มเหลว – ลองอีกครั้ง</string>
+    <string name="updates_open">แสดงอัปเดต</string>
 </resources>

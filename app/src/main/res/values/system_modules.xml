@@ -53,4 +53,23 @@
     <string name="module_settings_page_hint">Install, update or remove engines such as MPV, VLC, SVP or LibretroDroid</string>
     <string name="module_settings_file_hint">A bundle (ambient-tv-modules-….zip) installs every module it holds.</string>
     <string name="module_settings_page_list">Libraries</string>
+    <string name="updates_title">Updates</string>
+    <string name="updates_available_notice">%1$s updates available – network icon › Updates</string>
+    <string name="updates_automatic">Update automatically</string>
+    <string name="updates_automatic_hint">Installs system libraries, cores, shaders and language packs while idle, never during a game. Off: notify only. App updates always ask you.</string>
+    <string name="updates_check_now">Check now</string>
+    <string name="updates_apply_all">Update all</string>
+    <string name="updates_none">Everything is up to date.</string>
+    <string name="updates_checking">Checking …</string>
+    <string name="updates_summary_count">%1$s available</string>
+    <string name="updates_version_new">New version %1$s</string>
+    <string name="updates_cores">Retro cores</string>
+    <string name="updates_cores_detail">%1$s with a newer build</string>
+    <string name="updates_shaders">Shader pack</string>
+    <string name="updates_new_version">New version available</string>
+    <string name="updates_language_detail">Texts of this app version</string>
+    <string name="updates_applying">Updating …</string>
+    <string name="updates_failed">Failed – try again</string>
+    <string name="updates_open">Show updates</string>
+    <string name="updates_version_change" translatable="false">%1$s → %2$s</string>
 </resources>

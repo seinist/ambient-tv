@@ -53,4 +53,22 @@
     <string name="module_settings_page_hint">Engines wie MPV, VLC, SVP oder LibretroDroid installieren, aktualisieren oder entfernen</string>
     <string name="module_settings_file_hint">Ein Paket (ambient-tv-modules-….zip) installiert alle enthaltenen Module.</string>
     <string name="module_settings_page_list">Bibliotheken</string>
+    <string name="updates_title">Updates</string>
+    <string name="updates_available_notice">%1$s Updates verfügbar – Netzwerk-Symbol › Updates</string>
+    <string name="updates_automatic">Automatisch aktualisieren</string>
+    <string name="updates_automatic_hint">Installiert Systembibliotheken, Cores, Shader und Sprachpakete im Leerlauf, nie während eines Spiels. Aus: nur Hinweis. App-Updates bestätigst du immer selbst.</string>
+    <string name="updates_check_now">Jetzt prüfen</string>
+    <string name="updates_apply_all">Alle aktualisieren</string>
+    <string name="updates_none">Alles ist aktuell.</string>
+    <string name="updates_checking">Wird geprüft …</string>
+    <string name="updates_summary_count">%1$s verfügbar</string>
+    <string name="updates_version_new">Neue Version %1$s</string>
+    <string name="updates_cores">Retro-Cores</string>
+    <string name="updates_cores_detail">%1$s mit neuer Version</string>
+    <string name="updates_shaders">Shader-Paket</string>
+    <string name="updates_new_version">Neue Version verfügbar</string>
+    <string name="updates_language_detail">Texte dieser App-Version</string>
+    <string name="updates_applying">Wird aktualisiert …</string>
+    <string name="updates_failed">Fehlgeschlagen – erneut versuchen</string>
+    <string name="updates_open">Updates anzeigen</string>
 </resources>
