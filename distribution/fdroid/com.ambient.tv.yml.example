@@ -1,0 +1,11 @@
+Categories:
+  - Multimedia
+  - Games
+  - Internet
+WebSite: https://seinist.github.io/ambient-tv/
+SourceCode: https://github.com/seinist/ambient-tv
+IssueTracker: https://github.com/seinist/ambient-tv/issues
+AutoName: Ambient TV
+# Set License only after reviewing the exact distributed combined APK.
+# Set AllowedAPKSigningKeys to the verified upstream APK certificate fingerprint.
+# This is an operator template, not an fdroiddata build recipe.

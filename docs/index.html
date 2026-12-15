@@ -3,8 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ambient TV</title>
-<meta name="description" content="Media libraries, live TV and network files on Android TV, phones and tablets. Phone remote, WebDAV, SFTP, SMB/NFS and a choice of video players.">
+<title>Ambient TV — Simple by default. Powerful by choice.</title>
+<meta name="description" content="One app for your movies, series, live TV, music and games. Easy to start, deeply customizable when you want more. Free, open-source Android TV media center.">
+<link rel="canonical" href="https://seinist.github.io/ambient-tv/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ambient TV — Simple by default. Powerful by choice.">
+<meta property="og:description" content="One app for your movies, series, live TV, music and games. Easy to start, deeply customizable when you want more.">
+<meta property="og:url" content="https://seinist.github.io/ambient-tv/">
+<meta property="og:image" content="https://raw.githubusercontent.com/seinist/ambient-tv/main/branding/png/banner/ambient-tv-banner-1280.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Ambient TV","applicationCategory":"MultimediaApplication","operatingSystem":"Android 10+","url":"https://seinist.github.io/ambient-tv/","downloadUrl":"https://seinist.github.io/ambient-tv/#install","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -12,7 +20,7 @@
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
 <header class="top">
-  <nav aria-label="Language">
+  <nav aria-label="Language"><a href="#install" data-i18n="nav_install">Install</a> <a href="#features" data-i18n="nav_features">Features</a> <a href="https://github.com/seinist/ambient-tv" data-i18n="nav_source">Source</a>
     <button type="button" class="lang" data-lang="de" aria-pressed="false">DE</button>
     <button type="button" class="lang" data-lang="en" aria-pressed="false">EN</button>
   </nav>
@@ -21,9 +29,36 @@
   <section class="hero">
     <div class="glow" aria-hidden="true"></div>
     <img class="wordmark" src="assets/wordmark.svg" alt="Ambient TV" width="456" height="96">
-    <p class="tagline" data-i18n="tagline">Your libraries, live TV and files on the big screen. Browse on your phone, watch on TV, and choose how your videos are played.</p>
-    <a class="cta" data-release href="#"><span data-i18n="download">Download latest version</span></a>
-    <p class="meta" data-i18n="meta">Android TV &amp; phone · Android 10+ (API 29) · Free &amp; open source (CC0)</p>
+    <h1 data-i18n="headline">Simple by default. Powerful by choice.</h1>
+    <p class="tagline" data-i18n="tagline">One app for your movies, series, live TV, music and games. Easy to start, deeply customizable when you want more.</p>
+    <div class="hero-actions"><a class="cta" href="#install"><span data-i18n="download">Get Ambient TV</span></a><a class="pill" href="https://github.com/seinist/ambient-tv" data-i18n="source_button">Explore the source</a></div>
+    <p class="meta" data-i18n="meta">Android TV · Google TV · Android phones and tablets · Android Auto audio · Android 10+ · Free &amp; open-source project</p>
+    <img class="hero-shot" src="screenshots/01-home.png" alt="Ambient TV home screen" width="1920" height="1080" fetchpriority="high">
+  </section>
+
+  <section class="launch-section" aria-labelledby="philosophy-h">
+    <h2 id="philosophy-h" data-i18n="philosophy_h">Your entertainment, your way.</h2>
+    <div class="launch-grid">
+      <article class="card"><h3 data-i18n="easy_h">Easy from the first minute</h3><p data-i18n="easy_p">Connect the sources you use, browse with your TV remote or touch, and press play. Sensible defaults mean you do not need to configure every option.</p></article>
+      <article class="card"><h3 data-i18n="power_h">Make it yours</h3><p data-i18n="power_p">Customize home rows, controls, subtitles, picture and audio. Choose playback engines, shaders, HDR settings, game cores and network options when you want more control.</p></article>
+      <article class="card"><h3 data-i18n="freedom_h">Free and independent</h3><p data-i18n="freedom_p">Source code is public and the app is distributed independently of Google Play. Ambient's own code is CC0; included components retain their respective licenses. External services may require accounts or paid subscriptions.</p></article>
+    </div>
+  </section>
+  <section class="launch-section" id="install" aria-labelledby="install-h">
+    <h2 id="install-h" data-i18n="install_h">Get started</h2>
+    <div class="install-layout">
+      <div>
+        <p data-i18n="install_intro">Download the official APK from GitHub. Choose the architecture supported by your Android device, not a separate core or shader archive.</p>
+        <p><a class="cta" data-apk-release href="https://github.com/seinist/ambient-tv/releases/tag/v1.0.0-beta" data-i18n="apk_button">Open app release</a></p>
+        <p id="release-status" role="status" data-i18n="release_fallback">Preview fallback: v1.0.0-beta. The final release will appear here when published. Check the release notes.</p>
+        <ul id="apk-assets" class="apk-assets" aria-label="APK downloads"></ul>
+        <p><a href="https://github.com/seinist/ambient-tv/releases" data-i18n="all_releases">All releases</a> · <a href="https://github.com/seinist/ambient-tv/blob/main/docs/INSTALLATION.md" data-install-guide data-i18n="install_guide">Installation and updates</a></p>
+        <ol class="steps"><li data-i18n="step1">Download the matching APK (ARM64, ARMv7, x86 or x86_64).</li><li data-i18n="step2">On TV, transfer it using a trusted local file manager or USB drive. Allow installation only for that installer, then revoke the permission.</li><li data-i18n="step3">Open Ambient TV, connect your media sources in Settings and start watching or playing.</li></ol>
+        <p><a class="pill" href="obtainium://app/%7B%22id%22%3A%22com.ambient.tv%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fseinist%2Fambient-tv%22%2C%22author%22%3A%22seinist%22%2C%22name%22%3A%22Ambient%20TV%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAmbient%20TV%20%5B0-9%5D%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eambient-tv-(arm64%7Carmv7%7Cx86_64%7Cx86%7Cuniversal)-%5B0-9%5D%5BA-Za-z0-9._-%5D*%5C%5C%5C%5C.apk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D" data-i18n="obtainium_button">Add final releases to Obtainium</a> · <a href="https://github.com/ImranR98/Obtainium" data-i18n="obtainium_get">Get Obtainium</a></p>
+        <p data-i18n="update_note">For updates, use the built-in updater where available or Obtainium with an app-release filter. Keep the same signing identity; do not uninstall to force an incompatible update.</p>
+      </div>
+      <aside class="qr-card"><img src="assets/install-qr.svg" width="164" height="164" alt="QR code for the Ambient TV installation page"><p data-i18n="qr_note">Scan on your phone to open this installation page.</p><a href="https://seinist.github.io/ambient-tv/#install">seinist.github.io/ambient-tv/</a></aside>
+    </div>
   </section>
 
   <!-- Ordered gallery from SCREENSHOTS in main.js. -->
@@ -38,8 +73,9 @@
     <p data-i18n="why2">It grew into one place for media libraries, network folders and live TV, with a remote-friendly interface on TV and touch controls on phones and tablets.</p>
   </section>
 
-  <section class="features" aria-labelledby="feat-h">
+  <section class="features" id="features" aria-labelledby="feat-h">
     <h2 id="feat-h" data-i18n="feat_h">What's inside</h2>
+    <p class="feature-boundary" data-i18n="feature_boundary">These features describe the current project. Consult the release notes for the features available in your APK.</p>
     <ul class="grid">
       <li class="card reveal"><span class="ic" aria-hidden="true">📚</span><h3 data-i18n="f1h">All sources, one app</h3><p data-i18n="f1">Bring Plex, Jellyfin and Emby libraries together with YouTube through SmartTube and DLNA sources.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">📱</span><h3 data-i18n="f7h">Phone & TV together</h3><p data-i18n="f7">Pair by QR code on the same home network. Use your phone as a touchpad or keyboard, start supported content on TV, and transfer accounts and settings with confirmation. Keep Ambient TV open on both devices.</p></li>
@@ -48,7 +84,8 @@
       <li class="card reveal"><span class="ic" aria-hidden="true">📻</span><h3 data-i18n="f14h">Internet radio</h3><p data-i18n="f14">Radio Browser stations by country, language and genre, with favorites, history, search and background audio – no account required.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">🌦️</span><h3 data-i18n="f15h">Weather &amp; maps</h3><p data-i18n="f15">Saved places, hourly and daily forecasts, manually selected radar/satellite sources and animated map playback in the shared player style.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">🚗</span><h3 data-i18n="f16h">Android Auto audio</h3><p data-i18n="f16">Listen to radio, music libraries and network audio from the car’s standard, audio-only media browser.</p></li>
-      <li class="card reveal"><span class="ic" aria-hidden="true">🎮</span><h3 data-i18n="f17h">Retro games</h3><p data-i18n="f17">A libretro game player for 31 consoles, from NES to PlayStation 2, GameCube and Wii. Your own game folders become a library with covers; save states work like chapters, with rewind, cheats and RetroAchievements.</p></li>
+      <li class="card reveal"><span class="ic" aria-hidden="true">🎮</span><h3 data-i18n="f17h">Retro games</h3><p data-i18n="f17">A libretro game player for a wide range of consoles, from NES to PlayStation 2, GameCube and Wii (core and device dependent). Your own game folders become a library with covers; save states work like chapters, with rewind, cheats and RetroAchievements.</p></li>
+      <li class="card reveal"><span class="ic" aria-hidden="true">🎮</span><h3 data-i18n="moon_h">PC game streaming</h3><p data-i18n="moon_p">Connect to a compatible Sunshine host with Moonlight in supported builds. Availability depends on the release, hardware and network.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">🗄️</span><h3 data-i18n="f18h">RomM game server</h3><p data-i18n="f18">Play the games of your own RomM server. Firmware, saves, save states, memory cards and favorites stay on the server; sign in with a code from your phone.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">🕹️</span><h3 data-i18n="f19h">Controls your way</h3><p data-i18n="f19">Put your own actions on remote, keyboard and controller keys. Game controllers run the whole app, each console gets its own layout, and phones get touch controls or become a gamepad for the TV.</p></li>
       <li class="card reveal"><span class="ic" aria-hidden="true">▶️</span><h3 data-i18n="f2h">MPV · VLC · Media3</h3><p data-i18n="f2">Three engines in one shared player, picture settings remembered per title. A-B repeat, frame step, bookmarks and screenshots.</p></li>
@@ -93,11 +130,13 @@
     <a class="pill sponsor" href="https://github.com/sponsors/seinist" rel="noopener">♥ GitHub Sponsors</a>
   </div>
   <p class="links">
-    <a data-repo href="#">GitHub</a> ·
-    <a data-docs href="#" data-i18n="docs">Documentation</a> ·
-    <a data-repo-releases href="#" data-i18n="releases">Releases</a>
+    <a data-repo href="https://github.com/seinist/ambient-tv">GitHub</a> ·
+    <a data-docs href="https://github.com/seinist/ambient-tv/blob/main/docs/DOCUMENTATION.md" data-i18n="docs">Documentation</a> ·
+    <a data-repo-releases href="https://github.com/seinist/ambient-tv/releases" data-i18n="releases">Releases</a>
   </p>
+<p class="footer-extra"><a href="https://github.com/seinist/ambient-tv/issues" data-i18n="feedback">Feedback and contributions</a> · <a href="https://github.com/seinist/ambient-tv/blob/main/docs/PRESS_KIT.md" data-i18n="press">Press kit</a> · <a href="https://github.com/seinist/ambient-tv/blob/main/docs/FOSS_DISTRIBUTION.md" data-i18n="licenses">Licenses and distribution</a></p>
 </footer>
+<script src="release-discovery.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
