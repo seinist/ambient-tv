@@ -93,9 +93,15 @@ class SettingsNavigationTest {
                 // Native Spotify must have passed its actual runtime probe.
                 .filter { it != MediaSystem.SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered }
                 .filter { it != MediaSystem.YOUTUBE || com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered }
-                .filter { it != MediaSystem.MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable },
+                .filter { it != MediaSystem.MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
+                // RomM plays through the LibretroDroid frontend.
+                .filter { it != MediaSystem.ROMM || com.ambient.tv.modules.SystemModuleAvailability.libretroOffered },
             MediaSystem.addOrder,
         )
+        // The add catalog keeps that order and adds only systems whose engine can be installed.
+        val catalog = MediaSystem.addCatalog
+        assertTrue(catalog.containsAll(MediaSystem.addOrder))
+        assertTrue((catalog - MediaSystem.addOrder.toSet()).all { com.ambient.tv.modules.SystemModuleRequirements.missingFor(it) != null })
     }
 
     @Test fun backFromAnAddedSystemReturnsToTheLogoCatalogThenTheArea() {
@@ -449,7 +455,7 @@ class SettingsNavigationTest {
     @Test
     fun addCatalogGroupsOfferEverySystemExactlyOnce() {
         val grouped = addSystemGroups().flatMap { it.second }
-        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addOrder.toSet(), grouped.toSet())
+        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addCatalog.toSet(), grouped.toSet())
         org.junit.Assert.assertEquals(grouped.size, grouped.toSet().size)
         org.junit.Assert.assertTrue(addSystemGroups().all { it.second.isNotEmpty() || it.first != 0 })
     }
