@@ -2301,9 +2301,10 @@ class HomeViewModel @Inject constructor(
                             // The YouTube screen opens on these rows: fill its top rows now, so
                             // they do not appear short there and grow a moment later.
                             val topRows = com.ambient.tv.youtube.YouTubeTopRowPrefill { rowId -> smartTubeEngine.continueRow(cacheKey, rowId) }
+                                .takeIf { com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies(appPreferences.sectionViewMode("youtube:${definition.contentKey}")) }
                             var result = suspendResult {
                                 loadCoordinator.request("youtube", "home-feed:${definition.contentKey}:$revision", BrowseLoadPriority.HOME) {
-                                topRows.filled(smartTubeEngine.feed(definition.contentKey) { partial ->
+                                smartTubeEngine.feed(definition.contentKey) { partial ->
                                     partialRows = partial
                                     // Reactive SmartTube can take a while to finish: publish the
                                     // first usable group if Home did not have that feed cached.
@@ -2314,7 +2315,7 @@ class HomeViewModel @Inject constructor(
                                             updateHomeYouTubeRow(generation, definition, it)
                                         }
                                     }
-                                })
+                                }.let { rows -> topRows?.filled(rows) ?: rows }
                                 }
                             }
                             // An empty first Home response can be an upstream warmup artifact.
@@ -2324,7 +2325,7 @@ class HomeViewModel @Inject constructor(
                                 kotlinx.coroutines.delay(600L)
                                 result = suspendResult {
                                     loadCoordinator.request("youtube", "home-feed:home:$revision:retry", BrowseLoadPriority.HOME) {
-                                        topRows.filled(smartTubeEngine.feed("home"))
+                                        smartTubeEngine.feed("home").let { rows -> topRows?.filled(rows) ?: rows }
                                     }
                                 }
                             }

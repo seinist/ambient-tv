@@ -147,6 +147,8 @@ class YouTubeStartWarmup @Inject constructor(
     private suspend fun load(key: String, revision: Long, flight: YouTubeWarmFeeds.Flight, attempt: Int) =
         loadCoordinator.request("youtube", "warm-feed:$key:$revision:$attempt", BrowseLoadPriority.HOME) {
             val prefill = YouTubeTopRowPrefill { rowId -> engine.continueRow("feed:$key", rowId) }
-            prefill.filled(engine.feed(key) { partial -> flight.partial.value = prefill.filled(partial) })
+                .takeIf { youtubeTopRowPrefillApplies(preferences.sectionViewMode("youtube:$key")) }
+            val rows = engine.feed(key) { partial -> flight.partial.value = prefill?.filled(partial) ?: partial }
+            prefill?.filled(rows) ?: rows
         }
 }

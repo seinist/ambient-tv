@@ -64,3 +64,15 @@ class YouTubeTopRowPrefillTest {
         assertEquals(rows, prefill.filled(rows))
     }
 }
+
+class YouTubeTopRowPrefillViewModeTest {
+    @Test fun onlyRowsSideBySideArePrefilled() {
+        assertEquals(true, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies(null))
+        assertEquals(true, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("LANDSCAPE"))
+        assertEquals(true, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("CINEMATIC"))
+        assertEquals(false, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("LIST"))
+        assertEquals(false, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("INFO_LIST"))
+        assertEquals(false, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("WALL"))
+        assertEquals(true, com.ambient.tv.ui.youtube.youtubeTopRowPrefillApplies("unknown"))
+    }
+}

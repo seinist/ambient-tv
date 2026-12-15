@@ -60,6 +60,18 @@ enum class YouTubeFeed(val key: String) {
 /** YouTube has no poster artwork, so deliberately excludes Plex's poster/grid modes. */
 enum class YouTubeViewMode { LANDSCAPE, LIST, INFO_LIST, WALL, CINEMATIC }
 
+/**
+ * Whether a feed shown in [storedViewMode] (the stored section view, LANDSCAPE when unset) fills
+ * its top rows before the first display. Only rows side by side (Landscape, Cinematic) look
+ * unfinished with a short first page. List, info list and wall stack a section's videos: there a
+ * filled first section only pushes the following sections off the screen (phone).
+ */
+internal fun youtubeTopRowPrefillApplies(storedViewMode: String?): Boolean =
+    when (storedViewMode?.let { runCatching { YouTubeViewMode.valueOf(it) }.getOrNull() } ?: YouTubeViewMode.LANDSCAPE) {
+        YouTubeViewMode.LANDSCAPE, YouTubeViewMode.CINEMATIC -> true
+        YouTubeViewMode.LIST, YouTubeViewMode.INFO_LIST, YouTubeViewMode.WALL -> false
+    }
+
 /** The UI never equates an empty response or HTTP 403 with a revoked session. */
 enum class YouTubeAccountAttention { LOGIN_REQUIRED, CHECK_ACCOUNT }
 
@@ -1031,7 +1043,7 @@ class YouTubeViewModel @Inject constructor(
                 // A feed shown fresh (nothing of it on screen) gets its top rows filled before
                 // the first publication, so they do not appear short and grow a moment later.
                 // A refresh of rows on screen restores their extent below instead.
-                val topRows = if (refreshRows.isEmpty()) YouTubeTopRowPrefill { rowId -> engine.continueRow(cacheKey, rowId) } else null
+                val topRows = if (refreshRows.isEmpty() && youtubeTopRowPrefillApplies(preferences.sectionViewMode(stateKey(selectedFeed)))) YouTubeTopRowPrefill { rowId -> engine.continueRow(cacheKey, rowId) } else null
                 suspend fun withTopRows(rows: List<YouTubeRow>) = topRows?.filled(rows) ?: rows
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
