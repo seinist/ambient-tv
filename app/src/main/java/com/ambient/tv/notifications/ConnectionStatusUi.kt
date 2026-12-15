@@ -64,7 +64,7 @@ class ConnectionStatusUiState {
         isAvailable = available
     }
 
-    fun openDetails(onClosed: (() -> Unit)? = null, page: String? = null) {
+    fun openDetails(page: String? = null, onClosed: (() -> Unit)? = null) {
         if (isDetailsOpen) return
         this.onClosed = onClosed
         initialPage = page
