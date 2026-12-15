@@ -60,6 +60,12 @@ internal fun SettingsImageDefaults(state: SettingsUiState, model: SettingsViewMo
                 checked = state.svpAvailable,
                 onCheckedChange = model::onSvpAvailableChanged,
             )
+        } else if (moduleStates.isNotEmpty() && com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.SVP)) {
+            // SVP is switched on here; without its library the same place offers to install it.
+            val installModule = com.ambient.tv.modules.rememberSystemModuleInstaller()
+            SettingsSectionHeader(stringResource(R.string.image_motion))
+            com.ambient.tv.modules.SystemModuleInstallRow(com.ambient.tv.modules.SystemModule.SVP,
+                stringResource(R.string.settings_svp_available_hint), installModule)
         }
     }
 }

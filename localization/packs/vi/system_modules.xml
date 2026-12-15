@@ -47,4 +47,7 @@
     <string name="notice_module_installed">Đã cài đặt %1$s – hoạt động sau khi khởi động lại ứng dụng.</string>
     <string name="module_restart_prompt_title">Khởi động lại ứng dụng?</string>
     <string name="module_restart_later">Để sau</string>
+    <string name="module_option_install">%1$s – cài đặt</string>
+    <string name="module_option_restart">%1$s – cần khởi động lại</string>
+    <string name="module_games_required">Trò chơi chạy bằng thư viện hệ thống LibretroDroid. Sau khi cài đặt và khởi động lại ứng dụng, hãy thiết lập tệp BIOS, lõi và thư mục trò chơi tại đây.</string>
 </resources>

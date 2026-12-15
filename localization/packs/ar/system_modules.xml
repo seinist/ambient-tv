@@ -47,4 +47,7 @@
     <string name="notice_module_installed">تم تثبيت %1$s – يعمل بعد إعادة تشغيل التطبيق.</string>
     <string name="module_restart_prompt_title">إعادة تشغيل التطبيق؟</string>
     <string name="module_restart_later">لاحقًا</string>
+    <string name="module_option_install">%1$s – تثبيت</string>
+    <string name="module_option_restart">%1$s – يلزم إعادة التشغيل</string>
+    <string name="module_games_required">تعمل الألعاب عبر مكتبة النظام LibretroDroid. بعد تثبيتها وإعادة تشغيل التطبيق، تُعدّ هنا ملفات BIOS والنوى ومجلدات الألعاب.</string>
 </resources>

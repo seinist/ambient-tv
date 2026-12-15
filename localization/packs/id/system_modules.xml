@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s terpasang – aktif setelah aplikasi dimulai ulang.</string>
     <string name="module_restart_prompt_title">Mulai ulang aplikasi?</string>
     <string name="module_restart_later">Nanti</string>
+    <string name="module_option_install">%1$s – pasang</string>
+    <string name="module_option_restart">%1$s – perlu mulai ulang</string>
+    <string name="module_games_required">Game berjalan melalui pustaka sistem LibretroDroid. Setelah dipasang dan aplikasi dimulai ulang, atur file BIOS, core, dan folder game di sini.</string>
 </resources>

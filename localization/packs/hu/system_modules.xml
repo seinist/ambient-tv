@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s telepítve – az alkalmazás újraindítása után aktív.</string>
     <string name="module_restart_prompt_title">Újraindítja az alkalmazást?</string>
     <string name="module_restart_later">Később</string>
+    <string name="module_option_install">%1$s – telepítés</string>
+    <string name="module_option_restart">%1$s – újraindítás szükséges</string>
+    <string name="module_games_required">A játékok a LibretroDroid rendszerkönyvtárral futnak. Telepítése és az alkalmazás újraindítása után itt állíthatja be a BIOS-fájlokat, a magokat és a játékmappákat.</string>
 </resources>

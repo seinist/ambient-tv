@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s installato – attivo dopo il riavvio dell\'app.</string>
     <string name="module_restart_prompt_title">Riavviare l\'app?</string>
     <string name="module_restart_later">Più tardi</string>
+    <string name="module_option_install">%1$s – installa</string>
+    <string name="module_option_restart">%1$s – riavvio necessario</string>
+    <string name="module_games_required">I giochi funzionano con la libreria di sistema LibretroDroid. Dopo averla installata e riavviato l\'app, qui configuri file BIOS, core e cartelle dei giochi.</string>
 </resources>

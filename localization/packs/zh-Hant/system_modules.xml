@@ -47,4 +47,7 @@
     <string name="notice_module_installed">已安裝 %1$s – 重新啟動應用程式後生效。</string>
     <string name="module_restart_prompt_title">重新啟動應用程式？</string>
     <string name="module_restart_later">稍後</string>
+    <string name="module_option_install">%1$s – 安裝</string>
+    <string name="module_option_restart">%1$s – 需要重新啟動</string>
+    <string name="module_games_required">遊戲透過系統程式庫 LibretroDroid 執行。安裝並重新啟動應用程式後，可在此設定 BIOS 檔案、核心和遊戲資料夾。</string>
 </resources>

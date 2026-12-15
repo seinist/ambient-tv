@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s установлено – активно после перезапуска приложения.</string>
     <string name="module_restart_prompt_title">Перезапустить приложение?</string>
     <string name="module_restart_later">Позже</string>
+    <string name="module_option_install">%1$s – установить</string>
+    <string name="module_option_restart">%1$s – нужен перезапуск</string>
+    <string name="module_games_required">Игры работают через системную библиотеку LibretroDroid. После её установки и перезапуска приложения здесь настраиваются файлы BIOS, ядра и папки с играми.</string>
 </resources>

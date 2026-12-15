@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s इंस्टॉल हो गया – ऐप रीस्टार्ट करने के बाद सक्रिय।</string>
     <string name="module_restart_prompt_title">ऐप रीस्टार्ट करें?</string>
     <string name="module_restart_later">बाद में</string>
+    <string name="module_option_install">%1$s – इंस्टॉल करें</string>
+    <string name="module_option_restart">%1$s – रीस्टार्ट ज़रूरी</string>
+    <string name="module_games_required">गेम सिस्टम लाइब्रेरी LibretroDroid पर चलते हैं। इसे इंस्टॉल करके ऐप रीस्टार्ट करने के बाद यहाँ BIOS फ़ाइलें, कोर और गेम फ़ोल्डर सेट करें।</string>
 </resources>

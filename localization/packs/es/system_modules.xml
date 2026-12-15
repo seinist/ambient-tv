@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s instalado – activo tras reiniciar la app.</string>
     <string name="module_restart_prompt_title">¿Reiniciar la app?</string>
     <string name="module_restart_later">Más tarde</string>
+    <string name="module_option_install">%1$s – instalar</string>
+    <string name="module_option_restart">%1$s – requiere reinicio</string>
+    <string name="module_games_required">Los juegos funcionan con la biblioteca del sistema LibretroDroid. Tras instalarla y reiniciar la app, aquí configuras archivos BIOS, núcleos y carpetas de juegos.</string>
 </resources>

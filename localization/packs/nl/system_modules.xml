@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s geïnstalleerd – actief na het herstarten van de app.</string>
     <string name="module_restart_prompt_title">App herstarten?</string>
     <string name="module_restart_later">Later</string>
+    <string name="module_option_install">%1$s – installeren</string>
+    <string name="module_option_restart">%1$s – herstart nodig</string>
+    <string name="module_games_required">Games draaien via de systeembibliotheek LibretroDroid. Na installatie en een herstart van de app stel je hier BIOS-bestanden, cores en gamemappen in.</string>
 </resources>

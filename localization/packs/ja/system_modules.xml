@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s をインストールしました – アプリの再起動後に有効になります。</string>
     <string name="module_restart_prompt_title">アプリを再起動しますか？</string>
     <string name="module_restart_later">後で</string>
+    <string name="module_option_install">%1$s – インストール</string>
+    <string name="module_option_restart">%1$s – 再起動が必要</string>
+    <string name="module_games_required">ゲームはシステムライブラリ LibretroDroid で動作します。インストールしてアプリを再起動すると、ここで BIOS ファイル、コア、ゲームフォルダーを設定できます。</string>
 </resources>

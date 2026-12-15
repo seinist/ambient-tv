@@ -351,6 +351,10 @@ fun SettingsScreen(
         val projectmAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.PROJECTM).usable
         val mpvAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.MPV).usable
         val vlcAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.VLC).usable
+        // Engines are chosen here; a missing one is offered for installation (reads moduleStates).
+        fun installable(module: com.ambient.tv.modules.SystemModule) =
+            moduleStates.isNotEmpty() && com.ambient.tv.modules.SystemModuleRequirements.installable(module)
+        val installModule = com.ambient.tv.modules.rememberSystemModuleInstaller()
         LaunchedEffect(selectedCategory) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 when (selectedCategory) {
@@ -384,6 +388,12 @@ fun SettingsScreen(
             }
             if (selectedCategory == SettingsCategory.WEATHER) {
                 com.ambient.tv.ui.weather.WeatherSettingsScreen(embedded = true, modifier = Modifier.weight(1f))
+                return@Column
+            }
+            if (selectedCategory == SettingsCategory.GAMES && !moduleStates.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable) {
+                // Games play through LibretroDroid: without it this page only offers its install.
+                com.ambient.tv.modules.SystemModuleInstallRow(com.ambient.tv.modules.SystemModule.LIBRETRODROID,
+                    stringResource(R.string.module_games_required), installModule)
                 return@Column
             }
             if (selectedCategory == SettingsCategory.GAMES) {
@@ -986,18 +996,24 @@ fun SettingsScreen(
                                         label = stringResource(R.string.settings_playback_backend),
                                         description = MediaSystem.renamedAll(stringResource(R.string.settings_playback_backend_hint)),
                                         options = buildList {
-                                        listOf("media3", "vlc", "mpv").filter { (it != "mpv" || mpvAvailable) && (it != "vlc" || vlcAvailable) }.forEach { backend ->
-                                            val mpvUnavailable = false
+                                        listOf("media3", "vlc", "mpv").forEach { backend ->
+                                            val engine = when (backend) {
+                                                "vlc" -> com.ambient.tv.modules.SystemModule.VLC.takeIf { !vlcAvailable }
+                                                "mpv" -> com.ambient.tv.modules.SystemModule.MPV.takeIf { !mpvAvailable }
+                                                else -> null
+                                            }
+                                            // Missing and not installable in this build: not offered at all.
+                                            if (engine != null && !installable(engine)) return@forEach
+                                            val name = when (backend) {
+                                                "media3" -> stringResource(R.string.player_backend_media3)
+                                                "vlc" -> stringResource(R.string.player_backend_vlc)
+                                                "mpv" -> stringResource(R.string.player_backend_mpv)
+                                                else -> stringResource(R.string.player_backend_auto)
+                                            }
                                             add(SettingsSelectOption(
-                                                text = when (backend) {
-                                                    "media3" -> stringResource(R.string.player_backend_media3)
-                                                    "vlc" -> stringResource(R.string.player_backend_vlc)
-                                                    "mpv" -> stringResource(R.string.player_backend_mpv)
-                                                    else -> stringResource(R.string.player_backend_auto)
-                                                },
-                                                selected = uiState.playbackBackendKey == backend,
-                                                onClick = { if (!mpvUnavailable) viewModel.onPlaybackBackendChanged(backend) },
-                                                enabled = !mpvUnavailable,
+                                                text = engine?.let { com.ambient.tv.modules.systemModuleOfferLabel(it, name) } ?: name,
+                                                selected = engine == null && uiState.playbackBackendKey == backend,
+                                                onClick = { if (engine != null) installModule(engine) else viewModel.onPlaybackBackendChanged(backend) },
                                             ))
                                         }
                                     })
@@ -1434,21 +1450,22 @@ fun SettingsScreen(
                             item {
                                 SettingsGroup {
                                     SettingsSelect(label = stringResource(R.string.settings_audio_visualizer), description = stringResource(audioVisualizerHintRes(uiState.audioVisualizerModeKey)), options = buildList {
-                                        listOf("projectm", "spectrum", "off").filter { it != "projectm" || projectmAvailable }.forEach { mode ->
-                                            val unavailable = false
+                                        listOf("projectm", "spectrum", "off").forEach { mode ->
+                                            val engine = com.ambient.tv.modules.SystemModule.PROJECTM.takeIf { mode == "projectm" && !projectmAvailable }
+                                            if (engine != null && !installable(engine)) return@forEach
+                                            val name = when (mode) {
+                                                "projectm" -> stringResource(R.string.settings_audio_visualizer_projectm)
+                                                "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
+                                                else -> stringResource(R.string.settings_audio_visualizer_off)
+                                            }
                                             add(SettingsSelectOption(
-                                                text = when (mode) {
-                                                    "projectm" -> stringResource(R.string.settings_audio_visualizer_projectm)
-                                                    "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
-                                                    else -> stringResource(R.string.settings_audio_visualizer_off)
-                                                },
-                                                selected = uiState.audioVisualizerModeKey == mode,
-                                                onClick = { if (!unavailable) viewModel.onAudioVisualizerModeChanged(mode) },
-                                                enabled = !unavailable,
+                                                text = engine?.let { com.ambient.tv.modules.systemModuleOfferLabel(it, name) } ?: name,
+                                                selected = engine == null && uiState.audioVisualizerModeKey == mode,
+                                                onClick = { if (engine != null) installModule(engine) else viewModel.onAudioVisualizerModeChanged(mode) },
                                             ))
                                         }
                                     })
-                                    if (!projectmAvailable) {
+                                    if (!projectmAvailable && !installable(com.ambient.tv.modules.SystemModule.PROJECTM)) {
                                         Text(stringResource(R.string.settings_projectm_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }

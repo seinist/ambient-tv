@@ -140,7 +140,10 @@ internal fun SettingsHub(
     val libretroOffered = moduleStates.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable
     fun pageAvailable(category: SettingsCategory?) = when (category) {
         SettingsCategory.YOUTUBE -> smartTubeOffered
-        SettingsCategory.ROMM, SettingsCategory.GAMES -> libretroOffered
+        SettingsCategory.ROMM -> libretroOffered
+        // Without LibretroDroid the games page offers its install (where games are set up).
+        SettingsCategory.GAMES -> libretroOffered ||
+            com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID)
         SettingsCategory.SPOTIFY, SettingsCategory.ADVANCED -> spotifyOffered
         SettingsCategory.TELEGRAM -> monogramOffered
         // Reads the same module snapshot; moduleStates above recomposes on changes.
@@ -1719,9 +1722,12 @@ internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean
     category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable -> false
     category == SettingsCategory.SPOTIFY && !com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered -> false
     category == SettingsCategory.YOUTUBE && !com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered -> false
-    // RomM and local games (BIOS, cores) both play through LibretroDroid.
-    (category == SettingsCategory.ROMM || category == SettingsCategory.GAMES) &&
-        !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered -> false
+    // RomM plays through LibretroDroid; "Add system" offers its install instead.
+    category == SettingsCategory.ROMM && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered -> false
+    // Local games: without LibretroDroid the page only offers its install, and not at all when
+    // this build cannot take it.
+    category == SettingsCategory.GAMES && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered &&
+        !com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID) -> false
     else -> true
 }
 

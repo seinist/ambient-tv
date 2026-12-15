@@ -47,4 +47,7 @@
     <string name="notice_module_installed">ติดตั้ง %1$s แล้ว – ใช้งานได้หลังรีสตาร์ตแอป</string>
     <string name="module_restart_prompt_title">รีสตาร์ตแอปไหม</string>
     <string name="module_restart_later">ภายหลัง</string>
+    <string name="module_option_install">%1$s – ติดตั้ง</string>
+    <string name="module_option_restart">%1$s – ต้องรีสตาร์ต</string>
+    <string name="module_games_required">เกมทำงานผ่านไลบรารีระบบ LibretroDroid หลังติดตั้งและรีสตาร์ตแอป ให้ตั้งค่าไฟล์ BIOS คอร์ และโฟลเดอร์เกมได้ที่นี่</string>
 </resources>

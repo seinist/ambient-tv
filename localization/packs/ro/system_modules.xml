@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s instalat – activ după repornirea aplicației.</string>
     <string name="module_restart_prompt_title">Repornești aplicația?</string>
     <string name="module_restart_later">Mai târziu</string>
+    <string name="module_option_install">%1$s – instalează</string>
+    <string name="module_option_restart">%1$s – necesită repornire</string>
+    <string name="module_games_required">Jocurile rulează prin biblioteca de sistem LibretroDroid. După instalare și repornirea aplicației, configurezi aici fișierele BIOS, nucleele și folderele de jocuri.</string>
 </resources>

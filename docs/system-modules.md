@@ -982,6 +982,13 @@ page. Only "Add system" (Settings and first setup) still lists it, marked as
 needing a system library; choosing it opens the install of exactly that
 library (GitHub or file) instead of the system's settings.
 
+The same holds where an engine is chosen rather than a system: the player
+choice (Media3 / VLC / MPV), the audio visualizer (ProjectM), motion
+interpolation (SVP) and the games page (LibretroDroid) list a missing engine as
+"<name> – install" ("restart needed" once installed). Choosing it opens the
+install of that library; the engine's own settings stay hidden until it runs.
+A build that cannot take a library (no host contract) does not offer it.
+
 ## Final integration hardening (post-main merge)
 
 - Native candidate publication is fail-closed for SmartTube until exact J2V8/V8

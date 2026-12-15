@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s nainstalováno – aktivní po restartu aplikace.</string>
     <string name="module_restart_prompt_title">Restartovat aplikaci?</string>
     <string name="module_restart_later">Později</string>
+    <string name="module_option_install">%1$s – nainstalovat</string>
+    <string name="module_option_restart">%1$s – nutný restart</string>
+    <string name="module_games_required">Hry běží přes systémovou knihovnu LibretroDroid. Po její instalaci a restartu aplikace zde nastavíte soubory BIOS, jádra a složky her.</string>
 </resources>

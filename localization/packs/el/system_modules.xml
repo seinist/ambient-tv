@@ -47,4 +47,7 @@
     <string name="notice_module_installed">Το %1$s εγκαταστάθηκε – ενεργό μετά την επανεκκίνηση της εφαρμογής.</string>
     <string name="module_restart_prompt_title">Επανεκκίνηση της εφαρμογής;</string>
     <string name="module_restart_later">Αργότερα</string>
+    <string name="module_option_install">%1$s – εγκατάσταση</string>
+    <string name="module_option_restart">%1$s – απαιτείται επανεκκίνηση</string>
+    <string name="module_games_required">Τα παιχνίδια τρέχουν μέσω της βιβλιοθήκης συστήματος LibretroDroid. Μετά την εγκατάσταση και την επανεκκίνηση, εδώ ρυθμίζετε αρχεία BIOS, πυρήνες και φακέλους παιχνιδιών.</string>
 </resources>

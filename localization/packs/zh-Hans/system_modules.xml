@@ -47,4 +47,7 @@
     <string name="notice_module_installed">已安装 %1$s – 重启应用后生效。</string>
     <string name="module_restart_prompt_title">重启应用？</string>
     <string name="module_restart_later">稍后</string>
+    <string name="module_option_install">%1$s – 安装</string>
+    <string name="module_option_restart">%1$s – 需要重启</string>
+    <string name="module_games_required">游戏通过系统库 LibretroDroid 运行。安装并重启应用后，可在此设置 BIOS 文件、核心和游戏文件夹。</string>
 </resources>

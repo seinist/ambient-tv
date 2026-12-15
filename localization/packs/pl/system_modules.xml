@@ -47,4 +47,7 @@
     <string name="notice_module_installed">Zainstalowano %1$s – aktywne po ponownym uruchomieniu aplikacji.</string>
     <string name="module_restart_prompt_title">Uruchomić aplikację ponownie?</string>
     <string name="module_restart_later">Później</string>
+    <string name="module_option_install">%1$s – zainstaluj</string>
+    <string name="module_option_restart">%1$s – wymagane ponowne uruchomienie</string>
+    <string name="module_games_required">Gry działają dzięki bibliotece systemowej LibretroDroid. Po jej instalacji i ponownym uruchomieniu aplikacji skonfigurujesz tu pliki BIOS, rdzenie i foldery gier.</string>
 </resources>

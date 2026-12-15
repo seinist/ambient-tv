@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s installed – active after restarting the app.</string>
     <string name="module_restart_prompt_title">Restart the app?</string>
     <string name="module_restart_later">Later</string>
+    <string name="module_option_install">%1$s – install</string>
+    <string name="module_option_restart">%1$s – restart needed</string>
+    <string name="module_games_required">Games run on the LibretroDroid system library. Once it is installed and the app restarted, BIOS files, cores and game folders are set up here.</string>
 </resources>

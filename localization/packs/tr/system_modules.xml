@@ -47,4 +47,7 @@
     <string name="notice_module_installed">%1$s yüklendi – uygulama yeniden başlatıldıktan sonra etkin.</string>
     <string name="module_restart_prompt_title">Uygulama yeniden başlatılsın mı?</string>
     <string name="module_restart_later">Daha sonra</string>
+    <string name="module_option_install">%1$s – yükle</string>
+    <string name="module_option_restart">%1$s – yeniden başlatma gerekli</string>
+    <string name="module_games_required">Oyunlar LibretroDroid sistem kitaplığıyla çalışır. Yükleyip uygulamayı yeniden başlattıktan sonra BIOS dosyalarını, çekirdekleri ve oyun klasörlerini burada ayarlarsınız.</string>
 </resources>
