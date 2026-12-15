@@ -210,7 +210,7 @@ Ambient TV is not a thin wrapper around stock libraries. The app itself, the bun
 
 # Modular APK plus its system-library bundles, all local (dist/modular-local);
 # modules-push copies the bundles to the device's Download folder. Install them
-# in the app: Settings > About > System libraries > Install from file.
+# in the app: Settings > Systems > System libraries (head action) > Install from file.
 ./build.sh modular-local        # or: ./build.sh modular-local arm
 ./build.sh modules-push [adb-ip]
 

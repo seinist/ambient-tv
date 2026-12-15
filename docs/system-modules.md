@@ -960,12 +960,25 @@ channel's version floor, so it never blocks a later channel update, and a channe
 version floor does not prevent reinstalling a local bundle.
 
 Installation: `./build.sh modules-push [adb-ip[:port]]` copies the bundles to
-`/sdcard/Download`. In the app, Settings > About > System libraries > Install from
+`/sdcard/Download`. In the app, Settings > Systems > System libraries (head action) > Install from
 file accepts a bundle from device storage, a configured file source or the system
 document picker. Every module of the bundle that the app uses is staged, checked
 against the signed size and SHA-256 and validated against the host binding like a
 download; a failure of one module leaves the others installed. A restart activates
 the new selection. The installed version is shown as "installed from file".
+
+Every successful install (download or file) posts an app message naming the
+libraries. Closing the app is not a restart: background playback can keep the
+process alive, so the dialog offers "Restart now", which ends the process and
+opens the start screen in a new one. Each process logs per engine whether it
+loaded a downloaded version, uses the APK's own copy or has none installed.
+
+A system whose engine is missing (RomM and local games need LibretroDroid;
+Telegram/Monogram, Spotify, YouTube/SmartTube and native Moonlight their own
+library) stays invisible: no menu entry, home row, search source or settings
+page. Only "Add system" (Settings and first setup) still lists it, marked as
+needing a system library; choosing it opens the install of exactly that
+library (GitHub or file) instead of the system's settings.
 
 ## Final integration hardening (post-main merge)
 
