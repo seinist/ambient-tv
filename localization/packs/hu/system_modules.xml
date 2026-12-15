@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – telepítés</string>
     <string name="module_option_restart">%1$s – újraindítás szükséges</string>
     <string name="module_games_required">A játékok a LibretroDroid rendszerkönyvtárral futnak. Telepítése és az alkalmazás újraindítása után itt állíthatja be a BIOS-fájlokat, a magokat és a játékmappákat.</string>
+    <string name="module_settings_page_hint">Motorok, például MPV, VLC, SVP vagy LibretroDroid telepítése, frissítése vagy eltávolítása</string>
+    <string name="module_settings_file_hint">Egy csomag (ambient-tv-modules-….zip) az összes benne lévő modult telepíti.</string>
+    <string name="module_settings_page_list">Könyvtárak</string>
 </resources>

@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – установить</string>
     <string name="module_option_restart">%1$s – нужен перезапуск</string>
     <string name="module_games_required">Игры работают через системную библиотеку LibretroDroid. После её установки и перезапуска приложения здесь настраиваются файлы BIOS, ядра и папки с играми.</string>
+    <string name="module_settings_page_hint">Установка, обновление и удаление движков, например MPV, VLC, SVP или LibretroDroid</string>
+    <string name="module_settings_file_hint">Пакет (ambient-tv-modules-….zip) устанавливает все содержащиеся в нём модули.</string>
+    <string name="module_settings_page_list">Библиотеки</string>
 </resources>

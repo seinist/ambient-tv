@@ -507,6 +507,7 @@ internal fun SettingsHub(
             if (part == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
             if (part == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
             if (part == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
+            if (part == SettingsCategory.MODULES) append(" module modul systembibliothek systembibliotheken bibliothek engine engines player mpv vlc svp projectm libretro libretrodroid smarttube monogram spotify moonlight shader installieren install update entfernen neustart restart")
             if (part == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
             if (part == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
             if (part == SettingsCategory.CONTROLLER) append(" player playback video audio osd gamepad controller remote tastatur keyboard belegung media buttons")
@@ -563,8 +564,6 @@ internal fun SettingsHub(
     // "Add system" on a system whose engine is missing: install that system library first.
     var moduleInstall by remember { mutableStateOf<Pair<com.ambient.tv.modules.SystemModule, com.ambient.tv.ui.common.MediaSystem>?>(null) }
     var moduleInstallReturn by remember { mutableStateOf<SettingsCategory?>(null) }
-    var libraryDialog by remember { mutableStateOf(false) }
-    if (libraryDialog) com.ambient.tv.modules.SystemModuleDialog { libraryDialog = false }
     moduleInstall?.let { (module, system) ->
         com.ambient.tv.modules.SystemModuleDialog(only = module, forSystem = system) {
             moduleInstall = null
@@ -882,10 +881,6 @@ internal fun SettingsHub(
                 )
                 if (area.groupsMediaSources() && page != SettingsCategory.NOTIFICATIONS) {
                     headIcon(stringResource(R.string.notice_history), Icons.Filled.Notifications) { openPage(SettingsCategory.NOTIFICATIONS) }
-                }
-                // The engines behind the systems (and the player) are managed where systems are added.
-                if (area.groupsMediaSources() && page == null && com.ambient.tv.modules.SystemModuleHost.supported.isNotEmpty()) {
-                    headIcon(stringResource(R.string.module_settings_title), Icons.Filled.Extension) { libraryDialog = true }
                 }
                 // The source list's main action sits in its head, not at the end of the list.
                 if (showsAddRow && page == null) TvActionButton(stringResource(R.string.settings_add_system), { startAddSystems() },
@@ -1391,7 +1386,7 @@ internal fun SettingsHub(
                                         cards.forEach { (category, title, hint) ->
                                             val cardModifier = Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus.getValue(category))
                                             val chosen = category == lastPage && !panelHasFocus
-                                            if (area.groupsMediaSources()) {
+                                            if (area.groupsMediaSources() && settingsSystem(category) != null) {
                                                 // A source names its kind, its sign-in state and, where the connection is tracked, its live state.
                                                 val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
                                                 val kind = sourceGroups.firstOrNull { group -> group.second.any { it.first == category } }?.first
@@ -1702,6 +1697,7 @@ internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = whe
     SettingsCategory.GAME_CONTROLS -> Icons.Filled.Gamepad
     SettingsCategory.ADVANCED -> Icons.Filled.Build
     SettingsCategory.ABOUT -> Icons.Filled.Info
+    SettingsCategory.MODULES -> Icons.Filled.Extension
     // Sources carry their own logo where one is shown; this is the mark of the kind.
     else -> Icons.Filled.Dns
 }
@@ -1722,6 +1718,8 @@ internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean
     category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable -> false
     category == SettingsCategory.SPOTIFY && !com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered -> false
     category == SettingsCategory.YOUTUBE && !com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered -> false
+    // A build without any module contract has no system libraries to manage.
+    category == SettingsCategory.MODULES && com.ambient.tv.modules.SystemModuleHost.supported.isEmpty() -> false
     // RomM plays through LibretroDroid; "Add system" offers its install instead.
     category == SettingsCategory.ROMM && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered -> false
     // Local games: without LibretroDroid the page only offers its install, and not at all when

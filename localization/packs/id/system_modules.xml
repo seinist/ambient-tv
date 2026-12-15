@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – pasang</string>
     <string name="module_option_restart">%1$s – perlu mulai ulang</string>
     <string name="module_games_required">Game berjalan melalui pustaka sistem LibretroDroid. Setelah dipasang dan aplikasi dimulai ulang, atur file BIOS, core, dan folder game di sini.</string>
+    <string name="module_settings_page_hint">Pasang, perbarui, atau hapus mesin seperti MPV, VLC, SVP, atau LibretroDroid</string>
+    <string name="module_settings_file_hint">Satu paket (ambient-tv-modules-….zip) memasang semua modul di dalamnya.</string>
+    <string name="module_settings_page_list">Pustaka</string>
 </resources>

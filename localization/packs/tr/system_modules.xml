@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – yükle</string>
     <string name="module_option_restart">%1$s – yeniden başlatma gerekli</string>
     <string name="module_games_required">Oyunlar LibretroDroid sistem kitaplığıyla çalışır. Yükleyip uygulamayı yeniden başlattıktan sonra BIOS dosyalarını, çekirdekleri ve oyun klasörlerini burada ayarlarsınız.</string>
+    <string name="module_settings_page_hint">MPV, VLC, SVP veya LibretroDroid gibi motorları yükleyin, güncelleyin ya da kaldırın</string>
+    <string name="module_settings_file_hint">Bir paket (ambient-tv-modules-….zip) içindeki tüm modülleri yükler.</string>
+    <string name="module_settings_page_list">Kitaplıklar</string>
 </resources>

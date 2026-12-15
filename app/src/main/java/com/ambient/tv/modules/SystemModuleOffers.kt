@@ -46,3 +46,17 @@ internal fun SystemModuleInstallRow(module: SystemModule, summary: String, insta
         onClick = { install(module) },
     )
 }
+
+/** What a library is doing in this process, as one short line. */
+internal fun systemModuleStateLabel(module: SystemModule, status: ModuleAvailability): Int = when {
+    // Installed in this process: that version starts with the next process, not now.
+    SystemModuleRequirements.waitsForRestart(module) -> R.string.module_state_pending_restart
+    else -> when (status.runtime) {
+        ModuleRuntimeState.MISSING -> R.string.module_state_missing
+        ModuleRuntimeState.BUNDLED_UNVERIFIED -> R.string.module_state_bundled
+        ModuleRuntimeState.EXTERNAL_UNVERIFIED -> R.string.module_state_external
+        ModuleRuntimeState.ACTIVE_BUNDLED -> R.string.module_state_active_bundled
+        ModuleRuntimeState.ACTIVE_EXTERNAL -> R.string.module_state_active_external
+        ModuleRuntimeState.FAILED -> R.string.module_state_failed
+    }
+}

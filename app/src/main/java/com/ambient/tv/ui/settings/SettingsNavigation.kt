@@ -183,6 +183,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     TRAILERS(SettingsArea.SYSTEMS, R.string.trailers_title, R.string.trailers_setup_hint),
     /** M3U playlists with XMLTV guides; offered as a setup card until a playlist is saved. */
     IPTV(SettingsArea.SYSTEMS, R.string.iptv_title, R.string.iptv_settings_hint),
+    /** System libraries (engines as modules): install, update, roll back, remove; restart to apply. */
+    MODULES(SettingsArea.SYSTEMS, R.string.module_settings_title, R.string.module_settings_page_hint),
     WAKE(SettingsArea.NETWORK, R.string.settings_network_wake, R.string.settings_network_wake_hint),
     /** WireGuard tunnel page (legacy enum name VPN kept as fromKey alias). */
     WIREGUARD(SettingsArea.NETWORK, R.string.settings_vpn_title, R.string.settings_page_vpn_hint),
@@ -245,6 +247,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "controller", "gamepad", "joystick" -> CONTROLLER
             "game_controls", "retropad" -> GAME_CONTROLS
             "games", "spiele", "bios", "cores", "libretro" -> GAMES
+            "modules", "module", "systembibliotheken", "system_libraries", "engines" -> MODULES
             "moonlight", "sunshine", "gamestream" -> MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
             "log", "logs", "logging", "debug", "diagnostics" -> DIAGNOSTICS
             "storage", "speicher", "external", "usb", "sdcard", "sd" -> STORAGE

@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – install</string>
     <string name="module_option_restart">%1$s – restart needed</string>
     <string name="module_games_required">Games run on the LibretroDroid system library. Once it is installed and the app restarted, BIOS files, cores and game folders are set up here.</string>
+    <string name="module_settings_page_hint">Install, update or remove engines such as MPV, VLC, SVP or LibretroDroid</string>
+    <string name="module_settings_file_hint">A bundle (ambient-tv-modules-….zip) installs every module it holds.</string>
+    <string name="module_settings_page_list">Libraries</string>
 </resources>

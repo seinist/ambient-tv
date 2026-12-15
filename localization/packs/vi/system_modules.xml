@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – cài đặt</string>
     <string name="module_option_restart">%1$s – cần khởi động lại</string>
     <string name="module_games_required">Trò chơi chạy bằng thư viện hệ thống LibretroDroid. Sau khi cài đặt và khởi động lại ứng dụng, hãy thiết lập tệp BIOS, lõi và thư mục trò chơi tại đây.</string>
+    <string name="module_settings_page_hint">Cài đặt, cập nhật hoặc gỡ bỏ các engine như MPV, VLC, SVP hoặc LibretroDroid</string>
+    <string name="module_settings_file_hint">Một gói (ambient-tv-modules-….zip) cài đặt mọi mô-đun có trong đó.</string>
+    <string name="module_settings_page_list">Thư viện</string>
 </resources>

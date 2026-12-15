@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – इंस्टॉल करें</string>
     <string name="module_option_restart">%1$s – रीस्टार्ट ज़रूरी</string>
     <string name="module_games_required">गेम सिस्टम लाइब्रेरी LibretroDroid पर चलते हैं। इसे इंस्टॉल करके ऐप रीस्टार्ट करने के बाद यहाँ BIOS फ़ाइलें, कोर और गेम फ़ोल्डर सेट करें।</string>
+    <string name="module_settings_page_hint">MPV, VLC, SVP या LibretroDroid जैसे इंजन इंस्टॉल, अपडेट या हटाएँ</string>
+    <string name="module_settings_file_hint">एक पैकेज (ambient-tv-modules-….zip) उसमें मौजूद सभी मॉड्यूल इंस्टॉल करता है।</string>
+    <string name="module_settings_page_list">लाइब्रेरी</string>
 </resources>

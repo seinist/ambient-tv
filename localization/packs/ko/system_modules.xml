@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – 설치</string>
     <string name="module_option_restart">%1$s – 다시 시작 필요</string>
     <string name="module_games_required">게임은 시스템 라이브러리 LibretroDroid로 실행됩니다. 설치하고 앱을 다시 시작하면 여기에서 BIOS 파일, 코어, 게임 폴더를 설정할 수 있습니다.</string>
+    <string name="module_settings_page_hint">MPV, VLC, SVP, LibretroDroid 같은 엔진 설치, 업데이트 또는 제거</string>
+    <string name="module_settings_file_hint">패키지(ambient-tv-modules-….zip)에 포함된 모든 모듈을 설치합니다.</string>
+    <string name="module_settings_page_list">라이브러리</string>
 </resources>

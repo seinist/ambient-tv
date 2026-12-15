@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – ติดตั้ง</string>
     <string name="module_option_restart">%1$s – ต้องรีสตาร์ต</string>
     <string name="module_games_required">เกมทำงานผ่านไลบรารีระบบ LibretroDroid หลังติดตั้งและรีสตาร์ตแอป ให้ตั้งค่าไฟล์ BIOS คอร์ และโฟลเดอร์เกมได้ที่นี่</string>
+    <string name="module_settings_page_hint">ติดตั้ง อัปเดต หรือลบเอนจิน เช่น MPV, VLC, SVP หรือ LibretroDroid</string>
+    <string name="module_settings_file_hint">แพ็กเกจ (ambient-tv-modules-….zip) จะติดตั้งโมดูลทั้งหมดที่อยู่ในนั้น</string>
+    <string name="module_settings_page_list">ไลบรารี</string>
 </resources>

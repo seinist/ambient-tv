@@ -960,7 +960,7 @@ channel's version floor, so it never blocks a later channel update, and a channe
 version floor does not prevent reinstalling a local bundle.
 
 Installation: `./build.sh modules-push [adb-ip[:port]]` copies the bundles to
-`/sdcard/Download`. In the app, Settings > Systems > System libraries (head action) > Install from
+`/sdcard/Download`. In the app, Settings > Systems > System libraries > Install from
 file accepts a bundle from device storage, a configured file source or the system
 document picker. Every module of the bundle that the app uses is staged, checked
 against the signed size and SHA-256 and validated against the host binding like a
@@ -988,6 +988,13 @@ interpolation (SVP) and the games page (LibretroDroid) list a missing engine as
 "<name> – install" ("restart needed" once installed). Choosing it opens the
 install of that library; the engine's own settings stay hidden until it runs.
 A build that cannot take a library (no host contract) does not offer it.
+
+Settings > Systems > System libraries is a page of its own (last in the Systems
+area, also reached by the search and the shortcut keys "modules" or
+"systembibliotheken"): "Restart now" while a change waits for a restart,
+"Install from file" for a bundle (every module it holds), then one row per
+library with its state; a row opens that library's actions (download/update,
+from file, previous version, remove).
 
 ## Final integration hardening (post-main merge)
 

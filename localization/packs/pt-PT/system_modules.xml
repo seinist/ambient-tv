@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – instalar</string>
     <string name="module_option_restart">%1$s – é necessário reiniciar</string>
     <string name="module_games_required">Os jogos funcionam com a biblioteca do sistema LibretroDroid. Depois de a instalar e reiniciar a app, configure aqui ficheiros BIOS, núcleos e pastas de jogos.</string>
+    <string name="module_settings_page_hint">Instale, atualize ou remova motores como MPV, VLC, SVP ou LibretroDroid</string>
+    <string name="module_settings_file_hint">Um pacote (ambient-tv-modules-….zip) instala todos os módulos que contém.</string>
+    <string name="module_settings_page_list">Bibliotecas</string>
 </resources>

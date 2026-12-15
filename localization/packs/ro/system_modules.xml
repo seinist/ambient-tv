@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – instalează</string>
     <string name="module_option_restart">%1$s – necesită repornire</string>
     <string name="module_games_required">Jocurile rulează prin biblioteca de sistem LibretroDroid. După instalare și repornirea aplicației, configurezi aici fișierele BIOS, nucleele și folderele de jocuri.</string>
+    <string name="module_settings_page_hint">Instalează, actualizează sau elimină motoare precum MPV, VLC, SVP sau LibretroDroid</string>
+    <string name="module_settings_file_hint">Un pachet (ambient-tv-modules-….zip) instalează toate modulele pe care le conține.</string>
+    <string name="module_settings_page_list">Biblioteci</string>
 </resources>

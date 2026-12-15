@@ -79,7 +79,7 @@ daraus die Modulpakete und die Modular-APKs desselben Stands nach
 Modul einzeln je ABI als `modules/ambient-tv-modules-<modul>-<abi>-<version>.zip` vor,
 mit eigenem Katalog (`modules-local-<modul>-v…`), signiert mit dem APK-Schlüssel; die App akzeptiert nur Pakete mit ihrem eigenen Signaturzertifikat.
 `./build.sh modules-push [adb-ip]` kopiert sie nach `/sdcard/Download`; installiert
-werden sie unter Einstellungen → Systeme → Systembibliotheken (Kopf-Aktion) → Aus Datei installieren
+werden sie unter Einstellungen → Systeme → Systembibliotheken → Aus Datei installieren
 (Gerätespeicher, Dateiquelle oder Systemauswahl). Details: `docs/system-modules.md`.
 
 ## Release-Historie und Änderungen

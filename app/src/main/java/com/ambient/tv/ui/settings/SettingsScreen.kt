@@ -71,6 +71,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -355,6 +358,8 @@ fun SettingsScreen(
         fun installable(module: com.ambient.tv.modules.SystemModule) =
             moduleStates.isNotEmpty() && com.ambient.tv.modules.SystemModuleRequirements.installable(module)
         val installModule = com.ambient.tv.modules.rememberSystemModuleInstaller()
+        var moduleFileInstall by remember { mutableStateOf(false) }
+        if (moduleFileInstall) com.ambient.tv.modules.SystemModuleDialog(fileOnly = true) { moduleFileInstall = false }
         LaunchedEffect(selectedCategory) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 when (selectedCategory) {
@@ -1858,6 +1863,38 @@ fun SettingsScreen(
                                     stringResource(R.string.diagnostics_privacy),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        SettingsCategory.MODULES -> {
+                            item(key = "modules:intro") { com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.module_settings_description)) }
+                            // Closing the app is no restart while background playback keeps the process alive.
+                            if (moduleStates.values.any { it.restartRequired }) item(key = "modules:restart") {
+                                val context = LocalContext.current
+                                SettingsNavigationRow(
+                                    title = stringResource(R.string.module_settings_restart_now),
+                                    summary = stringResource(R.string.module_settings_restart),
+                                    icon = Icons.Filled.RestartAlt,
+                                    onClick = { com.ambient.tv.data.local.RestartApp.now(context, "apply system library changes") },
+                                )
+                            }
+                            // One bundle from ./build.sh modular-local installs every module it holds.
+                            item(key = "modules:file") {
+                                SettingsNavigationRow(
+                                    title = stringResource(R.string.module_settings_install_file),
+                                    summary = stringResource(R.string.module_settings_file_hint),
+                                    icon = Icons.Filled.FolderOpen,
+                                    onClick = { moduleFileInstall = true },
+                                )
+                            }
+                            item(key = "modules:list-header") { SettingsSubheader(stringResource(R.string.module_settings_page_list)) }
+                            items(com.ambient.tv.modules.SystemModuleHost.supported.sortedBy { it.id }, key = { "module:" + it.id }) { module ->
+                                SettingsNavigationRow(
+                                    title = com.ambient.tv.modules.systemModuleName(module),
+                                    summary = stringResource(com.ambient.tv.modules.systemModuleStateLabel(module, moduleStates.getValue(module))),
+                                    icon = Icons.Filled.Extension,
+                                    onClick = { installModule(module) },
                                 )
                             }
                         }

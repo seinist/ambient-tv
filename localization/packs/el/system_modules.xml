@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – εγκατάσταση</string>
     <string name="module_option_restart">%1$s – απαιτείται επανεκκίνηση</string>
     <string name="module_games_required">Τα παιχνίδια τρέχουν μέσω της βιβλιοθήκης συστήματος LibretroDroid. Μετά την εγκατάσταση και την επανεκκίνηση, εδώ ρυθμίζετε αρχεία BIOS, πυρήνες και φακέλους παιχνιδιών.</string>
+    <string name="module_settings_page_hint">Εγκατάσταση, ενημέρωση ή αφαίρεση μηχανών όπως MPV, VLC, SVP ή LibretroDroid</string>
+    <string name="module_settings_file_hint">Ένα πακέτο (ambient-tv-modules-….zip) εγκαθιστά όλες τις μονάδες που περιέχει.</string>
+    <string name="module_settings_page_list">Βιβλιοθήκες</string>
 </resources>

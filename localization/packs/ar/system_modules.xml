@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – تثبيت</string>
     <string name="module_option_restart">%1$s – يلزم إعادة التشغيل</string>
     <string name="module_games_required">تعمل الألعاب عبر مكتبة النظام LibretroDroid. بعد تثبيتها وإعادة تشغيل التطبيق، تُعدّ هنا ملفات BIOS والنوى ومجلدات الألعاب.</string>
+    <string name="module_settings_page_hint">تثبيت محركات مثل MPV وVLC وSVP وLibretroDroid أو تحديثها أو إزالتها</string>
+    <string name="module_settings_file_hint">تثبّت الحزمة (ambient-tv-modules-….zip) كل الوحدات التي تحتويها.</string>
+    <string name="module_settings_page_list">المكتبات</string>
 </resources>

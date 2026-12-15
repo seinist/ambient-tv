@@ -54,6 +54,8 @@ private fun isModuleBundle(entry: com.ambient.tv.data.files.FileEntry): Boolean 
 internal fun SystemModuleDialog(
     only: SystemModule? = null,
     forSystem: com.ambient.tv.ui.common.MediaSystem? = null,
+    /** Installs a bundle file (all modules it holds): opens on the file choice, no single-module actions. */
+    fileOnly: Boolean = false,
     dismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -61,11 +63,11 @@ internal fun SystemModuleDialog(
     val modules = remember(only) { only?.let { listOf(it) } ?: SystemModuleHost.supported.sortedBy { it.id } }
     var selected by remember(only) { mutableStateOf(modules.first()) }
     var installed by remember { mutableStateOf<SystemModuleBuild?>(null) }
-    var busy by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(!fileOnly) }
     var notice by remember { mutableStateOf<Int?>(null) }
     var transfer by remember { mutableStateOf<SystemModuleDownload?>(null) }
     var installedLocal by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(fileOnly) }
     var fileSummary by remember { mutableStateOf<String?>(null) }
     // Names of the libraries just installed: asks right away to restart, which activates them.
     var restartPrompt by remember { mutableStateOf<String?>(null) }
@@ -81,6 +83,7 @@ internal fun SystemModuleDialog(
     }
 
     LaunchedEffect(selected) {
+        if (fileOnly) return@LaunchedEffect
         busy = true
         installed = null
         notice = null
@@ -214,7 +217,8 @@ internal fun SystemModuleDialog(
                     runBestEffort { documentPicker.launch(arrayOf("application/zip", "application/octet-stream")) }
                 }
             } else null,
-            onDismiss = { picking = false },
+            // Leaving the file choice of a file-only dialog before anything happened closes it.
+            onDismiss = { picking = false; if (fileOnly && fileSummary == null && notice == null && !busy) dismiss() },
         )
         return
     }
@@ -234,6 +238,18 @@ internal fun SystemModuleDialog(
             },
         )
     }
+    if (fileOnly) {
+        AppDialog(onDismiss = { if (!busy) dismiss() }, title = stringResource(R.string.module_settings_install_file), content = {
+            Text(stringResource(R.string.module_settings_file_hint))
+            notice?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+            fileSummary?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (states.values.any { it.restartRequired }) TvActionButton(text = stringResource(R.string.module_settings_restart_now),
+                enabled = !busy, onClick = { com.ambient.tv.data.local.RestartApp.now(context, "apply system library changes") })
+            TvActionButton(text = stringResource(R.string.module_settings_install_file), enabled = !busy, loading = busy,
+                onClick = { picking = true })
+        })
+        return
+    }
     AppDialog(onDismiss = { if (!busy) dismiss() else transfer?.cancel() }, title = stringResource(R.string.module_settings_title), content = {
         Text(forSystem?.let {
             stringResource(R.string.module_required_intro, com.ambient.tv.ui.common.systemName(it), moduleNames.getValue(selected))
@@ -250,19 +266,7 @@ internal fun SystemModuleDialog(
             stringResource(if (installedLocal) R.string.module_settings_installed_local else R.string.module_settings_installed, it.version)
         } ?: stringResource(R.string.module_settings_no_override))
         val status = states.getValue(selected)
-        val stateLabel = when {
-            // Installed in this process: the engine starts with the next process, not now.
-            SystemModuleRequirements.waitsForRestart(selected) -> R.string.module_state_pending_restart
-            else -> when (status.runtime) {
-            ModuleRuntimeState.MISSING -> R.string.module_state_missing
-            ModuleRuntimeState.BUNDLED_UNVERIFIED -> R.string.module_state_bundled
-            ModuleRuntimeState.EXTERNAL_UNVERIFIED -> R.string.module_state_external
-            ModuleRuntimeState.ACTIVE_BUNDLED -> R.string.module_state_active_bundled
-            ModuleRuntimeState.ACTIVE_EXTERNAL -> R.string.module_state_active_external
-            ModuleRuntimeState.FAILED -> R.string.module_state_failed
-            }
-        }
-        Text(stringResource(stateLabel), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(systemModuleStateLabel(selected, status)), style = MaterialTheme.typography.bodyMedium)
         if (status.restartRequired) Text(stringResource(R.string.module_settings_restart))
         // Closing the app is no restart while background playback keeps the process alive.
         if (states.values.any { it.restartRequired }) TvActionButton(text = stringResource(R.string.module_settings_restart_now),

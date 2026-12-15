@@ -50,4 +50,7 @@
     <string name="module_option_install">%1$s – installeren</string>
     <string name="module_option_restart">%1$s – herstart nodig</string>
     <string name="module_games_required">Games draaien via de systeembibliotheek LibretroDroid. Na installatie en een herstart van de app stel je hier BIOS-bestanden, cores en gamemappen in.</string>
+    <string name="module_settings_page_hint">Engines zoals MPV, VLC, SVP of LibretroDroid installeren, bijwerken of verwijderen</string>
+    <string name="module_settings_file_hint">Een pakket (ambient-tv-modules-….zip) installeert alle modules die erin zitten.</string>
+    <string name="module_settings_page_list">Bibliotheken</string>
 </resources>
