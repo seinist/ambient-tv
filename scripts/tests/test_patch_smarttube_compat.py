@@ -296,6 +296,28 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
                 self.assertFalse(patcher.patch_defer_device_user_agent(path, check=True))
                 self.assertFalse(patcher.patch_defer_device_user_agent(path, check=False))
 
+    def test_botguard_user_agent_tolerates_a_missing_context(self) -> None:
+        msc = Path(self.temporary.name) / "msc"
+        path = msc / "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/potokennp2/misc/BotGuardIdentity.kt"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "internal object BotGuardIdentity {\n"
+            "    val userAgent: String by lazy {\n"
+            "        val packageVersion = WebViewCompat.getCurrentWebViewPackage(AppService.instance().context)?.versionName\n"
+            "\n"
+            "        String.format(TEMPLATE, chromeVersionOf(packageVersion) ?: FALLBACK_CHROME_VERSION)\n"
+            "    }\n"
+            "}\n")
+        with self.assertRaises(SystemExit):
+            patcher.patch_botguard_user_agent_without_context(msc, check=True)
+        self.assertEqual([path], patcher.patch_botguard_user_agent_without_context(msc, check=False))
+        patched = path.read_text()
+        self.assertNotIn("by lazy", patched)
+        self.assertIn("catch (e: IllegalStateException) { null }", patched)
+        self.assertIn("if (context != null) packageUserAgent = agent", patched)
+        self.assertEqual([], patcher.patch_botguard_user_agent_without_context(msc, check=True))
+        self.assertEqual([], patcher.patch_botguard_user_agent_without_context(msc, check=False))
+
     def test_auth_headers_publish_complete_snapshots(self) -> None:
         root = Path(self.temporary.name)
         source = root / "youtubeapi/src/main/java"
