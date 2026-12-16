@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Bejelentkezve a TV-n</string>
     <string name="x_media_selection_hint">Csak az X-re vonatkozik.</string>
     <string name="x_search_videos">Videók és fotók X-bejegyzésekből</string>
+    <string name="x_follow">Követés</string>
+    <string name="x_following_account">Követed</string>
+    <string name="x_followed">Követve</string>
+    <string name="x_unfollowed">Követés megszüntetve</string>
+    <string name="x_follow_failed">A követést nem sikerült módosítani.</string>
 </resources>

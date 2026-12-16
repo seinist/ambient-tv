@@ -36,4 +36,9 @@
     <string name="x_qr_sent">ลงชื่อเข้าใช้บนทีวีแล้ว</string>
     <string name="x_media_selection_hint">ใช้กับ X เท่านั้น</string>
     <string name="x_search_videos">วิดีโอและรูปภาพจากโพสต์บน X</string>
+    <string name="x_follow">ติดตาม</string>
+    <string name="x_following_account">กำลังติดตาม</string>
+    <string name="x_followed">ติดตามแล้ว</string>
+    <string name="x_unfollowed">เลิกติดตามแล้ว</string>
+    <string name="x_follow_failed">ไม่สามารถเปลี่ยนการติดตามได้</string>
 </resources>

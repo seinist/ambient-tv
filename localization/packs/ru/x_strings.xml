@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Вход на ТВ выполнен</string>
     <string name="x_media_selection_hint">Действует только для X.</string>
     <string name="x_search_videos">Видео и фото из постов в X</string>
+    <string name="x_follow">Читать</string>
+    <string name="x_following_account">Вы читаете</string>
+    <string name="x_followed">Вы подписались</string>
+    <string name="x_unfollowed">Вы отписались</string>
+    <string name="x_follow_failed">Не удалось изменить подписку.</string>
 </resources>

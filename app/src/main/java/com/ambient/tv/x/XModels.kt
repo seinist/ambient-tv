@@ -9,6 +9,8 @@ data class XUser(
     val screenName: String,
     val name: String,
     val avatarUrl: String? = null,
+    /** Whether the signed-in account follows this one; null when X did not say. */
+    val following: Boolean? = null,
 ) {
     val handle: String get() = "@$screenName"
 }
@@ -118,7 +120,9 @@ fun XClip.toMediaItem(): MediaItem = MediaItem(
     artUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 1200) },
     year = null,
     summary = post.text.takeIf { it.isNotBlank() },
-    tagline = post.repostedBy?.let { "↻ ${it.name}" },
+    // The player's header shows it under the title: the account, like SmartTube's channel line.
+    tagline = listOfNotNull("${post.author.name} · ${post.author.handle}", post.repostedBy?.let { "↻ ${it.name}" })
+        .joinToString("  ·  "),
     durationMs = media.durationMs.takeIf { it > 0 },
     viewOffsetMs = null,
     parentTitle = "${post.author.name} · ${post.author.handle}",

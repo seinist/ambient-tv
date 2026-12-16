@@ -8,7 +8,12 @@ sign-in step and recommends a second account.
 
 ## What it does
 
-- Read-only. No code path posts, likes, follows, bookmarks or marks anything as seen.
+- Read-only, with one exception the viewer triggers: Follow / Following (post page, account
+  page, player OSD) calls `friendships/create|destroy`, like SmartTube's Subscribe. Nothing
+  posts, likes, bookmarks or marks anything as seen. A writing call is more likely to draw
+  X's attention to the unofficial client.
+- The player's OSD shows the account under the post text and an account button (opens its
+  media), like SmartTube's channel line and button.
 - Sections: Following (chronological; a `filter:follows filter:media` search when the
   timeline call is unknown), For you, Bookmarks, Likes, followed accounts and an
   account's media. Sections whose web call is not found are not offered.

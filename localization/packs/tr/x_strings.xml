@@ -36,4 +36,9 @@
     <string name="x_qr_sent">TV’de oturum açıldı</string>
     <string name="x_media_selection_hint">Yalnızca X için geçerlidir.</string>
     <string name="x_search_videos">X\'teki gönderilerden videolar ve fotoğraflar</string>
+    <string name="x_follow">Takip et</string>
+    <string name="x_following_account">Takip ediliyor</string>
+    <string name="x_followed">Takip edildi</string>
+    <string name="x_unfollowed">Takipten çıkıldı</string>
+    <string name="x_follow_failed">Takip değiştirilemedi.</string>
 </resources>

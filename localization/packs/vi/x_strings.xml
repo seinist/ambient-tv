@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Đã đăng nhập trên TV</string>
     <string name="x_media_selection_hint">Chỉ áp dụng cho X.</string>
     <string name="x_search_videos">Video và ảnh từ bài đăng trên X</string>
+    <string name="x_follow">Theo dõi</string>
+    <string name="x_following_account">Đang theo dõi</string>
+    <string name="x_followed">Đã theo dõi</string>
+    <string name="x_unfollowed">Đã bỏ theo dõi</string>
+    <string name="x_follow_failed">Không thể thay đổi theo dõi.</string>
 </resources>

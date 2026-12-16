@@ -36,4 +36,9 @@
     <string name="x_qr_sent">已在电视上登录</string>
     <string name="x_media_selection_hint">仅适用于 X。</string>
     <string name="x_search_videos">X 帖子中的视频和照片</string>
+    <string name="x_follow">关注</string>
+    <string name="x_following_account">已关注</string>
+    <string name="x_followed">已关注</string>
+    <string name="x_unfollowed">已取消关注</string>
+    <string name="x_follow_failed">无法更改关注状态。</string>
 </resources>

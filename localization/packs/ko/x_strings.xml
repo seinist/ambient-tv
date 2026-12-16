@@ -36,4 +36,9 @@
     <string name="x_qr_sent">TV에 로그인됨</string>
     <string name="x_media_selection_hint">X에만 적용됩니다.</string>
     <string name="x_search_videos">X 게시물의 동영상 및 사진</string>
+    <string name="x_follow">팔로우</string>
+    <string name="x_following_account">팔로잉</string>
+    <string name="x_followed">팔로우함</string>
+    <string name="x_unfollowed">팔로우 취소됨</string>
+    <string name="x_follow_failed">팔로우를 변경할 수 없습니다.</string>
 </resources>

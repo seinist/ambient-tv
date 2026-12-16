@@ -182,19 +182,60 @@ class XRepository @Inject constructor(
     private suspend fun userId(screenName: String): String {
         val handle = screenName.removePrefix("@").lowercase()
         synchronized(userIds) { userIds[handle] }?.let { return it }
+        return lookUpUser(handle).id
+    }
+
+    /** One account by handle (with whether the signed-in account follows it), for its page. */
+    suspend fun user(screenName: String): Result<XUser> = suspendResult { lookUpUser(screenName.removePrefix("@").lowercase()) }
+
+    private suspend fun lookUpUser(handle: String): XUser {
         val user = XParser.singleUser(client.graphql("UserByScreenName", buildJsonObject {
             put("screen_name", handle); put("withSafetyModeUserFields", true)
         })) ?: throw java.io.IOException("@$handle not found")
         synchronized(userIds) { userIds[handle] = user.id }
-        return user.id
+        return user
     }
 
     private fun remember(post: XPost) = synchronized(posts) { posts[post.id] = post }
+
+    private val followChanges = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /**
+     * Follow changes made in this session, keyed "<signed-in account id>:<account id>" so another
+     * account's changes never apply; they win over what loaded posts said.
+     */
+    val follows: kotlinx.coroutines.flow.StateFlow<Map<String, Boolean>> = followChanges
+    private val followsInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether the signed-in account follows [user]; null when unknown or for the account itself. */
+    fun following(user: XUser, changes: Map<String, Boolean> = followChanges.value): Boolean? {
+        val self = accounts.current()?.userId ?: return null
+        if (user.id == self) return null
+        return changes["$self:${user.id}"] ?: user.following
+    }
+
+    /**
+     * Follows or unfollows [user] like SmartTube's subscribe button: the state flips at once and
+     * flips back when X rejects it. A second press while X still answers the first is ignored.
+     */
+    suspend fun toggleFollowing(user: XUser): Result<Boolean>? {
+        val current = following(user) ?: return null
+        val key = "${accounts.current()?.userId}:${user.id}"
+        if (!followsInFlight.add(key)) return null
+        try {
+            val target = !current
+            followChanges.value = followChanges.value + (key to target)
+            return suspendResult { client.setFollowing(user.id, target); target }
+                .onFailure { followChanges.value = followChanges.value + (key to current) }
+        } finally {
+            followsInFlight.remove(key)
+        }
+    }
 
     fun signOut() {
         accounts.clear()
         synchronized(posts) { posts.clear() }
         synchronized(userIds) { userIds.clear() }
+        followChanges.value = emptyMap()
         sensitiveSetting = null
     }
 

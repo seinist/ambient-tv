@@ -440,6 +440,8 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
                 },
                 rightContent = {
                     PlayerExitButton(model.onBack)
+                    // X clips: the account and Follow, where SmartTube's player shows channel and Subscribe.
+                    com.ambient.tv.ui.x.XPlayerOsdButtons(state.requestedRatingKey)
                     PlayerIconButton(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.player_audio), { model.onPanelChange(UnifiedPlayerPanel.AUDIO) }, selected = panel.isAudio, osd = com.ambient.tv.ui.player.OsdButton.AUDIO)
                     PlayerIconButton(Icons.Filled.Subtitles, stringResource(R.string.player_subtitles), { model.onPanelChange(UnifiedPlayerPanel.SUBTITLES) }, selected = panel == UnifiedPlayerPanel.SUBTITLES, osd = com.ambient.tv.ui.player.OsdButton.SUBTITLES)
                     // Audio-only: MilkDrop takes the video slot; the renderer lives under settings.

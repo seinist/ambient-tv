@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Accesso eseguito sulla TV</string>
     <string name="x_media_selection_hint">Vale solo per X.</string>
     <string name="x_search_videos">Video e foto dai post su X</string>
+    <string name="x_follow">Segui</string>
+    <string name="x_following_account">Segui già</string>
+    <string name="x_followed">Seguito</string>
+    <string name="x_unfollowed">Non segui più</string>
+    <string name="x_follow_failed">Impossibile modificare il seguito.</string>
 </resources>

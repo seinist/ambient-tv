@@ -32,6 +32,8 @@ data class XBrowseState(
     val problem: XProblem? = null,
     /** A failed next page keeps the loaded cards; only a retry row shows. */
     val pageFailed: Boolean = false,
+    /** The account of a `user:` page (follow state), once loaded. */
+    val accountUser: com.ambient.tv.x.XUser? = null,
 ) {
     val signedOut: Boolean get() = problem == XProblem.SIGNED_OUT
     /** `user:<handle>` pages show one account's media. */
@@ -92,6 +94,16 @@ class XViewModel @Inject constructor(
         if (accounts.current() == null) {
             mutableState.update { it.copy(loading = false, problem = XProblem.SIGNED_OUT) }
             return
+        }
+        mutableState.value.account?.let { handle ->
+            // The account itself (Follow in the header, like a SmartTube channel's Subscribe).
+            val keep = current.accountUser?.takeIf { it.screenName.equals(handle, ignoreCase = true) }
+            if (keep != null) mutableState.update { it.copy(accountUser = keep) }
+            else viewModelScope.launch {
+                repository.user(handle).onSuccess { user ->
+                    mutableState.update { if (it.sectionKey == sectionKey) it.copy(accountUser = user) else it }
+                }
+            }
         }
         job = viewModelScope.launch {
             runCatching { repository.sections() }.getOrNull()?.let { sections -> mutableState.update { it.copy(sections = sections) } }

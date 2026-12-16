@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Sudah masuk di TV</string>
     <string name="x_media_selection_hint">Hanya berlaku untuk X.</string>
     <string name="x_search_videos">Video dan foto dari postingan di X</string>
+    <string name="x_follow">Ikuti</string>
+    <string name="x_following_account">Mengikuti</string>
+    <string name="x_followed">Diikuti</string>
+    <string name="x_unfollowed">Berhenti mengikuti</string>
+    <string name="x_follow_failed">Status mengikuti tidak dapat diubah.</string>
 </resources>

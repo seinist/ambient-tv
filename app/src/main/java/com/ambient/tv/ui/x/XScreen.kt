@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -116,6 +117,17 @@ fun XScreen(
                     iconOnly = true,
                     onClick = { onSelectSection(XSection.ACCOUNTS.key) },
                 )
+                // An account page: Follow / Following, like SmartTube's channel page.
+                state.accountUser?.let { user ->
+                    val (following, toggle) = rememberXFollow(user)
+                    if (following != null) TvChip(
+                        text = stringResource(if (following) R.string.x_following_account else R.string.x_follow),
+                        selected = following,
+                        icon = Icons.Filled.Subscriptions,
+                        iconOnly = true,
+                        onClick = toggle,
+                    )
+                }
                 TvChip(
                     text = stringResource(R.string.action_reload),
                     icon = Icons.Filled.Refresh,

@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Signed in on the TV</string>
     <string name="x_media_selection_hint">Applies to X only.</string>
     <string name="x_search_videos">Videos and photos from posts on X</string>
+    <string name="x_follow">Follow</string>
+    <string name="x_following_account">Following</string>
+    <string name="x_followed">Followed</string>
+    <string name="x_unfollowed">Unfollowed</string>
+    <string name="x_follow_failed">Following could not be changed.</string>
 </resources>

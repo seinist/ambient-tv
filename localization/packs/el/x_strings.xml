@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Συνδέθηκε στην τηλεόραση</string>
     <string name="x_media_selection_hint">Ισχύει μόνο για το X.</string>
     <string name="x_search_videos">Βίντεο και φωτογραφίες από αναρτήσεις στο X</string>
+    <string name="x_follow">Ακολούθηση</string>
+    <string name="x_following_account">Ακολουθείτε</string>
+    <string name="x_followed">Ακολουθείτε πλέον</string>
+    <string name="x_unfollowed">Δεν ακολουθείτε πλέον</string>
+    <string name="x_follow_failed">Δεν ήταν δυνατή η αλλαγή της ακολούθησης.</string>
 </resources>

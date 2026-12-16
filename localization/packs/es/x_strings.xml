@@ -36,4 +36,9 @@
     <string name="x_qr_sent">Sesión iniciada en la TV</string>
     <string name="x_media_selection_hint">Solo se aplica a X.</string>
     <string name="x_search_videos">Vídeos y fotos de publicaciones en X</string>
+    <string name="x_follow">Seguir</string>
+    <string name="x_following_account">Siguiendo</string>
+    <string name="x_followed">Siguiendo ahora</string>
+    <string name="x_unfollowed">Dejaste de seguir</string>
+    <string name="x_follow_failed">No se pudo cambiar el seguimiento.</string>
 </resources>
