@@ -519,7 +519,8 @@ class VlcPlaybackController(
             "--audiotrack-session-id=${nightProcessing.sessionId}",
             if (doviRpuDecoderRequired) "--avcodec-hw=none" else "--avcodec-hw=any",
             "--clock-jitter=0",
-            if (com.ambient.tv.BuildConfig.DEBUG) "--verbose=2" else "--verbose=0",
+            // Release players stay quiet unless a hung native stop armed full logs (VlcStopTrace).
+            if (com.ambient.tv.BuildConfig.DEBUG || nativeTrace) "--verbose=2" else "--verbose=0",
         ).apply {
             // Text subtitle look from Settings › Subtitles (freetype renderer, instance level).
             if (subtitleLook) addAll(videoImagePreferences(context).subtitleAppearance.vlcOptions())
@@ -565,6 +566,8 @@ class VlcPlaybackController(
             if (doviRpuDecoderRequired) add("--no-mediacodec")
         },
     )
+    /** Decided once per player, before its first LibVLC instance (also used for any rebuild of it). */
+    private val nativeTrace = !com.ambient.tv.BuildConfig.DEBUG && VlcStopTrace.takeVerboseSession(context)
     private var libVlc = createLibVlc()
     /** A DV-surface swap retires a player asynchronously; its LibVLC must outlive it. */
     private val libVlcRelease = VlcLibraryReleaseGate<LibVLC> { it.release() }
