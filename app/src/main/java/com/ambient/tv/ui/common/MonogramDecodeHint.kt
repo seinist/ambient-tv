@@ -26,7 +26,12 @@ internal class MonogramDecodeHint(context: Context) {
     private val enabled = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
     private data class Hint(val size: IntSize, val rgb565: Boolean)
     private var hint by androidx.compose.runtime.mutableStateOf<Hint?>(null)
-    val target: Int get() = hint?.let { com.ambient.tv.data.telegram.monogramPreviewTarget(it.size.width, it.size.height) } ?: 320
+    /**
+     * Preview size class of the measured cards; null until the first card was measured. Before,
+     * a fixed 320 was used until then, so the first prefetch could fetch every visible card in
+     * the wrong size class and the cards then fetched them a second time.
+     */
+    val target: Int? get() = hint?.let { com.ambient.tv.data.telegram.monogramPreviewTarget(it.size.width, it.size.height) }
     private val slot = Semaphore(1)
 
     fun record(size: IntSize, rgb565: Boolean) {
