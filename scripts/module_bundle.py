@@ -11,6 +11,7 @@ provenance.json and corresponding-source.tar.gz become <engine>--provenance.json
 build   candidates -> bundle directory
 verify  bundle -> every engine re-checked exactly as its own candidate (and the file set exact)
 notes   release notes naming the engines and their versions
+title   "Ambient TV Engines – <date>"
 """
 import argparse
 import datetime
@@ -50,6 +51,14 @@ def is_bundle_tag(tag):
     except ValueError:
         return False
     return True
+
+
+def title(tag):
+    """Like the Retro Cores' "Ambient TV Retro Cores – <date>"."""
+    if not is_bundle_tag(tag):
+        raise ValueError("Invalid bundle tag")
+    year, month, day = BUNDLE_TAG.fullmatch(tag).groups()[:3]
+    return f"Ambient TV Engines – {year}-{month}-{day}"
 
 
 def link_or_copy(source, target):
@@ -178,6 +187,8 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     tag = sub.add_parser("tag")
     tag.add_argument("--run-id", required=True)
+    name = sub.add_parser("title")
+    name.add_argument("--tag", required=True)
     make = sub.add_parser("build")
     make.add_argument("--out", type=Path, required=True)
     make.add_argument("--tag", required=True)
@@ -192,6 +203,8 @@ def main():
     args = parser.parse_args()
     if args.action == "tag":
         print(bundle_tag(args.run_id))
+    elif args.action == "title":
+        print(title(args.tag))
     elif args.action == "build":
         print(" ".join(build(args.out, args.tag, args.candidates)))
     elif args.action == "verify":

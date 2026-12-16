@@ -313,7 +313,7 @@ def publish(args):
         print(f"\n==> Engines {engines_tag}: {', '.join(names)} (draft)", flush=True)
         files = sorted(p for p in bundle.iterdir())
         (base / "notes-engines.md").write_text(module_bundle.notes(bundle, [modules["runId"]]))
-        title = run(["bash", "scripts/release_titles.sh", engines_tag]).strip()
+        title = module_bundle.title(engines_tag)
         if ensure_draft(repo, existing, engines_tag, files,
                         ["--target", sha, "--title", title, "--latest=false",
                          "--notes-file", str(base / "notes-engines.md")], sha):

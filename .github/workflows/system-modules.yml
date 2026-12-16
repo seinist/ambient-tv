@@ -26,7 +26,6 @@ on:
       - 'scripts/incremental_system_modules.py'
       - 'scripts/module_bundle.py'
       - 'scripts/test_module_bundle.py'
-      - 'scripts/release_titles.sh'
       - 'scripts/test_incremental_system_modules.py'
       - 'scripts/test_prepare_native_module_release.py'
       - '.github/workflows/release.yml'
@@ -177,7 +176,7 @@ jobs:
           openssl dgst -sha256 -sign "$key" -out engine-release/manifest.json.sig engine-release/manifest.json
           openssl dgst -sha256 -verify cores/signing-public.pem -signature engine-release/manifest.json.sig engine-release/manifest.json
           python3 scripts/module_bundle.py notes --dir engine-release > "$RUNNER_TEMP/engine-notes.md"
-          gh release create "$bundle" engine-release/* --draft --title "$(bash scripts/release_titles.sh "$bundle")" \
+          gh release create "$bundle" engine-release/* --draft --title "$(python3 scripts/module_bundle.py title --tag "$bundle")" \
             --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/engine-notes.md" --latest=false
           python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$bundle" --target "$GITHUB_SHA" engine-release/*
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
@@ -267,7 +266,7 @@ jobs:
           # shellcheck disable=SC2086
           python3 scripts/module_bundle.py notes --dir engine-release --runs $RUNS > "$RUNNER_TEMP/engine-notes.md"
           gh release create "$bundle" engine-release/* --draft --target "$GITHUB_SHA" --latest=false \
-            --title "$(bash scripts/release_titles.sh "$bundle")" --notes-file "$RUNNER_TEMP/engine-notes.md"
+            --title "$(python3 scripts/module_bundle.py title --tag "$bundle")" --notes-file "$RUNNER_TEMP/engine-notes.md"
           python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$bundle" --target "$GITHUB_SHA" engine-release/*
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           gh release edit "$bundle" --draft=false --latest=false

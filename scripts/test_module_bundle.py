@@ -88,6 +88,7 @@ class ModuleBundleTest(unittest.TestCase):
             bundle.build(self.root / "b", "modules-20261216-5", [candidate(self.root / "m2", "mpv", 1),
                                                                 candidate(self.root / "m3", "mpv", 2)])
         self.assertTrue(bundle.is_bundle_tag("modules-20261216-5"))
+        self.assertEqual("Ambient TV Engines – 2026-12-16", bundle.title("modules-20261216-5"))
         for tag in ("modules-20261316-5", "modules-mpv-v5", "modules-local-x", "modules-20261216-05"):
             self.assertFalse(bundle.is_bundle_tag(tag))
 

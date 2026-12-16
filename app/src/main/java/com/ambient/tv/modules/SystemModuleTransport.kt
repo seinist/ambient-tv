@@ -216,9 +216,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
             url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
                 url.host in setOf("github.com", "release-assets.githubusercontent.com",
                     "objects.githubusercontent.com", "github-releases.githubusercontent.com")
-    }
 
-    companion object {
         private const val MAX_CACHED_CATALOGS = 64
         /** "Ambient TV Engines – <date>": modules-<YYYYMMDD>-<run ID>, one signed catalog for several engines. */
         private val ENGINE_RELEASE = Regex("modules-[0-9]{8}-[1-9][0-9]{0,17}")
