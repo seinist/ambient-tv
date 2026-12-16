@@ -340,37 +340,30 @@ fun MediaTile(
                         prioritizeUncachedArtwork = focused,
                     )
 
-                    val progress = visualItem.progressFraction?.takeIf { it > 0f && it < 1f }
+                    // Full strip once watched, the position while started (shared with YouTube cards).
+                    val strip = cardWatchStripProgress(visualItem.isWatched, visualItem.progressFraction)
 
                     // Only while focused, so unfocused posters stay clean.
                     if (!heroRowTiles) MediaMetadataOverlay(
                         item = visualItem,
                         focused = focused,
                         // The progress bar runs along the bottom edge; the text stays clear of it.
-                        bottomInset = if (progress != null) PlaybackStatusBarHeight else 0.dp,
+                        bottomInset = if (strip != null) PlaybackStatusBarHeight else 0.dp,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(bottomStart = tokens.cardRadius, bottomEnd = tokens.cardRadius)),
                     )
 
-                    // One spot for the watch state on every tile: a check once seen, otherwise the
-                    // number of episodes still to watch.
-                    val watchBadge = if (visualItem.isWatched) "✓" else visualItem.unwatchedLeafCount?.takeIf { it > 0 }?.toString()
-                    watchBadge?.let {
-                        MetaBadge(text = it, emphasized = true, modifier = Modifier.align(Alignment.TopEnd).padding(7.dp))
-                    }
-                    // Resolution mirrors it in the opposite corner instead of crowding the metadata banner.
-                    if (remember(visualItem) { isUhd(visualItem) }) {
-                        MetaBadge(text = UHD_LABEL, emphasized = true, modifier = Modifier.align(Alignment.TopStart).padding(7.dp))
-                    }
-
-                    progress?.let { fraction ->
-                        PlaybackStatusBar(
-                            progress = fraction,
-                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                        )
-                    }
+                    // Resolution is a quiet tag; the accent belongs to the watch state alone.
+                    if (remember(visualItem) { isUhd(visualItem) }) CardUhdTag()
+                    // One spot for the watch state on every card: the strip along the bottom, and
+                    // top right a check once watched or the number of episodes still to watch.
+                    CardWatchOverlay(
+                        watched = visualItem.isWatched,
+                        progress = visualItem.progressFraction,
+                        episodesLeft = visualItem.unwatchedLeafCount,
+                    )
                 }
             }
         }
@@ -507,7 +500,7 @@ private const val UHD_LABEL = "4K"
 
 private fun isUhd(item: MediaItem): Boolean = MediaItemStreamProperties(item).any { it.label == UHD_LABEL }
 
-/** HDR and object audio; 4K has its own corner badge. */
+/** HDR and object audio; 4K has its own corner tag. */
 private fun focusedTechnicalHighlights(item: MediaItem): String {
     // At most three distinct visible labels, in original stream order. Stop as soon as
     // the output is complete rather than mapping, deduplicating and slicing every property.

@@ -1511,18 +1511,13 @@ private fun Card(
 /** The same watch state drives rows, grids, filtering, and the player's saved start. */
 @Composable
 private fun BoxScope.YouTubeWatchProgress(item: YouTubeItem) {
-    val watched = youtubeCardProgress(item)
-    if (watched >= com.ambient.tv.youtube.YOUTUBE_FINISHED_PERCENT) {
-        MetaBadge(
-            text = "✓", emphasized = true,
-            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
-        )
-    } else if (watched > 0) {
-        PlaybackStatusBar(
-            progress = watched / 100f,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-        )
-    }
+    val percent = youtubeCardProgress(item)
+    val finished = percent >= com.ambient.tv.youtube.YOUTUBE_FINISHED_PERCENT
+    // Same overlay as media cards: a finished video shows the full strip and the check.
+    CardWatchOverlay(
+        watched = finished,
+        progress = if (finished || percent <= 0) null else percent / 100f,
+    )
 }
 /** Keeps the first loading frame in the exact selected presentation family. */
 internal enum class YouTubeLoadingPresentation { ROWS, GRID, LIST, INFO_LIST, WALL, CINEMATIC }

@@ -36,7 +36,8 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.artworkAccentSurface
-import com.ambient.tv.ui.common.MetaBadge
+import com.ambient.tv.ui.common.CardUhdTag
+import com.ambient.tv.ui.common.CardWatchOverlay
 import com.ambient.tv.ui.common.PlaybackStatusBar
 import com.ambient.tv.ui.common.WatchedBadge
 import com.ambient.tv.ui.theme.AccentOptions
@@ -179,7 +180,8 @@ private fun AccentStyleCardPreview(modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            MetaBadge("4K", emphasized = true, modifier = Modifier.align(Alignment.TopStart).padding(7.dp))
+            // The same overlays as a real media card: quiet 4K tag, accent watch state.
+            CardUhdTag()
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .artworkAccentSurface(RectangleShape, scheme.primary, baseColor = Color.Black.copy(alpha = .58f))
@@ -194,7 +196,7 @@ private fun AccentStyleCardPreview(modifier: Modifier = Modifier) {
                 Text("2026 · HDR", style = MaterialTheme.typography.labelSmall,
                     color = scheme.primary, maxLines = 1)
             }
-            PlaybackStatusBar(.55f, Modifier.align(Alignment.BottomStart).fillMaxWidth())
+            CardWatchOverlay(watched = false, progress = .55f, episodesLeft = 3)
         }
     }
 }

@@ -2832,7 +2832,7 @@ private fun AppearancePreview(uiScale: Float, themeModeKey: String) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            com.ambient.tv.ui.common.MetaBadge(text = "4K", emphasized = true)
+            com.ambient.tv.ui.common.CardTechTag("4K")
         }
         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(54.dp, 34.dp).border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)))
