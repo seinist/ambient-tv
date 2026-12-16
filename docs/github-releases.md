@@ -74,6 +74,44 @@ Der vollständige native Build kann lange dauern und viel Speicherplatz benötig
 Der Workflow hat ein Zeitlimit von sechs Stunden. Ein erfolgreicher lokaler
 Workflow-/Skripttest ersetzt keinen erfolgreichen Build auf dem GitHub-Runner.
 
+## Komplettes Release mit einem Befehl (lokal)
+
+```bash
+./build.sh full-release --reviewed
+```
+
+Baut auf einem sauberen, gepushten `main` (HEAD = `origin/main`) in `dist/full-release`:
+
+1. vier Full- und vier Modular-APKs mit derselben Version und Signatur, geprüft mit
+   `verify_paired_apk_release.py`, dazu `update.json`, `update-modular.json` und die
+   Moonlight-Quellen;
+2. die Engine-Module aus genau diesen Full-APKs (`modules-<modul>-v<lauf-id>`, Lauf-ID
+   in Millisekunden). Nur Module, die sich gegenüber dem letzten veröffentlichten
+   Stand geändert haben, werden veröffentlicht. SmartTube bleibt gesperrt (J2V8-Herkunft);
+   Spotify nur mit `SPOTIFY_NATIVE=1`;
+3. alle Sprachpakete, signiert mit dem Release-Schlüssel.
+
+Danach lädt der Befehl alles als **Entwürfe** hoch und startet den Workflow
+**Finalize full release**. Dieser prüft jeden Entwurf, signiert die Modulkataloge mit
+`CORES_SIGNING_KEY` (bleibt ein GitHub-Secret) und veröffentlicht erst dann Module,
+Sprachpakete und zuletzt die App. Schlägt ein Teil fehl, bleibt nichts Neues öffentlich.
+
+`--reviewed` bestätigt die Geräteprüfung dieses Stands. Die Version reserviert der lokale
+Build-Zähler; `version.properties` und README werden erst nach erfolgreichem Build
+aktualisiert.
+
+Netzwerkfehler (Downloads, Maven, GitHub) sind keine Build-Fehler: `git fetch`, die
+mpv-Quellarchive (`pin_mpv_deps.sh retain`, sha256-geprüft), Gradle-Abhängigkeiten und jeder
+`gh`-Aufruf werden mit wachsender Pause wiederholt. Bricht trotzdem das Hochladen oder
+Veröffentlichen ab, setzt
+
+```bash
+./build.sh full-release-publish
+```
+
+genau dort fort, ohne neu zu bauen: vorhandene Entwürfe werden ergänzt, bereits aus
+demselben Commit veröffentlichte Teile übersprungen.
+
 ## Sprachpakete
 
 Deutsch und Englisch stecken in der APK, alle anderen Sprachen sind Sprachpakete.

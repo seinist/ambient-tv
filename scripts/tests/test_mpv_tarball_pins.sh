@@ -118,4 +118,22 @@ rm "$tmp/bin/mv"
 run
 [[ "$(<"$target/source.txt")" == 'third source' ]]
 verify
-echo 'MPV tarball provenance: eight dependencies, cache reuse, four invalid pins, failed verification/extraction/publication and successful replacement passed'
+# retain (./build.sh full-release): keeps every original archive without touching built trees.
+retain() { bash "$tmp/project/scripts/pin_mpv_deps.sh" retain "$tmp/build"; }
+before="$(wc -l < "$TEST_DOWNLOADS")"
+rm -rf "$tmp/build/source-archives"
+retain
+[[ "$(( $(wc -l < "$TEST_DOWNLOADS") - before ))" == 8 && "$(<"$target/source.txt")" == 'third source' ]]
+for f in "${files[@]}"; do cmp "$TEST_ARCHIVES/$f" "$tmp/build/source-archives/$f"; done
+retain
+[[ "$(( $(wc -l < "$TEST_DOWNLOADS") - before ))" == 8 ]]
+printf 'damaged\n' > "$tmp/build/source-archives/${files[0]}"
+retain
+[[ "$(( $(wc -l < "$TEST_DOWNLOADS") - before ))" == 9 ]]
+cmp "$TEST_ARCHIVES/${files[0]}" "$tmp/build/source-archives/${files[0]}"
+cp "$TEST_ARCHIVES/${files[1]}" "$tmp/wrong" && printf 'x' >> "$TEST_ARCHIVES/${files[1]}"
+rm "$tmp/build/source-archives/${files[1]}"
+if retain > "$tmp/error" 2>&1; then echo 'Unexpected retain of a changed archive' >&2; exit 1; fi
+[[ ! -e "$tmp/build/source-archives/${files[1]}" && ! -e "$tmp/build/source-archives/${files[1]}.tmp" ]]
+mv "$tmp/wrong" "$TEST_ARCHIVES/${files[1]}"
+echo 'MPV tarball provenance: eight dependencies, cache reuse, four invalid pins, failed verification/extraction/publication and successful replacement and archive retention passed'
