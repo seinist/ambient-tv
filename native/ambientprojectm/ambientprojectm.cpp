@@ -255,6 +255,55 @@ Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetAudioSource
     }
 }
 
+// Shadertoy visualizer: the same VLC/MPV PCM tap, read from Kotlin (ProjectMAudioTap.kt). One
+// reader per source; the audio thread still only try-locks, so reading never stalls playback.
+static uint64_t shadertoyCursor[3];
+static bool shadertoyAttached[3];
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeAttach(JNIEnv*, jobject, jint source) {
+    if (source < 1 || source > 2) return JNI_FALSE;
+    auto& tap = nativeAudio[source];
+    std::lock_guard<std::mutex> lock(tap.mutex);
+    if (shadertoyAttached[source]) return JNI_TRUE;
+    if (tap.consumers.load(std::memory_order_relaxed) == 0) {
+        tap.pcm.clear();
+        tap.maxFrames = PcmRing::capacity;
+    }
+    shadertoyCursor[source] = tap.pcm.sequence;
+    shadertoyAttached[source] = true;
+    tap.consumers.fetch_add(1);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeDetach(JNIEnv*, jobject, jint source) {
+    if (source < 1 || source > 2) return;
+    auto& tap = nativeAudio[source];
+    std::lock_guard<std::mutex> lock(tap.mutex);
+    if (!shadertoyAttached[source]) return;
+    shadertoyAttached[source] = false;
+    tap.consumers.fetch_sub(1);
+}
+
+/** Copies the stereo frames that arrived since the last call (newest last); returns their count. */
+extern "C" JNIEXPORT jint JNICALL
+Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeRead(JNIEnv* env, jobject, jint source, jfloatArray output) {
+    if (source < 1 || source > 2 || !output) return 0;
+    const jsize length = env->GetArrayLength(output);
+    std::array<float, PcmRing::sampleCapacity> frames;
+    size_t count = 0;
+    {
+        auto& tap = nativeAudio[source];
+        std::lock_guard<std::mutex> lock(tap.mutex);
+        if (!shadertoyAttached[source]) return 0;
+        count = tap.pcm.readLatestSince(frames.data(),
+            std::min<size_t>(PcmRing::capacity, static_cast<size_t>(length) / PcmRing::channels), shadertoyCursor[source]);
+    }
+    if (count) env->SetFloatArrayRegion(output, 0, static_cast<jsize>(count * PcmRing::channels), frames.data());
+    return static_cast<jint>(count);
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeResize(JNIEnv*, jobject, jlong handle, jint width, jint height, jint meshX, jint meshY) {
     auto* state = ptr(handle);

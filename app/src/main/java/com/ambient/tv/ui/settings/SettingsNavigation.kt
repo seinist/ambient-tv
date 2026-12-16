@@ -417,7 +417,7 @@ internal fun settingsMergedSearchTerms(merged: SettingsCategory): List<String> =
     SettingsCategory.CLOCK -> listOf("uhr", "zeit", "datum", "clock", "time", "date", "24h", "12h", "sekunde", "second", "netzwerksymbol", "network icon")
     SettingsCategory.BACKGROUND -> listOf("hintergrund", "background", "lichtstimmung", "lichtschein", "backdrop", "hero", "artwork")
     SettingsCategory.NEXT_UP -> listOf("intro", "abspann", "credits", "nächste", "naechste", "next", "folge", "episode", "überspring", "ueberspring", "skip", "autoplay")
-    SettingsCategory.VISUALIZER -> listOf("visual", "spektrum", "spectrum", "milkdrop", "projectm")
+    SettingsCategory.VISUALIZER -> listOf("visual", "spektrum", "spectrum", "milkdrop", "projectm", "shadertoy", "shader")
     else -> emptyList()
 }
 

@@ -325,6 +325,8 @@ jobs:
           AMBIENT_TV_KEYSTORE_PASSWORD: ${{ secrets.AMBIENT_TV_KEYSTORE_PASSWORD }}
           AMBIENT_TV_KEY_ALIAS: ${{ secrets.AMBIENT_TV_KEY_ALIAS }}
           AMBIENT_TV_KEY_PASSWORD: ${{ secrets.AMBIENT_TV_KEY_PASSWORD }}
+          # Optional: without the secret, users enter their own Shadertoy key in Settings.
+          SHADERTOY_API_KEY: ${{ secrets.SHADERTOY_API_KEY }}
         run: |
           umask 077
           trap 'rm -f "$AMBIENT_TV_KEYSTORE_FILE"' EXIT

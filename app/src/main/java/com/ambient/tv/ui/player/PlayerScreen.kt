@@ -693,6 +693,7 @@ private fun PlayerContent(
 
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(state.audioVisualizerModeKey)
     // One remote handling for the engine and, while the focus is in the panel above it, the panel host.
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
@@ -731,7 +732,11 @@ private fun PlayerContent(
         )
     }
     PublishPlayerPanelKeys(osdKeys)
-    CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
+    CompositionLocalProvider(
+        LocalProjectMBrowser provides projectMBrowser,
+        com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser provides shadertoyBrowser,
+        LocalPlayerPanelNavigation provides panelNavigation,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -756,6 +761,12 @@ private fun PlayerContent(
 
         if (audioOnlyHint) {
             when {
+                shadertoyBrowser != null -> com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                    analyzer = PlaybackEngineFactory.audioSpectrum(exoPlayer),
+                    showControls = controlsVisible,
+                    browser = shadertoyBrowser,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
                     analyzer = PlaybackEngineFactory.audioSpectrum(exoPlayer),
                     intervalSeconds = state.projectmPresetIntervalSeconds,
@@ -1049,6 +1060,7 @@ private fun PlayerControlsOverlay(
         PublishPlayerPanel(PlayerPanelModel(
             scrimAlpha = 0.24f,
             projectMBrowser = LocalProjectMBrowser.current,
+            shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
             audioSession = audioSession,
             onPanelChange = onPanelChange,
             hasVideo = hasVideo,

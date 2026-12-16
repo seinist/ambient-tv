@@ -141,6 +141,7 @@ private fun RadioPlayerContent(
     val audioSession = session.audioSession
     val radioSeekable = session.seekable
     val projectMBrowser = rememberProjectMBrowser(viewModel.projectmPresetCategoryKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(viewModel.visualizerMode)
 
     // The stream's ICY title may update many times per station. Only a new station id
     // reveals fresh channel information, after the new playback metadata is installed.
@@ -239,6 +240,12 @@ private fun RadioPlayerContent(
                 coverPresentation == null -> Unit
                 // Visualizers stay composed across every station change; a replacement
                 // decoder does not need to replace the entire player UI with a logo.
+                shadertoyBrowser != null -> com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                    analyzer = analyzer,
+                    showControls = false,
+                    browser = shadertoyBrowser,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 viewModel.visualizerMode == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
                     analyzer = analyzer,
                     intervalSeconds = viewModel.projectmPresetIntervalSeconds,
@@ -390,6 +397,7 @@ private fun RadioPlayerContent(
                     PlayerPanelModel(
                         scrimAlpha = 0.32f,
                         projectMBrowser = projectMBrowser,
+                        shadertoyBrowser = shadertoyBrowser,
                         audioSession = audioSession,
                         hasVideo = false,
                         isLive = true,

@@ -38,11 +38,20 @@ internal fun ProjectMPresetNameOverlay(
     preset: ProjectMPreset?,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-) {
-    if (!enabled || preset == null) return
+) = VisualizerPresetNameOverlay(preset?.assetPath, preset?.displayName, enabled, modifier)
 
-    var visible by remember(preset.assetPath) { mutableStateOf(false) }
-    LaunchedEffect(preset.assetPath) {
+/** The name of a newly started visualizer preset, briefly; [key] identifies the preset. */
+@Composable
+internal fun VisualizerPresetNameOverlay(
+    key: String?,
+    name: String?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!enabled || key == null || name == null) return
+
+    var visible by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
         visible = true
         delay(2_000)
         visible = false
@@ -68,7 +77,7 @@ internal fun ProjectMPresetNameOverlay(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                preset.displayName,
+                name,
                 color = Color.White.copy(alpha = 0.95f),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,

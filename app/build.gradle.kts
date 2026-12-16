@@ -83,10 +83,16 @@ val privateKeyNames = listOf(
     "SPOTIFY_CLIENT_ID", "MONOGRAM_API_ID", "MONOGRAM_API_HASH",
     "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY",
     "SCREENSCRAPER_DEV_ID", "SCREENSCRAPER_DEV_PASSWORD", "THEGAMESDB_API_KEY",
+    "SHADERTOY_API_KEY",
 )
 privateKeys.keys.filterNot { it in privateKeyNames }.let { unknown ->
     require(unknown.isEmpty()) { "Unknown keys in privateKeysFile: ${unknown.joinToString()}" }
 }
+
+// Shadertoy app keys are made to ship inside apps: besides privateKeysFile, the environment
+// variable SHADERTOY_API_KEY (the release workflow passes the secret of that name) provides one.
+// Without either, Settings asks for the user's own key.
+val shadertoyEnvironmentKey: String = providers.environmentVariable("SHADERTOY_API_KEY").orNull?.trim().orEmpty()
 
 fun quotedBuildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -586,7 +592,8 @@ android {
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))
         buildConfigField("String", "SPOTIFY_QR_REDIRECT_URI", quotedBuildConfigString(spotifyQrRedirectUriForBuild))
         privateKeyNames.forEach { name ->
-            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name].orEmpty()))
+            val fallback = if (name == "SHADERTOY_API_KEY") shadertoyEnvironmentKey else ""
+            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name]?.takeIf(String::isNotBlank) ?: fallback))
         }
         manifestPlaceholders["spotifyRedirectScheme"] = spotifyRedirectParsed.scheme
         manifestPlaceholders["spotifyRedirectHost"] = spotifyRedirectParsed.host
