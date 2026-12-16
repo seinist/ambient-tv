@@ -89,6 +89,7 @@ private:
     SlangFrameAdmissionCache admissionCache, probeAdmissionCache;
     SlangRejectedReflection rejectedReflection;
     void* dynamicLibrary = nullptr;
+    bool borrowedLibrary = false;
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
     bool geometryRejected = false;

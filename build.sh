@@ -3,8 +3,10 @@
 #
 # Usage:
 #   ./build.sh debug          # MPV (if needed) + debug APK
-#   ./build.sh release        # release APKs for all ABIs, including Monogram
-#   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
+#   ./build.sh release        # Full release APKs for all ABIs, including Monogram
+#   ./build.sh release-full   # same Full release
+#   ./build.sh release-arm    # Full release for arm64-v8a and armeabi-v7a only
+#   ./build.sh release-modular-preview # separate development APKs (ProjectM/Slang external)
 #   ./build.sh arm64          # arm64-v8a release APK only
 #   ./build.sh armv7          # armeabi-v7a release APK only
 #   ./build.sh x86            # x86 release APK only (emulator)
@@ -72,11 +74,11 @@
 #
 # Output:
 #   dist/ambient-tv-debug-<version>.apk
-#   dist/ambient-tv-{arm64,armv7,x86,x86_64}-<version>.apk          (signed when configured)
-#   dist/ambient-tv-{arm64,armv7,x86,x86_64}-unsigned-<version>.apk (without signing config)
+#   dist/ambient-tv-full-{arm64,armv7,x86,x86_64}-<version>.apk          (signed when configured)
+#   dist/ambient-tv-full-{arm64,armv7,x86,x86_64}-unsigned-<version>.apk (without signing config)
 #   All names include the build number; pre-release suffixes stay at the end:
-#   dist/ambient-tv-arm64-1.0.<versionCode>.apk
-#   dist/ambient-tv-arm64-1.0.<versionCode>-beta.apk
+#   dist/ambient-tv-full-arm64-1.0.<versionCode>.apk
+#   dist/ambient-tv-full-arm64-1.0.<versionCode>-beta.apk
 #
 # Signing:
 #   If keystore.properties exists (local only, git-ignored) or the AMBIENT_TV_KEYSTORE_FILE,
@@ -719,6 +721,11 @@ spotify_libs_ready() {
     expected_ref="${RUSTY_REF:-$(external_version SPOTIFY_RUSTY_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "rusty_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    local built_abis
+    built_abis="$(sed -n 's/^abis=//p' "$marker")"
+    for abi in "${SUPPORTED_ABIS[@]}"; do
+        [[ " $built_abis " == *" $abi "* ]] || return 1
+    done
     # A core built before the token sign-in patch is rebuilt where a source build is possible.
     if ! grep -Fx "token_login=4" "$marker" >/dev/null && command -v cargo-ndk >/dev/null 2>&1; then
         return 1
@@ -884,7 +891,51 @@ run_gradle() {
     else
         options+=(--no-configuration-cache)
     fi
-    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "$@"
+    local -a j2v8=()
+    if j2v8_source_active; then j2v8=("-PJ2V8_SOURCE_DIR=$J2V8_SOURCE_DIR_PATH"); fi
+    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "${j2v8[@]}" "$@"
+}
+
+# J2V8 from source (CI workflow j2v8-source-build.yml), staged by ./build.sh j2v8-source.
+# Once staged, every build links it instead of the legacy 4 KiB prebuilt; J2V8_SOURCE=0 opts out.
+J2V8_SOURCE_DIR_PATH="$ROOT_DIR/third_party/j2v8-source"
+j2v8_source_active() {
+    [[ "${J2V8_SOURCE:-1}" != 0 && -f "$J2V8_SOURCE_DIR_PATH/source-run.txt" ]]
+}
+
+fetch_j2v8_source() {
+    local run="${1:-}"
+    command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) is required"
+    [[ -d "$ROOT_DIR/third_party/smarttube/SharedModules/j2v8" ]] || fail "SmartTube sources missing; run ./build.sh youtube-engine first."
+    if [[ -z "$run" ]]; then
+        # Newest run whose four source builds AND the Android JNI/JavaScript test passed.
+        run="$(gh run list --repo seinist/ambient-tv --workflow j2v8-source-build.yml --status success \
+            --limit 1 --json databaseId --jq '.[0].databaseId')"
+        [[ -n "$run" && "$run" != null ]] || fail "No successful J2V8 source build run found"
+    fi
+    [[ "$run" =~ ^[0-9]+$ ]] || fail "Usage: $0 j2v8-source [workflow-run-id]"
+    gh run view "$run" --repo seinist/ambient-tv --json jobs \
+        --jq '.jobs[] | select(.name == "android-runtime") | .conclusion' | grep -qx success ||
+        fail "Run $run has no passed android-runtime (JNI/JavaScript) test"
+    local work
+    work="$(mktemp -d)"
+    gh run download "$run" --repo seinist/ambient-tv --pattern 'experimental-j2v8-source-*' --dir "$work/artifacts" ||
+        { rm -rf "$work"; fail "Downloading J2V8 artifacts of run $run failed"; }
+    # Re-verifies identity, evidence hashes, JNI exports and ELF of every ABI before use.
+    python3 "$ROOT_DIR/scripts/build_j2v8_from_source.py" --stage "$work/artifacts" \
+        --shared "$ROOT_DIR/third_party/smarttube/SharedModules" --output "$work/staged" ||
+        { rm -rf "$work"; fail "J2V8 source artifacts of run $run failed verification"; }
+    python3 "$ROOT_DIR/scripts/check_elf_pages.py" "$work"/staged/*/libj2v8.so ||
+        { rm -rf "$work"; fail "J2V8 source libraries are not 16 KiB aligned"; }
+    local abi
+    for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+        cp "$work/artifacts/experimental-j2v8-source-$abi/source-build.json" "$work/staged/$abi/"
+    done
+    printf '%s\n' "$run" > "$work/staged/source-run.txt"
+    rm -rf "$J2V8_SOURCE_DIR_PATH"
+    mv "$work/staged" "$J2V8_SOURCE_DIR_PATH"
+    rm -rf "$work"
+    log "J2V8 source build of run $run staged in ${J2V8_SOURCE_DIR_PATH#$ROOT_DIR/}; builds use it from now on (J2V8_SOURCE=0 opts out)."
 }
 
 run_release_gradle() {
@@ -1043,24 +1094,34 @@ package_release_variant_output() {
             fail "APK metadata does not match the reserved build version."
     fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
-    python3 "$ROOT_DIR/scripts/check_optional_shader_assets.py" \
-        --source "$ROOT_DIR/app/src/main/assets/games/slang" --apk "$src"
+    if [[ "${MODULE_PACKAGING:-full}" == full ]]; then
+        python3 "$ROOT_DIR/scripts/check_optional_shader_assets.py" \
+            --source "$ROOT_DIR/app/src/main/assets/games/slang" --apk "$src"
 
-    local expected_native_abis
-    case "$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')" in
-        arm64|arm64-v8a) expected_native_abis=arm64-v8a ;;
-        armv7|armeabi-v7a) expected_native_abis=armeabi-v7a ;;
-        x86) expected_native_abis=x86 ;;
-        x86_64) expected_native_abis=x86_64 ;;
-        universal) expected_native_abis=arm64-v8a,armeabi-v7a,x86,x86_64 ;;
-        *) fail "Unknown native APK variant: $variant" ;;
-    esac
-    verify_frame_transport_apk "$src" "$expected_native_abis"
+        local expected_native_abis
+        case "$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')" in
+            arm64|arm64-v8a) expected_native_abis=arm64-v8a ;;
+            armv7|armeabi-v7a) expected_native_abis=armeabi-v7a ;;
+            x86) expected_native_abis=x86 ;;
+            x86_64) expected_native_abis=x86_64 ;;
+            universal) expected_native_abis=arm64-v8a,armeabi-v7a,x86,x86_64 ;;
+            *) fail "Unknown native APK variant: $variant" ;;
+        esac
+        verify_frame_transport_apk "$src" "$expected_native_abis"
+    fi
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
-    local signed_dest="$DIST_DIR/ambient-tv-${suffix}-${label}.apk"
-    local unsigned_dest="$DIST_DIR/ambient-tv-${suffix}-unsigned-${label}.apk"
+    local prefix="${APK_NAME_PREFIX:-}"
+    if [[ -z "$prefix" ]]; then
+        case "${MODULE_PACKAGING:-full}" in
+            full) prefix=ambient-tv-full ;;
+            modular) prefix=ambient-tv-modular ;;
+            *) prefix=ambient-tv ;;
+        esac
+    fi
+    local signed_dest="$DIST_DIR/${prefix}-${suffix}-${label}.apk"
+    local unsigned_dest="$DIST_DIR/${prefix}-${suffix}-unsigned-${label}.apk"
 
     if [[ "$(basename "$src")" != *unsigned* ]]; then
         cp "$src" "$signed_dest"
@@ -1109,12 +1170,40 @@ keep_r8_mapping() {
     log "R8 mapping: ${dest#$ROOT_DIR/}"
 }
 
+prune_r8_mappings() {
+    local mapping filename suffix label id prefix
+    for mapping in "$DIST_DIR"/mappings/ambient-tv-*.txt; do
+        [[ -f "$mapping" && ! -L "$mapping" ]] || continue
+        filename="${mapping##*/}"
+        if [[ ! "$filename" =~ ^ambient-tv-(arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|universal)-(.+)\.txt$ ]]; then
+            continue
+        fi
+        suffix="${BASH_REMATCH[1]}"
+        label="${BASH_REMATCH[2]}"
+        id="$(sed -nE '/^# pg_map_id: [0-9a-f]+/ { s/^# pg_map_id: ([0-9a-f]+).*/\1/p; q; }; /^#/!q' "$mapping")"
+        [[ -z "$id" ]] || label="${label%-${id:0:12}}"
+        for prefix in ambient-tv ambient-tv-full ambient-tv-modular; do
+            if [[ -f "$DIST_DIR/$prefix-$suffix-$label.apk" ||
+                  -f "$DIST_DIR/$prefix-$suffix-unsigned-$label.apk" ]]; then
+                continue 2
+            fi
+        done
+        rm -- "$mapping"
+        log "Removed R8 mapping without a local APK: ${mapping#$ROOT_DIR/}"
+    done
+}
+
 # Only APKs produced by this invocation are eligible; stale dist artifacts must not leak in.
 UPDATE_APKS=()
 UPDATE_ABIS=()
 generate_release_update_manifest() {
     local output="$DIST_DIR/update.json"
+    [[ "${MODULE_PACKAGING:-full}" != modular ]] || output="$DIST_DIR/update-modular.json"
     rm -f "$output"
+    if [[ "${MODULE_PACKAGING:-full}" == modular-preview ]]; then
+        log "Preview build: do not generate a stable self-update manifest"
+        return 0
+    fi
     local apk
     for apk in "${UPDATE_APKS[@]}"; do
         if [[ "$apk" == *-unsigned-* ]]; then
@@ -1128,7 +1217,7 @@ generate_release_update_manifest() {
     [[ -n "$aapt2" && -n "$apksigner" ]] || fail "aapt2 and apksigner are required for the update manifest."
     expected="$(IFS=,; printf '%s' "${UPDATE_ABIS[*]}")"
     python3 "$ROOT_DIR/scripts/generate_update_manifest.py" --output "$output" \
-        --aapt2 "$aapt2" --apksigner "$apksigner" --expected-abis "$expected" "${UPDATE_APKS[@]}"
+        --aapt2 "$aapt2" --apksigner "$apksigner" --expected-abis "$expected" --packaging "${MODULE_PACKAGING:-full}" "${UPDATE_APKS[@]}"
 }
 
 build_release_variant() {
@@ -1156,6 +1245,7 @@ build_release_variant() {
     package_release_variant_output "$variant" "$ROOT_DIR/app/build/outputs/apk/release"
     UPDATE_APKS+=("$LAST_BUILT_APK")
     generate_release_update_manifest
+    prune_r8_mappings
 }
 
 find_adb_binary() {
@@ -1260,9 +1350,18 @@ build_release() {
     if [[ "$abi_mode" == arm-only ]]; then
         variants=(ARM64 ARMV7)
         release_abis=(arm64-v8a armeabi-v7a)
+        # Bash locals are dynamically scoped: every preparation and cache check
+        # in this release sees the same ABI set. Environment overrides are also
+        # local to the function, so subsequent full builds remain unchanged.
         # Native runtimes (MPV/FFmpeg, SVP, LibVLC) read SUPPORTED_ABIS; build only what ships.
-        local -a SUPPORTED_ABIS=(arm64-v8a armeabi-v7a)
-        local -x MPV_ANDROID_ABIS="arm64 armv7l" SVP_ABIS="arm64-v8a armeabi-v7a"
+        local -a SUPPORTED_ABIS=("${release_abis[@]}")
+        local -x MPV_ANDROID_ABIS="arm64 armv7l"
+        local -x MPV_VULKAN_ABIS="arm64 armv7l"
+        local -x PROJECTM_ABIS="arm64-v8a,armeabi-v7a"
+        local -x PROJECTM_CACHE_PARTIAL=1
+        local -x SPOTIFY_ABIS="${release_abis[*]}"
+        local -x SVP_ABIS="${release_abis[*]}"
+        local -x VLC_VULKAN_ABIS="${release_abis[*]}"
     fi
     # Full release APKs ship Monogram. Debug and single-ABI release stay opt-in.
     if [[ -z "${MONOGRAM_NATIVE+x}" ]]; then
@@ -1272,7 +1371,7 @@ build_release() {
     ensure_monogram_native "${release_abis[*]}"
     UPDATE_APKS=()
     UPDATE_ABIS=("${release_abis[@]}")
-    rm -f "$DIST_DIR/update.json"
+    rm -f "$DIST_DIR/update.json" "$DIST_DIR/update-modular.json"
     prepare_nnedi3_quality_ladder
     ensure_spotify
     ensure_libretrodroid
@@ -1293,7 +1392,124 @@ build_release() {
         package_release_variant_output "$variant" "$release_dir"
         UPDATE_APKS+=("$LAST_BUILT_APK")
     done
+    if [[ "${MODULE_PACKAGING:-full}" != full ]]; then
+        local audit_abis
+        audit_abis="$(IFS=,; printf '%s' "${release_abis[*]}")"
+        local -a module_audit_args=(--expected-abis "$audit_abis")
+        if [[ "${SKIP_VLC_VULKAN:-0}" != 1 ]]; then
+            module_audit_args+=(--expect-vlc-external)
+        fi
+        if [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]]; then
+            module_audit_args+=(--expect-libretro-dex)
+        fi
+        python3 "$ROOT_DIR/scripts/check_modular_preview_apk.py" "${module_audit_args[@]}" "${UPDATE_APKS[@]}"
+    fi
     generate_release_update_manifest
+    prune_r8_mappings
+}
+
+# Full and Modular APKs of one source state plus the module bundles made from the Full
+# APKs (the engines the Modular APK leaves out). The bundles are signed with the APK key;
+# the app installs them from a file (Settings → About → System libraries → Install from file).
+MODULAR_LOCAL_DIR="$DIST_DIR/modular-local"
+MODULE_BUNDLE_DIR="$MODULAR_LOCAL_DIR/modules"
+build_modular_local() {
+    local abi_mode="all"
+    case "${1:-}" in
+        ""|all) ;;
+        arm|arm-only) abi_mode=arm-only ;;
+        *) fail "Usage: $0 modular-local [arm]" ;;
+    esac
+    command -v python3 >/dev/null 2>&1 || fail "python3 is required"
+    command -v openssl >/dev/null 2>&1 || fail "openssl is required to sign the module bundles"
+    command -v keytool >/dev/null 2>&1 || fail "keytool (JDK) is required to read the signing key"
+    command -v readelf >/dev/null 2>&1 || fail "readelf (binutils) is required to check module libraries"
+    # The app trusts a local module catalog only when it carries the APK's own signature.
+    signing_available || fail "Module bundles need the release signing key (keystore.properties or AMBIENT_TV_KEYSTORE_*)."
+    local keystore alias store_password key_password
+    keystore="$(prop_value storeFile)"
+    [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+    alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
+    rm -rf "$MODULAR_LOCAL_DIR"
+    if j2v8_source_active; then
+        log "SmartTube J2V8: source build of CI run $(cat "$J2V8_SOURCE_DIR_PATH/source-run.txt") (16 KiB)"
+    else
+        warn "SmartTube J2V8: legacy prebuilt (4 KiB); its armv7/x86 module bundles are left out. ./build.sh j2v8-source stages the source build."
+    fi
+
+    # 1) Full: every engine bundled; the module packages are taken from exactly these APKs.
+    # Plain subshells (never "( … ) || fail"): errexit must stay active inside the builds.
+    local -a full_apks full_abis
+    (
+        export MODULE_PACKAGING=full APK_NAME_PREFIX=ambient-tv-full
+        DIST_DIR="$MODULAR_LOCAL_DIR/full"
+        build_release "$abi_mode"
+        # Isolated adapter DEX of the same class graph (Monogram, SmartTube, LibretroDroid).
+        local -a exports=()
+        local smarttube=0
+        # Same condition as settings.gradle.kts for the :youtubeapi project (SmartTube bundled).
+        [[ -d "$ROOT_DIR/third_party/smarttube/MediaServiceCore/youtubeapi/src/main" &&
+            -d "$ROOT_DIR/third_party/smarttube/SharedModules/sharedutils/src/main" ]] && smarttube=1
+        rm -rf "$ROOT_DIR/app/build/outputs/system-modules/"{monogram,smarttube,libretrodroid}-dex
+        [[ "${MONOGRAM_NATIVE:-0}" == 1 ]] && exports+=(:app:exportMonogramAdapterDex)
+        [[ "$smarttube" == 1 ]] && exports+=(:app:exportSmartTubeAdapterDex)
+        [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]] && exports+=(:app:exportLibretroAdapterDex)
+        if (( ${#exports[@]} )); then
+            log "Exporting isolated adapter DEX (${exports[*]})"
+            run_release_gradle "${exports[@]}" -PAPK_ABI="$abi_mode" -PMONOGRAM_NATIVE="${MONOGRAM_NATIVE:-0}"
+        fi
+        printf '%s\n' "${UPDATE_APKS[@]}" > "$MODULAR_LOCAL_DIR/.full-apks"
+        printf '%s\n' "${UPDATE_ABIS[@]}" > "$MODULAR_LOCAL_DIR/.full-abis"
+    )
+    mapfile -t full_apks < "$MODULAR_LOCAL_DIR/.full-apks"
+    mapfile -t full_abis < "$MODULAR_LOCAL_DIR/.full-abis"
+    rm -f "$MODULAR_LOCAL_DIR/.full-apks" "$MODULAR_LOCAL_DIR/.full-abis"
+    local apk
+    for apk in "${full_apks[@]}"; do
+        [[ "$apk" != *-unsigned-* ]] || fail "Full APKs are unsigned; module bundles would not match them."
+    done
+
+    # 2) Module bundles: one per module and ABI (like the per-module GitHub releases), version = build time (never blocks a GitHub update).
+    local label
+    label="$(basename "${full_apks[0]}" .apk)"
+    label="${label#ambient-tv-full-}"
+    label="${label#*-}"  # the ABI (arm64, armv7, x86, x86_64)
+    label="${label//[^A-Za-z0-9._-]/_}"
+    label="${label:0:40}"
+    local -a bundle_args=()
+    for apk in "${full_apks[@]}"; do bundle_args+=(--apk "$apk"); done
+    [[ -f "$ROOT_DIR/app/libs/libvlc-vulkan.aar" ]] && bundle_args+=(--vlc-aar "$ROOT_DIR/app/libs/libvlc-vulkan.aar")
+    [[ -f "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex/classes.dex" ]] &&
+        bundle_args+=(--monogram-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/monogram-dex")
+    [[ -f "$ROOT_DIR/app/build/outputs/system-modules/smarttube-dex/classes.dex" ]] &&
+        bundle_args+=(--smarttube-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/smarttube-dex")
+    if [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]]; then
+        bundle_args+=(--libretrodroid-dex-dir "$ROOT_DIR/app/build/outputs/system-modules/libretrodroid-dex")
+    fi
+    [[ -n "${MODULE_BUNDLE_ONLY:-}" ]] && bundle_args+=(--only "$MODULE_BUNDLE_ONLY")
+    log "Packaging module bundles (${full_abis[*]}) signed with $(basename "$keystore")"
+    AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
+        python3 "$ROOT_DIR/scripts/build_local_modules.py" "${bundle_args[@]}" --abis "${full_abis[*]}" \
+        --output "$MODULE_BUNDLE_DIR" --version "$(date +%s)" --label "$label" \
+        --keystore "$keystore" --alias "$alias" || fail "Module bundles could not be built."
+
+    # 3) Modular: the same app without the packaged engines.
+    (
+        # Preview packaging: a local build has no reviewed stable Modular update channel.
+        export MODULE_PACKAGING=modular-preview MONOGRAM_NATIVE=0 APK_NAME_PREFIX=ambient-tv-modular
+        DIST_DIR="$MODULAR_LOCAL_DIR/modular"
+        build_release "$abi_mode"
+    )
+    log "Modular build with modules: ${MODULAR_LOCAL_DIR#$ROOT_DIR/}"
+    log "Install a Modular APK, then the bundle for its ABI: ./build.sh modules-push [adb-ip[:port]] copies them to Download; in the app: Settings → About → System libraries → Install from file."
+}
+
+# Copies module bundles (from modular-local) to the device's Download folder.
+push_module_bundles() {
+    local -a bundles=("$MODULE_BUNDLE_DIR"/ambient-tv-modules-*.zip)
+    [[ -e "${bundles[0]}" ]] || fail "No module bundles in ${MODULE_BUNDLE_DIR#$ROOT_DIR/}; run ./build.sh modular-local first."
+    push_to_device_downloads "${1:-}" "${bundles[@]}"
+    log "Install in the app: Settings → About → System libraries → Install from file → Device storage → Download."
 }
 
 gen_keystore() {
@@ -1526,21 +1742,30 @@ build_lang_packs() {
         --keystore "$keystore" --alias "$alias" --app-version "local" || fail "Language packs could not be built"
 }
 
-push_lang_packs() {
+# Copies files to /sdcard/Download of the device (argument or ADB_DEVICE, else the only one).
+push_to_device_downloads() {
+    local requested="$1"
+    shift
     local adb target
     adb="$(find_adb_binary || true)"
     [[ -n "$adb" ]] || fail "adb was not found in PATH or Android SDK platform-tools"
     local -a device=()
-    if [[ -n "${ADB_DEVICE:-}" ]]; then
-        target="$(normalize_adb_target "$ADB_DEVICE")"
+    requested="${requested:-${ADB_DEVICE:-}}"
+    if [[ -n "$requested" ]]; then
+        target="$(normalize_adb_target "$requested")"
         "$adb" connect "$target" >/dev/null 2>&1 || true
         device=(-s "$target")
     fi
-    local zip
-    for zip in "$LANG_PACK_DIR"/*.zip; do
-        "$adb" "${device[@]}" push "$zip" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$zip")"
+    local file
+    for file in "$@"; do
+        "$adb" "${device[@]}" push "$file" /sdcard/Download/ >/dev/null || fail "adb push failed for $(basename "$file")"
     done
-    log "Copied to /sdcard/Download. Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
+    log "Copied to /sdcard/Download: $(for file in "$@"; do basename "$file"; done | paste -sd ' ' -)"
+}
+
+push_lang_packs() {
+    push_to_device_downloads "" "$LANG_PACK_DIR"/*.zip
+    log "Install in the app: Settings → Language → Install language pack from file → Device storage → Download."
 }
 
 publish_lang_packs() {
@@ -1556,7 +1781,14 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-full, release-arm, release-modular, release-modular-preview, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Modular with modules (local, no GitHub):
+  modular-local [arm]              Full + Modular APKs and signed module bundles in dist/modular-local
+                                   (MODULE_BUNDLE_ONLY=mpv,svp limits the bundles)
+  modules-push [adb-ip[:port]]     Copy the module bundles to /sdcard/Download; install them in the app:
+                                   Settings → About → System libraries → Install from file
+  j2v8-source [run-id]             Stage the verified J2V8 source build (16 KiB, CI j2v8-source-build.yml)
+                                   in third_party/j2v8-source; later builds use it (J2V8_SOURCE=0 opts out)
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1637,6 +1869,16 @@ case "$MODE" in
     lang-packs-publish)
         [[ $# -eq 2 ]] || fail "Usage: $0 lang-packs-publish <app-release-tag>"
         publish_lang_packs "$2"
+        exit 0
+        ;;
+    j2v8-source)
+        [[ $# -le 2 ]] || fail "Usage: $0 j2v8-source [workflow-run-id]"
+        fetch_j2v8_source "${2:-}"
+        exit 0
+        ;;
+    modules-push)
+        [[ $# -le 2 ]] || fail "Usage: $0 modules-push [adb-ip[:port]]"
+        push_module_bundles "${2:-}"
         exit 0
         ;;
 esac
@@ -1725,7 +1967,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-full|release-arm|release-modular-preview|modular-local|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1748,11 +1990,29 @@ case "$MODE" in
     debug)
         build_debug
         ;;
-    release)
+    release|release-full)
+        export MODULE_PACKAGING=full
         build_release
         ;;
     release-arm)
+        export MODULE_PACKAGING=full
         build_release arm-only
+        ;;
+    release-modular)
+        [[ "${REVIEWED_MODULAR_RELEASE:-0}" == 1 ]] || fail "Stable Modular requires reviewed release approval."
+        [[ -n "${ORG_GRADLE_PROJECT_versionCode:-}" && -n "${ORG_GRADLE_PROJECT_versionName:-}" ]] || fail "Use explicit release versionCode and versionName."
+        export MODULE_PACKAGING=modular MONOGRAM_NATIVE=0
+        DIST_DIR="$ROOT_DIR/dist/modular"
+        build_release
+        ;;
+    modular-local)
+        build_modular_local "${2:-}"
+        ;;
+    release-modular-preview)
+        export MODULE_PACKAGING=modular-preview
+        export MONOGRAM_NATIVE=0
+        DIST_DIR="$ROOT_DIR/dist/modular-preview"
+        build_release
         ;;
     arm64|arm64-v8a)
         build_release_variant "ARM64" "arm64-v8a"

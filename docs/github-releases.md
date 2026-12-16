@@ -32,16 +32,16 @@ als Secret speichern. Ohne vollständige Signierung bricht der Workflow früh ab
 
 Beispiel: `1.0-beta` und Code `274` ergeben den Tag `v1.0.274-beta` und:
 
-- `ambient-tv-arm64-1.0.274-beta.apk`
-- `ambient-tv-armv7-1.0.274-beta.apk`
-- `ambient-tv-x86-1.0.274-beta.apk`
-- `ambient-tv-x86_64-1.0.274-beta.apk`
+- `ambient-tv-full-arm64-1.0.274-beta.apk`
+- `ambient-tv-full-armv7-1.0.274-beta.apk`
+- `ambient-tv-full-x86-1.0.274-beta.apk`
+- `ambient-tv-full-x86_64-1.0.274-beta.apk`
 - `update.json`
 
 Auch stabile Versionen enthalten den Build-Code: `1.0` und Code `353` ergeben
-`ambient-tv-arm64-1.0.353.apk` und beim manuellen Workflow den Tag `v1.0.353`.
+`ambient-tv-full-arm64-1.0.353.apk` und beim manuellen Workflow den Tag `v1.0.353`.
 Debug- und unsignierte APKs verwenden dieselbe Versionsbezeichnung, z. B.
-`ambient-tv-debug-1.0.353.apk` und `ambient-tv-arm64-unsigned-1.0.353.apk`.
+`ambient-tv-debug-1.0.353.apk` und `ambient-tv-full-arm64-unsigned-1.0.353.apk`.
 Ein bereits enthaltener Code wird nicht doppelt angehängt (`1.0.353` bleibt bei
 Code `353` unverändert). Name und Code stammen direkt aus den AGP-Metadaten der
 gebauten APK. Damit stimmen Dateiname, lokaler Build-Zähler und die tatsächlich
@@ -50,10 +50,25 @@ CI erhöht den Versionscode nicht automatisch und schreibt keine Versionsdateien
 Bei erneutem Lauf für einen bereits bestehenden Release wird dieser nicht überschrieben;
 die neu gebauten Dateien bleiben im Actions-Artefakt verfügbar.
 
+### Full und Modular gemeinsam veröffentlichen
+
+Nach Merge und Geräteprüfung **Build release** manuell auf `main` starten.
+`paired_release=true` auswählen und `module_candidate` auf `none` lassen.
+Vorher prüfen, dass die benötigten Systembibliotheken für die angebotenen ABIs
+über den signierten Modulkanal verfügbar sind.
+
+Der Workflow baut vier `ambient-tv-full-*.apk` und vier
+`ambient-tv-modular-*.apk` mit derselben App-ID, Signatur und Version. Er prüft
+die gemeinsamen nativen Dateien, lädt `update.json` für Full sowie
+`update-modular.json` für Modular hoch und erstellt einen gemeinsamen Entwurf.
+Die Moonlight-Quellen gehören bei diesem Lauf ebenfalls zu den Release-Dateien.
+Nach erfolgreichem Lauf im Entwurf die APKs, beide Manifeste und die Quellen
+prüfen, dann veröffentlichen.
+
 Alternativ startet ein gepushter Tag wie `v1.0.274-beta` den Build. Dabei wird die
 Version aus dem Tag und der Code aus der committed `version.properties` verwendet.
 Vor dem Taggen den passenden, erhöhten Code committen. Der Entwurf verwendet den
-gepushten Tag; auch hier bestimmt allein `build.sh` die APK-Dateinamen.
+gepushten Tag und enthält Full. Auch hier bestimmt `build.sh` die APK-Dateinamen.
 
 Der vollständige native Build kann lange dauern und viel Speicherplatz benötigen.
 Der Workflow hat ein Zeitlimit von sechs Stunden. Ein erfolgreicher lokaler
@@ -71,12 +86,24 @@ im vorhandenen Release. Nachträglich für ein bereits veröffentlichtes Release
 `./build.sh lang-packs-publish v1.0.123`. Lokal ohne GitHub:
 `./build.sh lang-packs` bzw. `lang-packs-push` (siehe `localization/README.md`).
 
+## Modular-APK lokal mit Modulen
+
+`./build.sh modular-local` (bzw. `modular-local arm`) baut ohne GitHub die Full-APKs,
+daraus die Modulpakete und die Modular-APKs desselben Stands nach
+`dist/modular-local`. Wie bei den GitHub-Releases (ein Release je Modul) liegt jedes
+Modul einzeln je ABI als `modules/ambient-tv-modules-<modul>-<abi>-<version>.zip` vor,
+mit eigenem Katalog (`modules-local-<modul>-v…`), signiert mit dem APK-Schlüssel; die App akzeptiert nur Pakete mit ihrem eigenen Signaturzertifikat.
+`./build.sh modules-push [adb-ip]` kopiert sie nach `/sdcard/Download`; installiert
+werden sie unter Einstellungen → Systeme → Systembibliotheken → Aus Datei installieren
+(Gerätespeicher, Dateiquelle oder Systemauswahl). Details: `docs/system-modules.md`.
+
 ## Release-Historie und Änderungen
 
 Die öffentliche Übersicht unter [Releases](releases.html) zeigt App, Libretro-Cores
 (Standard, Optimized, Optimized Cortex-A57), Shader-Pakete und Sprachpakete getrennt an.
 Sie liest veröffentlichte Releases direkt aus der GitHub-API, ignoriert Entwürfe
-und bietet bei API-Fehlern einen Link zur nativen Release-Seite.
+und bietet bei API-Fehlern einen Link zur nativen Release-Seite. App-Releases
+zeigen Full- und Modular-Downloads mit dem jeweils passenden Manifest.
 
 Neue Release-Notes werden aus dem letzten veröffentlichten Vorgänger desselben
 Kanals erzeugt, dessen Tag ein Vorfahr des tatsächlich gebauten Commits ist.

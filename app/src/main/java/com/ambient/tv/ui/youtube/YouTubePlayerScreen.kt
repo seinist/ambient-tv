@@ -348,9 +348,7 @@ fun YouTubePlayerScreen(
             fun switchRenderer(key: String, positionMs: Long, global: Boolean) {
                 val normalized = key.takeIf { it in setOf("auto", "media3", "vlc", "mpv") } ?: "auto"
                 if (normalized == "mpv" && !MpvBackendAvailability.isAvailable) return
-                val effective = com.ambient.tv.ui.player.resolveSourceAutoRenderer(
-                    "youtube", normalized, MpvBackendAvailability.isAvailable, isTrailer = isTrailer,
-                )
+                val effective = PlaybackBackendResolver.resolve(normalized).key
                 if (!com.ambient.tv.ui.player.currentPlayerRendererAvailability(profileMetadata).canSelect(effective)) return
                 BackgroundPlaybackSession.cancelResumeRewind()
                 val change = PlaybackBackendResolver.resolve(rendererKey) != PlaybackBackendResolver.resolve(effective)
@@ -362,7 +360,6 @@ fun YouTubePlayerScreen(
                         com.ambient.tv.ui.player.rendererZeroPositionReady(BackgroundPlaybackSession.activeHandle())))
                 rendererPinned = true
                 rendererKey = effective
-                // Source-local Auto must not silently overwrite Plex/Live TV defaults.
                 if (global && normalized != "auto") prefs.playbackBackendKey = normalized
             }
             // Handed to the renderer below: always this composition's switchRenderer (see rememberLatestCallback).

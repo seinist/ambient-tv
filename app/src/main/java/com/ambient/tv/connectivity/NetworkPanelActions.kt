@@ -88,7 +88,7 @@ class NetworkPanelActions @Inject constructor(
                     ManualWakeRequest("dlna", system, server.name, endpoint.first, server.wolMac, endpoint.second,
                         wireGuardHost = viaVpn(endpoint.first))
                 }
-            system.startsWith("moonlight:") && com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE ->
+            system.startsWith("moonlight:") && com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable ->
                 preferences.moonlightHosts.firstOrNull { "moonlight:${it.id}" == system }
                     ?.takeIf { it.macAddress.isNotBlank() }?.let { host ->
                         ManualWakeRequest("moonlight", system, host.name.ifBlank { host.host }, host.host, host.macAddress,

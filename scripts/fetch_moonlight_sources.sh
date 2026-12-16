@@ -51,6 +51,7 @@ if [[ -f "$DEST/$MARKER_NAME" &&
       -f "$DEST/app/protocol-only-src/com/limelight/LimeLog.java" &&
       -f "$DEST/app/protocol-only-src/com/limelight/binding/video/MediaCodecHelper.java" &&
       -s "$DEST/app/protocol-only-assets/moonlight-licenses/moonlight-android-LICENSE.txt" ]]; then
+    python3 "$ROOT/scripts/patch_moonlight_module_loader.py" "$DEST"
     printf 'Moonlight %s (%s) already prepared\n' "$TAG" "$REF"
     exit 0
 fi
@@ -200,6 +201,7 @@ NANORS_SHA="$(git -C "$WORK/$SUBMODULE/nanors" rev-parse HEAD)"
 } > "$LICENSES/SOURCE-NOTICE.txt"
 printf 'android=%s\ntag=%s\ncommon-c=%s\nenet=%s\npatch=%s\n' "$REF" "$TAG" "$GITLINK" "$ENET_SHA" "$PATCH_SHA" > "$WORK/$MARKER_NAME"
 
+python3 "$ROOT/scripts/patch_moonlight_module_loader.py" "$WORK"
 # Swap in the prepared tree only after every check passed.
 if [[ -e "$DEST" ]]; then
     remove_dir "$DEST"

@@ -189,6 +189,7 @@ fun AppNotificationHost(
         onOpenVpnSettings?.let { open -> { statusUiState.closeDetails(); open() } },
         onOpenSystemSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },
         onOpenServerSettings?.let { open -> { system: String -> statusUiState.closeDetails(); open(system) } },
+        initialPage = statusUiState.initialPage,
     )
 }
 

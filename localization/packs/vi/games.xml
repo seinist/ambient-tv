@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Có bản cập nhật shader</string>
     <string name="games_vulkan_shader_pending">Đã chọn shader Vulkan Slang nhưng chưa xác nhận khung SDR đã lọc nào. GLES vẫn dùng được.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: đã trình chiếu khung SDR đã lọc lên surface đầu ra thật (thử nghiệm).</string>
-    <string name="notice_game_updates_both">Có cập nhật cho core retro (%1$s) và gói shader</string>
-    <string name="notice_game_updates_cores">Có cập nhật core retro: %1$s</string>
-    <string name="notice_game_updates_shaders">Có cập nhật gói shader</string>
 </resources>

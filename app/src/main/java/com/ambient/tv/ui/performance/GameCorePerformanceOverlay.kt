@@ -36,7 +36,6 @@ import com.ambient.tv.ui.player.StatisticsGraphControls
 import com.ambient.tv.ui.player.statisticsGameGraphOptions
 import com.ambient.tv.ui.player.selectedStatisticsGraphs
 import com.ambient.tv.util.runBestEffort
-import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -166,7 +165,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(
             historyVersion++
             return@LaunchedEffect
         }
-        if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
+        if (runCatching { com.ambient.tv.ui.games.RetroCoreRuntime.core.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
         var previous: GameCoreCounter? = null
         var lastDiagnosticLogMs = 0L
         var bad = 0
@@ -176,12 +175,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(
             while (isActive) {
                 if (timingEnabled != collectAudioTiming) {
                     timingEnabled = collectAudioTiming
-                    runBestEffort { LibretroDroid.setGameAudioTimingEnabled(timingEnabled) }
+                    runBestEffort { com.ambient.tv.ui.games.RetroCoreRuntime.core.setGameAudioTimingEnabled(timingEnabled) }
                 }
                 val now = SystemClock.elapsedRealtime()
                 val counter = runCatching {
-                    val raw = LibretroDroid.getCorePerformanceCounters()
-                    GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps(),
+                    val raw = com.ambient.tv.ui.games.RetroCoreRuntime.core.getCorePerformanceCounters()
+                    GameCoreCounter(now, raw[0], raw[1], com.ambient.tv.ui.games.RetroCoreRuntime.core.getContentFps(),
                         raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7),
                         raw.getOrNull(8), raw.getOrNull(9), raw.getOrNull(10))
                 }.getOrNull()
@@ -191,7 +190,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(
                     kotlin.math.abs(prior.target - counter.target) > counter.target * 0.005
                 if (rateChanged) {
                     // Low-FPS history must never mix two distinct nominal core cadences.
-                    runBestEffort { LibretroDroid.setCorePerformanceEnabled(true) }
+                    runBestEffort { com.ambient.tv.ui.games.RetroCoreRuntime.core.setCorePerformanceEnabled(true) }
                 }
                 val next = counter?.let { gameCoreSample(prior, it, maxOf(2500L, interval + 1000L)) }
                 previous = if (rateChanged) null else counter
@@ -202,10 +201,10 @@ internal fun BoxScope.GameCorePerformanceOverlay(
                     continue
                 }
                 audioSample = if (collectAudio) runCatching {
-                    gameAudioSample(LibretroDroid.getGameAudioTelemetry())
+                    gameAudioSample(com.ambient.tv.ui.games.RetroCoreRuntime.core.getGameAudioTelemetry())
                 }.getOrNull() else null
                 timing = if (next != null && collectDetailedTiming) {
-                    val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
+                    val rawIntervals = runCatching { com.ambient.tv.ui.games.RetroCoreRuntime.core.getCoreFrameIntervals() }.getOrNull()
                     if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
                 } else null
                 history.record(now, next?.deficit, next?.intervalMs, next?.wsiFailurePercent, next?.pacingLatePercent)
@@ -229,8 +228,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(
                 delay(interval)
             }
         } finally {
-            if (timingEnabled) runBestEffort { LibretroDroid.setGameAudioTimingEnabled(false) }
-            runBestEffort { LibretroDroid.setCorePerformanceEnabled(false) }
+            if (timingEnabled) runBestEffort { com.ambient.tv.ui.games.RetroCoreRuntime.core.setGameAudioTimingEnabled(false) }
+            runBestEffort { com.ambient.tv.ui.games.RetroCoreRuntime.core.setCorePerformanceEnabled(false) }
         }
     }
     if (!diagnosticsRequested || (!running && !drawerOpen)) return

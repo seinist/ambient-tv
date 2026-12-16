@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Atualização de shaders disponível</string>
     <string name="games_vulkan_shader_pending">Shader Vulkan Slang selecionado, mas ainda não foi confirmado nenhum fotograma SDR filtrado. O GLES continua disponível.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: foi apresentado um fotograma SDR filtrado na superfície de saída real (experimental).</string>
-    <string name="notice_game_updates_both">Atualizações disponíveis para núcleos retro (%1$s) e para o pacote de shaders</string>
-    <string name="notice_game_updates_cores">Atualizações de núcleos retro disponíveis: %1$s</string>
-    <string name="notice_game_updates_shaders">Atualização do pacote de shaders disponível</string>
 </resources>

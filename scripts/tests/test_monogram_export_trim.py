@@ -57,8 +57,12 @@ class MonogramExportTrimTests(unittest.TestCase):
         self.assertIn("private val native = MtprotoNativeLoader.loadOrStub()", source)
         self.assertNotRegex(source, r"(?m)^(?!\s*//).*\bMtprotoNativeUniFfi\b")
         self.assertNotRegex(source, r"(?m)^import uniffi\.monogram_mtproto\.[a-z]")
+        # The module class loader names the package only as an ownership prefix of the
+        # downloadable Monogram engine's dex (strings, no calls into it).
+        ownership = {ROOT / "app/src/main/java/com/ambient/tv/modules/OwnedModuleDexClassLoader.kt",
+                     ROOT / "app/src/test/java/com/ambient/tv/modules/ModuleDexOwnershipTest.kt"}
         main = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "app/src").rglob("*.kt"))
-                         if ADAPTER not in p.parents)
+                         if ADAPTER not in p.parents and p not in ownership)
         self.assertNotIn("org.monogram.mtproto", main)
         self.assertNotIn("uniffi.monogram_mtproto", main)
 

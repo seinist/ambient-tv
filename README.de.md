@@ -6,7 +6,7 @@
 
 [![Android 10+](https://img.shields.io/badge/Android-API%2029%2B-3DDC84?logo=android&logoColor=white)](#voraussetzungen)
 [![Android TV](https://img.shields.io/badge/Android%20TV-ready-3DDC84?logo=androidtv&logoColor=white)](#funktionen)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.5-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 
 <!-- version-badge:start -->
@@ -81,6 +81,7 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 - **IPTV** — M3U-Listen mit XMLTV-Programm
 - **SmartTube (YouTube)** — Feeds, SponsorBlock, Anmeldung per QR-Code, erweiterte Bildraten- und Qualitätswahl
 - **Monogram (Telegram-Medien)** — Kanalmedien, voller Beitragstext, YouTube-Links, sechs Home-Reihen inklusive Fotos, Anmeldung per QR, Telefon und 2FA
+- **X** — Videos, GIFs und Fotos im Lesemodus, mit Startseitenreihen und Suche. Siehe [Einrichtung und Kontohinweis](docs/x-integration.md).
 - **Radio** — Internetsender nach Genre, Land und Sprache, Favoriten und zuletzt gehört, ohne Konto
 - **Trailer** (TMDb) · **DLNA-Server** · **Fotos**
 - **Dateien** — lokal/USB, SMB 1/2/3, NFSv3/v4, WebDAV, SFTP (Passwort oder SSH-Schlüssel); Musik mit Tags, Albumreihenfolge und Ordnerbildern
@@ -193,6 +194,15 @@ Ambient TV ist keine dünne Hülle um Standard-Bibliotheken. Die App selbst, die
 | **Netzwerk** | LAN zu Medienserver/NAS/RomM; Internet für Plex-Link, SmartTube, Trailer, Monogram und zum Laden von Spiele-Cores |
 | **Build** | **JDK 17**, Android SDK/NDK (`ANDROID_NDK_HOME` oder `ANDROID_NDK_ROOT`); optional Keystore |
 
+## Release-APK auswählen
+
+Die [Release-Downloads](https://seinist.github.io/ambient-tv/releases.html#app) zeigen die APKs nach Variante. Wähle die APK für die Architektur deines Geräts.
+
+- **Full** (`ambient-tv-full-<abi>-<version>.apk`) enthält die mit dem Release ausgelieferten Bibliotheken.
+- **Modular** (`ambient-tv-modular-<abi>-<version>.apk`) lädt die benötigten Bibliotheken über **Einstellungen → Systeme → Systembibliotheken**. Dort kannst du auch kompatible signierte Pakete installieren. Danach die App neu starten.
+
+Beide Varianten verwenden dieselbe App-ID. Installiere jeweils eine Variante. Details stehen unter [APK-Updates und Variantenwechsel](docs/app-updates.md).
+
 ## Bauen
 
 <details>
@@ -207,6 +217,10 @@ Ambient TV ist keine dünne Hülle um Standard-Bibliotheken. Die App selbst, die
 
 # Nur ARM-Release (arm64-v8a und armeabi-v7a)
 ./build.sh release-arm
+
+# Full und Modular mit lokalen Bibliothekspaketen testen
+./build.sh modular-local arm
+./build.sh modules-push
 
 # Privater Build: Account-Schlüssel aus private-keys.env (git-ignoriert,
 # Vorlage private-keys.env.example) einbauen; die Eingaben in den Einstellungen entfallen.
@@ -225,6 +239,8 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh deps-check
 ./build.sh deps-update
 ./build.sh deps-update media3  # optional nur Media3
+MEDIA3_CHANNEL=prerelease ./build.sh deps-check media3
+
 # Externe Engines prüfen / Pins aktualisieren
 ./build.sh libs-check
 ./build.sh libs-update
@@ -240,7 +256,7 @@ Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-updat
 
 Lokale APK-Builds mit `build.sh` reservieren eine Build-Nummer pro Aufruf und aktualisieren `version.properties` sowie beide README-Versionsanzeigen erst nach erfolgreicher Fertigstellung aller angeforderten APKs und des Release-Packagings. Fehlgeschlagene Builds erhöhen den Zähler nicht.
 
-Artefakte landen unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
+Artefakte landen unter `dist/` (z. B. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Gradle direkt (mit automatischer MPV/FFmpeg-Vorbereitung bei fehlenden Local-Audio-Headern oder -Bibliotheken): `./gradlew :app:assembleDebug` – für produktnahe Builds `./build.sh` bevorzugen. `SKIP_MPV_NATIVE=1` überspringt den nativen MPV-Build (schnelle Builds/CI), z. B. `SKIP_MPV_NATIVE=1 ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
 
@@ -289,7 +305,7 @@ Ohne beides funktionieren Debug-Builds, Release-APKs bleiben unsigniert. `./buil
 <details>
 <summary>Eigene Telegram-API-ID und API-Hash hinterlegen und per TV-QR-Code oder Telefoncode anmelden</summary>
 
-**Verfügbarkeit:** Monogram ist in regulären Release-APKs enthalten und lässt sich mit eigenen Telegram-API-Zugangsdaten aktivieren. Entwickler-/Debug-Builds können es auslassen; Details stehen in der [technischen Integrations- und Build-Doku](docs/monogram-integration.md). GPL-Lizenzpflichten und Telegram-API-Bedingungen gelten weiterhin. Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
+**Verfügbarkeit:** Full-Releases liefern Monogram mit. Bei Modular installierst du zuerst die Monogram-Systembibliothek. Zum Aktivieren brauchst du eigene Telegram-API-Zugangsdaten. Entwickler-/Debug-Builds können Monogram auslassen; Details stehen in der [technischen Integrations- und Build-Doku](docs/monogram-integration.md). GPL-Lizenzpflichten und Telegram-API-Bedingungen gelten weiterhin. Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
 
 1. Mit deinem **Telegram-Konto** unter [my.telegram.org/apps](https://my.telegram.org/apps) anmelden und eine Telegram-API-Anwendung erstellen. **API-ID** (Zahl) und **API-Hash** (32 Hex-Zeichen) kopieren.
 2. In der Ambient-TV-Release-APK **Einstellungen › Medienquellen & Konten › Monogram** öffnen. Die API-Felder sind auch bei noch deaktiviertem System verfügbar.

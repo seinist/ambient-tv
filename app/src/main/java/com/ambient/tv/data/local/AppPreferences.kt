@@ -483,9 +483,12 @@ class AppPreferences @Inject constructor(
 
     var youtubeEnabled: Boolean by booleanPref(KEY_YOUTUBE_ENABLED, false)
 
+    /** Persist the user's choice independently of the current APK's installed engine. */
+    val spotifyRequestedEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
+
     var spotifyEnabled: Boolean
-        // Off in builds without Spotify (SPOTIFY_NATIVE): every menu, row and search checks this.
-        get() = com.ambient.tv.BuildConfig.SPOTIFY_ENABLED && prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
+        get() = com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered && spotifyRequestedEnabled
         set(value) = prefs.edit { putBoolean(KEY_SPOTIFY_ENABLED, value) }
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
@@ -825,8 +828,8 @@ class AppPreferences @Inject constructor(
     }
 
     val needsInitialSetup: Boolean
-        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !xEnabled && !(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
-            !(com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && hasMoonlightHosts)
+        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !xEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
+            !(com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && hasMoonlightHosts)
 
     var host: String
         get() = prefs.getString(KEY_HOST, "") ?: ""

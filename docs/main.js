@@ -4,22 +4,25 @@ const T = {
   de: {
     skip: "Zum Inhalt springen",
     tagline: "Deine Mediatheken, Live-TV und Dateien auf dem großen Bildschirm. Am Handy stöbern, am TV schauen und selbst wählen, wie deine Videos abgespielt werden.",
-    download: "Neueste Version laden",
+    download: "APK-Downloads",
+    apk_variants: "Wenn beide Varianten angeboten werden, kannst du zwischen Full mit mitgelieferten und Modular mit nachinstallierbaren Bibliotheken wählen.",
     meta: "Android TV &amp; Smartphone · Android 10+ (API 29) · Frei &amp; quelloffen (CC0)",
     why_h: "Warum?",
     why1: "Ambient TV begann mit ein paar Wünschen für den eigenen Filmabend: den Server vom Sofa aus wecken, den Player selbst wählen und das Bild passend zum Film einstellen.",
     why2: "Daraus ist ein gemeinsamer Ort für Mediatheken, Netzwerkordner und Live-TV geworden – mit Fernbedienungssteuerung am TV und Touch-Bedienung auf Handy und Tablet.",
     feat_h: "Was drin steckt",
     f1h: "Alle Quellen, eine App", f1: "Plex-, Jellyfin- und Emby-Mediatheken zusammen mit YouTube über SmartTube und DLNA-Quellen nutzen.",
-    f13h: "Monogram (Telegram)", f13: "Telegram-Kanalmedien, sechs Home-Reihen, Beitragstexte, YouTube-Vorschaubilder und QR-/Telefonanmeldung. In Release-APKs enthalten; eigene Telegram-Zugangsdaten erforderlich, GPL-Lizenz gilt.",
+    f13h: "Monogram (Telegram)", f13: "Telegram-Kanalmedien, sechs Home-Reihen, Beitragstexte, YouTube-Vorschaubilder und QR-/Telefonanmeldung. In Full enthalten und bei Modular als Systembibliothek verfügbar. Eigene Telegram-API-Zugangsdaten erforderlich.",
     f14h: "Internetradio", f14: "Radio-Browser-Sender nach Land, Sprache und Genre, mit Favoriten, Verlauf, Suche und Hintergrundwiedergabe – ohne Benutzerkonto.",
     f15h: "Wetter &amp; Karten", f15: "Gespeicherte Orte, Stunden- und Tagesvorhersage, frei gewählte Radar-/Satellitenquellen und animierte Karten im einheitlichen Player.",
     f16h: "Android Auto (Audio)", f16: "Radio, Musik aus Mediatheken und Netzwerkdateien im normalen Audiobrowser des Fahrzeugs hören.",
-    f17h: "Retro-Spiele", f17: "Ein libretro-Spiele-Player für 31 Konsolen, von NES bis PlayStation 2, GameCube und Wii. Eigene Spieleordner werden zur Bibliothek mit Covern; Spielstände funktionieren wie Kapitel, mit Zurückspulen, Cheats und RetroAchievements.",
+    f17h: "Retro-Spiele", f17: "Ein libretro-Spiele-Player für 41 Systeme mit 60 Cores im Katalog, von NES bis PlayStation 2, GameCube und Wii. Eigene Spieleordner werden zur Bibliothek mit Covern; Spielstände funktionieren wie Kapitel, mit Zurückspulen, Cheats und RetroAchievements.",
     f18h: "RomM-Spieleserver", f18: "Die Spiele des eigenen RomM-Servers spielen. Firmware, Speicherstände, Spielstände, Memory Cards und Favoriten bleiben auf dem Server; Anmeldung per Code vom Handy.",
+    f20h: "PC-Streaming mit Moonlight", f20: "Mit einem Sunshine-Host koppeln und per Controller, Tastatur oder Touch spielen, wenn die Moonlight-Bibliothek verfügbar ist.",
+    f21h: "Medien aus X", f21: 'Videos, GIFs und Fotos im Lesemodus ansehen. <a href="https://github.com/seinist/ambient-tv/blob/main/docs/x-integration.md">Einrichtung und Kontohinweis</a>.',
     f19h: "Steuerung nach Wunsch", f19: "Eigene Aktionen auf Tasten von Fernbedienung, Tastatur und Controller legen. Spielecontroller bedienen die ganze App, jede Konsole bekommt ihre eigene Belegung, und Handys bekommen Touch-Steuerung oder werden zum Gamepad für den TV.",
     spotify_note: "<strong>Spotify:</strong> derzeit deaktiviert. Spotify stellt dem Wiedergabekern von Ambient TV keine funktionierenden Audioschlüssel mehr bereit; deshalb funktioniert die Integration in regulären Builds nicht.",
-    f2h: "MPV · VLC · Media3", f2: "Drei Engines in einem gemeinsamen Player, Bildeinstellungen pro Titel gemerkt. A-B-Wiederholung, Einzelbild, Lesezeichen und Bildschirmfotos.",
+    f2h: "MPV · VLC · Media3", f2: "Standardmäßig Media3, wahlweise MPV oder VLC im gemeinsamen Player, Bildeinstellungen pro Titel gemerkt. A-B-Wiederholung, Einzelbild, Lesezeichen und Bildschirmfotos.",
     f3h: "Upscaler &amp; SVP", f3: "GPU-Shader-Upscaler wie NNEDI3, RAVU, FSRCNNX, Anime4K, FSR – dazu experimentelle SVP-Zwischenbildberechnung.",
     f4h: "HDR", f4: "Bildmodus-Anpassung, HDR-Tonemapping und SDR → HDR10 (Android 14+).",
     f5h: "Wake-on-LAN", f5: "Weckt schlafende Server und NAS-Quellen vor dem Verbinden.",
@@ -31,8 +34,8 @@ const T = {
     f11h: "Untertitel passend zum Film", f11: "Bevorzugte Sprachen und ein eigenes Aussehen für Text-Untertitel wählen, Untertitel neben der Videodatei laden und ihre Verzögerung anpassen – oder einen heruntergeladenen Untertitel automatisch am Server-Untertitel ausrichten lassen. Online-Suche mit eigenem OpenSubtitles-API-Schlüssel.",
     f12h: "Musik und Fotos", f12: "Musikordner mit Album-Tags und Coverbildern durchstöbern, Alben lückenlos mit mitlaufenden Songtexten hören, Spektrum oder projectM-Visualisierungen ausprobieren oder Fotos als Diashow mit sanften Schwenks und Zooms zeigen.",
     monogram_h: "Monogram einrichten",
-    monogram_intro: "Monogram ist in regulären Release-APKs enthalten und kann mit einer eigenen Telegram-API-Anwendung aktiviert werden. Die Integration unterliegt der GPL-Lizenz.",
-    monogram_build: 'Eine aktuelle <strong>Ambient-TV-Release-APK</strong> installieren. Monogram ist in Release-Builds enthalten; eigene Entwickler- und Debug-Builds können abweichen.',
+    monogram_intro: "Full-Releases liefern Monogram mit. Bei Modular installierst du es unter Einstellungen › Systeme › Systembibliotheken und startest die App neu. Zum Aktivieren brauchst du eine eigene Telegram-API-Anwendung. Die Integration unterliegt der GPL-Lizenz.",
+    monogram_build: 'Eine aktuelle <strong>Ambient-TV-Release-APK</strong> installieren. Wähle Full mit mitgeliefertem Monogram oder installiere die Monogram-Bibliothek unter Modular.',
     monogram_create: 'Unter <a href="https://my.telegram.org/apps">my.telegram.org/apps</a> eine Telegram-API-Anwendung erstellen und <strong>API-ID</strong> sowie <strong>API-Hash</strong> kopieren.',
     monogram_enter: 'Unter <strong>Einstellungen › Medienquellen &amp; Konten › Monogram</strong> die API-ID und den API-Hash speichern, danach Monogram aktivieren. Der Hash wird verschlüsselt auf dem Gerät gespeichert, nicht in der APK.',
     monogram_qr: 'Am TV <strong>Mit QR-Code anmelden</strong> wählen. Telegram auf einem bereits angemeldeten Handy öffnen und den QR-Code unter <strong>Geräte</strong> scannen. Das ist ein Telegram-Anmeldetoken.',
@@ -60,7 +63,6 @@ function setLang(lang) {
   try { localStorage.setItem("lang", lang); } catch (_) {}
   if (galleryReady) renderGallery();
 }
-document.querySelectorAll("[data-release]").forEach(a => a.href = `https://github.com/${REPO}/releases/latest`);
 document.querySelectorAll("[data-repo]").forEach(a => a.href = `https://github.com/${REPO}`);
 document.querySelectorAll("[data-repo-releases]").forEach(a => a.href = "releases.html");
 document.querySelectorAll(".lang").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));

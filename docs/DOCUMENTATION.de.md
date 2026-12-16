@@ -411,7 +411,7 @@ Einstellungen › Systeme & Konten › **IPTV**: beliebig viele M3U-Wiedergabeli
 
 ### 4.11 Monogram (Telegram-Medien)
 
-**Verfügbarkeit:** Monogram ist in regulären Release-APKs enthalten, muss aber mit eigenen Telegram-API-Zugangsdaten aktiviert werden. Entwickler-/Debug-Builds können es auslassen. Die Integration steht unter GPL-3.0-only; siehe [Einrichtung](../README.de.md#monogram-einrichten-telegram-medien) und [technische Integrationsdoku](monogram-integration.md). Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
+**Verfügbarkeit:** Full-Releases liefern Monogram mit. Bei Modular installierst du zuerst die Monogram-Systembibliothek. Monogram muss mit eigenen Telegram-API-Zugangsdaten aktiviert werden. Entwickler-/Debug-Builds können es auslassen. Die Integration steht unter GPL-3.0-only; siehe [Einrichtung](../README.de.md#monogram-einrichten-telegram-medien) und [technische Integrationsdoku](monogram-integration.md). Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
 
 | Einstellung | Optionen / Werte | Standard | Geräte | Beschreibung |
 | --- | --- | --- | --- | --- |
@@ -474,6 +474,10 @@ Spiele von einem PC mit Sunshine (oder einem kompatiblen Host) über die eingeba
 
 Controller, Tastatur und Maus werden an den Host weitergegeben. Technische Hinweise: [MOONLIGHT_INTEGRATION.md](MOONLIGHT_INTEGRATION.md).
 
+### 4.14 X
+
+X zeigt Videos, GIFs und Fotos aus dem eigenen Konto im Lesemodus. Die Medien können in Startseitenreihen und der Suche erscheinen. Vor der Anmeldung zeigt die App einen Hinweis zum inoffiziellen Zugriff und möglichen Kontoeinschränkungen. Siehe [Einrichtung und Funktionsumfang](x-integration.md).
+
 ## 5. Geräte & Netzwerk
 
 ### 5.1 Handy & Geräte
@@ -528,7 +532,7 @@ Auf unterstützten Android-Auto-Geräten erscheint Ambient TV als **Audiobrowser
 | Einstellung | Optionen / Werte | Standard | Sichtbar wenn / Beschreibung |
 | --- | --- | --- | --- |
 | Bei Zurück im Hintergrund weiterspielen | An / Aus | Aus | An: Zurück verlässt das Vollbild und die Wiedergabe läuft weiter (Media3, MPV und VLC, auch SmartTube, Monogram und Live-TV; am Handy läuft Audio weiter). Aus: Zurück beendet das Video, auch Livestreams. Offene Player-Menüs schließen zuerst. |
-| Standard-Player | Media3 · VLC · MPV | Media3 | Standard-Player für Plex, Jellyfin, Emby und SmartTube. Ein gespeichertes „Automatisch“ (war immer Media3) gilt als Media3. MPV ist gesperrt, wenn es auf dem Gerät fehlt (dann Media3). TVHeadend hat eine eigene Wahl. Solange die Vorgabe unverändert ist (Media3), nutzen SmartTube und Monogram MPV, wenn es verfügbar ist; ein für Titel oder Breite gespeicherter Player oder VLC/MPV als Vorgabe haben Vorrang. Trailer behalten die Vorgabe. |
+| Standard-Player | Media3 · VLC · MPV | Media3 | Standard-Player für Videoquellen einschließlich Plex, Jellyfin, Emby, SmartTube und Monogram. „Automatisch“ startet mit Media3. Gespeicherte Titel- und Auflösungsvorgaben haben Vorrang, wo die Quelle sie unterstützt. TVHeadend kann die globale Einstellung überschreiben. |
 | Gespeicherte Wiedergabeeinstellungen | Übersicht | — | Zeigt gespeicherte Audio-/Video-Presets je Titel und je Breite. |
 | Live-TV · Audio und Video nach Breite | Editor | — | Nur-Live-Presets je Quellbreite. |
 | Automatische Displayumschaltung | Aus · Immer · Bei Start und Ende · Bei Start | Bei Start und Ende | Sichtbar, wenn das Display mehr als einen Modus meldet. Zwischen zwei Titeln (nächste Folge, Autoplay, Playlist, Senderwechsel) geht das Display nicht zurück in den Menü-Modus: Ein gleicher Modus bleibt, ebenso einer, der den nächsten Titel schon ruckelfrei zeigt (gleiche Auflösung, 1× oder erlaubtes 2× seiner Bildrate, z. B. 25 fps auf 50 Hz); sonst wird direkt umgeschaltet. |
@@ -1026,7 +1030,7 @@ Unter **App & Daten › Sicherung**:
 - **Ohne Zugangsdaten exportieren** (Standard): keine Plex-Tokens, kein TVHeadend-Passwort; Dateiquellen-Passwörter nur bei Export mit Zugangsdaten. Vor dem Speichern kann optional ein Passwort gesetzt werden (zweimal einzugeben, Anzeigen/Verbergen); leer lassen ergibt wie bisher eine unverschlüsselte JSON-Datei
 - **Mit Zugangsdaten exportieren:** nur bei Bedarf; die Datei wird mit einer Passphrase (mindestens 8 Zeichen, AES-256-GCM, PBKDF2) verschlüsselt, die beim Import abgefragt wird. Ohne Passphrase ist das Backup nicht wiederherstellbar. Die Übertragung per Companion bleibt TLS-geschützt.
 - Verschlüsselte Dateien sind ein kleiner JSON-Umschlag (`"format":"ambient-tv-encrypted-backup"`, Version 1, PBKDF2-HMAC-SHA256 mit 310 000 Iterationen, zufälliges 16-Byte-Salt und 12-Byte-IV, AES-256-GCM). Der Import erkennt unverschlüsselte und verschlüsselte Dateien automatisch und fragt nach dem Passwort; bei falschem Passwort oder beschädigter Datei erscheint ein Hinweis und der Dialog bleibt für einen neuen Versuch offen.
-- Import stellt Einstellungen und Serverprofile wieder her (Schema bis aktuell **80**), einschließlich Wetter-Orten, Anzeigeschaltern und getrennt gewählten Radar-/Satellitendiensten
+- Import stellt Einstellungen und Serverprofile wieder her (Schema bis aktuell **87**), einschließlich Wetter-Orten, Anzeigeschaltern und getrennt gewählten Radar-/Satellitendiensten
 - Monogram-Aktivierung, sechs Menü-/TV-Chips, Home-Reihen und Ansichtsmodi sind im normalen Backup enthalten; Telegram-API-ID/Hash nur im passwortverschlüsselten Export **mit Zugangsdaten**. Native Telegram-Anmeldung/2FA, Sitzungen und private Medien bleiben auf dem Gerät; auf neuen Geräten neu anmelden.
 - IPTV-Wiedergabelisten sowie OpenSubtitles-Schlüssel und -Konto sind nur in Backups **mit Zugangsdaten** enthalten (Listen-Adressen enthalten oft das Anbieterkonto); ein Backup ohne Zugangsdaten lässt die vorhandenen auf dem Gerät unverändert. Timeshift-Größe, Timeshift-/Direktaufnahme-Schalter (ab Schema 59), Erinnerungs-Vorlauf und automatisches Umschalten bei Erinnerungen werden gesichert; geplante Erinnerungen bleiben auf dem Gerät.
 - Dateiquellen und WOL werden gesichert; **lokale Ordner-Berechtigungen (SAF) sind nicht übertragbar** und müssen auf dem neuen Gerät erneut erteilt werden
@@ -1106,7 +1110,7 @@ Unter **App & Daten › Diagnose** (Fehlerprotokoll für Release-Builds):
 ```
 
 Native Engines werden für `arm64-v8a`, `armeabi-v7a`, `x86` und `x86_64` gebaut.  
-Ausgabe typischerweise unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
+Ausgabe typischerweise unter `dist/` (z. B. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Umgebungsvariablen u. a.: `SKIP_MPV_NATIVE=1`, `REBUILD_MPV=1`, `MPV_ANDROID_REF`, `ADB_DEVICE` für `*-adb`-Modi.
 
@@ -1123,6 +1127,8 @@ Unit-Tests liegen unter `app/src/test/`. Technische Testverfahren sind in der [E
 ---
 
 ### 14.5 Releases und Versionierung
+
+Full und Modular haben eigene APK-Dateinamen und Update-Manifeste. Bibliotheken für Modular werden unter **Einstellungen → Systeme → Systembibliotheken** installiert und nach einem Neustart geladen. Der Bereich **Updates** im Netzwerk-Panel bündelt die verfügbaren Aktualisierungen. Siehe [APK-Updates](app-updates.md) und [Systembibliotheken](system-modules.md#updates-all-downloadable-parts).
 
 Ein gepushter `v*`-Tag startet `.github/workflows/release.yml`: MPV wird nativ über `build.sh` gebaut, dazu die vier signierten Release-APKs (`arm64`, `armv7`, `x86`, `x86_64`) und die Debug-APKs (`…-debug.apk`); alle landen zusammen mit `SHA256SUMS.txt` in einem GitHub-Release. Tags mit `alpha`, `beta` oder `rc` werden als Vorabversion markiert.
 

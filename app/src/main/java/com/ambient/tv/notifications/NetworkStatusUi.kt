@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -263,11 +265,13 @@ fun NetworkStatusIcon(
                     Modifier.align(Alignment.BottomEnd).padding(end = if (handheld) 6.dp else 1.dp, bottom = if (handheld) 6.dp else 1.dp).size(10.dp),
                     tint = glyphColor)
             }
+            val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
             val dot = when (attention) {
                 NetworkAttention.OFFLINE -> colors.onSurfaceVariant
                 NetworkAttention.PROBLEM -> NetworkProblemColor
                 NetworkAttention.BUSY -> colors.primary
-                NetworkAttention.NONE, NetworkAttention.NO_NETWORK -> null
+                // Nothing wrong with the network: a still accent dot says updates are waiting.
+                NetworkAttention.NONE, NetworkAttention.NO_NETWORK -> colors.primary.takeIf { updates.items.isNotEmpty() }
             }
             if (dot != null) {
                 // Waking pulses with the app's one shared pulse (no own animation clock); static when reduced.
@@ -320,6 +324,8 @@ interface NetworkPanelControls {
 internal sealed interface NetworkPanelPage {
     data object Overview : NetworkPanelPage
     data object History : NetworkPanelPage
+    /** Pending updates of libraries, cores, shaders, language packs and the app. */
+    data object Updates : NetworkPanelPage
     data class Server(val machine: String) : NetworkPanelPage
 }
 
@@ -357,10 +363,15 @@ internal fun NetworkPanel(
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
     onOpenServerSettings: ((String) -> Unit)? = null,
+    /** "updates" opens the panel on its Updates page (from Settings). */
+    initialPage: String? = null,
 ) {
     val viewModel: NetworkPanelViewModel = hiltViewModel()
+    val updates: com.ambient.tv.updates.PackageUpdatesViewModel = hiltViewModel()
+    val updatesState by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
     val overview by NetworkOverview.state.collectAsState()
-    NetworkPanelContent(overview, history, reduced, viewModel, onClose, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings)
+    NetworkPanelContent(overview, history, reduced, viewModel, onClose, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings,
+        updates = updates, updatesState = updatesState, initialPage = initialPage)
 }
 
 @Composable
@@ -373,8 +384,13 @@ internal fun NetworkPanelContent(
     onOpenVpnSettings: (() -> Unit)? = null,
     onOpenSystemSettings: ((String) -> Unit)? = null,
     onOpenServerSettings: ((String) -> Unit)? = null,
+    updates: com.ambient.tv.updates.PackageUpdateControls? = null,
+    updatesState: com.ambient.tv.updates.PackageUpdatesState = com.ambient.tv.updates.PackageUpdatesState(),
+    initialPage: String? = null,
 ) {
-    var page by remember { mutableStateOf<NetworkPanelPage>(NetworkPanelPage.Overview) }
+    var page by remember {
+        mutableStateOf(if (initialPage == "updates" && updates != null) NetworkPanelPage.Updates else NetworkPanelPage.Overview)
+    }
     // The control a sub-page was opened from; Back returns focus to it.
     var returnTo by remember { mutableStateOf<String?>(null) }
     val returnFocus = remember { mutableMapOf<String, FocusRequester>() }
@@ -390,6 +406,7 @@ internal fun NetworkPanelContent(
             title = when (page) {
                 NetworkPanelPage.Overview -> stringResource(R.string.network_panel_title)
                 NetworkPanelPage.History -> stringResource(R.string.network_history)
+                NetworkPanelPage.Updates -> stringResource(R.string.updates_title)
                 is NetworkPanelPage.Server -> server?.name.orEmpty()
             },
             // Overview: one line that sums up the servers; sub-pages name the panel they belong to.
@@ -416,6 +433,16 @@ internal fun NetworkPanelContent(
                             modifier = Modifier.testTag("network-settings").semantics { contentDescription = settingsLabel })
                     }
                 }
+            }) else if (page == NetworkPanelPage.Updates && updates != null) ({
+                // Like the overview: the actions for everything stay in the foot of the page.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvActionButton(stringResource(R.string.updates_check_now), updates::checkNow,
+                        icon = Icons.Filled.Refresh, loading = updatesState.checking, enabled = !updatesState.checking,
+                        modifier = Modifier.testTag("updates-check"))
+                    if (updatesState.items.isNotEmpty()) TvActionButton(stringResource(R.string.updates_apply_all), updates::applyAll,
+                        icon = Icons.Filled.SystemUpdate, enabled = updatesState.applying.isEmpty(),
+                        modifier = Modifier.testTag("updates-apply-all"))
+                }
             }) else null,
             modifier = Modifier.align(Alignment.TopEnd).testTag("connection-status-panel"),
         ) {
@@ -425,8 +452,10 @@ internal fun NetworkPanelContent(
                         overview, reduced, controls, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings,
                         requester = ::requesterFor,
                         open = { target, from -> returnTo = from; page = target },
+                        updatesState = updatesState.takeIf { updates != null },
                     )
                     NetworkPanelPage.History -> NetworkHistoryPage(history, reduced)
+                    NetworkPanelPage.Updates -> updates?.let { com.ambient.tv.updates.PackageUpdatesPage(updatesState, it) }
                     is NetworkPanelPage.Server -> server?.let {
                         NetworkServerPage(it, overview, history, reduced, controls, onOpenVpnSettings, onOpenSystemSettings, onOpenServerSettings)
                     }
@@ -456,6 +485,7 @@ private fun NetworkOverviewPage(
     onOpenServerSettings: ((String) -> Unit)?,
     requester: (String) -> FocusRequester,
     open: (NetworkPanelPage, String) -> Unit,
+    updatesState: com.ambient.tv.updates.PackageUpdatesState? = null,
 ) {
     ConnectionStatusChips(overview)
     VpnActions(overview, controls, onOpenVpnSettings)
@@ -471,6 +501,19 @@ private fun NetworkOverviewPage(
                 modifier = Modifier.focusRequester(requester(focusKey)),
                 onOpen = { open(NetworkPanelPage.Server(server.machine), focusKey) })
         }
+    }
+    // Updates live one level down, in the same panel: the row says how many wait.
+    if (updatesState != null) {
+        RightPanelDivider()
+        com.ambient.tv.ui.common.RightPanelChoice(
+            text = stringResource(R.string.updates_title),
+            subtitle = com.ambient.tv.updates.packageUpdatesSummary(updatesState),
+            selected = false,
+            icon = Icons.Filled.SystemUpdate,
+            trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            modifier = Modifier.focusRequester(requester("updates")).testTag("network-updates"),
+            onClick = { open(NetworkPanelPage.Updates, "updates") },
+        )
     }
 }
 

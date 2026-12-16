@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Pembaruan shader tersedia</string>
     <string name="games_vulkan_shader_pending">Shader Vulkan Slang dipilih, tetapi belum ada frame SDR terfilter yang terkonfirmasi. GLES tetap tersedia.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: frame SDR terfilter ditampilkan di permukaan output sebenarnya (eksperimental).</string>
-    <string name="notice_game_updates_both">Pembaruan tersedia untuk core retro (%1$s) dan paket shader</string>
-    <string name="notice_game_updates_cores">Pembaruan core retro tersedia: %1$s</string>
-    <string name="notice_game_updates_shaders">Pembaruan paket shader tersedia</string>
 </resources>

@@ -166,7 +166,7 @@ class ConnectivityOverviewSource @Inject constructor(
         preferences.embyMacAddress?.let { put("emby", it) }
         preferences.tvheadendMacAddress?.let { put("tvheadend", it) }
         preferences.fileSources.forEach { put("files:${it.id}", it.wolMac) }
-        if (com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE) preferences.moonlightHosts.forEach { put("moonlight:${it.id}", it.macAddress) }
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) preferences.moonlightHosts.forEach { put("moonlight:${it.id}", it.macAddress) }
     }.filterValues { com.ambient.tv.wol.canonicalWolMacKey(it) != null }
 
     /** Machines on a private address that no local network or tunnel of this device can reach. */
@@ -216,7 +216,7 @@ internal fun serverNames(endpoints: List<HostEndpoint>, preferences: AppPreferen
         preferences.activeJellyfinServerProfile()?.name?.takeIf(String::isNotBlank)?.let { put("jellyfin", it) }
         preferences.activeEmbyServerProfile()?.name?.takeIf(String::isNotBlank)?.let { put("emby", it) }
         preferences.fileSources.forEach { source -> source.name.takeIf(String::isNotBlank)?.let { put("files:${source.id}", it) } }
-        if (com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE) preferences.moonlightHosts.forEach { host ->
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) preferences.moonlightHosts.forEach { host ->
             host.name.takeIf(String::isNotBlank)?.let { put("moonlight:${host.id}", it) }
         }
     }

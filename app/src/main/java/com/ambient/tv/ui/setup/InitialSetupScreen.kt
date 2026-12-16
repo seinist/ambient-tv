@@ -66,6 +66,20 @@ fun InitialSetupScreen(
     val telegramBackFocus = remember { FocusRequester() }
     var lastSystem by rememberSaveable { mutableStateOf(MediaSystem.PLEX.key) }
     val requesters = remember { MediaSystem.entries.associateWith { FocusRequester() } }
+    var moduleInstall by remember { mutableStateOf<Pair<com.ambient.tv.modules.SystemModule, MediaSystem>?>(null) }
+    var moduleInstallClosed by remember { mutableIntStateOf(0) }
+    // Back on the card that opened the library install.
+    LaunchedEffect(moduleInstallClosed) {
+        if (moduleInstallClosed == 0) return@LaunchedEffect
+        withFrameNanos { }
+        runBestEffort { requesters.getValue(MediaSystem.fromKey(lastSystem) ?: MediaSystem.PLEX).requestFocus() }
+    }
+    moduleInstall?.let { (module, system) ->
+        com.ambient.tv.modules.SystemModuleDialog(only = module, forSystem = system) {
+            moduleInstall = null
+            moduleInstallClosed++
+        }
+    }
     val loginFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
     val codeVisibility = remember { BringIntoViewRequester() }
@@ -127,13 +141,21 @@ fun InitialSetupScreen(
                 prominent = true, fillWidth = true)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = when { maxWidth >= 800.dp -> 3; maxWidth >= 500.dp -> 2; else -> 1 }
-                val systems = MediaSystem.addOrder
+                // Recomposes when an engine becomes usable or gets installed.
+                val moduleStates by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+                val systems = remember(moduleStates) { MediaSystem.addCatalog }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     systems.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             row.forEach { system -> key(system.key) {
+                                val missingModule = remember(moduleStates, system) {
+                                    com.ambient.tv.modules.SystemModuleRequirements.missingFor(system)
+                                }
                                 SetupSystemCard(system, Modifier.weight(1f).focusRequester(requesters.getValue(system)),
-                                    onFocused = { lastSystem = system.key }) {
+                                    onFocused = { lastSystem = system.key },
+                                    note = missingModule?.let { stringResource(com.ambient.tv.modules.SystemModuleRequirements.catalogNote(it)) }) {
+                                    // A missing engine is installed first; its setup follows after a restart.
+                                    if (missingModule != null) { moduleInstall = missingModule to system; return@SetupSystemCard }
                                     when (system) {
                                         MediaSystem.PLEX -> onSetupPlex()
                                         MediaSystem.JELLYFIN -> onSetupJellyfin()
@@ -225,7 +247,8 @@ internal fun setupSystemMarkName(system: MediaSystem): String = when (system) {
 }
 
 @Composable
-internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused: () -> Unit, selected: Boolean = false, onClick: () -> Unit) {
+internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused: () -> Unit, selected: Boolean = false,
+    note: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(LocalUiTokens.current.cardRadius)
     Surface(onClick = onClick, colors = transparentSurfaceColors(), scale = noSurfaceScale(), shape = ClickableSurfaceDefaults.shape(shape),
@@ -256,6 +279,7 @@ internal fun SetupSystemCard(system: MediaSystem, modifier: Modifier, onFocused:
             }
             Text(stringResource(setupSystemDescriptionRes(system)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

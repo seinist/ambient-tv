@@ -132,10 +132,28 @@ internal fun SettingsHub(
     onRequestAppExit: (() -> Unit)? = null,
     content: @Composable (SettingsCategory, LazyListState, Modifier, () -> Unit, ((() -> Unit) -> Unit)) -> Unit,
 ) {
+    val moduleStates by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+    val spotifyRuntime = moduleStates.getValue(com.ambient.tv.modules.SystemModule.SPOTIFY)
+    val spotifyOffered = spotifyRuntime.usable
+    val monogramOffered = com.ambient.tv.modules.SystemModuleAvailability.monogramOffered
+    val smartTubeOffered = moduleStates.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
+    val libretroOffered = moduleStates.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable
+    fun pageAvailable(category: SettingsCategory?) = when (category) {
+        SettingsCategory.YOUTUBE -> smartTubeOffered
+        SettingsCategory.ROMM -> libretroOffered
+        // Without LibretroDroid the games page offers its install (where games are set up).
+        SettingsCategory.GAMES -> libretroOffered ||
+            com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID)
+        SettingsCategory.SPOTIFY, SettingsCategory.ADVANCED -> spotifyOffered
+        SettingsCategory.TELEGRAM -> monogramOffered
+        // Reads the same module snapshot; moduleStates above recomposes on changes.
+        SettingsCategory.MOONLIGHT -> com.ambient.tv.moonlight.MoonlightFeature.setupAvailable
+        else -> true
+    }
     val handheld = LocalHandheldUi.current
     val sideIndex = settingsUsesSideIndex(isTabletUi(), LocalConfiguration.current.screenWidthDp)
     val initialPage = remember(initialCategoryKey, handheld) {
-        settingsShortcutCategory(initialCategoryKey)?.let {
+        settingsShortcutCategory(initialCategoryKey)?.takeIf(::pageAvailable)?.let {
             if (!handheld && it == SettingsCategory.TRANSFER) SettingsCategory.COMPANION else settingsPageHost(it)
         }
     }
@@ -316,6 +334,7 @@ internal fun SettingsHub(
             !handheld && target == SettingsCategory.TRANSFER -> SettingsCategory.COMPANION
             else -> settingsPageHost(target)
         }
+        if (!pageAvailable(resolved)) return
         mergedLanding = target.mergedInto()?.let { host -> host.name + "|" + settingsMergedSectionKey(target) }
         searchLandingQuery = query.takeIf { !fromLink && search && it.isNotBlank() }
         returnToSearch = !fromLink && search
@@ -414,7 +433,13 @@ internal fun SettingsHub(
         exitGuardCallback { action -> requestExit(action) }
         onDispose { exitGuardCallback(null) }
     }
-    LaunchedEffect(page) { viewModel.onPageOpened(page) }
+    LaunchedEffect(page, spotifyOffered, monogramOffered, smartTubeOffered, libretroOffered) {
+        if (!pageAvailable(page)) {
+            page = null
+            directEntry = false
+            settlingPageFocus = false
+        } else viewModel.onPageOpened(page)
+    }
     DisposableEffect(viewModel) { onDispose { viewModel.onPageOpened(null) } }
     LaunchedEffect(navigationKey) {
         // One page only. Sparsam cuts; otherwise the incoming view eases in. A second page
@@ -482,6 +507,7 @@ internal fun SettingsHub(
             if (part == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
             if (part == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
             if (part == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
+            if (part == SettingsCategory.MODULES) append(" module modul systembibliothek systembibliotheken bibliothek engine engines player mpv vlc svp projectm libretro libretrodroid smarttube monogram spotify moonlight shader installieren install update entfernen neustart restart")
             if (part == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
             if (part == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
             if (part == SettingsCategory.CONTROLLER) append(" player playback video audio osd gamepad controller remote tastatur keyboard belegung media buttons")
@@ -535,6 +561,22 @@ internal fun SettingsHub(
     // LazyColumn index of a category row, or of its card row on the logo catalog.
     val cardColumns = if (handheld) 1 else 3
     var focusedAddSystem by rememberSaveable { mutableStateOf<String?>(null) }
+    // "Add system" on a system whose engine is missing: install that system library first.
+    var moduleInstall by remember { mutableStateOf<Pair<com.ambient.tv.modules.SystemModule, com.ambient.tv.ui.common.MediaSystem>?>(null) }
+    var moduleInstallReturn by remember { mutableStateOf<SettingsCategory?>(null) }
+    moduleInstall?.let { (module, system) ->
+        com.ambient.tv.modules.SystemModuleDialog(only = module, forSystem = system) {
+            moduleInstall = null
+            moduleInstallReturn = SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
+        }
+    }
+    // Back on the card that opened the install, once the dialog has left the composition.
+    LaunchedEffect(moduleInstallReturn) {
+        val card = moduleInstallReturn ?: return@LaunchedEffect
+        withFrameNanos { }
+        runBestEffort { pageFocus.getValue(card).requestFocus() }
+        moduleInstallReturn = null
+    }
     // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
     val overviewTiles = area == SettingsArea.OVERVIEW && !search && !addingSystems
     // An area lists its pages as cards (sources three to a row); a search and phones list rows.
@@ -1237,15 +1279,17 @@ internal fun SettingsHub(
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { category ->
                                             val system = settingsSystem(category)!!
+                                            // A missing engine is installed first; the system's page follows after a restart.
+                                            val missingModule = moduleStates.let { com.ambient.tv.modules.SystemModuleRequirements.missingFor(system) }
                                             // What the system is stands once, below the list, for the focused card (phone: on the card).
                                             SettingsSourceCard(system, com.ambient.tv.ui.setup.setupSystemMarkName(system),
                                                 detail = if (handheld) stringResource(com.ambient.tv.ui.setup.setupSystemDescriptionRes(system)) else null,
-                                                status = null, tone = null,
+                                                status = missingModule?.let { stringResource(com.ambient.tv.modules.SystemModuleRequirements.catalogNote(it)) }, tone = null,
                                                 modifier = Modifier.weight(1f).fillMaxHeight()
                                                     .onFocusChanged { if (it.isFocused) focusedAddSystem = category.name }
                                                     .focusRequester(pageFocus.getValue(category)),
                                                 selected = category == lastPage && !panelHasFocus,
-                                            ) { openPage(category) }
+                                            ) { if (missingModule != null) moduleInstall = missingModule to system else openPage(category) }
                                         }
                                         repeat(cardColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
@@ -1343,7 +1387,7 @@ internal fun SettingsHub(
                                         cards.forEach { (category, title, hint) ->
                                             val cardModifier = Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus.getValue(category))
                                             val chosen = category == lastPage && !panelHasFocus
-                                            if (area.groupsMediaSources()) {
+                                            if (area.groupsMediaSources() && settingsSystem(category) != null) {
                                                 // A source names its kind, its sign-in state and, where the connection is tracked, its live state.
                                                 val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
                                                 val kind = sourceGroups.firstOrNull { group -> group.second.any { it.first == category } }?.first
@@ -1656,6 +1700,7 @@ internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = whe
     SettingsCategory.GAME_CONTROLS -> Icons.Filled.Gamepad
     SettingsCategory.ADVANCED -> Icons.Filled.Build
     SettingsCategory.ABOUT -> Icons.Filled.Info
+    SettingsCategory.MODULES -> Icons.Filled.Extension
     // Sources carry their own logo where one is shown; this is the mark of the kind.
     else -> Icons.Filled.Dns
 }
@@ -1671,10 +1716,19 @@ internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean
     category.mergedInto() != null -> false
     // The UPnP receiver only runs on TVs; phones are senders.
     category == SettingsCategory.RECEIVER && handheld -> false
-    // Monogram needs the optional native core; normal builds show no Telegram page at all.
-    category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE -> false
-    category == SettingsCategory.MOONLIGHT && !com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL -> false
-    category == SettingsCategory.SPOTIFY && !com.ambient.tv.BuildConfig.SPOTIFY_ENABLED -> false
+    // Optional engines (bundled or installed as modules): without a usable engine no page at all.
+    category == SettingsCategory.TELEGRAM && !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered -> false
+    category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable -> false
+    category == SettingsCategory.SPOTIFY && !com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered -> false
+    category == SettingsCategory.YOUTUBE && !com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered -> false
+    // A build without any module contract has no system libraries to manage.
+    category == SettingsCategory.MODULES && com.ambient.tv.modules.SystemModuleHost.supported.isEmpty() -> false
+    // RomM plays through LibretroDroid; "Add system" offers its install instead.
+    category == SettingsCategory.ROMM && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered -> false
+    // Local games: without LibretroDroid the page only offers its install, and not at all when
+    // this build cannot take it.
+    category == SettingsCategory.GAMES && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered &&
+        !com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID) -> false
     else -> true
 }
 
@@ -1747,15 +1801,15 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.JELLYFIN -> state.jellyfinEnabled && state.jellyfinConfigured
     SettingsCategory.EMBY -> state.embyEnabled && state.embyConfigured
     SettingsCategory.TVHEADEND -> state.tvheadendEnabled && state.tvheadendHost.isNotBlank()
-    SettingsCategory.YOUTUBE -> state.youtubeEnabled
-    SettingsCategory.TELEGRAM -> com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && state.telegramEnabled
+    SettingsCategory.YOUTUBE -> state.youtubeEnabled && state.youtubeAvailable
+    SettingsCategory.TELEGRAM -> com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && state.telegramEnabled
     SettingsCategory.TRAILERS -> state.trailersConfigured
-    SettingsCategory.SPOTIFY -> state.spotifyEnabled && state.spotifyWebAuthorized
+    SettingsCategory.SPOTIFY -> com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered && state.spotifyEnabled && state.spotifyWebAuthorized
     SettingsCategory.RADIO -> state.radioEnabled
     SettingsCategory.X -> state.xEnabled
     SettingsCategory.FILES -> state.filesEnabled && state.fileSourceCount > 0
     SettingsCategory.DLNA -> state.dlnaServerCount > 0
-    SettingsCategory.ROMM -> state.rommEnabled && state.rommConfigured
+    SettingsCategory.ROMM -> com.ambient.tv.modules.SystemModuleAvailability.libretroOffered && state.rommEnabled && state.rommConfigured
     // Saved native sources remain listed even while a PC is offline or needs pairing.
     SettingsCategory.MOONLIGHT -> state.moonlightConfigured
     SettingsCategory.IPTV -> state.iptvSourceCount > 0
@@ -1818,7 +1872,7 @@ private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiSta
             SettingsCategory.JELLYFIN -> state.jellyfinEnabled
             SettingsCategory.EMBY -> state.embyEnabled
             SettingsCategory.TVHEADEND -> state.tvheadendEnabled
-            SettingsCategory.YOUTUBE -> state.youtubeEnabled
+            SettingsCategory.YOUTUBE -> state.youtubeEnabled && state.youtubeAvailable
             SettingsCategory.TELEGRAM -> state.telegramEnabled
             SettingsCategory.SPOTIFY -> state.spotifyEnabled
             SettingsCategory.RADIO -> state.radioEnabled
@@ -1914,7 +1968,7 @@ private class FocusedRectProbe {
 
 /** The catalog's groups in display order; a system missing in this build is skipped. */
 internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.MediaSystem>>> {
-    val offered = com.ambient.tv.ui.common.MediaSystem.addOrder
+    val offered = com.ambient.tv.ui.common.MediaSystem.addCatalog
     fun of(vararg keys: com.ambient.tv.ui.common.MediaSystem) = keys.filter { it in offered }
     val groups = listOf(
         R.string.settings_add_group_media_servers to of(com.ambient.tv.ui.common.MediaSystem.PLEX,

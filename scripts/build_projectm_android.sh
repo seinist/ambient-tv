@@ -17,7 +17,8 @@ set -euo pipefail
 #   PROJECTM_DIRECT_CLASSIC_COMPOSITE=ON|OFF (default: ON, validated on Mesa GLES; OFF for driver fallback)
 #   PROJECTM_PGO_GENERATE=ON|OFF (default: OFF; instrumented audit build only)
 #   PROJECTM_PGO_DIR=<directory with <abi>.profdata for libprojectM> (optional)
-#   PROJECTM_ABIS=<comma-separated ABIs> (default: all four; partial builds do not publish marker)
+#   PROJECTM_ABIS=<comma-separated ABIs> (default: all four; marker binds the selected ABI set)
+#   PROJECTM_CACHE_PARTIAL=1 allows a release-arm cache marker for exactly both ARM ABIs
 #
 # Usage:
 #   ./scripts/build_projectm_android.sh
@@ -153,7 +154,8 @@ build_abi() {
     -DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE="$PROJECTM_LTO" \
     -DCMAKE_C_FLAGS_RELEASE="${optimize[*]} -DNDEBUG $profile_flag" \
     -DCMAKE_CXX_FLAGS_RELEASE="${optimize[*]} -DNDEBUG $shader_cache_flag $profile_flag" \
-    -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="$profile_link" \
+    -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
+    -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="-Wl,-z,max-page-size=16384 $profile_link" \
     -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DBUILD_TESTING=OFF \
     -DENABLE_PLAYLIST=OFF \
@@ -175,10 +177,13 @@ build_abi() {
     -I"$prefix/include" \
     "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" \
     -L"$dest" -lprojectM-4 -llog -landroid -lGLESv3 -lEGL \
-    -Wl,-z,defs -Wl,-soname,libambientprojectm.so \
+    -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-soname,libambientprojectm.so \
     -o "$dest/libambientprojectm.so"
 
   [[ -s "$dest/libprojectM-4.so" && -s "$dest/libambientprojectm.so" ]] || { echo "projectM install verification failed for $abi" >&2; exit 1; }
+  # Every ABI ships 16 KiB-aligned segments: the system module loader requires them on all devices.
+  python3 "$ROOT_DIR/scripts/check_elf_pages.py" "$dest/libprojectM-4.so" "$dest/libambientprojectm.so" ||
+    { echo "projectM libraries for $abi are not 16 KiB aligned" >&2; exit 1; }
   echo "projectM ready for $abi"
 }
 
@@ -242,7 +247,7 @@ fetch_assets() {
 }
 
 fetch_assets
-if [[ "$PROJECTM_ABIS" == "arm64-v8a,armeabi-v7a,x86,x86_64" && "$PROJECTM_PGO_GENERATE" == OFF ]]; then
+if [[ "$PROJECTM_PGO_GENERATE" == OFF ]] && { [[ "$PROJECTM_ABIS" == "arm64-v8a,armeabi-v7a,x86,x86_64" ]] || [[ "${PROJECTM_CACHE_PARTIAL:-0}" == 1 && "$PROJECTM_ABIS" == "arm64-v8a,armeabi-v7a" ]]; }; then
   printf 'projectm_ref=%s\npreset_pack=%s\npcm_tap_api=1\nfingerprint=%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$(projectm_fingerprint)" > "$ROOT_DIR/app/src/main/jniLibs/.projectm-version"
 fi
 

@@ -10,6 +10,7 @@ on:
       - 'third_party_assets/game_shaders/**'
       - 'app/src/main/assets/games/slang/**'
       - 'app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph.kt'
+      - 'app/src/main/java/com/ambient/tv/games/RetroShaderConfig.kt'
       - 'scripts/test_game_shader_pack.py'
       - 'scripts/shader_pack_jvm_check/**'
       - 'scripts/native_libretro_vulkan/vulkanslanggraphbudget.h'

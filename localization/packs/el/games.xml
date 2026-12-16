@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Διαθέσιμη ενημέρωση shader</string>
     <string name="games_vulkan_shader_pending">Επιλέχθηκε shader Vulkan Slang, αλλά δεν έχει επιβεβαιωθεί ακόμη φιλτραρισμένο καρέ SDR. Το GLES μένει διαθέσιμο.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: παρουσιάστηκε φιλτραρισμένο καρέ SDR στην πραγματική επιφάνεια εξόδου (πειραματικό).</string>
-    <string name="notice_game_updates_both">Διαθέσιμες ενημερώσεις για retro πυρήνες (%1$s) και το πακέτο shader</string>
-    <string name="notice_game_updates_cores">Διαθέσιμες ενημερώσεις retro πυρήνων: %1$s</string>
-    <string name="notice_game_updates_shaders">Διαθέσιμη ενημέρωση πακέτου shader</string>
 </resources>

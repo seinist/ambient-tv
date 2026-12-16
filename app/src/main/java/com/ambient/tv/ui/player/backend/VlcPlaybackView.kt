@@ -160,6 +160,7 @@ class VlcPlaybackController(
     private val expectedLibraryVideo: Boolean = false,
     internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
+    init { VlcBackendAvailability.requireReady(context) }
     // Snapshot device settings at controller creation; a settings change
     // applies on the next playback/reopen, not mid-native-player lifetime.
     private val experimentalFeaturesEnabled = videoImagePreferences(context).vlcExperimentalFeaturesEnabled
@@ -2256,6 +2257,9 @@ class VlcPlaybackController(
     override fun canSeekNow(): Boolean = !nativeCommandsBlocked() && prepared && !openingOrRestarting && player.isSeekable
 
     internal fun hasPendingSeek(): Boolean = pendingRestorePositionMs != null
+    /** Read-only native diagnostics for instrumentation audits. */
+    internal fun nativePlaybackTimeMs(): Long = if (nativeCommandsBlocked()) -1L else player.time
+    internal fun nativePlaybackVolume(): Int = if (nativeCommandsBlocked()) -1 else player.volume
 
     internal fun frameDropSampleGeneration(): Int = frameDropSamples.generation
 

@@ -10,7 +10,8 @@ import timber.log.Timber
 
 /**
  * Once per app start: fetches the pack of the UI language in use when it is missing (first start
- * on a French device, a restored backup) and moves installed packs to this app version's texts.
+ * on a French device, a restored backup) and, with automatic updates on, moves installed packs to
+ * this app version's texts (otherwise [com.ambient.tv.updates.PackageUpdateCenter] lists them).
  */
 @Singleton
 class LanguagePackUpdates @Inject constructor(
@@ -26,8 +27,12 @@ class LanguagePackUpdates @Inject constructor(
         if (activeTag != null && LanguagePackStore.isPackLanguage(activeTag) && !LanguagePackStore.isInstalled(context, activeTag)) {
             installedActive = attempt("install $activeTag") { channel.install(activeTag); true } == true
         }
-        for (pack in LanguagePackStore.installed(context)) {
-            if (!pack.current) attempt("update ${pack.tag}") { channel.updateToCurrent(pack.tag) }
+        // Bringing installed packs to this app version's texts is an update like any other:
+        // automatic only when automatic updates are on, otherwise listed under Updates.
+        if (com.ambient.tv.updates.PackageUpdateCenter.automaticEnabled(context)) {
+            for (pack in LanguagePackStore.installed(context)) {
+                if (!pack.current) attempt("update ${pack.tag}") { channel.updateToCurrent(pack.tag) }
+            }
         }
         return installedActive
     }

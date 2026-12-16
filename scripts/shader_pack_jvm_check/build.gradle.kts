@@ -11,6 +11,8 @@ dependencies {
 val production = tasks.register<Sync>("copyProductionShaderSources") {
     from("../../app/src/main/java") {
         include("com/ambient/tv/games/GameShaderPackStore.kt")
+        // Host-owned shader model (frontend-independent since the module split).
+        include("com/ambient/tv/games/RetroShaderConfig.kt")
         include("com/ambient/tv/games/GameShaderNativeGraph.kt")
         include("com/ambient/tv/games/GameShaderPackMigration.kt")
         include("com/ambient/tv/ui/games/GameUpscaleShaderSources.kt")

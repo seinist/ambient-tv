@@ -44,6 +44,14 @@ fetch_tarball() (
   # be refreshed once; a changed pin must never reuse the previous sources.
   if [[ -f "$target/.ambient-archive-sha256" && ! -L "$target/.ambient-archive-sha256" &&
         "$(<"$target/.ambient-archive-sha256")" == "$expected" ]]; then
+    # System-module releases ship the exact original archives as corresponding source.
+    if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+      local retained="$BUILDSCRIPTS/source-archives/$file"
+      [[ -f "$retained" && ! -L "$retained" ]] ||
+        fail "missing original source archive for existing $dir; rebuild from a fresh dependency checkout"
+      [[ "$(sha256sum "$retained" | cut -d ' ' -f1)" == "$expected" ]] ||
+        fail "retained source archive checksum mismatch: $file"
+    fi
     return 0
   fi
   [[ "$MODE" != verify ]] || fail "unverified cached archive for $dir; run prefetch first"
@@ -60,6 +68,11 @@ fetch_tarball() (
   curl -fsSL --retry 3 --connect-timeout 20 "$url" -o "$stage/archive"
   actual="$(sha256sum "$stage/archive" | cut -d ' ' -f1)"
   [[ "$actual" == "$expected" ]] || fail "checksum mismatch for $file: expected $expected, got $actual"
+  if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+    mkdir -p "$BUILDSCRIPTS/source-archives"
+    cp -- "$stage/archive" "$BUILDSCRIPTS/source-archives/.$file.tmp"
+    mv -f -- "$BUILDSCRIPTS/source-archives/.$file.tmp" "$BUILDSCRIPTS/source-archives/$file"
+  fi
   # Verify and extract before moving any previous sources. The receipt is
   # published together with the complete new tree, never before extraction.
   mkdir "$stage/source"

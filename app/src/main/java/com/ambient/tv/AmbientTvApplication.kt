@@ -75,7 +75,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     @Inject lateinit var mediaArtworkNetworkInterceptor: Provider<com.ambient.tv.network.MediaArtworkNetworkInterceptor>
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
-    @Inject lateinit var gamePackageUpdates: Provider<com.ambient.tv.games.GamePackageUpdates>
+    @Inject lateinit var packageUpdates: Provider<com.ambient.tv.updates.PackageUpdateCenter>
     @Inject @SharedOkHttp lateinit var sharedConnectionPool: ConnectionPool
     @Inject @SharedOkHttp lateinit var sharedDispatcher: Dispatcher
 
@@ -250,8 +250,22 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     /** Decode format and effects only; the cache budgets above do not follow this classification. */
     private fun isLowRamDevice(): Boolean = systemLowRamDevice() || performanceProfileResolver.isLowEndDevice()
 
-    override fun onCreate() = StartupTrace.section("startup: application create") {
+    override fun onCreate(): Unit = StartupTrace.section("startup: application create") {
         StartupTrace.section("startup: application injection") { super.onCreate() }
+        com.ambient.tv.modules.SystemModuleHost.initialize(this)
+        com.ambient.tv.updates.PackageUpdateCenter.loadSwitch(this)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
+        }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.player.backend.MpvBackendAvailability.probe()
+        }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.youtube.SmartTubeModuleRuntime.probe()
+        }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.games.LibretroFrontendAvailability.probe()
+        }
         com.ambient.tv.data.local.StorageVolumeWatcher.register(this)
         com.ambient.tv.ui.player.PlayerOutputRecovery.install()
         // Clean private abandoned two-pass media after process death. The
@@ -304,8 +318,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         }
         onlineServiceAvailability.start()
         resumeConnectivityMonitor.start()
-        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable) {
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            if (com.ambient.tv.modules.MoonlightModuleAvailability.probe()) {
                 // Do not construct the trust/catalog/artwork provider graph for an unused
                 // feature. Late enable, pairing and settings restore use the same gate.
                 startConfiguredProvider(
@@ -342,27 +356,44 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
             com.ambient.tv.ui.games.GameLibraryWork.resumePersistedAtEntry(
                 this@AmbientTvApplication, { gameLibraryWork.get() })
         }
-        // Well after the first screen, at most once a day: only channel metadata of retro cores
-        // and shader packs that are already installed. Nothing is downloaded here.
+        // Well after the first screen, at most once a day: channel metadata of the system libraries,
+        // retro cores and shader packs that are installed, and the language packs' text version.
+        // Then installs them when automatic updates are on, otherwise announces them once.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(45_000)
             try {
-                gamePackageUpdates.get().checkWhenIdle()?.let { com.ambient.tv.notifications.notifyGamePackageUpdates(it) }
+                packageUpdates.get().checkWhenIdle()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Timber.w(error, "Game package update check failed")
+                Timber.w(error, "Package update check failed")
             }
         }
-        // Disabled providers must not load native libraries or restore accounts on cold start.
-        // YouTube initializes itself on IO on its first actual request.
-        if (preferences.spotifyEnabled &&
-            com.ambient.tv.ui.mobile.isTelevision(this) &&
-            com.ambient.tv.util.LocalNetworkAccess.isGranted(this)) {
-            Thread({
-                runCatching { spotifyRepository.get().start() }
-                    .onFailure { Timber.w(it, "Spotify startup failed") }
-            }, "SpotifyInit").start()
+        // Monogram's repository probes its selected backend on IO before exposing account UI.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                val module = com.ambient.tv.modules.SystemModule.MONOGRAM
+                if (com.ambient.tv.modules.SystemModuleAvailability.bundled(module) ||
+                    com.ambient.tv.modules.SystemModuleHost.selected(module) != null)
+                    telegramRepository.get()
+            }.onFailure { Timber.w("Monogram startup failed: %s", it.javaClass.simpleName) }
+        }
+        // A downloaded Spotify receiver must be probed before its UI becomes available.
+        // Merely probing the native library does not log in or start the receiver.
+        // The opt-in bundled receiver is also probed, without creating a repository.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                val selected = com.ambient.tv.modules.SystemModuleHost.selected(com.ambient.tv.modules.SystemModule.SPOTIFY)
+                if (selected != null || com.ambient.tv.modules.SystemModuleAvailability.bundled(
+                        com.ambient.tv.modules.SystemModule.SPOTIFY)) {
+                    val ready = com.ambient.tv.spotify.playback.probeSpotifyNativeReceiver()
+                    if (ready && preferences.spotifyEnabled &&
+                        com.ambient.tv.ui.mobile.isTelevision(this@AmbientTvApplication) &&
+                        com.ambient.tv.util.LocalNetworkAccess.isGranted(this@AmbientTvApplication)) {
+                        spotifyRepository.get().start()
+                    }
+                }
+            }.onFailure { Timber.w(it, "Spotify startup failed") }
         }
     }
 }

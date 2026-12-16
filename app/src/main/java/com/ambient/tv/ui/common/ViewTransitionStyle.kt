@@ -328,7 +328,9 @@ internal fun ViewTransitionHost(
         // still hidden under the old picture or the veil; the blend starts once frames come in
         // time again, so it does not show up as a cut followed by a jerk.
         val settle = ViewTransitionSettle()
-        while (!settle.onFrame(withFrameNanos { it })) Unit
+        while (!settle.onFrame(withFrameNanos { it })) {
+            // Wait for the next frame.
+        }
         Animatable(progress.floatValue).animateTo(1f, tween(spec.durationMs, easing = ViewTransitionEasing)) {
             progress.floatValue = value
         }

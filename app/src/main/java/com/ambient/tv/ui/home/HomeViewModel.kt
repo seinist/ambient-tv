@@ -367,9 +367,9 @@ class HomeViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<HomeUiState>(
         if (appPreferences.isConfigured || appPreferences.isJellyfinConfigured || appPreferences.isEmbyConfigured ||
             appPreferences.isTvheadendConfigured || appPreferences.radioEnabled ||
-            (appPreferences.telegramEnabled && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_TELEGRAM }) ||
+            (com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && appPreferences.telegramEnabled && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_TELEGRAM }) ||
             (appPreferences.xEnabled && xAccounts.current() != null && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_X }) ||
-            (appPreferences.youtubeEnabled && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE }))
+            (appPreferences.youtubeEnabled && smartTubeEngine.available && appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE }))
             HomeUiState.LoadingLibrary else HomeUiState.NotConfigured,
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -434,7 +434,7 @@ class HomeViewModel @Inject constructor(
 
     private fun playbackRowEnabled(row: ContentRowData): Boolean = when {
         row.id.startsWith("trailers.") -> appPreferences.trailersEnabled
-        row.id.startsWith("youtube.") -> appPreferences.youtubeEnabled
+        row.id.startsWith("youtube.") -> appPreferences.youtubeEnabled && smartTubeEngine.available
         row.id.startsWith("telegram.") -> appPreferences.telegramEnabled && telegramRepository.available
         else -> false
     } && appPreferences.homeRows.any { it.enabled && "${it.system}.${it.contentKey}" == row.id }
@@ -1025,7 +1025,7 @@ class HomeViewModel @Inject constructor(
                 telegramJob?.isActive == true || telegramRows.isNotEmpty() ||
                 xJob?.isActive == true || xRows.isNotEmpty() ||
                 youtubeJob?.isActive == true || youtubeRows.isNotEmpty() ||
-                (appPreferences.youtubeEnabled && appPreferences.homeRows.any {
+                (appPreferences.youtubeEnabled && smartTubeEngine.available && appPreferences.homeRows.any {
                     it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE
                 })) {
                 // The independent TV job publishes as soon as channels are ready.
@@ -1303,7 +1303,7 @@ class HomeViewModel @Inject constructor(
         if (!plexOnly && !jellyfinOnly && !embyOnly) {
             addAll(liveTvRegistry.configured().map { it.source.system })
             // Reconnecting an account can restore its Home shortcuts as well as its own page.
-            if (appPreferences.youtubeEnabled && appPreferences.homeRows.any {
+            if (appPreferences.youtubeEnabled && smartTubeEngine.available && appPreferences.homeRows.any {
                 it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE
             }) add("youtube")
             if (appPreferences.spotifyEnabled && appPreferences.homeRows.any {
@@ -2426,7 +2426,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++telegramRowsGeneration
         telegramJob?.cancel()
         telegramRowsPending = false
-        if (plexOnly || jellyfinOnly || embyOnly || !appPreferences.telegramEnabled ||
+        if (plexOnly || jellyfinOnly || embyOnly || !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered || !appPreferences.telegramEnabled ||
             !telegramRepository.available) {
             telegramRows = emptyList()
             return
@@ -2550,7 +2550,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_GAMES
         }
-        if (definitions.isEmpty() || !gameLibrary.hasConfiguredFolders()) {
+        if (definitions.isEmpty() || !gameLibrary.hasConfiguredFolders() || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
             clearRows()
             return
         }
@@ -2633,7 +2633,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_ROMM
         }
-        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured) {
+        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
             val changed = rommRows.isNotEmpty()
             rommRows = emptyList()
             if (changed && !_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
@@ -3412,11 +3412,11 @@ class HomeViewModel @Inject constructor(
         plexReady = plexOnly || appPreferences.isConfigured,
         jellyfinReady = jellyfinOnly || appPreferences.isJellyfinConfigured,
         tvheadendReady = appPreferences.isTvheadendConfigured,
-        youtubeReady = appPreferences.youtubeEnabled,
+        youtubeReady = appPreferences.youtubeEnabled && smartTubeEngine.available,
         spotifyReady = appPreferences.spotifyEnabled && spotifyProvider.get().let { it.nativeAvailable && it.webAuthorized },
         radioReady = appPreferences.radioEnabled,
-        gamesReady = gameLibrary.hasConfiguredFolders(),
-        rommReady = appPreferences.isRommConfigured,
+        gamesReady = gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
+        rommReady = appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
         moonlightReady = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         telegramReady = appPreferences.telegramEnabled && telegramRepository.available,
         xReady = xReady(),

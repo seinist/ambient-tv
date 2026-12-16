@@ -15,10 +15,10 @@ An ordinary APK build does not fetch a newer release.
 from __future__ import annotations
 import argparse
 import json
-import os
 import re
-import urllib.request
 from pathlib import Path
+
+from library_download import download
 
 ROOT = Path(__file__).resolve().parents[1]
 PROPS = ROOT / "gradle" / "external-versions.properties"
@@ -28,13 +28,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 
 
 def get(url: str) -> bytes:
-    headers = {"User-Agent": "ambient-tv-monogram-pin/1.0"}
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token and url.startswith("https://api.github.com/"):
-        headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=25) as r:
-        return r.read()
+    return download(url, user_agent="ambient-tv-monogram-pin/1.0", timeout=25)
 
 
 def get_json(url: str):

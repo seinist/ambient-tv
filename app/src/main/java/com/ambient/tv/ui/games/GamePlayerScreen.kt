@@ -171,10 +171,6 @@ import com.ambient.tv.ui.player.ReferencePlayerClock
 import com.ambient.tv.ui.player.ReferencePlayerHeader
 import com.ambient.tv.ui.player.ReferencePlayerOverlayBackground
 import com.ambient.tv.util.runBestEffort
-import com.swordfish.libretrodroid.GLRetroView
-import com.swordfish.libretrodroid.GLRetroViewData
-import com.swordfish.libretrodroid.LibretroDroid
-import com.swordfish.libretrodroid.Variable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -324,7 +320,7 @@ private fun deviceRewindBudgetBytes(context: android.content.Context): Long = ru
 private const val OTHER_CATEGORY = "\u0000other"
 
 /** The game's current frame, scaled for save state previews; null when there is none yet. */
-private suspend fun GLRetroView.preview(
+private suspend fun RetroViewPort.preview(
     input: GameHdrToneMap,
     verifiedHdrSource: Boolean,
 ): Bitmap? = withContext(Dispatchers.Default) {
@@ -686,7 +682,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         // One reusable array avoids a JNI array allocation on every lockstep frame.
         val captured = IntArray(7)
         GameNetplay(context.applicationContext, scope) {
-            LibretroDroid.getInputPortSnapshot(0, captured)
+            RetroCoreRuntime.core.getInputPortSnapshot(0, captured)
             NetplayInput(captured[0], captured[1], captured[2], captured[3], captured[4], captured[5], captured[6])
         }
     }
@@ -738,51 +734,46 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         // Before the core exists, so its start-up log lines reach the diagnostics file too.
         GameNativeLogRelay.prepare(owner)
         // Set the atomic transport preference before the new renderer can submit.
-        LibretroDroid.setPreferDirectBridge(settings.directBridge)
+        RetroCoreRuntime.core.setPreferDirectBridge(settings.directBridge)
         // Mupen's v1 negotiated device could opt into both fence directions (two sync
         // slots). Off until validated on a device: on an Adreno 730 it showed only noise
         // (2026-12-03). The native diagnostic property debug.ambient.game_sync_fd still
         // enables it for testing.
-        LibretroDroid.setPreferAsyncCoreBridge(false)
-        LibretroDroid.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
-        LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
-        LibretroDroid.resetSoftwareFramebufferStatus()
-        GLRetroView(context, GLRetroViewData(context).apply {
-            coreFilePath = session.coreFile.absolutePath
-            if (game.direct) {
-                // The fork owns FDs after its VFS initializes, and seeks the original SAF/NAS ROM.
-                gameVirtualFiles = requireNotNull(game.directContent).virtualFiles
-            } else {
-                gameFilePath = game.file.absolutePath
-            }
-            systemDirectory = session.systemDirectory.absolutePath
-            savesDirectory = session.savesDirectory.absolutePath
+        RetroCoreRuntime.core.setPreferAsyncCoreBridge(false)
+        RetroCoreRuntime.core.setSoftwareVulkanOutputEnabled(frontendNativeOutput)
+        RetroCoreRuntime.core.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
+        RetroCoreRuntime.core.resetSoftwareFramebufferStatus()
+        RetroCoreRuntime.core.createView(context, RetroViewConfig(
+            coreFilePath = session.coreFile.absolutePath,
+            // The fork owns FDs after its VFS initializes, and seeks the original SAF/NAS ROM.
+            gameFilePath = game.file.absolutePath.takeUnless { game.direct },
+            gameVirtualFiles = if (game.direct) requireNotNull(game.directContent).virtualFiles else emptyList(),
+            systemDirectory = session.systemDirectory.absolutePath,
+            savesDirectory = session.savesDirectory.absolutePath,
             // The graphics interface decides the GPU cores' renderer options.
             variables = (settings.effectiveCoreOptions(core, game.saveKey) + if (session.vulkan) core.vulkanOptions else core.glOptions)
-                .map { (key, value) -> Variable(key, value) }.toTypedArray()
-            saveRAMState = session.sram
-            sdrToHdrReferenceWhiteNits = if (sdrToHdrSession) gameSdrWhiteNits(settings.sdrReferenceWhite, displayHdr) else 0
-            this.shader = GameHdrToneMapShader.forConfig(
+                .map { (key, value) -> RetroVariable(key, value) }.toTypedArray(),
+            saveRAMState = session.sram,
+            sdrToHdrReferenceWhiteNits = if (sdrToHdrSession) gameSdrWhiteNits(settings.sdrReferenceWhite, displayHdr) else 0,
+            shader = GameHdrToneMapShader.forConfig(
                 selectedPackConfig ?: fallbackShader.config(shaderIntensity),
                 toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
                 effect = effect, softwareHdr = softwareNativeOutput,
-            )
-            rumbleEventsEnabled = true
-            preferLowLatencyAudio = true
+            ),
             // A requested cadence must never change the core's native game speed.
-            forceSoftwareTiming = gameDisplayProfile.active
-            preferVulkan = session.vulkan
+            forceSoftwareTiming = gameDisplayProfile.active,
+            preferVulkan = session.vulkan,
             // Before retro_init an HDR-aware Vulkan core may ask for configured PQ output;
             // distinguish capability from the later verified real-surface HDR signal.
             configuredHdrOutputMode = GameVulkanTransferGate.configuredCoreOutputMode(
                 toneMap, displayHdr, session.vulkan, softwareCore = !core.hardware,
                 softwareNativeOutput = softwareNativeOutput,
-            )
-            preferHighPrecisionVulkanFrames = GameHdrToneMapShader.prefersFp16Bridge(toneMap, session.vulkan)
-        }).apply {
+            ),
+            preferHighPrecisionVulkanFrames = GameHdrToneMapShader.prefersFp16Bridge(toneMap, session.vulkan),
+        )).apply {
             // Input reaches the core through RetroPadInput only.
-            isFocusable = false
-            isFocusableInTouchMode = false
+            surface.isFocusable = false
+            surface.isFocusableInTouchMode = false
             // Starts paused: the first composition decides whether it runs.
             suppressAutoResume = true
             aspectRatioOverride = aspect.ratio ?: -1f
@@ -802,7 +793,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 )
             }
             view.beforeDetach = nativeOwner::release
-            view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            view.surface.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(attached: View) {
                     // A physical detach can also be temporary; wait until Compose has finished
                     // the current apply pass before deciding whether this owner is still retained.
@@ -812,7 +803,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 override fun onViewDetachedFromWindow(detached: View) = Unit
             })
-            owner.registry.addObserver(view)
+            owner.registry.addObserver(view.lifecycleObserver)
             owner.move(Lifecycle.State.CREATED)
         }
     }
@@ -910,9 +901,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         // The small WSI diagnostic never counts. The host checks full-size
         // surface generation, actual presentation and core transfer evidence.
         val wsi = vulkanSurfaceHost?.confirmedUiHdrTransfer()
-        val glesPq = sdrToHdrSession && retroView.isAttachedToWindow && retroView.isShown &&
-            retroView.holder.surface?.isValid == true && retroView.sdrToHdrActive &&
-            (vulkanSurfaceHost == null || vulkanSurfaceHost.presentationSurface() === retroView)
+        val glesPq = sdrToHdrSession && retroView.surface.isAttachedToWindow && retroView.surface.isShown &&
+            retroView.surface.holder.surface?.isValid == true && retroView.sdrToHdrActive &&
+            (vulkanSurfaceHost == null || vulkanSurfaceHost.presentationSurface() === retroView.surface)
         gameUiHdrTransfer(wsi, glesPq)
     }
     LaunchedEffect(displayHdr, vulkanSurfaceHost) {
@@ -957,8 +948,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val cheatUpdates = remember(retroView) {
         GameCheatUpdates(
             enqueue = { task -> retroView.queueEvent { runBestEffort(task) } },
-            reset = { LibretroDroid.resetCheat() },
-            enable = { index, code -> LibretroDroid.setCheat(index, true, code) },
+            reset = { RetroCoreRuntime.core.resetCheat() },
+            enable = { index, code -> RetroCoreRuntime.core.setCheat(index, true, code) },
         )
     }
     DisposableEffect(cheatUpdates) { onDispose { cheatUpdates.close() } }
@@ -995,8 +986,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 ticket.complete(captureGameCheckpoint(
                     maxSramBytes = com.ambient.tv.games.GameSaveFileIO.MAX_BYTES,
                     maxStateBytes = GameStateStore.MAX_STATE_BYTES,
-                    captureSram = { LibretroDroid.serializeSRAM() },
-                    captureAuto = if (captureState) ({ LibretroDroid.serializeState() }) else null,
+                    captureSram = { RetroCoreRuntime.core.serializeSRAM() },
+                    captureAuto = if (captureState) ({ RetroCoreRuntime.core.serializeState() }) else null,
                 ))
             }
         }.onFailure(ticket::fail)
@@ -1255,7 +1246,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 actualGameMode = actual
                 if (!destroyed && !exiting && actual != null && displayTimingArmed) {
                     val strict = gameDisplayProfile.active
-                    retroView.queueEvent { LibretroDroid.setGameDisplayTiming(actual.refreshRate, strict) }
+                    retroView.queueEvent { RetroCoreRuntime.core.setGameDisplayTiming(actual.refreshRate, strict) }
                 }
                 displayPrepared = true
             }
@@ -1269,7 +1260,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             !displayTimingArmed) return@LaunchedEffect
         val actual = actualGameMode ?: return@LaunchedEffect
         val strict = gameDisplayProfile.active
-        retroView.queueEvent { LibretroDroid.setGameDisplayTiming(actual.refreshRate, strict) }
+        retroView.queueEvent { RetroCoreRuntime.core.setGameDisplayTiming(actual.refreshRate, strict) }
     }
     // Keep focus through internal display/state pauses, but never through an
     // explicit menu pause, backgrounding, another playback owner or destruction.
@@ -1317,7 +1308,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (rewindPermitted) {
             val fps = withContext(Dispatchers.Default) {
                 runCatching {
-                    val rate = LibretroDroid.getContentFps().takeIf { it.isFinite() && it in 1.0..240.0 } ?: 60.0
+                    val rate = RetroCoreRuntime.core.getContentFps().takeIf { it.isFinite() && it in 1.0..240.0 } ?: 60.0
                     retroView.initRewindBuffer((GAME_REWIND_SECONDS * rate).roundToInt(), deviceRewindBudgetBytes(context))
                     rate
                 }.getOrNull()
@@ -1488,7 +1479,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         var pendingAuto = session.autoState.takeUnless { hardcoreRequested }
         if (hardcoreRequested) protectAutoState = false
         suspend fun refreshStateSupport() {
-            serializationPolicy = GameSerializationPolicy(runCatching { LibretroDroid.getSerializationQuirks() }.getOrDefault(0L))
+            serializationPolicy = GameSerializationPolicy(runCatching { RetroCoreRuntime.core.getSerializationQuirks() }.getOrDefault(0L))
             stateAvailable = core.saveStates && serializationPolicy.persistentStates && withContext(Dispatchers.Default) {
                 runCatching {
                     retroView.getSerializeSize() in 1L..GameStateStore.MAX_STATE_BYTES &&
@@ -1555,15 +1546,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         retroView.getGLRetroEvents().collect { event ->
             val now = android.os.SystemClock.elapsedRealtime()
             val statusIntervalMs = if (nativeSdrFullscreenRequested) 500L else 2_000L
-            if (event == GLRetroView.GLRetroEvents.FrameRendered &&
+            if (event == RetroRenderEvent.FrameRendered &&
                 now - lastStatusPollMs >= statusIntervalMs) {
                 lastStatusPollMs = now
                 val handshake = GameCoreHdrPixelHandshake(runCatching {
-                    LibretroDroid.getCoreHdrPixelFormatStatus()
+                    RetroCoreRuntime.core.getCoreHdrPixelFormatStatus()
                 }.getOrDefault(0))
                 if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
                 if (!session.vulkan) {
-                    softwareFramebufferStatus = runCatching { LibretroDroid.getSoftwareFramebufferStatus() }.getOrDefault(0)
+                    softwareFramebufferStatus = runCatching { RetroCoreRuntime.core.getSoftwareFramebufferStatus() }.getOrDefault(0)
                     // 2 = texture upload: the shared buffer was asked for but this core did not take it.
                     // Two polls in a row (not a start-up state); told once per core.
                     softwareUploadPolls = if (softwareFramebufferStatus == 2) softwareUploadPolls + 1 else 0
@@ -1573,10 +1564,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 if (session.vulkan) {
                     // A driver may switch to RGBA8 on resize.
                     val status = GameVulkanFrameStatus(runCatching {
-                        LibretroDroid.getVulkanFrameStatus()
+                        RetroCoreRuntime.core.getVulkanFrameStatus()
                     }.getOrDefault(0))
                     val source = GameVulkanCoreSourceFormat(runCatching {
-                        LibretroDroid.getVulkanCoreSourceFormat()
+                        RetroCoreRuntime.core.getVulkanCoreSourceFormat()
                     }.getOrDefault(0))
                     // Diagnostics only: shows whether a black start lacks core frames or the bridge.
                     if (!vulkanVideoLogged || vulkanFrameStatus != status || vulkanCoreSourceFormat != source) {
@@ -1601,9 +1592,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
             // Readiness and sampled frame notifications are independent. A completed
             // frame also proves that native initialization succeeded.
-            if (event == GLRetroView.GLRetroEvents.SurfaceCreated ||
-                event == GLRetroView.GLRetroEvents.FrameRendered) coreReady = true
-            if (event == GLRetroView.GLRetroEvents.FrameRendered && !loaded) {
+            if (event == RetroRenderEvent.SurfaceCreated ||
+                event == RetroRenderEvent.FrameRendered) coreReady = true
+            if (event == RetroRenderEvent.FrameRendered && !loaded) {
                 loaded = true
                 com.ambient.tv.diagnostics.DiagnosticLog.info("games",
                     "Game running core=${session.core.id} graphics=${if (session.vulkan) "vulkan" else if (session.core.hardware) "opengl-es" else "software"}")
@@ -1615,9 +1606,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 refreshStateSupport()
                 // Read the nominal core cadence, never the frame counter or display Hz.
                 displayFormat = GameDisplayFormat(
-                    runCatching { LibretroDroid.getContentFps().toFloat() }.getOrNull()
+                    runCatching { RetroCoreRuntime.core.getContentFps().toFloat() }.getOrNull()
                         ?.takeIf { it.isFinite() && it in 1f..240f },
-                    runCatching { GameContentFrame.unpack(LibretroDroid.getContentFrameSize()) }.getOrNull(),
+                    runCatching { GameContentFrame.unpack(RetroCoreRuntime.core.getContentFrameSize()) }.getOrNull(),
                 )
                 withContext(Dispatchers.Default) {
                     runCatching {
@@ -1641,7 +1632,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 applyCheats(cheats)
                 achievements.start(retroView, game, !game.direct && core.achievements && GameSettings.state.achievements, hardcoreRequested)
                 achievementsInitialized = true
-            } else if (event == GLRetroView.GLRetroEvents.FrameRendered && loaded &&
+            } else if (event == RetroRenderEvent.FrameRendered && loaded &&
                 core.saveStates && serializationPolicy.persistentStates &&
                 ((!stateAvailable && serializationPolicy.mustInitialize) ||
                     (pendingAuto != null && activityResumed && !stateBusy && !netplay.busy)) &&
@@ -1657,11 +1648,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         retroView.getGLRetroErrors().collect { code ->
             // Vulkan not available after all: once more with OpenGL ES.
             com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
-                "Core error code=$code core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
-            if (session.vulkan && !loaded && model.retryWithoutVulkan(code)) return@collect
+                "Core error code=${code.code} core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
+            if (session.vulkan && !loaded && model.retryWithoutVulkan(code.code)) return@collect
             // A broken core update is restored from the previous installed version, with
             // its own state stamp. Only if no rollback exists is the bad library removed.
-            if (code == GLRetroView.ERROR_LOAD_LIBRARY) {
+            if (code.loadLibrary) {
                 if (model.rollbackCore(core, session.coreSource)) {
                     destroy()
                     model.restart()
@@ -1669,7 +1660,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 model.removeCore(core, session.coreSource, keepPrevious = true)
             }
-            model.failed(context.getString(R.string.game_error_code, code))
+            model.failed(context.getString(R.string.game_error_code, code.code))
         }
     }
 
@@ -1710,9 +1701,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (!handheld || !loaded || !activityResumed || destroyed) return@LaunchedEffect
         val frames = GameContentFrameFilter(contentFrame)
         while (true) {
-            val ratio = LibretroDroid.getContentAspectRatio()
+            val ratio = RetroCoreRuntime.core.getContentAspectRatio()
             if (ratio.isFinite() && ratio > 0f) contentAspectRatio = ratio
-            frames.observe(GameContentFrame.unpack(LibretroDroid.getContentFrameSize()))
+            frames.observe(GameContentFrame.unpack(RetroCoreRuntime.core.getContentFrameSize()))
                 ?.let { contentFrame = it }
             kotlinx.coroutines.delay(250L)
         }
@@ -1723,10 +1714,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(retroView, loaded, activityResumed, destroyed) {
         if (!loaded || !activityResumed || destroyed) return@LaunchedEffect
         while (true) {
-            val next = LibretroDroid.getInputDescriptorRevision()
+            val next = RetroCoreRuntime.core.getInputDescriptorRevision()
             if (next != descriptorRevision) {
                 coreInputDescriptions = withContext(Dispatchers.Default) {
-                    com.ambient.tv.games.GameInputDescriptions.fromNative(LibretroDroid.getInputDescriptors())
+                    com.ambient.tv.games.GameInputDescriptions.fromNative(RetroCoreRuntime.core.getInputDescriptors())
                 }
                 descriptorRevision = next
             }
@@ -1747,7 +1738,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // redundant six-call resets on each 60Hz phone position update.
     val companionPointerRelay = remember(input) {
         com.ambient.tv.companion.CompanionNativePointerRelay { port, kind, index, x, y, flags ->
-            LibretroDroid.onCompanionPointer(port, kind, index, x, y, flags)
+            RetroCoreRuntime.core.onCompanionPointer(port, kind, index, x, y, flags)
         }
     }
     val companionInputKinds = remember(input) { mutableMapOf<Int, String>() }
@@ -1795,7 +1786,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 companionPointerRelay.update(port, pointer)
             },
             onMotion = { port, motion ->
-                LibretroDroid.setCompanionSensorReadings(port, motion?.mask ?: 0,
+                RetroCoreRuntime.core.setCompanionSensorReadings(port, motion?.mask ?: 0,
                     motion?.gx ?: 0f, motion?.gy ?: 0f, motion?.gz ?: 0f,
                     motion?.ax ?: 0f, motion?.ay ?: 0f, motion?.az ?: 0f)
             },
@@ -1871,7 +1862,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         )
         // Update the native surface as well as Compose, including Vulkan's hosting view.
         // A null icon restores Android's normal menu/device pointer resolution.
-        retroView.pointerIcon = if (showGamePointer) null else hiddenPointer
+        retroView.surface.pointerIcon = if (showGamePointer) null else hiddenPointer
         vulkanSurfaceHost?.pointerIcon = if (showGamePointer) null else hiddenPointer
         if (!handheld) {
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
@@ -1930,7 +1921,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             if (destroyed) return@changed
             val range = RetroPadInput.ANALOG_MAX.toFloat()
             val sample = input.snapshot(port)
-            LibretroDroid.onInputSnapshot(port, sample.buttons,
+            RetroCoreRuntime.core.onInputSnapshot(port, sample.buttons,
                 sample.leftX / range, sample.leftY / range,
                 sample.rightX / range, sample.rightY / range,
                 sample.leftTrigger / range, sample.rightTrigger / range)
@@ -2021,7 +2012,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             .then(if (showGamePointer) Modifier else
                 Modifier.pointerHoverIcon(hiddenComposePointer, overrideDescendants = true))) {
             if (handheld && settings.performanceProfile.handheldBackdrop) AmbientSurfaceBackdropLayer(
-                surface = vulkanSurfaceHost?.presentationSurface() ?: retroView,
+                surface = vulkanSurfaceHost?.presentationSurface() ?: retroView.surface,
                 enabled = true,
                 landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
                     android.content.res.Configuration.ORIENTATION_LANDSCAPE,
@@ -2055,7 +2046,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onStick = { index, x, y -> input.touchStick(index, x, y) },
                 onFrame = input::touchState,
                 surface = { surfaceModifier ->
-                    AndroidView(factory = { vulkanSurfaceHost ?: retroView }, modifier = surfaceModifier)
+                    AndroidView(factory = { vulkanSurfaceHost ?: retroView.surface }, modifier = surfaceModifier)
                 },
             )
             if ((displayHold || (gameDisplayProfile.active && !displayPrepared && !videoOwnsDisplay)) && !menuOpen) {
@@ -2321,7 +2312,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val changes = options.mapNotNull { item ->
                         if (!values.containsKey(item.key)) return@mapNotNull null
                         val value = values[item.key] ?: item.default
-                        Variable(item.key, value).takeIf { value != item.value }
+                        RetroVariable(item.key, value).takeIf { value != item.value }
                     }
                     if (changes.isNotEmpty()) runBestEffort { retroView.updateVariables(*changes.toTypedArray()) }
                     optionsVersion++
@@ -2503,8 +2494,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     enabled = !netplay.busy && !exiting && !destroyed,
                                     onClick = {
                                         GameSettings.update { it.withFrameTransportMode(mode) }
-                                        LibretroDroid.setPreferDirectBridge(mode != "0")
-                                        LibretroDroid.setSoftwareFramebufferEnabled(mode != "0")
+                                        RetroCoreRuntime.core.setPreferDirectBridge(mode != "0")
+                                        RetroCoreRuntime.core.setSoftwareFramebufferEnabled(mode != "0")
                                         // Direct transport is optional. Native output may
                                         // continue through a copied software source.
                                     },
@@ -2858,7 +2849,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     option = item,
                                     origin = settings.coreOptionOrigin(core, game.saveKey, item.key),
                                     onSelected = { value ->
-                                        runBestEffort { retroView.updateVariables(Variable(item.key, value)) }
+                                        runBestEffort { retroView.updateVariables(RetroVariable(item.key, value)) }
                                         // Choosing the inherited value clears this scope's override.
                                         val inherited = if (gameScope) settings.coreOptions(core)[item.key] ?: item.default
                                             else item.default

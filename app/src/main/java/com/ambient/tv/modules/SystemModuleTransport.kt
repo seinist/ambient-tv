@@ -42,6 +42,19 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
         return catalog?.let { installCatalog(store, module, it, profile, validateCandidate, compatible) }
     }
 
+    /** Newest compatible signed build of [module] among [tags], without downloading a payload. */
+    fun latestBuild(
+        store: SystemModuleStore,
+        module: SystemModule,
+        tags: List<String>,
+        profile: String = "baseline",
+        compatible: (SystemModuleBuild) -> Boolean = { true },
+    ): SystemModuleBuild? = store.latestBuild(module,
+        tags.asSequence().filter { it.startsWith("modules-${module.id}-") }.map(::readCatalog), profile, compatible)?.second
+
+    /** Every module release tag, from one bounded listing shared by all modules of an update check. */
+    fun allReleaseTags(): List<String> = releaseTagsMatching { true }
+
     private fun readCatalog(tag: String): SystemModuleStore.SignedCatalog {
         require(Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}").matches(tag))
         transfer.check()
@@ -73,7 +86,11 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
     }
 
     /** Lazy, bounded discovery. Every candidate must still be authenticated by install(). */
-    fun releaseTags(module: SystemModule): Sequence<String> = sequence {
+    fun releaseTags(module: SystemModule): Sequence<String> = releaseTagSequence { it.startsWith("modules-${module.id}-") }
+
+    private fun releaseTagsMatching(accept: (String) -> Boolean): List<String> = releaseTagSequence(accept).toList()
+
+    private fun releaseTagSequence(accept: (String) -> Boolean): Sequence<String> = sequence {
         val seen = mutableSetOf<String>()
         for (page in 1..10) {
             val url = HttpUrl.Builder().scheme("https").host("api.github.com")
@@ -104,7 +121,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
                 val item = releases.getJSONObject(i)
                 val tag = item.optString("tag_name")
                 if (!item.optBoolean("draft") && !item.optBoolean("prerelease") &&
-                    tag.startsWith("modules-${module.id}-") &&
+                    tag.startsWith("modules-") && accept(tag) &&
                     Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}").matches(tag) && seen.add(tag)) yield(tag)
             }
             if (releases.length() < 100) return@sequence

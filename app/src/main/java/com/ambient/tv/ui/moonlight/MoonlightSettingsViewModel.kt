@@ -79,6 +79,14 @@ class MoonlightSettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            com.ambient.tv.modules.SystemModuleAvailability.states.collect {
+                mutable.update { it.copy(nativeAvailable = transport.available) }
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
             preferences.moonlightConfigurationChanges().collect {
                 synchronized(preferences.moonlightHostLock) { refreshConfiguredHosts() }
             }

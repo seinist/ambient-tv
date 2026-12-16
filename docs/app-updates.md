@@ -6,8 +6,9 @@ release produces one in-app notification per version on Home; playback is not in
 Home also retains an actionable update entry. Skipping a version hides its entry and automatic
 notice, while manual checking still permits installation. Automatic failures remain silent.
 
-The source is `https://api.github.com/repos/seinist/ambient-tv/releases/latest`. Only regular
-releases participate; GitHub prereleases and drafts do not. Public access requires no token.
+The updater checks published regular GitHub app releases for the selected APK variant.
+It can search older app releases when the newest release has no manifest for that variant.
+Public access requires no token.
 A missing manifest, incompatible device, network error and rate limit have distinct messages.
 Discovery survives process restarts. Downloads continue while navigating within the process;
 a killed process may require downloading again. Completed APKs are checked again before install.
@@ -15,6 +16,19 @@ Installation uses a `PackageInstaller` session that also carries the APK's basel
 `base.dm`, so ART compiles the interface at install time instead of after the device's next idle
 dexopt (until then navigation can stutter). The system still asks for confirmation. If a device
 rejects the profile, the same verified APK is installed once more without it.
+
+## Full and Modular
+
+| Variant | APK filename | Update manifest |
+| --- | --- | --- |
+| Full | `ambient-tv-full-<abi>-<version>.apk` | `update.json` |
+| Modular | `ambient-tv-modular-<abi>-<version>.apk` | `update-modular.json` |
+
+Both use `com.ambient.tv`. The app uses the installed variant as the default update channel.
+An explicit switch can install the other variant at the same version code if a matching signed
+APK exists. Updates to a lower version code are blocked. Modular users install compatible
+libraries via **Settings → Systems → System libraries**, then restart the app. See
+[system library updates](system-modules.md#updates-all-downloadable-parts).
 
 ## Building release metadata
 
@@ -34,8 +48,9 @@ with `aapt2`, and hashes the final bytes. All APKs must have identical package/v
 unique filenames/ABIs and exactly the expected ABI set. Failure prevents a manifest from being
 left behind. A post-build APK rename or modification requires regenerating the manifest.
 
-Publish `update.json` and **the APK filenames listed inside it** together in the same regular
-GitHub release. Prefer uploading to a draft and publishing only when complete. Publishing is
+Publish each variant's manifest and **the APK filenames listed inside it** together in the same
+regular GitHub release. The [paired workflow](github-releases.md#full-und-modular-gemeinsam-veröffentlichen)
+checks both sets and creates a single draft. Publishing is
 not performed by the local build. The first release containing this updater must be installed
 through the existing method; subsequent releases can then be installed from within the app.
 

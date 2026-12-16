@@ -100,7 +100,7 @@ fun HandheldNavigationHost(
         spotifyCanSearch = sidebarState.spotifyEnabled && sidebarState.spotifyAuthorized && sidebarState.spotifyNativeAvailable,
         radioEnabled = sidebarState.radioEnabled,
         telegramCanSearch = com.ambient.tv.data.telegram.telegramSearchAvailable(
-            com.ambient.tv.BuildConfig.MONOGRAM_NATIVE, sidebarState.telegramEnabled, sidebarState.telegramAuthorized) ||
+            com.ambient.tv.modules.SystemModuleAvailability.monogramOffered, sidebarState.telegramEnabled, sidebarState.telegramAuthorized) ||
             (sidebarState.xEnabled && sidebarState.xSignedIn),
         moonlightConfigured = sidebarState.moonlightEnabled,
     )

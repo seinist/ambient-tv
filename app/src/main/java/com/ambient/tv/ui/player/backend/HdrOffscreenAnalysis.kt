@@ -145,6 +145,8 @@ internal object HdrOffscreenAnalysis {
                     report: ((Float?) -> Unit)? = null): Boolean =
         withContext(Dispatchers.Main.immediate) {
             VlcNativeRetirement.ensureAvailable()
+            // The owning controller already selected the VLC engine; this only rechecks it.
+            VlcBackendAvailability.requireReady(context)
             val progress = HdrNativeProgress("VLC HDR offscreen",timeoutMs=60_000L)
             progress.track(session)
             val sink = try { Sink() } catch(failure:Throwable) { progress.finish();throw failure }

@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">शेडर अपडेट उपलब्ध है</string>
     <string name="games_vulkan_shader_pending">Vulkan Slang शेडर चुना गया है, लेकिन अभी तक किसी फ़िल्टर किए गए SDR फ़्रेम की पुष्टि नहीं हुई है। GLES उपलब्ध रहता है।</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang शेडर: वास्तविक आउटपुट सतह पर एक फ़िल्टर किया गया SDR फ़्रेम दिखाया गया (प्रायोगिक)।</string>
-    <string name="notice_game_updates_both">रेट्रो कोर (%1$s) और शेडर पैक के लिए अपडेट उपलब्ध हैं</string>
-    <string name="notice_game_updates_cores">रेट्रो कोर अपडेट उपलब्ध: %1$s</string>
-    <string name="notice_game_updates_shaders">शेडर पैक अपडेट उपलब्ध है</string>
     <string name="game_settings_low_latency_display">टीवी गेम मोड</string>
     <string name="game_settings_low_latency_display_hint">खेलते समय टीवी को उसके कम-विलंब गेम मोड (ALLM) में बदलता है। टीवी आम तौर पर मोशन स्मूदिंग और पिक्चर एन्हांसर बंद कर देता है; बदलते समय तस्वीर कुछ पल के लिए काली हो सकती है।</string>
     <string name="games_cores_loading">लोड किए गए कोर जाँचे जा रहे हैं …</string>

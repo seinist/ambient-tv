@@ -320,6 +320,7 @@
       "core": "ymir",
       "repo": "https://github.com/warmenhoven/Emir",
       "commit": "8174cbbeea4070654841cdd4604361b3eee8fdd1",
+      "update_ref": "refs/heads/libretro",
       "build": "cmake",
       "args": "-DYmir_ENABLE_LIBRETRO=ON -DYmir_DEV_BUILD=OFF -DYmir_ENABLE_GPU_API=OFF -DYmir_AVX2=OFF",
       "abis": [

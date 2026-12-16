@@ -1245,7 +1245,7 @@ class PlayerViewModel @Inject constructor(
         if (toneMapped != resolved) Timber.i("HDR source on an SDR display: %s -> %s for tone mapping", resolved, toneMapped)
         return RendererCapabilityPolicy.effectiveBackend(toneMapped, videoCodec, dynamicRange, videoProfile,
             videoTranscoded = videoTranscoded)
-            .let { if (it == "mpv" && !MpvBackendAvailability.isAvailable) "media3" else it }
+            .let { if ((it == "mpv" && !MpvBackendAvailability.isAvailable) || (it == "vlc" && !com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable)) "media3" else it }
     }
 
     fun followAudioPlan(positionMs: Long) {
@@ -1381,6 +1381,7 @@ class PlayerViewModel @Inject constructor(
         audioFallbackBackends.add(active)
         val localBackend = if (serverAudioFallbackCodec != null && current.playbackMode == PlaybackMode.DIRECT_STREAM) null else LocalAudioFallbackPolicy.nextBackend(
             active, audioFallbackBackends + localDvFallbackBackends, MpvBackendAvailability.isAvailable,
+            vlcAvailable = com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable,
             enabled = routedAudioOptions().localFallback != "off",
             videoCodec = current.videoCodec, dynamicRange = current.videoDynamicRange, videoProfile = current.videoProfile,
             detectedDolbyVision = current.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
@@ -1612,7 +1613,8 @@ class PlayerViewModel @Inject constructor(
                 RendererCapabilityPolicy.nativeDolbyVisionAllowed(current.videoCodec, current.videoDynamicRange, current.videoProfile,
                     detectedDolbyVision || current.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
                     current.playbackMode == PlaybackMode.TRANSCODE),
-                dolbyVision10CompatibleBase(current.videoCodec, current.videoDynamicRange, current.videoProfile) != null).canSelect(normalized)) return
+                dolbyVision10CompatibleBase(current.videoCodec, current.videoDynamicRange, current.videoProfile) != null,
+                vlcAvailable = com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable).canSelect(normalized)) return
         if (!persistForTitle && !makeGlobal && normalized == "vlc" && dolbyVision &&
             dolbyVision10CompatibleBase(current.videoCodec, current.videoDynamicRange, current.videoProfile) == null) return
         if (!persistForTitle && !makeGlobal && normalized in localDvFallbackBackends) return

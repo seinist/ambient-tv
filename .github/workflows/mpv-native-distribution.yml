@@ -90,6 +90,10 @@ jobs:
       - name: Build and link the actual Android MPV Vulkan runtime
         run: bash scripts/build_mpv_android.sh
       - name: Build matching native AHB importer and SVP engine
+        # License files come from the GitHub API: authenticated, so the shared runner IP's
+        # anonymous rate limit (403) cannot fail the build.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/build_svp_android.sh
       - name: Verify native distribution symbols and ABI
         run: |

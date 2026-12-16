@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class DeviceStorageRoot(val path: String, val label: String?)
@@ -102,6 +103,51 @@ class TextFileImporter @Inject constructor(
                 if (out.size() > maxBytes) throw java.io.IOException("File too large")
             }
             out.toByteArray()
+        }
+    }
+
+    /**
+     * Large binary files (system module bundles) from the same sources, streamed to [target]
+     * instead of being held in memory. Device files are read in place by the caller.
+     */
+    suspend fun copyRemoteTo(source: FileSource, path: String, target: java.io.File, maxBytes: Long) {
+        access.prepare(source)
+        withContext(Dispatchers.IO) {
+            access.open(source, path).use { media ->
+                val size = media.size
+                if (size !in 1..maxBytes) throw java.io.IOException("File too large")
+                // Read exactly the stated length; network sources may answer 0 at the end.
+                copyBounded(target, maxBytes) { buffer, position ->
+                    if (position >= size) -1
+                    else media.read(position, buffer, minOf(buffer.size.toLong(), size - position).toInt())
+                }
+            }
+        }
+    }
+
+    suspend fun copyUriTo(uri: Uri, target: java.io.File, maxBytes: Long) = withContext(Dispatchers.IO) {
+        val input = context.contentResolver.openInputStream(uri) ?: throw java.io.FileNotFoundException()
+        input.use { stream -> copyBounded(target, maxBytes) { buffer, _ -> stream.read(buffer) } }
+    }
+
+    private suspend fun copyBounded(target: java.io.File, maxBytes: Long, read: (ByteArray, Long) -> Int) {
+        val buffer = ByteArray(256 * 1024)
+        var position = 0L
+        try {
+            java.io.FileOutputStream(target).use { output ->
+                while (true) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val count = read(buffer, position)
+                    if (count < 0) break
+                    if (count == 0) throw java.io.IOException("Read made no progress")
+                    position += count
+                    if (position > maxBytes) throw java.io.IOException("File too large")
+                    output.write(buffer, 0, count)
+                }
+            }
+        } catch (error: Throwable) {
+            target.delete()
+            throw error
         }
     }
 

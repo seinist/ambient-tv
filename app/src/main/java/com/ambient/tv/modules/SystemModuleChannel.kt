@@ -70,6 +70,14 @@ object SystemModuleChannel {
     private val tagPattern = Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}")
     private val json = Json { ignoreUnknownKeys = false }
 
+    /** Catalogs a local build signed with the APK signing key (scripts/build_local_modules.py). */
+    const val LOCAL_TAG_PREFIX = "modules-local-"
+    /** GitHub catalogs carry an ECDSA P-256 signature; a local RSA-4096 APK key signs 512 bytes. */
+    const val MAX_CHANNEL_SIGNATURE_BYTES = 256
+    const val MAX_LOCAL_SIGNATURE_BYTES = 1024
+
+    fun isLocalTag(tag: String): Boolean = tag.startsWith(LOCAL_TAG_PREFIX)
+
     /** The key is pinned by the host; it must never be supplied by a release. */
     fun authenticate(
         bytes: ByteArray,
@@ -77,11 +85,9 @@ object SystemModuleChannel {
         publicKeyBase64: String,
         expectedTag: String,
     ): SystemModuleManifest {
-        if (bytes.size !in 1..MAX_MANIFEST_BYTES || signature.size !in 1..256 ||
-            !tagPattern.matches(expectedTag)) {
-            throw SystemModuleTrustException("Invalid system module metadata bounds or tag")
-        }
-        val verified = runCatching {
+        // A local tag never authenticates with the channel key, and vice versa.
+        if (isLocalTag(expectedTag)) throw SystemModuleTrustException("Local module catalog outside the channel")
+        return authenticated(bytes, signature, expectedTag, MAX_CHANNEL_SIGNATURE_BYTES) {
             val key = KeyFactory.getInstance("EC").generatePublic(
                 X509EncodedKeySpec(Base64.getDecoder().decode(publicKeyBase64)),
             )
@@ -90,8 +96,36 @@ object SystemModuleChannel {
                 update(bytes)
                 verify(signature)
             }
-        }.getOrDefault(false)
-        if (!verified) throw SystemModuleTrustException("System module manifest signature invalid")
+        }
+    }
+
+    /**
+     * A local catalog is trusted exactly like the APK itself: [verify] checks the
+     * signature against the app's own signing certificate(s).
+     */
+    fun authenticateLocal(
+        bytes: ByteArray,
+        signature: ByteArray,
+        expectedTag: String,
+        verify: (ByteArray, ByteArray) -> Boolean,
+    ): SystemModuleManifest {
+        if (!isLocalTag(expectedTag)) throw SystemModuleTrustException("Channel module catalog outside local trust")
+        return authenticated(bytes, signature, expectedTag, MAX_LOCAL_SIGNATURE_BYTES) { verify(bytes, signature) }
+    }
+
+    private fun authenticated(
+        bytes: ByteArray,
+        signature: ByteArray,
+        expectedTag: String,
+        maxSignature: Int,
+        verify: () -> Boolean,
+    ): SystemModuleManifest {
+        if (bytes.size !in 1..MAX_MANIFEST_BYTES || signature.size !in 1..maxSignature ||
+            !tagPattern.matches(expectedTag)) {
+            throw SystemModuleTrustException("Invalid system module metadata bounds or tag")
+        }
+        if (!runCatching(verify).getOrDefault(false))
+            throw SystemModuleTrustException("System module manifest signature invalid")
         val manifest = try {
             json.decodeFromString<SystemModuleManifest>(bytes.decodeToString(throwOnInvalidSequence = true))
         } catch (_: IllegalArgumentException) {

@@ -18,6 +18,8 @@ if [[ "${1:-}" == "--hash" ]]; then
         sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
         sha256sum scripts/prepare_mpv_fel_libplacebo.py
         sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py
+        # The native module loader seam is patched into the Java bindings.
+        sha256sum scripts/patch_vlc_module_loader.py
         bash scripts/prepare_svp_sources.sh --hash vlc
         sha256sum native/vlc-aar/build.gradle.kts native/vlc-aar/settings.gradle.kts native/vlc-aar/consumer-rules.pro gradle/libs.versions.toml gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar gradle.properties
         if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
@@ -186,6 +188,7 @@ for patch in "$ROOT"/native/vlc-aar/jni-patches/*.patch; do
         git -C "$JNI" apply --reverse --check "$patch"
     fi
 done
+python3 "$ROOT/scripts/patch_vlc_module_loader.py" "$JNI/libvlc/src/main/java" --jni-root "$JNI/libvlc/jni"
 bash "$ROOT/scripts/prepare_svp_sources.sh" vlc "$JNI/vlc"
 for patch in "$JNI"/libvlc/patches/*.patch; do
     if git -C "$JNI/vlc" apply --check "$patch" 2>/dev/null; then

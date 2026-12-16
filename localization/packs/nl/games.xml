@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">Shader-update beschikbaar</string>
     <string name="games_vulkan_shader_pending">Vulkan Slang-shader geselecteerd, maar er is nog geen gefilterd SDR-frame bevestigd. GLES blijft beschikbaar.</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang-shader: er is een gefilterd SDR-frame weergegeven op het echte uitvoervlak (experimenteel).</string>
-    <string name="notice_game_updates_both">Updates beschikbaar voor retro-cores (%1$s) en het shaderpakket</string>
-    <string name="notice_game_updates_cores">Updates voor retro-cores beschikbaar: %1$s</string>
-    <string name="notice_game_updates_shaders">Update voor shaderpakket beschikbaar</string>
     <string name="game_settings_low_latency_display">Gamemodus van de tv</string>
     <string name="game_settings_low_latency_display_hint">Zet de tv tijdens het spelen in zijn gamemodus met lage latentie (ALLM). De tv schakelt meestal bewegingsvloeiing en beeldverbeteringen uit; het beeld kan bij het omschakelen even zwart worden.</string>
     <string name="games_cores_loading">Geladen cores controleren …</string>

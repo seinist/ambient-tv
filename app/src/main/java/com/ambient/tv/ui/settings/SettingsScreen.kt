@@ -71,6 +71,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -347,6 +351,27 @@ fun SettingsScreen(
         },
         onRequestAppExit = { showExitConfirmation = true },
     ) { selectedCategory, listState, panelModifier, focusContent, requestExit ->
+        val moduleStates by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+        val projectmAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.PROJECTM).usable
+        val mpvAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.MPV).usable
+        val vlcAvailable = moduleStates.getValue(com.ambient.tv.modules.SystemModule.VLC).usable
+        // Engines are chosen here; a missing one is offered for installation (reads moduleStates).
+        fun installable(module: com.ambient.tv.modules.SystemModule) =
+            moduleStates.isNotEmpty() && com.ambient.tv.modules.SystemModuleRequirements.installable(module)
+        val installModule = com.ambient.tv.modules.rememberSystemModuleInstaller()
+        var moduleFileInstall by remember { mutableStateOf(false) }
+        if (moduleFileInstall) com.ambient.tv.modules.SystemModuleDialog(fileOnly = true) { moduleFileInstall = false }
+        LaunchedEffect(selectedCategory) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                when (selectedCategory) {
+                    SettingsCategory.VISUALIZER, SettingsCategory.SPOTIFY ->
+                        com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
+                    SettingsCategory.PLAYBACK, SettingsCategory.TVHEADEND, SettingsCategory.IMAGE ->
+                        com.ambient.tv.ui.player.backend.MpvBackendAvailability.probe()
+                    else -> Unit
+                }
+            }
+        }
         Column(modifier = panelModifier, verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.itemGap)) {
             // The shell names the open page in its head (TV) or toolbar (phone).
             // Playback pages as tabs of one page: video, audio, subtitles, skipping, live TV, photos …
@@ -369,6 +394,12 @@ fun SettingsScreen(
             }
             if (selectedCategory == SettingsCategory.WEATHER) {
                 com.ambient.tv.ui.weather.WeatherSettingsScreen(embedded = true, modifier = Modifier.weight(1f))
+                return@Column
+            }
+            if (selectedCategory == SettingsCategory.GAMES && !moduleStates.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable) {
+                // Games play through LibretroDroid: without it this page only offers its install.
+                com.ambient.tv.modules.SystemModuleInstallRow(com.ambient.tv.modules.SystemModule.LIBRETRODROID,
+                    stringResource(R.string.module_games_required), installModule)
                 return@Column
             }
             if (selectedCategory == SettingsCategory.GAMES) {
@@ -922,6 +953,9 @@ fun SettingsScreen(
                                     requestExit = requestExit,
                                     onOpenFiles = onOpenFiles,
                                     onOpenDlna = onOpenDlna,
+                                    projectmAvailable = projectmAvailable,
+                                    mpvAvailable = mpvAvailable,
+                                    vlcAvailable = vlcAvailable,
                                 )
                             }
                         }
@@ -969,17 +1003,23 @@ fun SettingsScreen(
                                         description = MediaSystem.renamedAll(stringResource(R.string.settings_playback_backend_hint)),
                                         options = buildList {
                                         listOf("media3", "vlc", "mpv").forEach { backend ->
-                                            val mpvUnavailable = backend == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
+                                            val engine = when (backend) {
+                                                "vlc" -> com.ambient.tv.modules.SystemModule.VLC.takeIf { !vlcAvailable }
+                                                "mpv" -> com.ambient.tv.modules.SystemModule.MPV.takeIf { !mpvAvailable }
+                                                else -> null
+                                            }
+                                            // Missing and not installable in this build: not offered at all.
+                                            if (engine != null && !installable(engine)) return@forEach
+                                            val name = when (backend) {
+                                                "media3" -> stringResource(R.string.player_backend_media3)
+                                                "vlc" -> stringResource(R.string.player_backend_vlc)
+                                                "mpv" -> stringResource(R.string.player_backend_mpv)
+                                                else -> stringResource(R.string.player_backend_auto)
+                                            }
                                             add(SettingsSelectOption(
-                                                text = when (backend) {
-                                                    "media3" -> stringResource(R.string.player_backend_media3)
-                                                    "vlc" -> stringResource(R.string.player_backend_vlc)
-                                                    "mpv" -> stringResource(R.string.player_backend_mpv)
-                                                    else -> stringResource(R.string.player_backend_auto)
-                                                },
-                                                selected = uiState.playbackBackendKey == backend,
-                                                onClick = { if (!mpvUnavailable) viewModel.onPlaybackBackendChanged(backend) },
-                                                enabled = !mpvUnavailable,
+                                                text = engine?.let { com.ambient.tv.modules.systemModuleOfferLabel(it, name) } ?: name,
+                                                selected = engine == null && uiState.playbackBackendKey == backend,
+                                                onClick = { if (engine != null) installModule(engine) else viewModel.onPlaybackBackendChanged(backend) },
                                             ))
                                         }
                                     })
@@ -999,7 +1039,10 @@ fun SettingsScreen(
                                     onClick = { savedProfiles = viewModel.savedProfileEntries() },
                                 )
                             }
-                            if (uiState.playbackBackendKey == "mpv" && !com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable) {
+                            if (uiState.playbackBackendKey == "vlc" && !vlcAvailable) {
+                                item { Text(stringResource(R.string.player_vlc_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                            if (uiState.playbackBackendKey == "mpv" && !mpvAvailable) {
                                 item { Text(stringResource(R.string.player_backend_mpv_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             }
                             if (handheldUi) {
@@ -1414,25 +1457,26 @@ fun SettingsScreen(
                                 SettingsGroup {
                                     SettingsSelect(label = stringResource(R.string.settings_audio_visualizer), description = stringResource(audioVisualizerHintRes(uiState.audioVisualizerModeKey)), options = buildList {
                                         listOf("projectm", "spectrum", "off").forEach { mode ->
-                                            val unavailable = mode == "projectm" && !com.ambient.tv.ui.common.projectm.ProjectMAvailability.canConfigure
+                                            val engine = com.ambient.tv.modules.SystemModule.PROJECTM.takeIf { mode == "projectm" && !projectmAvailable }
+                                            if (engine != null && !installable(engine)) return@forEach
+                                            val name = when (mode) {
+                                                "projectm" -> stringResource(R.string.settings_audio_visualizer_projectm)
+                                                "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
+                                                else -> stringResource(R.string.settings_audio_visualizer_off)
+                                            }
                                             add(SettingsSelectOption(
-                                                text = when (mode) {
-                                                    "projectm" -> stringResource(R.string.settings_audio_visualizer_projectm)
-                                                    "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
-                                                    else -> stringResource(R.string.settings_audio_visualizer_off)
-                                                },
-                                                selected = uiState.audioVisualizerModeKey == mode,
-                                                onClick = { if (!unavailable) viewModel.onAudioVisualizerModeChanged(mode) },
-                                                enabled = !unavailable,
+                                                text = engine?.let { com.ambient.tv.modules.systemModuleOfferLabel(it, name) } ?: name,
+                                                selected = engine == null && uiState.audioVisualizerModeKey == mode,
+                                                onClick = { if (engine != null) installModule(engine) else viewModel.onAudioVisualizerModeChanged(mode) },
                                             ))
                                         }
                                     })
-                                    if (!com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable) {
+                                    if (!projectmAvailable && !installable(com.ambient.tv.modules.SystemModule.PROJECTM)) {
                                         Text(stringResource(R.string.settings_projectm_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
-                            if (uiState.audioVisualizerModeKey == "projectm") {
+                            if (uiState.audioVisualizerModeKey == "projectm" && projectmAvailable) {
                                 item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
                                 item {
                                     SettingsGroup(subtitle = stringResource(R.string.settings_projectm_hint), explains = true) {
@@ -1824,10 +1868,66 @@ fun SettingsScreen(
                             }
                         }
 
+                        SettingsCategory.MODULES -> {
+                            item(key = "modules:intro") { com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.module_settings_description)) }
+                            // Closing the app is no restart while background playback keeps the process alive.
+                            if (moduleStates.values.any { it.restartRequired }) item(key = "modules:restart") {
+                                val context = LocalContext.current
+                                SettingsNavigationRow(
+                                    title = stringResource(R.string.module_settings_restart_now),
+                                    summary = stringResource(R.string.module_settings_restart),
+                                    icon = Icons.Filled.RestartAlt,
+                                    onClick = { com.ambient.tv.data.local.RestartApp.now(context, "apply system library changes") },
+                                )
+                            }
+                            // One bundle from ./build.sh modular-local installs every module it holds.
+                            item(key = "modules:file") {
+                                SettingsNavigationRow(
+                                    title = stringResource(R.string.module_settings_install_file),
+                                    summary = stringResource(R.string.module_settings_file_hint),
+                                    icon = Icons.Filled.FolderOpen,
+                                    onClick = { moduleFileInstall = true },
+                                )
+                            }
+                            item(key = "modules:list-header") { SettingsSubheader(stringResource(R.string.module_settings_page_list)) }
+                            items(com.ambient.tv.modules.SystemModuleHost.supported.sortedBy { it.id }, key = { "module:" + it.id }) { module ->
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val pending = updates.items.firstOrNull { it.kind == com.ambient.tv.updates.PackageUpdateKind.MODULE && it.id == module.id }
+                                val stateText = stringResource(com.ambient.tv.modules.systemModuleStateLabel(module, moduleStates.getValue(module)))
+                                SettingsNavigationRow(
+                                    title = com.ambient.tv.modules.systemModuleName(module),
+                                    summary = pending?.to?.let { stateText + " · " + stringResource(R.string.updates_version_new, it) } ?: stateText,
+                                    icon = Icons.Filled.Extension,
+                                    onClick = { installModule(module) },
+                                )
+                            }
+                        }
+
                         SettingsCategory.ABOUT -> {
                             item { SettingsSubheader(stringResource(R.string.settings_section_general_app_updates)) }
                             item { AboutAppCard() }
-                            item { com.ambient.tv.update.UpdateSettingsCard() }
+                            if (BuildConfig.MODULE_PACKAGING == "full") item { com.ambient.tv.update.UpdateSettingsCard() }
+                            // One switch for every downloadable part; the list lives in the network panel.
+                            item(key = "updates:automatic") {
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val context = LocalContext.current
+                                TvSettingRow(
+                                    title = stringResource(R.string.updates_automatic),
+                                    body = stringResource(R.string.updates_automatic_hint),
+                                    checked = updates.automatic,
+                                    onCheckedChange = { com.ambient.tv.updates.PackageUpdateCenter.setAutomatic(context, it) },
+                                )
+                            }
+                            item(key = "updates:open") {
+                                val updates by com.ambient.tv.updates.PackageUpdateStatus.state.collectAsState()
+                                val statusUi = com.ambient.tv.notifications.LocalConnectionStatusUi.current
+                                if (statusUi != null) SettingsNavigationRow(
+                                    title = stringResource(R.string.updates_open),
+                                    summary = com.ambient.tv.updates.packageUpdatesSummary(updates),
+                                    icon = Icons.Filled.SystemUpdate,
+                                    onClick = { statusUi.openDetails(page = "updates") },
+                                )
+                            }
                             item { SettingsSubheader(stringResource(R.string.settings_about_playback)) }
                             items(aboutPlaybackComponents(), key = { "about-playback-${it.name}" }) { component ->
                                 AboutComponentCard(component)

@@ -458,10 +458,23 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Set by "Exit app": the finished task alone leaves the process cached, and everything read only
+     * at process start (installed system libraries) would then never change. Ends it after onDestroy.
+     */
+    internal var endProcessWhenFinished = false
+
+    private fun endProcessIfExiting() {
+        if (!endProcessWhenFinished || !isFinishing) return
+        timber.log.Timber.i("App exit: ending the process")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ Runtime.getRuntime().exit(0) }, 300L)
+    }
+
     override fun onDestroy() {
         releaseBrowseForeground()
         if (!ownsBrowseUiSession) {
             super.onDestroy()
+            endProcessIfExiting()
             return
         }
         PointerVisibility.stop(this)
@@ -473,6 +486,7 @@ open class MainActivity : ComponentActivity() {
         uiResolutionHost?.close()
         uiResolutionHost = null
         super.onDestroy()
+        endProcessIfExiting()
     }
 
     /** All browse positions belong to the UI session, including stores held by background services. */
@@ -1740,6 +1754,7 @@ private fun AmbientTvApp(
             lookup = { fileId -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 gameLibraryRepository.game(fileId)
             } },
+            playbackAvailable = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ambient.tv.ui.games.LibretroFrontendAvailability.probe() } },
             needsWake = gameLibraryRepository::needsWakeForLaunch,
             wake = gameLibraryRepository::wakeSource,
             onNewSelection = { browseSelectionIntents.begin() },
@@ -1761,6 +1776,7 @@ private fun AmbientTvApp(
     }
     /** A RomM game opens the shared game player; its data are mirrored with the server there. */
     fun playRomm(fileId: String, systemId: String, title: String, fresh: Boolean) {
+        if (!com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) return
         browseSelectionIntents.begin()
         playOnSelectedTarget(Destinations.gamePlayer(fileId, systemId, fresh), title = title,
             navigate = { route -> navController.navigate(route) { launchSingleTop = true } })
@@ -2122,13 +2138,13 @@ private fun AmbientTvApp(
         youtube = appPreferences.youtubeEnabled,
         spotify = appPreferences.spotifyEnabled && spotifyRepository?.nativeAvailable == true && spotifyWebAuthorized(tokenStore),
         radio = appPreferences.radioEnabled,
-        telegram = appPreferences.telegramEnabled && com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
+        telegram = appPreferences.telegramEnabled && com.ambient.tv.modules.SystemModuleAvailability.monogramOffered,
         files = appPreferences.filesEnabled,
         trailers = appPreferences.trailersEnabled && !tokenStore.tmdbApiKey.isNullOrBlank(),
         iptvSourceId = configuredIptvSourceId,
     ) ?: Destinations.GAME_LIBRARY.takeIf { gameLibraryRepository.hasConfiguredFolders() }
         ?: Destinations.ROMM.takeIf { appPreferences.isRommConfigured }
-        ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && appPreferences.hasMoonlightHosts }
+        ?: Destinations.MOONLIGHT.takeIf { com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && appPreferences.hasMoonlightHosts }
         ?: Destinations.X.takeIf { appPreferences.xEnabled }
     val rootRoute = if (appPreferences.needsInitialSetup) Destinations.INITIAL_SETUP
         else configuredStartDestination() ?: Destinations.INITIAL_SETUP
@@ -2640,6 +2656,7 @@ private fun AmbientTvApp(
             val current = store.find(reminder.id)
             if (current == null || current.plan != plan || current.startEpochSeconds != reminder.startEpochSeconds ||
                 com.ambient.tv.livetv.scheduledPlaybackIdentity(scheduleContext, plan.provider, plan.targetId) != plan.sourceIdentity) return@LaunchedEffect
+            if (plan.game && !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ambient.tv.ui.games.LibretroFrontendAvailability.probe() }) return@LaunchedEffect
             if (plan.provider == "games") {
                 scheduledGame = reminder
                 gameSelections.playScheduled(plan.targetId, plan.restart)
@@ -3027,6 +3044,8 @@ private fun AmbientTvApp(
         BackgroundPlaybackSession.stop()
         spotifyRuntime.repository.value?.stop()
         (activity as? MainActivity)?.wireGuardRoute?.disconnect()
+        // Really ends the app: a later start is a fresh process (e.g. with newly installed system libraries).
+        (activity as? MainActivity)?.endProcessWhenFinished = true
         activity?.finishAndRemoveTask()
     }
 

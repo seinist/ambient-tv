@@ -1,6 +1,7 @@
 package com.ambient.tv.x
 
 import com.ambient.tv.util.boundedString
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import java.io.IOException
 import java.net.URI
@@ -133,9 +134,9 @@ class XClient @Inject constructor(
             }
             val data = (parsed as? JsonObject)?.get("data")
             if (data == null || data is kotlinx.serialization.json.JsonNull) {
-                throw IOException(XParser.error(parsed!!) ?: "X sent no data")
+                throw IOException(XParser.error(parsed) ?: "X sent no data")
             }
-            parsed!!
+            parsed
         }
     }
 
@@ -292,7 +293,7 @@ class XClient @Inject constructor(
             }
         }
         MAIN_BUNDLE_REGEX.findAll(home).map { it.groupValues[1] }.distinct().forEach { bundle ->
-            runCatching { collect(fetchText(bundle)) }
+            runBestEffort { collect(fetchText(bundle)) }
         }
         val signer = signText?.let { text -> runCatching { XTransactionId.fromSources(home, text) }
             .onFailure { Timber.tag(TAG).w("X sign module unreadable: %s", it.message) }.getOrNull() }
