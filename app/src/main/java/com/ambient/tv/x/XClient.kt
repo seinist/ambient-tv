@@ -78,9 +78,11 @@ class XClient @Inject constructor(
         retried: Boolean = false,
         /** A session being verified before it is stored; the stored one otherwise. */
         candidate: XSession? = null,
+        /** An id X just rejected (404): the next source's id is tried instead, if there is another. */
+        avoidId: String? = null,
     ): JsonElement = withContext(Dispatchers.IO) {
         val session = candidate ?: accounts.current() ?: throw XSignedOut("Not signed in to X")
-        val resolved = resolve(operation) ?: throw XClientChanged("X operation $operation not found")
+        val resolved = resolve(operation, avoidId) ?: throw XClientChanged("X operation $operation not found")
         val path = "/i/api/graphql/${resolved.id}/$operation"
         val features = buildJsonObject {
             DEFAULT_FEATURES.forEach { (key, value) -> put(key, value) }
@@ -112,7 +114,7 @@ class XClient @Inject constructor(
                 reply.code == 400 && !retried && parsed != null &&
                     XParser.missingFeatures(XParser.error(parsed)).isNotEmpty() -> {
                     XParser.missingFeatures(XParser.error(parsed)).forEach { extraFeatures[it] = false }
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate, avoidId = avoidId)
                 }
                 // 403 is both "session invalid" and "request not accepted" (signing, client changes).
                 reply.code == 403 && parsed != null && XParser.errorCodes(parsed).any { it in AUTH_ERROR_CODES } ->
@@ -121,7 +123,9 @@ class XClient @Inject constructor(
                     // A stale operation id or sign key: read x.com again once, then retry.
                     Timber.tag(TAG).i("X %s answered %d; refreshing web sources", operation, reply.code)
                     refreshSources(force = true)
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
+                    // A stale id from one source (x.com, community list, built in) must not block another's.
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate,
+                        avoidId = resolved.id.takeIf { reply.code == 404 })
                 }
                 reply.code == 403 -> throw IOException("X refused the request (403)")
                 !reply.isSuccessful -> throw IOException("X answered HTTP ${reply.code}")
@@ -226,10 +230,11 @@ class XClient @Inject constructor(
      * The id (and method) of [operation]: x.com's own modules first, then the community mapping,
      * then the ids built into this app. Method and flags come from the mapping when it knows the call.
      */
-    private suspend fun resolve(operation: String): XOperation? {
+    private suspend fun resolve(operation: String, avoidId: String? = null): XOperation? {
         val current = refreshSources(force = false)
         val mapped = current?.community?.get(operation)
-        val id = current?.operations?.get(operation) ?: mapped?.id ?: KNOWN_OPERATIONS[operation] ?: return null
+        val candidates = listOfNotNull(current?.operations?.get(operation), mapped?.id, KNOWN_OPERATIONS[operation]).distinct()
+        val id = candidates.firstOrNull { it != avoidId } ?: candidates.firstOrNull() ?: return null
         return XOperation(id, post = mapped?.post ?: (operation in KNOWN_POST_OPERATIONS),
             features = mapped?.features.orEmpty())
     }
