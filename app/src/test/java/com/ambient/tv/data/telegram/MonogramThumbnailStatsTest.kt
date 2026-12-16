@@ -16,7 +16,7 @@ class MonogramThumbnailStatsTest {
         assertTrue(lines.isEmpty())
         stats.loaded(640, foreground = false, queuedAt = 0, startedAt = 10, found = false, now = 410)
         assertEquals(1, lines.size)
-        assertEquals("thumbnails: 25 downloads median=200ms max=400ms avgWait=10ms missing=1 failed=0", lines.single())
+        assertEquals("thumbnails: 25 downloads (visible 24) median=200ms max=400ms visibleWait=10ms missing=1 failed=0", lines.single())
     }
 
     @Test

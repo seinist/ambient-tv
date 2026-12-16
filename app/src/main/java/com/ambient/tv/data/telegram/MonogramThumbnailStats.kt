@@ -10,7 +10,9 @@ internal class MonogramThumbnailStats(private val log: (String) -> Unit = {
 }) {
     private val lock = Any()
     private val durations = ArrayList<Long>(SUMMARY_EVERY)
-    private var waits = 0L
+    // Only visible cards: a prefetch also waits for idle input and catalog calls by design.
+    private var visibleWaits = 0L
+    private var visible = 0
     private var misses = 0
     private var failures = 0
 
@@ -20,7 +22,7 @@ internal class MonogramThumbnailStats(private val log: (String) -> Unit = {
         val load = now - startedAt
         val wait = startedAt - queuedAt
         if (load >= SLOW_MS) log("thumbnail slow: target=$target ${lane(foreground)} wait=${wait}ms load=${load}ms found=$found")
-        record(load, wait, miss = !found, failure = false)
+        record(load, wait, foreground, miss = !found, failure = false)
     }
 
     fun failed(target: Int, foreground: Boolean, queuedAt: Long, startedAt: Long, failure: Exception,
@@ -30,20 +32,21 @@ internal class MonogramThumbnailStats(private val log: (String) -> Unit = {
         val reason = if (kind == TelegramFailureKind.FLOOD)
             "FLOOD_WAIT ${telegramFloodWaitSeconds(failure.message) ?: "?"} s" else failure.javaClass.simpleName
         log("thumbnail failed: target=$target ${lane(foreground)} wait=${startedAt - queuedAt}ms load=${load}ms reason=$reason")
-        record(load, startedAt - queuedAt, miss = false, failure = true)
+        record(load, startedAt - queuedAt, foreground, miss = false, failure = true)
     }
 
-    private fun record(load: Long, wait: Long, miss: Boolean, failure: Boolean) {
+    private fun record(load: Long, wait: Long, foreground: Boolean, miss: Boolean, failure: Boolean) {
         val summary = synchronized(lock) {
             durations += load
-            waits += wait
+            if (foreground) { visibleWaits += wait; visible++ }
             if (miss) misses++
             if (failure) failures++
             if (durations.size < SUMMARY_EVERY) null else {
                 val sorted = durations.sorted()
-                "thumbnails: ${sorted.size} downloads median=${sorted[sorted.size / 2]}ms " +
-                    "max=${sorted.last()}ms avgWait=${waits / sorted.size}ms missing=$misses failed=$failures"
-                    .also { durations.clear(); waits = 0; misses = 0; failures = 0 }
+                val visibleWait = if (visible == 0) "-" else "${visibleWaits / visible}ms"
+                ("thumbnails: ${sorted.size} downloads (visible $visible) median=${sorted[sorted.size / 2]}ms " +
+                    "max=${sorted.last()}ms visibleWait=$visibleWait missing=$misses failed=$failures")
+                    .also { durations.clear(); visibleWaits = 0; visible = 0; misses = 0; failures = 0 }
             }
         }
         summary?.let(log)
