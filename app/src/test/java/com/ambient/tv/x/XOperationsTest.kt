@@ -42,7 +42,7 @@ class XOperationsTest {
     }
 
     @Test fun `bookmarks and likes are gone, videos and for you are sections`() {
-        assertEquals(listOf("for_you", "following", "videos", "accounts"), XSection.entries.map { it.key })
+        assertEquals(listOf("for_you", "following", "videos", "subscriptions", "accounts"), XSection.entries.map { it.key })
         assertEquals(XSection.VIDEOS, XSection.fromKey("videos"))
         assertEquals(null, XSection.fromKey("bookmarks"))
     }
