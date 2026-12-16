@@ -38,8 +38,9 @@ jobs:
           git clone -q --no-checkout https://code.videolan.org/videolan/libvlcjni.git jni
           git -C jni checkout -q --detach a8d53a9151d7e4a9a5dfd0a5eb1cd92669afdc21
           cd jni
-          grep -rn -i "log" --include=*.java libvlc/src/org/videolan/libvlc/LibVLC.java libvlc/src/org/videolan/libvlc/interfaces/ILibVLC.java || true
-          grep -rln -i "LogListener\|libvlc_log_set\|setLog" --include=*.java --include=*.c --include=*.h . | head -20
-          grep -rn "libvlc_log_set\|libvlc_log_unset\|android_logger\|__android_log" --include=*.c libvlc/jni | head -20
-          grep -rn "mInstance" libvlc/src/org/videolan/libvlc/VLCObject.java | head
-          grep -rn "verbose" --include=*.java --include=*.c . | head -20
+          find . -name "LibVLC.java" -o -name "VLCObject.java" -o -name "ILibVLC.java" | head
+          cat libvlc/jni/std_logger.c | head -120
+          grep -rn "std_logger\|std_logger_Open\|std_logger_Close" --include=*.c --include=*.h --include=*.java --include=*.mk . | head -20
+          f=$(find . -name LibVLC.java | head -1); sed -n '1,400p' "$f" | grep -n -i "log\|native \|verbose\|static" | head -60
+          f=$(find . -name VLCObject.java | head -1); grep -n "mInstance\|native " "$f" | head -20
+          grep -rn "nativeNew\|Java_org_videolan_libvlc_LibVLC_nativeNew" --include=*.c libvlc/jni | head -5
