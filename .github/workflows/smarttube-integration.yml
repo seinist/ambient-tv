@@ -56,7 +56,17 @@ jobs:
         run: |
           bash scripts/ci_gradle_rate_limit_retry.sh :app:minifyReleaseWithR8 -PAPK_ABI=arm64 -PADB_DEPLOY=false \
             --no-configuration-cache --stacktrace
-          head -3 app/build/outputs/mapping/release/mapping.txt
+      - name: Retrace the Shield OOM stack (diagnostic only)
+        if: always()
+        run: |
+          set -x
+          find app/build/outputs/mapping -name 'mapping*.txt' -exec ls -la {} \;
+          map=$(find app/build/outputs/mapping -name mapping.txt | head -1)
+          grep -m1 pg_map_id "$map"
+          grep -E ' -> (nu|ie0|tr2|zg):$' "$map"
+          r8=$(find ~/.gradle/caches -name 'r8-*.jar' -o -name 'R8*.jar' | head -1); echo "r8=$r8"
+          java -cp "$r8" com.android.tools.r8.retrace.Retrace "$map" diag/oom-stack.txt -verbose || true
+          awk '/ -> nu:$/{p=1;print;next} p&&/^[^ ]/{exit} p' "$map" | head -400
       - uses: actions/upload-artifact@v4
         if: always()
         with:
