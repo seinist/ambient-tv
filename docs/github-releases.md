@@ -92,13 +92,15 @@ Baut auf einem sauberen, gepushten `main` (HEAD = `origin/main`) in `dist/full-r
 
 Auf GitHub sieht das Ergebnis genauso aus wie beim Build im Browser (**Build release** +
 **System modules** + **Language packs**): App-Release `v<version>` („Ambient TV <version>“,
-Latest), ein Release pro geänderter Engine `modules-<modul>-v<lauf-id>` („System library:
-<modul>“) und die Sprachpakete `lang-packs-<katalog>` („Language packs – <datum>“). Die
-Lauf-ID ist wie dort die ID eines GitHub-Laufs dieses Commits (Workflow **Release build ID**),
-lokale und auf GitHub gebaute Module zählen also in derselben Reihenfolge.
+Latest), **ein** Release mit allen geänderten Engines wie bei den Retro Cores
+(`modules-<JJJJMMTT>-<lauf-id>`, „Ambient TV Engines – <datum>“, ein signierter Katalog,
+pro Engine ihre Pakete, `<engine>--provenance.json` und `<engine>--corresponding-source.tar.gz`)
+und die Sprachpakete `lang-packs-<katalog>` („Language packs – <datum>“). Die Versionsnummer
+der Engines ist wie dort die ID eines GitHub-Laufs dieses Commits (Workflow **Release build
+ID**); lokale und auf GitHub gebaute Engines zählen also in derselben Reihenfolge.
 
 Danach lädt der Befehl alles als **Entwürfe** hoch und startet den Workflow
-**Finalize full release**. Dieser prüft jeden Entwurf, signiert die Modulkataloge mit
+**Finalize full release**. Dieser prüft jeden Entwurf, signiert den Engine-Katalog mit
 `CORES_SIGNING_KEY` (bleibt ein GitHub-Secret) und veröffentlicht erst dann Module,
 Sprachpakete und zuletzt die App. Schlägt ein Teil fehl, bleibt nichts Neues öffentlich.
 

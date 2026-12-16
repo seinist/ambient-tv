@@ -175,13 +175,14 @@ exit 17
             ("shader-packs-37f9468720bc0a7146afea5be86c94142e78839e",
              "2026-11-25T21:52:07Z", "Optional game shaders – 2026-11-25"),
             ("shader-packs-v2", "2026-11-29", "Optional game shaders – 2026-11-29"),
+            ("modules-20261216-49850899150", "", "Ambient TV Engines – 2026-12-16"),
         ]
         for tag, stamp, title in cases:
             with self.subTest(tag=tag):
                 result = subprocess.run(["bash", str(helper), tag, stamp],
                                         text=True, capture_output=True, check=True)
                 self.assertEqual(result.stdout.strip(), title)
-        for tag in ("v1.0.0-beta", "cores-other", "shader-packs-../bad"):
+        for tag in ("v1.0.0-beta", "cores-other", "shader-packs-../bad", "modules-mpv-v123", "modules-local-x"):
             result = subprocess.run(["bash", str(helper), tag, "2026-11-29"], capture_output=True)
             self.assertEqual(result.returncode, 1)
         result = subprocess.run(["bash", str(helper), "shader-packs-v2", "invalid"], capture_output=True)
