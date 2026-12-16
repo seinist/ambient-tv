@@ -73,7 +73,9 @@ class PlaybackAvailability @Inject constructor(
 
     private fun mediaSystem(id: String): String = hosts.mediaSystem(mediaProvider(id), id) ?: mediaProvider(id)
     private fun accessSource(id: String): String = mediaSystem(id)
-    private fun local(id: String): Boolean = mediaProvider(id) == "files" &&
+    // "My Media" entries are read from the device's own library; the source is only opened by the
+    // player, which reports an unreachable NAS and offers its wake like Files does.
+    private fun local(id: String): Boolean = mediaProvider(id) == "mymedia" || mediaProvider(id) == "files" &&
         runCatching { FileKeys.parse(id).first }.getOrNull()?.let { sourceId ->
             preferences.fileSources.any { it.id == sourceId && it.kind == "local" }
         } == true

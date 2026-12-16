@@ -81,6 +81,8 @@ data class SettingsUiState(
     val filesEnabled: Boolean = false,
     val fileSourceCount: Int = 0,
     val dlnaServerCount: Int = 0,
+    /** Libraries of "My Media"; the source counts as set up once there is one. */
+    val myMediaLibraryCount: Int = 0,
     val iptvSourceCount: Int = 0,
     /** Custom display names by system key; a system without an entry keeps its provider name. */
     val systemNames: Map<String, String> = emptyMap(),
@@ -756,6 +758,7 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     selectedMachineIdentifier = if (draft.selectedMachineIdentifier != baseline.selectedMachineIdentifier) draft.selectedMachineIdentifier else stored.selectedMachineIdentifier,
     fileSourceCount = stored.fileSourceCount,
     dlnaServerCount = stored.dlnaServerCount,
+    myMediaLibraryCount = stored.myMediaLibraryCount,
     iptvSourceCount = stored.iptvSourceCount,
     plexConfigured = stored.plexConfigured,
     plexSignedIn = stored.plexSignedIn,

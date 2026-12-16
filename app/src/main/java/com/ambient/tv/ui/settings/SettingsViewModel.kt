@@ -126,6 +126,8 @@ class SettingsViewModel @Inject constructor(
     private val launcherPublisher: com.ambient.tv.launcher.LauncherPublisher,
     private val dlnaRenderer: com.ambient.tv.renderer.DlnaRenderer,
     private val networkDlnaStore: com.ambient.tv.data.dlna.DlnaStore,
+    private val myMediaLibraries: com.ambient.tv.data.mymedia.MyMediaLibraries,
+    private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
     private val iptvStore: com.ambient.tv.data.iptv.IptvStore,
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
@@ -402,6 +404,9 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             networkDlnaStore.serverRevision.collect { _uiState.update { it.copy(dlnaServerCount = networkDlnaStore.servers().size) } }
+        }
+        viewModelScope.launch {
+            myMediaDatabase.revision.collect { _uiState.update { it.copy(myMediaLibraryCount = myMediaLibraries.libraries().size) } }
         }
         viewModelScope.launch {
             iptvStore.revision.collect { _uiState.update { it.copy(iptvSourceCount = iptvStore.sources().size) } }

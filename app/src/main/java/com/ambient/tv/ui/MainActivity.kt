@@ -3443,6 +3443,7 @@ private fun AmbientTvApp(
                             },
                             onSetupTrailers = { setupSource("trailers") },
                             onSetupX = { setupSource("x") },
+                            onSetupMyMedia = { setupSource("mymedia") },
                             onSetupRomm = { setupSource("romm") },
                             onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },

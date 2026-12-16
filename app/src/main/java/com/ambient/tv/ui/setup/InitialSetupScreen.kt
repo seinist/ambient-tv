@@ -50,6 +50,7 @@ fun InitialSetupScreen(
     onTelegramSignedIn: () -> Unit = onSetupTelegram,
     onUseRadio: () -> Unit,
     onSetupX: () -> Unit = {},
+    onSetupMyMedia: () -> Unit = {},
     onSetupTrailers: () -> Unit,
     /** RomM game server: its settings page (address and sign-in). */
     onSetupRomm: () -> Unit = {},
@@ -150,6 +151,7 @@ fun InitialSetupScreen(
                                         MediaSystem.ROMM -> onSetupRomm()
                                         MediaSystem.MOONLIGHT -> onSetupMoonlight()
                                         MediaSystem.FILES -> onUseFiles()
+                                        MediaSystem.MY_MEDIA -> onSetupMyMedia()
                                     }
                                 }
                             } }
@@ -212,6 +214,7 @@ internal fun setupSystemDescriptionRes(system: MediaSystem): Int = when (system)
     MediaSystem.ROMM -> R.string.romm_setup_hint
     MediaSystem.MOONLIGHT -> R.string.moonlight_settings_hint
     MediaSystem.FILES -> R.string.setup_desc_files
+    MediaSystem.MY_MEDIA -> R.string.setup_desc_my_media
 }
 
 /** The name a system is offered under: the provider's name, also where the screen itself is titled by its content. */

@@ -135,6 +135,7 @@ internal fun gaplessEligible(mediaType: String, mode: PlaybackMode, onMedia3: Bo
 internal fun audioOnlyPlaybackHint(sourceRatingKey: String, mediaType: String, videoCodec: String?): Boolean {
     val sourceMayHaveVideoWithoutCodecMetadata =
         com.ambient.tv.data.files.FileKeys.owns(sourceRatingKey) ||
+            com.ambient.tv.data.mymedia.MyMediaKeys.owns(sourceRatingKey) ||
             com.ambient.tv.data.shared.SharedMediaRepository.owns(sourceRatingKey) ||
             com.ambient.tv.data.dlna.DlnaKeys.owns(sourceRatingKey)
     if (mediaType.equals("track", ignoreCase = true) || mediaType.equals("audio", ignoreCase = true)) return true
@@ -149,6 +150,7 @@ internal fun libraryVideoExpected(mediaType: String, videoCodec: String?): Boole
 internal fun usesProviderStreamHeaders(ratingKey: String): Boolean =
     !com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) && !com.ambient.tv.x.XKeys.owns(ratingKey) &&
         !com.ambient.tv.data.files.FileKeys.owns(ratingKey) &&
+        !com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) &&
         !com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey)
 
 @HiltViewModel
@@ -199,6 +201,7 @@ class PlayerViewModel @Inject constructor(
         com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) || com.ambient.tv.x.XKeys.owns(ratingKey) -> "shared"
         com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> "dlna"
         com.ambient.tv.data.files.FileKeys.owns(ratingKey) -> "files"
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> "mymedia"
         EmbyBackend.owns(ratingKey) -> "emby"
         JellyfinBackend.owns(ratingKey) -> "jellyfin"
         else -> "plex"
@@ -684,7 +687,8 @@ class PlayerViewModel @Inject constructor(
                         sourceVideoProfile) == "mpv")
                 var plan = when {
                     com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) || com.ambient.tv.x.XKeys.owns(ratingKey) ||
-                        com.ambient.tv.data.files.FileKeys.owns(ratingKey) || com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> PlaybackPlanner.directPlay(version)
+                        com.ambient.tv.data.files.FileKeys.owns(ratingKey) || com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) ||
+                        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> PlaybackPlanner.directPlay(version)
                     assessment.videoFallbackRecommended && !av1Dv && directBackend !in setOf("mpv", "vlc") -> {
                         videoFallbackAttempted = true
                         videoFallbackChannels = videoFallbackAudioChannels(conversionOptions, route, preferredAudio?.channels)
@@ -1105,7 +1109,8 @@ class PlayerViewModel @Inject constructor(
 
     private fun supportsServerAudioConversion(id: String): Boolean =
         !com.ambient.tv.data.shared.SharedMediaRepository.owns(id) && !com.ambient.tv.x.XKeys.owns(id) &&
-            !com.ambient.tv.data.files.FileKeys.owns(id) && !com.ambient.tv.data.dlna.DlnaKeys.owns(id)
+            !com.ambient.tv.data.files.FileKeys.owns(id) && !com.ambient.tv.data.dlna.DlnaKeys.owns(id) &&
+            !com.ambient.tv.data.mymedia.MyMediaKeys.owns(id)
 
     private fun activeAudioOptions(): com.ambient.tv.data.local.AudioOptions = when (val handle = BackgroundPlaybackSession.activeHandle()) {
         is Media3PlaybackHandle -> Media3AudioProcessing.session(handle.player)?.options

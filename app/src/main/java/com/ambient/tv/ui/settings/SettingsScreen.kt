@@ -901,6 +901,7 @@ fun SettingsScreen(
                         SettingsCategory.ROMM,
                         SettingsCategory.MOONLIGHT,
                         SettingsCategory.FILES,
+                        SettingsCategory.MY_MEDIA,
                         SettingsCategory.WIREGUARD,
                         SettingsCategory.PLEX,
                         SettingsCategory.JELLYFIN,

@@ -68,6 +68,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -1711,6 +1712,7 @@ internal fun settingsSystem(category: SettingsCategory): com.ambient.tv.ui.commo
     SettingsCategory.ROMM -> com.ambient.tv.ui.common.MediaSystem.ROMM
     SettingsCategory.MOONLIGHT -> com.ambient.tv.ui.common.MediaSystem.MOONLIGHT
     SettingsCategory.FILES -> com.ambient.tv.ui.common.MediaSystem.FILES
+    SettingsCategory.MY_MEDIA -> com.ambient.tv.ui.common.MediaSystem.MY_MEDIA
     else -> null
 }
 
@@ -1752,6 +1754,7 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.X -> state.xEnabled
     SettingsCategory.FILES -> state.filesEnabled && state.fileSourceCount > 0
     SettingsCategory.DLNA -> state.dlnaServerCount > 0
+    SettingsCategory.MY_MEDIA -> state.myMediaLibraryCount > 0
     SettingsCategory.ROMM -> state.rommEnabled && state.rommConfigured
     // Saved native sources remain listed even while a PC is offline or needs pairing.
     SettingsCategory.MOONLIGHT -> state.moonlightConfigured
@@ -1805,6 +1808,9 @@ internal fun sourceServiceKey(category: SettingsCategory): String? = when (categ
 private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {
     if (category == SettingsCategory.NOTIFICATIONS) return null
     if (category == SettingsCategory.DLNA) return null
+    if (category == SettingsCategory.MY_MEDIA) return if (state.myMediaLibraryCount > 0)
+        pluralStringResource(R.plurals.my_media_library_count, state.myMediaLibraryCount, state.myMediaLibraryCount)
+        else stringResource(R.string.settings_source_not_configured)
     if (category == SettingsCategory.TRAILERS) return stringResource(if (state.trailersConfigured) R.string.trailers_connected else R.string.trailers_setup_hint)
     if (category == SettingsCategory.WIREGUARD) {
         return state.wireGuardSummary.ifBlank { null }
@@ -1921,7 +1927,7 @@ internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.Med
             com.ambient.tv.ui.common.MediaSystem.X,
             com.ambient.tv.ui.common.MediaSystem.SPOTIFY, com.ambient.tv.ui.common.MediaSystem.RADIO, com.ambient.tv.ui.common.MediaSystem.TRAILERS),
         R.string.settings_add_group_games_files to of(com.ambient.tv.ui.common.MediaSystem.ROMM, com.ambient.tv.ui.common.MediaSystem.MOONLIGHT,
-            com.ambient.tv.ui.common.MediaSystem.FILES),
+            com.ambient.tv.ui.common.MediaSystem.MY_MEDIA, com.ambient.tv.ui.common.MediaSystem.FILES),
     )
     // Anything offered but not grouped above still appears, at the end of the last group.
     val grouped = groups.flatMap { it.second }.toSet()

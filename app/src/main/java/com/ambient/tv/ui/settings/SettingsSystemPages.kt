@@ -105,6 +105,13 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 )
             }
         }
+        SettingsCategory.MY_MEDIA -> {
+            item(key = "my-media-settings") {
+                com.ambient.tv.ui.mymedia.MyMediaSettingsSection(
+                    nameField = { SystemNameField(MediaSystem.MY_MEDIA, uiState, viewModel) },
+                )
+            }
+        }
         SettingsCategory.ROMM -> {
             item(key = "romm-settings") {
                 com.ambient.tv.ui.romm.RommSettingsSection(

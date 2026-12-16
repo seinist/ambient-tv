@@ -29,9 +29,11 @@ class RoutingMediaRepository @Inject constructor(
     val dlna: DlnaRepository,
     val shared: com.ambient.tv.data.shared.SharedMediaRepository,
     val x: com.ambient.tv.x.XMediaRepository,
+    val myMedia: com.ambient.tv.data.mymedia.MyMediaRepository,
 ) : MediaRepository {
     private fun forId(id: String): MediaRepository = when {
         com.ambient.tv.data.shared.SharedMediaRepository.owns(id) -> shared
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(id) -> myMedia
         com.ambient.tv.x.XKeys.owns(id) -> x
         DlnaKeys.owns(id) -> dlna
         com.ambient.tv.data.files.FileKeys.owns(id) -> files
@@ -62,7 +64,7 @@ class RoutingMediaRepository @Inject constructor(
     override suspend fun getProviderOnDeck(sectionKey: String) = forId(sectionKey).getOnDeck()
     override fun cachedSectionItems(sectionKey: String) = forId(sectionKey).cachedSectionItems(sectionKey)
     override fun cachedMediaItem(ratingKey: String) = forId(ratingKey).cachedMediaItem(ratingKey)
-    override fun invalidateCaches() { plex.invalidateCaches(); jellyfin.invalidateCaches(); emby.invalidateCaches(); dlna.invalidateCaches(); files.invalidateCaches() }
+    override fun invalidateCaches() { plex.invalidateCaches(); jellyfin.invalidateCaches(); emby.invalidateCaches(); dlna.invalidateCaches(); files.invalidateCaches(); myMedia.invalidateCaches() }
     override fun invalidateSectionCache(sectionKey: String) = forId(sectionKey).invalidateSectionCache(sectionKey)
     override suspend fun getIdentity(): Result<PlexServerIdentity> = plex.getIdentity()
     override suspend fun getLibrarySections(): Result<List<LibrarySection>> = plex.getLibrarySections()

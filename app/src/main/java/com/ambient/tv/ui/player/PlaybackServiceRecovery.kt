@@ -14,7 +14,7 @@ internal fun serviceReconnectItem(
         serviceOwner?.matches(currentOwner) != true || !currentOwner.owns(metadata.route, identity)) return null
     if (metadata.route.startsWith("tvh_player/")) return carLiveMediaId(metadata)
     return if (metadata.route.startsWith("player/") &&
-        metadata.source in setOf("plex", "jellyfin", "emby", "files", "dlna") && metadata.mediaId.isNotBlank())
+        metadata.source in setOf("plex", "jellyfin", "emby", "files", "mymedia", "dlna") && metadata.mediaId.isNotBlank())
         CarAudioIds.musicItem(metadata.mediaId) else null
 }
 
