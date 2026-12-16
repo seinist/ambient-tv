@@ -62,14 +62,15 @@ class KodiGameImporter @Inject constructor(
 
     private class Rom(val source: FileSource, val entry: FileEntry)
 
-    suspend fun import(analysis: KodiBackupAnalyzer.Analysis, mapper: KodiPathMapper): Summary = withContext(Dispatchers.IO) {
+    suspend fun import(analysis: KodiBackupAnalyzer.Analysis, mapper: KodiPathMapper,
+                       decisions: Map<String, KodiPathMapper.Target?> = emptyMap()): Summary = withContext(Dispatchers.IO) {
         var summary = Summary()
         val sources = files.sources()
 
         // 1. Game sources → game folders (auto-detected system), unless already assigned.
         val mapped = mutableListOf<Pair<FileSource, String>>()
         analysis.sources.filter { it.section == "games" }.flatMap { source -> source.paths.flatMap(KodiPaths::multipathMembers) }.distinct().forEach { path ->
-            val target = mapper.map(path)
+            val target = if (path in decisions) decisions[path] else mapper.map(path)
             val source = target?.let { t -> sources.firstOrNull { it.id == t.sourceId } }
             if (target == null || source == null) { summary = summary.copy(unmappedFolders = summary.unmappedFolders + 1); return@forEach }
             mapped += source to target.path

@@ -265,8 +265,8 @@ private fun LibraryPage(library: Library, state: MyMediaSettingsState, model: My
         title = stringResource(R.string.my_media_library_remove),
         hint = stringResource(R.string.my_media_library_remove_confirm, library.name),
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, modifier = Modifier.dialogFooterStart())
             TvActionButton(stringResource(R.string.my_media_library_remove), { confirmRemove = false; model.removeLibrary(library.id); back() }, prominent = true)
+            TvActionButton(stringResource(R.string.files_cancel), { confirmRemove = false }, modifier = Modifier.dialogFooterStart())
         },
     )
 }
@@ -365,9 +365,9 @@ private fun UnrecognizedPage(libraryId: Long, state: MyMediaSettingsState, model
             title = entry.title,
             hint = entry.file?.let(::displayPath),
             footer = {
-                TvActionButton(stringResource(R.string.files_cancel), { selected = null; model.clearMatches() }, modifier = Modifier.dialogFooterStart())
                 TvActionButton(stringResource(R.string.my_media_ignore), { model.ignore(entry.key, libraryId); selected = null }, icon = Icons.Filled.VisibilityOff)
                 TvActionButton(stringResource(R.string.my_media_search_again), { model.searchAgain(entry.key, libraryId); selected = null }, icon = Icons.Filled.Refresh)
+                TvActionButton(stringResource(R.string.files_cancel), { selected = null; model.clearMatches() }, modifier = Modifier.dialogFooterStart())
             },
         ) {
             TvTextField(value = query, onValueChange = { query = it }, label = stringResource(R.string.my_media_search_title), modifier = Modifier.fillMaxWidth())
@@ -394,9 +394,9 @@ private fun CleanupPreviewDialog(preview: com.ambient.tv.data.mymedia.maintenanc
         title = stringResource(R.string.my_media_cleanup),
         hint = if (preview.empty) stringResource(R.string.my_media_cleanup_nothing) else stringResource(R.string.my_media_cleanup_preview_hint),
         footer = {
-            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
             if (!preview.empty) TvActionButton(stringResource(R.string.my_media_cleanup_confirm), onConfirm, prominent = true, loading = running,
                 icon = Icons.Filled.Delete)
+            TvActionButton(stringResource(R.string.files_cancel), onDismiss, modifier = Modifier.dialogFooterStart())
         },
     ) {
         if (preview.movies.isNotEmpty()) SettingsGroup(title = pluralStringResource(R.plurals.my_media_cleanup_movies, preview.movies.size, preview.movies.size), collapsible = true) {

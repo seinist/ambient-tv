@@ -39,12 +39,13 @@ class KodiMusicImporter @Inject constructor(
 
     private data class PendingArt(val ownerType: String, val ownerId: Long, val url: String)
 
-    suspend fun import(analysis: KodiBackupAnalyzer.Analysis, mapper: KodiPathMapper, replace: Boolean): Summary {
+    suspend fun import(analysis: KodiBackupAnalyzer.Analysis, mapper: KodiPathMapper, replace: Boolean,
+                       decisions: Map<String, KodiPathMapper.Target?> = emptyMap()): Summary {
         val file = analysis.musicDb ?: return Summary()
         val now = System.currentTimeMillis()
         val roots = analysis.sources.filter { it.section == "music" }.flatMap { source -> source.paths.flatMap(KodiPaths::multipathMembers).map { it to source.name } }
             .filter { (path, _) -> mapper.unsupported(path) == null }
-            .mapNotNull { (path, name) -> mapper.map(path)?.let { Triple(path, name, it) } }
+            .mapNotNull { (path, name) -> (if (path in decisions) decisions[path] else mapper.map(path))?.let { Triple(path, name, it) } }
         if (roots.isEmpty()) return Summary()
         val pending = mutableListOf<PendingArt>()
         val summary = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { k ->

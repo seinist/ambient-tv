@@ -181,6 +181,8 @@ private fun MappingStep(state: KodiImportState, model: KodiImportViewModel) {
         val type = stringResource(when (row.root.content) {
             "movies" -> R.string.my_media_type_movies
             "tvshows" -> R.string.my_media_type_shows
+            "music" -> R.string.my_media_type_music
+            "games" -> R.string.kodi_option_games
             else -> R.string.kodi_type_music_videos
         })
         val status = when {
@@ -192,7 +194,8 @@ private fun MappingStep(state: KodiImportState, model: KodiImportViewModel) {
         }
         SettingsNavigationRow(
             title = "${row.root.name} · $type",
-            summary = pluralStringResource(R.plurals.kodi_root_items, row.root.items, row.root.items) + " · " + status,
+            summary = if (row.root.content in setOf("music", "games")) status
+                else pluralStringResource(R.plurals.kodi_root_items, row.root.items, row.root.items) + " · " + status,
             icon = Icons.Filled.Folder,
             enabled = row.root.unsupported == null && row.root.content != "musicvideos",
             onClick = { assigning = row },
@@ -203,8 +206,8 @@ private fun MappingStep(state: KodiImportState, model: KodiImportViewModel) {
     }
     assigning?.let { row ->
         AppDialog(onDismiss = { assigning = null }, title = row.root.name, footer = {
-            TvActionButton(stringResource(R.string.files_cancel), { assigning = null }, modifier = androidx.compose.ui.Modifier.dialogFooterStart())
             TvActionButton(stringResource(R.string.kodi_root_skip), { model.skip(row); assigning = null }, icon = Icons.Filled.Close)
+            TvActionButton(stringResource(R.string.files_cancel), { assigning = null }, modifier = androidx.compose.ui.Modifier.dialogFooterStart())
         }) {
             Text(row.root.kodiPath.replace(Regex("//[^/@]*@"), "//"), style = MaterialTheme.typography.bodySmall)
             row.suggestion?.let { suggestion ->

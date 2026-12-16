@@ -44,7 +44,8 @@ import timber.log.Timber
 @Singleton
 class KodiVideoImporter @Inject constructor(
     private val db: MyMediaDatabase,
-    private val store: ArtworkStore,
+    /** Only phase 2 needs it (and only when pictures are wanted). */
+    private val store: dagger.Lazy<ArtworkStore>,
     private val settings: MyMediaSettings,
 ) {
     data class Root(val kodiPath: String, val content: String, val name: String, val items: Int, val singleShow: Boolean,
@@ -569,7 +570,7 @@ class KodiVideoImporter @Inject constructor(
         if (analysis.hasThumbnails) {
             for (candidate in textures.candidates(art.url)) {
                 val bytes = analysis.backup.readOne(analysis.thumbnailsHome + candidate, MAX_PICTURE_BYTES) ?: continue
-                val name = store.importBytes("kodi:" + KodiCrc.cacheKey(art.url), bytes, target)
+                val name = store.get().importBytes("kodi:" + KodiCrc.cacheKey(art.url), bytes, target)
                 val origin = when {
                     art.url.startsWith("http") -> art.url
                     isVideoFrame -> null

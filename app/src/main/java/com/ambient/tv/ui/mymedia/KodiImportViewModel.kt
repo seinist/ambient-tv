@@ -194,7 +194,14 @@ class KodiImportViewModel @Inject constructor(
 
     private fun rootRows(analysis: KodiBackupAnalyzer.Analysis): List<KodiRootRow> {
         val mapper = mapper(analysis)
-        return video.roots(analysis, mapper).map { root ->
+        val videoRoots = if (analysis.blocking) emptyList() else video.roots(analysis, mapper)
+        // Music and game sources are mapped in the same list, so their sources can be created too.
+        fun extra(section: String, content: String) = analysis.sources.filter { it.section == section }
+            .flatMap { source -> source.paths.flatMap(KodiPaths::multipathMembers).map { it to source.name } }
+            .distinctBy { it.first }
+            .map { (path, name) -> KodiVideoImporter.Root(path, content, name, 0, singleShow = false, noUpdate = false, unsupported = mapper.unsupported(path)) }
+        val musicRoots = if (analysis.musicDb != null && KodiBackupAnalyzer.Problem.MYSQL_MUSIC !in analysis.problems) extra("music", "music") else emptyList()
+        return (videoRoots + musicRoots + extra("games", "games")).map { root ->
             val url = KodiPaths.parse(root.kodiPath)
             val credentials = url?.let { KodiConfigReader.credentialsFor(it, analysis.passwords) }
             KodiRootRow(root, if (root.unsupported == null) mapper.map(root.kodiPath) else null,
@@ -299,16 +306,16 @@ class KodiImportViewModel @Inject constructor(
                 }
                 val musicResult = if (state.importMusic && analysis.musicDb != null) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_music)) }
-                    runCatching { music.import(analysis, mapper, state.options.replace) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatching { music.import(analysis, mapper, state.options.replace, decisions) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 } else null
                 val gamesResult = if (state.importGames) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_games)) }
-                    runCatching { games.import(analysis, mapper) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatching { games.import(analysis, mapper, decisions) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 } else null
                 repository.invalidateCaches()
                 if (libraries.libraries().isNotEmpty()) libraries.addDefaultHomeRows()
                 work.start()
-                work.scrapeNow()
+                work.updateNow(null)
                 mutable.update { it.copy(step = KodiStep.RESULT, result = result, musicResult = musicResult, gamesResult = gamesResult, progress = null) }
             } catch (error: CancellationException) {
                 throw error

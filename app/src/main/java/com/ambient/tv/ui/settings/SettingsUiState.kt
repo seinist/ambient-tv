@@ -19,6 +19,12 @@ data class HomeGenrePicker(
  * Live WireGuard route and the last tunnel test: runtime state, never part of the saved draft.
  * Kept apart so [SettingsUiState] stays below the JVM's 255 parameter slots per method.
  */
+data class LocalSourceCounts(
+    val dlnaServers: Int = 0,
+    val myMediaLibraries: Int = 0,
+    val iptvSources: Int = 0,
+)
+
 data class WireGuardLiveState(
     val status: WireGuardRouteState = WireGuardRouteState.Idle,
     val testing: Boolean = false,
@@ -80,10 +86,9 @@ data class SettingsUiState(
     val plexEnabled: Boolean = true,
     val filesEnabled: Boolean = false,
     val fileSourceCount: Int = 0,
-    val dlnaServerCount: Int = 0,
     /** Libraries of "My Media"; the source counts as set up once there is one. */
-    val myMediaLibraryCount: Int = 0,
-    val iptvSourceCount: Int = 0,
+    /** DLNA servers, My Media libraries and IPTV sources; one slot (the class is near the JVM limit). */
+    val localSources: LocalSourceCounts = LocalSourceCounts(),
     /** Custom display names by system key; a system without an entry keeps its provider name. */
     val systemNames: Map<String, String> = emptyMap(),
     val jellyfinConfigured: Boolean = false,
@@ -757,9 +762,7 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     embyPassword = if (draft.embyPassword != baseline.embyPassword) draft.embyPassword else stored.embyPassword,
     selectedMachineIdentifier = if (draft.selectedMachineIdentifier != baseline.selectedMachineIdentifier) draft.selectedMachineIdentifier else stored.selectedMachineIdentifier,
     fileSourceCount = stored.fileSourceCount,
-    dlnaServerCount = stored.dlnaServerCount,
-    myMediaLibraryCount = stored.myMediaLibraryCount,
-    iptvSourceCount = stored.iptvSourceCount,
+    localSources = stored.localSources,
     plexConfigured = stored.plexConfigured,
     plexSignedIn = stored.plexSignedIn,
     jellyfinConfigured = stored.jellyfinConfigured,

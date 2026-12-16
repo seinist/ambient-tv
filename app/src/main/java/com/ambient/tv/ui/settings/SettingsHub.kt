@@ -1753,12 +1753,12 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.RADIO -> state.radioEnabled
     SettingsCategory.X -> state.xEnabled
     SettingsCategory.FILES -> state.filesEnabled && state.fileSourceCount > 0
-    SettingsCategory.DLNA -> state.dlnaServerCount > 0
-    SettingsCategory.MY_MEDIA -> state.myMediaLibraryCount > 0
+    SettingsCategory.DLNA -> state.localSources.dlnaServers > 0
+    SettingsCategory.MY_MEDIA -> state.localSources.myMediaLibraries > 0
     SettingsCategory.ROMM -> state.rommEnabled && state.rommConfigured
     // Saved native sources remain listed even while a PC is offline or needs pairing.
     SettingsCategory.MOONLIGHT -> state.moonlightConfigured
-    SettingsCategory.IPTV -> state.iptvSourceCount > 0
+    SettingsCategory.IPTV -> state.localSources.iptvSources > 0
     SettingsCategory.WIREGUARD -> state.wireGuardSummary.isNotBlank()
     else -> false
 }
@@ -1809,8 +1809,8 @@ internal fun sourceServiceKey(category: SettingsCategory): String? = when (categ
 private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {
     if (category == SettingsCategory.NOTIFICATIONS) return null
     if (category == SettingsCategory.DLNA) return null
-    if (category == SettingsCategory.MY_MEDIA) return if (state.myMediaLibraryCount > 0)
-        pluralStringResource(R.plurals.my_media_library_count, state.myMediaLibraryCount, state.myMediaLibraryCount)
+    if (category == SettingsCategory.MY_MEDIA) return if (state.localSources.myMediaLibraries > 0)
+        pluralStringResource(R.plurals.my_media_library_count, state.localSources.myMediaLibraries, state.localSources.myMediaLibraries)
         else stringResource(R.string.settings_source_not_configured)
     if (category == SettingsCategory.TRAILERS) return stringResource(if (state.trailersConfigured) R.string.trailers_connected else R.string.trailers_setup_hint)
     if (category == SettingsCategory.WIREGUARD) {

@@ -287,7 +287,7 @@ class SettingsNavigationTest {
         assertFalse(sourceConfigured(SettingsCategory.FILES, empty.copy(filesEnabled = true)))
         assertFalse(sourceConfigured(SettingsCategory.DLNA, empty))
         assertFalse(systemListed(SettingsCategory.DLNA, empty))
-        assertTrue(systemListed(SettingsCategory.DLNA, empty.copy(dlnaServerCount = 1)))
+        assertTrue(systemListed(SettingsCategory.DLNA, empty.copy(localSources = LocalSourceCounts(dlnaServers = 1))))
         val single = empty.copy(filesEnabled = true, fileSourceCount = 1)
         assertEquals(listOf(SettingsCategory.FILES), usableConfiguredSystems(single))
         assertEquals(SettingsCategory.FILES, singleUsableConfiguredSystem(single))
