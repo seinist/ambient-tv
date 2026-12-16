@@ -4650,7 +4650,7 @@ private fun AmbientTvApp(
                         onDismiss = { pendingXClip = null },
                         onPlay = { pendingXClip = null; playXClip(key, queue) },
                         onDetails = { pendingXClip = null; openXPost(key, queue) },
-                        playLabel = if (xPhoto) stringResource(R.string.monogram_open_photo) else null,
+                        playLabel = if (xPhoto) androidx.compose.ui.res.stringResource(R.string.monogram_open_photo) else null,
                     )
                 }
                 pendingTelegramPost?.let { (chatId, messageId, queue) ->
