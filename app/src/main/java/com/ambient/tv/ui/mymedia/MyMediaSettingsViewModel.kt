@@ -31,7 +31,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -83,7 +85,8 @@ class MyMediaSettingsViewModel @Inject constructor(
     private var pickerJob: Job? = null
 
     init {
-        viewModelScope.launch { database.revision.collect { reload() } }
+        // A scan changes the revision for every entry: reload once things settle.
+        viewModelScope.launch { database.revision.collectLatest { revision -> if (revision > 0) delay(400); reload() } }
         viewModelScope.launch { work.state.collect { state -> mutable.update { it.copy(work = state) } } }
         viewModelScope.launch { settings.changes.collect { mutable.update { it.copy() } } }
         viewModelScope.launch { files.revision.collect { mutable.update { it.copy(sources = files.sources()) } } }
@@ -91,7 +94,8 @@ class MyMediaSettingsViewModel @Inject constructor(
 
     private suspend fun reload() {
         val list = runCatching { libraries.libraries() }.getOrDefault(emptyList())
-        mutable.update { it.copy(libraries = list, artworkBytes = artwork.usedBytes(), tmdbConfigured = tmdb.configured) }
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { artwork.usedBytes() }
+        mutable.update { it.copy(libraries = list, artworkBytes = bytes, tmdbConfigured = tmdb.configured) }
         if (list.isNotEmpty()) work.start()
     }
 
@@ -201,7 +205,8 @@ class MyMediaSettingsViewModel @Inject constructor(
     fun clearArtwork() = viewModelScope.launch {
         val freed = artwork.clear()
         repository.invalidateCaches()
-        mutable.update { it.copy(artworkBytes = artwork.usedBytes(),
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { artwork.usedBytes() }
+        mutable.update { it.copy(artworkBytes = bytes,
             message = context.getString(R.string.my_media_artwork_cleared, android.text.format.Formatter.formatShortFileSize(context, freed))) }
     }
 

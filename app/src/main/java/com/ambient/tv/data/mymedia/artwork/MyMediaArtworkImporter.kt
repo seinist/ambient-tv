@@ -111,13 +111,13 @@ class MyMediaArtworkImporter @Inject constructor(
                 WHERE ref_type='stored' AND origin IS NOT NULL AND origin<>ref""")
             database.list("SELECT ref FROM artwork WHERE ref_type='stored'") { it.getString(0) }.toSet()
         }
-        return store.prune(keep)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.prune(keep) }
     }
 
     /** Stored files no row names any more (after a cleanup or a new picture). */
     suspend fun prune(): Long {
         val keep = db.read { database -> database.list("SELECT ref FROM artwork WHERE ref_type='stored'") { it.getString(0) }.toSet() }
-        return store.prune(keep)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.prune(keep) }
     }
 
     fun usedBytes(): Long = store.usedBytes()
