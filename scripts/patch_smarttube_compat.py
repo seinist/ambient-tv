@@ -1636,6 +1636,38 @@ def patch_home_section_paging(msc: Path, check: bool) -> list[Path]:
     return patch_exact_sources(edits, check)
 
 
+def patch_botguard_user_agent_without_context(msc: Path, check: bool) -> list[Path]:
+    """AppClient's class init reads the WEB client's user agent: never fail it before the app Context.
+
+    BotGuardIdentity looks up the WebView package through AppService's Context. Read earlier
+    (JVM unit tests, a class init before the app set its Context), that threw and left AppClient,
+    FormatInfoWrapper and the account manager unusable (NoClassDefFoundError). Without a Context
+    it now answers the fallback Chrome version and caches only the real one."""
+    identity = msc / "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/potokennp2/misc/BotGuardIdentity.kt"
+    edits = {
+        identity: [
+            ("    val userAgent: String by lazy {\n"
+             "        val packageVersion = WebViewCompat.getCurrentWebViewPackage(AppService.instance().context)?.versionName\n"
+             "\n"
+             "        String.format(TEMPLATE, chromeVersionOf(packageVersion) ?: FALLBACK_CHROME_VERSION)\n"
+             "    }",
+             "    @Volatile\n"
+             "    private var packageUserAgent: String? = null\n"
+             "\n"
+             "    // Ambient TV: without the app's Context yet (unit tests, an early class init) the fallback version, not cached.\n"
+             "    val userAgent: String\n"
+             "        get() = packageUserAgent ?: run {\n"
+             "            val context = try { AppService.instance().context } catch (e: IllegalStateException) { null }\n"
+             "            val packageVersion = context?.let { WebViewCompat.getCurrentWebViewPackage(it)?.versionName }\n"
+             "            val agent = String.format(TEMPLATE, chromeVersionOf(packageVersion) ?: FALLBACK_CHROME_VERSION)\n"
+             "            if (context != null) packageUserAgent = agent\n"
+             "            agent\n"
+             "        }"),
+        ],
+    }
+    return patch_exact_sources(edits, check)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
@@ -1680,6 +1712,7 @@ def main() -> int:
     changed.extend(patch_auth_header_snapshots(msc, args.check))
     changed.extend(patch_account_changes(msc, args.check))
     changed.extend(patch_format_client_restoration(msc, args.check))
+    changed.extend(patch_botguard_user_agent_without_context(msc, args.check))
     changed.extend(patch_home_section_paging(msc, args.check))
 
     v8_utils = shared / "j2v8/src/main/java/com/eclipsesource/v8/utils/V8ObjectUtils.java"
