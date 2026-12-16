@@ -592,8 +592,9 @@ android {
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))
         buildConfigField("String", "SPOTIFY_QR_REDIRECT_URI", quotedBuildConfigString(spotifyQrRedirectUriForBuild))
         privateKeyNames.forEach { name ->
-            val fallback = if (name == "SHADERTOY_API_KEY") shadertoyEnvironmentKey else ""
-            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name]?.takeIf(String::isNotBlank) ?: fallback))
+            // Only the Shadertoy key may also come from the environment (see shadertoyEnvironmentKey).
+            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name].orEmpty()
+                .ifBlank { if (name == "SHADERTOY_API_KEY") shadertoyEnvironmentKey else "" }))
         }
         manifestPlaceholders["spotifyRedirectScheme"] = spotifyRedirectParsed.scheme
         manifestPlaceholders["spotifyRedirectHost"] = spotifyRedirectParsed.host
