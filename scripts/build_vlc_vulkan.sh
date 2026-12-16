@@ -14,7 +14,7 @@ fi
 [[ "$INSTALL_APP" == 0 || "$INSTALL_APP" == 1 ]] || { echo "Invalid VLC_INSTALL_APP" >&2; exit 1; }
 # Include pins, build flags and both patch sets in the per-ABI cache identity.
 if [[ "${1:-}" == "--hash" ]]; then
-    (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
+    (cd "$ROOT"; sha256sum gradle/external-versions.properties scripts/build_vlc_vulkan.sh scripts/vlc_module_policy.py scripts/vlc_ccache_compiler.sh native/vlc-aar/patches/*.patch native/vlc-aar/jni-patches/*.patch
         sha256sum native/ambientmpv/patches/ffmpeg-image-copy-packed.patch
         sha256sum scripts/prepare_mpv_fel_libplacebo.py
         sha256sum scripts/vlc_runtime_receipt.py scripts/check_elf_page_alignment.py
@@ -249,6 +249,8 @@ python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" --stage-vlc-vertex-cache "
 # The app minimum is API 29. Vulkan's system loader is available from API 24.
 sed -i 's/ANDROID_API=21/ANDROID_API=29/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
 perl -i -pe 's/\[ "\$REL" != 29 \](?: && \[ "\$REL" != 30 \])*/[ "\$REL" != 29 ] && [ "\$REL" != 30 ]/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
+# Playback-only build: libvlcjni enables some features explicitly after EXTRA_PARAMS.
+python3 "$ROOT/scripts/vlc_module_policy.py" rewrite "$JNI/buildsystem"
 # Android ships the loader but no pkg-config description. Supply it to contrib + VLC.
 if ! grep -qi 'pkgconfig vulkan' "$JNI/buildsystem/build-libvlc.sh"; then
     sed -i '/avlc_gen_pc_file $VLC_CONTRIB_OUT_DIR\/lib\/pkgconfig GLESv2 2/a\avlc_gen_pc_file $VLC_CONTRIB_OUT_DIR/lib/pkgconfig vulkan 1.4.0' "$JNI/buildsystem/build-libvlc.sh"
@@ -298,7 +300,11 @@ PY
 fi
 # Seed only after staging the exact pinned contrib checksum manifests.
 manage_download_cache seed
-export EXTRA_PARAMS="--enable-vulkan --enable-libplacebo"
+# Playback-only LibVLC: no stream output/encoders/Chromecast, Lua, discovery, SMB/NFS/SFTP,
+# archives, DVD/Blu-ray or RIST (see scripts/vlc_module_policy.py). Checked after linking.
+vlc_disabled_features="$(python3 "$ROOT/scripts/vlc_module_policy.py" flags)"
+[[ -n "$vlc_disabled_features" ]] || { echo "Missing VLC feature policy" >&2; exit 1; }
+export EXTRA_PARAMS="--enable-vulkan --enable-libplacebo $vlc_disabled_features"
 export PATH="$JNI/vlc/extras/tools/build/bin:$PATH"
 # Some distributions install gettext without autopoint. Only its generated shell
 # scripts/data are needed; avoid building an unrelated host gettext runtime.
@@ -310,6 +316,12 @@ fi
 for abi in ${VLC_VULKAN_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     env -u DEBUG "$JNI/buildsystem/compile-libvlc.sh" -a "$abi" --release
 done
+# libvlcjni links every plugin archive of the install tree: verify the linked set.
+shopt -s nullglob
+vlc_plugin_dirs=("$JNI"/vlc/build-android-*/install/lib/vlc/plugins)
+shopt -u nullglob
+(( ${#vlc_plugin_dirs[@]} > 0 )) || { echo "No VLC plugin install tree under $JNI/vlc" >&2; exit 1; }
+python3 "$ROOT/scripts/vlc_module_policy.py" check "${vlc_plugin_dirs[@]}"
 # Record native linkage only after every requested ABI has succeeded.
 if [[ -n "${VLC_NATIVE_LINK_RECEIPT:-}" ]]; then
     receipt_tmp="$(mktemp)"

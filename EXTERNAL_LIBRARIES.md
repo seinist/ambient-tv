@@ -135,6 +135,25 @@ the dedicated core updater.
 
 The existing environment variables still take precedence for one-off testing, including `MPV_ANDROID_REF`, `PROJECTM_REF`, `RUSTY_REF`, `SMARTTUBE_MEDIA_SERVICE_REF` and `SMARTTUBE_SHARED_MODULES_REF`. Those overrides do not rewrite the project pins unless `libs-update` is used.
 
+## LibVLC feature set
+
+The app's VLC 4 build (`scripts/build_vlc_vulkan.sh`) is playback-only. Ambient TV never
+streams out, transcodes, casts, discovers servers or opens SMB/NFS/SFTP shares, archives,
+DVDs or Blu-rays with VLC: network shares reach every player through the app's own local
+HTTP server, and shared links are http(s) only. `scripts/vlc_module_policy.py` holds the
+configure switches (`--disable-sout`, `--disable-lua`, `--disable-upnp`,
+`--disable-microdns`, `--disable-smb2`, `--disable-dsm`, `--disable-nfs`, `--disable-sftp`,
+`--disable-archive`, `--disable-dvdnav`, `--disable-dvdread`, `--disable-bluray`,
+`--disable-rist`), which removed 55 of the 333 plugins linked into `libvlc.so` (278 remain, measured in CI) (stream
+output and Chromecast, muxers, access outputs, x264/twolame encoders, Lua, discovery,
+share/disc/archive access, RIST), together with their contrib libraries. libvlcjni enables some of these features explicitly later on the configure line, so the build also rewrites those `--enable-…` in the staged libvlcjni scripts (`vlc_module_policy.py rewrite`, which prints the resulting configure lines to the build log). Decoders,
+demuxers, subtitles, audio and video filters, HTTP adaptive streaming, RTSP/RTP/UDP and
+teletext stay. After linking, the build checks every ABI's plugin install tree: it fails if
+a removed plugin is still present or if a playback plugin is missing.
+`scripts/tests/test_vlc_module_policy.py` also fails if app code starts using a removed
+feature. The policy file is part of the VLC source hash, so a change rebuilds VLC in a
+fresh tree.
+
 ## Android ABIs
 
 App-owned native engines (mpv, projectM, Spotify/Rusty, Open-SVPFlow) are built for:
