@@ -111,13 +111,29 @@ class MyMediaEditing @Inject constructor(
         val language = db.read { database ->
             database.first("SELECT l.language FROM $type o JOIN library l ON l.id=o.library_id WHERE o.id=?", args(id)) { it.str("language") }
         }
-        db.write { database ->
-            // The new title's ids replace the old ones; artwork from the old match goes unless the user chose it.
-            database.delete("external_id", "owner_type=? AND owner_id=?", args(type, id))
-            database.delete("artwork", "owner_type=? AND owner_id=? AND user_chosen=0 AND ref_type<>'sidecar'", args(type, id))
-            database.delete("artwork_choice", "owner_type=? AND owner_id=?", args(type, id))
+        // The new title's ids replace the old ones; artwork from the old match goes unless the user chose it.
+        // Kept aside, so a failed TMDB request (offline) leaves the entry as it was.
+        val where = "owner_type=? AND owner_id=?"
+        val saved = db.write { database ->
+            val rows = listOf("external_id", "artwork", "artwork_choice").associateWith { table ->
+                database.list("SELECT * FROM $table WHERE $where" + if (table == "artwork") " AND user_chosen=0 AND ref_type<>'sidecar'" else "",
+                    args(type, id)) { c -> android.content.ContentValues().also { android.database.DatabaseUtils.cursorRowToContentValues(c, it) } }
+            }
+            database.delete("external_id", where, args(type, id))
+            database.delete("artwork", "$where AND user_chosen=0 AND ref_type<>'sidecar'", args(type, id))
+            database.delete("artwork_choice", where, args(type, id))
+            rows
         }
-        scraper.fetch(type, id, tmdbId, MyMediaScraper.language(language), keepLocal = false, manual = true, score = match.score)
+        try {
+            scraper.fetch(type, id, tmdbId, MyMediaScraper.language(language), keepLocal = false, manual = true, score = match.score)
+        } catch (error: Exception) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                db.write { database ->
+                    saved.forEach { (table, rows) -> rows.forEach { database.insertWithOnConflict(table, null, it, SQLiteDatabase.CONFLICT_IGNORE) } }
+                }
+            }
+            throw error
+        }
     }
 
     /** "Ignore": the entry leaves the library and the "Not recognized" list; its files stay known. */

@@ -61,6 +61,9 @@ internal object MyMediaMusicScanner {
                 }.awaitAll()
             }
             val folderName = MyMediaScanner.lastSegment(folder)
+            // Artist/Album folders: the folder above the album names the artist; never the library's own folder.
+            val folderArtist = MyMediaScanner.parentOf(folder, root.path).takeIf { folder != root.path && it != root.path }
+                ?.let(MyMediaScanner::lastSegment)
             val cover = MusicFolder.cover(folders[folder].orEmpty())
             val albumArtists = tags.mapNotNull { it.second?.albumArtist?.trim()?.takeIf(String::isNotEmpty) }.distinct()
             val trackArtists = tags.mapNotNull { it.second?.artist?.trim()?.takeIf(String::isNotEmpty) }.distinct()
@@ -79,7 +82,7 @@ internal object MyMediaMusicScanner {
                     val artistName = when {
                         compilation -> VARIOUS_ARTISTS
                         else -> tag?.albumArtist?.trim()?.takeIf(String::isNotEmpty) ?: tag?.artist?.trim()?.takeIf(String::isNotEmpty)
-                            ?: MyMediaScanner.lastSegment(MyMediaScanner.parentOf(folder, root.path)).takeIf { folder != root.path } ?: UNKNOWN
+                            ?: folderArtist ?: UNKNOWN
                     }.take(200)
                     val albumTitle = (tag?.album?.trim()?.takeIf(String::isNotEmpty) ?: folderName).take(300)
                     val artistId = artistId(database, library.id, artistName)

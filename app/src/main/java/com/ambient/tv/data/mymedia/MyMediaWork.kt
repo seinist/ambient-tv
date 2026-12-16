@@ -63,7 +63,7 @@ class MyMediaWork @Inject constructor(
         val running: Boolean get() = phase != Phase.IDLE
     }
 
-    private data class Request(val libraryIds: Set<Long>?, val rootIds: Set<Long>?, val manual: Boolean, val scanOnly: Boolean = false)
+    private data class Request(val libraryIds: Set<Long>?, val rootIds: Set<Long>?, val manual: Boolean)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutable = MutableStateFlow(State())
@@ -112,12 +112,14 @@ class MyMediaWork @Inject constructor(
         hosts.states.collect { states ->
             if (!settings.updateOnConnect) return@collect
             val roots = runCatching { libraries.libraries() }.getOrDefault(emptyList()).filter { it.autoUpdate }.flatMap { it.roots }
-            val cameOnline = roots.filter { root ->
-                val machine = hosts.machine("files:${root.sourceId}") ?: return@filter false
+            // Per machine once: several folders on one NAS all count when it comes back.
+            val machines = roots.mapNotNull { root -> hosts.machine("files:${root.sourceId}")?.let { root to it } }
+            val back = machines.map { it.second }.distinct().filter { machine ->
                 val now = states[machine]?.health ?: HostHealth.UNKNOWN
                 val before = previous.put(machine, now)
                 now == HostHealth.ONLINE && before == HostHealth.OFFLINE
-            }
+            }.toSet()
+            val cameOnline = machines.filter { it.second in back }.map { it.first }
             if (cameOnline.isNotEmpty()) enqueue(Request(null, cameOnline.map { it.id }.toSet(), manual = false))
         }
     }
@@ -140,7 +142,7 @@ class MyMediaWork @Inject constructor(
             val waiting = queue.firstOrNull { it.manual == request.manual }
             if (waiting != null) {
                 queue.remove(waiting)
-                queue.addLast(Request(merge(waiting.libraryIds, request.libraryIds), merge(waiting.rootIds, request.rootIds), request.manual))
+                queue.addLast(merge(waiting, request))
             } else queue.addLast(request)
             if (draining) return
             draining = true
@@ -148,15 +150,30 @@ class MyMediaWork @Inject constructor(
         }
     }
 
-    private fun merge(a: Set<Long>?, b: Set<Long>?): Set<Long>? = if (a == null || b == null) null else a + b
+    /** Both ids null means "everything"; otherwise the libraries and folders of both requests. */
+    private fun merge(a: Request, b: Request): Request {
+        fun all(r: Request) = r.libraryIds == null && r.rootIds == null
+        return if (all(a) || all(b)) Request(null, null, a.manual)
+        else Request(a.libraryIds.orEmpty() + b.libraryIds.orEmpty(), a.rootIds.orEmpty() + b.rootIds.orEmpty(), a.manual)
+    }
 
     private suspend fun drain() {
         try {
             runLock.withLock {
                 while (true) {
+                    // Manual requests first; automatic ones never run during playback (plan section 9) and wait for it to end.
                     val request = synchronized(queue) {
-                        queue.removeFirstOrNull() ?: run { draining = false; null }
+                        (queue.firstOrNull { it.manual }?.also { queue.remove(it) } ?: queue.removeFirstOrNull())
+                            ?: run { draining = false; null }
                     } ?: break
+                    if (!request.manual && com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle() != null) {
+                        synchronized(queue) {
+                            val waiting = queue.firstOrNull { !it.manual }
+                            if (waiting != null) { queue.remove(waiting); queue.addLast(merge(waiting, request)) } else queue.addLast(request)
+                        }
+                        delay(PLAYBACK_WAIT_MS)
+                        continue
+                    }
                     try {
                         run(request)
                     } catch (error: CancellationException) {
@@ -229,5 +246,6 @@ class MyMediaWork @Inject constructor(
     companion object {
         private const val START_DELAY_MS = 20_000L
         private const val INTERVAL_CHECK_MS = 15 * 60_000L
+        private const val PLAYBACK_WAIT_MS = 60_000L
     }
 }

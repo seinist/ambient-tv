@@ -403,7 +403,8 @@ class MyMediaScanner @Inject constructor(
                 id
             }
             val showMatched = database.first("SELECT match_state FROM show WHERE id=?", args(showId)) { MatchState.of(it.getString(0)) } == MatchState.MATCHED
-            val episodes: List<Triple<Int, Int, NfoReader.Nfo?>> = if (episodeNfo.isNotEmpty() && library.preferLocal) {
+            // The NFO's numbers also count when its text is not preferred and the name says nothing.
+            val episodes: List<Triple<Int, Int, NfoReader.Nfo?>> = if (episodeNfo.isNotEmpty() && (library.preferLocal || guess == null)) {
                 episodeNfo.mapNotNull { nfo ->
                     val s = nfo.season ?: guess?.season ?: folderSeason ?: 1
                     val e = nfo.episode ?: return@mapNotNull null

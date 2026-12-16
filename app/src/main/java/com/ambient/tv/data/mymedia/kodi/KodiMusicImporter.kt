@@ -10,6 +10,7 @@ import com.ambient.tv.data.mymedia.MyMediaRemoval
 import com.ambient.tv.data.mymedia.MyMediaSettings
 import com.ambient.tv.data.mymedia.MyMediaWriter
 import com.ambient.tv.data.mymedia.args
+import com.ambient.tv.data.mymedia.first
 import com.ambient.tv.data.mymedia.artwork.ArtworkStore
 import com.ambient.tv.data.mymedia.longValue
 import com.ambient.tv.data.mymedia.scan.FileNameParser
@@ -137,8 +138,14 @@ class KodiMusicImporter @Inject constructor(
                         analysis.backup.readOne(analysis.thumbnailsHome + candidate, MAX_PICTURE_BYTES)
                     }?.let { store.importBytes("kodi:" + KodiCrc.cacheKey(art.url), it, ArtworkStore.Size.POSTER) }
                         ?: if (art.url.startsWith("http")) store.importRemote(art.url, ArtworkStore.Size.POSTER) else null
-                    if (name != null) {
-                        db.write { MyMediaWriter.setArtwork(it, art.ownerType, art.ownerId, ArtRef("poster", "stored", name, origin = art.url, provider = "kodi"), overwrite = true) }
+                    if (name != null) db.write { database ->
+                        // Where it can be loaded again: the web address, or the cover next to the files; never a Kodi path
+                        // (it may carry credentials and is no path of a Files source).
+                        val origin = art.url.takeIf { it.startsWith("http") }
+                            ?: database.first("SELECT ref FROM artwork WHERE owner_type=? AND owner_id=? AND kind='poster' AND ref_type='sidecar'",
+                                args(art.ownerType, art.ownerId)) { it.getString(0) }
+                            ?: name
+                        MyMediaWriter.setArtwork(database, art.ownerType, art.ownerId, ArtRef("poster", "stored", name, origin = origin, provider = "kodi"), overwrite = true)
                         images++
                     }
                 } catch (error: CancellationException) {

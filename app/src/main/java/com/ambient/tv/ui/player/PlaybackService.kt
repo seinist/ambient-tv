@@ -498,7 +498,8 @@ class PlaybackService : MediaLibraryService() {
                 "mymedia" -> {
                     myMedia.get().updateProgress(metadata.mediaId, position,
                         duration.takeIf { it > 0 } ?: state.status.durationMs.takeIf { it > 0 } ?: metadata.durationMs,
-                        ended = if (metadata.hasVideo) completed else state.status.ended && state.status.error == null).getOrThrow()
+                        ended = if (metadata.hasVideo) completed else state.status.ended && state.status.error == null,
+                        streamUrl = metadata.fileProgressStreamUrl ?: (metadata.resumeState as? PlayerUiState.Ready)?.streamUrl).getOrThrow()
                     if (stopped && metadata.hasVideo) launcher.onPlaybackStopped(
                         com.ambient.tv.launcher.LauncherTitle(
                             key = metadata.mediaId, title = metadata.title, subtitle = metadata.subtitle.takeIf { it.isNotBlank() },
@@ -987,7 +988,7 @@ class PlaybackService : MediaLibraryService() {
                         resumeState = ServiceAudioResumeState(startPositionMs),
                         artworkUrl = item.thumbUrl,
                         durationMs = item.durationMs ?: 0L,
-                        fileProgressStreamUrl = url.takeIf { source == "files" },
+                        fileProgressStreamUrl = url.takeIf { source == "files" || source == "mymedia" },
                         localProgressScope = item.localProgressScope,
                     ),
                     audioOnly = true,

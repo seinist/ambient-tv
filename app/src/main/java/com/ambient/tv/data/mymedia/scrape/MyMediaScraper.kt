@@ -105,8 +105,12 @@ class MyMediaScraper @Inject constructor(
             ?: job.ids["imdb"]?.let { tmdb.find(it, "imdb_id", tv) }
             ?: job.ids["tvdb"]?.let { tmdb.find(it, "tvdb_id", tv) }
         if (tmdbId != null) {
-            fetch(job.owner, job.id, tmdbId, job.language, keepLocal = job.source == MatchSource.NFO || job.source == MatchSource.KODI, manual = false)
-            return MatchState.MATCHED
+            try {
+                fetch(job.owner, job.id, tmdbId, job.language, keepLocal = job.source == MatchSource.NFO || job.source == MatchSource.KODI, manual = false)
+                return MatchState.MATCHED
+            } catch (_: TmdbFailure.NotFound) {
+                // An id TMDB no longer knows (merged, deleted, mistyped in an NFO): search by title instead.
+            }
         }
         val hits = (if (tv) tmdb.searchShows(job.title, job.year, job.language) else tmdb.searchMovies(job.title, job.year, job.language))
             .ifEmpty { if (job.year != null) (if (tv) tmdb.searchShows(job.title, null, job.language) else tmdb.searchMovies(job.title, null, job.language)) else emptyList() }
@@ -144,20 +148,26 @@ class MyMediaScraper @Inject constructor(
             val body = tmdb.movie(tmdbId, language)
             val meta = movieMetadata(body, language)
             db.write { database ->
+                // Merged into another entry or removed meanwhile: nothing to write.
+                if (database.longValue("SELECT id FROM movie WHERE id=?", args(id)) == null) return@write
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
                 MyMediaWatchedMemory.restoreMatched(database, owner, id)
+                // A second file of a film already in the library: one entry with two versions.
+                if (!manual) MyMediaWriter.mergeDuplicateMovie(database, id)
             }
         } else {
             val body = tmdb.show(tmdbId, language)
             val meta = showMetadata(body, language)
-            db.write { database ->
+            val exists = db.write { database ->
+                if (database.longValue("SELECT id FROM show WHERE id=?", args(id)) == null) return@write false
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
                 database.update("episode", values("match_state" to MatchState.MATCHED.key), "show_id=?", args(id))
                 MyMediaWatchedMemory.restoreMatched(database, owner, id)
+                true
             }
-            refreshSeasons(id, tmdbId, language, keepLocal)
+            if (exists) refreshSeasons(id, tmdbId, language, keepLocal)
         }
     }
 

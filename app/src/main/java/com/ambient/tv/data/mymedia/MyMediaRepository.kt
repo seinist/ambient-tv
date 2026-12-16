@@ -418,6 +418,9 @@ class MyMediaRepository @Inject constructor(
         return item?.let(::remember)
     }
 
+    /** Registered stream URL → part number of a stacked movie, for [updateProgress]. */
+    private val streamParts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     private data class FileRow(val id: Long, val sourceId: String, val path: String, val name: String, val state: String, val role: String, val part: Int, val facts: String?)
 
     private suspend fun movieDetail(id: Long, streams: Boolean): MediaItem? {
@@ -568,6 +571,10 @@ class MyMediaRepository @Inject constructor(
         val streamFacts = facts.streams
         val source = files.sources().firstOrNull { it.id == file.sourceId }
         val url = if (streams && source != null) server.register(source.id, FilePaths.mime(file.name)) { access.open(source, file.path) } else null
+        if (url != null && file.role == "part") {
+            if (streamParts.size > MAX_STREAM_PARTS) streamParts.clear()
+            streamParts[url] = file.part
+        }
         val subtitles = if (source == null) emptyList() else {
             val entries = facts.subtitles.map { path -> FileEntry(source.id, path, path.substringAfterLast('/').substringAfterLast(':'), false) }
             entries.flatMap { entry ->
@@ -683,8 +690,12 @@ class MyMediaRepository @Inject constructor(
 
     // ---- progress -----------------------------------------------------------------------------
 
-    /** Playback position from the player; watched from 94 % or at the end, as for Files. */
-    suspend fun updateProgress(ratingKey: String, positionMs: Long, durationMs: Long, ended: Boolean): Result<Unit> = suspendResult {
+    /**
+     * Playback position from the player; watched from 94 % or at the end, as for Files. [streamUrl]
+     * tells which part of a stacked movie plays, so reports after 94 % of one part only move on to
+     * the next part once, and the movie counts as watched only at the end of its last part.
+     */
+    suspend fun updateProgress(ratingKey: String, positionMs: Long, durationMs: Long, ended: Boolean, streamUrl: String? = null): Result<Unit> = suspendResult {
         val parsed = MyMediaKeys.parse(ratingKey) ?: return@suspendResult
         val owner = ownerOf(parsed.kind) ?: return@suspendResult
         db.write { database ->
@@ -694,8 +705,9 @@ class MyMediaRepository @Inject constructor(
             }
             val duration = durationMs.takeIf { it > 0 } ?: current?.get(1) ?: 0L
             val finished = ended || (duration > 0 && positionMs >= duration * WATCHED_FRACTION)
-            val part = current?.get(2)?.toInt() ?: 1
             val parts = if (owner == MyMediaDatabase.MOVIE) database.longValue("SELECT COUNT(*) FROM movie_file WHERE movie_id=? AND role='part'", args(parsed.id))?.toInt() ?: 0 else 0
+            // The part on screen; without a known stream the stored one (it is what the detail page started).
+            val part = (streamUrl?.let(streamParts::get) ?: current?.get(2)?.toInt() ?: 1).coerceIn(1, maxOf(1, parts))
             val (position, nextPart, plays) = when {
                 finished && parts > 1 && part < parts -> Triple(0L, part + 1, current?.get(3)?.toInt() ?: 0)
                 finished -> Triple(0L, 1, (current?.get(3)?.toInt() ?: 0) + 1)
@@ -793,6 +805,7 @@ class MyMediaRepository @Inject constructor(
     companion object {
         private const val PAGE = 200
         private const val REVIVE_TIMEOUT_MS = 8_000L
+        private const val MAX_STREAM_PARTS = 500
         private const val ON_DECK = 40
         private const val SIMILAR = 20
         private const val SEARCH = 60

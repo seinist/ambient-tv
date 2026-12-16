@@ -33,6 +33,7 @@ data class MyMediaBackupData(
 class MyMediaBackup @Inject constructor(
     private val db: MyMediaDatabase,
     private val settings: MyMediaSettings,
+    private val work: dagger.Lazy<MyMediaWork>? = null,
 ) {
     /** Null when My Media was never set up. Runs on the caller's (background) thread. */
     fun export(): MyMediaBackupData? {
@@ -104,6 +105,8 @@ class MyMediaBackup @Inject constructor(
                 }
             }
         }
+        // A first library from a backup: the updates (start, source online, interval) begin without a restart.
+        work?.get()?.start()
     }
 
     private fun needsImport(data: MyMediaBackupData, knownSources: Set<String>): Boolean = db.readBlocking { database ->

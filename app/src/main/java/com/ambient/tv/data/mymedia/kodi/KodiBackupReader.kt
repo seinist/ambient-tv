@@ -52,6 +52,14 @@ sealed class KodiBackup {
     /** One file by its home-relative path ("userdata/Thumbnails/a/abcdef12.jpg"); null when absent. */
     abstract suspend fun readOne(homePath: String, maxBytes: Int): ByteArray?
 
+    /** [relative] below [target]; a name that would lead outside it ("..", a manifest's odd path) is refused. */
+    protected fun inside(target: File, relative: String): File {
+        val base = target.canonicalFile
+        val file = File(base, relative).canonicalFile
+        require(file.path.startsWith(base.path + File.separator)) { "Path outside the backup folder" }
+        return file
+    }
+
     /** Releases an open archive; folders hold nothing open. */
     open fun close() = Unit
 
@@ -78,7 +86,7 @@ sealed class KodiBackup {
             walk { home, entry ->
                 if (!wanted(home)) return@walk
                 require(entry.size <= maxBytes) { "File too large: ${entry.name}" }
-                val file = File(target, home).apply { parentFile?.mkdirs() }
+                val file = inside(target, home).apply { parentFile?.mkdirs() }
                 copy(entry.path, file)
                 out += home
             }
@@ -179,7 +187,7 @@ sealed class KodiBackup {
                 val original = originalHome(entry) ?: home
                 if (!wanted(original)) continue
                 require(entry.size <= maxBytes) { "File too large: ${entry.name}" }
-                val file = File(target, original).apply { parentFile?.mkdirs() }
+                val file = inside(target, original).apply { parentFile?.mkdirs() }
                 runInterruptible(Dispatchers.IO) { zip.open(entry).use { input -> file.outputStream().use { input.copyTo(it, 256 * 1024) } } }
                 out += original
             }

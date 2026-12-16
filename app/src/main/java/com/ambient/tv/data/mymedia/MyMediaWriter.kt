@@ -139,6 +139,31 @@ internal object MyMediaWriter {
         return null
     }
 
+    /**
+     * Two entries of one library recognized as the same movie (two files of one film without NFO, both
+     * matched to one TMDB id): the newer single-file entry becomes a further version of the older one
+     * (plan section 4), its watch state moves along when the older has none. Stacks and entries the
+     * user matched by hand stay apart. Returns the id that remains.
+     */
+    fun mergeDuplicateMovie(db: SQLiteDatabase, movieId: Long): Long {
+        val tmdb = externalIds(db, MyMediaDatabase.MOVIE, movieId)["tmdb"] ?: return movieId
+        val libraryId = db.longValue("SELECT library_id FROM movie WHERE id=?", args(movieId)) ?: return movieId
+        val other = db.longValue("""SELECT e.owner_id FROM external_id e JOIN movie o ON o.id=e.owner_id
+            WHERE e.owner_type='movie' AND e.provider='tmdb' AND e.value=? AND o.library_id=? AND o.id<>? ORDER BY o.id LIMIT 1""",
+            args(tmdb, libraryId, movieId)) ?: return movieId
+        val keep = minOf(movieId, other)
+        val drop = maxOf(movieId, other)
+        val manual = db.longValue("SELECT COUNT(*) FROM movie WHERE id IN (?, ?) AND match_source='manual'", args(keep, drop)) ?: 0L
+        val dropFiles = db.longValue("SELECT COUNT(*) FROM movie_file WHERE movie_id=? AND role<>'extra'", args(drop)) ?: 0L
+        if (manual > 0 || dropFiles != 1L) return movieId
+        db.execSQL("""UPDATE OR IGNORE movie_file SET movie_id=?, role=CASE WHEN role='extra' THEN 'extra' ELSE 'version' END,
+            label=COALESCE(label, (SELECT name FROM media_file f WHERE f.id=movie_file.file_id)) WHERE movie_id=?""", arrayOf<Any?>(keep, drop))
+        db.execSQL("UPDATE OR IGNORE play_state SET owner_id=? WHERE owner_type='movie' AND owner_id=?", arrayOf<Any?>(keep, drop))
+        db.deleteOwnerData(MyMediaDatabase.MOVIE, drop)
+        db.delete("movie", "id=?", args(drop))
+        return keep
+    }
+
     private fun replaceNames(db: SQLiteDatabase, table: String, link: String, column: String, ownerType: String, ownerId: Long,
                              names: List<String>, overwrite: Boolean) {
         val existing = db.longValue("SELECT COUNT(*) FROM $link WHERE owner_type=? AND owner_id=?", args(ownerType, ownerId)) ?: 0

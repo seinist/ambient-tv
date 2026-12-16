@@ -158,9 +158,10 @@ class KodiImportViewModel @Inject constructor(
             mutable.update { it.copy(step = KodiStep.ANALYZING, error = null) }
             try {
                 backup?.close()
-                val opened = analyzer.open(source, candidate)
+                // Copying, opening and reading Kodi's databases happens off the main thread.
+                val opened = withContext(Dispatchers.IO) { analyzer.open(source, candidate) }
                 backup = opened
-                val analysis = analyzer.analyse(opened)
+                val analysis = withContext(Dispatchers.IO) { analyzer.analyse(opened) }
                 showAnalysis(analysis)
             } catch (error: CancellationException) {
                 throw error
@@ -176,7 +177,7 @@ class KodiImportViewModel @Inject constructor(
         job?.cancel()
         job = viewModelScope.launch {
             mutable.update { it.copy(step = KodiStep.ANALYZING) }
-            runCatching { analyzer.analyse(opened, profileId) }
+            runCatching { withContext(Dispatchers.IO) { analyzer.analyse(opened, profileId) } }
                 .onSuccess { showAnalysis(it) }
                 .onFailure { error -> if (error is CancellationException) throw error; mutable.update { it.copy(step = KodiStep.SUMMARY, error = context.getString(R.string.kodi_error_unreadable)) } }
         }
@@ -232,12 +233,24 @@ class KodiImportViewModel @Inject constructor(
     /** Remaps every root after a source was created or chosen. */
     private fun remap() {
         val analysis = mutable.value.analysis ?: return
-        val mapper = mapper(analysis)
-        mutable.update { state -> state.copy(sources = files.sources(), roots = state.roots.map { row ->
-            val target = row.target?.takeIf { target -> files.sources().any { it.id == target.sourceId } } ?: if (row.root.unsupported == null) mapper.map(row.root.kodiPath) else null
-            if (target == row.target) row else row.copy(target = target, reachable = null)
-        }) }
-        sample()
+        viewModelScope.launch {
+            // Host names are compared by address: name lookups stay off the main thread.
+            val sources = files.sources()
+            val rows = mutable.value.roots
+            val targets = withContext(Dispatchers.IO) {
+                val mapper = mapper(analysis)
+                rows.map { row ->
+                    row.target?.takeIf { target -> sources.any { it.id == target.sourceId } }
+                        ?: if (row.root.unsupported == null) mapper.map(row.root.kodiPath) else null
+                }
+            }
+            mutable.update { state -> state.copy(sources = sources, roots = state.roots.map { row ->
+                val index = rows.indexOfFirst { it.root.kodiPath == row.root.kodiPath }
+                val target = if (index >= 0) targets[index] else row.target
+                if (target == row.target) row else row.copy(target = target, reachable = null)
+            }) }
+            sample()
+        }
     }
 
     fun setUseCredentials(value: Boolean) = mutable.update { it.copy(useCredentials = value) }
@@ -270,12 +283,20 @@ class KodiImportViewModel @Inject constructor(
             val volume = (KodiPathMapper.treeRoot(source) ?: access.root(source)).substringBefore(':')
             volume + ":" + (KodiPaths.androidVolume(kodiPath)?.second ?: url?.path).orEmpty().trim('/')
         } else when (url?.scheme) {
-            "smb" -> url?.afterShare.orEmpty().trim('/').removePrefix(source.rootPath.trim('/')).trim('/')
+            "smb" -> below(url?.afterShare.orEmpty().trim('/'), source.rootPath.trim('/'))
             null -> KodiPaths.androidVolume(kodiPath)?.second.orEmpty().trim('/')
-            else -> url?.path.orEmpty().trim('/').removePrefix(source.share.trim('/')).trim('/')
+            else -> below(url?.path.orEmpty().trim('/'), source.share.trim('/'))
         }
         mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = KodiPathMapper.Target(source.id, path), reachable = null) else it }) }
         sample()
+    }
+
+    /** [path] relative to [prefix] by whole folder names ("Media2" is not below "Media"); unchanged when not below. */
+    private fun below(path: String, prefix: String): String = when {
+        prefix.isEmpty() -> path
+        path.equals(prefix, ignoreCase = true) -> ""
+        path.startsWith("$prefix/", ignoreCase = true) -> path.substring(prefix.length + 1)
+        else -> path
     }
 
     fun skip(row: KodiRootRow) = mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = null, reachable = null) else it }) }
@@ -299,14 +320,17 @@ class KodiImportViewModel @Inject constructor(
                 val decisions = state.roots.associate { it.root.kodiPath to it.target }
                 var result: KodiVideoImporter.Summary? = null
                 if (!analysis.blocking) {
-                    result = video.import(analysis, state.roots.map { it.root }, decisions, mapper, state.options) { progress ->
-                        mutable.update { it.copy(progress = context.getString(
-                            if (progress.phase == 1) R.string.kodi_progress_metadata else R.string.kodi_progress_images, progress.done, progress.total)) }
+                    // Off the main thread: Kodi's databases are opened and host names looked up here.
+                    result = withContext(Dispatchers.IO) {
+                        video.import(analysis, state.roots.map { it.root }, decisions, mapper, state.options) { progress ->
+                            mutable.update { it.copy(progress = context.getString(
+                                if (progress.phase == 1) R.string.kodi_progress_metadata else R.string.kodi_progress_images, progress.done, progress.total)) }
+                        }
                     }
                 }
                 val musicResult = if (state.importMusic && analysis.musicDb != null) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_music)) }
-                    runCatching { music.import(analysis, mapper, state.options.replace, decisions) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatching { withContext(Dispatchers.IO) { music.import(analysis, mapper, state.options.replace, decisions) } }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 } else null
                 val gamesResult = if (state.importGames) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_games)) }

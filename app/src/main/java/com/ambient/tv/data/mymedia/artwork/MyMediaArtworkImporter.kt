@@ -31,6 +31,18 @@ class MyMediaArtworkImporter @Inject constructor(
     data class Progress(val done: Int, val total: Int)
 
     suspend fun run(onProgress: (Progress) -> Unit = {}): Int {
+        // Stored pictures whose file went (storage cleared by Android, an interrupted cleanup) load again from their origin.
+        val lost = db.read { database ->
+            database.list("SELECT owner_type, owner_id, kind, ref, origin FROM artwork WHERE ref_type='stored' AND origin IS NOT NULL AND origin<>ref") {
+                listOf(it.getString(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4))
+            }
+        }.filter { !store.exists(it[3]) }
+        if (lost.isNotEmpty()) db.write { database ->
+            lost.forEach { (owner, id, kind, ref, origin) ->
+                database.update("artwork", values("ref_type" to if (origin.startsWith("http")) "remote" else "sidecar", "ref" to origin),
+                    "owner_type=? AND owner_id=? AND kind=? AND ref=?", args(owner, id, kind, ref))
+            }
+        }
         val kinds = buildList {
             add("poster"); add("logo")
             if (settings.storeEpisodeThumbs) add("thumb")
@@ -93,12 +105,13 @@ class MyMediaArtworkImporter @Inject constructor(
 
     /** Settings › Storage: delete the stored pictures; their origins stay, so they come back when needed. */
     suspend fun clear(): Long {
-        db.write { database ->
+        // Pictures without a place to load them from again (frames from Kodi's cache) are kept.
+        val keep = db.write { database ->
             database.execSQL("""UPDATE artwork SET ref_type=CASE WHEN origin LIKE 'http%' THEN 'remote' ELSE 'sidecar' END, ref=origin
                 WHERE ref_type='stored' AND origin IS NOT NULL AND origin<>ref""")
-            database.execSQL("DELETE FROM artwork WHERE ref_type='stored'")
+            database.list("SELECT ref FROM artwork WHERE ref_type='stored'") { it.getString(0) }.toSet()
         }
-        return store.clear()
+        return store.prune(keep)
     }
 
     /** Stored files no row names any more (after a cleanup or a new picture). */

@@ -251,9 +251,13 @@ class SidebarViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             // Library changes (and the first library) arrive with the database revision.
-            myMediaDatabase.revision.map {
-                if (!myMediaDatabase.exists()) emptyList() else myMedia.getLibrarySections().getOrDefault(myMedia.cachedLibrarySections().orEmpty())
-            }.distinctUntilChanged().collect { sections -> _uiState.update { it.copy(myMediaSections = sections) } }
+            // A scan bumps the revision for every entry: read the libraries once things settle.
+            myMediaDatabase.revision.collectLatest { revision ->
+                if (revision > 0) delay(500)
+                val sections = if (!myMediaDatabase.exists()) emptyList()
+                    else myMedia.getLibrarySections().getOrDefault(myMedia.cachedLibrarySections().orEmpty())
+                _uiState.update { if (it.myMediaSections == sections) it else it.copy(myMediaSections = sections) }
+            }
         }
         viewModelScope.launch {
             tvheadendRepository.hbbtvChanges.collect {

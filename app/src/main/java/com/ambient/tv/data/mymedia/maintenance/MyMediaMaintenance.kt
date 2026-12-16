@@ -38,7 +38,8 @@ class MetadataChecker @Inject constructor(
 ) {
     suspend fun run(runningShows: Boolean, missing: Boolean): Int {
         val now = System.currentTimeMillis()
-        data class Target(val owner: String, val id: Long, val tmdb: String, val language: String?, val source: MatchSource)
+        data class Target(val owner: String, val id: Long, val tmdb: String, val language: String?, val source: MatchSource,
+                          val attempts: Long = 0, val gapFill: Boolean = false)
         val targets = db.read { database ->
             val out = mutableListOf<Target>()
             if (runningShows) out += database.list("""SELECT s.id, e.value, l.language, s.match_source FROM show s JOIN library l ON l.id=s.library_id
@@ -48,12 +49,12 @@ class MetadataChecker @Inject constructor(
                 Target(MyMediaDatabase.SHOW, it.getLong(0), it.getString(1), it.getString(2), MatchSource.of(it.getString(3)))
             }
             if (missing) listOf(MyMediaDatabase.MOVIE, MyMediaDatabase.SHOW).forEach { owner ->
-                out += database.list("""SELECT o.id, e.value, l.language, o.match_source FROM $owner o JOIN library l ON l.id=o.library_id
+                out += database.list("""SELECT o.id, e.value, l.language, o.match_source, o.scrape_attempts FROM $owner o JOIN library l ON l.id=o.library_id
                     JOIN external_id e ON e.owner_type='$owner' AND e.owner_id=o.id AND e.provider='tmdb'
                     WHERE o.match_state='matched' AND o.scrape_attempts<$MAX_ATTEMPTS AND (o.next_scrape_at IS NULL OR o.next_scrape_at<=?)
                     AND (o.summary IS NULL OR NOT EXISTS(SELECT 1 FROM artwork a WHERE a.owner_type='$owner' AND a.owner_id=o.id AND a.kind='poster'))
                     AND (o.scraped_at IS NULL OR o.scraped_at<?) LIMIT 200""", args(now, now - MISSING_INTERVAL_MS)) {
-                    Target(owner, it.getLong(0), it.getString(1), it.getString(2), MatchSource.of(it.getString(3)))
+                    Target(owner, it.getLong(0), it.getString(1), it.getString(2), MatchSource.of(it.getString(3)), it.getLong(4), gapFill = true)
                 }
             }
             out.distinctBy { it.owner to it.id }
@@ -64,6 +65,11 @@ class MetadataChecker @Inject constructor(
             try {
                 scraper.fetch(target.owner, target.id, target.tmdb, MyMediaScraper.language(target.language),
                     keepLocal = target.source != MatchSource.TMDB, manual = target.source == MatchSource.MANUAL)
+                // TMDB answered but may simply have no poster or text: count the try, so it stops after a few.
+                if (target.gapFill) db.write { database ->
+                    database.update(target.owner, values("scrape_attempts" to target.attempts + 1,
+                        "next_scrape_at" to System.currentTimeMillis() + (target.attempts + 1) * MISSING_INTERVAL_MS), "id=?", args(target.id))
+                }
                 done++
             } catch (error: CancellationException) {
                 throw error
@@ -206,7 +212,11 @@ class LibraryCleaner @Inject constructor(
     suspend fun clean(preview: Preview): Int {
         var removed = 0
         db.write { database ->
-            preview.fileIds.forEach { (libraryId, ids) ->
+            preview.fileIds.forEach { (libraryId, listed) ->
+                // A file a scan found again since the preview stays.
+                val ids = listed.chunked(400).flatMap { chunk ->
+                    database.list("SELECT id FROM media_file WHERE state='missing' AND id IN (${chunk.joinToString(",")})") { it.getLong(0) }
+                }
                 MyMediaRemoval.removeFiles(database, libraryId, ids, rememberWatched = settings.rememberWatched)
                 removed += ids.size
             }
