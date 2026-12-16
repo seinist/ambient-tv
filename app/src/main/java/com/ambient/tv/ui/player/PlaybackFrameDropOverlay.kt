@@ -464,7 +464,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                     else if (runPoints.size > 1) {
                         val line = androidx.compose.ui.graphics.Path().apply { addMonotoneRun(runPoints) }
                         val area = androidx.compose.ui.graphics.Path().apply {
-                            addPath(line)
+                            addMonotoneRun(runPoints)
                             lineTo(runPoints.last().x, bottom)
                             lineTo(runPoints.first().x, bottom)
                             close()
