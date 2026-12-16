@@ -14,12 +14,14 @@ import javax.inject.Singleton
 class MyMediaLibraries @Inject constructor(
     private val db: MyMediaDatabase,
     private val preferences: com.ambient.tv.data.local.AppPreferences,
+    private val settings: MyMediaSettings,
 ) {
 
     /** The first library brings My Media's rows to Home, like signing in to a server does. */
     fun addDefaultHomeRows() {
         val system = com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MY_MEDIA
-        if (preferences.homeRows.any { it.system == system }) return
+        if (settings.homeRowsOffered || preferences.homeRows.any { it.system == system }) return
+        settings.homeRowsOffered = true
         preferences.homeRows = preferences.homeRows + listOf(
             com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_CONTINUE),
             com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_RECENT),

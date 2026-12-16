@@ -107,6 +107,11 @@ class MyMediaSettings @Inject constructor(@ApplicationContext context: Context) 
     private val _changes = MutableStateFlow(0)
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
+    /** The default Home rows were offered once; rows the user removed later are not added again. */
+    var homeRowsOffered: Boolean
+        get() = prefs.getBoolean("home_rows_offered", false)
+        set(value) { prefs.edit().putBoolean("home_rows_offered", value).apply() }
+
     private fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
     private fun set(key: String, value: Boolean) { prefs.edit().putBoolean(key, value).apply(); _changes.value++ }
 

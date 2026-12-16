@@ -29,11 +29,28 @@ class SeekableZip private constructor(private val media: SeekableMedia, val entr
                 return count
             }
         }
-        return when (entry.method) {
+        val content = when (entry.method) {
             0 -> raw
             8 -> java.util.zip.InflaterInputStream(raw, java.util.zip.Inflater(true), 64 * 1024)
             else -> throw java.io.IOException("Unsupported ZIP method ${entry.method}")
         }
+        return Bounded(content, entry.size)
+    }
+
+    /** Never more than the size the directory states: an entry that inflates beyond it is refused. */
+    private class Bounded(private val input: InputStream, private val limit: Long) : InputStream() {
+        private var count = 0L
+        override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) <= 0) -1 else it[0].toInt() and 0xFF }
+        override fun read(target: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            val n = input.read(target, offset, length)
+            if (n > 0) {
+                count += n
+                if (count > limit) throw java.io.IOException("ZIP entry larger than stated")
+            }
+            return n
+        }
+        override fun close() = input.close()
     }
 
     override fun close() = media.close()
@@ -61,7 +78,7 @@ class SeekableZip private constructor(private val media: SeekableMedia, val entr
                 }
                 require(cdSize in 0..(64L * 1024 * 1024) && count in 0..2_000_000L) { "ZIP directory too large" }
                 val cd = read(media, cdOffset, cdSize.toInt())
-                val entries = ArrayList<Entry>(count.toInt())
+                val entries = ArrayList<Entry>(count.coerceAtMost(100_000L).toInt())
                 var p = 0
                 while (p + 46 <= cd.size && le32(cd, p) == 0x02014b50L) {
                     val method = le16(cd, p + 10)
