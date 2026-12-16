@@ -8,6 +8,7 @@ publish     Uploads the app release, the language packs and every changed engine
             (CORES_SIGNING_KEY only exists on GitHub) and publish everything together.
             Nothing becomes public unless every part was uploaded, verified and signed.
             Re-running continues: existing drafts are completed, never duplicated.
+reserve     The engine modules' version: the ID of a GitHub run of this commit, as for the GitHub build.
 check       Used by the finalize workflow: the drafts it is about to publish are complete.
 """
 import argparse
@@ -31,6 +32,7 @@ APP_TAG = re.compile(r"v[0-9][0-9A-Za-z._+-]{0,63}")
 LANG_RELEASE = re.compile(r"lang-packs-[0-9a-f]{12}")
 SHA = re.compile(r"[0-9a-f]{40}")
 FINALIZE_WORKFLOW = "finalize-release.yml"
+RELEASE_ID_WORKFLOW = "release-id.yml"
 
 # Network failures that a later attempt can fix; anything else (bad input, missing rights,
 # verification errors) fails at once.
@@ -75,6 +77,54 @@ def releases(repo):
         if len(rows) < 100:
             return found
     raise RuntimeError("Release history exceeds the bounded search")
+
+
+def dispatch(repo, sha, workflow, inputs, *, sleep=time.sleep, now=None):
+    """Starts a workflow on main and returns the ID of exactly that run."""
+    now = now or (lambda: datetime.datetime.now(datetime.timezone.utc))
+    started = now() - datetime.timedelta(seconds=30)
+    known = {row["databaseId"] for row in recent_runs(repo, workflow)}
+    command = ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", "main"]
+    for key, value in inputs.items():
+        command += ["-f", f"{key}={value}"]
+    run(command)
+    for _ in range(60):
+        fresh = [row for row in recent_runs(repo, workflow) if row["databaseId"] not in known and row["headSha"] == sha
+                 and datetime.datetime.fromisoformat(row["createdAt"].replace("Z", "+00:00")) >= started]
+        if fresh:
+            return str(min(fresh, key=lambda row: row["databaseId"])["databaseId"])
+        sleep(5)
+    raise SystemExit(f"{workflow} did not start; run the command again.")
+
+
+def recent_runs(repo, workflow):
+    return json.loads(run(["gh", "run", "list", "--repo", repo, "--workflow", workflow, "--event", "workflow_dispatch",
+                           "--limit", "20", "--json", "databaseId,createdAt,headSha"]))
+
+
+def wait_for(repo, run_id):
+    """The run's conclusion. Watching only reads: a dropped connection re-attaches instead of failing."""
+    for _ in range(240):
+        subprocess.run(["gh", "run", "watch", run_id, "--repo", repo, "--exit-status", "--interval", "15"], cwd=ROOT,
+                       stdout=subprocess.DEVNULL if not sys.stdout.isatty() else None)
+        state = gh_json(f"repos/{repo}/actions/runs/{run_id}")
+        if state.get("status") == "completed":
+            return state.get("conclusion")
+        time.sleep(10)
+    raise SystemExit(f"Run {run_id} is still running; check it on GitHub (drafts stay private until it succeeds).")
+
+
+def reserve(args):
+    """The modules' version: a GitHub run of this main commit, like a "Build release" run's ID.
+
+    Local and GitHub-built modules so share one rising sequence (a later GitHub build is newer),
+    and their tags and notes look the same (modules-<module>-v<run ID>)."""
+    if not SHA.fullmatch(args.sha):
+        raise SystemExit("Invalid commit")
+    run_id = dispatch(args.repo, args.sha, RELEASE_ID_WORKFLOW, {"commit": args.sha})
+    if wait_for(args.repo, run_id) != "success":
+        raise SystemExit(f"Release ID run {run_id} failed: is {args.sha[:9]} still the head of main?")
+    print(run_id)
 
 
 # ---------------------------------------------------------------- module candidates
@@ -257,40 +307,15 @@ def publish(args):
         files = sorted(p for p in candidate.iterdir() if p.name != "manifest.json.sig")
         if ensure_draft(repo, existing, module_tag, files,
                         ["--target", sha, "--title", f"System library: {module}", "--latest=false",
-                         "--notes", f"Optional native module from the release build of Ambient TV {label}."], sha):
+                         "--notes", f"Reviewed optional native module. Full APK build run: {modules['runId']}."], sha):
             verify_draft(repo, module_tag, sha, files)
             module_tags.append(module_tag)
 
     print("\n==> Finalize on GitHub: sign module catalogs, then publish everything together", flush=True)
-    started = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=30)
-    run(["gh", "workflow", "run", FINALIZE_WORKFLOW, "--repo", repo, "--ref", "main",
-         "-f", f"app_tag={tag}", "-f", f"commit={sha}", "-f", f"modules={' '.join(module_tags)}",
-         "-f", f"lang_release={lang_draft}"])
-    run_id = None
-    for _ in range(60):
-        rows = json.loads(run(["gh", "run", "list", "--repo", repo, "--workflow", FINALIZE_WORKFLOW,
-                               "--event", "workflow_dispatch", "--limit", "10",
-                               "--json", "databaseId,createdAt,headSha"]))
-        fresh = [row for row in rows if row["headSha"] == sha and
-                 datetime.datetime.fromisoformat(row["createdAt"].replace("Z", "+00:00")) >= started]
-        if fresh:
-            run_id = str(min(fresh, key=lambda row: row["createdAt"])["databaseId"])
-            break
-        time.sleep(5)
-    if run_id is None:
-        raise SystemExit("The finalize workflow did not start; run ./build.sh full-release-publish again.")
+    run_id = dispatch(repo, sha, FINALIZE_WORKFLOW, {"app_tag": tag, "commit": sha, "modules": " ".join(module_tags),
+                                                     "lang_release": lang_draft})
     print(f"Finalize run: https://github.com/{repo}/actions/runs/{run_id}", flush=True)
-    # Watching only reads; a dropped connection re-attaches instead of failing the release.
-    for attempt in range(6):
-        status = subprocess.run(["gh", "run", "watch", run_id, "--repo", repo, "--exit-status", "--interval", "15"],
-                                cwd=ROOT).returncode
-        conclusion = gh_json(f"repos/{repo}/actions/runs/{run_id}")
-        if conclusion.get("status") == "completed":
-            break
-        time.sleep(10)
-    if conclusion.get("status") != "completed":
-        raise SystemExit(f"Finalize run {run_id} is still running; check it on GitHub (drafts stay private until it succeeds).")
-    if conclusion.get("conclusion") != "success":
+    if wait_for(repo, run_id) != "success":
         raise SystemExit("Finalize failed: nothing new is public. Fix the cause, then ./build.sh full-release-publish.")
     if not lang_draft:
         print(f"\n==> Refreshing the public {lang_release}", flush=True)
@@ -359,6 +384,9 @@ def main():
     cand.add_argument("--run-id", required=True)
     cand.add_argument("--aapt2", type=Path, required=True)
     cand.add_argument("--apksigner", type=Path, required=True)
+    res = sub.add_parser("reserve")
+    res.add_argument("--repo", required=True)
+    res.add_argument("--sha", required=True)
     pub = sub.add_parser("publish")
     pub.add_argument("--dir", type=Path, required=True)
     pub.add_argument("--repo", required=True)
@@ -370,7 +398,7 @@ def main():
     chk.add_argument("--lang-release", default="")
     chk.add_argument("--github-output", default="")
     args = parser.parse_args()
-    {"candidates": candidates, "publish": publish, "check": check}[args.action](args)
+    {"candidates": candidates, "reserve": reserve, "publish": publish, "check": check}[args.action](args)
 
 
 if __name__ == "__main__":

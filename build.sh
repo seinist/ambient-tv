@@ -1595,8 +1595,11 @@ full_release() {
     label="${label#ambient-tv-full-arm64-}"
 
     log "Stage 4/6: engine modules from the Full APKs"
+    # Versioned like the GitHub build's modules: by a GitHub run of this commit (release-id.yml).
     local run_id
-    run_id="$(python3 -c 'import time; print(int(time.time() * 1000))')"
+    run_id="$(python3 "$ROOT_DIR/scripts/full_release.py" reserve --repo seinist/ambient-tv --sha "$sha")" ||
+        fail "No release ID from GitHub (network, or main moved during the build)."
+    [[ "$run_id" =~ ^[1-9][0-9]{0,17}$ ]] || fail "Unexpected release ID: $run_id"
     # Same order as the GitHub release build: the Moonlight sources sit in the Full dist while
     # the module candidates are made, then go to the app release as one archive.
     python3 "$ROOT_DIR/scripts/package_moonlight_sources.py" --dist "$FULL_RELEASE_DIR/full" ||

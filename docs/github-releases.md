@@ -85,11 +85,17 @@ Baut auf einem sauberen, gepushten `main` (HEAD = `origin/main`) in `dist/full-r
 1. vier Full- und vier Modular-APKs mit derselben Version und Signatur, geprüft mit
    `verify_paired_apk_release.py`, dazu `update.json`, `update-modular.json` und die
    Moonlight-Quellen;
-2. die Engine-Module aus genau diesen Full-APKs (`modules-<modul>-v<lauf-id>`, Lauf-ID
-   in Millisekunden). Nur Module, die sich gegenüber dem letzten veröffentlichten
-   Stand geändert haben, werden veröffentlicht. SmartTube bleibt gesperrt (J2V8-Herkunft);
-   Spotify nur mit `SPOTIFY_NATIVE=1`;
+2. die Engine-Module aus genau diesen Full-APKs. Nur Module, die sich gegenüber dem letzten
+   veröffentlichten Stand geändert haben, werden veröffentlicht. SmartTube bleibt gesperrt
+   (J2V8-Herkunft); Spotify nur mit `SPOTIFY_NATIVE=1`;
 3. alle Sprachpakete, signiert mit dem Release-Schlüssel.
+
+Auf GitHub sieht das Ergebnis genauso aus wie beim Build im Browser (**Build release** +
+**System modules** + **Language packs**): App-Release `v<version>` („Ambient TV <version>“,
+Latest), ein Release pro geänderter Engine `modules-<modul>-v<lauf-id>` („System library:
+<modul>“) und die Sprachpakete `lang-packs-<katalog>` („Language packs – <datum>“). Die
+Lauf-ID ist wie dort die ID eines GitHub-Laufs dieses Commits (Workflow **Release build ID**),
+lokale und auf GitHub gebaute Module zählen also in derselben Reihenfolge.
 
 Danach lädt der Befehl alles als **Entwürfe** hoch und startet den Workflow
 **Finalize full release**. Dieser prüft jeden Entwurf, signiert die Modulkataloge mit

@@ -52,6 +52,28 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(3, runner.call_count)
 
 
+class DispatchTests(unittest.TestCase):
+    def test_dispatch_returns_the_run_it_started(self):
+        now = full_release.datetime.datetime(2026, 12, 16, 18, 0, tzinfo=full_release.datetime.timezone.utc)
+        old = {"databaseId": 100, "createdAt": "2026-12-16T17:59:50Z", "headSha": SHA}
+        other = {"databaseId": 102, "createdAt": "2026-12-16T18:00:05Z", "headSha": "b" * 40}
+        mine = {"databaseId": 101, "createdAt": "2026-12-16T18:00:03Z", "headSha": SHA}
+        listings = [[old], [old], [old, other, mine]]
+        commands = []
+        def fake_run(command, **kwargs):
+            commands.append(command)
+            if command[:3] == ["gh", "run", "list"]:
+                return json.dumps(listings.pop(0))
+            return ""
+        with mock.patch.object(full_release, "run", side_effect=fake_run):
+            run_id = full_release.dispatch("o/r", SHA, "release-id.yml", {"commit": SHA},
+                                           sleep=lambda _: None, now=lambda: now)
+        self.assertEqual("101", run_id)
+        started = next(c for c in commands if c[:3] == ["gh", "workflow", "run"])
+        self.assertEqual(["-f", f"commit={SHA}"], started[-2:])
+        self.assertIn("main", started)
+
+
 class ModuleSelectionTests(unittest.TestCase):
     def apk(self, root, *libs):
         path = Path(root) / "ambient-tv-full-arm64-1.0.1.apk"
