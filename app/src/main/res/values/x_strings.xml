@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Following</string>
     <string name="x_section_for_you">For you</string>
-    <string name="x_section_bookmarks">Bookmarks</string>
-    <string name="x_section_likes">Likes</string>
+    <string name="x_section_videos">Videos</string>
     <string name="x_section_accounts">Accounts</string>
     <string name="x_unofficial_notice">Unofficial client. Ambient TV reads X like x.com\'s own website does, with your account\'s session. X does not allow this; the account used here can be restricted or suspended. A second account is recommended. Ambient TV only reads: it never posts, likes or follows.</string>
     <string name="settings_x_enable">Show X</string>
-    <string name="settings_x_enable_hint">Videos and GIFs from the accounts you follow, your bookmarks and likes</string>
+    <string name="settings_x_enable_hint">Videos and GIFs from For you and the accounts you follow</string>
     <string name="settings_page_x_hint">Videos from X as a media library</string>
     <string name="x_account">X account</string>
     <string name="x_signed_in_as">Signed in as %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X currently does not offer this list here.</string>
     <string name="x_empty">No videos here yet</string>
     <string name="x_load_more">Load more</string>
-    <string name="setup_desc_x">Videos and GIFs from X: following, bookmarks, likes and accounts. Unofficial, read-only.</string>
+    <string name="setup_desc_x">Videos and GIFs from X: for you, following, videos and accounts. Unofficial, read-only.</string>
     <string name="x_post_text">Post</string>
     <string name="x_qr_sign_in">Sign in with phone</string>
     <string name="x_sign_in_on_device">Sign in on the TV</string>

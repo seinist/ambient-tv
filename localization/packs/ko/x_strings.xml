@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">팔로잉</string>
     <string name="x_section_for_you">추천</string>
-    <string name="x_section_bookmarks">북마크</string>
-    <string name="x_section_likes">마음에 들어요</string>
+    <string name="x_section_videos">동영상</string>
     <string name="x_section_accounts">계정</string>
     <string name="x_unofficial_notice">비공식 클라이언트입니다. Ambient TV는 계정의 세션으로 x.com 웹사이트와 같은 방식으로 X를 읽습니다. X는 이를 허용하지 않으므로 사용하는 계정이 제한되거나 정지될 수 있습니다. 보조 계정 사용을 권장합니다. Ambient TV는 읽기만 하며 게시, 마음에 들어요, 팔로우를 하지 않습니다.</string>
     <string name="settings_x_enable">X 표시</string>
-    <string name="settings_x_enable_hint">팔로우한 계정, 북마크, 마음에 들어요의 동영상과 GIF</string>
+    <string name="settings_x_enable_hint">추천 및 팔로우한 계정의 동영상과 GIF</string>
     <string name="settings_page_x_hint">X 동영상을 미디어 라이브러리로</string>
     <string name="x_account">X 계정</string>
     <string name="x_signed_in_as">%1$s(으)로 로그인됨</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X가 현재 이 목록을 여기서 제공하지 않습니다.</string>
     <string name="x_empty">아직 동영상이 없습니다</string>
     <string name="x_load_more">더 불러오기</string>
-    <string name="setup_desc_x">X의 동영상과 GIF: 팔로잉, 북마크, 마음에 들어요, 계정. 비공식, 읽기 전용.</string>
+    <string name="setup_desc_x">X의 동영상과 GIF: 추천, 팔로잉, 동영상, 계정. 비공식, 읽기 전용.</string>
     <string name="x_post_text">게시물</string>
     <string name="x_qr_sign_in">휴대폰으로 로그인</string>
     <string name="x_sign_in_on_device">TV에서 로그인</string>

@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Seguindo</string>
     <string name="x_section_for_you">Para você</string>
-    <string name="x_section_bookmarks">Itens salvos</string>
-    <string name="x_section_likes">Curtidas</string>
+    <string name="x_section_videos">Vídeos</string>
     <string name="x_section_accounts">Contas</string>
     <string name="x_unofficial_notice">Cliente não oficial. O Ambient TV lê o X como o site x.com, com a sessão da sua conta. O X não permite isso; a conta usada pode ser restringida ou suspensa. Recomenda-se uma segunda conta. O Ambient TV apenas lê: nunca publica, curte ou segue.</string>
     <string name="settings_x_enable">Mostrar X</string>
-    <string name="settings_x_enable_hint">Vídeos e GIFs das contas que você segue, dos seus itens salvos e curtidas</string>
+    <string name="settings_x_enable_hint">Vídeos e GIFs de Para você e das contas que você segue</string>
     <string name="settings_page_x_hint">Vídeos do X como biblioteca de mídia</string>
     <string name="x_account">Conta do X</string>
     <string name="x_signed_in_as">Conectado como %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">O X não oferece esta lista aqui no momento.</string>
     <string name="x_empty">Ainda não há vídeos aqui</string>
     <string name="x_load_more">Carregar mais</string>
-    <string name="setup_desc_x">Vídeos e GIFs do X: seguindo, itens salvos, curtidas e contas. Não oficial, somente leitura.</string>
+    <string name="setup_desc_x">Vídeos e GIFs do X: para você, seguindo, vídeos e contas. Não oficial, somente leitura.</string>
     <string name="x_post_text">Post</string>
     <string name="x_qr_sign_in">Entrar com o celular</string>
     <string name="x_sign_in_on_device">Entrar na TV</string>

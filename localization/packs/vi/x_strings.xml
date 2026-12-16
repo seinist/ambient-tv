@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Đang theo dõi</string>
     <string name="x_section_for_you">Dành cho bạn</string>
-    <string name="x_section_bookmarks">Dấu trang</string>
-    <string name="x_section_likes">Lượt thích</string>
+    <string name="x_section_videos">Video</string>
     <string name="x_section_accounts">Tài khoản</string>
     <string name="x_unofficial_notice">Ứng dụng không chính thức. Ambient TV đọc X giống trang web x.com, bằng phiên đăng nhập của tài khoản bạn. X không cho phép điều này; tài khoản được dùng có thể bị hạn chế hoặc tạm ngưng. Nên dùng tài khoản phụ. Ambient TV chỉ đọc: không bao giờ đăng bài, thích hay theo dõi.</string>
     <string name="settings_x_enable">Hiển thị X</string>
-    <string name="settings_x_enable_hint">Video và GIF từ tài khoản bạn theo dõi, dấu trang và lượt thích</string>
+    <string name="settings_x_enable_hint">Video và GIF từ Dành cho bạn và tài khoản bạn theo dõi</string>
     <string name="settings_page_x_hint">Video từ X làm thư viện phương tiện</string>
     <string name="x_account">Tài khoản X</string>
     <string name="x_signed_in_as">Đã đăng nhập là %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X hiện không cung cấp danh sách này ở đây.</string>
     <string name="x_empty">Chưa có video ở đây</string>
     <string name="x_load_more">Tải thêm</string>
-    <string name="setup_desc_x">Video và GIF từ X: đang theo dõi, dấu trang, lượt thích và tài khoản. Không chính thức, chỉ đọc.</string>
+    <string name="setup_desc_x">Video và GIF từ X: dành cho bạn, đang theo dõi, video và tài khoản. Không chính thức, chỉ đọc.</string>
     <string name="x_post_text">Bài đăng</string>
     <string name="x_qr_sign_in">Đăng nhập bằng điện thoại</string>
     <string name="x_sign_in_on_device">Đăng nhập trên TV</string>

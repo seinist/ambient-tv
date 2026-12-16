@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Sledované</string>
     <string name="x_section_for_you">Pro vás</string>
-    <string name="x_section_bookmarks">Záložky</string>
-    <string name="x_section_likes">To se mi líbí</string>
+    <string name="x_section_videos">Videa</string>
     <string name="x_section_accounts">Účty</string>
     <string name="x_unofficial_notice">Neoficiální klient. Ambient TV čte X stejně jako web x.com, s relací vašeho účtu. X to nepovoluje; použitý účet může být omezen nebo pozastaven. Doporučujeme druhý účet. Ambient TV pouze čte: nikdy nepublikuje, nedává To se mi líbí ani nesleduje.</string>
     <string name="settings_x_enable">Zobrazit X</string>
-    <string name="settings_x_enable_hint">Videa a GIFy ze sledovaných účtů, záložek a označení To se mi líbí</string>
+    <string name="settings_x_enable_hint">Videa a GIFy z Pro vás a ze sledovaných účtů</string>
     <string name="settings_page_x_hint">Videa z X jako knihovna médií</string>
     <string name="x_account">Účet X</string>
     <string name="x_signed_in_as">Přihlášeno jako %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X tento seznam zde momentálně nenabízí.</string>
     <string name="x_empty">Zatím tu nejsou žádná videa</string>
     <string name="x_load_more">Načíst další</string>
-    <string name="setup_desc_x">Videa a GIFy z X: sledované, záložky, To se mi líbí a účty. Neoficiální, jen pro čtení.</string>
+    <string name="setup_desc_x">Videa a GIFy z X: pro vás, sledované, videa a účty. Neoficiální, jen pro čtení.</string>
     <string name="x_post_text">Příspěvek</string>
     <string name="x_qr_sign_in">Přihlásit telefonem</string>
     <string name="x_sign_in_on_device">Přihlásit na TV</string>
