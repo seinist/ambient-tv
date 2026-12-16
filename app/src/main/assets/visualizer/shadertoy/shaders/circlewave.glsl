@@ -15,6 +15,9 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     vec3 wave = vec3(0.0);
     const int n = 60;
+    // Ambient TV (ARM): the waves reach at most 0.3 + 4/640 from the centre (sound <= 1);
+    // pixels beyond skip the 60 samples. Same picture.
+    if ( uv.y < 0.3 + 4.0/640.0 )
     for ( int i=0; i < n; i++ )
     {
 /*		float u = uv.x*255.0;

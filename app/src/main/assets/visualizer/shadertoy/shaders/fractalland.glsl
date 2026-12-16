@@ -132,13 +132,14 @@ vec3 raymarch(in vec3 from, in vec3 dir)
     vec3 p, norm;
     float d=100.;
     float totdist=0.;
+    // Ambient TV (ARM): leave the march once it hit or left the scene instead of idling
+    // through the remaining steps. Same picture.
     for (int i=0; i<RAY_STEPS; i++) {
-	if (d>det && totdist<25.0) {
-	    p=from+totdist*dir;
-	    d=de(p);
-	    det=detail*exp(.13*totdist);
-	    totdist+=d; 
-	}
+	if (!(d>det && totdist<25.0)) break;
+	p=from+totdist*dir;
+	d=de(p);
+	det=detail*exp(.13*totdist);
+	totdist+=d;
     }
     vec3 col=vec3(0.);
     p-=(det-d)*dir;

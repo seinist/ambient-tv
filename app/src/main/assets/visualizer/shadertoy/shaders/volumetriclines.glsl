@@ -43,39 +43,52 @@ vec3 distanceRaySegment( in vec3 ro, in vec3 rd, vec3 pa, vec3 pb )
 }
 
 
+// Ambient TV (ARM): everything that depends only on the segment index (its end points, colour
+// and audio level) is the same for every pixel; it is computed incrementally here (one new
+// hash per noise cell instead of two per segment, colour by rotation). Same picture.
 vec3 castRay( vec3 ro, vec3 rd, float linesSpeed )
 {
     vec3 col = vec3(0.0);
-    
-	
-    float mindist = 10000.0;
+
     vec3 p = vec3(0.2);
     float h = 0.0;
-    float rad = 0.04 + 0.15*freqs[0];
-    float mint = 0.0;
+    float drift = linesSpeed*0.015*iTime;
+    float cell = -1.0e9;
+    vec3 n0 = vec3(0.0), n1 = vec3(0.0);
+    // lcol = 0.6 + 0.4*sin(a + phase), a advancing by 10*6.2831/128 per segment.
+    const float da = 10.0*6.2831/128.0;
+    vec3 s = sin( vec3(0.0,0.6,0.9) ), c = cos( vec3(0.0,0.6,0.9) );
+    float cd = cos(da), sd = sin(da);
     for( int i=0; i<128; i++ )
     {
-	vec3 op = p;
-	
-	op = p;
-	p  = 1.25*1.0*normalize(snoise3( 64.0*h + linesSpeed*0.015*iTime ));
-	
-	vec3 dis = distanceRaySegment( ro, rd, op, p );
-	
-	vec3 lcol = 0.6 + 0.4*sin( 10.0*6.2831*h + vec3(0.0,0.6,0.9) );
-	
-	float m = pow( texture( iChannel0, vec2(h*0.5,0.25) ).x, 2.0 )*(1.0+2.0*h);
-	
-	float f = 1.0 - 4.0*dis.z*(1.0-dis.z);
-	float width = 1240.0 - 1000.0*f;
-	width *= 0.25;
-	float ff = 1.0*exp(-0.06*dis.y*dis.y*dis.y);
-	ff *= m;
-	col += 0.3*lcol*exp( -0.3*width*dis.x*dis.x )*ff;
-	col += 0.5*lcol*exp( -8.0*width*dis.x*dis.x )*ff;
-	h += 1.0/128.0;
-    }
+        vec3 op = p;
+        float x = 64.0*h + drift;
+        float fl = floor(x);
+        if( fl != cell )
+        {
+            n0 = (fl == cell + 1.0) ? n1 : hash3(fl);
+            n1 = hash3(fl + 1.0);
+            cell = fl;
+        }
+        float f = x - fl;
+        f = f*f*(3.0-2.0*f);
+        p = 1.25*normalize( -1.0 + 2.0*mix( n0, n1, f ) );
 
+        vec3 lcol = 0.6 + 0.4*s;
+        vec3 ns = s*cd + c*sd;
+        c = c*cd - s*sd;
+        s = ns;
+
+        float a = texture( iChannel0, vec2(h*0.5,0.25) ).x;
+        float m = a*a*(1.0+2.0*h);
+        vec3 dis = distanceRaySegment( ro, rd, op, p );
+        float fw = 1.0 - 4.0*dis.z*(1.0-dis.z);
+        float width = 0.25*(1240.0 - 1000.0*fw);
+        float ff = exp(-0.06*dis.y*dis.y*dis.y)*m;
+        float d2 = width*dis.x*dis.x;
+        col += lcol*ff*(0.3*exp( -0.3*d2 ) + 0.5*exp( -8.0*d2 ));
+        h += 1.0/128.0;
+    }
 
     return col;
 }
@@ -90,33 +103,36 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     vec2 mo = iMouse.xy/iResolution.xy;
 	 
     float time = iTime;
+    // Ambient TV: the choreography follows iq's original song and fades to black at its end
+    // (228 s). With any other music it loops, so a locked preset never stays black.
+    float songTime = mod( iChannelTime[0], 228.0 );
 
 
-    for( int i=0; i<16; i++ )
-        freqs[i] = clamp( 1.9*pow( texture( iChannel0, vec2( 0.05 + 0.5*float(i)/16.0, 0.25 ) ).x, 3.0 ), 0.0, 1.0 );
+    // Only freqs[1] is used: one audio fetch instead of sixteen.
+    freqs[1] = clamp( 1.9*pow( texture( iChannel0, vec2( 0.05 + 0.5*1.0/16.0, 0.25 ) ).x, 3.0 ), 0.0, 1.0 );
     
     // camera	
     vec3 ta = vec3( 0.0, 0.0, 0.0 );
 
-float isFast = smoothstep( 35.8, 35.81, iChannelTime[0] );
-    isFast  -= smoothstep( 61.8, 61.81, iChannelTime[0] );
-    isFast  += smoothstep( 78.0, 78.01, iChannelTime[0] );
-    isFast  -= smoothstep(103.0,103.01, iChannelTime[0] );
-    isFast  += smoothstep(140.0,140.01, iChannelTime[0] );
-    isFast  -= smoothstep(204.0,204.01, iChannelTime[0] );
+float isFast = smoothstep( 35.8, 35.81, songTime );
+    isFast  -= smoothstep( 61.8, 61.81, songTime );
+    isFast  += smoothstep( 78.0, 78.01, songTime );
+    isFast  -= smoothstep(103.0,103.01, songTime );
+    isFast  += smoothstep(140.0,140.01, songTime );
+    isFast  -= smoothstep(204.0,204.01, songTime );
     
     float camSpeed = 1.0 + 40.0*isFast;	
 
 
-    float beat = floor( max((iChannelTime[0]-35.7+0.4)/0.81,0.0) );
+    float beat = floor( max((songTime-35.7+0.4)/0.81,0.0) );
     time += beat*10.0*isFast;
     camSpeed *= mix( 1.0, sign(sin( beat*1.0 )), isFast );
 
     
-float linesSpeed =  smoothstep( 22.7, 22.71, iChannelTime[0] );	
-      linesSpeed -= smoothstep( 61.8, 61.81, iChannelTime[0] );
-      linesSpeed += smoothstep( 78.0, 78.01, iChannelTime[0] );
-      linesSpeed -= smoothstep(140.0,140.01, iChannelTime[0] );
+float linesSpeed =  smoothstep( 22.7, 22.71, songTime );	
+      linesSpeed -= smoothstep( 61.8, 61.81, songTime );
+      linesSpeed += smoothstep( 78.0, 78.01, songTime );
+      linesSpeed -= smoothstep(140.0,140.01, songTime );
 
     
     ta  = 0.2*vec3( cos(0.1*time), 0.0*sin(0.1*time), sin(0.07*time) );
@@ -131,8 +147,8 @@ float linesSpeed =  smoothstep( 22.7, 22.71, iChannelTime[0] );
     vec3 cv = normalize( cross(cu,cw) );
     vec3 rd = normalize( p.x*cu + p.y*cv + 1.2*cw );
 
-    float curve  = smoothstep( 61.8, 71.0, iChannelTime[0] );
-          curve -= smoothstep(103.0,113.0, iChannelTime[0] );
+    float curve  = smoothstep( 61.8, 71.0, songTime );
+          curve -= smoothstep(103.0,113.0, songTime );
     rd.xy += curve*0.025*vec2( sin(34.0*q.y), cos(34.0*q.x) );
     rd = normalize(rd);
     
@@ -144,10 +160,10 @@ float linesSpeed =  smoothstep( 22.7, 22.71, iChannelTime[0] );
 
 
     // fade to black
-    col *= 1.0 - smoothstep(218.0,228.00, iChannelTime[0] );
-    col *=       smoothstep(  0.0,  4.00, iChannelTime[0] );
-    if( iChannelTime[0]>61.8 && iChannelTime[0]<65.0 )
-    col *= vec3(1.0)*clamp( (iChannelTime[0]-61.8)/(65.0-61.8), 0.0, 1.0 );
+    col *= 1.0 - smoothstep(218.0,228.00, songTime );
+    col *=       smoothstep(  0.0,  4.00, songTime );
+    if( songTime>61.8 && songTime<65.0 )
+    col *= vec3(1.0)*clamp( (songTime-61.8)/(65.0-61.8), 0.0, 1.0 );
    
 
     col *= 0.15+0.85*pow( 16.0*q.x*q.y*(1.0-q.x)*(1.0-q.y), 0.15 );

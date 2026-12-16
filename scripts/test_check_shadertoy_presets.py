@@ -18,7 +18,7 @@ class ShadertoyPresetsTest(unittest.TestCase):
 
     def preset(self, **extra):
         return {"id": "a", "name": "A", "author": "x", "shader": "shaders/a.glsl",
-                "channels": ["audio", "", "", ""], "license": "MIT", **extra}
+                "channels": ["audio", "", "", ""], "license": "MIT", "load": 2, **extra}
 
     def test_shipped_presets_are_valid(self):
         self.assertGreaterEqual(len(check.validate_list()), 29)
@@ -32,6 +32,7 @@ class ShadertoyPresetsTest(unittest.TestCase):
         cases = [
             ([self.preset(channels=["audio", "textures/t.png", "", ""])], {"shaders/a.glsl": b"x"}),
             ([self.preset(license="GPL")], {"shaders/a.glsl": b"x"}),
+            ([self.preset(load=7)], {"shaders/a.glsl": b"x"}),
             ([self.preset()], {"shaders/a.glsl": b"x", "shaders/b.glsl": b"y"}),
             ([self.preset(channels=["../x", "", "", ""])], {"shaders/a.glsl": b"x"}),
             ([self.preset(), self.preset()], {"shaders/a.glsl": b"x"}),

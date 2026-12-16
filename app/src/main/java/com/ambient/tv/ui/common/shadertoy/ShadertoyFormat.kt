@@ -61,6 +61,7 @@ object ShadertoyFormat {
                         author = entry.string("author").orEmpty(),
                         license = entry.string("license"),
                         shadertoyId = entry.string("shadertoy")?.takeIf(::isShadertoyId),
+                        load = entry.int("load")?.coerceIn(1, 4) ?: 2,
                     ),
                     shader = shader,
                     channels = channels,
@@ -146,6 +147,8 @@ object ShadertoyFormat {
                 author = info.string("username").orEmpty(),
                 license = licenseIn(code),
                 shadertoyId = id,
+                // Unmeasured: multipass shaders start one step lower.
+                load = if (spec.passes.size > 1) 3 else 2,
             ),
             description = info.string("description").orEmpty(),
             spec = spec,

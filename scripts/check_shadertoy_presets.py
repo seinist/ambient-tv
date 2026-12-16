@@ -43,6 +43,8 @@ def validate_list(root=PRESETS):
         seen.add(pid)
         if not preset.get("name") or preset.get("license") not in LICENSES:
             raise ValueError(f"{pid}: name and a known license required")
+        if preset.get("load") not in (1, 2, 3, 4):
+            raise ValueError(f"{pid}: load 1-4 required (scripts/shadertoy_preset_bench.py)")
         shader = root / preset.get("shader", "")
         if not shader.is_file() or shader.suffix != ".glsl":
             raise ValueError(f"{pid}: shader file missing")

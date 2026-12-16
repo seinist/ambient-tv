@@ -55,47 +55,40 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     
     vec3 final_color = vec3( 0.0 );
     float final_density = 0.0;
+    // Ambient TV (ARM): the loudness under this pixel's column is the same for every particle,
+    // so it is read once instead of 128 times; mix(fract(p), fract(p), x) is fract(p); a
+    // particle farther than 0.78 radii adds nothing (the field is zero there), so its colour
+    // is only read when it reaches the pixel. Same picture.
+    float velintensity = texture(iChannel1, vec2(1.0+uv.x,0)).r;
+    vec2 velbase = vec2( .003*-velintensity ) - vec2(2.0);
     for ( int i = 0; i < 128; i++ ) {
 	vec4 noise  = texture( iChannel0, vec2( float( i ) + 0.5, 0.5 ) / 256.0 );
-	vec4 noise2 = texture( iChannel0, vec2( float( i ) + 0.5, 9.5 ) / 256.0 );
-	
-	
-	//sound loudness to intensity
-	float velintensity = texture(iChannel1, vec2(1.0+uv.x,0)).r;
-	
+
 	// velocity
-	vec2 vel = -abs(noise.xy) * 3.0 +vec2( .003*-velintensity )-vec2(2.0);
-	vel*=-.5;
-	
+	vec2 vel = (-abs(noise.xy) * 3.0 + velbase) * -.5;
+
 	// center
-	vec2 pos = noise.xy;
-	pos += iChannelTime[1] * vel * 0.2;
-	pos = mix( fract( pos ),fract( pos ), mod( floor( pos ), 2.0 ) );
-	
+	vec2 pos = fract( noise.xy + iChannelTime[1] * vel * 0.2 );
+
 	//sound loudness to intensity
 	float intensity = texture(iChannel1, vec2(pos.y,0)).r;
-	
+
 	// remap to screen
 	pos = ( pos * 2.0 - 1.0 ) * ratio;
-	
-	
-	
+
 	// radius
 	float radius = clamp( noise.w, 0.3, 0.8 );
 	radius *= 3.*intensity;
-	//radius += 0.5;
 	radius *= radius * 0.4;
 	radius = clamp(radius, MIN_SIZE*abs(-pos.x), REACT_INTENSITY);
-	
-	// color
-	vec3 color = noise2.xyz;
-	
+
 	// density
 	float density = field( uv, pos, radius );
-
-	// accumulate
-	final_density += density;		
-	final_color += density * color;
+	if ( density > 0.0 ) {
+	    vec3 color = textureLod( iChannel0, vec2( float( i ) + 0.5, 9.5 ) / 256.0, 0.0 ).xyz;
+	    final_density += density;
+	    final_color += density * color;
+	}
     }
 
     final_density = clamp( final_density - 0.1, 0.0, 1.0 );

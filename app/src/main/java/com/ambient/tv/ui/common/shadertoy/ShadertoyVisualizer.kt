@@ -108,7 +108,8 @@ fun ShadertoyVisualizer(
         }
         if (browser.failedKey == key) browser.failedKey = null
         prepared.set(PreparedShader(key, spec, id))
-        if (currentBrowser.value.resolutionKey == ShadertoyResolution.AUTO) renderLines = adaptive.start(key, currentMaxLines.value)
+        if (currentBrowser.value.resolutionKey == ShadertoyResolution.AUTO)
+            renderLines = adaptive.start(key, currentMaxLines.value, browser.preset(key)?.load ?: 2)
         glView?.requestRender()
     }
 
@@ -139,7 +140,9 @@ fun ShadertoyVisualizer(
     }
 
     LaunchedEffect(autoResolution, maxLines) {
-        renderLines = if (autoResolution) adaptive.start(browser.currentKey ?: "", maxLines) else maxLines
+        renderLines = if (autoResolution) {
+            adaptive.start(browser.currentKey ?: "", maxLines, browser.preset(browser.currentKey)?.load ?: 2)
+        } else maxLines
     }
     LaunchedEffect(renderLines) { browser.renderLines = renderLines }
 

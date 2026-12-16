@@ -14,7 +14,8 @@
         ""
       ],
       "shadertoy": "Mlj3WV",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "audioeclipse",
@@ -28,7 +29,8 @@
         ""
       ],
       "shadertoy": "MdsXWM",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 2
     },
     {
       "id": "audioreaktive",
@@ -42,7 +44,8 @@
         ""
       ],
       "shadertoy": "XssGRj",
-      "license": "CC BY-SA 3.0"
+      "license": "CC BY-SA 3.0",
+      "load": 1
     },
     {
       "id": "audiovisual",
@@ -56,7 +59,8 @@
         ""
       ],
       "shadertoy": "MsBSzw",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 2
     },
     {
       "id": "beatingcircles",
@@ -70,7 +74,8 @@
         ""
       ],
       "shadertoy": "4d23Ww",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "bpm",
@@ -84,7 +89,8 @@
         ""
       ],
       "shadertoy": "ldB3D1",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "circlewave",
@@ -98,7 +104,8 @@
         ""
       ],
       "shadertoy": "Xsf3WB",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "circuits",
@@ -112,7 +119,8 @@
         ""
       ],
       "shadertoy": "XlX3Rj",
-      "license": "MIT"
+      "license": "MIT",
+      "load": 2
     },
     {
       "id": "coloredbars",
@@ -126,7 +134,8 @@
         ""
       ],
       "shadertoy": "XsBXW1",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "cubescape",
@@ -140,7 +149,8 @@
         ""
       ],
       "shadertoy": "Msl3Rr",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "dancingmetalights",
@@ -154,7 +164,8 @@
         ""
       ],
       "shadertoy": "XdfGRH",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "discotunnel",
@@ -168,7 +179,8 @@
         ""
       ],
       "shadertoy": "lsBSRR",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "electricpulse",
@@ -182,7 +194,8 @@
         ""
       ],
       "shadertoy": "llj3WV",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "fractalland",
@@ -196,7 +209,8 @@
         ""
       ],
       "shadertoy": "XsBXWt",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "gameboy",
@@ -210,7 +224,8 @@
         ""
       ],
       "shadertoy": "XdlGzr",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "input",
@@ -224,7 +239,8 @@
         ""
       ],
       "shadertoy": "Xds3Rr",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "io",
@@ -238,7 +254,8 @@
         ""
       ],
       "shadertoy": "XsfGDS",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 3
     },
     {
       "id": "kaleidoscopevisualizer",
@@ -252,7 +269,8 @@
         ""
       ],
       "shadertoy": "ldsXWn",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 4
     },
     {
       "id": "ledspectrum",
@@ -266,7 +284,8 @@
         ""
       ],
       "shadertoy": "Msl3zr",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "polarbeats",
@@ -280,7 +299,8 @@
         ""
       ],
       "shadertoy": "4dBXRz",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "simplicitygalaxy",
@@ -294,7 +314,8 @@
         ""
       ],
       "shadertoy": "MslGWN",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 2
     },
     {
       "id": "soundflower",
@@ -308,7 +329,8 @@
         ""
       ],
       "shadertoy": "Msf3Dn",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "soundsinuswave",
@@ -322,7 +344,8 @@
         ""
       ],
       "shadertoy": "XsX3zS",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "spectrometer",
@@ -336,7 +359,8 @@
         ""
       ],
       "shadertoy": null,
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "symmetricalsound",
@@ -350,7 +374,8 @@
         ""
       ],
       "shadertoy": "MdlSzB",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "twistedrings",
@@ -364,7 +389,8 @@
         ""
       ],
       "shadertoy": "Xtj3DW",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "undulantspectre",
@@ -378,7 +404,8 @@
         ""
       ],
       "shadertoy": "XsjGz3",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 1
     },
     {
       "id": "volumetriclines",
@@ -392,7 +419,8 @@
         ""
       ],
       "shadertoy": "4slGz4",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 4
     },
     {
       "id": "wavesremix",
@@ -406,7 +434,9 @@
         ""
       ],
       "shadertoy": "4ljGD1",
-      "license": "CC BY-NC-SA 3.0"
+      "license": "CC BY-NC-SA 3.0",
+      "load": 2
     }
-  ]
+  ],
+  "loadNote": "load 1-4: relative GPU cost per pixel (scripts/shadertoy_preset_bench.py); Auto starts lighter presets at more lines"
 }

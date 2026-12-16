@@ -17,6 +17,7 @@ class ShadertoyFormatTest {
         assertEquals(29, presets.size)
         presets.forEach { entry ->
             assertTrue(entry.preset.key.startsWith(ShadertoyPreset.BUILT_IN_PREFIX))
+            assertTrue(entry.preset.load in 1..4)
             assertTrue(asset(entry.shader).isFile)
             val spec = ShadertoyFormat.builtInSpec(entry, "void mainImage(out vec4 c, in vec2 p) { c = vec4(1.0); }")
             assertEquals(1, spec.passes.size)

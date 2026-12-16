@@ -14,6 +14,14 @@ object ShadertoyResolution {
     /** Steps of the automatic choice, from cheapest. */
     internal val autoSteps = listOf(360, 450, 540, 720, 900, 1080)
     internal const val AUTO_START = 540
+
+    /** First Auto size for a preset of [load] 1 (light) to 4 (heavy), before it is measured. */
+    internal fun autoStart(load: Int): Int = when (load) {
+        1 -> 720
+        3 -> 450
+        4 -> 360
+        else -> AUTO_START
+    }
     private const val THROTTLED_LINES = 540
 
     fun normalize(key: String?): String = key?.takeIf { it in keys } ?: AUTO
@@ -68,15 +76,18 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
     private var raisedAt = 0L
     @Volatile private var holdUntil = 0L
 
-    /** Starts a shader: [maxLines] is the display/performance limit. Returns its first size. */
+    /**
+     * Starts a shader: [maxLines] is the display/performance limit, [load] its measured cost class.
+     * Returns its first size.
+     */
     @Synchronized
-    fun start(presetKey: String, maxLines: Int): Int {
+    fun start(presetKey: String, maxLines: Int, load: Int = 2): Int {
         key = presetKey
         steps = ShadertoyResolution.autoSteps.filter { it <= maxLines }.ifEmpty { listOf(maxLines) }
         ceiling = Int.MAX_VALUE
         raisedAt = 0L
         lines = memory[presetKey]?.let { remembered -> steps.lastOrNull { it <= remembered } }
-            ?: steps.lastOrNull { it <= ShadertoyResolution.AUTO_START } ?: steps.first()
+            ?: steps.lastOrNull { it <= ShadertoyResolution.autoStart(load) } ?: steps.first()
         resetTiming()
         return lines
     }

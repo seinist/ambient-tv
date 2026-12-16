@@ -6,7 +6,15 @@ Audio-reactive Shadertoy programs, as curated by Kodi's Shadertoy visualization
 collection. Unless a shader states another license, Shadertoy's default applies:
 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). These files are
 not part of Ambient TV's own CC0 dedication. Kodi's copies may carry small adaptations for its
-renderer; Ambient TV compiles them unchanged as GLSL ES 3.00.
+renderer.
+
+Ambient TV adapted these shaders for mobile (ARM) GPUs; each change is marked
+"Ambient TV" in the code and is shared under the shader's own license:
+Audio Eclipse, Circle Wave, Fractal Land, Kaleidoscope Visualizer and Demo - Volumetric
+Lines compute per-pixel-invariant work once and stop loops early, with the same picture;
+Circuits and Cubescape take fewer supersamples when HW_PERFORMANCE is 0 (Shadertoy's mobile
+setting), and Demo - Volumetric Lines loops its song choreography instead of staying black
+after 228 seconds.
 
 | Shader | Author | Shadertoy | License |
 |---|---|---|---|

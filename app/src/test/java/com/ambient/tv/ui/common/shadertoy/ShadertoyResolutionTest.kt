@@ -43,5 +43,8 @@ class ShadertoyResolutionTest {
         // The same shader starts where it settled.
         assertEquals(540, ShadertoyAdaptiveResolution(memory).start("a", 1080))
         assertEquals(360, ShadertoyAdaptiveResolution(memory).start("b", 360))
+        // Unmeasured presets start by their cost class.
+        assertEquals(720, ShadertoyAdaptiveResolution(memory).start("light", 1080, load = 1))
+        assertEquals(360, ShadertoyAdaptiveResolution(memory).start("heavy", 1080, load = 4))
     }
 }

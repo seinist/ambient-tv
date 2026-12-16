@@ -5,7 +5,14 @@
 
 //---------------------------------
 
+// Ambient TV (ARM): Shadertoy's HW_PERFORMANCE 0 means a mobile GPU. The 2x2 supersampling
+// quadruples the work per pixel; the visualizer's own render size (Auto) spends that budget
+// on resolution instead.
+#if HW_PERFORMANCE==0
+#define ANTIALIAS 1
+#else
 #define ANTIALIAS 2
+#endif
 
 float hash( float n ) { return fract(sin(n)*13.5453123); }
 
@@ -41,7 +48,8 @@ vec3 mapH( in vec2 pos )
     f += freqs[2] * clamp(1.0 - abs(id-0.60)/0.30, 0.0, 1.0 );
     f += freqs[3] * clamp(1.0 - abs(id-0.80)/0.30, 0.0, 1.0 );
 
-    f = pow( clamp( f, 0.0, 1.0 ), 2.0 );
+    f = clamp( f, 0.0, 1.0 );
+    f *= f;
     float h = 2.5*f;
 
     return vec3( h, id, f );
@@ -295,20 +303,4 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     tot *= 0.2 + 0.8*pow( 16.0*q.x*q.y*(1.0-q.x)*(1.0-q.y), 0.1 );
 
     fragColor = vec4( tot, 1.0 );
-}
-
-
-void mainVR( out vec4 fragColor, in vec2 fragCoord, in vec3 fragRayOri, in vec3 fragRayDir )
-{
-    freqs[0] = texture( iChannel0, vec2( 0.01, 0.25 ) ).x;
-    freqs[1] = texture( iChannel0, vec2( 0.07, 0.25 ) ).x;
-    freqs[2] = texture( iChannel0, vec2( 0.15, 0.25 ) ).x;
-    freqs[3] = texture( iChannel0, vec2( 0.30, 0.25 ) ).x;
-
-    vec3 col = render( fragRayOri + vec3(0.0,4.0,0.0), fragRayDir );
-
-    col = pow( col, vec3(0.4545) );
-    col = pow( col, vec3(0.8,0.95,1.0) );
-
-    fragColor = vec4( col, 1.0 );
 }

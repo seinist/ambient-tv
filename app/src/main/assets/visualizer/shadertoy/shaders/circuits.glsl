@@ -11,6 +11,10 @@ float zoom = .18;
 float shape=0.;
 vec3 color=vec3(0.),randcol;
 
+// Ambient TV (ARM): the beat flash is the same for every sample of every pixel; it is read
+// once per pixel instead of 36 times.
+float beat;
+
 void formula(vec2 z, float c) {
     float minit=0.;
     float o,ot2,ot=ot2=1000.;
@@ -28,7 +32,7 @@ void formula(vec2 z, float c) {
     shape+=max(pow(max(0.,w-ot)/w,.25),circ);
     vec3 col=normalize(.1+texture(iChannel1,vec2(minit*.1)).rgb);
     color+=col*(.4+mod(minit/9.-time*10.+ot2*2.,1.)*1.6);
-    color+=vec3(1.,.7,.3)*circ*(10.-minit)*3.*smoothstep(0.,.5,.15+texture(iChannel0,vec2(.0,1.)).x-.5);
+    color+=vec3(1.,.7,.3)*circ*(10.-minit)*3.*beat;
 }
 
 
@@ -48,11 +52,21 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     float pix=.5/iResolution.x*zoom/sph;
     float dof=max(1.,(10.-mod(time,1.)/.01));
     float c=1.5+mod(floor(time),6.)*.125;
+    beat=smoothstep(0.,.5,.15+texture(iChannel0,vec2(.0,1.)).x-.5);
+#if HW_PERFORMANCE==0
+    // Mobile GPUs: 3x3 samples over the same 6x6 footprint instead of 36.
+    for (int aa=0; aa<9; aa++) {
+	vec2 aauv=floor(vec2(float(aa)/3.,mod(float(aa),3.)))*2.+.5;
+	formula(uv+aauv*pix*dof,c);
+    }
+    shape/=9.; color/=9.;
+#else
     for (int aa=0; aa<36; aa++) {
 	vec2 aauv=floor(vec2(float(aa)/6.,mod(float(aa),6.)));
 	formula(uv+aauv*pix*dof,c);
     }
     shape/=36.; color/=36.;
+#endif
     vec3 colo=mix(vec3(.15),color,shape)*(1.-length(pos))*min(1.,abs(.5-mod(time+.5,1.))*10.);	
     colo*=vec3(1.2,1.1,1.0);
     fragColor = vec4(colo,1.0);

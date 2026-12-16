@@ -64,6 +64,8 @@ data class ShadertoyPreset(
     val author: String,
     val license: String? = null,
     val shadertoyId: String? = null,
+    /** Relative GPU cost per pixel, 1 (light) to 4 (heavy): where the Auto size starts. */
+    val load: Int = 2,
 ) {
     val downloaded: Boolean get() = key.startsWith(DOWNLOADED_PREFIX)
 
