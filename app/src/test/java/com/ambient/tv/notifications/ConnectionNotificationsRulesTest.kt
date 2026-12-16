@@ -44,4 +44,26 @@ class ConnectionNotificationsRulesTest {
         val current = mapOf("a" to HostHealth.ONLINE, "b" to HostHealth.ONLINE, "c" to HostHealth.OFFLINE, "d" to HostHealth.ONLINE)
         assertEquals(setOf("a", "d"), machinesNowOnline(previous, current).toSet())
     }
+
+    @Test
+    fun eachFailedServiceKeepsItsOwnReason() {
+        assertEquals(null, groupedFailureReason(emptyList()))
+        assertEquals("HTTP 503", groupedFailureReason(listOf("Jellyfin" to "HTTP 503", "Emby" to "HTTP 503")))
+        // Log 2026-12-16: Jellyfin's 503 was shown as the reason for TVHeadend too.
+        assertEquals("Jellyfin: HTTP 503 · TVHeadend: no connection",
+            groupedFailureReason(listOf("Jellyfin" to "HTTP 503", "TVHeadend" to "no connection")))
+    }
+
+    @Test
+    fun aMachineErrorRowNamesOnlyItsFailedServices() {
+        fun entry(id: Long, notice: AppNotice) = NoticeEntry(id, notice, id, id, id)
+        val rows = connectivityRows(listOf(
+            entry(1, AppNotice("wake:mac:a", 0, systems = listOf("plex", "jellyfin", "tvheadend"),
+                phase = NoticePhase.SUCCESS, kind = NoticeKind.WAKE, machine = "mac:a")),
+            entry(2, AppNotice("connection:mac:a", 0, systems = listOf("jellyfin"),
+                phase = NoticePhase.ERROR, kind = NoticeKind.CONNECTION, machine = "mac:a")),
+        ))
+        assertEquals(listOf("jellyfin"), rows.single().notice.systems)
+        assertEquals(NoticePhase.ERROR, rows.single().notice.phase)
+    }
 }

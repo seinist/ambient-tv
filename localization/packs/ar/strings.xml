@@ -2144,6 +2144,7 @@
     <string name="notice_playback_performance">التشغيل: %1$s</string>
     <string name="notice_ui_performance">الواجهة: %1$s</string>
     <string name="notice_unreachable_reason">يتعذر الوصول: %1$s</string>
+    <string name="notice_service_not_ready_reason">يعمل لكنه غير جاهز بعد: %1$s</string>
     <string name="notification_display_changed">الشاشة: %1$s</string>
     <string name="offline_badge">غير متصل</string>
     <string name="offline_library_title">يتعذر الوصول إلى %1$s</string>

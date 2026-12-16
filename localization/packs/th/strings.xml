@@ -787,6 +787,7 @@
     <string name="notice_playback_performance">การเล่น: %1$s</string>
     <string name="notice_ui_performance">อินเทอร์เฟซ: %1$s</string>
     <string name="notice_unreachable_reason">เข้าถึงไม่ได้: %1$s</string>
+    <string name="notice_service_not_ready_reason">ทำงานอยู่ แต่ยังไม่พร้อม: %1$s</string>
     <string name="notification_display_changed">จอ: %1$s</string>
     <string name="offline_badge">ออฟไลน์</string>
     <string name="offline_library_title">เข้าถึง %1$s ไม่ได้</string>

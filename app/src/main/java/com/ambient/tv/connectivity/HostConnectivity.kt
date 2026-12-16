@@ -126,6 +126,8 @@ class HostConnectivity internal constructor(
         endpoints().filter { it.machine == machine }.mapTo(mutableSetOf(system)) { it.system }
     } ?: setOf(system)
     fun health(system: String): HostHealth = machine(system)?.let { store.current(it).health } ?: HostHealth.UNKNOWN
+    /** [system]'s machine came back a moment ago (see [HostHealthStore.recentlyRecovered]). */
+    fun recentlyRecovered(system: String): Boolean = machine(system)?.let { store.recentlyRecovered(it) } ?: false
     fun online(check: HostCheck?) {
         if (check != null) {
             store.online(check.machine)

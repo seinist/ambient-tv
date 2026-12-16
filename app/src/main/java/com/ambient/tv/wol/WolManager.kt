@@ -35,6 +35,14 @@ class WolManager @Inject constructor(
 ) {
 
     private val burstCoalescer = WakeBurstCoalescer()
+    private val wakeState = context.getSharedPreferences(WAKE_STATE_PREFS, Context.MODE_PRIVATE)
+
+    init {
+        // The app restarts itself (e.g. to activate a system library) while a wake may still run:
+        // the new process must still know that the machine was just woken, or its services that
+        // are still starting (503, refused) count as unreachable (log 2026-12-16).
+        restoreLastWakeBurst(wakeState.getLong(KEY_LAST_WAKE_BURST_AT, 0L), System.currentTimeMillis())
+    }
     /** Follow-up bursts outlive the caller's wait loop; they are tiny and end on their own. */
     private val followUps = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** Pending follow-up bursts per NIC, so an answering machine stops them at once. */
@@ -91,6 +99,7 @@ class WolManager @Inject constructor(
                 return Result.failure(notOnLocalNetwork(host))
         }
         lastWakeBurstAtMs = System.currentTimeMillis()
+        wakeState.edit().putLong(KEY_LAST_WAKE_BURST_AT, lastWakeBurstAtMs).apply()
 
         val burst: suspend () -> Result<Unit> = {
             sendMagicPacketBurst(
@@ -386,6 +395,15 @@ class WolManager @Inject constructor(
         /** Last wake burst for any system; servers answer 401 or 503 while they start up. */
         @Volatile var lastWakeBurstAtMs: Long = 0L
             internal set
+        private const val WAKE_STATE_PREFS = "ambient_wol_state"
+        private const val KEY_LAST_WAKE_BURST_AT = "last_wake_burst_at"
+
+        /** A wake sent by an earlier process of this app, still recent enough to explain a starting service. */
+        internal fun restoreLastWakeBurst(storedAtMs: Long, nowMs: Long) {
+            if (storedAtMs <= 0L || storedAtMs > nowMs) return
+            if (nowMs - storedAtMs >= com.ambient.tv.server.RECENT_WAKE_MS) return
+            if (storedAtMs > lastWakeBurstAtMs) lastWakeBurstAtMs = storedAtMs
+        }
         private const val DEFAULT_PACKET_COUNT = 3
         private const val DEFAULT_PACKET_DELAY_MS = 200L
         // Share overlapping requests, but let a later explicit retry send a fresh burst.

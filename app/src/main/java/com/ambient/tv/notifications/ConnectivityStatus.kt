@@ -127,9 +127,13 @@ internal fun connectivityRows(entries: List<NoticeEntry>): List<ConnectivityRow>
             ?: relevant.firstOrNull { it.phase == NoticePhase.WORKING }
             ?: relevant.lastOrNull { it.phase == NoticePhase.INFO }
             ?: relevant.last()
+        // The row names the services in the state it shows: an error on one service must not list
+        // its healthy siblings (an earlier wake or success notice of the same machine) as failed.
+        val shownSystems = mapped.filter { it.phase == selected.phase }.flatMap(AppNotice::systems).distinct()
+            .ifEmpty { selected.systems }
         ConnectivityRow(
             key = key,
-            notice = selected.copy(systems = mapped.flatMap(AppNotice::systems).distinct()),
+            notice = selected.copy(systems = shownSystems),
             sourceKeys = sources.mapTo(linkedSetOf(), AppNotice::key),
             cancelKey = actionableWake?.key,
             blockedBy = selected.blockedBy,

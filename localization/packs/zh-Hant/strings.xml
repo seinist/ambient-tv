@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">播放：%1$s</string>
     <string name="notice_ui_performance">介面：%1$s</string>
     <string name="notice_unreachable_reason">無法連線：%1$s</string>
+    <string name="notice_service_not_ready_reason">正在執行，但尚未就緒：%1$s</string>
     <string name="notification_display_changed">螢幕：%1$s</string>
     <string name="offline_badge">離線</string>
     <string name="offline_library_title">無法連線至 %1$s</string>

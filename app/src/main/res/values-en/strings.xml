@@ -1037,6 +1037,7 @@
     <string name="notice_failed_reason">Failed: %1$s</string>
     <string name="notice_login_failed_reason">Sign-in failed: %1$s</string>
     <string name="notice_unreachable_reason">Not reachable: %1$s</string>
+    <string name="notice_service_not_ready_reason">Running but not ready yet: %1$s</string>
     <string name="notice_home_rows_failed_reason">Some rows could not be loaded: %1$s</string>
     <string name="tvh_test_auth">Login rejected (HTTP %1$s). Check user name and password; in TVHeadend the user needs access to the web interface/API.</string>
     <string name="tvh_test_http">TVHeadend answered with HTTP %1$s. Check the address and path.</string>

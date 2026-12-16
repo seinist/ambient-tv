@@ -789,6 +789,7 @@
     <string name="notice_playback_performance">Přehrávání: %1$s</string>
     <string name="notice_ui_performance">Rozhraní: %1$s</string>
     <string name="notice_unreachable_reason">Nedostupné: %1$s</string>
+    <string name="notice_service_not_ready_reason">Běží, ale ještě není připraveno: %1$s</string>
     <string name="notification_display_changed">Displej: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s není dostupný</string>

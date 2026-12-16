@@ -27,7 +27,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 
-enum class ServerConnectionFailure { VPN }
+enum class ServerConnectionFailure {
+    VPN,
+    /** The server answered but its service is not ready (5xx, 408, 429): it runs, it is not unreachable. */
+    SERVICE_NOT_READY,
+}
 
 sealed interface ServerConnectionState {
     data object NotConfigured : ServerConnectionState
@@ -256,6 +260,7 @@ class ServerConnectionManager @Inject constructor(
                 unreachableFromHere = unreachableFromHere,
                 machine = hosts.machine("plex"),
                 sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
+                hostRecovered = { hosts.recentlyRecovered("plex") },
             )
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -274,9 +279,10 @@ class ServerConnectionManager @Inject constructor(
         val identityResult = retryTransient(wait.identityDeadlineMs) { repository.getIdentity() }
         val identity = identityResult.getOrNull()
         if (identity == null) {
-            _state.value = ServerConnectionState.Error(identityResult.exceptionOrNull()
+            val failure = identityResult.exceptionOrNull()
+            _state.value = ServerConnectionState.Error(failure
                 ?.let { com.ambient.tv.notifications.failureReasonText(context, it, "${preferences.host}:${preferences.port}") }
-                ?: context.getString(R.string.server_connection_failed))
+                ?: context.getString(R.string.server_connection_failed), failure?.let(::connectFailureCause))
             return false
         }
 

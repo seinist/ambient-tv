@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">Oynatma: %1$s</string>
     <string name="notice_ui_performance">Arayüz: %1$s</string>
     <string name="notice_unreachable_reason">Erişilemiyor: %1$s</string>
+    <string name="notice_service_not_ready_reason">Çalışıyor ancak henüz hazır değil: %1$s</string>
     <string name="notification_display_changed">Ekran: %1$s</string>
     <string name="offline_badge">Çevrimdışı</string>
     <string name="offline_library_title">%1$s erişilebilir değil</string>

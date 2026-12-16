@@ -2144,6 +2144,7 @@
     <string name="notice_playback_performance">Reproducción: %1$s</string>
     <string name="notice_ui_performance">Interfaz: %1$s</string>
     <string name="notice_unreachable_reason">No accesible: %1$s</string>
+    <string name="notice_service_not_ready_reason">En marcha, pero aún no está listo: %1$s</string>
     <string name="notification_display_changed">Pantalla: %1$s</string>
     <string name="offline_badge">Sin conexión</string>
     <string name="offline_library_title">%1$s no está accesible</string>
