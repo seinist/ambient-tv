@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Mijn media</string>
+    <string name="settings_page_my_media_hint">Je eigen film-, serie- en muziekbibliotheek uit USB- en netwerkmappen</string>
+    <string name="setup_desc_my_media">Films, series en muziek uit je eigen mappen, met posters en beschrijvingen</string>
+    <string name="my_media_intro">Mijn media maakt een bibliotheek van je mappen op USB-schijven en netwerkshares: films, series en muziek met posters, beschrijvingen en bekeken-status. Je bestanden worden alleen gelezen, nooit gewijzigd.</string>
+    <string name="my_media_episode_title">Aflevering %1$d</string>
+    <string name="my_media_specials">Specials</string>
+    <string name="my_media_season_title">Seizoen %1$d</string>
+    <string name="my_media_overview_empty">Hier staat nog niets. Nieuwe bestanden verschijnen na de volgende update.</string>
+    <string name="my_media_libraries">Bibliotheken</string>
+    <string name="my_media_add_library">Bibliotheek toevoegen</string>
+    <string name="my_media_add_folder">Map toevoegen</string>
+    <string name="my_media_add_usb">USB-schijf of apparaatmap kiezen</string>
+    <string name="my_media_network_sources_hint">Netwerkshares (SMB, NFS, WebDAV, SFTP) stel je in onder Bestanden; daarna kun je ze hier kiezen.</string>
+    <string name="my_media_choose_source">Waar staan je media?</string>
+    <string name="my_media_choose_source_for">Nog een map voor %1$s</string>
+    <string name="my_media_use_folder">Deze map gebruiken</string>
+    <string name="my_media_library_type">Soort</string>
+    <string name="my_media_library_name">Naam</string>
+    <string name="my_media_type_movies">Films</string>
+    <string name="my_media_type_shows">Series</string>
+    <string name="my_media_type_music">Muziek</string>
+    <string name="my_media_naming_hint">Ambient herkent titels aan NFO-bestanden en bestandsnamen. Goed benoemde mappen geven de beste resultaten.</string>
+    <string name="my_media_naming_movies">Het beste: één map per film, bijv. „Filmnaam (2010)/Filmnaam (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Het beste: één map per serie met seizoensmappen, bijv. „Serie/Seizoen 01/Serie S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Muziek wordt gesorteerd op audiotags; mappen per artiest en album helpen bij ontbrekende tags.</string>
+    <string name="my_media_single_show">Deze map is één serie</string>
+    <string name="my_media_single_show_hint">Voor een map met de afleveringen van één serie</string>
+    <string name="my_media_prefer_local">Lokale gegevens voorrang geven</string>
+    <string name="my_media_prefer_local_hint">NFO-bestanden en afbeeldingen in de map gaan voor gegevens van internet</string>
+    <string name="my_media_language">Taal van metadata</string>
+    <string name="my_media_language_app">Zoals de app</string>
+    <string name="my_media_library_created">Bibliotheek aangemaakt. De map wordt gelezen.</string>
+    <string name="my_media_folders">Mappen</string>
+    <string name="my_media_folder_remove">Map verwijderen</string>
+    <string name="my_media_library_remove">Bibliotheek verwijderen</string>
+    <string name="my_media_library_remove_confirm">„%1$s” uit Mijn media verwijderen? Je bestanden blijven waar ze zijn.</string>
+    <string name="my_media_update">Bijwerken</string>
+    <string name="my_media_update_now">Nu bijwerken</string>
+    <string name="my_media_cancel">Stoppen</string>
+    <string name="my_media_auto_update">Automatisch bijwerken</string>
+    <string name="my_media_auto_update_hint">Nieuwe en gewijzigde bestanden komen er vanzelf bij</string>
+    <string name="my_media_update_on_start">Bij het starten van de app</string>
+    <string name="my_media_update_on_start_hint">Zoekt kort na het starten naar nieuwe bestanden</string>
+    <string name="my_media_update_on_connect">Als een bron terug is</string>
+    <string name="my_media_update_on_connect_hint">Werkt een NAS of USB-schijf bij zodra die weer bereikbaar is</string>
+    <string name="my_media_update_interval">Regelmatig</string>
+    <string name="my_media_interval_off">Uit</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Elk %1$d uur</item>
+        <item quantity="other">Elke %1$d uur</item>
+    </plurals>
+    <string name="my_media_update_notification">Mijn media wordt bijgewerkt</string>
+    <string name="my_media_progress_idle">Up-to-date</string>
+    <string name="my_media_progress_scanning">%1$s wordt gelezen</string>
+    <string name="my_media_progress_scanning_count">%1$s wordt gelezen (%2$d van %3$d)</string>
+    <string name="my_media_progress_scraping">Informatie ophalen (%1$d van %2$d)</string>
+    <string name="my_media_progress_artwork">Afbeeldingen opslaan (%1$d van %2$d)</string>
+    <string name="my_media_progress_checking">Zoeken naar nieuwe afleveringen</string>
+    <string name="my_media_last_update">Laatste update: %1$d nieuw, %2$d ontbreken, %3$d verplaatst</string>
+    <string name="my_media_scan_ok">Gelezen</string>
+    <string name="my_media_scan_empty">Map is leeg – er is niets verwijderd</string>
+    <string name="my_media_scan_too_many_missing">Veel bestanden ontbreken – er is niets verwijderd</string>
+    <string name="my_media_scan_cancelled">Gestopt</string>
+    <string name="my_media_source_offline">Bron offline</string>
+    <string name="my_media_source_missing">Bron niet meer ingesteld</string>
+    <string name="my_media_metadata">Informatie en afbeeldingen</string>
+    <string name="my_media_auto_scrape">Informatie van TMDB ophalen</string>
+    <string name="my_media_auto_scrape_hint">Beschrijvingen, cast en posters voor herkende titels</string>
+    <string name="my_media_check_running">Lopende series controleren</string>
+    <string name="my_media_check_running_hint">Zoekt eens per dag naar informatie over nieuwe afleveringen</string>
+    <string name="my_media_fetch_missing">Ontbrekende informatie aanvullen</string>
+    <string name="my_media_fetch_missing_hint">Vult gaten zoals beschrijvingen of posters later aan</string>
+    <string name="my_media_show_unrecognized">Niet-herkende titels tonen</string>
+    <string name="my_media_show_unrecognized_hint">Toont ook bestanden die niet konden worden gekoppeld</string>
+    <string name="my_media_musicbrainz">MusicBrainz voor muziek</string>
+    <string name="my_media_musicbrainz_hint">Albumhoezen en artiestinformatie van MusicBrainz en het Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Dit product gebruikt de TMDB-API, maar wordt niet door TMDB ondersteund of gecertificeerd.</string>
+    <string name="my_media_tmdb_missing">Geen TMDB-toegang ingesteld. Herkende titels houden de informatie uit hun bestanden.</string>
+    <string name="my_media_artwork">Afbeeldingen</string>
+    <string name="my_media_store_artwork">Afbeeldingen op dit apparaat opslaan</string>
+    <string name="my_media_store_artwork_hint">Posters blijven zichtbaar als internet of een bron niet bereikbaar is</string>
+    <string name="my_media_store_episode_thumbs">Afbeeldingen van afleveringen opslaan</string>
+    <string name="my_media_store_fanart">Achtergronden opslaan</string>
+    <string name="my_media_store_fanart_hint">Grote afbeeldingen nemen meer ruimte in</string>
+    <string name="my_media_artwork_clear">Opgeslagen afbeeldingen verwijderen</string>
+    <string name="my_media_artwork_cleared">%1$s vrijgemaakt</string>
+    <string name="my_media_maintenance">Onderhoud</string>
+    <string name="my_media_remember_watched">Bekeken-status onthouden</string>
+    <string name="my_media_remember_watched_hint">Een verwijderde titel die terugkomt, behoudt zijn bekeken-status</string>
+    <string name="my_media_reload_metadata">Alle informatie opnieuw laden</string>
+    <string name="my_media_reload_metadata_hint">Haalt de informatie opnieuw op; titels die je hebt bewerkt blijven zoals ze zijn</string>
+    <string name="my_media_cleanup">Bibliotheek opschonen</string>
+    <string name="my_media_cleanup_hint">Verwijdert titels waarvan de bestanden weg zijn. Je ziet eerst een voorbeeld.</string>
+    <string name="my_media_cleanup_checking">De mappen worden gecontroleerd…</string>
+    <string name="my_media_cleanup_preview_hint">Alleen bereikbare mappen worden gecontroleerd. Deze items worden verwijderd:</string>
+    <string name="my_media_cleanup_nothing">Niets op te schonen</string>
+    <string name="my_media_cleanup_confirm">Verwijderen</string>
+    <string name="my_media_cleanup_freed">%1$s aan afbeeldingen komt vrij</string>
+    <string name="my_media_cleanup_skipped">%1$s is niet bereikbaar en blijft ongewijzigd</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d films</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d aflevering</item>
+        <item quantity="other">%1$d afleveringen</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d nummer</item>
+        <item quantity="other">%1$d nummers</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d bestand is terug en blijft</item>
+        <item quantity="other">%1$d bestanden zijn terug en blijven</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d item verwijderd</item>
+        <item quantity="other">%1$d items verwijderd</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Niet herkend</string>
+    <string name="my_media_unrecognized_hint">Kies de juiste titel, zoek met een andere naam of negeer het bestand.</string>
+    <string name="my_media_unrecognized_empty">Alles is herkend.</string>
+    <string name="my_media_state_uncertain">Onzekere koppeling</string>
+    <string name="my_media_state_unmatched">Niet herkend</string>
+    <string name="my_media_search">Zoeken</string>
+    <string name="my_media_search_title">Titel</string>
+    <string name="my_media_search_again">Automatisch opnieuw zoeken</string>
+    <string name="my_media_ignore">Negeren</string>
+    <string name="my_media_no_matches">Geen resultaten</string>
+    <string name="my_media_error_generic">Dat is niet gelukt.</string>
+    <string name="my_media_error_network">Geen verbinding. Probeer het later opnieuw.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d bibliotheek</item>
+        <item quantity="other">%1$d bibliotheken</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d films</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d serie</item>
+        <item quantity="other">%1$d series</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d aflevering</item>
+        <item quantity="other">%1$d afleveringen</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d niet herkend</item>
+        <item quantity="other">%1$d niet herkend</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d ontbreekt</item>
+        <item quantity="other">%1$d ontbreken</item>
+    </plurals>
+    <string name="my_media_kodi_import">Overnemen uit Kodi…</string>
+    <string name="my_media_kodi_import_hint">Bibliotheek, bekeken-status, afbeeldingen en spelopslag uit een Kodi-back-up</string>
+    <string name="kodi_info_title">Je Kodi-bibliotheek overnemen</string>
+    <string name="kodi_info_backup">Maak in Kodi met de add-on „Backup” een back-up op een USB-schijf of netwerkshare. Een kopie van de hele Kodi-map („userdata”) werkt ook.</string>
+    <string name="kodi_info_options">Zet voor andere profielen „Profiles” aan in de add-on, voor retrogames „Game Saves”. Sluit Kodi af voordat je handmatig kopieert.</string>
+    <string name="kodi_info_same_device">Android laat apps de Kodi-map op dit apparaat niet rechtstreeks lezen, daarom is een back-up nodig.</string>
+    <string name="kodi_info_mysql">Een bibliotheek die via MySQL of MariaDB wordt gedeeld, kan niet worden overgenomen.</string>
+    <string name="kodi_info_start">Back-up kiezen</string>
+    <string name="kodi_info_qr">Instructies op je telefoon</string>
+    <string name="kodi_info_qr_hint">Scan de code om de instructies voor de Backup-add-on te openen.</string>
+    <string name="kodi_pick_title">Waar staat de back-up?</string>
+    <string name="kodi_pick_found">Back-ups in deze map</string>
+    <string name="kodi_pick_newest">nieuwste</string>
+    <string name="kodi_pick_hint">Hier staat nog geen back-up. Open de map met de back-up.</string>
+    <string name="kodi_form_folder">Backup-add-on, map</string>
+    <string name="kodi_form_zip">Backup-add-on, ZIP</string>
+    <string name="kodi_form_raw">Kodi-map</string>
+    <string name="kodi_analyzing">De back-up wordt gelezen…</string>
+    <string name="kodi_error_unreadable">De back-up kon niet worden gelezen.</string>
+    <string name="kodi_error_import">Overnemen is mislukt. Er is niets gewijzigd.</string>
+    <string name="kodi_summary_title">Inhoud</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profiel</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d bekeken</item>
+        <item quantity="other">%1$d bekeken</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi bewaart deze videobibliotheek in MySQL/MariaDB. De kopie in de back-up is verouderd en kan niet worden overgenomen.</string>
+    <string name="kodi_problem_mysql_music">De muziekbibliotheek staat in MySQL/MariaDB en wordt overgeslagen.</string>
+    <string name="kodi_problem_no_video">De back-up bevat geen videobibliotheek.</string>
+    <string name="kodi_problem_old">Deze Kodi-versie is te oud (Kodi 19 of nieuwer is nodig).</string>
+    <string name="kodi_problem_newer">Deze Kodi-versie is nieuwer dan bekend. Overnemen wordt toch geprobeerd.</string>
+    <string name="kodi_problem_damaged">De database is beschadigd. Maak de back-up opnieuw terwijl Kodi is afgesloten.</string>
+    <string name="kodi_problem_interrupted">De kopie is gemaakt terwijl Kodi schreef. Ze is hersteld; ontbreekt er iets, maak de back-up dan opnieuw terwijl Kodi is afgesloten.</string>
+    <string name="kodi_missing_thumbnails">De afbeeldingen van Kodi staan niet in de back-up; ze worden opnieuw opgehaald.</string>
+    <string name="kodi_missing_savestates">Savestates staan niet in de back-up. Kopieer daarvoor ook de map „saves” van Kodi.</string>
+    <string name="kodi_next">Verder</string>
+    <string name="kodi_mapping_title">Mappen</string>
+    <string name="kodi_mapping_hint">Elke Kodi-map heeft een bron in Ambient nodig. Kies een map om de bron toe te wijzen of aan te maken.</string>
+    <string name="kodi_mapping_none">De bibliotheek heeft geen mappen.</string>
+    <string name="kodi_type_music_videos">Muziekvideo’s</string>
+    <string name="kodi_root_music_videos">Nog niet overgenomen</string>
+    <string name="kodi_root_unmapped">Geen bron – kiezen om toe te wijzen</string>
+    <string name="kodi_root_offline">offline, toch overgenomen</string>
+    <string name="kodi_root_skip">Overslaan</string>
+    <string name="kodi_root_create">Bron „%1$s” aanmaken</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="kodi_use_credentials">Wachtwoorden van Kodi gebruiken</string>
+    <string name="kodi_use_credentials_hint">Nieuwe bronnen krijgen de gebruikersnaam en het wachtwoord die Kodi voor die server heeft opgeslagen</string>
+    <string name="kodi_unsupported_plugin">Add-on-map – niet ondersteund</string>
+    <string name="kodi_unsupported_upnp">UPnP – niet ondersteund</string>
+    <string name="kodi_unsupported_archive">In een archief – niet ondersteund</string>
+    <string name="kodi_unsupported_disc">Schijfmap – niet ondersteund</string>
+    <string name="kodi_unsupported_other">Niet ondersteund</string>
+    <string name="kodi_options_title">Wat moet er worden overgenomen?</string>
+    <string name="kodi_option_watched">Bekeken-status en voortgang</string>
+    <string name="kodi_option_sets">Collecties en tags</string>
+    <string name="kodi_option_images">Afbeeldingen</string>
+    <string name="kodi_option_images_size">Ongeveer %1$s</string>
+    <string name="kodi_option_games">Retrogames</string>
+    <string name="kodi_option_games_hint">Spelmappen, spelopslag en savestates voor de gamebibliotheek</string>
+    <string name="kodi_option_existing">Mijn media heeft al inhoud</string>
+    <string name="kodi_option_merge">Samenvoegen</string>
+    <string name="kodi_option_replace">Vervangen</string>
+    <string name="kodi_start_import">Overnemen</string>
+    <string name="kodi_importing">Bezig met overnemen…</string>
+    <string name="kodi_importing_hint">Even geduld. Er verandert niets tot de informatie compleet is.</string>
+    <string name="kodi_progress_metadata">Informatie: %1$d van %2$d</string>
+    <string name="kodi_progress_images">Afbeeldingen: %1$d van %2$d</string>
+    <string name="kodi_progress_music">Muziek…</string>
+    <string name="kodi_progress_games">Games…</string>
+    <string name="kodi_result_title">Overgenomen</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d afbeelding</item>
+        <item quantity="other">%1$d afbeeldingen</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d nummer</item>
+        <item quantity="other">%1$d nummers</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d item buiten de gekozen mappen</item>
+        <item quantity="other">%1$d items buiten de gekozen mappen</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d item zonder bron</item>
+        <item quantity="other">%1$d items zonder bron</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d item op een niet-ondersteunde plek</item>
+        <item quantity="other">%1$d items op niet-ondersteunde plekken</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d muziekvideo overgeslagen</item>
+        <item quantity="other">%1$d muziekvideo’s overgeslagen</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d schijf overgeslagen</item>
+        <item quantity="other">%1$d schijven overgeslagen</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d spelmap</item>
+        <item quantity="other">%1$d spelmappen</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d spelopslag</item>
+        <item quantity="other">%1$d spelopslagen</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d opgeslagen toestand</item>
+        <item quantity="other">%1$d opgeslagen toestanden</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d game had al een eigen opslag, die is behouden</item>
+        <item quantity="other">%1$d games hadden al een eigen opslag, die is behouden</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d opslag zonder bijbehorende game</item>
+        <item quantity="other">%1$d opslagen zonder bijbehorende game</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d opgeslagen toestand van een emulator die Ambient niet heeft</item>
+        <item quantity="other">%1$d opgeslagen toestanden van emulators die Ambient niet heeft</item>
+    </plurals>
+    <string name="kodi_result_backup_done">De Kodi-back-up is niet meer nodig.</string>
+    <string name="kodi_result_auto_update">Automatisch bijwerken inschakelen</string>
+    <string name="kodi_done">Klaar</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automatisch): %1$s</string>
+</resources>
