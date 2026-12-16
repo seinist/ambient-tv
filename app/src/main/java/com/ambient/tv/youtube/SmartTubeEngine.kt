@@ -142,7 +142,7 @@ class SmartTubeEngine @Inject constructor(
      * Called only by a requested SmartTube surface (including cached Home cards).
      * No speculative video request, decoder instance or signed URL is created.
      */
-    private fun requestLocalPlaybackWarmup(isTrailer: Boolean = false) {
+    private fun requestLocalPlaybackWarmup() {
         if (!available) return
         if (localPlaybackWarmupRequested.compareAndSet(false, true)) {
             backgroundScope.launch {
@@ -150,9 +150,8 @@ class SmartTubeEngine @Inject constructor(
                     val started = System.nanoTime()
                     val native = kotlinx.coroutines.coroutineScope {
                         val codecs = async { YouTubeDeviceVideo.warmup() }
-                        val default = com.ambient.tv.ui.player.sourceAutoDefaultRenderer("youtube", appPreferences.playbackBackendKey, isTrailer)
                         val renderer = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(
-                            if (default == "auto" && !isTrailer) "mpv" else default)
+                            appPreferences.playbackBackendKey)
                         warmSelectedTransport(renderer, 0L)
                         codecs.await()
                         renderer != com.ambient.tv.ui.player.backend.PlaybackBackend.MEDIA3
@@ -889,7 +888,7 @@ class SmartTubeEngine @Inject constructor(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
     ): YouTubePlayback {
         // Direct launches (including linked-device commands) may never visit a browse screen.
-        requestLocalPlaybackWarmup(isTrailer)
+        requestLocalPlaybackWarmup()
         val accountVersion = captureAccountState()
         if (forceRefresh) playbackMetadata.invalidate(videoId)
         val cached = playbackMetadata.get(videoId)

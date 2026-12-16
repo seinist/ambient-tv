@@ -16,10 +16,6 @@ class OptionalVlcRendererTest {
     @Test fun savedVlcChoiceFallsBackOnlyWhileUnavailable() {
         assertEquals("media3", savedPlaybackRenderer("vlc", null, null, true, false))
         assertEquals("vlc", savedPlaybackRenderer("vlc", null, null, true, true))
-        for (source in listOf("youtube", "telegram")) {
-            assertEquals("media3", resolveSourceAutoRenderer(source, "vlc", true, vlcAvailable = false))
-            assertEquals("vlc", resolveSourceAutoRenderer(source, "vlc", true, vlcAvailable = true))
-        }
     }
 
     @Test fun unavailableVlcCannotBeUsedForAudioRecovery() {
