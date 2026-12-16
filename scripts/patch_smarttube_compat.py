@@ -960,15 +960,21 @@ def patch_skip_playable_subtitle_refetch(path: Path, check: bool) -> bool:
         if "private static boolean hasPlayableFormats" not in text or "needMoreSubtitles(result)" not in text:
             die(f"SmartTube subtitle refetch skip is only partially applied: {path}")
         return False
-    old_if = "            if (mCachedTranslationLanguages == null || mCachedTranslationLanguages.size() < 100) {"
-    new_if = ("            // AMBIENT_TV_SKIP_PLAYABLE_SUBTITLE_REFETCH: WEB player only expands\n"
-              "            // translation languages. Do not block playable formats on that call.\n"
-              "            if (!hasPlayableFormats(result) && (mCachedTranslationLanguages == null || mCachedTranslationLanguages.size() < 100)) {")
-    if text.count(old_if) != 1:
+    conditions = (
+        "mCachedTranslationLanguages == null || mCachedTranslationLanguages.size() < 100",
+        "mCachedTranslationLanguages == null && mTranslationLanguagesAttempts < 2",
+    )
+    guards = {f"            if ({condition}) {{": condition for condition in conditions}
+    if sum(text.count(guard) for guard in guards) != 1:
         die(f"cannot locate VideoInfoService subtitle refetch in updated SmartTube source: {path}")
-    text = text.replace(old_if, new_if, 1)
-    if "AMBIENT_TV_SKIP_PLAYABLE_SUBTITLE_REFETCH" not in text:
-        die(f"cannot locate VideoInfoService subtitle refetch in updated SmartTube source: {path}")
+    guard = next(guard for guard in guards if guard in text)
+    text = text.replace(
+        guard,
+        f"            // {marker}: WEB player only expands\n"
+        "            // translation languages. Do not block playable formats on that call.\n"
+        f"            if (!hasPlayableFormats(result) && ({guards[guard]})) {{",
+        1,
+    )
     helper_anchor = "    private static boolean needMoreSubtitles(VideoInfo videoInfo) {\n"
     helper = """    private static boolean hasPlayableFormats(VideoInfo videoInfo) {
         if (videoInfo == null || videoInfo.isUnplayable()) {

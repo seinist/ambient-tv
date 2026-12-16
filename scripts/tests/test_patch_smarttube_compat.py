@@ -75,6 +75,20 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
                     self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
                     self.assertEqual(patched, path.read_bytes())
 
+    def test_subtitle_refetch_preserves_upstream_attempt_limit(self) -> None:
+        condition = "mCachedTranslationLanguages == null && mTranslationLanguagesAttempts < 2"
+        source = self.subtitle_source("WEB_DUMMY").replace(
+            "mCachedTranslationLanguages == null || mCachedTranslationLanguages.size() < 100",
+            condition,
+        ).replace("                mUseAuth = false;", "                mTranslationLanguagesAttempts++;\n                mUseAuth = false;")
+        path = self.write("VideoInfoService.java", source)
+
+        self.assertTrue(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
+        self.assertIn(f"if (!hasPlayableFormats(result) && ({condition})) {{\n"
+                      "                mTranslationLanguagesAttempts++;", path.read_text())
+        self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=True))
+        self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
+
     def test_subtitle_refetch_rejects_unknown_upstream_client(self) -> None:
         path = self.write("VideoInfoService.java", self.subtitle_source("UNKNOWN"))
         original = path.read_bytes()
