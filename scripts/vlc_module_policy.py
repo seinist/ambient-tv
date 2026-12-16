@@ -11,8 +11,13 @@ demuxers, subtitles, audio/video filters, RTSP/RTP/UDP and teletext stay.
 libvlcjni links every plugin archive found in the install tree, so the check also
 fails on stale archives left behind by an earlier, fuller build.
 
+libvlcjni's build scripts enable some of these features explicitly; a later
+--enable-X on the configure line overrides an earlier --disable-X, so `rewrite`
+turns those explicit enables into disables in the staged libvlcjni scripts.
+
 Usage:
   vlc_module_policy.py flags
+  vlc_module_policy.py rewrite LIBVLCJNI_BUILDSYSTEM_DIR
   vlc_module_policy.py check PLUGIN_DIR [PLUGIN_DIR...]
 """
 from __future__ import annotations
@@ -79,9 +84,38 @@ def check(directories: list[Path]) -> list[str]:
     return problems
 
 
+def feature_names() -> list[str]:
+    return [flag.removeprefix("--disable-") for flag in DISABLED_FEATURES]
+
+
+def rewrite(buildsystem: Path) -> list[str]:
+    """Replace explicit --enable-<feature> of disabled features in libvlcjni's scripts.
+
+    Returns the configure-related lines afterwards, for the build log."""
+    scripts = sorted(buildsystem.glob("*.sh"))
+    if not scripts:
+        raise SystemExit(f"No libvlcjni build scripts in {buildsystem}")
+    enable = re.compile(r"--enable-(" + "|".join(map(re.escape, feature_names())) + r")(?![\w-])")
+    report = []
+    for script in scripts:
+        text = script.read_text(encoding="utf-8")
+        updated, count = enable.subn(r"--disable-\1", text)
+        if count:
+            script.write_text(updated, encoding="utf-8")
+            report.append(f"{script.name}: {count} explicit enable(s) turned into disable")
+        for number, line in enumerate(updated.splitlines(), 1):
+            if re.search(r"--(?:enable|disable)-[a-z]", line):
+                report.append(f"{script.name}:{number}: {line.strip()}")
+    return report
+
+
 def main(argv: list[str]) -> int:
     if argv[1:] == ["flags"]:
         print(" ".join(DISABLED_FEATURES))
+        return 0
+    if len(argv) == 3 and argv[1] == "rewrite":
+        for line in rewrite(Path(argv[2])):
+            print(line)
         return 0
     if len(argv) >= 3 and argv[1] == "check":
         problems = check([Path(p) for p in argv[2:]])

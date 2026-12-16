@@ -249,6 +249,8 @@ python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" --stage-vlc-vertex-cache "
 # The app minimum is API 29. Vulkan's system loader is available from API 24.
 sed -i 's/ANDROID_API=21/ANDROID_API=29/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
 perl -i -pe 's/\[ "\$REL" != 29 \](?: && \[ "\$REL" != 30 \])*/[ "\$REL" != 29 ] && [ "\$REL" != 30 ]/' "$JNI"/buildsystem/{compile-libvlc,build-libvlc,build-libvlcjni}.sh
+# Playback-only build: libvlcjni enables some features explicitly after EXTRA_PARAMS.
+python3 "$ROOT/scripts/vlc_module_policy.py" rewrite "$JNI/buildsystem"
 # Android ships the loader but no pkg-config description. Supply it to contrib + VLC.
 if ! grep -qi 'pkgconfig vulkan' "$JNI/buildsystem/build-libvlc.sh"; then
     sed -i '/avlc_gen_pc_file $VLC_CONTRIB_OUT_DIR\/lib\/pkgconfig GLESv2 2/a\avlc_gen_pc_file $VLC_CONTRIB_OUT_DIR/lib/pkgconfig vulkan 1.4.0' "$JNI/buildsystem/build-libvlc.sh"

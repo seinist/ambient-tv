@@ -51,6 +51,24 @@ class VlcModulePolicyTests(unittest.TestCase):
             problems = policy.check([plugin_dir(Path(tmp), "abi", trimmed)])
             self.assertTrue(any("required plugins missing: adaptive" in p for p in problems))
 
+    def test_rewrite_turns_explicit_libvlcjni_enables_into_disables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "build-libvlc.sh"
+            script.write_text('ARGS="--enable-sout --enable-lua --enable-lua-extra --enable-smb2 '
+                              '--enable-dvdread --enable-bluray --enable-vulkan"\n')
+            report = policy.rewrite(Path(tmp))
+            text = script.read_text()
+            for feature in ("sout", "lua", "smb2", "dvdread", "bluray"):
+                self.assertIn(f"--disable-{feature} ", text)
+                self.assertNotIn(f"--enable-{feature} ", text)
+            self.assertIn("--enable-lua-extra", text)
+            self.assertIn("--enable-vulkan", text)
+            self.assertIn("5 explicit enable(s)", report[0])
+            self.assertFalse(any("explicit" in line for line in policy.rewrite(Path(tmp))))
+        build = (ROOT / "scripts/build_vlc_vulkan.sh").read_text(encoding="utf-8")
+        rewrite = build.index('vlc_module_policy.py" rewrite "$JNI/buildsystem"')
+        self.assertLess(rewrite, build.index('stage_signature > "$JNI/.ambient-stage-signature"'))
+
     def test_every_switch_is_a_vlc_disable_flag(self):
         for flag in policy.DISABLED_FEATURES:
             self.assertRegex(flag, r"^--disable-[a-z0-9]+$")
