@@ -1085,11 +1085,19 @@ package_release_variant_output() {
 
 # Crash and ANR reports from release builds name only obfuscated classes
 # ("r8-map-id-<hash>"); retrace needs exactly this build's mapping. R8 overwrites
-# app/build/outputs/mapping on every build, so keep one copy per packaged APK.
+# its mapping on every build, so keep one copy per packaged APK. AGP 9 publishes
+# only a partitioned mapping.prt in outputs/; the plain text mapping stays in the
+# R8 task's intermediates, so look there too.
 keep_r8_mapping() {
     local suffix="$1" label="$2"
-    local mapping="$ROOT_DIR/app/build/outputs/mapping/release/mapping.txt"
-    if [[ ! -f "$mapping" ]]; then
+    local mapping="" candidate
+    for candidate in \
+        "$ROOT_DIR/app/build/outputs/mapping/release/mapping.txt" \
+        "$ROOT_DIR/app/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt"; do
+        # A leftover outputs/ copy from an older AGP must not shadow this build's mapping.
+        if [[ -s "$candidate" && ( -z "$mapping" || "$candidate" -nt "$mapping" ) ]]; then mapping="$candidate"; fi
+    done
+    if [[ -z "$mapping" ]]; then
         warn "No R8 mapping found; crash stacks of this build cannot be resolved."
         return 0
     fi
