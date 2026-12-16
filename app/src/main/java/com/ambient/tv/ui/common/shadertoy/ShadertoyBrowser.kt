@@ -88,16 +88,22 @@ class ShadertoyBrowser internal constructor(
     var filter by mutableStateOf(settings.filter)
         private set
     private var favorites by mutableStateOf(settings.favorites)
-    var showPresetName by mutableStateOf(settings.showPresetName)
-        private set
-    var shuffle by mutableStateOf(settings.shuffle)
-        private set
+    private var showPresetNameState by mutableStateOf(settings.showPresetName)
+    var showPresetName: Boolean
+        get() = showPresetNameState
+        set(value) { settings.showPresetName = value; showPresetNameState = value }
+    private var shuffleState by mutableStateOf(settings.shuffle)
+    var shuffle: Boolean
+        get() = shuffleState
+        set(value) { settings.shuffle = value; shuffleState = value }
     var intervalSeconds by mutableIntStateOf(settings.intervalSeconds)
         private set
     var resolutionKey by mutableStateOf(settings.resolutionKey)
         private set
-    var fps by mutableIntStateOf(settings.fps)
-        private set
+    private var fpsState by mutableIntStateOf(settings.fps)
+    var fps: Int
+        get() = fpsState
+        set(value) { settings.fps = value; fpsState = settings.fps }
 
     var currentKey by mutableStateOf<String?>(null)
     var locked by mutableStateOf(false)
@@ -149,11 +155,8 @@ class ShadertoyBrowser internal constructor(
         settings.favorites = favorites
     }
 
-    fun setShowPresetName(value: Boolean) { settings.showPresetName = value; showPresetName = value }
-    fun setShuffle(value: Boolean) { settings.shuffle = value; shuffle = value }
     fun setInterval(seconds: Int) { settings.intervalSeconds = seconds; intervalSeconds = settings.intervalSeconds }
     fun setResolution(key: String) { settings.resolutionKey = key; resolutionKey = settings.resolutionKey }
-    fun setFps(value: Int) { settings.fps = value; fps = settings.fps }
 
     fun select(preset: ShadertoyPreset) {
         currentKey = preset.key

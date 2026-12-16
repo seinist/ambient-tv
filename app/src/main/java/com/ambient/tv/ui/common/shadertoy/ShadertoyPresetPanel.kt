@@ -243,14 +243,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.settingsView(browser:
             stringResource(R.string.settings_projectm_show_preset_name),
             stringResource(R.string.settings_projectm_show_preset_name_hint),
         ) {
-            TvChip(text = stringResource(R.string.player_off), selected = !browser.showPresetName, onClick = { browser.setShowPresetName(false) })
-            TvChip(text = stringResource(R.string.player_on), selected = browser.showPresetName, onClick = { browser.setShowPresetName(true) })
+            TvChip(text = stringResource(R.string.player_off), selected = !browser.showPresetName, onClick = { browser.showPresetName = false })
+            TvChip(text = stringResource(R.string.player_on), selected = browser.showPresetName, onClick = { browser.showPresetName = true })
         }
     }
     item("order") {
         ShadertoyOptionRow(stringResource(R.string.settings_projectm_order)) {
-            TvChip(text = stringResource(R.string.settings_projectm_order_list), selected = !browser.shuffle, onClick = { browser.setShuffle(false) })
-            TvChip(text = stringResource(R.string.settings_projectm_order_shuffle), selected = browser.shuffle, onClick = { browser.setShuffle(true) })
+            TvChip(text = stringResource(R.string.settings_projectm_order_list), selected = !browser.shuffle, onClick = { browser.shuffle = false })
+            TvChip(text = stringResource(R.string.settings_projectm_order_shuffle), selected = browser.shuffle, onClick = { browser.shuffle = true })
         }
     }
     item("interval") {
@@ -281,7 +281,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.settingsView(browser:
                 TvChip(
                     text = stringResource(R.string.shadertoy_fps_value, fps),
                     selected = browser.fps == fps,
-                    onClick = { browser.setFps(fps) },
+                    onClick = { browser.fps = fps },
                     modifier = if (fps == 60) Modifier.shadertoyScrollbarTarget() else Modifier,
                 )
             }
