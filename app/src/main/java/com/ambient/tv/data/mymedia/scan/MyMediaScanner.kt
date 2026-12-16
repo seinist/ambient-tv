@@ -121,11 +121,14 @@ class MyMediaScanner @Inject constructor(
         val newEntries = found.values.filter { it.path !in known }.toMutableList()
         val gone = known.values.filter { it.present && it.path !in found && !underFailed(it.path) }.toMutableList()
         val returned = known.values.filter { !it.present && it.path in found }
-        val changed = known.values.filter { it.present && found[it.path]?.let { f -> f.size != it.size || (f.modified != 0L && f.modified != it.mtime) } == true }
+        // Files known without size (a Kodi import) take the listing's size and date without being "changed".
+        val adopted = known.values.filter { it.present && it.size == 0L && found[it.path] != null }
+        val changed = known.values.filter { it.present && it.size > 0L && found[it.path]?.let { f -> f.size != it.size || (f.modified != 0L && f.modified != it.mtime) } == true }
 
         // Moved or renamed: same name and size, or same size alone when that is unambiguous.
         val moves = mutableListOf<Pair<KnownFile, FileEntry>>()
         for (old in gone.toList()) {
+            if (old.size == 0L) continue
             val byName = newEntries.filter { it.name == old.name && it.size == old.size && it.size > 0 }
             val candidate = byName.singleOrNull()
                 ?: newEntries.filter { it.size == old.size && it.size > MIN_SIZE_FOR_SIZE_MATCH }.singleOrNull()
@@ -159,6 +162,10 @@ class MyMediaScanner @Inject constructor(
                 val entry = found.getValue(old.path)
                 database.update("media_file", values("state" to "present", "missing_since" to null, "size" to entry.size,
                     "mtime" to entry.modified), "id=?", args(old.id))
+            }
+            adopted.forEach { old ->
+                val entry = found.getValue(old.path)
+                database.update("media_file", values("size" to entry.size, "mtime" to entry.modified), "id=?", args(old.id))
             }
             changed.forEach { old ->
                 val entry = found.getValue(old.path)

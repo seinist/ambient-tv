@@ -92,6 +92,7 @@ private fun restorePage(text: String): MyMediaPage = when {
 fun MyMediaSettingsSection(
     nameField: @Composable () -> Unit,
     model: MyMediaSettingsViewModel = hiltViewModel(),
+    kodi: KodiImportViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
     val settingsRevision by model.settings.changes.collectAsState()
@@ -103,6 +104,7 @@ fun MyMediaSettingsSection(
         when (page) {
             is MyMediaPage.AddFolder -> if (!model.folderUp()) { model.closePicker(); open(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root) }
             is MyMediaPage.Unrecognized -> open(MyMediaPage.LibraryPage(page.libraryId))
+            MyMediaPage.Kodi -> if (!kodi.back()) open(MyMediaPage.Root)
             else -> open(MyMediaPage.Root)
         }
     }
@@ -119,7 +121,7 @@ fun MyMediaSettingsSection(
                 open(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root)
             }, onBack = ::back)
             is MyMediaPage.Unrecognized -> UnrecognizedPage(page.libraryId, state, model, ::back)
-            MyMediaPage.Kodi -> KodiImportSection(onDone = { open(MyMediaPage.Root) }, onBack = ::back)
+            MyMediaPage.Kodi -> KodiImportSection(kodi, onDone = { kodi.reset(); open(MyMediaPage.Root) }, onBack = ::back)
         }
         state.message?.let { StatusLine(it, StatusTone.OK) }
         state.error?.let { StatusLine(it, StatusTone.ERROR) }
