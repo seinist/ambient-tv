@@ -135,7 +135,7 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
             }
         }
         lines = next
-        key?.let { memory[it] = next }
+        key?.takeIf(String::isNotEmpty)?.let { memory[it] = next }
         return next
     }
 
