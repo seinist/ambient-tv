@@ -45,7 +45,7 @@ DISABLED_FEATURES = (
 
 # Plugins that the switches above must have removed from the link.
 FORBIDDEN = re.compile(
-    r"stream_out_\w+|access_output_\w+|mux_\w+|demux_chromecast|x26[245]\w*|twolame|shine|"
+    r"stream_out_\w+|access_output_\w+|access_http_put|mux_\w+|demux_chromecast|x26[245]\w*|twolame|shine|"
     r"rtpvideo|edummy|lua|upnp|microdns|smb2|dsm|nfs|sftp|archive|dvdnav|dvdread|libbluray|rist"
 )
 

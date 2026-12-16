@@ -144,7 +144,7 @@ HTTP server, and shared links are http(s) only. `scripts/vlc_module_policy.py` h
 configure switches (`--disable-sout`, `--disable-lua`, `--disable-upnp`,
 `--disable-microdns`, `--disable-smb2`, `--disable-dsm`, `--disable-nfs`, `--disable-sftp`,
 `--disable-archive`, `--disable-dvdnav`, `--disable-dvdread`, `--disable-bluray`,
-`--disable-rist`), which removed 54 of the 333 plugins linked into `libvlc.so` (stream
+`--disable-rist`), which removed 55 of the 333 plugins linked into `libvlc.so` (278 remain, measured in CI) (stream
 output and Chromecast, muxers, access outputs, x264/twolame encoders, Lua, discovery,
 share/disc/archive access, RIST), together with their contrib libraries. libvlcjni enables some of these features explicitly later on the configure line, so the build also rewrites those `--enable-…` in the staged libvlcjni scripts (`vlc_module_policy.py rewrite`, which prints the resulting configure lines to the build log). Decoders,
 demuxers, subtitles, audio and video filters, HTTP adaptive streaming, RTSP/RTP/UDP and

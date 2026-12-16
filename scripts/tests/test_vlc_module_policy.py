@@ -39,7 +39,7 @@ class VlcModulePolicyTests(unittest.TestCase):
             self.assertTrue(policy.check([before]))
             self.assertEqual([], policy.check([after]))
             removed = set(LINKED_BEFORE) - set(trimmed)
-            for plugin in ("stream_out_transcode", "x264", "lua", "upnp", "smb2", "nfs", "sftp",
+            for plugin in ("stream_out_transcode", "access_http_put", "x264", "lua", "upnp", "smb2", "nfs", "sftp",
                            "dvdnav", "libbluray", "archive", "rist", "demux_chromecast"):
                 self.assertIn(plugin, removed)
             # Playback plugins are never matched.
