@@ -263,4 +263,5 @@
     <string name="kodi_done">완료</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi(자동): %1$s</string>
+    <string name="my_media_storage_usage">내 미디어: 라이브러리 %1$s, 이미지 %2$s. 시청 진행 상황이 들어 있어 내부 저장소에 유지됩니다.</string>
 </resources>

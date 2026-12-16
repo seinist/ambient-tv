@@ -228,7 +228,7 @@ class MyMediaRepository @Inject constructor(
                             locks: Map<String, String?>, showLocks: Map<String, String?>): MediaItem {
         val id = c.lng("id")!!
         val key = MyMediaKeys.episode(id)
-        c.str("source_id")?.let { source -> c.str("path")?.let { MyMediaPlaybackIndex.remember(key, source, it) } }
+        c.str("source_id")?.let { source -> c.str("path")?.let { MyMediaPlaybackIndex.remember(key, source, it, missing = c.str("file_state") == "missing") } }
         val seasonNo = c.int("season_no") ?: 0
         val episodeNo = c.int("episode_no") ?: 0
         val showTitle = showLocks["title"] ?: c.str("show_title")
@@ -441,9 +441,9 @@ class MyMediaRepository @Inject constructor(
                 guid = MyMediaRows.guids(ids).firstOrNull(), guids = MyMediaRows.guids(ids),
             )
             Loaded(item, files, art?.get("backdrop"), art?.get("logo"), MyMediaRows.play(database, MyMediaDatabase.MOVIE, listOf(id))[id])
-        } ?: return null
+        }?.let { if (streams) it.copy(files = revive(it.files)) else it } ?: return null
         val source = loaded.files.firstOrNull()?.sourceId
-        loaded.files.firstOrNull()?.let { MyMediaPlaybackIndex.remember(loaded.item.ratingKey, it.sourceId, it.path) }
+        loaded.files.firstOrNull()?.let { MyMediaPlaybackIndex.remember(loaded.item.ratingKey, it.sourceId, it.path, missing = loaded.files.none { f -> f.state == "present" }) }
         // A stacked movie continues with the part it stopped in (plan section 14).
         val parts = loaded.files.filter { it.role == "part" }
         val ordered = if (parts.size > 1) {
@@ -474,7 +474,9 @@ class MyMediaRepository @Inject constructor(
                 writers = MyMediaRows.credits(database, MyMediaDatabase.EPISODE, id, "writer").map { it.second }), file,
                 showId?.let { MyMediaRows.art(database, MyMediaDatabase.SHOW, listOf(it))[it]?.get("backdrop") })
         } ?: return null
-        val (item, file, backdrop) = loaded
+        val (item, stored, backdrop) = loaded
+        val file = if (streams) revive(listOfNotNull(stored)).firstOrNull() else stored
+        file?.let { MyMediaPlaybackIndex.remember(item.ratingKey, it.sourceId, it.path, missing = it.state != "present") }
         if (streams) prepareMain(file)
         return item.copy(
             parentBackdropUrl = item.parentBackdropUrl ?: artwork.detailUrl(backdrop, file?.sourceId),
@@ -525,6 +527,29 @@ class MyMediaRepository @Inject constructor(
         } ?: return null
         if (streams) prepareMain(loaded.second)
         return loaded.first.copy(mediaVersions = listOfNotNull(loaded.second).mapIndexed { index, row -> version(loaded.first.ratingKey, index, row, streams) })
+    }
+
+    /**
+     * The detail page shows "source offline" for files the last scan missed. When the full details
+     * load (and on "try again"), a quick look at the first file brings it back if it is there again,
+     * without waiting for the next scan.
+     */
+    private suspend fun revive(rows: List<FileRow>): List<FileRow> {
+        if (rows.isEmpty() || rows.any { it.state == "present" }) return rows
+        val first = rows.first()
+        val source = files.sources().firstOrNull { it.id == first.sourceId } ?: return rows
+        val found = try {
+            kotlinx.coroutines.withTimeoutOrNull(REVIVE_TIMEOUT_MS) { access.stat(source, first.path) } != null
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+        if (!found) return rows
+        db.write { database ->
+            database.update("media_file", values("state" to "present", "missing_since" to null), "id=?", args(first.id))
+        }
+        return rows.map { if (it.id == first.id) it.copy(state = "present") else it }
     }
 
     /**
@@ -767,6 +792,7 @@ class MyMediaRepository @Inject constructor(
 
     companion object {
         private const val PAGE = 200
+        private const val REVIVE_TIMEOUT_MS = 8_000L
         private const val ON_DECK = 40
         private const val SIMILAR = 20
         private const val SEARCH = 60

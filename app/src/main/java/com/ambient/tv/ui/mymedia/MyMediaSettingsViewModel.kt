@@ -212,6 +212,8 @@ class MyMediaSettingsViewModel @Inject constructor(
             db.execSQL("UPDATE show SET scraped_at=NULL, next_scrape_at=NULL, scrape_attempts=0 WHERE match_state='matched' AND match_source<>'manual'")
             db.execSQL("UPDATE movie SET next_scrape_at=NULL WHERE match_state='pending'")
             db.execSQL("UPDATE show SET next_scrape_at=NULL WHERE match_state='pending'")
+            // Albums MusicBrainz did not know are asked again.
+            db.execSQL("UPDATE album SET mbid=NULL WHERE mbid=''")
         }
         work.scrapeNow()
     }

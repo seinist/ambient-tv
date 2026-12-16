@@ -4,6 +4,8 @@ import com.ambient.tv.data.mymedia.scan.ExtrasFilter
 import com.ambient.tv.data.mymedia.scan.FileNameParser
 import com.ambient.tv.data.mymedia.scan.SourcePresenceRules
 import com.ambient.tv.data.mymedia.scrape.MatchScoring
+import com.ambient.tv.data.mymedia.scrape.MusicBrainzLookup
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -83,5 +85,21 @@ class MyMediaParsingTest {
         assertTrue(MatchScoring.score("The Matrix", 2003, matrix) < MatchScoring.score("The Matrix", 1999, matrix))
         assertEquals("603", MatchScoring.best("The Matrix", 1999, listOf(reloaded, matrix))?.first?.id)
         assertNull(MatchScoring.best("x", null, emptyList()))
+    }
+
+    @Test fun musicBrainzTakesOnlyClearAlbumHits() {
+        val answer = kotlinx.serialization.json.Json.parseToJsonElement("""{"release-groups":[
+            {"id":"rg-live","score":100,"title":"OK Computer (Live)","first-release-date":"1998","artist-credit":[{"name":"Radiohead"}]},
+            {"id":"rg-1","score":100,"title":"OK Computer","first-release-date":"1997-05-21","artist-credit":[{"name":"Radiohead","joinphrase":""}]},
+            {"id":"rg-cover","score":95,"title":"OK Computer","first-release-date":"2006","artist-credit":[{"name":"Easy Star All-Stars"}]}
+        ]}""").jsonObject
+        val hits = MusicBrainzLookup.parse(answer)
+        assertEquals(listOf("rg-live", "rg-1", "rg-cover"), hits.map { it.id })
+        assertEquals(1997, hits[1].year)
+        val album = MusicBrainzLookup.Album(1, "OK Computer", "Radiohead", null, compilation = false, hasCover = false)
+        assertEquals("rg-1", MusicBrainzLookup.best(album, hits)?.id)
+        assertNull(MusicBrainzLookup.best(album.copy(artist = "Muse"), hits))
+        assertNull(MusicBrainzLookup.best(album, hits.map { it.copy(score = 80) }))
+        assertEquals("a \\\"b\\\" \\\\ c", MusicBrainzLookup.escape("a \"b\" \\ c"))
     }
 }

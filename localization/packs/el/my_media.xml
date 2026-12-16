@@ -291,4 +291,5 @@
     <string name="kodi_done">Τέλος</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (αυτόματο): %1$s</string>
+    <string name="my_media_storage_usage">Τα μέσα μου: βιβλιοθήκη %1$s, εικόνες %2$s. Μένει στον εσωτερικό χώρο αποθήκευσης, επειδή περιέχει την πρόοδο προβολής.</string>
 </resources>

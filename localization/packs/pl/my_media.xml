@@ -347,4 +347,5 @@
     <string name="kodi_done">Gotowe</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatyczny): %1$s</string>
+    <string name="my_media_storage_usage">Moje multimedia: biblioteka %1$s, obrazy %2$s. Pozostaje w pamięci wewnętrznej, bo zawiera postęp oglądania.</string>
 </resources>

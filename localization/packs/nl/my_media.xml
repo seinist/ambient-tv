@@ -291,4 +291,5 @@
     <string name="kodi_done">Klaar</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatisch): %1$s</string>
+    <string name="my_media_storage_usage">Mijn media: bibliotheek %1$s, afbeeldingen %2$s. Blijft in de interne opslag, omdat de kijkvoortgang erin staat.</string>
 </resources>

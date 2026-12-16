@@ -319,4 +319,5 @@
     <string name="kodi_done">Hotovo</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automaticky): %1$s</string>
+    <string name="my_media_storage_usage">Moje média: knihovna %1$s, obrázky %2$s. Zůstává v interním úložišti, protože obsahuje průběh sledování.</string>
 </resources>

@@ -291,4 +291,5 @@
     <string name="kodi_done">Fatto</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatico): %1$s</string>
+    <string name="my_media_storage_usage">I miei media: libreria %1$s, immagini %2$s. Resta nella memoria interna perché contiene l\'avanzamento della visione.</string>
 </resources>

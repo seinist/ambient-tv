@@ -263,4 +263,5 @@
     <string name="kodi_done">Selesai</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (otomatis): %1$s</string>
+    <string name="my_media_storage_usage">Media Saya: pustaka %1$s, gambar %2$s. Tetap di penyimpanan internal karena berisi progres tontonan.</string>
 </resources>

@@ -319,4 +319,5 @@
     <string name="kodi_done">Gata</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automat): %1$s</string>
+    <string name="my_media_storage_usage">Media mea: bibliotecă %1$s, imagini %2$s. Rămâne în memoria internă, deoarece conține progresul vizionării.</string>
 </resources>

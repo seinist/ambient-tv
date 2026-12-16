@@ -347,4 +347,5 @@
     <string name="kodi_done">Готово</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (автоматически): %1$s</string>
+    <string name="my_media_storage_usage">Мои медиа: библиотека %1$s, изображения %2$s. Остаётся во внутренней памяти, так как хранит прогресс просмотра.</string>
 </resources>

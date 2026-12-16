@@ -291,4 +291,5 @@
     <string name="kodi_done">Kész</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatikus): %1$s</string>
+    <string name="my_media_storage_usage">Saját médiák: könyvtár %1$s, képek %2$s. A belső tárhelyen marad, mert a megtekintési előrehaladást tartalmazza.</string>
 </resources>

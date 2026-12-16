@@ -263,4 +263,5 @@
     <string name="kodi_done">完成</string>
     <string name="kodi_state_label">Kodi：%1$s</string>
     <string name="kodi_state_label_auto">Kodi（自動）：%1$s</string>
+    <string name="my_media_storage_usage">我的媒體：媒體庫 %1$s，圖片 %2$s。因包含觀看進度，一律保存在內部儲存空間。</string>
 </resources>

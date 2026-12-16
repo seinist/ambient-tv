@@ -38,6 +38,7 @@ class MyMediaWork @Inject constructor(
     private val libraries: MyMediaLibraries,
     private val scanner: MyMediaScanner,
     private val scraper: MyMediaScraper,
+    private val musicBrainz: com.ambient.tv.data.mymedia.scrape.MusicBrainzLookup,
     private val artwork: MyMediaArtworkImporter,
     private val checker: MetadataChecker,
     private val settings: MyMediaSettings,
@@ -206,6 +207,11 @@ class MyMediaWork @Inject constructor(
             mutable.update { it.copy(phase = Phase.CHECKING, done = 0, total = 0) }
             runCatching { checker.run(settings.checkRunningShows, settings.fetchMissing) }
                 .onFailure { if (it is CancellationException) throw it; Timber.tag("mymedia").i(it, "Metadata check failed") }
+        }
+        if (settings.musicBrainz && libraries.libraries().any { it.type == LibraryType.MUSIC }) {
+            mutable.update { it.copy(phase = Phase.SCRAPING, done = 0, total = 0, folder = null) }
+            musicBrainz.run { done, total -> mutable.update { it.copy(done = done, total = total) } }
+            repository.invalidateCaches()
         }
         mutable.update { it.copy(phase = Phase.ARTWORK, done = 0, total = 0) }
         artwork.run { progress -> mutable.update { it.copy(done = progress.done, total = progress.total) } }

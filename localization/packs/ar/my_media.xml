@@ -403,4 +403,5 @@
     <string name="kodi_done">تم</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (تلقائي): %1$s</string>
+    <string name="my_media_storage_usage">وسائطي: المكتبة %1$s، الصور %2$s. تبقى في وحدة التخزين الداخلية لأنها تحتوي على تقدّم المشاهدة.</string>
 </resources>

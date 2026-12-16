@@ -196,14 +196,18 @@ internal object MyMediaRemoval {
  * the database on the caller's thread.
  */
 object MyMediaPlaybackIndex {
-    data class Target(val sourceId: String, val path: String)
+    /** [missing]: the last scan did not find the file (source offline or file gone). */
+    data class Target(val sourceId: String, val path: String, val missing: Boolean = false)
 
     private val targets = ConcurrentHashMap<String, Target>()
 
-    fun remember(key: String, sourceId: String, path: String) {
+    fun remember(key: String, sourceId: String, path: String, missing: Boolean = false) {
         if (targets.size > MAX) targets.clear()
-        targets[key] = Target(sourceId, path)
+        targets[key] = Target(sourceId, path, missing)
     }
+
+    /** The detail page shows "source offline" for an entry whose file the last scan missed. */
+    fun missing(key: String): Boolean = targets[key]?.missing == true
 
     fun target(key: String): Target? = targets[key]
 

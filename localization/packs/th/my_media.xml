@@ -263,4 +263,5 @@
     <string name="kodi_done">เสร็จสิ้น</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (อัตโนมัติ): %1$s</string>
+    <string name="my_media_storage_usage">สื่อของฉัน: คลัง %1$s, รูปภาพ %2$s เก็บไว้ในที่จัดเก็บภายในเพราะมีความคืบหน้าการรับชม</string>
 </resources>

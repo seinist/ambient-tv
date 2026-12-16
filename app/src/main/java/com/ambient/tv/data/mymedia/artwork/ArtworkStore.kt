@@ -50,7 +50,7 @@ class ArtworkStore @Inject constructor(
         .let(com.ambient.tv.network.CredentialRedirectGuard::install).build()
     private val decodes = Semaphore(2)
 
-    val directory: File get() = File(context.filesDir, "my_media/artwork").apply { mkdirs() }
+    val directory: File get() = File(context.filesDir, FOLDER).apply { mkdirs() }
 
     fun file(name: String): File = File(directory, name)
 
@@ -147,8 +147,10 @@ class ArtworkStore @Inject constructor(
         return digest.joinToString("") { "%02x".format(it) } + ".webp"
     }
 
-    private companion object {
-        const val MAX_SOURCE_BYTES = 12 * 1024 * 1024
-        const val QUALITY = 82
+    companion object {
+        /** Below filesDir; the storage page reads its size without the store. */
+        const val FOLDER = "my_media/artwork"
+        private const val MAX_SOURCE_BYTES = 12 * 1024 * 1024
+        private const val QUALITY = 82
     }
 }

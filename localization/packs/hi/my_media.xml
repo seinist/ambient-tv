@@ -291,4 +291,5 @@
     <string name="kodi_done">हो गया</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (अपने आप): %1$s</string>
+    <string name="my_media_storage_usage">मेरा मीडिया: लाइब्रेरी %1$s, चित्र %2$s। इसमें देखने की प्रगति होती है, इसलिए यह आंतरिक स्टोरेज में रहता है।</string>
 </resources>

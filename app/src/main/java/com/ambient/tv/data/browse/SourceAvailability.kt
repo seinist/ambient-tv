@@ -114,6 +114,8 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
             val source = runCatching { com.ambient.tv.data.files.FileKeys.parse(id).first }.getOrNull()
             if (preferences.fileSources.any { it.id == source && it.kind == "local" }) return SourceHealth.ONLINE
         }
+        // My Media: the last scan missed the file (USB stick out, share gone): "source offline".
+        if (mediaProvider(id) == "mymedia" && com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.missing(id)) return SourceHealth.OFFLINE
         val system = hosts.mediaSystem(mediaProvider(id), id)
         if (system != null && system.contains(':')) return hostState(system, SourceHealth.UNKNOWN)
         return state(mediaProvider(id))

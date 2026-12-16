@@ -263,4 +263,5 @@
     <string name="kodi_done">完了</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi（自動）: %1$s</string>
+    <string name="my_media_storage_usage">マイメディア：ライブラリ %1$s、画像 %2$s。視聴状況を含むため内部ストレージに保存されます。</string>
 </resources>

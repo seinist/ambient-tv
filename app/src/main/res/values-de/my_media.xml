@@ -292,4 +292,5 @@
     <string name="kodi_done">Fertig</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatisch): %1$s</string>
+    <string name="my_media_storage_usage">Meine Medien: Bibliothek %1$s, Bilder %2$s. Bleibt im internen Speicher, weil darin der Gesehen-Status liegt.</string>
 </resources>

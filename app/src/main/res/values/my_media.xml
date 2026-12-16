@@ -294,4 +294,5 @@
     <string name="kodi_done">Done</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automatic): %1$s</string>
+    <string name="my_media_storage_usage">My Media: library %1$s, pictures %2$s. Stays on internal storage, because it holds watch progress.</string>
 </resources>

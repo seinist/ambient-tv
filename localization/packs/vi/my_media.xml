@@ -263,4 +263,5 @@
     <string name="kodi_done">Xong</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (tự động): %1$s</string>
+    <string name="my_media_storage_usage">Phương tiện của tôi: thư viện %1$s, hình ảnh %2$s. Luôn ở bộ nhớ trong vì chứa tiến độ xem.</string>
 </resources>

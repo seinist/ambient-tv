@@ -291,4 +291,5 @@
     <string name="kodi_done">Concluído</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (automático): %1$s</string>
+    <string name="my_media_storage_usage">Os meus média: biblioteca %1$s, imagens %2$s. Fica no armazenamento interno, porque guarda o progresso de visualização.</string>
 </resources>

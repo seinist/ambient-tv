@@ -291,4 +291,5 @@
     <string name="kodi_done">Bitti</string>
     <string name="kodi_state_label">Kodi: %1$s</string>
     <string name="kodi_state_label_auto">Kodi (otomatik): %1$s</string>
+    <string name="my_media_storage_usage">Medyam: kitaplık %1$s, görseller %2$s. İzleme ilerlemesini içerdiği için dahili depolamada kalır.</string>
 </resources>
