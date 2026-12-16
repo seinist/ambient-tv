@@ -438,3 +438,70 @@ internal class SettingsNestedBackState {
 }
 
 internal val LocalSettingsNestedBack = staticCompositionLocalOf<SettingsNestedBackState?> { null }
+
+/**
+ * One view the settings showed: an area's index, a page, the search (with its query) or the
+ * catalog of systems to add. Back walks these views in reverse before it reaches the menu.
+ */
+internal data class SettingsViewEntry(
+    val area: SettingsArea,
+    val page: SettingsCategory? = null,
+    val search: Boolean = false,
+    val query: String = "",
+    val addingSystems: Boolean = false,
+    val directEntry: Boolean = false,
+    /** Phone: an area's pages are open (false: the list of areas, which stands in for the overview). */
+    val areaOpen: Boolean = true,
+) {
+    /** The same view, whatever its scroll position, query or origin. */
+    fun sameView(other: SettingsViewEntry): Boolean = when {
+        page != null || other.page != null -> page == other.page
+        search || other.search -> search == other.search
+        addingSystems || other.addingSystems -> addingSystems == other.addingSystems
+        else -> area == other.area && areaOpen == other.areaOpen
+    }
+}
+
+/** Steps Back can walk; older ones fall back to the menu levels. */
+internal const val SETTINGS_HISTORY_LIMIT = 20
+
+/**
+ * The history after [current] gives way to [next]. Every change of view is a step (also between
+ * sibling pages). A view that is already in the history cuts it back to before that view, so the
+ * path never runs in circles. Showing the same view again adds nothing.
+ */
+internal fun settingsHistoryPush(
+    history: List<SettingsViewEntry>,
+    current: SettingsViewEntry,
+    next: SettingsViewEntry,
+    limit: Int = SETTINGS_HISTORY_LIMIT,
+): List<SettingsViewEntry> {
+    if (current.sameView(next)) return history
+    val path = history + current
+    val earlier = path.indexOfFirst { it.sameView(next) }
+    return (if (earlier >= 0) path.subList(0, earlier) else path).takeLast(limit)
+}
+
+private const val HISTORY_FIELD = '\u001f'
+private const val HISTORY_RECORD = '\u001e'
+
+/** Compact saveable form (survives configuration changes and process death). */
+internal fun encodeSettingsHistory(history: List<SettingsViewEntry>): String = history.joinToString(HISTORY_RECORD.toString()) { entry ->
+    listOf(
+        entry.area.name, entry.page?.name.orEmpty(),
+        if (entry.search) "1" else "0", if (entry.addingSystems) "1" else "0",
+        if (entry.directEntry) "1" else "0", if (entry.areaOpen) "1" else "0",
+        entry.query.filterNot { it == HISTORY_FIELD || it == HISTORY_RECORD },
+    ).joinToString(HISTORY_FIELD.toString())
+}
+
+/** Entries naming an area or page this build no longer has are dropped. */
+internal fun decodeSettingsHistory(code: String): List<SettingsViewEntry> =
+    if (code.isEmpty()) emptyList() else code.split(HISTORY_RECORD).mapNotNull { record ->
+        val fields = record.split(HISTORY_FIELD, limit = 7)
+        if (fields.size != 7) return@mapNotNull null
+        val area = SettingsArea.entries.firstOrNull { it.name == fields[0] } ?: return@mapNotNull null
+        val page = if (fields[1].isEmpty()) null else SettingsCategory.entries.firstOrNull { it.name == fields[1] } ?: return@mapNotNull null
+        SettingsViewEntry(area, page, search = fields[2] == "1", query = fields[6], addingSystems = fields[3] == "1",
+            directEntry = fields[4] == "1", areaOpen = fields[5] == "1")
+    }
