@@ -154,7 +154,7 @@ class XRepository @Inject constructor(
 
     /**
      * One page of the subscribed accounts' posts with media, newest first: an X search
-     * `from:a OR from:b … filter:media` (Latest) per group of [SUBSCRIPTION_GROUP] accounts, so a
+     * `(from:a OR from:b …) filter:media` (Latest) per group of [SUBSCRIPTION_GROUP] accounts, so a
      * page costs one request per group instead of one per account. The cursor holds each group's
      * own cursor; a changed subscription list starts over.
      */
@@ -168,7 +168,7 @@ class XRepository @Inject constructor(
                 async {
                     val own = cursors[index]
                     if (own == GROUP_DONE) null
-                    else searchPosts(groups[index].joinToString(" OR ") { "from:$it" } + " filter:media", own, product = "Latest")
+                    else searchPosts(groups[index].joinToString(" OR ", "(", ")") { "from:$it" } + " filter:media", own, product = "Latest")
                 }
             }.map { it.await() }
         }
