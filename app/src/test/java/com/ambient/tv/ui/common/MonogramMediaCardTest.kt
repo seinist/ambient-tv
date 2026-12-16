@@ -6,6 +6,7 @@ import com.ambient.tv.data.telegram.toMediaItem
 import com.ambient.tv.data.telegram.youtubePosts
 import com.ambient.tv.ui.telegram.toBrowseItem
 import com.ambient.tv.data.telegram.TelegramChannel
+import com.ambient.tv.x.toMediaItem as xCard
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -59,7 +60,7 @@ class MonogramMediaCardTest {
                 width = 1280, height = 720, durationMs = 45_000L,
                 variants = listOf(com.ambient.tv.x.XVariant("https://video.twimg.com/v.mp4", "video/mp4", 832_000)))),
         )
-        val card = com.ambient.tv.x.XClip(post, 0).toMediaItem()
+        val card = com.ambient.tv.x.XClip(post, 0).xCard()
         assertTrue(isXMediaCard(card))
         assertFalse(isMonogramMediaTile(card))
         val (title, meta) = smartTubeCardLines(card, { "Date" }, { "0:45" })
