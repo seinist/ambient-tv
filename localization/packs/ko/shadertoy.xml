@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com이 API 키를 거부했습니다. 설정 › 비주얼라이저에서 확인하세요.</string>
     <string name="shadertoy_load_more">더 불러오기</string>
-    <string name="shadertoy_native_audio_hint">VLC와 MPV에서는 Shadertoy가 projectM 라이브러리를 통해 디코딩된 오디오를 읽습니다.</string>
-    <string name="shadertoy_native_audio_missing">VLC와 MPV에서는 projectM 라이브러리가 설치된 경우에만 Shadertoy가 음악에 반응합니다. Media3, 라디오, Spotify는 없어도 작동합니다.</string>
     <string name="shadertoy_network_error">지금은 Shadertoy.com에 연결할 수 없습니다.</string>
     <string name="shadertoy_no_builtin_presets">Shadertoy 모음은 별도의 시스템 라이브러리입니다. 설치하거나 플레이어의 비주얼라이저 패널에서 Shadertoy.com 셰이더를 다운로드하세요.</string>
     <string name="shadertoy_no_key">Shadertoy.com 검색에는 API 키가 필요합니다. 설정 › 비주얼라이저에 입력하세요.</string>

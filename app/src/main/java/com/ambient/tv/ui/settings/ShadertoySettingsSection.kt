@@ -42,7 +42,6 @@ import kotlinx.coroutines.withContext
 internal fun ShadertoySettingsSection(
     installable: (com.ambient.tv.modules.SystemModule) -> Boolean,
     install: (com.ambient.tv.modules.SystemModule) -> Unit,
-    projectmAvailable: Boolean,
 ) {
     val context = LocalContext.current
     val settings = remember { ShadertoySettings(context) }
@@ -109,11 +108,6 @@ internal fun ShadertoySettingsSection(
                     onClick = { fps = value; settings.fps = value },
                 )
             },
-        )
-        Text(
-            stringResource(if (projectmAvailable) R.string.shadertoy_native_audio_hint else R.string.shadertoy_native_audio_missing),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     SettingsSubheader(stringResource(R.string.shadertoy_search))

@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d i/s</string>
     <string name="shadertoy_key_rejected">Shadertoy.com a refusé la clé API. Vérifiez-la dans Paramètres › Visualiseur.</string>
     <string name="shadertoy_load_more">Charger plus</string>
-    <string name="shadertoy_native_audio_hint">Avec VLC et MPV, Shadertoy lit le son décodé via la bibliothèque projectM.</string>
-    <string name="shadertoy_native_audio_missing">Avec VLC et MPV, Shadertoy ne réagit à la musique que si la bibliothèque projectM est installée ; Media3, la radio et Spotify fonctionnent sans elle.</string>
     <string name="shadertoy_network_error">Shadertoy.com est injoignable pour le moment.</string>
     <string name="shadertoy_no_builtin_presets">La collection Shadertoy est une bibliothèque système à part. Installez-la, ou téléchargez des shaders depuis Shadertoy.com dans le panneau du visualiseur du lecteur.</string>
     <string name="shadertoy_no_key">La recherche sur Shadertoy.com exige une clé API : saisissez la vôtre dans Paramètres › Visualiseur.</string>

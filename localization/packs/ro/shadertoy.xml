@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com a respins cheia API. Verific-o în Setări › Vizualizator.</string>
     <string name="shadertoy_load_more">Încarcă mai multe</string>
-    <string name="shadertoy_native_audio_hint">Cu VLC și MPV, Shadertoy citește sunetul decodat prin biblioteca projectM.</string>
-    <string name="shadertoy_native_audio_missing">Cu VLC și MPV, Shadertoy reacționează la muzică doar dacă biblioteca projectM este instalată; Media3, radioul și Spotify merg și fără ea.</string>
     <string name="shadertoy_network_error">Shadertoy.com nu poate fi accesat acum.</string>
     <string name="shadertoy_no_builtin_presets">Colecția Shadertoy este o bibliotecă de sistem separată. Instaleaz-o sau descarcă shadere de pe Shadertoy.com din panoul vizualizatorului din player.</string>
     <string name="shadertoy_no_key">Căutarea pe Shadertoy.com necesită o cheie API: introdu-o în Setări › Vizualizator.</string>

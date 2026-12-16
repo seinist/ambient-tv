@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d إطار/ث</string>
     <string name="shadertoy_key_rejected">رفض Shadertoy.com مفتاح API. تحقق منه في الإعدادات › التمثيل المرئي.</string>
     <string name="shadertoy_load_more">تحميل المزيد</string>
-    <string name="shadertoy_native_audio_hint">مع VLC وMPV يقرأ Shadertoy الصوت المفكوك عبر مكتبة projectM.</string>
-    <string name="shadertoy_native_audio_missing">مع VLC وMPV لا يتفاعل Shadertoy مع الموسيقى إلا إذا كانت مكتبة projectM مثبتة؛ تعمل Media3 والراديو وSpotify بدونها.</string>
     <string name="shadertoy_network_error">لا يمكن الوصول إلى Shadertoy.com حاليًا.</string>
     <string name="shadertoy_no_builtin_presets">مجموعة Shadertoy مكتبة نظام مستقلة. ثبّتها أو نزّل مظللات من Shadertoy.com في لوحة التمثيل المرئي في المشغل.</string>
     <string name="shadertoy_no_key">يتطلب البحث في Shadertoy.com مفتاح API: أدخله في الإعدادات › التمثيل المرئي.</string>

@@ -183,14 +183,13 @@ NATIVE_JNI_BINDING_INPUTS = {
     "mpv": [
         "app/src/main/java/com/ambient/tv/ui/player/backend/MpvNativeBridge.kt",
         "native/ambientmpv/ambientmpv.c",
-        "native/ambientprojectm/native_audio_tap.h",
+        "native/ambientaudiotap/ambient_audio_tap.h",
         "native/ambientsvp/include/ambientsvp.h"
     ],
     "projectm": [
         "app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt",
-        "app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMAudioTap.kt",
         "native/ambientprojectm/ambientprojectm.cpp",
-        "native/ambientprojectm/native_audio_tap.h"
+        "native/ambientaudiotap/ambient_audio_tap.h"
     ],
     "spotify": [
         "app/src/main/java/dev/rusty/app/NativeBridge.kt",

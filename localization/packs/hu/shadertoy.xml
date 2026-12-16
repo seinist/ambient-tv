@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">A Shadertoy.com elutasította az API-kulcsot. Ellenőrizd: Beállítások › Vizualizáció.</string>
     <string name="shadertoy_load_more">Továbbiak betöltése</string>
-    <string name="shadertoy_native_audio_hint">VLC-vel és MPV-vel a Shadertoy a projectM könyvtáron át olvassa a dekódolt hangot.</string>
-    <string name="shadertoy_native_audio_missing">VLC-vel és MPV-vel a Shadertoy csak telepített projectM könyvtárral reagál a zenére; a Media3, a rádió és a Spotify nélküle is működik.</string>
     <string name="shadertoy_network_error">A Shadertoy.com most nem érhető el.</string>
     <string name="shadertoy_no_builtin_presets">A Shadertoy-gyűjtemény önálló rendszerkönyvtár. Telepítsd, vagy tölts le shadereket a Shadertoy.com-ról a lejátszó vizualizáló paneljén.</string>
     <string name="shadertoy_no_key">A Shadertoy.com-on való kereséshez API-kulcs kell: add meg itt: Beállítások › Vizualizáció.</string>

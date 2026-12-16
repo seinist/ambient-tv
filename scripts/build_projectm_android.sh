@@ -65,7 +65,7 @@ CLEAN=0
 PROJECTM_PATCH_DIR="$ROOT_DIR/native/ambientprojectm/patches"
 
 projectm_fingerprint() {
-  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientprojectm/native_audio_tap.h" "$PROJECTM_PATCH_DIR"/*.patch; } | git hash-object --stdin
+  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientaudiotap/ambient_audio_tap.h" "$ROOT_DIR/native/ambientaudiotap/pcm_ring.h" "$PROJECTM_PATCH_DIR"/*.patch; } | git hash-object --stdin
 }
 
 for arg in "$@"; do
@@ -174,9 +174,9 @@ build_abi() {
 
   [[ -x "$cxx" ]] || { echo "NDK C++ compiler missing: $cxx" >&2; exit 1; }
   "$cxx" -shared -fPIC "${optimize[@]}" "${bridge_lto[@]}" "${bridge_profile[@]}" -std=c++17 -static-libstdc++ \
-    -I"$prefix/include" \
+    -I"$prefix/include" -I"$ROOT_DIR/native/ambientaudiotap" \
     "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" \
-    -L"$dest" -lprojectM-4 -llog -landroid -lGLESv3 -lEGL \
+    -L"$dest" -lprojectM-4 -llog -landroid -lGLESv3 -lEGL -ldl \
     -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-soname,libambientprojectm.so \
     -o "$dest/libambientprojectm.so"
 

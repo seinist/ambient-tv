@@ -255,6 +255,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
         com.ambient.tv.updates.PackageUpdateCenter.loadSwitch(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            // The players' PCM tap first: VLC, MPV and projectM only find an already loaded one.
+            com.ambient.tv.ui.player.backend.NativePcmTap.ensureLoaded()
             com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
         }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

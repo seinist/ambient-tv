@@ -402,6 +402,17 @@ files; the Modular APK excludes them (check_modular_preview_apk.py). `package_sy
 workflow packages it on every change and publishes it together with the legacy shader
 assets when dispatched; `./build.sh full-release` and the local module bundles include it
 in every build. Incremental publication compares it like any other catalog.
+
+### Native PCM tap
+
+VLC and MPV hand their decoded output PCM to `libambientaudiotap.so`
+(native/ambientaudiotap), a small library of the APK itself (Full and Modular), not of any
+module. projectM and the Shadertoy visualizer attach to it as readers. Every side finds it
+with `dlopen(..., RTLD_NOLOAD)` and `dlsym`, so the VLC, MPV and projectM modules and the
+Shadertoy module never depend on one another. The app loads it at start, before any player.
+The audio thread only try-locks the ring, so a reader never stalls playback. For older
+VLC/MPV modules, projectM still exports `ambient_projectm_pcm_v1` and forwards their PCM to
+the tap. Its C API (`ambient_audio_tap.h`) is part of the MPV and projectM host bindings.
 For LibretroDroid, prepare the matching pinned sources first.
 
 The remaining Moonlight integration is not present in the inspected

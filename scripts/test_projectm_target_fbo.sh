@@ -21,7 +21,8 @@ for patch in "$root"/native/ambientprojectm/patches/*.patch; do
 done
 cp "$root/native/ambientprojectm/tests/target_fbo_test.cpp" "$src/src/libprojectM/ambient_target_fbo_test.cpp"
 cp "$root/native/ambientprojectm/tests/hdr_pass_test.cpp" "$src/src/libprojectM/ambient_hdr_pass_test.cpp"
-cp "$root/native/ambientprojectm/ambientprojectm.cpp" "$root/native/ambientprojectm/native_audio_tap.h" "$src/src/libprojectM/"
+cp "$root/native/ambientprojectm/ambientprojectm.cpp" "$root/native/ambientaudiotap/ambient_audio_tap.h" \
+    "$root/native/ambientaudiotap/pcm_ring.h" "$src/src/libprojectM/"
 java_home="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac || command -v java)")")")}"
 [[ -f "$java_home/include/jni.h" ]] || { echo "jni.h not found; set JAVA_HOME" >&2; exit 1; }
 cat >> "$src/src/libprojectM/CMakeLists.txt" <<'CMAKE'

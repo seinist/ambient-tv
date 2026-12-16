@@ -10,12 +10,63 @@
 #include <cstring>
 #include <cstdint>
 
-#include "native_audio_tap.h"
+#include <dlfcn.h>
+#include "pcm_ring.h"
+#include "ambient_audio_tap.h"
+
+// The VLC/MPV PCM tap lives in the APK (libambientaudiotap.so), not in this module: projectM is
+// one of its readers, found at run time so neither side links the other.
+namespace {
+struct AudioTapApi {
+    ambient_audio_pcm_v1_fn pcm;
+    ambient_audio_tap_attach_v1_fn attach;
+    ambient_audio_tap_detach_v1_fn detach;
+    ambient_audio_tap_read_v1_fn read;
+};
+
+const AudioTapApi* audioTap() {
+    static std::atomic<const AudioTapApi*> resolved{nullptr};
+    static AudioTapApi api{};
+    static std::mutex lock;
+    if (auto* ready = resolved.load(std::memory_order_acquire)) return ready;
+    std::lock_guard<std::mutex> guard(lock);
+    if (auto* ready = resolved.load(std::memory_order_acquire)) return ready;
+    // The app loads the tap before any player; until then retry on the next call.
+    void* library = dlopen(AMBIENT_AUDIO_TAP_LIBRARY, RTLD_NOW | RTLD_NOLOAD);
+    if (!library) return nullptr;
+    api.pcm = reinterpret_cast<ambient_audio_pcm_v1_fn>(dlsym(library, "ambient_audio_pcm_v1"));
+    api.attach = reinterpret_cast<ambient_audio_tap_attach_v1_fn>(dlsym(library, "ambient_audio_tap_attach_v1"));
+    api.detach = reinterpret_cast<ambient_audio_tap_detach_v1_fn>(dlsym(library, "ambient_audio_tap_detach_v1"));
+    api.read = reinterpret_cast<ambient_audio_tap_read_v1_fn>(dlsym(library, "ambient_audio_tap_read_v1"));
+    if (!api.pcm || !api.attach || !api.detach || !api.read) {
+        dlclose(library);
+        return nullptr;
+    }
+    // The handle stays open for the published pointers.
+    resolved.store(&api, std::memory_order_release);
+    return &api;
+}
+} // namespace
+
+// Older VLC/MPV modules still look for their tap in this library: hand their audio on.
+extern "C" __attribute__((visibility("default"))) void
+ambient_projectm_pcm_v1(int source, const void* data, size_t frames, int channels, int encoding) {
+    static std::atomic<ambient_audio_pcm_v1_fn> forward{nullptr};
+    auto target = forward.load(std::memory_order_acquire);
+    if (!target) {
+        const AudioTapApi* api = audioTap();
+        if (!api) return;
+        target = api->pcm;
+        forward.store(target, std::memory_order_release);
+    }
+    target(source, data, frames, channels, encoding);
+}
 
 struct AmbientProjectM {
     projectm_handle instance = nullptr;
     int audioSource = 0;
     uint64_t nativeCursor = 0;
+    bool tapAttached = false;
     std::mutex mutex;
     PcmRing pcm;
     std::string pendingPreset;
@@ -227,7 +278,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeDestroy(JNIEnv*, jobject, jlong handle) {
     auto* state = ptr(handle);
     if (!state) return;
-    if (state->audioSource) nativeAudio[state->audioSource].consumers.fetch_sub(1);
+    if (state->tapAttached) {
+        if (const AudioTapApi* api = audioTap()) api->detach(state->audioSource);
+    }
     releaseHdr(state);
     if (state->instance) projectm_destroy(state->instance);
     delete state;
@@ -240,68 +293,23 @@ Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeSetAudioSource
     {
         std::lock_guard<std::mutex> guard(state->mutex);
         if (state->audioSource == source) return;
-        if (state->audioSource) nativeAudio[state->audioSource].consumers.fetch_sub(1);
+        if (state->tapAttached) {
+            if (const AudioTapApi* api = audioTap()) api->detach(state->audioSource);
+            state->tapAttached = false;
+        }
         state->audioSource = source;
         // Never replay PCM from the old player after switching back to the JNI feed.
         state->pcm.clear();
     }
     if (source) {
-        auto& tap = nativeAudio[source];
-        std::lock_guard<std::mutex> lock(tap.mutex);
-        if (tap.consumers.load(std::memory_order_relaxed) == 0) tap.pcm.clear();
-        tap.maxFrames = std::min<size_t>(PcmRing::capacity, projectm_pcm_get_max_samples());
-        state->nativeCursor = tap.pcm.sequence;
-        tap.consumers.fetch_add(1);
+        const AudioTapApi* api = audioTap();
+        uint64_t cursor = 0;
+        const bool attached = api && api->attach(source,
+            std::min<size_t>(PcmRing::capacity, projectm_pcm_get_max_samples()), &cursor) == 1;
+        std::lock_guard<std::mutex> guard(state->mutex);
+        state->nativeCursor = cursor;
+        state->tapAttached = attached;
     }
-}
-
-// Shadertoy visualizer: the same VLC/MPV PCM tap, read from Kotlin (ProjectMAudioTap.kt). One
-// reader per source; the audio thread still only try-locks, so reading never stalls playback.
-static uint64_t shadertoyCursor[3];
-static bool shadertoyAttached[3];
-
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeAttach(JNIEnv*, jobject, jint source) {
-    if (source < 1 || source > 2) return JNI_FALSE;
-    auto& tap = nativeAudio[source];
-    std::lock_guard<std::mutex> lock(tap.mutex);
-    if (shadertoyAttached[source]) return JNI_TRUE;
-    if (tap.consumers.load(std::memory_order_relaxed) == 0) {
-        tap.pcm.clear();
-        tap.maxFrames = PcmRing::capacity;
-    }
-    shadertoyCursor[source] = tap.pcm.sequence;
-    shadertoyAttached[source] = true;
-    tap.consumers.fetch_add(1);
-    return JNI_TRUE;
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeDetach(JNIEnv*, jobject, jint source) {
-    if (source < 1 || source > 2) return;
-    auto& tap = nativeAudio[source];
-    std::lock_guard<std::mutex> lock(tap.mutex);
-    if (!shadertoyAttached[source]) return;
-    shadertoyAttached[source] = false;
-    tap.consumers.fetch_sub(1);
-}
-
-/** Copies the stereo frames that arrived since the last call (newest last); returns their count. */
-extern "C" JNIEXPORT jint JNICALL
-Java_com_ambient_tv_ui_common_projectm_ProjectMAudioTap_nativeRead(JNIEnv* env, jobject, jint source, jfloatArray output) {
-    if (source < 1 || source > 2 || !output) return 0;
-    const jsize length = env->GetArrayLength(output);
-    std::array<float, PcmRing::sampleCapacity> frames;
-    size_t count = 0;
-    {
-        auto& tap = nativeAudio[source];
-        std::lock_guard<std::mutex> lock(tap.mutex);
-        if (!shadertoyAttached[source]) return 0;
-        count = tap.pcm.readLatestSince(frames.data(),
-            std::min<size_t>(PcmRing::capacity, static_cast<size_t>(length) / PcmRing::channels), shadertoyCursor[source]);
-    }
-    if (count) env->SetFloatArrayRegion(output, 0, static_cast<jsize>(count * PcmRing::channels), frames.data());
-    return static_cast<jint>(count);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -437,10 +445,9 @@ Java_com_ambient_tv_ui_common_projectm_ProjectMNativeBridge_nativeRender(JNIEnv*
         lockedDirty = state->pendingLockedDirty;
         state->pendingLockedDirty = false;
     }
-    if (state->audioSource) {
-        auto& tap = nativeAudio[state->audioSource];
-        std::unique_lock<std::mutex> lock(tap.mutex, std::try_to_lock);
-        if (lock.owns_lock()) pcmCount = tap.pcm.readLatestSince(pcm.data(), maxSamples, state->nativeCursor);
+    if (state->audioSource && state->tapAttached) {
+        if (const AudioTapApi* api = audioTap())
+            pcmCount = api->read(state->audioSource, pcm.data(), maxSamples, &state->nativeCursor, 0);
     }
     if (!texturePath.empty()) {
         const char* paths[] = { texturePath.c_str() };

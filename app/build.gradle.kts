@@ -646,16 +646,15 @@ android {
             MessageDigest.getInstance("SHA-256").apply {
                 update(rootProject.file("app/src/main/java/com/ambient/tv/ui/player/backend/MpvNativeBridge.kt").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientmpv/ambientmpv.c").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientaudiotap/ambient_audio_tap.h").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientsvp/include/ambientsvp.h").readBytes()); update(0.toByte())
             }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         ))
         buildConfigField("String", "PROJECTM_MODULE_BINDING_SHA256", quotedBuildConfigString(
             MessageDigest.getInstance("SHA-256").apply {
                 update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt").readBytes()); update(0.toByte())
-                update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMAudioTap.kt").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientprojectm/ambientprojectm.cpp").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientaudiotap/ambient_audio_tap.h").readBytes()); update(0.toByte())
             }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         ))
         buildConfigField("String", "SPOTIFY_MODULE_BINDING_SHA256", quotedBuildConfigString(
@@ -711,6 +710,7 @@ android {
             assets.directories.add(languageIndexAssetRoot.get().asFile.path)
             if (languagesBuiltIn) res.directories.add(builtinLanguageResRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
+            jniLibs.directories.add(layout.buildDirectory.dir("generated/audioTap/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }
     }
@@ -1044,6 +1044,22 @@ val buildVulkanProbe = tasks.register<Exec>("buildVulkanProbe") {
         ndk.path, layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path) + selectedAbis)
 }
 tasks.named("preBuild").configure { dependsOn(buildVulkanProbe) }
+
+// The native players' PCM tap (native/ambientaudiotap): an APK library of its own, so the
+// VLC/MPV modules and the projectM and Shadertoy visualizers never depend on one another.
+val buildAudioTap = tasks.register<Exec>("buildAudioTap") {
+    val sdk = loadProjectProperties("local.properties").getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: error("Android SDK not configured")
+    val ndk = File(sdk).resolve("ndk/30.0.16248370")
+    inputs.files(fileTree(rootProject.file("native/ambientaudiotap")) { include("*.cpp", "*.h") })
+    inputs.file(rootProject.file("scripts/build_audio_tap.sh"))
+    inputs.property("abis", selectedAbis)
+    outputs.dir(layout.buildDirectory.dir("generated/audioTap/jniLibs"))
+    commandLine(listOf("bash", rootProject.file("scripts/build_audio_tap.sh").path,
+        ndk.path, layout.buildDirectory.dir("generated/audioTap/jniLibs").get().asFile.path) + selectedAbis)
+}
+tasks.named("preBuild").configure { dependsOn(buildAudioTap) }
 
 // Run before Gradle snapshots the decoder inputs, including on a fresh checkout.
 val prepareLocalAudio = tasks.register<Exec>("prepareLocalAudio") {

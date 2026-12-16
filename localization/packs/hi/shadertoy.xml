@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com ने API कुंजी अस्वीकार कर दी। सेटिंग › विज़ुअलाइज़र में जाँचें।</string>
     <string name="shadertoy_load_more">और लोड करें</string>
-    <string name="shadertoy_native_audio_hint">VLC और MPV के साथ Shadertoy डिकोड किया गया ऑडियो projectM लाइब्रेरी से पढ़ता है।</string>
-    <string name="shadertoy_native_audio_missing">VLC और MPV के साथ Shadertoy संगीत पर तभी प्रतिक्रिया देता है जब projectM लाइब्रेरी इंस्टॉल हो; Media3, रेडियो और Spotify उसके बिना भी चलते हैं।</string>
     <string name="shadertoy_network_error">Shadertoy.com अभी उपलब्ध नहीं है।</string>
     <string name="shadertoy_no_builtin_presets">Shadertoy संग्रह एक अलग सिस्टम लाइब्रेरी है। उसे इंस्टॉल करें, या प्लेयर के विज़ुअलाइज़र पैनल में Shadertoy.com से शेडर डाउनलोड करें।</string>
     <string name="shadertoy_no_key">Shadertoy.com पर खोज के लिए API कुंजी चाहिए: सेटिंग › विज़ुअलाइज़र में दर्ज करें।</string>

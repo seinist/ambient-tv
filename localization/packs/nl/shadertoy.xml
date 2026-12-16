@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com heeft de API-sleutel geweigerd. Controleer hem bij Instellingen › Visualisatie.</string>
     <string name="shadertoy_load_more">Meer laden</string>
-    <string name="shadertoy_native_audio_hint">Met VLC en MPV leest Shadertoy de gedecodeerde audio via de projectM-bibliotheek.</string>
-    <string name="shadertoy_native_audio_missing">Met VLC en MPV reageert Shadertoy alleen op muziek als de projectM-bibliotheek is geïnstalleerd; Media3, radio en Spotify werken ook zonder.</string>
     <string name="shadertoy_network_error">Shadertoy.com is nu niet bereikbaar.</string>
     <string name="shadertoy_no_builtin_presets">De Shadertoy-verzameling is een eigen systeembibliotheek. Installeer die, of download shaders van Shadertoy.com in het visualisatiepaneel van de speler.</string>
     <string name="shadertoy_no_key">Zoeken op Shadertoy.com vereist een API-sleutel: voer de jouwe in bij Instellingen › Visualisatie.</string>

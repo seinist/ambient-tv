@@ -1482,7 +1482,7 @@ fun SettingsScreen(
                             }
                             if (uiState.audioVisualizerModeKey == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE) {
                                 item(key = "fold:shadertoy") { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
-                                item(key = "shadertoy") { ShadertoySettingsSection(::installable, installModule, projectmAvailable) }
+                                item(key = "shadertoy") { ShadertoySettingsSection(::installable, installModule) }
                             }
                             if (uiState.audioVisualizerModeKey == "projectm" && projectmAvailable) {
                                 item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }

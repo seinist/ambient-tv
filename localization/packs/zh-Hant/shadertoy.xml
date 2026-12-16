@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com 拒絕了 API 金鑰。請在 設定 › 視覺化 中檢查。</string>
     <string name="shadertoy_load_more">載入更多</string>
-    <string name="shadertoy_native_audio_hint">使用 VLC 和 MPV 時，Shadertoy 透過 projectM 程式庫讀取解碼後的音訊。</string>
-    <string name="shadertoy_native_audio_missing">使用 VLC 和 MPV 時，只有安裝 projectM 程式庫後 Shadertoy 才會隨音樂變化；Media3、電台與 Spotify 不需要它。</string>
     <string name="shadertoy_network_error">目前無法連線到 Shadertoy.com。</string>
     <string name="shadertoy_no_builtin_presets">Shadertoy 合集是獨立的系統程式庫。請安裝它，或在播放器的視覺化面板中從 Shadertoy.com 下載著色器。</string>
     <string name="shadertoy_no_key">搜尋 Shadertoy.com 需要 API 金鑰：請在 設定 › 視覺化 中輸入。</string>

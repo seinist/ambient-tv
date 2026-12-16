@@ -34,7 +34,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ambient.tv.R
-import com.ambient.tv.ui.common.projectm.ProjectMAudioTap
 import com.ambient.tv.ui.common.projectm.VisualizerPresetNameOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.player.backend.AudioPcmSink
@@ -180,13 +179,13 @@ fun ShadertoyVisualizer(
         onDispose { analyzer?.removePcmSink(sink) }
     }
 
-    // VLC and MPV: their decoded PCM through projectM's native tap, read on the GL thread.
+    // VLC and MPV: their decoded PCM through the APK's native tap, read on the GL thread.
     DisposableEffect(nativeAudioSource, resumed) {
-        val attached = resumed && nativeAudioSource != 0 && ProjectMAudioTap.attach(nativeAudioSource)
+        val attached = resumed && nativeAudioSource != 0 && com.ambient.tv.ui.player.backend.NativePcmTap.attach(nativeAudioSource)
         nativeSource.set(if (attached) nativeAudioSource else 0)
         onDispose {
             nativeSource.set(0)
-            if (attached) ProjectMAudioTap.detach(nativeAudioSource)
+            if (attached) com.ambient.tv.ui.player.backend.NativePcmTap.detach(nativeAudioSource)
         }
     }
 
@@ -353,7 +352,7 @@ private class ShadertoyGlState(
     fun draw(fps: Int) {
         val source = nativeSource.get()
         if (source != 0) {
-            val frames = ProjectMAudioTap.read(source, pcm)
+            val frames = com.ambient.tv.ui.player.backend.NativePcmTap.read(source, pcm)
             if (frames > 0) audio.pushStereo(pcm, frames)
         }
         val current = program

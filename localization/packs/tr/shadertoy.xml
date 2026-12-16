@@ -19,8 +19,6 @@
     <string name="shadertoy_fps_value">%1$d fps</string>
     <string name="shadertoy_key_rejected">Shadertoy.com API anahtarını reddetti. Ayarlar › Görselleştirici’den kontrol et.</string>
     <string name="shadertoy_load_more">Daha fazla yükle</string>
-    <string name="shadertoy_native_audio_hint">VLC ve MPV ile Shadertoy çözülmüş sesi projectM kitaplığı üzerinden okur.</string>
-    <string name="shadertoy_native_audio_missing">VLC ve MPV ile Shadertoy müziğe yalnızca projectM kitaplığı yüklüyse tepki verir; Media3, radyo ve Spotify onsuz da çalışır.</string>
     <string name="shadertoy_network_error">Shadertoy.com şu anda erişilemiyor.</string>
     <string name="shadertoy_no_builtin_presets">Shadertoy koleksiyonu ayrı bir sistem kitaplığıdır. Yükle veya oynatıcının görselleştirici panelinden Shadertoy.com’dan shader indir.</string>
     <string name="shadertoy_no_key">Shadertoy.com’da arama için API anahtarı gerekir: Ayarlar › Görselleştirici’ye gir.</string>
