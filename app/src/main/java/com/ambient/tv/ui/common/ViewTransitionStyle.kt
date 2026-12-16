@@ -174,6 +174,12 @@ internal class ViewTransitionShot(val image: ImageBitmap, val windowOrigin: Offs
 @Stable
 internal class ViewTransitionSnapshots internal constructor(internal val rootLayer: GraphicsLayer) {
     internal val recording = mutableStateOf(false)
+    /**
+     * True while the screensaver covers the app: no navigation needs a still then, and the app is
+     * drawn directly again. Recorded and replayed through [rootLayer], the screensaver's moving
+     * scene (a GL TextureView, or animated lights) was only partly repainted on TV drivers.
+     */
+    internal val paused = mutableStateOf(false)
     internal var density: Density = Density(1f)
     internal var rootOrigin: Offset = Offset.Zero
     internal var hostOrigin: Offset = Offset.Zero
@@ -182,7 +188,7 @@ internal class ViewTransitionSnapshots internal constructor(internal val rootLay
 
     fun captureOutgoing(wanted: Boolean = true) {
         pending = null
-        if (!wanted || !recording.value || rootLayer.isReleased) return
+        if (!wanted || !recording.value || paused.value || rootLayer.isReleased) return
         val size = hostSize
         if (size.width <= 0 || size.height <= 0) return
         val origin = hostOrigin - rootOrigin
@@ -229,7 +235,7 @@ internal fun rememberViewTransitionSnapshots(): ViewTransitionSnapshots {
 internal fun Modifier.viewTransitionCaptureRoot(snapshots: ViewTransitionSnapshots): Modifier =
     onGloballyPositioned { snapshots.rootOrigin = it.positionInWindow() }
         .drawWithContent {
-            if (!snapshots.recording.value || snapshots.rootLayer.isReleased) {
+            if (!snapshots.recording.value || snapshots.paused.value || snapshots.rootLayer.isReleased) {
                 drawContent()
                 return@drawWithContent
             }
