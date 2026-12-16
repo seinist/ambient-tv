@@ -2,6 +2,7 @@ package com.ambient.tv.x
 
 import com.ambient.tv.util.suspendResult
 import javax.inject.Inject
+import kotlinx.coroutines.async
 import javax.inject.Singleton
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -16,6 +17,8 @@ enum class XSection(val key: String, val operation: String) {
     FOLLOWING("following", "HomeLatestTimeline"),
     /** Only the videos of the followed accounts (no photos, no GIFs), like Monogram's "Videos". */
     VIDEOS("videos", "HomeLatestTimeline"),
+    /** The media of the accounts subscribed in the app (local, X knows nothing of it), newest first. */
+    SUBSCRIPTIONS("subscriptions", "SearchTimeline"),
     ACCOUNTS("accounts", "Following");
 
     companion object {
@@ -25,13 +28,14 @@ enum class XSection(val key: String, val operation: String) {
 
 /**
  * The X media library: timelines reduced to their videos, GIFs and photos. Read-only; nothing here likes,
- * follows, posts or marks anything on X. Posts seen in this session are kept in memory so the
+ * follows, posts or marks anything on X (subscriptions are local, [XSubscriptionStore]). Posts seen in this session are kept in memory so the
  * player can open a card without another request.
  */
 @Singleton
 class XRepository @Inject constructor(
     private val client: XClient,
     private val accounts: XAccountStore,
+    private val subscriptions: XSubscriptionStore,
 ) {
     private val posts = object : LinkedHashMap<String, XPost>(256, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, XPost>?) = size > MAX_CACHED_POSTS
@@ -47,7 +51,7 @@ class XRepository @Inject constructor(
     /** Sections this session can load, in display order. */
     suspend fun sections(): List<XSection> = XSection.entries.filter { section ->
         when (section) {
-            XSection.FOLLOWING, XSection.VIDEOS, XSection.ACCOUNTS -> true
+            XSection.FOLLOWING, XSection.VIDEOS, XSection.SUBSCRIPTIONS, XSection.ACCOUNTS -> true
             XSection.FOR_YOU -> client.hasOperation(section.operation)
         }
     }
@@ -57,7 +61,8 @@ class XRepository @Inject constructor(
      * pages are read until at least [MIN_CLIPS_PER_LOAD] clips are found.
      */
     suspend fun clips(section: XSection, cursor: String?): Result<XPage<XClip>> = suspendResult {
-        if (section == XSection.VIDEOS) collectClips(cursor, maxPages = MAX_VIDEO_PAGES_PER_LOAD, keep = ::isVideoClip) { next -> timeline(section, next) }
+        if (section == XSection.SUBSCRIPTIONS) collectClips(cursor, load = ::subscriptionPosts)
+        else if (section == XSection.VIDEOS) collectClips(cursor, maxPages = MAX_VIDEO_PAGES_PER_LOAD, keep = ::isVideoClip) { next -> timeline(section, next) }
         else collectClips(cursor) { next -> timeline(section, next) }
     }
 
@@ -147,6 +152,41 @@ class XRepository @Inject constructor(
             put("withGrokTranslatedBio", false)
         }))
 
+    /**
+     * One page of the subscribed accounts' posts with media, newest first: an X search
+     * `from:a OR from:b … filter:media` (Latest) per group of [SUBSCRIPTION_GROUP] accounts, so a
+     * page costs one request per group instead of one per account. The cursor holds each group's
+     * own cursor; a changed subscription list starts over.
+     */
+    private suspend fun subscriptionPosts(cursor: String?): XPage<XPost> {
+        val groups = subscriptions.subscriptions.value.map { it.screenName }.chunked(SUBSCRIPTION_GROUP)
+        if (groups.isEmpty()) return XPage(emptyList(), null)
+        val cursors: List<String?> = cursor?.let(::decodeGroupCursors)?.takeIf { it.size == groups.size }
+            ?: if (cursor == null) List(groups.size) { null } else return XPage(emptyList(), null)
+        val pages = kotlinx.coroutines.coroutineScope {
+            groups.indices.map { index ->
+                async {
+                    val own = cursors[index]
+                    if (own == GROUP_DONE) null
+                    else searchPosts(groups[index].joinToString(" OR ") { "from:$it" } + " filter:media", own, product = "Latest")
+                }
+            }.map { it.await() }
+        }
+        val posts = pages.filterNotNull().flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.createdAtMs }
+        val next = pages.mapIndexed { index, page ->
+            if (page == null) GROUP_DONE else page.cursor?.takeIf { it != cursors[index] && page.items.isNotEmpty() } ?: GROUP_DONE
+        }
+        return XPage(posts, next.takeIf { list -> list.any { it != GROUP_DONE } }?.let(::encodeGroupCursors))
+    }
+
+    private fun encodeGroupCursors(cursors: List<String?>): String =
+        SUBSCRIPTION_CURSOR + kotlinx.serialization.json.JsonArray(cursors.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
+
+    private fun decodeGroupCursors(raw: String): List<String?>? = runCatching {
+        (kotlinx.serialization.json.Json.parseToJsonElement(raw.removePrefix(SUBSCRIPTION_CURSOR)) as kotlinx.serialization.json.JsonArray)
+            .map { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+    }.getOrNull()?.takeIf { raw.startsWith(SUBSCRIPTION_CURSOR) }
+
     /** Whether the account shows sensitive media on X; read lazily, false when unknown. */
     private suspend fun showsSensitiveMedia(): Boolean {
         val token = accounts.current()?.authToken ?: return false
@@ -198,50 +238,21 @@ class XRepository @Inject constructor(
 
     private fun remember(post: XPost) = synchronized(posts) { posts[post.id] = post }
 
-    private val followChanges = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    /**
-     * Follow changes made in this session, keyed "<signed-in account id>:<account id>" so another
-     * account's changes never apply; they win over what loaded posts said.
-     */
-    val follows: kotlinx.coroutines.flow.StateFlow<Map<String, Boolean>> = followChanges
-    private val followsInFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** Whether the signed-in account follows [user]; null when unknown or for the account itself. */
-    fun following(user: XUser, changes: Map<String, Boolean> = followChanges.value): Boolean? {
-        val self = accounts.current()?.userId ?: return null
-        if (user.id == self) return null
-        return changes["$self:${user.id}"] ?: user.following
-    }
-
-    /**
-     * Follows or unfollows [user] like SmartTube's subscribe button: the state flips at once and
-     * flips back when X rejects it. A second press while X still answers the first is ignored.
-     */
-    suspend fun toggleFollowing(user: XUser): Result<Boolean>? {
-        val current = following(user) ?: return null
-        val key = "${accounts.current()?.userId}:${user.id}"
-        if (!followsInFlight.add(key)) return null
-        try {
-            val target = !current
-            followChanges.value = followChanges.value + (key to target)
-            return suspendResult { client.setFollowing(user.id, target); target }
-                .onFailure { followChanges.value = followChanges.value + (key to current) }
-        } finally {
-            followsInFlight.remove(key)
-        }
-    }
 
     fun signOut() {
         accounts.clear()
         synchronized(posts) { posts.clear() }
         synchronized(userIds) { userIds.clear() }
-        followChanges.value = emptyMap()
         sensitiveSetting = null
     }
 
     companion object {
         const val USER_PREFIX = "user:"
         const val SEARCH_PREFIX = "search:"
+        /** Accounts per subscription search; keeps the query well under X's length limit. */
+        private const val SUBSCRIPTION_GROUP = 15
+        private const val SUBSCRIPTION_CURSOR = "subs:"
+        private const val GROUP_DONE = "~"
         private const val PAGE_SIZE = 40
         private const val MIN_CLIPS_PER_LOAD = 12
         private const val MAX_PAGES_PER_LOAD = 3

@@ -219,6 +219,7 @@ class HomeViewModel @Inject constructor(
     private val telegramProvider: dagger.Lazy<com.ambient.tv.data.telegram.TelegramRepository>,
     private val xProvider: dagger.Lazy<com.ambient.tv.x.XRepository>,
     private val xAccounts: com.ambient.tv.x.XAccountStore,
+    private val xSubscriptions: com.ambient.tv.x.XSubscriptionStore,
     private val homeRowSnapshots: HomeRowSnapshots,
     private val displaySnapshots: com.ambient.tv.data.browse.DisplaySnapshots,
     private val playbackAvailability: com.ambient.tv.data.browse.PlaybackAvailability,
@@ -629,6 +630,15 @@ class HomeViewModel @Inject constructor(
                         if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
                     }
                 }
+        }
+        // A subscribed or unsubscribed account refreshes an enabled X "Subscriptions" row.
+        viewModelScope.launch {
+            xSubscriptions.subscriptions.map { list -> list.map { it.id } }.distinctUntilChanged().drop(1).collect {
+                val rowEnabled = appPreferences.homeRows.any {
+                    it.enabled && it.system == HomeRowDefinition.SYSTEM_X && it.contentKey == com.ambient.tv.x.XSection.SUBSCRIPTIONS.key
+                }
+                if (rowEnabled && hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+            }
         }
     }
 

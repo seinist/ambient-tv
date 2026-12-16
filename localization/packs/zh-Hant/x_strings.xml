@@ -36,9 +36,5 @@
     <string name="x_qr_sent">已在電視上登入</string>
     <string name="x_media_selection_hint">僅適用於 X。</string>
     <string name="x_search_videos">X 貼文中的影片和相片</string>
-    <string name="x_follow">跟隨</string>
-    <string name="x_following_account">跟隨中</string>
-    <string name="x_followed">已跟隨</string>
-    <string name="x_unfollowed">已取消跟隨</string>
-    <string name="x_follow_failed">無法變更跟隨狀態。</string>
+    <string name="x_subscriptions_empty">在貼文頁、帳號頁或播放器中訂閱帳號。訂閱只會保存在本應用程式中，不會變更 X 上的任何內容。</string>
 </resources>

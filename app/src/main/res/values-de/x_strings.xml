@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Am TV angemeldet</string>
     <string name="x_media_selection_hint">Gilt nur für X.</string>
     <string name="x_search_videos">Videos und Fotos aus Beiträgen auf X</string>
-    <string name="x_follow">Folgen</string>
-    <string name="x_following_account">Folge ich</string>
-    <string name="x_followed">Gefolgt</string>
-    <string name="x_unfollowed">Entfolgt</string>
-    <string name="x_follow_failed">Folgen konnte nicht geändert werden.</string>
+    <string name="x_subscriptions_empty">Abonniere Konten auf einer Beitragsseite, einer Kontoseite oder im Player. Die Abos bleiben in dieser App, auf X ändert sich nichts.</string>
 </resources>

@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Conectat pe TV</string>
     <string name="x_media_selection_hint">Se aplică doar pentru X.</string>
     <string name="x_search_videos">Videoclipuri și fotografii din postările de pe X</string>
-    <string name="x_follow">Urmărește</string>
-    <string name="x_following_account">Urmărești</string>
-    <string name="x_followed">Urmărit</string>
-    <string name="x_unfollowed">Nu mai urmărești</string>
-    <string name="x_follow_failed">Urmărirea nu a putut fi modificată.</string>
+    <string name="x_subscriptions_empty">Abonează-te la conturi din pagina unei postări, a unui cont sau din player. Abonamentele rămân în această aplicație; pe X nu se schimbă nimic.</string>
 </resources>

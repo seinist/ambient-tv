@@ -117,12 +117,12 @@ fun XScreen(
                     iconOnly = true,
                     onClick = { onSelectSection(XSection.ACCOUNTS.key) },
                 )
-                // An account page: Follow / Following, like SmartTube's channel page.
+                // An account page: Subscribe (local), like SmartTube's channel page.
                 state.accountUser?.let { user ->
-                    val (following, toggle) = rememberXFollow(user)
-                    if (following != null) TvChip(
-                        text = stringResource(if (following) R.string.x_following_account else R.string.x_follow),
-                        selected = following,
+                    val (subscribed, toggle) = rememberXSubscription(user)
+                    TvChip(
+                        text = stringResource(if (subscribed) R.string.youtube_subscribed else R.string.youtube_subscribe),
+                        selected = subscribed,
                         icon = Icons.Filled.Subscriptions,
                         iconOnly = true,
                         onClick = toggle,
@@ -189,6 +189,8 @@ fun XScreen(
                 )
                 !state.loading && state.items.isEmpty() -> BrowseStatusPanel(
                     title = stringResource(R.string.x_empty),
+                    // Subscriptions start empty: say where to subscribe.
+                    body = if (state.section == XSection.SUBSCRIPTIONS) stringResource(R.string.x_subscriptions_empty) else null,
                     kind = BrowseStatusKind.EMPTY,
                     actionLabel = stringResource(R.string.action_reload),
                     onAction = { viewModel.open(sectionKey, refresh = true) },

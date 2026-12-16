@@ -9,8 +9,6 @@ data class XUser(
     val screenName: String,
     val name: String,
     val avatarUrl: String? = null,
-    /** Whether the signed-in account follows this one; null when X did not say. */
-    val following: Boolean? = null,
 ) {
     val handle: String get() = "@$screenName"
 }

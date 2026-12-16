@@ -36,9 +36,5 @@
     <string name="x_qr_sent">تم تسجيل الدخول على التلفاز</string>
     <string name="x_media_selection_hint">ينطبق على X فقط.</string>
     <string name="x_search_videos">مقاطع فيديو وصور من منشورات على X</string>
-    <string name="x_follow">متابعة</string>
-    <string name="x_following_account">تتابعه</string>
-    <string name="x_followed">تمت المتابعة</string>
-    <string name="x_unfollowed">تم إلغاء المتابعة</string>
-    <string name="x_follow_failed">تعذر تغيير المتابعة.</string>
+    <string name="x_subscriptions_empty">اشترك في الحسابات من صفحة منشور أو صفحة حساب أو من المشغّل. تبقى الاشتراكات في هذا التطبيق ولا يتغير شيء على X.</string>
 </resources>

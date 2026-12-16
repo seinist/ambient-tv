@@ -36,9 +36,5 @@
     <string name="x_qr_sent">टीवी पर साइन इन हो गया</string>
     <string name="x_media_selection_hint">केवल X पर लागू होता है।</string>
     <string name="x_search_videos">X पर पोस्ट के वीडियो और फ़ोटो</string>
-    <string name="x_follow">फ़ॉलो करें</string>
-    <string name="x_following_account">फ़ॉलो कर रहे हैं</string>
-    <string name="x_followed">फ़ॉलो किया</string>
-    <string name="x_unfollowed">अनफ़ॉलो किया</string>
-    <string name="x_follow_failed">फ़ॉलो बदला नहीं जा सका।</string>
+    <string name="x_subscriptions_empty">पोस्ट पेज, खाता पेज या प्लेयर से खातों की सदस्यता लें। सदस्यताएँ इसी ऐप में रहती हैं, X पर कुछ नहीं बदलता।</string>
 </resources>

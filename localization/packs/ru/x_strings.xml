@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Вход на ТВ выполнен</string>
     <string name="x_media_selection_hint">Действует только для X.</string>
     <string name="x_search_videos">Видео и фото из постов в X</string>
-    <string name="x_follow">Читать</string>
-    <string name="x_following_account">Вы читаете</string>
-    <string name="x_followed">Вы подписались</string>
-    <string name="x_unfollowed">Вы отписались</string>
-    <string name="x_follow_failed">Не удалось изменить подписку.</string>
+    <string name="x_subscriptions_empty">Подписывайтесь на аккаунты на странице поста, странице аккаунта или в плеере. Подписки хранятся только в этом приложении, в X ничего не меняется.</string>
 </resources>

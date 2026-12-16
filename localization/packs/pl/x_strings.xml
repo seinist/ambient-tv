@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Zalogowano na TV</string>
     <string name="x_media_selection_hint">Dotyczy tylko X.</string>
     <string name="x_search_videos">Filmy i zdjęcia z postów na X</string>
-    <string name="x_follow">Obserwuj</string>
-    <string name="x_following_account">Obserwujesz</string>
-    <string name="x_followed">Obserwujesz teraz</string>
-    <string name="x_unfollowed">Przestano obserwować</string>
-    <string name="x_follow_failed">Nie udało się zmienić obserwowania.</string>
+    <string name="x_subscriptions_empty">Subskrybuj konta na stronie posta, stronie konta lub w odtwarzaczu. Subskrypcje zostają w tej aplikacji; na X nic się nie zmienia.</string>
 </resources>

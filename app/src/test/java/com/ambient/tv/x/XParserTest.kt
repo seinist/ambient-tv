@@ -139,18 +139,4 @@ class XParserTest {
         assertEquals("https://pbs.twimg.com/media/AbC?format=png&name=orig", xPhotoUrl(url, 3840))
         assertEquals("https://pbs.twimg.com/ext_tw_video_thumb/1.jpg", xPhotoUrl("https://pbs.twimg.com/ext_tw_video_thumb/1.jpg", 480))
     }
-
-    @Test fun readsWhetherTheAccountIsFollowed() {
-        val followed = Json.parseToJsonElement("""
-            {"__typename":"User","rest_id":"1","core":{"screen_name":"a","name":"A"},"relationship_perspectives":{"following":true}}
-        """) as kotlinx.serialization.json.JsonObject
-        val legacy = Json.parseToJsonElement("""
-            {"__typename":"User","rest_id":"2","legacy":{"screen_name":"b","name":"B","following":false}}
-        """) as kotlinx.serialization.json.JsonObject
-        val unknown = Json.parseToJsonElement("""{"__typename":"User","rest_id":"3","core":{"screen_name":"c","name":"C"}}""")
-            as kotlinx.serialization.json.JsonObject
-        assertEquals(true, XParser.user(followed)?.following)
-        assertEquals(false, XParser.user(legacy)?.following)
-        assertNull(XParser.user(unknown)?.following)
-    }
 }

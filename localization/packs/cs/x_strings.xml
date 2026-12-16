@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Přihlášeno na TV</string>
     <string name="x_media_selection_hint">Platí pouze pro X.</string>
     <string name="x_search_videos">Videa a fotky z příspěvků na X</string>
-    <string name="x_follow">Sledovat</string>
-    <string name="x_following_account">Sleduji</string>
-    <string name="x_followed">Sledováno</string>
-    <string name="x_unfollowed">Sledování zrušeno</string>
-    <string name="x_follow_failed">Sledování se nepodařilo změnit.</string>
+    <string name="x_subscriptions_empty">Odebírejte účty na stránce příspěvku, stránce účtu nebo v přehrávači. Odběry zůstávají v této aplikaci, na X se nic nemění.</string>
 </resources>

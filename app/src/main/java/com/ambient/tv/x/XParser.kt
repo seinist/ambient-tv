@@ -167,10 +167,8 @@ object XParser {
         val screenName = core?.string("screen_name") ?: legacy?.string("screen_name") ?: return null
         val name = core?.string("name") ?: legacy?.string("name") ?: screenName
         val avatar = node.obj("avatar")?.string("image_url") ?: legacy?.string("profile_image_url_https")
-        // Newer answers carry the relationship apart from "legacy".
-        val following = node.obj("relationship_perspectives")?.boolean("following") ?: legacy?.boolean("following")
         // "_normal" is a 48 px thumbnail; "_400x400" is the sharp version of the same image.
-        return XUser(id, screenName, name, avatar?.replace("_normal.", "_400x400."), following)
+        return XUser(id, screenName, name, avatar?.replace("_normal.", "_400x400."))
     }
 
     private fun parseDate(value: String): Long? = runCatching {

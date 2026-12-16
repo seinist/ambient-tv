@@ -36,9 +36,5 @@
     <string name="x_qr_sent">Ingelogd op de tv</string>
     <string name="x_media_selection_hint">Geldt alleen voor X.</string>
     <string name="x_search_videos">Video\'s en foto\'s uit posts op X</string>
-    <string name="x_follow">Volgen</string>
-    <string name="x_following_account">Volgend</string>
-    <string name="x_followed">Gevolgd</string>
-    <string name="x_unfollowed">Ontvolgd</string>
-    <string name="x_follow_failed">Volgen kon niet worden gewijzigd.</string>
+    <string name="x_subscriptions_empty">Abonneer je op accounts via een postpagina, een accountpagina of de speler. De abonnementen blijven in deze app; op X verandert niets.</string>
 </resources>

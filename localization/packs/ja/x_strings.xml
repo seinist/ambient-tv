@@ -36,9 +36,5 @@
     <string name="x_qr_sent">テレビでログインしました</string>
     <string name="x_media_selection_hint">X にのみ適用されます。</string>
     <string name="x_search_videos">X の投稿の動画と写真</string>
-    <string name="x_follow">フォロー</string>
-    <string name="x_following_account">フォロー中</string>
-    <string name="x_followed">フォローしました</string>
-    <string name="x_unfollowed">フォローを解除しました</string>
-    <string name="x_follow_failed">フォローを変更できませんでした。</string>
+    <string name="x_subscriptions_empty">投稿ページ、アカウントページ、またはプレーヤーからアカウントを登録します。登録はこのアプリ内に保存され、X 側は何も変わりません。</string>
 </resources>

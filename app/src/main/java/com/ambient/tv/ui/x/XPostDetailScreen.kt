@@ -209,8 +209,8 @@ fun XPostDetailScreen(
                                         TvActionButton(selected.author.name, onClick = { onOpenAccount(selected.author.screenName) },
                                             modifier = Modifier.focusRequester(primaryFocus))
                                     }
-                                    // Follow / Following, like SmartTube's Subscribe beside Play.
-                                    XFollowButton(selected.author)
+                                    // Subscribe in the app (local), like SmartTube's Subscribe beside Play.
+                                    XSubscribeButton(selected.author)
                                 }
                             }
                         }

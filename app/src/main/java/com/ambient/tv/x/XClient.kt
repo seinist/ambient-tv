@@ -141,27 +141,6 @@ class XClient @Inject constructor(
     }
 
     /**
-     * Follows or unfollows the account [userId], the web client's REST call. The only call that
-     * changes the X account; it runs only on the viewer's own button press.
-     */
-    suspend fun setFollowing(userId: String, follow: Boolean) = withContext(Dispatchers.IO) {
-        val session = accounts.current() ?: throw XSignedOut()
-        refreshSources(force = false)
-        val path = "/i/api/1.1/friendships/${if (follow) "create" else "destroy"}.json"
-        val form = "include_profile_interstitial_type=1&skip_status=true&user_id=" +
-            java.net.URLEncoder.encode(userId, "UTF-8")
-        execute(apiRequest("https://x.com$path".toHttpUrl(), path, session, "POST", form, FORM_MEDIA)).use { reply ->
-            val parsed = runCatching { json.parseToJsonElement(reply.body?.string().orEmpty()) }.getOrNull()
-            when {
-                reply.code == 401 -> throw XSignedOut()
-                reply.code == 403 && parsed != null && XParser.errorCodes(parsed).any { it in AUTH_ERROR_CODES } -> throw XSignedOut()
-                reply.code == 429 -> throw XRateLimited()
-                !reply.isSuccessful -> throw IOException("X refused the follow change (${reply.code})")
-            }
-        }
-    }
-
-    /**
      * Completes a session from the `auth_token` cookie alone: x.com answers a signed-in request
      * with the CSRF cookie (`ct0`) and the account id (`twid`). Used after the WebView sign-in
      * when only some cookies were readable, and for a token pasted in Settings.
@@ -228,13 +207,10 @@ class XClient @Inject constructor(
         }
     }
 
-    private fun apiRequest(
-        url: HttpUrl, path: String, session: XSession, method: String = "GET", body: String? = null,
-        bodyType: okhttp3.MediaType? = JSON_MEDIA,
-    ): Request {
+    private fun apiRequest(url: HttpUrl, path: String, session: XSession, method: String = "GET", body: String? = null): Request {
         val transaction = sources?.signer?.let { signer -> runCatching { signer.generate(method, path) }.getOrNull() }
         return Request.Builder().url(url)
-            .apply { if (body != null) post(body.toRequestBody(bodyType)) }
+            .apply { if (body != null) post(body.toRequestBody(JSON_MEDIA)) }
             .header("Authorization", WEB_BEARER)
             .header("Cookie", session.cookieHeader)
             .header("x-csrf-token", session.csrfToken)
@@ -244,7 +220,7 @@ class XClient @Inject constructor(
             .header("User-Agent", USER_AGENT)
             .header("Referer", "https://x.com/")
             .header("Accept", "*/*")
-            .header("Content-Type", bodyType?.toString() ?: "application/json")
+            .header("Content-Type", "application/json")
             .apply { transaction?.let { header("x-client-transaction-id", it) } }
             .build()
     }
@@ -373,7 +349,6 @@ class XClient @Inject constructor(
         private const val MAX_MODULES = 60
         private const val MAX_LAZY_MODULES = 40
         private val JSON_MEDIA = "application/json".toMediaTypeOrNull()
-        private val FORM_MEDIA = "application/x-www-form-urlencoded".toMediaTypeOrNull()
         private const val COMMUNITY_OPERATIONS_URL =
             "https://raw.githubusercontent.com/fa0311/twitter-openapi/refs/heads/main/src/config/placeholder.json"
         /** Calls x.com's web client sends as POST (used when the community mapping is unavailable). */

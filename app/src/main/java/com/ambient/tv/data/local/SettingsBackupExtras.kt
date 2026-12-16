@@ -30,6 +30,8 @@ data class PortableSettingsExtras(
     /** The X switch and card selection; the X session itself never leaves the device. */
     val xEnabled: Boolean? = null,
     val xMediaSelectionBehaviorKey: String? = null,
+    /** Local X subscriptions (accounts only; nothing of the X session). */
+    val xSubscriptionsJson: String? = null,
     val projectmShowPresetName: Boolean? = null,
     val projectmPresetShuffle: Boolean? = null,
     val gaplessMusicEnabled: Boolean? = null,

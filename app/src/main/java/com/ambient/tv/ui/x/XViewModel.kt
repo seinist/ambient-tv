@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Why a page could not be shown; the screen words it. */
@@ -47,6 +50,7 @@ class XViewModel @Inject constructor(
     private val repository: XRepository,
     private val accounts: XAccountStore,
     private val preferences: com.ambient.tv.data.local.AppPreferences,
+    private val subscriptions: com.ambient.tv.x.XSubscriptionStore,
 ) : ViewModel() {
     /** What selecting a clip does (post page, play, ask); X's own setting like Monogram's. */
     var mediaSelectionBehavior: String
@@ -83,6 +87,13 @@ class XViewModel @Inject constructor(
                 previous = token
             }
         }
+        // The Subscriptions page follows subscribing and unsubscribing anywhere in the app.
+        viewModelScope.launch {
+            subscriptions.subscriptions.map { list -> list.map { it.id } }.distinctUntilChanged().drop(1).collect {
+                val current = mutableState.value
+                if (current.section == XSection.SUBSCRIPTIONS && accounts.current() != null) open(current.sectionKey, refresh = true)
+            }
+        }
     }
 
     fun open(sectionKey: String, refresh: Boolean = false) {
@@ -96,7 +107,7 @@ class XViewModel @Inject constructor(
             return
         }
         mutableState.value.account?.let { handle ->
-            // The account itself (Follow in the header, like a SmartTube channel's Subscribe).
+            // The account itself (Subscribe in the header, like a SmartTube channel page).
             val keep = current.accountUser?.takeIf { it.screenName.equals(handle, ignoreCase = true) }
             if (keep != null) mutableState.update { it.copy(accountUser = keep) }
             else viewModelScope.launch {
