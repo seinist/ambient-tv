@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">يعمل الوضع التلقائي الآن مباشرة، إذ لا شيء هنا يحتاج إلى GPU: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan لاستخدامها.</string>
+    <string name="mpv_auto_direct_no_gpu">«تلقائي» يستخدم «مباشر»: لا شيء يحتاج إلى GPU. للمرشحات أو المكبّرات أو SVP أو التنعيم: OpenGL أو Vulkan.</string>
     <string name="mpv_direct_no_gpu">إخراج مباشر: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan لاستخدامها.</string>
-    <string name="mpv_direct_no_gpu_width">يأتي الإخراج المباشر من الإعدادات المحفوظة لكل فيديوهات %1$s: بلا رافعات دقة أو مرشحات أو SVP أو تنعيم. اختر OpenGL أو Vulkan واحفظ هناك، أو احذف الإعدادات.</string>
+    <string name="mpv_direct_no_gpu_width">«مباشر» مصدره الملف الشخصي «كل فيديوهات %1$s» – بلا مرشحات أو مكبّرات أو SVP أو تنعيم.</string>
     <string name="width_profiles_active">لهذه الدقة إعدادات محفوظة خاصة بها، وهي تتقدم على الإعدادات العامة.</string>
     <string name="width_profiles_audio_inherits">يستخدم إعدادات الصوت العامة حتى تغيّر شيئًا هنا.</string>
     <string name="width_profiles_hint">قيم افتراضية خاصة لكل فيديوهات دقة واحدة (المكتبة والويب). تتقدم على الإعدادات العامة، وتُطبَّق في التشغيل التالي.</string>

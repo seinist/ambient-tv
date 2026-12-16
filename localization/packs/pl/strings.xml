@@ -1047,12 +1047,12 @@
     <string name="settings_sleep_minutes_minus">− 5 min</string>
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Szybki wybór</string>
-    <string name="image_sparsam_override">Aktywny jest tryb oszczędny. Niezmienione wartości domyślne działają oszczędnie (skalowanie dwuliniowe, bez usuwania bandingu); to, co wybierzesz, zostanie zastosowane. Interpolacja ruchu pozostaje wyłączona.</string>
+    <string name="image_sparsam_override">Tryb oszczędny włączony: uproszczone ustawienia domyślne, bez klatek pośrednich. Twoje wybory obowiązują.</string>
     <string name="image_sparsam_switch_balanced">Ustaw wydajność odtwarzania na Zrównoważony</string>
     <string name="image_sparsam_switch_maximum">Ustaw wydajność odtwarzania na Maksymalna wydajność</string>
     <string name="image_strong">Silny</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Interpolacja ruchu (SVP) wymaga trybu Maksymalna wydajność lub Automatycznie na urządzeniu, które nie jest słabe.</string>
+    <string name="image_svp_needs_maximum">SVP wymaga „Maksymalnej wydajności”.</string>
     <string name="image_tonemap">Mapowanie tonów HDR</string>
     <string name="image_tonemap_auto">Automatycznie</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, zrównoważony)</string>
@@ -1060,10 +1060,10 @@
     <string name="image_tonemap_hable">Hable (filmowy kontrast)</string>
     <string name="image_tonemap_mobius">Möbius (zachowuje półtony)</string>
     <string name="image_tonemap_reinhard">Reinhard (miękki, jaśniejszy)</string>
-    <string name="image_upscaler_not_needed_downscale">Skalowanie w górę: niepotrzebne – wideo jest większe niż wyjście i jest pomniejszane.</string>
+    <string name="image_upscaler_not_needed_downscale">Skalowanie w górę niepotrzebne – wideo jest zmniejszane.</string>
     <string name="image_upscaler_not_needed_native">Skalowanie w górę: niepotrzebne – wideo jest wyświetlane 1:1 w tej rozdzielczości wyjściowej.</string>
     <string name="image_vlc_cpu_hint">Uruchamia odtwarzanie ponownie. Obraz może się zacinać.</string>
-    <string name="image_vlc_fallback">Nie udało się włączyć filtrów programowych. Odtwarzanie jest kontynuowane bez nich.</string>
+    <string name="image_vlc_fallback">Filtry programowe nie startują – odtwarzanie bez nich.</string>
     <string name="image_vlc_hardware">Sprzętowo · standard</string>
     <string name="image_vlc_scaler_hint">Nie działa w przypadku każdego wideo.</string>
     <string name="image_vlc_software">Filtry programowe · SDR</string>
@@ -1395,7 +1395,7 @@
     <string name="image_sharpen_builtin">Standardowe wyostrzanie</string>
     <string name="image_sharpen_shader">Wyostrzanie shaderem</string>
     <string name="image_sigmoid">Skalowanie sigmoidalne</string>
-    <string name="image_sparsam_auto_low_end">Aktywny jest tryb oszczędny (Automatycznie: urządzenie rozpoznano jako słabe). Niezmienione wartości domyślne działają oszczędnie (skalowanie dwuliniowe, bez usuwania bandingu); to, co wybierzesz, zostanie zastosowane. Interpolacja ruchu pozostaje wyłączona.</string>
+    <string name="image_sparsam_auto_low_end">Tryb oszczędny włączony (słabe urządzenie): uproszczone ustawienia domyślne, bez klatek pośrednich. Twoje wybory obowiązują.</string>
     <string name="image_sparsam_locked_row">%1$s pozostaje na %2$s. Inna wartość zostanie zastosowana od razu.</string>
     <string name="player_tools_bookmark_delete_all">Usuń wszystkie zakładki tego tytułu</string>
     <string name="player_tools_bookmark_jump">Przejdź do zakładki</string>

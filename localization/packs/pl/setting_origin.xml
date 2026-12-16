@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Kanał</string>
-    <string name="setting_origin_collection">Kolekcja</string>
-    <string name="setting_origin_resolution">Szerokość</string>
-    <string name="setting_origin_season">Sezon</string>
-    <string name="setting_origin_series">Serial</string>
-    <string name="setting_origin_title">Film</string>
-</resources>

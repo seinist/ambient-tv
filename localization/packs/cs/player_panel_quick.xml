@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Zvuková stopa</string>
     <string name="player_quick_change">Rychlá změna</string>
     <string name="player_quick_format">Formát obrazu</string>
-    <string name="player_section_origin">Hodnoty této oblasti: %1$s</string>
 </resources>

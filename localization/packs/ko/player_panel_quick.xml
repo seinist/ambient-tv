@@ -9,5 +9,4 @@
     <string name="player_quick_audio">오디오 트랙</string>
     <string name="player_quick_change">빠른 변경</string>
     <string name="player_quick_format">화면 비율</string>
-    <string name="player_section_origin">이 영역의 값: %1$s</string>
 </resources>

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Zender</string>
-    <string name="setting_origin_collection">Collectie</string>
-    <string name="setting_origin_resolution">Breedte</string>
-    <string name="setting_origin_season">Seizoen</string>
-    <string name="setting_origin_series">Serie</string>
-    <string name="setting_origin_title">Video</string>
-</resources>

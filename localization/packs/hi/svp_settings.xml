@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">चल रहा है · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">स्रोत और डिस्प्ले दर की प्रतीक्षा</string>
     <string name="smoothing_state_svp">SVP चुने रहने तक बंद</string>
-    <string name="smoothing_svp_exclusive_hint">SVP चालू है। स्मूदिंग और SVP साथ नहीं चलते: यहाँ विधि चुनने पर SVP बंद हो जाता है।</string>
+    <string name="smoothing_svp_exclusive_hint">SVP चालू है – स्मूदिंग SVP बंद कर देती है।</string>
     <string name="svp_source_rate">स्रोत के अनुसार</string>
     <string name="svp_source_rate_hint">स्क्रीन स्रोत की दर के सबसे साफ़ गुणज पर जाती है, जिसमें सबसे कम चित्र गणना करने पड़ते हैं, जैसे 25 fps → 50 Hz, 23.976 fps → 59.94 Hz (या उपलब्ध हो तो 47.95 Hz)। कभी भी मौजूदा दर या 60 Hz से ऊपर नहीं। ग्राफ़िक्स पर कम भार और एक समान लय; शुरुआत में बदलने में थोड़ा समय लग सकता है।</string>
     <string name="svp_source_rate_unavailable">केवल MPV स्क्रीन को स्रोत के अनुसार करता है; यह प्लेयर स्क्रीन की दर का उपयोग करता है।</string>

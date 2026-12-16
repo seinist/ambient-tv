@@ -1047,12 +1047,12 @@
     <string name="settings_area_home">الشاشة الرئيسية</string>
     <string name="settings_area_playback">المشغل</string>
     <string name="settings_area_start">المظهر</string>
-    <string name="image_sparsam_override">وضع الأداء المنخفض نشط. تعمل الإعدادات الافتراضية غير المعدّلة بأقل حمل (تحجيم ثنائي الخطية، دون إزالة التدرج المتقطع)؛ ويُطبق كل ما تختاره. يبقى استيفاء الحركة متوقفًا.</string>
+    <string name="image_sparsam_override">وضع التوفير مفعّل: القيم الافتراضية مبسطة، بلا إطارات وسيطة. اختياراتك الخاصة تُطبَّق.</string>
     <string name="image_sparsam_switch_balanced">ضبط أداء التشغيل على «متوازن»</string>
     <string name="image_sparsam_switch_maximum">ضبط أداء التشغيل على «أقصى أداء»</string>
     <string name="image_strong">قوي</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">يتطلب استيفاء الحركة (SVP) ضبط أداء التشغيل على «أقصى أداء»، أو «تلقائي» على جهاز غير منخفض المواصفات.</string>
+    <string name="image_svp_needs_maximum">يحتاج SVP إلى «أقصى أداء».</string>
     <string name="image_tonemap">تعيين نغمات HDR</string>
     <string name="image_tonemap_auto">تلقائي</string>
     <string name="image_tonemap_bt_2390">BT.2390 (قياسي، متوازن)</string>
@@ -1060,10 +1060,10 @@
     <string name="image_tonemap_hable">Hable (تباين سينمائي)</string>
     <string name="image_tonemap_mobius">Möbius (يحافظ على الدرجات المتوسطة)</string>
     <string name="image_tonemap_reinhard">Reinhard (ناعم، أكثر سطوعًا)</string>
-    <string name="image_upscaler_not_needed_downscale">أداة التكبير: غير مطلوبة – الفيديو أكبر من دقة الإخراج ويتم تصغيره.</string>
+    <string name="image_upscaler_not_needed_downscale">لا حاجة للتكبير – يتم تصغير الفيديو.</string>
     <string name="image_upscaler_not_needed_native">أداة التكبير: غير مطلوبة – يُعرض الفيديو بنسبة 1:1 بدقة الإخراج هذه.</string>
     <string name="image_vlc_cpu_hint">يعيد بدء التشغيل. قد يحدث تقطع.</string>
-    <string name="image_vlc_fallback">تعذر تفعيل المرشحات البرمجية. يستمر التشغيل بدونها.</string>
+    <string name="image_vlc_fallback">تعذّر تشغيل مرشحات البرامج – التشغيل بدونها.</string>
     <string name="image_vlc_hardware">العتاد · قياسي</string>
     <string name="image_vlc_scaler_hint">لا يؤثر في كل الفيديوهات.</string>
     <string name="image_vlc_software">مرشحات برمجية · SDR</string>
@@ -1185,7 +1185,7 @@
     <string name="image_sharpen_builtin">زيادة الحدة القياسية</string>
     <string name="image_sharpen_shader">زيادة الحدة بالمظللات</string>
     <string name="image_sigmoid">تكبير Sigmoid</string>
-    <string name="image_sparsam_auto_low_end">الأداء المنخفض نشط (تلقائي: تم اكتشاف هذا الجهاز كجهاز منخفض المواصفات). تعمل الإعدادات الافتراضية غير المعدّلة بتكلفة منخفضة (تحجيم ثنائي الخطية، دون إزالة التدرج المتقطع)؛ ويُطبق كل ما تختاره. يبقى استيفاء الحركة متوقفًا.</string>
+    <string name="image_sparsam_auto_low_end">وضع التوفير مفعّل (جهاز ضعيف): القيم الافتراضية مبسطة، بلا إطارات وسيطة. اختياراتك الخاصة تُطبَّق.</string>
     <string name="image_sparsam_locked_row">يبقى %1$s على %2$s. تُطبق القيمة الأخرى فورًا.</string>
     <string name="settings_resolve_mac">البحث عن عنوان MAC</string>
     <string name="settings_resume_ignore_end">تجاهل الاستئناف قرب النهاية</string>

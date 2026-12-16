@@ -839,12 +839,12 @@
     <string name="settings_sleep_minutes_minus">− 5 мин</string>
     <string name="settings_sleep_minutes_plus">+ 5 мин</string>
     <string name="settings_sleep_presets">Быстрый выбор</string>
-    <string name="image_sparsam_override">Включён экономный режим производительности. Неизменённые значения по умолчанию работают в облегчённом виде (билинейное масштабирование, без устранения бандинга); всё, что вы выбрали сами, применяется. Интерполяция движения остаётся отключённой.</string>
+    <string name="image_sparsam_override">Режим «Экономно» включён: стандартные значения упрощены, без промежуточных кадров. Ваш выбор применяется.</string>
     <string name="image_sparsam_switch_balanced">Установить производительность воспроизведения «Сбалансированный»</string>
     <string name="image_sparsam_switch_maximum">Установить производительность воспроизведения «Максимальная»</string>
     <string name="image_strong">Сильно</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Для интерполяции движения (SVP) требуется максимальная производительность воспроизведения или режим «Авто» на достаточно мощном устройстве.</string>
+    <string name="image_svp_needs_maximum">SVP требует «Максимальной производительности».</string>
     <string name="image_tonemap">Тональное преобразование HDR</string>
     <string name="image_tonemap_auto">Автоматически</string>
     <string name="image_tonemap_bt_2390">BT.2390 (стандартное, сбалансированное)</string>
@@ -852,10 +852,10 @@
     <string name="image_tonemap_hable">Hable (кинематографичный контраст)</string>
     <string name="image_tonemap_mobius">Möbius (сохраняет средние тона)</string>
     <string name="image_tonemap_reinhard">Reinhard (мягкое, светлее)</string>
-    <string name="image_upscaler_not_needed_downscale">Апскейлер: не нужен — видео больше выходного разрешения и уменьшается.</string>
+    <string name="image_upscaler_not_needed_downscale">Увеличение не нужно — видео уменьшается.</string>
     <string name="image_upscaler_not_needed_native">Апскейлер: не нужен — при этом выходном разрешении видео отображается 1:1.</string>
     <string name="image_vlc_cpu_hint">Перезапускает воспроизведение. Возможны рывки.</string>
-    <string name="image_vlc_fallback">Не удалось включить программные фильтры. Воспроизведение продолжается без них.</string>
+    <string name="image_vlc_fallback">Программные фильтры не запускаются — воспроизведение без них.</string>
     <string name="image_vlc_hardware">Аппаратно · стандарт</string>
     <string name="image_vlc_scaler_hint">Действует не на всех видео.</string>
     <string name="image_vlc_software">Программные фильтры · SDR</string>
@@ -2169,7 +2169,7 @@
     <string name="image_sharpen_builtin">Стандартное повышение резкости</string>
     <string name="image_sharpen_shader">Повышение резкости шейдером</string>
     <string name="image_sigmoid">Сигмоидальное масштабирование</string>
-    <string name="image_sparsam_auto_low_end">Включён экономный режим производительности (Авто: устройство определено как маломощное). Неизменённые значения по умолчанию работают в облегчённом виде (билинейное масштабирование, без устранения бандинга); всё, что вы выбрали сами, применяется. Интерполяция движения остаётся отключённой.</string>
+    <string name="image_sparsam_auto_low_end">Режим «Экономно» включён (слабое устройство): стандартные значения упрощены, без промежуточных кадров. Ваш выбор применяется.</string>
     <string name="image_sparsam_locked_row">%1$s остаётся на значении %2$s. Другое значение применяется сразу.</string>
     <string name="tvh_channel_unavailable_body">TVHeadend сейчас не может предоставить пригодный поток для этого канала. Возможно, нет приёма, все тюнеры заняты или выбранный профиль потока не работает. Повторите попытку чуть позже.</string>
     <string name="tvh_channel_unavailable_body_named">«%1$s» сейчас невозможно воспроизвести. TVHeadend не предоставляет пригодный поток. Возможно, нет приёма, все тюнеры заняты или выбранный профиль потока не работает. Повторите попытку чуть позже.</string>

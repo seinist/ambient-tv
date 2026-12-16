@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Κομμάτι ήχου</string>
     <string name="player_quick_change">Γρήγορη αλλαγή</string>
     <string name="player_quick_format">Μορφή εικόνας</string>
-    <string name="player_section_origin">Τιμές αυτής της περιοχής: %1$s</string>
 </resources>

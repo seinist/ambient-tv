@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU सरफ़ेस शुरू हो गई; प्लेयर फ़्रेम ट्रांसपोर्ट संभालता है।</string>
     <string name="frame_transport_media3_auto">Media3: स्वचालित सरफ़ेस ट्रांसपोर्ट; मैन्युअल Copy-back स्विच नहीं है।</string>
     <string name="frame_transport_gpu_denoise">नॉइज़ घटाना · GPU / CPU फ़ॉलबैक</string>
-    <string name="frame_transport_rgb_chroma_idle">इस रूट पर चित्र RGB में आता है: क्रोमा स्केलिंग और क्रोमा फ़िल्टर का असर नहीं होता; ल्यूमा फ़िल्टर सीधे GPU पर चलते हैं।</string>
+    <string name="frame_transport_rgb_chroma_idle">तस्वीर RGB के रूप में आती है: क्रोमा स्केलिंग और क्रोमा फ़िल्टर का असर नहीं होता।</string>
 </resources>

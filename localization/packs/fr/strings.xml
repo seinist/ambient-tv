@@ -1047,12 +1047,12 @@
     <string name="settings_sleep_minutes_minus">− 5 min</string>
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Choix rapides</string>
-    <string name="image_sparsam_override">Le mode de performances Économe est actif. Les valeurs par défaut non modifiées restent légères (mise à l’échelle bilinéaire, sans débandage) ; tout ce que vous choisissez est appliqué. La fluidification des mouvements reste désactivée.</string>
+    <string name="image_sparsam_override">Économe est actif : valeurs par défaut simplifiées, pas d’images intermédiaires. Vos propres choix s’appliquent.</string>
     <string name="image_sparsam_switch_balanced">Régler les performances de lecture sur Équilibré</string>
     <string name="image_sparsam_switch_maximum">Régler les performances de lecture sur Maximum</string>
     <string name="image_strong">Fort</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">La fluidification des mouvements (SVP) nécessite les performances de lecture Maximum, ou Auto sur un appareil qui n’est pas d’entrée de gamme.</string>
+    <string name="image_svp_needs_maximum">SVP nécessite « Performances maximales ».</string>
     <string name="image_tonemap">Mappage tonal HDR</string>
     <string name="image_tonemap_auto">Automatique</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, équilibré)</string>
@@ -1060,10 +1060,10 @@
     <string name="image_tonemap_hable">Hable (contraste cinématographique)</string>
     <string name="image_tonemap_mobius">Möbius (préserve les tons moyens)</string>
     <string name="image_tonemap_reinhard">Reinhard (doux, plus lumineux)</string>
-    <string name="image_upscaler_not_needed_downscale">Mise à l’échelle : inutile, la vidéo est plus grande que la sortie et est réduite.</string>
+    <string name="image_upscaler_not_needed_downscale">Pas d’agrandissement nécessaire – la vidéo est réduite.</string>
     <string name="image_upscaler_not_needed_native">Mise à l’échelle : inutile, la vidéo est affichée en 1:1 à cette résolution de sortie.</string>
     <string name="image_vlc_cpu_hint">Redémarre la lecture. Peut saccader.</string>
-    <string name="image_vlc_fallback">Impossible d’activer les filtres logiciels. La lecture continue sans eux.</string>
+    <string name="image_vlc_fallback">Les filtres logiciels ne démarrent pas – lecture sans eux.</string>
     <string name="image_vlc_hardware">Matériel · standard</string>
     <string name="image_vlc_scaler_hint">Sans effet sur certaines vidéos.</string>
     <string name="image_vlc_software">Filtres logiciels · SDR</string>
@@ -1325,7 +1325,7 @@
     <string name="image_sharpen_builtin">Netteté standard</string>
     <string name="image_sharpen_shader">Netteté par shader</string>
     <string name="image_sigmoid">Agrandissement sigmoïde</string>
-    <string name="image_sparsam_auto_low_end">Le mode Économe est actif (Automatique : cet appareil a été détecté comme peu puissant). Les valeurs par défaut non modifiées restent légères (mise à l’échelle bilinéaire, sans débandage) ; tout ce que vous choisissez est appliqué. L’interpolation de mouvement reste désactivée.</string>
+    <string name="image_sparsam_auto_low_end">Économe est actif (appareil peu puissant) : valeurs par défaut simplifiées, pas d’images intermédiaires. Vos propres choix s’appliquent.</string>
     <string name="image_sparsam_locked_row">%1$s reste sur %2$s. Une autre valeur s’applique immédiatement.</string>
     <string name="tvh_test_permission">L’accès au réseau local n’est pas autorisé (autorisation Android).</string>
     <string name="tvh_test_tls">Échec de la connexion HTTPS. Si TVHeadend fonctionne sans HTTPS, désactivez HTTPS.</string>

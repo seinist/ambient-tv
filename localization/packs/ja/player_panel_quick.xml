@@ -9,5 +9,4 @@
     <string name="player_quick_audio">音声トラック</string>
     <string name="player_quick_change">クイック切替</string>
     <string name="player_quick_format">画面フォーマット</string>
-    <string name="player_section_origin">この項目の値：%1$s</string>
 </resources>

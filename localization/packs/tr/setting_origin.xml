@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Kanal</string>
-    <string name="setting_origin_collection">Koleksiyon</string>
-    <string name="setting_origin_resolution">Genişlik</string>
-    <string name="setting_origin_season">Sezon</string>
-    <string name="setting_origin_series">Dizi</string>
-    <string name="setting_origin_title">Video</string>
-</resources>

@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU-oppervlak geïnitialiseerd; de speler beheert het frametransport.</string>
     <string name="frame_transport_media3_auto">Media3: automatisch oppervlaktetransport; geen handmatige Copy-back-schakelaar.</string>
     <string name="frame_transport_gpu_denoise">Ruisonderdrukking · GPU / CPU-terugval</string>
-    <string name="frame_transport_rgb_chroma_idle">Het beeld komt via deze route als RGB binnen: chromaschaling en chromafilters hebben geen effect; lumafilters draaien rechtstreeks op de GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Beeld komt binnen als RGB: chromaschaling en chromafilters hebben geen effect.</string>
 </resources>

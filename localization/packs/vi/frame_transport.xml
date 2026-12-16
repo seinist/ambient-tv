@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: bề mặt GPU đã khởi tạo; trình phát quản lý vận chuyển khung hình.</string>
     <string name="frame_transport_media3_auto">Media3: vận chuyển bề mặt tự động; không có công tắc Copy-back thủ công.</string>
     <string name="frame_transport_gpu_denoise">Khử nhiễu · GPU / dự phòng CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Hình ảnh đến dưới dạng RGB qua đường dẫn này: co giãn và bộ lọc sắc độ không có tác dụng; bộ lọc độ sáng chạy trực tiếp trên GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Hình ảnh đến dưới dạng RGB: chia tỷ lệ màu và bộ lọc màu không có tác dụng.</string>
 </resources>

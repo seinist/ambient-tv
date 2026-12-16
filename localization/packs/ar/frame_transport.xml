@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: تمت تهيئة سطح GPU؛ يدير المشغل نقل الإطارات.</string>
     <string name="frame_transport_media3_auto">Media3: نقل تلقائي عبر السطح؛ لا يوجد مفتاح Copy-back يدوي.</string>
     <string name="frame_transport_gpu_denoise">إزالة الضوضاء · GPU / بديل CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">تصل الصورة بصيغة RGB عبر هذا المسار: لا يؤثر تحجيم الألوان ومرشحات التلوّن؛ تعمل مرشحات الإضاءة مباشرة على GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">تصل الصورة بصيغة RGB: تحجيم اللون ومرشحات اللون بلا تأثير.</string>
 </resources>

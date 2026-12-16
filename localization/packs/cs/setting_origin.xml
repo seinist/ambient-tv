@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Kanál</string>
-    <string name="setting_origin_collection">Kolekce</string>
-    <string name="setting_origin_resolution">Šířka</string>
-    <string name="setting_origin_season">Řada</string>
-    <string name="setting_origin_series">Seriál</string>
-    <string name="setting_origin_title">Video</string>
-</resources>

@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: superfície GPU inicializada; o player gerencia o transporte de quadros.</string>
     <string name="frame_transport_media3_auto">Media3: transporte automático por superfície; sem opção manual Copy-back.</string>
     <string name="frame_transport_gpu_denoise">Redução de ruído · GPU / alternativa CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">A imagem chega como RGB por esta rota: escalonamento e filtros de crominância não têm efeito; filtros de luminância são executados diretamente na GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">A imagem chega em RGB: escala de croma e filtros de croma não têm efeito.</string>
 </resources>

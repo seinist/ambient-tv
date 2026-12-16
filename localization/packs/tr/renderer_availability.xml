@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_renderer_dolby_vision_only_media3">Bu Dolby Vision videosu Media3 gerektirir. VLC ve MPV seçilemez. Otomatik mod da Media3 kullanır.</string>
+    <string name="player_renderer_dolby_vision_only_media3">Dolby Vision yalnızca Media3 ile çalışır.</string>
 </resources>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Το Αυτόματο λειτουργεί τώρα άμεσα, καθώς τίποτα εδώ δεν χρειάζεται GPU: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Για αυτά επιλέξτε OpenGL ή Vulkan.</string>
+    <string name="mpv_auto_direct_no_gpu">Το Αυτόματο χρησιμοποιεί Άμεσα: τίποτα δεν χρειάζεται GPU. Για φίλτρα, upscaler, SVP ή εξομάλυνση: OpenGL ή Vulkan.</string>
     <string name="mpv_direct_no_gpu">Άμεση έξοδος: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Για αυτά επιλέξτε OpenGL ή Vulkan.</string>
-    <string name="mpv_direct_no_gpu_width">Η άμεση έξοδος προέρχεται από τις αποθηκευμένες ρυθμίσεις για όλα τα βίντεο %1$s: χωρίς upscaler, φίλτρα, SVP ή εξομάλυνση. Επιλέξτε εκεί OpenGL ή Vulkan και αποθηκεύστε, ή διαγράψτε τις ρυθμίσεις.</string>
+    <string name="mpv_direct_no_gpu_width">Το Άμεσα προέρχεται από το προφίλ «Όλα τα βίντεο %1$s» – χωρίς φίλτρα, upscaler, SVP και εξομάλυνση.</string>
     <string name="width_profiles_active">Αυτή η ανάλυση έχει δικές της αποθηκευμένες ρυθμίσεις· υπερισχύουν των γενικών.</string>
     <string name="width_profiles_audio_inherits">Χρησιμοποιεί τις γενικές ρυθμίσεις ήχου μέχρι να αλλάξετε κάτι εδώ.</string>
     <string name="width_profiles_hint">Δικές τους προεπιλογές για όλα τα βίντεο μιας ανάλυσης (βιβλιοθήκη και web). Υπερισχύουν των γενικών ρυθμίσεων· εφαρμόζονται στην επόμενη έναρξη.</string>

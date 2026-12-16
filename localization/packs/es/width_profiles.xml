@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Automático funciona ahora en directo, porque aquí nada necesita la GPU: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan para usarlos.</string>
+    <string name="mpv_auto_direct_no_gpu">Automático usa Directo: nada necesita la GPU. Para filtros, escaladores, SVP o suavizado: OpenGL o Vulkan.</string>
     <string name="mpv_direct_no_gpu">Salida directa: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan para usarlos.</string>
-    <string name="mpv_direct_no_gpu_width">La salida directa viene de los ajustes guardados para todos los vídeos %1$s: sin escaladores, filtros, SVP ni suavizado. Elige OpenGL o Vulkan y guárdalo allí, o borra los ajustes.</string>
+    <string name="mpv_direct_no_gpu_width">Directo viene del perfil «Todos los vídeos %1$s» – sin filtros, escaladores, SVP ni suavizado.</string>
     <string name="width_profiles_active">Esta resolución tiene sus propios ajustes guardados; tienen prioridad sobre los generales.</string>
     <string name="width_profiles_audio_inherits">Usa los ajustes de audio generales hasta que cambies algo aquí.</string>
     <string name="width_profiles_hint">Valores propios para todos los vídeos de una resolución (biblioteca y web). Tienen prioridad sobre los ajustes generales; se aplican en el siguiente inicio.</string>

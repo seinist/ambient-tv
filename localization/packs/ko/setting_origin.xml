@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">채널</string>
-    <string name="setting_origin_collection">컬렉션</string>
-    <string name="setting_origin_resolution">너비</string>
-    <string name="setting_origin_season">시즌</string>
-    <string name="setting_origin_series">시리즈</string>
-    <string name="setting_origin_title">동영상</string>
-</resources>

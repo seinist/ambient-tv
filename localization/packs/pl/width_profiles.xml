@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Automatyczny działa teraz bezpośrednio, bo nic tu nie wymaga GPU: bez skalerów, filtrów, SVP ani wygładzania. Aby ich użyć, wybierz OpenGL lub Vulkan.</string>
+    <string name="mpv_auto_direct_no_gpu">Automatycznie używa trybu Bezpośrednio: nic nie wymaga GPU. Dla filtrów, upscalerów, SVP lub wygładzania: OpenGL lub Vulkan.</string>
     <string name="mpv_direct_no_gpu">Wyjście bezpośrednie: bez skalerów, filtrów, SVP ani wygładzania. Aby ich użyć, wybierz OpenGL lub Vulkan.</string>
-    <string name="mpv_direct_no_gpu_width">Wyjście bezpośrednie wynika z zapisanych ustawień dla wszystkich filmów %1$s: bez skalerów, filtrów, SVP ani wygładzania. Wybierz tam OpenGL lub Vulkan i zapisz albo usuń ustawienia.</string>
+    <string name="mpv_direct_no_gpu_width">Bezpośrednio pochodzi z profilu „Wszystkie filmy %1$s” – bez filtrów, upscalerów, SVP i wygładzania.</string>
     <string name="width_profiles_active">Ta rozdzielczość ma własne zapisane ustawienia; mają pierwszeństwo przed ogólnymi.</string>
     <string name="width_profiles_audio_inherits">Używa ogólnych ustawień dźwięku, dopóki czegoś tu nie zmienisz.</string>
     <string name="width_profiles_hint">Własne domyślne ustawienia dla wszystkich filmów o danej rozdzielczości (biblioteka i sieć). Mają pierwszeństwo przed ogólnymi; stosowane przy następnym uruchomieniu.</string>

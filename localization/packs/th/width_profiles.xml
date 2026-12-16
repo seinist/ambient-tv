@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">ขณะนี้อัตโนมัติทำงานแบบตรง เพราะไม่มีสิ่งใดที่ต้องใช้ GPU: ไม่มีตัวขยายภาพ ฟิลเตอร์ SVP หรือการทำให้ลื่น เลือก OpenGL หรือ Vulkan เพื่อใช้งาน</string>
+    <string name="mpv_auto_direct_no_gpu">อัตโนมัติใช้โหมดตรง: ไม่มีอะไรต้องใช้ GPU สำหรับฟิลเตอร์ อัปสเกลเลอร์ SVP หรือการทำให้ลื่น: เลือก OpenGL หรือ Vulkan</string>
     <string name="mpv_direct_no_gpu">เอาต์พุตตรง: ไม่มีตัวขยายภาพ ฟิลเตอร์ SVP หรือการทำให้ลื่น เลือก OpenGL หรือ Vulkan เพื่อใช้งาน</string>
-    <string name="mpv_direct_no_gpu_width">เอาต์พุตตรงมาจากการตั้งค่าที่บันทึกไว้สำหรับวิดีโอ %1$s ทั้งหมด: ไม่มีตัวขยายภาพ ฟิลเตอร์ SVP หรือการทำให้ลื่น เลือก OpenGL หรือ Vulkan แล้วบันทึกที่นั่น หรือลบการตั้งค่า</string>
+    <string name="mpv_direct_no_gpu_width">โหมดตรงมาจากโปรไฟล์ “วิดีโอ %1$s ทั้งหมด” – ไม่มีฟิลเตอร์ อัปสเกลเลอร์ SVP และการทำให้ลื่น</string>
     <string name="width_profiles_active">ความละเอียดนี้มีการตั้งค่าที่บันทึกไว้ของตัวเอง ซึ่งมีลำดับก่อนการตั้งค่าทั่วไป</string>
     <string name="width_profiles_audio_inherits">ใช้การตั้งค่าเสียงทั่วไปจนกว่าคุณจะเปลี่ยนบางอย่างที่นี่</string>
     <string name="width_profiles_hint">ค่าเริ่มต้นเฉพาะสำหรับวิดีโอทั้งหมดของความละเอียดหนึ่ง (คลังและเว็บ) มีลำดับก่อนการตั้งค่าทั่วไป มีผลเมื่อเริ่มครั้งถัดไป</string>

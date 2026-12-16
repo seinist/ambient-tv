@@ -13,7 +13,7 @@
     <string name="width_profiles_not_set">nicht gesetzt</string>
     <string name="width_profiles_saved">Gespeichert</string>
     <string name="mpv_direct_no_gpu">Ausgabe Direkt: keine Upscaler, Filter, SVP oder Glättung. Dafür OpenGL oder Vulkan wählen.</string>
-    <string name="mpv_auto_direct_no_gpu">Automatisch läuft gerade direkt, weil nichts hier die GPU braucht: keine Upscaler, Filter, SVP oder Glättung. Dafür OpenGL oder Vulkan wählen.</string>
-    <string name="mpv_direct_no_gpu_width">Ausgabe Direkt kommt aus den gespeicherten Einstellungen für alle %1$s-Videos: keine Upscaler, Filter, SVP oder Glättung. OpenGL oder Vulkan wählen und dort speichern oder die Einstellungen löschen.</string>
+    <string name="mpv_auto_direct_no_gpu">Automatisch nutzt Direkt: nichts braucht die GPU. Für Filter, Upscaler, SVP oder Glättung: OpenGL oder Vulkan.</string>
+    <string name="mpv_direct_no_gpu_width">Direkt kommt aus dem Profil „Alle %1$s-Videos“ – ohne Filter, Upscaler, SVP und Glättung.</string>
     <string name="width_profiles_section_player">Player und Ausgabe</string>
 </resources>
