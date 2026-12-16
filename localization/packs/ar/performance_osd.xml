@@ -80,4 +80,5 @@
     <string name="performance_svp_starting">جارٍ البدء</string>
     <string name="performance_svp_too_heavy">الملف ثقيل جدًا</string>
     <string name="performance_show_now">عرض الآن</string>
+    <string name="performance_graph_calm">منحنى أهدأ</string>
 </resources>

@@ -80,4 +80,5 @@
     <string name="performance_svp_starting">시작 중</string>
     <string name="performance_svp_too_heavy">프로필이 너무 무거움</string>
     <string name="performance_show_now">지금 표시</string>
+    <string name="performance_graph_calm">부드러운 곡선</string>
 </resources>

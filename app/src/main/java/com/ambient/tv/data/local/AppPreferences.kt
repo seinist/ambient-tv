@@ -1570,7 +1570,7 @@ class AppPreferences @Inject constructor(
                     number != null && when (option) {
                         "priority" -> number in 0..9
                         "offset" -> number in -120..120
-                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "avoid", "animate", "smooth", "calm", "scale", "joined" -> number in 0..1
                         "graphMode" -> number in 0..4
                         "graphHeight" -> number in setOf(48, 76, 104)
                         "interval" -> number in setOf(500, 1000, 2000, 5000)
@@ -1599,6 +1599,8 @@ class AppPreferences @Inject constructor(
         statisticsCardOption(card, "interval", fallback.toInt()).toLong()
     fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
     fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    /** Calmer graph line (light smoothing of the drawn values; the heading stays raw). On by default. */
+    fun statisticsGraphCalm(card: String): Boolean = statisticsCardOption(card, "calm", 1) != 0
     fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
 
     /** Save slots only contain statistics configuration, never credentials or runtime measurements. */

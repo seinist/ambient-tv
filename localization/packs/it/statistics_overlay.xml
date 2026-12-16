@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI accettato</string>
     <string name="statistics_wsi_acquire">Acquisizione WSI non disponibile</string>
     <string name="statistics_wsi_rejected">WSI rifiutato</string>
+    <string name="statistics_active_processing">Elaborazione attiva</string>
+    <string name="statistics_graph_markers">Indicatori di modifica</string>
+    <string name="statistics_marker_off">%1$s disattivato</string>
 </resources>

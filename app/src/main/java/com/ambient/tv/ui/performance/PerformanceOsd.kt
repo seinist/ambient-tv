@@ -250,11 +250,12 @@ internal fun PerformanceHistoryControls(prefs: com.ambient.tv.data.local.AppPref
         }
         com.ambient.tv.ui.player.StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_graph_height), prefs.statisticsGraphHeight(card.key).toString(),
             listOf(48, 76, 104).map { it.toString() to "$it dp" }) { key -> key.toIntOrNull()?.let { prefs.setStatisticsCardOption(card.key, "graphHeight", it) } }
-        val profile = LocalPerformanceProfile.current
-        if (!profile.reducedEffects && !profile.reducedPlayback) {
-            PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.statisticsGraphSmooth(card.key), on, off) {
-                prefs.setStatisticsCardOption(card.key, "smooth", if (prefs.statisticsGraphSmooth(card.key)) 0 else 1)
-            }
+        // Reduced devices scroll smoothly at a lower redraw rate, so the choice stays available.
+        PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.statisticsGraphSmooth(card.key), on, off) {
+            prefs.setStatisticsCardOption(card.key, "smooth", if (prefs.statisticsGraphSmooth(card.key)) 0 else 1)
+        }
+        PerformanceToggle(inSettings, stringResource(R.string.performance_graph_calm), prefs.statisticsGraphCalm(card.key), on, off) {
+            prefs.setStatisticsCardOption(card.key, "calm", if (prefs.statisticsGraphCalm(card.key)) 0 else 1)
         }
         PerformanceToggle(inSettings, stringResource(R.string.performance_graph_auto_scale), prefs.statisticsGraphAutoScale(card.key), on, off) {
             prefs.setStatisticsCardOption(card.key, "scale", if (prefs.statisticsGraphAutoScale(card.key)) 0 else 1)

@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI स्वीकृत</string>
     <string name="statistics_wsi_acquire">WSI प्राप्ति अनुपलब्ध</string>
     <string name="statistics_wsi_rejected">WSI अस्वीकृत</string>
+    <string name="statistics_active_processing">सक्रिय प्रोसेसिंग</string>
+    <string name="statistics_graph_markers">बदलाव चिह्न</string>
+    <string name="statistics_marker_off">%1$s बंद</string>
 </resources>

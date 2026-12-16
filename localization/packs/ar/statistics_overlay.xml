@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI مقبول</string>
     <string name="statistics_wsi_acquire">اكتساب WSI غير متاح</string>
     <string name="statistics_wsi_rejected">WSI مرفوض</string>
+    <string name="statistics_active_processing">المعالجة النشطة</string>
+    <string name="statistics_graph_markers">علامات التغيير</string>
+    <string name="statistics_marker_off">‏%1$s متوقف</string>
 </resources>

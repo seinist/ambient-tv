@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">profil uproszczony</string>
     <string name="performance_svp_starting">uruchamianie</string>
     <string name="performance_svp_too_heavy">profil zbyt ciężki</string>
+    <string name="performance_graph_calm">Spokojniejsza krzywa</string>
 </resources>
