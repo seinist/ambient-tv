@@ -39,6 +39,7 @@ Nicht-Ziele (vorerst):
 | Löschen | Nur über die manuelle **Bereinigung** mit Vorschau, nie automatisch |
 | Gesehen nach Bereinigung | **Wird gemerkt** (Standard an): kleiner Eintrag mit externer ID und Gesehen-Status, der beim Wiederhinzufügen greift |
 | Bearbeiten | Über die vorhandene Bearbeitungs-Schnittstelle in `MediaRepository`. Änderungen des Nutzers sind gesperrt und überstehen Re-Import und Metadaten-Check. |
+| Auslieferung | **Fest in der Basis-APK, kein System-Modul**, wie Plex, Jellyfin und Emby (siehe `docs/system-modules.md`). Reines Kotlin, keine neuen Bibliotheken, kein nativer Code. Geschätzt ca. 0,7–1,1 MB DEX (14.000–19.000 Zeilen), unter 1 % der APK. Nach Stufe 1 messen. Wer es nicht nutzt, blendet das System aus. |
 | Retro-Spiele aus Kodi | Nur Kodis eingebauter Bereich „Spiele“ (RetroPlayer und `game.libretro.*`). Übernommen werden **Spiele-Quellen, Spielspeicher (SRAM) und Savestates** in die **vorhandene Spiele-Bibliothek**. Metadaten und Cover gibt es für Spiele in Kodi nicht, die holt der vorhandene Spiele-Scraper. |
 
 ## 3. Architektur und Anknüpfungspunkte im Code
