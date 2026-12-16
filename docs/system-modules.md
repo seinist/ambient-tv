@@ -480,19 +480,26 @@ still establish completeness for transitive dependencies, generated inputs,
 prebuilt archives and required corresponding-source terms before publication.
 After verifying the exact artifact on devices and arranging required license and
 source distribution, dispatch System module packages on the same main commit
-with publish=true, reviewed=true, native_module and candidate_run_id. The signing
-job checks the successful same-repository build run, exact main SHA, four ABI
-assets and provenance before accessing the pinned signing key. It publishes
-only a non-latest release, never replacing an application update release.
-Native catalog versions use the originating numeric run ID. The legacy shader
-asset-only publishing mode is retained separately. No native release has been
+with publish=true, reviewed=true and native_candidates (e.g. `mpv:123 vlc:456`,
+engine:Build release run ID). The signing job checks every successful
+same-repository build run, exact main SHA, four ABI assets and provenance before
+accessing the pinned signing key. All changed engines are published together as
+one non-latest release, like the Retro Cores: tag `modules-<YYYYMMDD>-<run ID>`,
+title "Ambient TV Engines – <date>", one signed `manifest.json` listing every
+engine's packages, plus `<engine>--provenance.json` and
+`<engine>--corresponding-source.tar.gz` (scripts/module_bundle.py; verification
+re-checks each engine exactly as its own candidate). The app searches every
+engine release for each engine. Native catalog versions use the originating
+numeric run ID. The legacy shader asset-only mode publishes the same kind of
+engine release. `./build.sh full-release` publishes the identical form
+(docs/github-releases.md). No native release has been
 published or device-tested by this change; remaining notice/source preparation
 and incremental builds are separate tasks.
 
 ### Incremental release and native build reuse
 
 Publication compares the candidate against the most recent authenticated
-native catalog of the same module. Only the version number and release tag
+native catalog of the same module, in its own or any engine release. Only the version number and release tag
 are ignored in the payload comparison: ABI, ZIP digest/size, profile, host
 API, SDK, dependency and host fingerprint metadata remain significant.
 Unchanged payloads retain the existing release; force_publish can request a

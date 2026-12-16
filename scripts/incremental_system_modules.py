@@ -9,6 +9,7 @@ import tempfile
 
 from prepare_native_module_release import MODULES
 from package_system_modules import ABIS
+from module_bundle import is_bundle_tag
 
 
 def validate_row(row, module):
@@ -41,9 +42,21 @@ def validate_row(row, module):
 
 
 def entries(manifest, module, tag):
+    """(version, payload) of [module] in a signed catalog; None for an engine bundle without it."""
     if not isinstance(manifest, dict) or set(manifest) != {"schema", "tag", "modules"} or type(manifest["schema"]) is not int or manifest["schema"] != 1 or manifest["tag"] != tag or not re.fullmatch(r"modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}", tag):
         raise ValueError("Unexpected catalog identity")
     rows = manifest["modules"]
+    if is_bundle_tag(tag):
+        # One release for all engines (module_bundle.py): every row stays bounded; compare this engine's.
+        if not isinstance(rows, list) or not 1 <= len(rows) <= len(MODULES) * len(ABIS):
+            raise ValueError("Invalid catalog entry count")
+        for row in rows:
+            if not isinstance(row, dict) or row.get("module") not in MODULES:
+                raise ValueError("Unexpected engine in bundle")
+            validate_row(row, row["module"])
+        rows = [row for row in rows if row["module"] == module]
+        if not rows:
+            return None
     if not isinstance(rows, list) or not 1 <= len(rows) <= len(ABIS):
         raise ValueError("Invalid catalog entry count")
     for row in rows:
@@ -96,7 +109,7 @@ def previous_catalog(repo, module, public_key):
             raise ValueError("Invalid published release page")
         for release in releases:
             tag = release["tag_name"]
-            if release["draft"] or release["prerelease"] or not tag.startswith(prefix):
+            if release["draft"] or release["prerelease"] or not (tag.startswith(prefix) or is_bundle_tag(tag)):
                 continue
             if tag in seen_tags:
                 continue
@@ -118,6 +131,8 @@ def previous_catalog(repo, module, public_key):
                 subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_key),
                                 "-signature", str(sig), str(manifest)], check=True, stdout=subprocess.DEVNULL)
                 parsed = entries(json.loads(manifest.read_text()), module, tag)
+                if parsed is None:
+                    continue
                 version, payload = parsed
                 if version in seen_versions and seen_versions[version] != payload:
                     raise ValueError("Conflicting signed catalogs at the same version")
@@ -139,6 +154,8 @@ def main():
     args = parser.parse_args()
     manifest = json.loads(args.candidate.read_text())
     candidate = entries(manifest, args.module, manifest["tag"])
+    if candidate is None:
+        raise ValueError(f"The candidate catalog has no {args.module} entries")
     if any(row["abi"] == "any" for row in candidate[1]) and args.module != "shaders":
         raise ValueError("Unexpected legacy candidate")
     previous = previous_catalog(args.repo, args.module, args.public_key)

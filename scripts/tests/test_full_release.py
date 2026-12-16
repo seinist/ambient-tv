@@ -102,39 +102,47 @@ class FinalizeCheckTests(unittest.TestCase):
         rows = {
             "v1.0.5": {"draft": True, "target_commitish": SHA, "assets": app},
             "lang-packs-0123456789ab": {"draft": True, "target_commitish": SHA, "assets": ["lang-packs.json", "fr.zip"]},
-            "modules-mpv-v1797000000000": {"draft": True, "target_commitish": SHA, "assets": ["manifest.json", "provenance.json"]},
-            "modules-svp-v1797000000000": {"draft": False, "target_commitish": SHA, "assets": ["manifest.json", "manifest.json.sig"]},
+            "modules-20261216-1797": {"draft": True, "target_commitish": SHA,
+                                       "assets": ["manifest.json", "mpv--arm64-v8a--baseline.zip"]},
+            "modules-20261215-1700": {"draft": False, "target_commitish": SHA,
+                                      "assets": ["manifest.json", "manifest.json.sig"]},
         }
         rows.update(overrides)
         return {tag: {"tag_name": tag, "draft": row["draft"], "target_commitish": row["target_commitish"],
                       "assets": [{"name": name, "state": "uploaded"} for name in row["assets"]]}
                 for tag, row in rows.items()}
 
-    def check(self, releases, modules="modules-mpv-v1797000000000 modules-svp-v1797000000000", lang="lang-packs-0123456789ab"):
+    def check(self, releases, engines="modules-20261216-1797", lang="lang-packs-0123456789ab"):
         with tempfile.TemporaryDirectory() as temp, mock.patch.object(full_release, "releases", return_value=releases):
             output = Path(temp) / "out"
-            args = mock.Mock(repo="o/r", app_tag="v1.0.5", commit=SHA, modules=modules, lang_release=lang,
+            args = mock.Mock(repo="o/r", app_tag="v1.0.5", commit=SHA, engines=engines, lang_release=lang,
                              github_output=str(output))
             full_release.check(args)
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
 
     def test_pending_drafts_and_already_published_parts(self):
         out = self.check(self.releases())
-        # svp was published by an interrupted earlier run: only mpv still needs signing.
-        self.assertEqual({"modules": "modules-mpv-v1797000000000", "lang_release": "lang-packs-0123456789ab",
+        self.assertEqual({"engines": "modules-20261216-1797", "lang_release": "lang-packs-0123456789ab",
                           "app": "draft"}, out)
+        # Published by an interrupted earlier run: nothing left to sign.
+        self.assertEqual("", self.check(self.releases(), engines="modules-20261215-1700")["engines"])
 
     def test_incomplete_or_foreign_drafts_stop_the_release(self):
         broken = [
             {"v1.0.5": {"draft": True, "target_commitish": SHA, "assets": ["update.json"]}},
             {"v1.0.5": {"draft": True, "target_commitish": "b" * 40, "assets": []}},
-            {"modules-svp-v1797000000000": {"draft": False, "target_commitish": SHA, "assets": ["manifest.json"]}},
+            {"modules-20261216-1797": {"draft": True, "target_commitish": SHA,
+                                       "assets": ["manifest.json", "smarttube--x86--baseline.zip"]}},
         ]
         for override in broken:
             with self.assertRaises(SystemExit):
                 self.check(self.releases(**override))
         with self.assertRaises(SystemExit):
-            self.check(self.releases(), modules="modules-smarttube-v1797000000000")
+            self.check(self.releases(**{"modules-20261215-1700": {"draft": False, "target_commitish": SHA,
+                                                                  "assets": ["manifest.json"]}}),
+                       engines="modules-20261215-1700")
+        with self.assertRaises(SystemExit):
+            self.check(self.releases(), engines="modules-mpv-v1797")
 
 
 if __name__ == "__main__":

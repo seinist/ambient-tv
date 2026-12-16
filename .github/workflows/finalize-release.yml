@@ -1,7 +1,7 @@
 name: Finalize full release
 # Second half of ./build.sh full-release (docs/github-releases.md). The local build uploaded
-# the app release, the language packs and the changed engine modules as drafts. This run
-# verifies them, signs each module catalog with CORES_SIGNING_KEY (it exists only here) and
+# the app release, the language packs and one release of the changed engines as drafts. This
+# run verifies them, signs the engines' catalog with CORES_SIGNING_KEY (it exists only here) and
 # then publishes all drafts together. Until the last step nothing new is public; a failed or
 # repeated run leaves drafts only and can simply be started again.
 on:
@@ -15,8 +15,8 @@ on:
         description: 'Commit of the local release build (must be main)'
         required: true
         type: string
-      modules:
-        description: 'Module drafts to sign and publish, space separated (modules-<name>-v<id>)'
+      engines:
+        description: 'Engine release draft to sign and publish (modules-<YYYYMMDD>-<run ID>), empty if none changed'
         type: string
         default: ''
       lang_release:
@@ -43,7 +43,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       APP_TAG: ${{ inputs.app_tag }}
       COMMIT: ${{ inputs.commit }}
-      MODULES: ${{ inputs.modules }}
+      ENGINES: ${{ inputs.engines }}
       LANG_RELEASE: ${{ inputs.lang_release }}
     steps:
       - uses: actions/checkout@v5
@@ -63,13 +63,13 @@ jobs:
         id: pending
         run: |
           python3 scripts/full_release.py check --repo "$GH_REPO" --app-tag "$APP_TAG" --commit "$COMMIT" \
-            --modules "$MODULES" --lang-release "$LANG_RELEASE" --github-output "$GITHUB_OUTPUT"
+            --engines "$ENGINES" --lang-release "$LANG_RELEASE" --github-output "$GITHUB_OUTPUT"
 
-      - name: Verify and sign the module catalogs
-        if: steps.pending.outputs.modules != ''
+      - name: Verify and sign the engines
+        if: steps.pending.outputs.engines != ''
         env:
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
-          MODULES: ${{ steps.pending.outputs.modules }}
+          ENGINES: ${{ steps.pending.outputs.engines }}
         run: |
           set -euo pipefail
           retry() { local n=1; until "$@"; do (( n < 6 )) || return 1; sleep $((n * 10)); n=$((n + 1)); done; }
@@ -81,36 +81,33 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           openssl pkey -in "$key" -pubout -out "$pub"
           cmp "$pub" cores/signing-public.pem
-          for tag in $MODULES; do
-            [[ "$tag" =~ ^modules-([a-z]+)-v([1-9][0-9]{0,17})$ ]]
-            module="${BASH_REMATCH[1]}" id="${BASH_REMATCH[2]}"
-            dir="module-release/$tag"
-            rm -rf "$dir"
-            retry gh release download "$tag" --dir "$dir"
-            # A repeated run signs again: the verified file set excludes an earlier signature.
-            rm -f "$dir/manifest.json.sig"
-            python3 scripts/prepare_native_module_release.py verify --module "$module" --run-id "$id" --sha "$COMMIT" --output "$dir"
-            openssl dgst -sha256 -sign "$key" -out "$dir/manifest.json.sig" "$dir/manifest.json"
-            openssl dgst -sha256 -verify cores/signing-public.pem -signature "$dir/manifest.json.sig" "$dir/manifest.json"
-            retry gh release upload "$tag" "$dir/manifest.json.sig" --clobber
-            retry python3 scripts/verify_release_draft.py --repo "$GH_REPO" --tag "$tag" --target "$COMMIT" "$dir"/*
-            echo "Signed $tag" >> "$GITHUB_STEP_SUMMARY"
-          done
+          dir="engine-release"
+          rm -rf "$dir"
+          retry gh release download "$ENGINES" --dir "$dir"
+          # A repeated run signs again: the verified file set excludes an earlier signature.
+          rm -f "$dir/manifest.json.sig"
+          # Every engine is checked exactly as its own candidate (scripts/module_bundle.py).
+          python3 scripts/module_bundle.py verify --dir "$dir" --sha "$COMMIT" --tag "$ENGINES"
+          openssl dgst -sha256 -sign "$key" -out "$dir/manifest.json.sig" "$dir/manifest.json"
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature "$dir/manifest.json.sig" "$dir/manifest.json"
+          retry gh release upload "$ENGINES" "$dir/manifest.json.sig" --clobber
+          retry python3 scripts/verify_release_draft.py --repo "$GH_REPO" --tag "$ENGINES" --target "$COMMIT" "$dir"/*
+          echo "Signed $ENGINES" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish everything together
         env:
-          MODULES: ${{ steps.pending.outputs.modules }}
+          ENGINES: ${{ steps.pending.outputs.engines }}
           LANG_RELEASE: ${{ steps.pending.outputs.lang_release }}
           APP_STATE: ${{ steps.pending.outputs.app }}
         run: |
           set -euo pipefail
           retry() { local n=1; until "$@"; do (( n < 6 )) || return 1; sleep $((n * 10)); n=$((n + 1)); done; }
           test "$(git ls-remote "https://github.com/$GH_REPO" refs/heads/main | cut -f1)" = "$COMMIT"
-          # Modules and language packs first: once the app is public, everything it loads is there.
-          for tag in $MODULES; do
-            retry gh release edit "$tag" --draft=false --latest=false
-            echo "Published $tag" >> "$GITHUB_STEP_SUMMARY"
-          done
+          # Engines and language packs first: once the app is public, everything it loads is there.
+          if [[ -n "$ENGINES" ]]; then
+            retry gh release edit "$ENGINES" --draft=false --latest=false
+            echo "Published $ENGINES" >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ -n "$LANG_RELEASE" ]]; then
             retry gh release edit "$LANG_RELEASE" --draft=false --latest=false
             echo "Published $LANG_RELEASE" >> "$GITHUB_STEP_SUMMARY"

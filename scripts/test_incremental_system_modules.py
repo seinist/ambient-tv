@@ -109,6 +109,35 @@ class IncrementalSystemModulesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Conflicting signed"):
                 incremental.previous_catalog("owner/repo", "mpv", Path("key"))
 
+    def test_engine_bundles_count_for_each_engine_they_hold(self):
+        from pathlib import Path
+        import json
+        vlc = deepcopy(self.manifest(5))
+        for row in vlc["modules"]:
+            row["module"], row["asset"] = "vlc", row["asset"].replace("mpv", "vlc")
+        bundle = {"schema": 1, "tag": "modules-20261216-9", "modules": self.manifest(4)["modules"] + vlc["modules"]}
+        only_vlc = {"schema": 1, "tag": "modules-20261217-10", "modules": deepcopy(vlc["modules"])}
+        self.assertEqual(4, self.parse(bundle)[0])
+        self.assertIsNone(incremental.entries(only_vlc, "mpv", only_vlc["tag"]))
+        broken = deepcopy(bundle)
+        broken["modules"][-1]["asset"] = "other.zip"
+        with self.assertRaises(ValueError):
+            self.parse(broken)
+        manifests = [self.manifest(1), bundle, only_vlc]
+        listing = json.dumps([{"tag_name": m["tag"], "draft": False, "prerelease": False,
+                "assets": [{"name": "manifest.json", "size": len(json.dumps(m))},
+                           {"name": "manifest.json.sig", "size": 1}]} for m in manifests])
+        def fake_run(args, **kwargs):
+            if args[0] == "gh":
+                m = next(m for m in manifests if m["tag"] == args[3])
+                root = Path(args[args.index("--dir") + 1])
+                (root / "manifest.json").write_text(json.dumps(m))
+                (root / "manifest.json.sig").write_bytes(b"x")
+        with patch.object(incremental, "run", side_effect=lambda *a: listing), patch.object(
+                incremental.subprocess, "run", side_effect=fake_run):
+            self.assertEqual(4, incremental.previous_catalog("owner/repo", "mpv", Path("key"))[0])
+            self.assertEqual(5, incremental.previous_catalog("owner/repo", "vlc", Path("key"))[0])
+
     def test_invalid_signature_stops_comparison(self):
         import subprocess
         import tempfile

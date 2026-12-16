@@ -3,8 +3,9 @@
 
 candidates  Module candidates (one per engine) from the signed Full APKs of this build,
             exactly as the GitHub "Build release" module candidates are made.
-publish     Uploads the app release, the language packs and every changed engine module as
-            drafts, then lets the "Finalize full release" workflow sign the module catalogs
+publish     Uploads the app release, the language packs and one release of every changed engine
+            (modules-<date>-<run ID>, "Ambient TV Engines – <date>") as drafts, then lets the
+            "Finalize full release" workflow sign the engines' catalog
             (CORES_SIGNING_KEY only exists on GitHub) and publish everything together.
             Nothing becomes public unless every part was uploaded, verified and signed.
             Re-running continues: existing drafts are completed, never duplicated.
@@ -25,9 +26,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-# SmartTube's legacy J2V8 provenance is not cleared for publication (system-modules.yml).
-BLOCKED_MODULES = {"smarttube": "J2V8 source correspondence and runtime validation incomplete"}
-MODULE_TAG = re.compile(r"modules-([a-z]+)-v([1-9][0-9]{0,17})")
+import module_bundle  # noqa: E402
+from module_bundle import BLOCKED_MODULES  # noqa: E402
 APP_TAG = re.compile(r"v[0-9][0-9A-Za-z._+-]{0,63}")
 LANG_RELEASE = re.compile(r"lang-packs-[0-9a-f]{12}")
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -118,7 +118,7 @@ def reserve(args):
     """The modules' version: a GitHub run of this main commit, like a "Build release" run's ID.
 
     Local and GitHub-built modules so share one rising sequence (a later GitHub build is newer),
-    and their tags and notes look the same (modules-<module>-v<run ID>)."""
+    and their engine releases look the same (modules-<date>-<run ID>)."""
     if not SHA.fullmatch(args.sha):
         raise SystemExit("Invalid commit")
     run_id = dispatch(args.repo, args.sha, RELEASE_ID_WORKFLOW, {"commit": args.sha})
@@ -146,7 +146,8 @@ def candidates(args):
     if len(apks) != 1:
         raise SystemExit("Expected exactly one signed arm64 Full APK")
     tools = ["--aapt2", str(args.aapt2), "--apksigner", str(args.apksigner)]
-    summary = {"runId": args.run_id, "commit": args.sha, "modules": {}, "skipped": {}}
+    summary = {"runId": args.run_id, "commit": args.sha, "bundleTag": module_bundle.bundle_tag(args.run_id),
+               "modules": {}, "skipped": {}}
     for module in MODULES:
         if module in BLOCKED_MODULES:
             summary["skipped"][module] = BLOCKED_MODULES[module]
@@ -290,29 +291,37 @@ def publish(args):
     modules = json.loads((base / "modules/modules.json").read_text())
     if modules["commit"] != sha:
         raise SystemExit("Module candidates belong to another commit")
-    module_tags = []
+    changed = []
     for module, relative in sorted(modules["modules"].items()):
         candidate = base / "modules" / relative
-        manifest = json.loads((candidate / "manifest.json").read_text())
         decision = run([sys.executable, "scripts/incremental_system_modules.py", "--repo", repo, "--module", module,
                         "--candidate", str(candidate / "manifest.json"),
                         "--public-key", "cores/signing-public.pem"]).strip()
         if decision == "unchanged":
-            print(f"Module {module}: unchanged, the published version stays.")
-            continue
-        if decision != "publish":
+            print(f"Engine {module}: unchanged, the published version stays.")
+        elif decision == "publish":
+            changed.append(candidate)
+        else:
             raise SystemExit(f"Unexpected module decision for {module}: {decision}")
-        module_tag = manifest["tag"]
-        print(f"\n==> Module {module}: {module_tag} (draft)", flush=True)
-        files = sorted(p for p in candidate.iterdir() if p.name != "manifest.json.sig")
-        if ensure_draft(repo, existing, module_tag, files,
-                        ["--target", sha, "--title", f"System library: {module}", "--latest=false",
-                         "--notes", f"Reviewed optional native module. Full APK build run: {modules['runId']}."], sha):
-            verify_draft(repo, module_tag, sha, files)
-            module_tags.append(module_tag)
+    engines = ""
+    if changed:
+        # One release for all changed engines, like the Retro Cores (module_bundle.py).
+        engines_tag = modules.get("bundleTag") or module_bundle.bundle_tag(modules["runId"])
+        bundle = base / "engines"
+        shutil.rmtree(bundle, ignore_errors=True)
+        names = module_bundle.build(bundle, engines_tag, changed)
+        print(f"\n==> Engines {engines_tag}: {', '.join(names)} (draft)", flush=True)
+        files = sorted(p for p in bundle.iterdir())
+        (base / "notes-engines.md").write_text(module_bundle.notes(bundle, [modules["runId"]]))
+        title = module_bundle.title(engines_tag)
+        if ensure_draft(repo, existing, engines_tag, files,
+                        ["--target", sha, "--title", title, "--latest=false",
+                         "--notes-file", str(base / "notes-engines.md")], sha):
+            verify_draft(repo, engines_tag, sha, files)
+            engines = engines_tag
 
     print("\n==> Finalize on GitHub: sign module catalogs, then publish everything together", flush=True)
-    run_id = dispatch(repo, sha, FINALIZE_WORKFLOW, {"app_tag": tag, "commit": sha, "modules": " ".join(module_tags),
+    run_id = dispatch(repo, sha, FINALIZE_WORKFLOW, {"app_tag": tag, "commit": sha, "engines": engines,
                                                      "lang_release": lang_draft})
     print(f"Finalize run: https://github.com/{repo}/actions/runs/{run_id}", flush=True)
     if wait_for(repo, run_id) != "success":
@@ -321,8 +330,7 @@ def publish(args):
         print(f"\n==> Refreshing the public {lang_release}", flush=True)
         for path in lang_assets:
             run(["gh", "release", "upload", lang_release, str(path), "--repo", repo, "--clobber"])
-    print(f"\nPublished: {tag}" + (f", {lang_draft}" if lang_draft else "") +
-          "".join(f", {t}" for t in module_tags))
+    print(f"\nPublished: {tag}" + (f", {lang_draft}" if lang_draft else "") + (f", {engines}" if engines else ""))
     for module, reason in modules.get("skipped", {}).items():
         print(f"Not published: {module} ({reason})")
 
@@ -355,23 +363,25 @@ def check(args):
         if "lang-packs.json" not in files:
             raise SystemExit("Language pack release is incomplete")
         lang = args.lang_release if lang_draft else ""
-    modules = []
-    for tag in args.modules.split():
-        match = MODULE_TAG.fullmatch(tag)
-        if not match or match.group(1) in BLOCKED_MODULES:
-            raise SystemExit(f"Module {tag} may not be published")
-        module_draft, files = pending(tag)
+    engines = ""
+    if args.engines:
+        if not module_bundle.is_bundle_tag(args.engines):
+            raise SystemExit(f"{args.engines} is no engine release")
+        engines_draft, files = pending(args.engines)
+        blocked = [name for name in files for module in BLOCKED_MODULES if name.startswith(f"{module}--")]
+        if blocked:
+            raise SystemExit(f"{args.engines} holds engines that may not be published: {blocked}")
         if "manifest.json" not in files:
-            raise SystemExit(f"Module release {tag} is incomplete")
-        if module_draft:
-            modules.append(tag)
+            raise SystemExit(f"Engine release {args.engines} is incomplete")
+        if engines_draft:
+            engines = args.engines
         elif "manifest.json.sig" not in files:
-            raise SystemExit(f"Published module {tag} has no signature")
+            raise SystemExit(f"Published engine release {args.engines} has no signature")
     if args.github_output:
         with open(args.github_output, "a") as out:
-            out.write(f"modules={' '.join(modules)}\nlang_release={lang}\napp={'draft' if app_draft else 'published'}\n")
+            out.write(f"engines={engines}\nlang_release={lang}\napp={'draft' if app_draft else 'published'}\n")
     print(f"Pending: {args.app_tag if app_draft else 'app already public'}, {lang or 'no language draft'}, "
-          f"{len(modules)} module draft(s)")
+          f"{engines or 'no engine draft'}")
 
 
 def main():
@@ -394,7 +404,7 @@ def main():
     chk.add_argument("--repo", required=True)
     chk.add_argument("--app-tag", required=True)
     chk.add_argument("--commit", required=True)
-    chk.add_argument("--modules", default="")
+    chk.add_argument("--engines", default="")
     chk.add_argument("--lang-release", default="")
     chk.add_argument("--github-output", default="")
     args = parser.parse_args()

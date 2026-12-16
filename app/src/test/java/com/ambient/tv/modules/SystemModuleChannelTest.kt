@@ -69,6 +69,24 @@ class SystemModuleChannelTest {
             "arm64-v8a", 1, 37, compatible = { false }))
     }
 
+    @Test fun engineReleaseHoldsSeveralEnginesWithTheirOwnVersions() {
+        val monogram = build(version = 700)
+        val mpv = build(version = 800).copy(module = "mpv", asset = "mpv--arm64-v8a--baseline.zip")
+        val verified = authenticate(manifest(monogram, mpv))
+        assertEquals(monogram, SystemModuleChannel.select(verified, SystemModule.MONOGRAM, "arm64-v8a", 1, 37))
+        assertEquals(mpv, SystemModuleChannel.select(verified, SystemModule.MPV, "arm64-v8a", 1, 37))
+        assertNull(SystemModuleChannel.select(verified, SystemModule.VLC, "arm64-v8a", 1, 37))
+    }
+
+    @Test fun engineReleasesAreSearchedForEveryEngine() {
+        assertTrue(SystemModuleTransport.holds("modules-20261216-49850899150", SystemModule.MPV))
+        assertTrue(SystemModuleTransport.holds("modules-20261216-49850899150", SystemModule.VLC))
+        assertTrue(SystemModuleTransport.holds("modules-mpv-v123", SystemModule.MPV))
+        assertFalse(SystemModuleTransport.holds("modules-mpv-v123", SystemModule.VLC))
+        assertFalse(SystemModuleTransport.holds("modules-local-mpv", SystemModule.VLC))
+        assertFalse(SystemModuleTransport.holds("modules-2026121-5", SystemModule.MPV))
+    }
+
     @Test fun hostApiSdkAbiAndVersionFloorMustMatch() {
         val verified = authenticate(manifest(build(version = 3, hostApi = 2, minSdk = 35)))
         assertNull(SystemModuleChannel.select(verified, SystemModule.MONOGRAM, "arm64-v8a", 1, 37))

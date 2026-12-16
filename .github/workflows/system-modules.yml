@@ -24,6 +24,8 @@ on:
       - 'scripts/generate_update_manifest.py'
       - 'scripts/test_update_manifest.py'
       - 'scripts/incremental_system_modules.py'
+      - 'scripts/module_bundle.py'
+      - 'scripts/test_module_bundle.py'
       - 'scripts/test_incremental_system_modules.py'
       - 'scripts/test_prepare_native_module_release.py'
       - '.github/workflows/release.yml'
@@ -53,13 +55,8 @@ on:
         description: Publish reviewed candidate (main only)
         type: boolean
         default: false
-      native_module:
-        description: Native module to publish, or none for legacy shader assets
-        type: choice
-        default: none
-        options: [none, monogram, smarttube, spotify, mpv, vlc, libretrodroid, projectm, svp, shaders, moonlight]
-      candidate_run_id:
-        description: Successful Build release run ID for the reviewed native candidate
+      native_candidates:
+        description: "Reviewed native candidates published together as one engine release, e.g. 'mpv:123 vlc:456' (engine:Build release run ID); empty for legacy shader assets"
         type: string
         default: ''
       force_publish:
@@ -92,6 +89,8 @@ jobs:
           python3 -m unittest discover -s scripts -p test_package_system_modules.py
           python3 -m unittest discover -s scripts -p test_build_local_modules.py
           python3 -m unittest discover -s scripts -p test_prepare_native_module_release.py
+          python3 -m unittest discover -s scripts -p test_module_bundle.py
+          python3 -m unittest discover -s scripts -p test_incremental_system_modules.py
           python3 -m unittest discover -s scripts -p test_module_corresponding_source.py
           python3 -m unittest discover -s scripts -p test_j2v8_source_audit.py
           python3 -m unittest discover -s scripts -p test_build_j2v8_from_source.py
@@ -125,7 +124,7 @@ jobs:
 
   publish-shaders:
     needs: package-shaders
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && inputs.native_module == 'none' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && inputs.native_candidates == '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -170,71 +169,84 @@ jobs:
           # Never publish a stale candidate after main moves.
           git fetch origin main
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
-          openssl dgst -sha256 -sign "$key" -out module-release/manifest.json.sig module-release/manifest.json
-          openssl dgst -sha256 -verify cores/signing-public.pem -signature module-release/manifest.json.sig module-release/manifest.json
-          gh release create "$tag" module-release/* --draft --title "System library: Vulkan shaders" --target "$GITHUB_SHA" --notes "Signed optional shader assets."
-          python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$tag" --target "$GITHUB_SHA" module-release/*
+          # One engine release, like the Retro Cores (scripts/module_bundle.py).
+          bundle="$(python3 scripts/module_bundle.py tag --run-id "$GITHUB_RUN_ID")"
+          python3 scripts/module_bundle.py build --out engine-release --tag "$bundle" module-release
+          python3 scripts/module_bundle.py verify --dir engine-release --sha "$GITHUB_SHA" --tag "$bundle"
+          openssl dgst -sha256 -sign "$key" -out engine-release/manifest.json.sig engine-release/manifest.json
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature engine-release/manifest.json.sig engine-release/manifest.json
+          python3 scripts/module_bundle.py notes --dir engine-release > "$RUNNER_TEMP/engine-notes.md"
+          gh release create "$bundle" engine-release/* --draft --title "$(python3 scripts/module_bundle.py title --tag "$bundle")" \
+            --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/engine-notes.md" --latest=false
+          python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$bundle" --target "$GITHUB_SHA" engine-release/*
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          gh release edit "$tag" --draft=false --latest=false
+          gh release edit "$bundle" --draft=false --latest=false
 
   publish-native:
     needs: package-shaders
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && inputs.native_module != 'none' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && inputs.reviewed && inputs.native_candidates != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     env:
-      MODULE: ${{ inputs.native_module }}
-      CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+      CANDIDATES: ${{ inputs.native_candidates }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Enforce productive native source correspondence
+      - name: Verify candidate requests and run origins
         run: |
           set -euo pipefail
-          # Legacy SmartTube J2V8 provenance is explicitly unverified. Keep candidate
-          # builds available, but never sign or publish them until a reviewed source-built
-          # runtime is integrated and its Android compatibility is established.
-          if [[ "$MODULE" == smarttube ]]; then
-            echo 'SmartTube publication blocked: J2V8 source correspondence and runtime validation incomplete.' >&2
-            exit 1
-          fi
-      - name: Verify candidate run origin
-        run: |
-          set -euo pipefail
-          [[ "$CANDIDATE_RUN" =~ ^[1-9][0-9]{0,17}$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $sha and .conclusion == "success" and .status == "completed" and .head_repository.full_name == $repo'
-      - uses: actions/download-artifact@v5
-        with:
-          name: native-module-candidate-${{ inputs.native_module }}-${{ inputs.candidate_run_id }}
-          run-id: ${{ inputs.candidate_run_id }}
-          github-token: ${{ github.token }}
-          path: module-release
-      - name: Compare verified native candidate with published catalog
+          seen=" "
+          for pair in $CANDIDATES; do
+            [[ "$pair" =~ ^(monogram|smarttube|spotify|mpv|vlc|libretrodroid|projectm|svp|shaders|moonlight):([1-9][0-9]{0,17})$ ]]
+            module="${BASH_REMATCH[1]}" run="${BASH_REMATCH[2]}"
+            # Legacy SmartTube J2V8 provenance is explicitly unverified. Keep candidate
+            # builds available, but never sign or publish them until a reviewed source-built
+            # runtime is integrated and its Android compatibility is established.
+            if [[ "$module" == smarttube ]]; then
+              echo 'SmartTube publication blocked: J2V8 source correspondence and runtime validation incomplete.' >&2
+              exit 1
+            fi
+            [[ "$seen" != *" $module "* ]] || { echo "Engine $module listed twice" >&2; exit 1; }
+            seen+="$module "
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $sha and .conclusion == "success" and .status == "completed" and .head_repository.full_name == $repo'
+          done
+      - name: Download and compare the verified candidates
         id: incremental
         env:
           FORCE_PUBLISH: ${{ inputs.force_publish }}
         run: |
           set -euo pipefail
-          python3 scripts/prepare_native_module_release.py verify --module "$MODULE" --run-id "$CANDIDATE_RUN" --sha "$GITHUB_SHA" --output module-release
+          retry() { local n=1; until "$@"; do (( n < 6 )) || return 1; sleep $((n * 10)); n=$((n + 1)); done; }
           args=()
           if [[ "$FORCE_PUBLISH" == true ]]; then args+=(--force); fi
-          result="$(python3 scripts/incremental_system_modules.py --repo "$GITHUB_REPOSITORY" --module "$MODULE" --candidate module-release/manifest.json --public-key cores/signing-public.pem "${args[@]}")"
-          case "$result" in
-            publish|unchanged) echo "result=$result" >> "$GITHUB_OUTPUT" ;;
-            *) exit 1 ;;
-          esac
-          if [[ "$result" == unchanged ]]; then echo "Unchanged native module; retaining previous signed release." >> "$GITHUB_STEP_SUMMARY"; fi
-      - name: Verify and sign reviewed native candidate
-        if: steps.incremental.outputs.result == 'publish'
+          changed=() runs=()
+          for pair in $CANDIDATES; do
+            module="${pair%%:*}" run="${pair#*:}"
+            dir="candidates/$module"
+            rm -rf "$dir"
+            retry gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "native-module-candidate-$module-$run" --dir "$dir"
+            python3 scripts/prepare_native_module_release.py verify --module "$module" --run-id "$run" --sha "$GITHUB_SHA" --output "$dir"
+            result="$(python3 scripts/incremental_system_modules.py --repo "$GITHUB_REPOSITORY" --module "$module" --candidate "$dir/manifest.json" --public-key cores/signing-public.pem "${args[@]}")"
+            case "$result" in
+              publish) changed+=("$dir") runs+=("$run") ;;
+              unchanged) echo "Unchanged $module; the published version stays." >> "$GITHUB_STEP_SUMMARY" ;;
+              *) exit 1 ;;
+            esac
+          done
+          echo "candidates=${changed[*]}" >> "$GITHUB_OUTPUT"
+          echo "runs=${runs[*]}" >> "$GITHUB_OUTPUT"
+      - name: Sign and publish one engine release
+        if: steps.incremental.outputs.candidates != ''
         env:
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+          CHANGED: ${{ steps.incremental.outputs.candidates }}
+          RUNS: ${{ steps.incremental.outputs.runs }}
         run: |
           set -euo pipefail
-          tag="$(python3 scripts/prepare_native_module_release.py verify --module "$MODULE" --run-id "$CANDIDATE_RUN" --sha "$GITHUB_SHA" --output module-release)"
           test -n "$SIGNING_KEY"
           umask 077
           key="$(mktemp)"
@@ -243,10 +255,19 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           openssl pkey -in "$key" -pubout -out "$pub"
           cmp "$pub" cores/signing-public.pem
+          # One engine release, like the Retro Cores (scripts/module_bundle.py).
+          bundle="$(python3 scripts/module_bundle.py tag --run-id "$GITHUB_RUN_ID")"
+          # shellcheck disable=SC2086
+          python3 scripts/module_bundle.py build --out engine-release --tag "$bundle" $CHANGED
+          python3 scripts/module_bundle.py verify --dir engine-release --sha "$GITHUB_SHA" --tag "$bundle"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          openssl dgst -sha256 -sign "$key" -out module-release/manifest.json.sig module-release/manifest.json
-          openssl dgst -sha256 -verify cores/signing-public.pem -signature module-release/manifest.json.sig module-release/manifest.json
-          gh release create "$tag" module-release/* --draft --target "$GITHUB_SHA" --title "System library: $MODULE" --notes "Reviewed optional native module. Full APK build run: $CANDIDATE_RUN."
-          python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$tag" --target "$GITHUB_SHA" module-release/*
+          openssl dgst -sha256 -sign "$key" -out engine-release/manifest.json.sig engine-release/manifest.json
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature engine-release/manifest.json.sig engine-release/manifest.json
+          # shellcheck disable=SC2086
+          python3 scripts/module_bundle.py notes --dir engine-release --runs $RUNS > "$RUNNER_TEMP/engine-notes.md"
+          gh release create "$bundle" engine-release/* --draft --target "$GITHUB_SHA" --latest=false \
+            --title "$(python3 scripts/module_bundle.py title --tag "$bundle")" --notes-file "$RUNNER_TEMP/engine-notes.md"
+          python3 scripts/verify_release_draft.py --repo "$GITHUB_REPOSITORY" --tag "$bundle" --target "$GITHUB_SHA" engine-release/*
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          gh release edit "$tag" --draft=false --latest=false
+          gh release edit "$bundle" --draft=false --latest=false
+          echo "Published $bundle" >> "$GITHUB_STEP_SUMMARY"
