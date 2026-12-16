@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">設定檔已簡化</string>
     <string name="performance_svp_starting">啟動中</string>
     <string name="performance_svp_too_heavy">設定檔過重</string>
+    <string name="performance_graph_calm">更平穩的曲線</string>
 </resources>

@@ -80,4 +80,5 @@
     <string name="performance_svp_too_heavy">Profil zu schwer</string>
     <string name="performance_svp_simplified">Profil vereinfacht</string>
     <string name="performance_media_render_gpu">GPU je Bild</string>
+    <string name="performance_graph_calm">Ruhigere Kurve</string>
 </resources>

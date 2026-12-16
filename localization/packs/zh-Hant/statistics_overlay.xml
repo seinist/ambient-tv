@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI 已接受</string>
     <string name="statistics_wsi_acquire">WSI 無法取得</string>
     <string name="statistics_wsi_rejected">WSI 已拒絕</string>
+    <string name="statistics_active_processing">使用中的處理</string>
+    <string name="statistics_graph_markers">變更標記</string>
+    <string name="statistics_marker_off">%1$s 關閉</string>
 </resources>

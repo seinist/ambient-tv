@@ -80,4 +80,5 @@
     <string name="performance_osd_title">Overlay performa</string>
     <string name="performance_osd_top_left">Kiri atas</string>
     <string name="performance_osd_top_right">Kanan atas</string>
+    <string name="performance_graph_calm">Kurva lebih tenang</string>
 </resources>

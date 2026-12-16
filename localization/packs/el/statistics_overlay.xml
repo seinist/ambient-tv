@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI αποδεκτό</string>
     <string name="statistics_wsi_acquire">Μη διαθέσιμη απόκτηση WSI</string>
     <string name="statistics_wsi_rejected">WSI απορρίφθηκε</string>
+    <string name="statistics_active_processing">Ενεργή επεξεργασία</string>
+    <string name="statistics_graph_markers">Δείκτες αλλαγών</string>
+    <string name="statistics_marker_off">%1$s ανενεργό</string>
 </resources>

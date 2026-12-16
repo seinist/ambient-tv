@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI kabul edildi</string>
     <string name="statistics_wsi_acquire">WSI edinimi kullanılamıyor</string>
     <string name="statistics_wsi_rejected">WSI reddedildi</string>
+    <string name="statistics_active_processing">Etkin işleme</string>
+    <string name="statistics_graph_markers">Değişiklik işaretleri</string>
+    <string name="statistics_marker_off">%1$s kapalı</string>
 </resources>

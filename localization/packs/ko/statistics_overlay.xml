@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI 수락됨</string>
     <string name="statistics_wsi_acquire">WSI 획득 불가</string>
     <string name="statistics_wsi_rejected">WSI 거부됨</string>
+    <string name="statistics_active_processing">활성 처리</string>
+    <string name="statistics_graph_markers">변경 표시</string>
+    <string name="statistics_marker_off">%1$s 꺼짐</string>
 </resources>

@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">профиль упрощён</string>
     <string name="performance_svp_starting">запуск</string>
     <string name="performance_svp_too_heavy">профиль слишком тяжёлый</string>
+    <string name="performance_graph_calm">Более плавная кривая</string>
 </resources>

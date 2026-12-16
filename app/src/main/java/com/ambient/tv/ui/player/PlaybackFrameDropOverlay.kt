@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -201,8 +202,16 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val interval = prefs.statisticsCardInterval("drops", 1000L)
     val history = remember(handle, playback.generation, frameSource, interval) { FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval) }
     var historyVersion by remember(history) { mutableIntStateOf(0) }
+    // What the renderer actually does (Stats for Nerds sources) and when it changed.
+    val showProcessing = selection.shows("processing")
+    val showMarkers = selection.shows("markers") && graphRequested
+    val sampleProcessing = showProcessing || showMarkers
+    val processing = remember(history) { PlaybackProcessingTrack(FRAME_DROP_HISTORY_MAX_WINDOW_MS) }
+    var processingVersion by remember(processing) { mutableIntStateOf(0) }
+    val sparsam by rememberUpdatedState(com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals)
+    val offFormat by rememberUpdatedState(stringResource(R.string.statistics_marker_off))
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(history, visibility.targetState, playback, lifecycle) {
+    LaunchedEffect(history, visibility.targetState, playback, lifecycle, sampleProcessing) {
         if (!visibility.targetState) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // Do not infer a rate across a hidden or background interval. Keep the graph's
@@ -212,6 +221,11 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
             smoothed = null
             lastReading = null
             targetFps = null
+            processing.breakTrack()
+            // Fixed cadence: the next sample is due one interval after the previous due time,
+            // not after the read, so samples stay evenly spaced on the graph.
+            var due = android.os.SystemClock.elapsedRealtime()
+            var processingDue = due
             while (isActive && playback.isCurrentRenderer(handle)) {
                 val current = frameSource.read(handle)
                 if (!playback.isCurrentRenderer(handle)) break
@@ -222,7 +236,15 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     targetFps = current.targetFps
                     targetBySmoothing = current.smoothing
                 }
-                delay(interval)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (sampleProcessing && now >= processingDue) {
+                    // The chain changes rarely; at most once a second like Stats for Nerds.
+                    processingDue = now + maxOf(interval, PROCESSING_SAMPLE_MS)
+                    if (processing.record(now, sampleProcessingChips(handle, sparsam)) { name -> String.format(offFormat, name) }) processingVersion++
+                }
+                due += interval
+                if (now - due > interval) due = now + interval
+                delay((due - now).coerceAtLeast(0L))
             }
         }
     }
@@ -308,9 +330,16 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                 if (selection.shows("droppedRate")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_dropped_rate), formatFrameOutputFps(smoothed?.droppedFps, locale))
                 if (selection.shows("dropped")) lastReading?.dropped?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_dropped_frames), it.toString()) }
                 if (selection.shows("rendered")) lastReading?.rendered?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_rendered_frames), it.toString()) }
+                val markers = if (showMarkers) remember(processing, processingVersion) { processing.markers } else emptyList()
                 for (graph in graphs) key(graph) {
-                    if (graph == "deficit") PlaybackFrameDropHistory(deficitPoints, locale, stringResource(R.string.statistics_frame_deficit), card = StatisticsCardKind.DROPS)
-                    else PlaybackFrameDropHistory(historyPoints, locale, card = StatisticsCardKind.DROPS)
+                    // The watchdog judges the deficit; its threshold is drawn there.
+                    if (graph == "deficit") PlaybackFrameDropHistory(deficitPoints, locale, stringResource(R.string.statistics_frame_deficit), card = StatisticsCardKind.DROPS,
+                        thresholdPercent = FRAME_DROP_WATCHDOG_PERCENT, markers = markers)
+                    else PlaybackFrameDropHistory(historyPoints, locale, card = StatisticsCardKind.DROPS, markers = markers)
+                }
+                if (showProcessing) {
+                    val chips = remember(processing, processingVersion) { processing.current }
+                    PlaybackProcessingChips(chips)
                 }
             }
         }
@@ -319,14 +348,18 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 104.dp, card: StatisticsCardKind? = null, numericUnit: String? = null) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 104.dp, card: StatisticsCardKind? = null, numericUnit: String? = null,
+    thresholdPercent: Double? = null, markers: List<StatisticsGraphMarker> = emptyList()) {
     val latest = points.lastOrNull()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val graphCard = card ?: LocalStatisticsGraphCard.current
     val windowMs = prefs.statisticsGraphWindow(graphCard.key) * 1000L
     val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
-    val smoothScroll = LocalStatisticsGraphsVisible.current && prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
+    // Reduced devices keep the smooth scroll at a lower redraw rate instead of 1 s steps.
+    val smoothScroll = LocalStatisticsGraphsVisible.current && prefs.statisticsGraphSmooth(graphCard.key)
+    val reducedClock = profile.reducedEffects || profile.reducedPlayback
+    val calm = prefs.statisticsGraphCalm(graphCard.key)
     val estimated = latest?.estimated == true
     val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
         else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
@@ -356,12 +389,23 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val hasSamples = remember(points) { points.any { it.percent != null } }
     // All eligible graphs share one draw-time frame timestamp. Static/compact graphs
     // have no clock lease, and a paused consumer keeps its own last timestamp.
-    val graphNow = rememberStatisticsGraphFrameTime(smoothScroll && hasSamples && pagePlacement.placed.value)
+    val animated = smoothScroll && hasSamples && pagePlacement.placed.value
+    val graphNow = rememberStatisticsGraphFrameTime(animated, reducedClock)
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
-    val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {
-        points.map { point -> point.percent?.let { if (numericUnit != null) com.ambient.tv.ui.common.AppStatusColors.ok else if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) com.ambient.tv.ui.common.AppStatusColors.ok else frameDropBarColor(it) } }
+    // Colour follows the value, so one vertical gradient colours a continuous line the same
+    // way the former per-segment colours did.
+    val colorFor: (Double) -> Color = remember(utilization, milliseconds, targetMs, numericUnit) {
+        { v -> if (numericUnit != null || utilization) com.ambient.tv.ui.common.AppStatusColors.ok
+            else if (milliseconds) frameDropBarColor(((v - (targetMs ?: v)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0))
+            else frameDropBarColor(v) }
     }
+    val drawnValues = remember(points, calm) {
+        points.map { it.percent }.let { if (calm) calmedGraphValues(it) else it }
+    }
+    val lagMs = remember(points) { graphDisplayLagMs(points.takeLast(4).map { it.realtimeMs }) }
+    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val markerStyle = remember { androidx.compose.ui.text.TextStyle(color = com.ambient.tv.ui.common.AppStatusColors.warning, fontSize = 10.sp) }
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale, numericUnit) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (numericUnit != null) 2 else 0; isGroupingUsed = false } }
     val axisWidth = if (numericUnit != null) 58.dp else 42.dp
@@ -396,45 +440,76 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                 val y = bottom - (targetMs / ceiling).toFloat() * plotHeightPx
                 drawLine(com.ambient.tv.ui.common.AppStatusColors.ok.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashed)
             }
+            if (thresholdPercent != null && thresholdPercent in 0.0..ceiling) {
+                val y = bottom - (thresholdPercent / ceiling).toFloat() * plotHeightPx
+                drawLine(com.ambient.tv.ui.common.AppStatusColors.error.copy(alpha = 0.55f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashed)
+            }
             val latestTime = points.lastOrNull()?.realtimeMs ?: return@Canvas
-            val now = if (smoothScroll) maxOf(latestTime, graphNow.longValue) else latestTime
+            // Smooth scroll draws one interval behind: the newest sample slides in from the edge.
+            val now = if (animated) maxOf(latestTime, graphNow.longValue) - lagMs else latestTime
             val start = now - windowMs
-            var previous = Offset.Zero
-            var hasPrevious = false
-            var previousEstimated = false
+            fun xOf(time: Long) = ((time - start).toFloat() / windowMs) * size.width
+            fun yOf(value: Double) = bottom - (value / ceiling).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
+            val brush = if (numericUnit != null || utilization) androidx.compose.ui.graphics.SolidColor(colorFor(0.0))
+                else androidx.compose.ui.graphics.Brush.verticalGradient(
+                    *Array(13) { i -> val f = i / 12f; f to colorFor(ceiling * (1f - f)) },
+                    startY = top, endY = bottom)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(1.75.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             clipRect {
-            for ((index, point) in points.withIndex()) {
-                val percent = point.percent
-                if (percent == null) {
-                    hasPrevious = false
-                    continue
+                // Runs between gaps; one point before the left and one after the right edge keep
+                // the line continuous across both borders.
+                val runPoints = ArrayList<Offset>()
+                fun flush() {
+                    if (runPoints.size == 1) drawCircle(brush, 1.5.dp.toPx(), runPoints[0])
+                    else if (runPoints.size > 1) {
+                        val line = androidx.compose.ui.graphics.Path().apply { addMonotoneRun(runPoints) }
+                        val area = androidx.compose.ui.graphics.Path().apply {
+                            addMonotoneRun(runPoints)
+                            lineTo(runPoints.last().x, bottom)
+                            lineTo(runPoints.first().x, bottom)
+                            close()
+                        }
+                        drawPath(area, brush, alpha = 0.16f)
+                        drawPath(line, brush, style = stroke)
+                    }
+                    runPoints.clear()
                 }
-                val x = ((point.realtimeMs - start).toFloat() / windowMs) * size.width
-                val y = bottom - (percent / ceiling).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
-                val position = Offset(x, y)
-                val pointColor = colors[index] ?: continue
-                if (x < 0f) {
-                    previous = position
-                    hasPrevious = true
-                    previousEstimated = point.estimated
-                    continue
+                var pendingBefore: Offset? = null
+                for ((index, point) in points.withIndex()) {
+                    val value = drawnValues[index]
+                    if (value == null) { flush(); pendingBefore = null; continue }
+                    val position = Offset(xOf(point.realtimeMs), yOf(value))
+                    if (position.x < 0f) { pendingBefore = position; continue }
+                    pendingBefore?.let { runPoints += it; pendingBefore = null }
+                    runPoints += position
+                    if (position.x > size.width) break
                 }
-                if (x > size.width) break
-                if (hasPrevious && previousEstimated == point.estimated) {
-                    drawLine(pointColor, previous, position, 1.75.dp.toPx(), cap = StrokeCap.Round,
-                        pathEffect = if (point.estimated) dashed else null)
-                } else drawCircle(pointColor, 1.5.dp.toPx(), position)
+                flush()
                 // The true percentage remains in the buffer/heading; only drawing is capped.
-                if (percent > ceiling && x in 0f..size.width) {
+                for (point in points) {
+                    val percent = point.percent ?: continue
+                    if (percent <= ceiling) continue
+                    val x = xOf(point.realtimeMs)
+                    if (x !in 0f..size.width) continue
                     val marker = 3.dp.toPx()
                     val center = x.coerceIn(marker, (size.width - marker).coerceAtLeast(marker))
-                    drawLine(pointColor, Offset(center - marker, top + marker), Offset(center, top), 1.5.dp.toPx())
-                    drawLine(pointColor, Offset(center, top), Offset(center + marker, top + marker), 1.5.dp.toPx())
+                    val color = colorFor(percent)
+                    drawLine(color, Offset(center - marker, top + marker), Offset(center, top), 1.5.dp.toPx())
+                    drawLine(color, Offset(center, top), Offset(center + marker, top + marker), 1.5.dp.toPx())
                 }
-                previous = position
-                hasPrevious = true
-                previousEstimated = point.estimated
-            }
+                // Changes of the processing chain, newest label wins where labels would overlap.
+                var labelLimit = Float.MAX_VALUE
+                for (marker in markers.asReversed()) {
+                    val x = xOf(marker.realtimeMs)
+                    if (x < 0f || x > size.width) continue
+                    drawLine(com.ambient.tv.ui.common.AppStatusColors.warning.copy(alpha = 0.8f), Offset(x, top), Offset(x, bottom), 1.dp.toPx())
+                    val layout = textMeasurer.measure(marker.label, markerStyle, maxLines = 1)
+                    val labelX = x + 3.dp.toPx()
+                    if (labelX + layout.size.width <= labelLimit && labelX + layout.size.width <= size.width) {
+                        drawText(layout, topLeft = Offset(labelX, top))
+                        labelLimit = x - 2.dp.toPx()
+                    }
+                }
             }
         }
     }

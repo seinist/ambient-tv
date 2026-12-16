@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI geaccepteerd</string>
     <string name="statistics_wsi_acquire">WSI-acquire niet beschikbaar</string>
     <string name="statistics_wsi_rejected">WSI geweigerd</string>
+    <string name="statistics_active_processing">Actieve verwerking</string>
+    <string name="statistics_graph_markers">Wijzigingsmarkeringen</string>
+    <string name="statistics_marker_off">%1$s uit</string>
 </resources>

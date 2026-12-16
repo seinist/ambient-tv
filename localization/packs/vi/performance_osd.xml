@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">đã đơn giản hồ sơ</string>
     <string name="performance_svp_starting">đang khởi động</string>
     <string name="performance_svp_too_heavy">hồ sơ quá nặng</string>
+    <string name="performance_graph_calm">Đường cong êm hơn</string>
 </resources>
