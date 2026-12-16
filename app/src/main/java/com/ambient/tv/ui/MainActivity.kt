@@ -4641,10 +4641,16 @@ private fun AmbientTvApp(
                 }
 
                 pendingXClip?.let { (key, queue) ->
+                    val xPhoto = remember(key) {
+                        com.ambient.tv.x.parseXClipKey(key)?.let { (postId, index) ->
+                            xRepository.get().cachedPost(postId)?.media?.getOrNull(index)?.viewable
+                        } == true
+                    }
                     YouTubeSelectionDialog(
                         onDismiss = { pendingXClip = null },
                         onPlay = { pendingXClip = null; playXClip(key, queue) },
                         onDetails = { pendingXClip = null; openXPost(key, queue) },
+                        playLabel = if (xPhoto) stringResource(R.string.monogram_open_photo) else null,
                     )
                 }
                 pendingTelegramPost?.let { (chatId, messageId, queue) ->

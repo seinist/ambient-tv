@@ -19,6 +19,8 @@ fun YouTubeSelectionDialog(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
+    /** The first action's label; X photos open the photo viewer ("Open photo"). */
+    playLabel: String? = null,
 ) {
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
@@ -32,7 +34,7 @@ fun YouTubeSelectionDialog(
         captureInitialFocus = false,
         footer = {
             TvActionButton(
-                text = stringResource(R.string.detail_play),
+                text = playLabel ?: stringResource(R.string.detail_play),
                 onClick = onPlay,
                 prominent = true,
                 modifier = Modifier.focusRequester(firstFocus),

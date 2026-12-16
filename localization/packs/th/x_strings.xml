@@ -24,7 +24,6 @@
     <string name="x_empty">ยังไม่มีวิดีโอที่นี่</string>
     <string name="x_load_more">โหลดเพิ่ม</string>
     <string name="setup_desc_x">วิดีโอและ GIF จาก X: สำหรับคุณ กำลังติดตาม วิดีโอ และบัญชี ไม่เป็นทางการ อ่านอย่างเดียว</string>
-    <string name="x_post_text">โพสต์</string>
     <string name="x_qr_sign_in">ลงชื่อเข้าใช้ด้วยโทรศัพท์</string>
     <string name="x_sign_in_on_device">ลงชื่อเข้าใช้บนทีวี</string>
     <string name="x_qr_title">ลงชื่อเข้าใช้ X ด้วยโทรศัพท์</string>

@@ -24,7 +24,6 @@
     <string name="x_empty">這裡還沒有影片</string>
     <string name="x_load_more">載入更多</string>
     <string name="setup_desc_x">來自 X 的影片和 GIF：為你推薦、正在跟隨、影片和帳號。非官方，唯讀。</string>
-    <string name="x_post_text">貼文</string>
     <string name="x_qr_sign_in">用手機登入</string>
     <string name="x_sign_in_on_device">在電視上登入</string>
     <string name="x_qr_title">用手機登入 X</string>

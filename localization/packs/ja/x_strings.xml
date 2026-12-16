@@ -24,7 +24,6 @@
     <string name="x_empty">まだ動画がありません</string>
     <string name="x_load_more">さらに読み込む</string>
     <string name="setup_desc_x">X の動画と GIF：おすすめ、フォロー中、動画、アカウント。非公式・読み取り専用。</string>
-    <string name="x_post_text">投稿</string>
     <string name="x_qr_sign_in">スマートフォンでログイン</string>
     <string name="x_sign_in_on_device">テレビでログイン</string>
     <string name="x_qr_title">スマートフォンで X にログイン</string>

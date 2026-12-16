@@ -863,7 +863,6 @@
         "string/wg_detail_seconds",
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
-        "string/x_post_text",
         "string/x_title"
       ]
     },
@@ -1177,7 +1176,6 @@
         "string/wg_detail_seconds",
         "string/youtube_account",
         "string/youtube_filter_shorts",
-        "string/x_post_text",
         "string/x_title"
       ]
     },
@@ -1783,7 +1781,6 @@
         "string/youtube_filter_shorts",
         "string/youtube_live_badge",
         "string/x_section_accounts",
-        "string/x_post_text",
         "string/x_title"
       ]
     },

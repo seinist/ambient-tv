@@ -24,7 +24,6 @@
     <string name="x_empty">아직 동영상이 없습니다</string>
     <string name="x_load_more">더 불러오기</string>
     <string name="setup_desc_x">X의 동영상과 GIF: 추천, 팔로잉, 동영상, 계정. 비공식, 읽기 전용.</string>
-    <string name="x_post_text">게시물</string>
     <string name="x_qr_sign_in">휴대폰으로 로그인</string>
     <string name="x_sign_in_on_device">TV에서 로그인</string>
     <string name="x_qr_title">휴대폰으로 X에 로그인</string>
