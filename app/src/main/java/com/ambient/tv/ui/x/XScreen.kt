@@ -123,13 +123,14 @@ fun XScreen(
                     loading = state.loading || state.loadingMore,
                     onClick = { viewModel.open(sectionKey, refresh = true) },
                 )
-                ViewOptionsChip(0, onClick = { showViewOptions = true })
                 TvChip(
                     text = stringResource(R.string.nav_settings),
                     icon = Icons.Filled.Settings,
                     iconOnly = true,
                     onClick = onOpenSettings,
                 )
+                // Like SmartTube and Monogram: the view options are the rightmost action.
+                ViewOptionsChip(0, onClick = { showViewOptions = true })
             },
         ) {
             SystemPageTitle(MediaSystem.X)
