@@ -87,7 +87,7 @@ class SettingsNavigationTest {
         assertTrue(showsInAreaIndex(SettingsCategory.APPEARANCE, SettingsArea.START, listed = false))
         assertFalse(showsInAreaIndex(SettingsCategory.PLEX, SettingsArea.PLAYBACK, listed = true))
         assertEquals(
-            listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.MOONLIGHT, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.X, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
+            listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.MY_MEDIA, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.MOONLIGHT, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.X, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
                 // Monogram is only offered by builds that contain its native core.
                 .filter { it != MediaSystem.TELEGRAM || com.ambient.tv.BuildConfig.MONOGRAM_NATIVE }
                 // Spotify only in builds with SPOTIFY_NATIVE.

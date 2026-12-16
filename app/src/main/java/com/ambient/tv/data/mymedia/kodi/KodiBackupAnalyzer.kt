@@ -161,8 +161,10 @@ class KodiBackupAnalyzer @Inject constructor(
             }
         }
         val hasThumbnails = backup.contains(thumbnailsHome)
-        val hasSaveFiles = backup.contains("userdata/Savestates/") || backup.contains("userdata/games/")
-        val hasSavestates = backup.contains("saves/") || backup.contains("userdata/games/")
+        // Per profile like the game importer: Savestates/InGameSaves (SRAM, Kodi 18–22rc1), games/ (Kodi 22),
+        // saves/ (Kodi 20/21 savestates, outside userdata).
+        val hasSaveFiles = backup.contains("$profileHome/Savestates/") || backup.contains("$profileHome/games/")
+        val hasSavestates = backup.contains("saves/") || backup.contains("$profileHome/games/")
         return Analysis(backup, stage, profiles, profile, videoDb, videoVersion, texturesDb, musicDb, musicVersion, advanced, sources, passwords,
             counts, problems, thumbnailsHome, hasThumbnails, hasSaveFiles, hasSavestates, backup.kodiBuild)
     }
