@@ -55,13 +55,14 @@ jobs:
       - name: Rebuild release R8 mapping (diagnostic only)
         run: |
           bash scripts/ci_gradle_rate_limit_retry.sh :app:minifyReleaseWithR8 -PAPK_ABI=arm64 -PADB_DEPLOY=false \
-            --no-configuration-cache --stacktrace
+            --no-configuration-cache --no-build-cache --stacktrace
+          find app/build -iname '*mapping*' -maxdepth 6 | head -40
       - name: Retrace the Shield OOM stack (diagnostic only)
         if: always()
         run: |
           set -x
           find app/build/outputs/mapping -name 'mapping*.txt' -exec ls -la {} \;
-          map=$(find app/build/outputs/mapping -name mapping.txt | head -1)
+          map=$(find app/build -name mapping.txt -size +1M | head -1)
           grep -m1 pg_map_id "$map"
           grep -E ' -> (nu|ie0|tr2|zg):$' "$map"
           r8=$(find ~/.gradle/caches -name 'r8-*.jar' -o -name 'R8*.jar' | head -1); echo "r8=$r8"
