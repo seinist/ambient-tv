@@ -394,7 +394,10 @@ fun TelegramScreen(
                     id = "monogram.viewport", title = "", style = com.ambient.tv.ui.common.MediaTileStyle.LANDSCAPE,
                     items = window)), limit = 24)
             }
-            refs to decodeHint.target
+            // Card previews wait for the first measured card (one frame); channel avatars
+            // (messageId 0) always use the 320 class and need no measurement.
+            val target = decodeHint.target
+            (if (target == null) refs.filter { it.messageId == 0 } else refs) to (target ?: 320)
         }.distinctUntilChanged().debounce(100)
         windows.collect { (refs, target) ->
             val desired = refs.associateBy { Triple(it.chatId, it.messageId, if (it.messageId == 0) 320 else target) }

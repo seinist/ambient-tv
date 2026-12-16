@@ -657,9 +657,17 @@ fun ArtworkImage(
     val cardSize = remember(cap1080, density) { if (cap1080) CardImage1080SizeResolver(density) else null }
     // Browse cards tell their view's ahead loader what size its warm requests must decode at.
     val artworkAhead = LocalArtworkAhead.current.takeIf { staggerUncached && !backdrop }
-    val monogramDecodeHint = LocalMonogramDecodeHint.current.takeIf {
-        sharpModel != null && !backdrop && !cap1080 && contentScale == ContentScale.Crop && headers.isEmpty()
+    // Only post cards size the hint: channel avatars (message 0) are small circles, always use
+    // the 320 class and would make the size class of the post prefetch flip back and forth.
+    val monogramPostCard = remember(sharpModel) {
+        sharpModel?.let { com.ambient.tv.data.telegram.parseMonogramThumbModel(it) }?.let { it.messageId != 0 } == true
     }
+    val monogramDecodeHint = LocalMonogramDecodeHint.current.takeIf {
+        monogramPostCard && !backdrop && !cap1080 && contentScale == ContentScale.Crop && headers.isEmpty()
+    }
+    // The prefetch size class needs every Monogram card, including the 1080p-capped ones that
+    // [monogramDecodeHint] skips; those request their scaled size (CardImage1080SizeResolver).
+    val monogramRequestSize = LocalMonogramDecodeHint.current.takeIf { monogramPostCard && !backdrop }
     // A successful painter keeps its request during an outage/recovery. Only failed/in-flight
     // images retry; otherwise every visible poster would briefly re-enter its loading state.
     var successfulNetwork by remember(currentModel, sharpKey, refreshRevision, address?.imageKey, headerKey) {
@@ -753,6 +761,11 @@ fun ArtworkImage(
                 modifier = Modifier.fillMaxSize().then(cardSize?.modifier() ?: Modifier)
                     .then(if (monogramDecodeHint != null) Modifier.onSizeChanged {
                         monogramDecodeHint.record(it, constrainDecode)
+                    } else Modifier)
+                    .then(if (monogramRequestSize != null) Modifier.onSizeChanged {
+                        val scale = if (cap1080) CARD_IMAGE_1080_DENSITY / density else 1f
+                        monogramRequestSize.recordRequestSize(
+                            IntSize((it.width * scale).toInt().coerceAtLeast(1), (it.height * scale).toInt().coerceAtLeast(1)))
                     } else Modifier)
                     .then(if (artworkAhead != null) Modifier.onSizeChanged {
                         artworkAhead.recordCard(it.width, it.height, cap1080, density, constrainDecode)
