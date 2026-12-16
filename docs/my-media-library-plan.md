@@ -39,6 +39,7 @@ Nicht-Ziele (vorerst):
 | Löschen | Nur über die manuelle **Bereinigung** mit Vorschau, nie automatisch |
 | Gesehen nach Bereinigung | **Wird gemerkt** (Standard an): kleiner Eintrag mit externer ID und Gesehen-Status, der beim Wiederhinzufügen greift |
 | Bearbeiten | Über die vorhandene Bearbeitungs-Schnittstelle in `MediaRepository`. Änderungen des Nutzers sind gesperrt und überstehen Re-Import und Metadaten-Check. |
+| Retro-Spiele aus Kodi | Nur Kodis eingebauter Bereich „Spiele“ (RetroPlayer und `game.libretro.*`), keine Add-ons wie Rom Collection Browser oder Advanced Emulator Launcher. Übernommen werden **Spiele-Quellen, Bilder, Spielspeicher (SRAM) und Savestates** in die **vorhandene Spiele-Bibliothek** von Ambient, nicht in „Meine Medien“. Kodi hat für Spiele keine Metadaten, die holt der vorhandene Spiele-Scraper. |
 
 ## 3. Architektur und Anknüpfungspunkte im Code
 
@@ -334,7 +335,7 @@ Es gibt keine automatische Bereinigung.
    - Stichprobe: 5 Dateien pro Wurzel abfragen, Anzeige „5 von 5 gefunden“
    - Quelle gerade offline → trotzdem importieren, Einträge erscheinen als „Quelle offline“
    - `plugin://`, `upnp://`, `rar://`, `zip://`, `multipath://` (sofern nicht auflösbar) → übersprungen und gezählt
-4. **Auswahl:** Filme, Serien, Musik, Gesehen-Status und Fortschritt, Sets und Tags, Bilder (Poster, Folgenbilder, Fanart) mit geschätzter Größe. Hat Meine Medien schon Inhalte: **Zusammenführen** (Standard) oder **Ersetzen**. Bibliotheken werden aus `path.strContent` (`movies`, `tvshows`) angelegt, passend zu den Quellen.
+4. **Auswahl:** Filme, Serien, Musik, **Spiele** (Abschnitt 11.5), Gesehen-Status und Fortschritt, Sets und Tags, Bilder (Poster, Folgenbilder, Fanart) mit geschätzter Größe. Hat Meine Medien schon Inhalte: **Zusammenführen** (Standard) oder **Ersetzen**. Bibliotheken werden aus `path.strContent` (`movies`, `tvshows`) angelegt, passend zu den Quellen.
 5. **Import:**
    - Phase 1 Metadaten: **eine Transaktion**, bei Abbruch keine Änderung. Danach ist die Bibliothek benutzbar.
    - Phase 2 Bilder: im Hintergrunddienst mit Fortschritt, kann nach einer Unterbrechung fortsetzen.
@@ -365,6 +366,57 @@ Die Spaltennummern (`cNN`) unterscheiden sich je nach Version. Bevorzugt werden 
 ### 11.4 Musik (Stufe 6)
 
 `MyMusicNNN.db`: Interpreten, Alben, Titel, Wiedergaben, Bewertungen, Bilder. Die Pfadzuordnung funktioniert wie bei Video.
+
+### 11.5 Retro-Spiele (Kodi RetroPlayer → Spiele-Bibliothek von Ambient)
+
+Ziel ist die vorhandene Spiele-Bibliothek (`games/library/GameLibraryRepository`) mit ihren
+Scrapern, Bildern und Spielständen. „Meine Medien“ wird dafür nicht erweitert. Der Kodi-Assistent
+übernimmt nur, was Kodi hat, und übergibt es an die vorhandenen Bausteine.
+
+**Was Kodi hat.** Pfade und Formate sind am echten Backup und am Kodi-Quelltext
+(`xbmc/cores/RetroPlayer/savestates`) zu prüfen, bevor implementiert wird:
+
+| Kodi | Inhalt | → Ambient |
+|---|---|---|
+| `sources.xml`, Abschnitt `<games>` | Spiele-Ordner | `GameLibraryRepository.addFolder(source, path, systemId = "auto")` über `KodiPathMapper`. Danach normaler Scan mit Systemerkennung. |
+| Bilder neben den ROMs (`<rom>.png/.jpg/.tbn`, `folder.jpg`) und in Kodi gesetzte Bilder (`Textures13.db` → `Thumbnails/`, über den ROM-Pfad) | Cover | als **lokales Cover** in die Spiele-Bilder übernommen (vor Scraper-Bildern). Den Rest ergänzt der Scraper. |
+| `userdata/Savestates/*.sav` + `*.jpg` (Kodi 19+) | Savestates: Metadaten (ROM-Pfad, Game-Client-ID wie `game.libretro.snes9x`, Client-Version, Zeitpunkt, Bezeichnung) und libretro-Speicherabbild (`retro_serialize`), voraussichtlich als FlatBuffers | `GameStateStore` als **manuelle Slots** mit Bezeichnung „Kodi: <Label/Datum>“ und Vorschaubild |
+| SRAM der Spiele (`.srm` bzw. das Format des Cores), vermutlich unter `userdata/addon_data/game.libretro.<core>/` | Spielspeicher | `GameStorage.sramFile(game)` |
+| Metadaten | **gibt es in Kodi nicht** | vorhandener Spiele-Scraper (ScreenScraper, Libretro-Bildpakete) und `gamelist.xml`, falls vorhanden |
+
+**Ablauf im Assistenten**
+
+1. Schritt 3 (Quellen zuordnen) zeigt auch die `<games>`-Quellen.
+2. Schritt 4 (Auswahl):
+   - [x] Spiele-Ordner in die Spiele-Bibliothek übernehmen
+   - [x] Cover übernehmen
+   - [x] Spielspeicher übernehmen
+   - [x] Savestates übernehmen (mit Hinweis zur Kompatibilität)
+3. Der Import legt die Ordner an und startet den **Scan der Spiele-Bibliothek**. Spielspeicher und Savestates lassen sich erst zuordnen, wenn die Spiele im Index stehen.
+4. Danach werden Spielspeicher und Savestates zugeordnet:
+   - Kodi-ROM-Pfad → `KodiPathMapper` → `(sourceId, path)` → Spiel in der Spiele-Bibliothek → `saveKey`
+   - Gibt es keine Zuordnung, wird der Eintrag mit Begründung unter „übersprungen“ aufgeführt.
+5. Ergebnis: Ordner, Spiele, Cover, Spielspeicher und Savestates mit Anzahl, Übersprungenes mit Grund.
+
+**Zuordnung der Cores** (`KodiGameClientMap`): `game.libretro.<name>` → Ambient-Core-ID, zum Beispiel
+`snes9x`, `mgba`, `fceumm`, `genplus` → `genesis_plus_gx`, `mupen64plus-nx`, `beetle-psx` → `mednafen_psx`.
+Eine Tabelle mit Tests. Unbekannte Clients werden übersprungen und gemeldet.
+
+**Spielspeicher (SRAM)**
+
+- Hat Ambient für das Spiel noch keinen Spielspeicher, wird er übernommen.
+- Gibt es schon einen, bleibt dieser erhalten, und der Kodi-Stand kommt als Sicherungskopie daneben. Gewählt wird in der Ergebnisliste („Kodi-Stand verwenden“), nie automatisch überschrieben.
+- Der Spielspeicher ist zwischen libretro-Versionen desselben Cores in der Regel austauschbar. Bei Core-Wechsel, etwa von `snes9x2010` zu `snes9x`, gibt es nur einen Hinweis.
+
+**Savestates**
+
+- Übernommen werden sie nur, wenn Ambient einen Core mit **derselben libretro-Core-ID** hat. `GameStateEntry.coreId` und `coreStamp` werden aus den Kodi-Metadaten gesetzt, mit einer Markierung „aus Kodi“.
+- Weicht die Core-Version ab, wird trotzdem importiert, aber gekennzeichnet („erstellt mit <Version>, Laden kann fehlschlagen“).
+- Laden muss sicher scheitern dürfen: Lehnt der Core das Speicherabbild ab (`retro_unserialize` = false), kommt eine Meldung statt eines Absturzes, und das Spiel läuft weiter. Das wird in Tests mit falschen bzw. fremden Abbildern geprüft.
+- Das Vorschaubild aus Kodi (`.jpg`) wird zum Vorschaubild des Slots.
+- Grenzen wie in `GameStateStore` (Größe der Metadaten und des Abbilds, Slot-Anzahl) gelten auch beim Import.
+
+Wiederholter Import: Spielspeicher und Savestates werden über Inhalt (Hash) erkannt und nicht doppelt angelegt.
 
 ## 12. Bearbeitungsmodus
 
@@ -451,6 +503,11 @@ Jede Stufe ist ein eigener PR, der für sich lauffähig ist.
 - Assistent mit allen Schritten aus 11.2, Zusammenführen bzw. Ersetzen, wiederholbar
 - **Abnahme:** Backups von Kodi 19, 20 und 21 (USB-Pfade und SMB-Pfade) werden vollständig übernommen, mit Gesehen-Status, Fortsetzen, Postern und Sets. Danach Backup löschen: alle Poster bleiben.
 
+### Stufe 3b: Kodi-Import für Retro-Spiele
+- `<games>`-Quellen → Spiele-Bibliothek, Cover, Spielspeicher, Savestates (Abschnitt 11.5)
+- `KodiSavestateReader` (Format aus dem Kodi-Quelltext), `KodiGameClientMap`, Zuordnung nach dem Scan der Spiele-Bibliothek
+- **Abnahme:** Ein Kodi-Backup mit SNES-, GBA- und Mega-Drive-Spielen ergibt Spiele mit Cover in der Spiele-Bibliothek. Der Spielfortschritt aus Kodi (SRAM) ist beim ersten Start da, und ein Kodi-Savestate lädt beim gleichen Core. Ein inkompatibler Savestate führt zu einer Meldung, nicht zu einem Absturz.
+
 ### Stufe 4: Aktualisierung, Metadaten-Check, Bereinigung
 - `LibraryUpdater` (Auslöser), `MetadataChecker`, `LibraryCleaner` mit Vorschau, `watched_memory`
 - **Abnahme:** Neue Folge auf dem NAS → erscheint nach dem Auslöser mit Daten. NAS aus → keine Änderung. Bereinigung entfernt nur, was wirklich fehlt, und ein wieder hinzugefügter Film ist als gesehen markiert.
@@ -480,6 +537,7 @@ Jede Stufe ist ein eigener PR, der für sich lauffähig ist.
   - Feldpriorität mit Sperren
   - Zusammenführung des Gesehen-Status
 - **Kodi-Fixtures:** kleine, anonymisierte `MyVideos119/121/131.db` und `Textures13.db` als Test-Ressourcen, Import-Snapshot-Tests
+- **Kodi-Spiele:** echte Kodi-Savestates (`.sav`) und SRAM-Dateien als Fixtures, `KodiGameClientMap`, Zusammenspiel mit vorhandenem SRAM, ungültige oder fremde Abbilder
 - **Scanner:** Fake-`FileAccess` mit Szenarien neu, geändert, verschoben, fehlt, leere Freigabe, falscher Stick
 - **Gerät:** Philips (armv7, Release) und SHIELD (arm64, Debug): USB-Stick ein/aus, NAS-Ruhezustand, große Bibliothek (> 2000 Filme, > 10.000 Folgen), Speicherverbrauch und Scrollen
 - **Bereinigung:** Vorschau stimmt mit dem tatsächlich Gelöschten überein. Offline-Quellen bleiben unangetastet.
@@ -496,6 +554,8 @@ Jede Stufe ist ein eigener PR, der für sich lauffähig ist.
 | Fehlerhafte Erkennung bei schlechter Benennung | Liste „Nicht erkannt“, Hinweis zur Benennung, Zuordnung von Hand |
 | Kodi-MySQL-Bibliotheken | erkennen und Hinweis zeigen, kein Import |
 | Backup-Add-on wechselt das Ordnerformat | Locator sucht allgemein nach `userdata/Database/MyVideos*.db` |
+| Format der Kodi-Savestates bzw. Ablageort des SRAM anders als angenommen | vor Stufe 3b am echten Backup und im Kodi-Quelltext prüfen. Der Reader ist versioniert, unbekannte Formate werden übersprungen. |
+| Savestate passt nicht zur Core-Version | Kennzeichnung, sicheres Scheitern beim Laden, SRAM als verlässlicher Weg |
 
 Offen:
 - Symbol bzw. Logo für „Meine Medien“
