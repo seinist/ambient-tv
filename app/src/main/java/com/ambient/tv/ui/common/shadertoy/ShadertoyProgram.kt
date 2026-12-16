@@ -45,6 +45,9 @@ internal class ShadertoyProgram private constructor(
     private val channelTimes = FloatArray(4)
     private val channelResolutions = FloatArray(12)
     private val imageSizes = mutableMapOf<Int, Pair<Int, Int>>()
+    // One calendar for iDate, never one per frame.
+    private val date = Calendar.getInstance()
+    private val colorAttachment = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
 
     val usesAudio: Boolean get() = spec.usesAudio
 
@@ -64,7 +67,7 @@ internal class ShadertoyProgram private constructor(
     /** Draws one frame: the buffers in order, then the picture into the current framebuffer. */
     fun draw(time: Float, delta: Float, fps: Float, audio: Int, keyboard: Int) {
         if (width <= 0 || height <= 0) return
-        val date = Calendar.getInstance()
+        date.timeInMillis = System.currentTimeMillis()
         val seconds = date.get(Calendar.HOUR_OF_DAY) * 3600f + date.get(Calendar.MINUTE) * 60f +
             date.get(Calendar.SECOND) + date.get(Calendar.MILLISECOND) / 1000f
         GLES30.glDisable(GLES30.GL_BLEND)
@@ -76,6 +79,8 @@ internal class ShadertoyProgram private constructor(
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target.framebuffer)
                 GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
                     GLES30.GL_TEXTURE_2D, target.textures[1 - target.front], 0)
+                // The pass covers every pixel: tile-based GPUs need not load the old contents.
+                GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, colorAttachment, 0)
             } else {
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             }

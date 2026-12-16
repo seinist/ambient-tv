@@ -86,6 +86,18 @@ class ShadertoyFormatTest {
     }
 
     @Test
+    fun `numeric buffer ids of newer exports`() {
+        val shader = ShadertoyFormat.apiShader(
+            """{"Shader":{"info":{"id":"Nn12Mm","name":"N"},"renderpass":[
+              {"inputs":[{"id":258,"type":"buffer","channel":0}],"outputs":[{"id":37,"channel":0}],"code":"i","type":"image"},
+              {"inputs":[],"outputs":[{"id":258,"channel":0}],"code":"b","name":"Buffer B","type":"buffer"}]}}""",
+        )
+        assertEquals(listOf(1, ShadertoyPass.IMAGE), shader.spec.passes.map { it.buffer })
+        assertEquals(1, (shader.spec.passes.last().inputs[0] as ShadertoyInput.Buffer).index)
+        assertEquals(3, shader.preset.load)
+    }
+
+    @Test
     fun `query answers and errors`() {
         assertEquals(2 to listOf("Ab12Cd", "Ef34Gh"), ShadertoyFormat.queryResults("""{"Shaders":2,"Results":["Ab12Cd","Ef34Gh","../x"]}"""))
         assertTrue(runCatching { ShadertoyFormat.queryResults("""{"Error":"Invalid key"}""") }.exceptionOrNull() is IllegalStateException)

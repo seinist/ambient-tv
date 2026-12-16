@@ -183,7 +183,7 @@ object ShadertoyFormat {
             "buffer" -> {
                 val index = input.string("id")?.let(bufferIds::get)
                     ?: path?.let { legacyBuffer.matchEntire(it)?.groupValues?.get(1)?.toInt() }
-                    ?: input.string("id")?.let { bufferOutputs.indexOf(it).takeIf { found -> found >= 0 } }
+                    ?: input.string("id")?.let(::knownBufferIndex)
                     ?: unsupported(ShadertoyUnsupportedException.Reason.FORMAT, "buffer ${input.string("id")}")
                 ShadertoyInput.Buffer(index, sampler(sampler, ShadertoySampler.Filter.LINEAR, repeat = false, vflip = false))
             }
@@ -217,11 +217,15 @@ object ShadertoyFormat {
         (pass["outputs"] as? JsonArray)?.firstOrNull()?.let { (it as? JsonObject)?.string("id") }
 
     private fun bufferIndex(pass: JsonObject, position: Int): Int {
-        outputId(pass)?.let { id -> bufferOutputs.indexOf(id).takeIf { it >= 0 }?.let { return it } }
+        outputId(pass)?.let(::knownBufferIndex)?.let { return it }
         val name = pass.string("name").orEmpty().trim()
         Regex("(?i)buf(?:fer)?\\s*([A-D])").find(name)?.let { return it.groupValues[1].uppercase()[0] - 'A' }
         return position.coerceIn(0, 3)
     }
+
+    /** Buffer A-D by Shadertoy's output id: "4dXGR8"... or, in newer exports, 257-260. */
+    private fun knownBufferIndex(id: String): Int? =
+        bufferOutputs.indexOf(id).takeIf { it >= 0 } ?: id.toIntOrNull()?.minus(257)?.takeIf { it in 0..3 }
 
     private fun unsupported(reason: ShadertoyUnsupportedException.Reason, detail: String): Nothing =
         throw ShadertoyUnsupportedException(reason, detail)
