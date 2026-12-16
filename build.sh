@@ -1512,6 +1512,120 @@ push_module_bundles() {
     log "Install in the app: Settings → About → System libraries → Install from file → Device storage → Download."
 }
 
+# One-command release (docs/github-releases.md): Full + Modular APKs, the engine modules made
+# from exactly these Full APKs, and the language packs, built here; then published as drafts
+# and made public together by the "Finalize full release" workflow only when all succeeded.
+FULL_RELEASE_DIR="$DIST_DIR/full-release"
+retry_network() {
+    local attempts="$1" n=1 delay=5
+    shift
+    until "$@"; do
+        (( n < attempts )) || return 1
+        warn "Network step failed ($1 …), retry $n/$((attempts - 1)) in ${delay}s"
+        sleep "$delay"
+        n=$((n + 1)) delay=$((delay * 2))
+    done
+}
+
+full_release() {
+    [[ "${1:-}" == --reviewed && $# -eq 1 ]] ||
+        fail "Usage: $0 full-release --reviewed (confirms the device check of this main state; it publishes Full, Modular, the engine modules and the language packs)"
+    [[ -n "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" ]] || fail "full-release reserves its version through the local build counter; run it as ./build.sh full-release --reviewed"
+    local tool
+    for tool in gh git python3 openssl keytool readelf; do
+        command -v "$tool" >/dev/null 2>&1 || fail "$tool is required for full-release"
+    done
+    gh auth status >/dev/null 2>&1 || fail "gh is not signed in (gh auth login)."
+    signing_available || fail "full-release needs the release signing key (keystore.properties or AMBIENT_TV_KEYSTORE_*)."
+    [[ -s "$ROOT_DIR/cores/signing-public.pem" ]] || fail "cores/signing-public.pem is missing (module catalogs are verified with it)."
+    # Modules record the commit as their provenance: build only a clean, pushed main.
+    [[ -z "$(git -C "$ROOT_DIR" status --porcelain --untracked-files=no)" ]] ||
+        fail "Commit or stash local changes first: the release records the commit it was built from."
+    local sha
+    sha="$(git -C "$ROOT_DIR" rev-parse HEAD)"
+    log "Stage 1/6: sources and downloads"
+    retry_network 5 git -C "$ROOT_DIR" fetch --quiet origin main || fail "origin/main could not be fetched (network)."
+    [[ "$(git -C "$ROOT_DIR" rev-parse FETCH_HEAD)" == "$sha" ]] ||
+        fail "HEAD ${sha:0:9} is not origin/main; check out and pull main first."
+    local buildscripts="$ROOT_DIR/.native/mpv-android/buildscripts"
+    if [[ -f "$buildscripts/include/depinfo.sh" ]]; then
+        # Built mpv dependencies keep their original archives for the module's corresponding source.
+        retry_network 4 bash "$ROOT_DIR/scripts/pin_mpv_deps.sh" retain "$buildscripts" ||
+            fail "The original mpv source archives could not be downloaded (network); run again."
+    fi
+    python3 "$ROOT_DIR/scripts/reconcile_moonlight_module_host.py" --check || fail "Moonlight module host check failed."
+    local aapt2 apksigner
+    aapt2="$(find_build_tool aapt2)" apksigner="$(find_build_tool apksigner)"
+    [[ -n "$aapt2" && -n "$apksigner" ]] || fail "aapt2 and apksigner (Android build-tools) are required."
+    local keystore alias store_password key_password
+    keystore="$(prop_value storeFile)"
+    [[ "$keystore" = /* ]] || keystore="$ROOT_DIR/$keystore"
+    alias="$(prop_value keyAlias)" store_password="$(prop_value storePassword)" key_password="$(prop_value keyPassword)"
+
+    rm -rf "$FULL_RELEASE_DIR"
+    mkdir -p "$FULL_RELEASE_DIR"
+    # Every engine of a published Full APK: Moonlight, mpv with its kept source archives and
+    # Monogram (build_release's default for Full, so an exported MONOGRAM_NATIVE=0 is cleared).
+    export MOONLIGHT_NATIVE=1 MPV_RETAIN_SOURCE_ARCHIVES=1
+    log "Stage 2/6: Full APKs"
+    (
+        unset MONOGRAM_NATIVE
+        export MODULE_PACKAGING=full APK_NAME_PREFIX=ambient-tv-full
+        DIST_DIR="$FULL_RELEASE_DIR/full"
+        build_release
+        local -a exports=(:app:exportMonogramAdapterDex)
+        [[ -d "$ROOT_DIR/third_party/smarttube/MediaServiceCore/youtubeapi/src/main" &&
+            -d "$ROOT_DIR/third_party/smarttube/SharedModules/sharedutils/src/main" ]] && exports+=(:app:exportSmartTubeAdapterDex)
+        rm -rf "$ROOT_DIR/app/build/outputs/system-modules/"{monogram,smarttube}-dex
+        run_release_gradle "${exports[@]}" -PAPK_ABI=all -PMONOGRAM_NATIVE="${MONOGRAM_NATIVE:-1}"
+    )
+    log "Stage 3/6: Modular APKs"
+    (
+        export MODULE_PACKAGING=modular MONOGRAM_NATIVE=0 APK_NAME_PREFIX=ambient-tv-modular
+        DIST_DIR="$FULL_RELEASE_DIR/modular"
+        build_release
+    )
+    python3 "$ROOT_DIR/scripts/verify_paired_apk_release.py" --full "$FULL_RELEASE_DIR/full" \
+        --modular "$FULL_RELEASE_DIR/modular" --aapt2 "$aapt2" --apksigner "$apksigner" ||
+        fail "Full and Modular APKs do not match (version, signature or shared native files)."
+    local -a full_apks=("$FULL_RELEASE_DIR"/full/ambient-tv-full-arm64-*.apk)
+    [[ ${#full_apks[@]} == 1 && -f "${full_apks[0]}" ]] || fail "Expected one signed arm64 Full APK."
+    local label
+    label="$(basename "${full_apks[0]}" .apk)"
+    label="${label#ambient-tv-full-arm64-}"
+
+    log "Stage 4/6: engine modules from the Full APKs"
+    local run_id
+    run_id="$(python3 -c 'import time; print(int(time.time() * 1000))')"
+    # Same order as the GitHub release build: the Moonlight sources sit in the Full dist while
+    # the module candidates are made, then go to the app release as one archive.
+    python3 "$ROOT_DIR/scripts/package_moonlight_sources.py" --dist "$FULL_RELEASE_DIR/full" ||
+        fail "Moonlight corresponding sources could not be packaged."
+    tar -C "$FULL_RELEASE_DIR/full" -czf "$FULL_RELEASE_DIR/moonlight-sources.tar.gz" moonlight-sources
+    python3 "$ROOT_DIR/scripts/full_release.py" candidates --full "$FULL_RELEASE_DIR/full" \
+        --out "$FULL_RELEASE_DIR/modules" --sha "$sha" --run-id "$run_id" --aapt2 "$aapt2" --apksigner "$apksigner" ||
+        fail "Module candidates could not be built."
+    rm -rf "$FULL_RELEASE_DIR/full/moonlight-sources"
+
+    log "Stage 5/6: language packs"
+    AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
+        python3 "$ROOT_DIR/scripts/lang_packs.py" build all --out "$FULL_RELEASE_DIR/lang-packs" \
+        --keystore "$keystore" --alias "$alias" --app-version "$label" || fail "Language packs could not be built."
+    python3 -c 'import json, sys; json.dump({"commit": sys.argv[1], "label": sys.argv[2], "runId": sys.argv[3]}, open(sys.argv[4], "w"))' \
+        "$sha" "$label" "$run_id" "$FULL_RELEASE_DIR/release.json"
+
+    log "Stage 6/6: publish (drafts first, public only when everything succeeded)"
+    full_release_publish
+}
+
+# Upload and finalize only (repeats after a network or GitHub failure; nothing is built again).
+full_release_publish() {
+    [[ -s "$FULL_RELEASE_DIR/release.json" ]] || fail "No finished release build in ${FULL_RELEASE_DIR#$ROOT_DIR/}; run ./build.sh full-release --reviewed."
+    command -v gh >/dev/null 2>&1 || fail "gh (GitHub CLI) is required"
+    python3 "$ROOT_DIR/scripts/full_release.py" publish --dir "$FULL_RELEASE_DIR" --repo seinist/ambient-tv ||
+        fail "Publishing did not finish; nothing new is public. After fixing the cause: ./build.sh full-release-publish"
+}
+
 gen_keystore() {
     command -v keytool >/dev/null 2>&1 || fail "keytool not found; install/use a full JDK 17."
     local out="${2:-keystore/release.jks}"
@@ -1789,6 +1903,10 @@ Modular with modules (local, no GitHub):
                                    Settings → About → System libraries → Install from file
   j2v8-source [run-id]             Stage the verified J2V8 source build (16 KiB, CI j2v8-source-build.yml)
                                    in third_party/j2v8-source; later builds use it (J2V8_SOURCE=0 opts out)
+Release (local build, published together on GitHub):
+  full-release --reviewed          Full + Modular APKs, every engine module and the language packs;
+                                   uploaded as drafts, public only when all parts are verified and signed
+  full-release-publish             Repeat only the upload/publish step (e.g. after a network error)
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1881,6 +1999,11 @@ case "$MODE" in
         push_module_bundles "${2:-}"
         exit 0
         ;;
+    full-release-publish)
+        [[ $# -eq 1 ]] || fail "Usage: $0 full-release-publish"
+        full_release_publish
+        exit 0
+        ;;
 esac
 
 if [[ "$MODE" == "deps-check" || "$MODE" == "deps-update" || "$MODE" == "check-deps" || "$MODE" == "update-deps" || "$MODE" == "build-deps" ]]; then
@@ -1967,7 +2090,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-full|release-arm|release-modular-preview|modular-local|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-full|release-arm|release-modular-preview|modular-local|full-release|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -2007,6 +2130,9 @@ case "$MODE" in
         ;;
     modular-local)
         build_modular_local "${2:-}"
+        ;;
+    full-release)
+        full_release "${@:2}"
         ;;
     release-modular-preview)
         export MODULE_PACKAGING=modular-preview
