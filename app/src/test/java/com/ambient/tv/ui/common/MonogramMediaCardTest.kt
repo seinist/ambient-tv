@@ -49,4 +49,24 @@ class MonogramMediaCardTest {
             monogramCardMeta(youtube.toMediaItem(), { "Date" }, { "8:00" }))
         assertTrue(youtube.previewUrl?.contains("i.ytimg.com/vi/") == true)
     }
+
+    @Test fun xCardsShowTheAuthorAndDateNeverThePostText() {
+        val post = com.ambient.tv.x.XPost(
+            id = "5", text = "A long post text that must not appear on the card",
+            author = com.ambient.tv.x.XUser(id = "1", screenName = "alice", name = "Alice", avatarUrl = null),
+            createdAtMs = 1_748_000_000_000,
+            media = listOf(com.ambient.tv.x.XMedia(com.ambient.tv.x.XMediaKind.VIDEO, "https://pbs.twimg.com/t.jpg",
+                width = 1280, height = 720, durationMs = 45_000L,
+                variants = listOf(com.ambient.tv.x.XVariant("https://video.twimg.com/v.mp4", "video/mp4", 832_000)))),
+        )
+        val card = com.ambient.tv.x.XClip(post, 0).toMediaItem()
+        assertTrue(isXMediaCard(card))
+        assertFalse(isMonogramMediaTile(card))
+        val (title, meta) = smartTubeCardLines(card, { "Date" }, { "0:45" })
+        assertEquals("Alice", title)
+        assertEquals("Date  ·  0:45", meta)
+        assertFalse(title.contains("post text") || meta.contains("post text"))
+        // Other sources keep their own title and meta.
+        assertEquals("Release" to "Channel A  ·  Date  ·  8:00", smartTubeCardLines(media.toMediaItem(), { "Date" }, { "8:00" }))
+    }
 }

@@ -105,6 +105,10 @@ internal fun xCardTitle(post: XPost): String {
     return text.ifEmpty { post.author.name }.take(140)
 }
 
+/** The post's author on a card ([XClip.toMediaItem] stores "Name · @handle" as parent title). */
+fun xCardAuthor(item: MediaItem): String? =
+    item.parentTitle?.substringBefore(" · ")?.takeIf { it.isNotBlank() && parseXClipKey(item.ratingKey) != null }
+
 fun XClip.toMediaItem(): MediaItem = MediaItem(
     ratingKey = key,
     title = xCardTitle(post),
