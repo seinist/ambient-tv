@@ -72,7 +72,7 @@ fun InitialSetupScreen(
     LaunchedEffect(moduleInstallClosed) {
         if (moduleInstallClosed == 0) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { requesters.getValue(MediaSystem.fromKey(lastSystem) ?: MediaSystem.PLEX).requestFocus() }
+        runBestEffort { requesters.getValue(MediaSystem.fromKey(lastSystem) ?: MediaSystem.PLEX).requestFocus() }
     }
     moduleInstall?.let { (module, system) ->
         com.ambient.tv.modules.SystemModuleDialog(only = module, forSystem = system) {

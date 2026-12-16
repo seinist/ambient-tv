@@ -574,7 +574,7 @@ internal fun SettingsHub(
     LaunchedEffect(moduleInstallReturn) {
         val card = moduleInstallReturn ?: return@LaunchedEffect
         withFrameNanos { }
-        runCatching { pageFocus.getValue(card).requestFocus() }
+        runBestEffort { pageFocus.getValue(card).requestFocus() }
         moduleInstallReturn = null
     }
     // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
