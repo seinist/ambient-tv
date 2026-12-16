@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: เริ่มต้นพื้นผิว GPU แล้ว เครื่องเล่นจัดการการส่งเฟรม</string>
     <string name="frame_transport_media3_auto">Media3: ส่งเฟรมผ่านพื้นผิวโดยอัตโนมัติ ไม่มีสวิตช์ Copy-back แบบกำหนดเอง</string>
     <string name="frame_transport_gpu_denoise">ลดสัญญาณรบกวน · GPU / สำรอง CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">ภาพมาถึงเป็น RGB ผ่านเส้นทางนี้ การปรับขนาดและตัวกรององค์ประกอบสีจึงไม่มีผล ตัวกรองความสว่างทำงานบน GPU โดยตรง</string>
+    <string name="frame_transport_rgb_chroma_idle">ภาพมาเป็น RGB: การปรับขนาดโครมาและฟิลเตอร์โครมาไม่มีผล</string>
 </resources>

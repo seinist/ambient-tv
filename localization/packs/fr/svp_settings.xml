@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Actif · %1$s → %2$s i/s</string>
     <string name="smoothing_state_starting">En attente des fréquences de la source et de l\'écran</string>
     <string name="smoothing_state_svp">Désactivé tant que SVP est sélectionné</string>
-    <string name="smoothing_svp_exclusive_hint">SVP est activé. Le lissage et SVP ne fonctionnent pas ensemble : choisir une méthode ici désactive SVP.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP est actif – le lissage désactive SVP.</string>
     <string name="svp_source_rate">Selon la source</string>
     <string name="svp_source_rate_hint">L’écran passe au multiple le plus propre de la cadence source avec le moins d’images calculées, p. ex. 25 i/s → 50 Hz, 23,976 i/s → 59,94 Hz (ou 47,95 Hz si disponible). Jamais au-dessus de la fréquence actuelle ou de 60 Hz. Moins de charge graphique et une cadence régulière ; le changement peut prendre un instant au début.</string>
     <string name="svp_source_rate_unavailable">Seul MPV adapte l’écran à la source ; ce lecteur utilise la fréquence de l’écran.</string>

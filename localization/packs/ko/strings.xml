@@ -1117,12 +1117,12 @@
     <string name="sponsorblock_mode_mark">표시만</string>
     <string name="sponsorblock_mode_off">끄기</string>
     <string name="spotify_auth_access_missing">Spotify 액세스 토큰이 없습니다.</string>
-    <string name="image_sparsam_override">저성능 모드가 활성화되어 있습니다. 변경하지 않은 기본값은 가볍게 실행되며(쌍선형 스케일링, 디밴딩 없음), 직접 선택한 설정은 그대로 적용됩니다. 모션 보간은 꺼진 상태로 유지됩니다.</string>
+    <string name="image_sparsam_override">절전이 켜짐: 기본값 단순화, 중간 프레임 없음. 직접 고른 설정은 적용됩니다.</string>
     <string name="image_sparsam_switch_balanced">재생 성능을 균형으로 설정</string>
     <string name="image_sparsam_switch_maximum">재생 성능을 최대로 설정</string>
     <string name="image_strong">강하게</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">모션 보간(SVP)을 사용하려면 재생 성능이 최대이거나, 저사양이 아닌 기기에서 자동이어야 합니다.</string>
+    <string name="image_svp_needs_maximum">SVP에는 \'최대 성능\'이 필요합니다</string>
     <string name="image_tonemap">HDR 톤 매핑</string>
     <string name="image_tonemap_auto">자동</string>
     <string name="image_tonemap_bt_2390">BT.2390(표준, 균형)</string>
@@ -1130,10 +1130,10 @@
     <string name="image_tonemap_hable">Hable(영화 같은 대비)</string>
     <string name="image_tonemap_mobius">Möbius(중간 톤 유지)</string>
     <string name="image_tonemap_reinhard">Reinhard(부드럽고 더 밝음)</string>
-    <string name="image_upscaler_not_needed_downscale">업스케일러: 필요 없음 – 동영상이 출력보다 커서 다운스케일됩니다.</string>
+    <string name="image_upscaler_not_needed_downscale">확대 불필요 – 동영상이 축소됩니다</string>
     <string name="image_upscaler_not_needed_native">업스케일러: 필요 없음 – 이 출력 해상도에서 동영상이 1:1로 표시됩니다.</string>
     <string name="image_vlc_cpu_hint">재생이 다시 시작됩니다. 끊길 수 있습니다.</string>
-    <string name="image_vlc_fallback">소프트웨어 필터를 사용할 수 없습니다. 필터 없이 재생을 계속합니다.</string>
+    <string name="image_vlc_fallback">소프트웨어 필터를 시작할 수 없음 – 필터 없이 재생</string>
     <string name="image_vlc_hardware">하드웨어 · 표준</string>
     <string name="image_vlc_scaler_hint">일부 동영상에서는 효과가 없습니다.</string>
     <string name="image_vlc_software">소프트웨어 필터 · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">표준 선명도 향상</string>
     <string name="image_sharpen_shader">셰이더 선명도 향상</string>
     <string name="image_sigmoid">시그모이드 업스케일링</string>
-    <string name="image_sparsam_auto_low_end">저성능 모드가 활성화되어 있습니다(자동: 이 기기는 저사양으로 감지됨). 변경하지 않은 기본값은 가볍게 실행되며(쌍선형 크기 조정, 디밴딩 없음), 직접 선택한 설정은 그대로 적용됩니다. 모션 보간은 꺼진 상태로 유지됩니다.</string>
+    <string name="image_sparsam_auto_low_end">절전이 켜짐(저사양 기기): 기본값 단순화, 중간 프레임 없음. 직접 고른 설정은 적용됩니다.</string>
     <string name="image_sparsam_locked_row">%1$s은(는) %2$s(으)로 유지됩니다. 다른 값은 즉시 적용됩니다.</string>
     <string name="detail_more_with">%1$s 출연작 더보기</string>
     <string name="detail_release_date">개봉일: %1$s</string>

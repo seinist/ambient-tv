@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Kênh</string>
-    <string name="setting_origin_collection">Bộ sưu tập</string>
-    <string name="setting_origin_resolution">Độ rộng</string>
-    <string name="setting_origin_season">Mùa</string>
-    <string name="setting_origin_series">Bộ phim</string>
-    <string name="setting_origin_title">Video</string>
-</resources>

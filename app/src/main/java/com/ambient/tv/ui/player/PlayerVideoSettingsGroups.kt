@@ -183,12 +183,12 @@ internal fun PlayerVideoSettingsGroups(
             PlayerSdrToHdrControl()
             SettingsSectionHeader(stringResource(R.string.image_category))
         }
-        val origins = rememberVideoSettingOrigins()
+        // Which saved profile the shown values come from, once for the panel (nothing for the default).
+        ActivePlaybackProfileBadge()
         available.forEach { (key, title) ->
             com.ambient.tv.ui.common.PlayerPanelEntry(
                 icon = videoSectionIcon(key),
                 title = stringResource(title),
-                origin = origins?.let { videoSettingOriginLabel(videoSectionOrigin(key, it), isLive) },
                 value = videoSectionSummary(key, handle, rendererKey, media3Processing?.options,
                     upscalerApplies = visible?.upscaler == true ||
                         (handle is MpvPlaybackController && handle.supportsGpuFilters),
@@ -201,10 +201,8 @@ internal fun PlayerVideoSettingsGroups(
     }
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalVideoPanelState provides videoState) {
         if (sectionPending) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_panel_switching_hint))
-        // Inside an area: where its values come from (this video, season, series, width), as on the area list.
-        rememberVideoSettingOrigins()?.let { videoSettingOriginLabel(videoSectionOrigin(activeSection, it), isLive) }?.let { origin ->
-            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_section_origin, origin))
-        }
+        // Inside an area: the same badge, for this area's values only.
+        ActivePlaybackProfileBadge(activeSection)
         if (activeSection !in setOf("motion", "output")) PlaybackScopeHint(playbackProfileScopeSummary())
         if (activeSection == "renderer" && showRenderer && onRendererSelected != null && rendererKey != null) {
             PlayerRendererSelector(rendererKey, onRendererSelected)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">自動目前以直接方式執行，因為此處不需要 GPU：沒有放大器、濾鏡、SVP 或平滑。如需使用，請選擇 OpenGL 或 Vulkan。</string>
+    <string name="mpv_auto_direct_no_gpu">自動正在使用直接：沒有需要 GPU 的處理。如需濾鏡、放大器、SVP 或平滑：請選擇 OpenGL 或 Vulkan。</string>
     <string name="mpv_direct_no_gpu">直接輸出：沒有放大器、濾鏡、SVP 或平滑。如需使用，請選擇 OpenGL 或 Vulkan。</string>
-    <string name="mpv_direct_no_gpu_width">直接輸出來自所有 %1$s 影片的已儲存設定：沒有放大器、濾鏡、SVP 或平滑。請在那裡選擇 OpenGL 或 Vulkan 並儲存，或刪除這些設定。</string>
+    <string name="mpv_direct_no_gpu_width">直接來自設定檔「所有 %1$s 影片」——無濾鏡、放大器、SVP 與平滑。</string>
     <string name="width_profiles_active">此解析度有自己的已儲存設定，優先於通用設定。</string>
     <string name="width_profiles_audio_inherits">在此處變更之前使用通用音訊設定。</string>
     <string name="width_profiles_hint">為某一解析度的所有影片（媒體庫和網路）單獨設定預設值。優先於通用設定；下次啟動時生效。</string>

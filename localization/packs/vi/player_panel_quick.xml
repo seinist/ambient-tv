@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Rãnh âm thanh</string>
     <string name="player_quick_change">Đổi nhanh</string>
     <string name="player_quick_format">Định dạng hình</string>
-    <string name="player_section_origin">Giá trị của mục này: %1$s</string>
 </resources>

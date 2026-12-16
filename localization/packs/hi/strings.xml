@@ -1047,12 +1047,12 @@
     <string name="settings_sleep_minutes_minus">− 5 मिनट</string>
     <string name="settings_sleep_minutes_plus">+ 5 मिनट</string>
     <string name="settings_sleep_presets">त्वरित विकल्प</string>
-    <string name="image_sparsam_override">कम प्रदर्शन वाला मोड सक्रिय है। जिन डिफ़ॉल्ट को आपने नहीं बदला, वे हल्के रूप में चलते हैं (बाइलिनियर स्केलिंग, डीबैंडिंग नहीं); आप जो भी चुनते हैं, वह लागू होता है। मोशन इंटरपोलेशन बंद रहता है।</string>
+    <string name="image_sparsam_override">किफ़ायती चालू है: डिफ़ॉल्ट सरल किए गए, बीच के फ़्रेम नहीं। आपके अपने विकल्प लागू हैं।</string>
     <string name="image_sparsam_switch_balanced">प्लेबैक प्रदर्शन को संतुलित पर सेट करें</string>
     <string name="image_sparsam_switch_maximum">प्लेबैक प्रदर्शन को अधिकतम पर सेट करें</string>
     <string name="image_strong">तेज़</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">मोशन इंटरपोलेशन (SVP) के लिए अधिकतम प्लेबैक प्रदर्शन चाहिए, या ऐसे डिवाइस पर स्वचालित जो कम क्षमता वाला न हो।</string>
+    <string name="image_svp_needs_maximum">SVP को “अधिकतम प्रदर्शन” चाहिए।</string>
     <string name="image_tonemap">HDR टोन मैपिंग</string>
     <string name="image_tonemap_auto">स्वचालित</string>
     <string name="image_tonemap_bt_2390">BT.2390 (मानक, संतुलित)</string>
@@ -1060,10 +1060,10 @@
     <string name="image_tonemap_hable">Hable (फ़िल्म जैसा कंट्रास्ट)</string>
     <string name="image_tonemap_mobius">Möbius (मिडटोन बनाए रखता है)</string>
     <string name="image_tonemap_reinhard">Reinhard (कोमल, ज़्यादा चमकीला)</string>
-    <string name="image_upscaler_not_needed_downscale">अपस्केलर: ज़रूरत नहीं – वीडियो आउटपुट से बड़ा है और उसे डाउनस्केल किया जाता है।</string>
+    <string name="image_upscaler_not_needed_downscale">बड़ा करने की ज़रूरत नहीं – वीडियो छोटा किया जाता है।</string>
     <string name="image_upscaler_not_needed_native">अपस्केलर: ज़रूरत नहीं – इस आउटपुट रिज़ॉल्यूशन पर वीडियो 1:1 दिखाया जाता है।</string>
     <string name="image_vlc_cpu_hint">प्लेबैक फिर से शुरू करता है। रुक-रुक कर चल सकता है।</string>
-    <string name="image_vlc_fallback">सॉफ़्टवेयर फ़िल्टर चालू नहीं किए जा सके। प्लेबैक उनके बिना जारी है।</string>
+    <string name="image_vlc_fallback">सॉफ़्टवेयर फ़िल्टर शुरू नहीं हुए – उनके बिना चल रहा है।</string>
     <string name="image_vlc_hardware">हार्डवेयर · मानक</string>
     <string name="image_vlc_scaler_hint">हर वीडियो पर असरदार नहीं।</string>
     <string name="image_vlc_software">सॉफ़्टवेयर फ़िल्टर · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">मानक शार्पनिंग</string>
     <string name="image_sharpen_shader">शेडर शार्पनिंग</string>
     <string name="image_sigmoid">सिग्मॉइड अपस्केलिंग</string>
-    <string name="image_sparsam_auto_low_end">कम प्रदर्शन मोड सक्रिय है (स्वचालित: इस डिवाइस को लो-एंड के रूप में पहचाना गया)। बिना बदले डिफ़ॉल्ट हल्के ढंग से चलते हैं (बाइलीनियर स्केलिंग, बिना डीबैंड); आप जो भी चुनें, वह लागू होता है। मोशन इंटरपोलेशन बंद रहता है।</string>
+    <string name="image_sparsam_auto_low_end">किफ़ायती चालू है (कमज़ोर डिवाइस): डिफ़ॉल्ट सरल किए गए, बीच के फ़्रेम नहीं। आपके अपने विकल्प लागू हैं।</string>
     <string name="image_sparsam_locked_row">%1$s, %2$s पर रहता है। दूसरा मान तुरंत लागू होता है।</string>
     <string name="detail_more_with">%1$s के साथ और</string>
     <string name="detail_release_date">रिलीज़: %1$s</string>

@@ -1117,12 +1117,12 @@
     <string name="sponsorblock_mode_mark">Alleen markeren</string>
     <string name="sponsorblock_mode_off">Uit</string>
     <string name="spotify_auth_access_missing">Spotify-toegangstoken ontbreekt.</string>
-    <string name="image_sparsam_override">De zuinige prestatiemodus is actief. Ongewijzigde standaardwaarden zijn licht (bilineaire schaling, geen debanding); wat je zelf kiest, wordt toegepast. Bewegingsinterpolatie blijft uit.</string>
+    <string name="image_sparsam_override">Zuinig is aan: standaardwaarden vereenvoudigd, geen tussenbeelden. Eigen keuzes gelden.</string>
     <string name="image_sparsam_switch_balanced">Afspeelprestaties instellen op Gebalanceerd</string>
     <string name="image_sparsam_switch_maximum">Afspeelprestaties instellen op Maximaal</string>
     <string name="image_strong">Sterk</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Bewegingsinterpolatie (SVP) vereist maximale afspeelprestaties, of Automatisch op een apparaat dat niet licht is uitgerust.</string>
+    <string name="image_svp_needs_maximum">SVP heeft ‘Maximale prestaties’ nodig.</string>
     <string name="image_tonemap">HDR-tonemapping</string>
     <string name="image_tonemap_auto">Automatisch</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standaard, gebalanceerd)</string>
@@ -1130,10 +1130,10 @@
     <string name="image_tonemap_hable">Hable (filmisch contrast)</string>
     <string name="image_tonemap_mobius">Möbius (behoudt middentonen)</string>
     <string name="image_tonemap_reinhard">Reinhard (zacht, helderder)</string>
-    <string name="image_upscaler_not_needed_downscale">Opschaling: niet nodig – de video is groter dan de uitvoer en wordt verkleind.</string>
+    <string name="image_upscaler_not_needed_downscale">Opschalen niet nodig – de video wordt verkleind.</string>
     <string name="image_upscaler_not_needed_native">Opschaling: niet nodig – de video wordt bij deze uitvoerresolutie 1:1 weergegeven.</string>
     <string name="image_vlc_cpu_hint">Start het afspelen opnieuw. Kan haperen.</string>
-    <string name="image_vlc_fallback">Softwarefilters kunnen niet worden ingeschakeld. Het afspelen gaat zonder deze filters verder.</string>
+    <string name="image_vlc_fallback">Softwarefilters starten niet – afspelen zonder.</string>
     <string name="image_vlc_hardware">Hardware · standaard</string>
     <string name="image_vlc_scaler_hint">Werkt niet bij elke video.</string>
     <string name="image_vlc_software">Softwarefilters · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">Standaardverscherping</string>
     <string name="image_sharpen_shader">Shaderverscherping</string>
     <string name="image_sigmoid">Sigmoïdaal opschalen</string>
-    <string name="image_sparsam_auto_low_end">Zuinig is actief (Automatisch: dit apparaat is herkend als instapmodel). Onaangepaste standaardwaarden zijn licht (bilineaire schaling, geen debanding); wat je zelf kiest, wordt toegepast. Bewegingsinterpolatie blijft uit.</string>
+    <string name="image_sparsam_auto_low_end">Zuinig is aan (zwak apparaat): standaardwaarden vereenvoudigd, geen tussenbeelden. Eigen keuzes gelden.</string>
     <string name="image_sparsam_locked_row">%1$s blijft op %2$s. Een andere waarde geldt direct.</string>
     <string name="detail_more_with">Meer met %1$s</string>
     <string name="detail_release_date">Verschenen: %1$s</string>

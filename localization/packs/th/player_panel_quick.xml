@@ -9,5 +9,4 @@
     <string name="player_quick_audio">แทร็กเสียง</string>
     <string name="player_quick_change">เปลี่ยนด่วน</string>
     <string name="player_quick_format">รูปแบบภาพ</string>
-    <string name="player_section_origin">ค่าของส่วนนี้: %1$s</string>
 </resources>

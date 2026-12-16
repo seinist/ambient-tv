@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Fut · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">Várakozás a forrás és a kijelző frekvenciájára</string>
     <string name="smoothing_state_svp">Kikapcsolva, amíg az SVP van kiválasztva</string>
-    <string name="smoothing_svp_exclusive_hint">Az SVP be van kapcsolva. A simítás és az SVP nem fut együtt: itt egy módszer választása kikapcsolja az SVP-t.</string>
+    <string name="smoothing_svp_exclusive_hint">Az SVP be – a simítás kikapcsolja az SVP-t.</string>
     <string name="svp_source_rate">A forráshoz igazítva</string>
     <string name="svp_source_rate_hint">A képernyő a forrás képkockasebességének legtisztább többszörösére vált, a legkevesebb kiszámított képpel, pl. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (vagy 47,95 Hz, ha elérhető). Soha nem a jelenlegi frekvencia vagy 60 Hz fölé. Kisebb grafikai terhelés és egyenletes ritmus; a váltás az elején egy pillanatig tarthat.</string>
     <string name="svp_source_rate_unavailable">Csak az MPV igazítja a képernyőt a forráshoz; ez a lejátszó a képernyő frekvenciáját használja.</string>

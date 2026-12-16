@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Hangsáv</string>
     <string name="player_quick_change">Gyors váltás</string>
     <string name="player_quick_format">Képformátum</string>
-    <string name="player_section_origin">A terület értékei: %1$s</string>
 </resources>

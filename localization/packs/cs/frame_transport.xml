@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: povrch GPU inicializován; přenos snímků spravuje přehrávač.</string>
     <string name="frame_transport_media3_auto">Media3: automatický přenos přes povrch; bez ručního přepínače Copy-back.</string>
     <string name="frame_transport_gpu_denoise">Redukce šumu · GPU / náhradní CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Obraz přichází touto cestou jako RGB: škálování a filtry chrominance nemají účinek; filtry jasu běží přímo na GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Obraz přichází jako RGB: škálování chroma a filtry chroma nemají vliv.</string>
 </resources>

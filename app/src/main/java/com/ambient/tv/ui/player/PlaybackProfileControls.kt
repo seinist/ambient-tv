@@ -364,17 +364,6 @@ internal fun <T> stickyDuringRestart(current: T?, last: T?, expired: Boolean = f
     else -> StickyValue(null, pending = false)
 }
 
-/** Where each group of the playing title's settings currently comes from; null outside playback. */
-@Composable
-internal fun rememberVideoSettingOrigins(): VideoSettingOrigins? {
-    val context = LocalContext.current
-    val metadata = LocalPlaybackMetadata.current ?: return null
-    val revision by TitleVideoSettingsStore.revision.collectAsState()
-    return remember(context, metadata, revision) {
-        videoSettingOrigins(TitleVideoSettingsStore.layerValues(context, metadata), ResolutionVideoProfileStore.load(context, metadata))
-    }
-}
-
 /**
  * The origin of one area of the video panel. Filters and colour are saved together as the picture;
  * Scaling also holds format and zoom, which are not part of it, so it names no origin.
@@ -387,15 +376,65 @@ internal fun videoSectionOrigin(section: String, origins: VideoSettingOrigins): 
     else -> VideoSettingOrigin.DEFAULT
 }
 
-/** Short label beside a value; the general default gets none, so a default panel stays quiet. */
+/**
+ * One info badge, "Active profile: Only this episode", while a saved profile supplies the shown
+ * values; nothing for the general default. [section] limits it to one area of the video panel,
+ * null covers the whole panel. Values from two profiles name their areas
+ * ("Only this episode (Picture) · All 4K videos (Output)").
+ */
 @Composable
-internal fun videoSettingOriginLabel(origin: VideoSettingOrigin, live: Boolean): String? = when (origin) {
-    VideoSettingOrigin.TITLE -> stringResource(if (live) R.string.setting_origin_channel else R.string.setting_origin_title)
-    VideoSettingOrigin.SEASON -> stringResource(R.string.setting_origin_season)
-    VideoSettingOrigin.SERIES -> stringResource(R.string.setting_origin_series)
-    VideoSettingOrigin.COLLECTION -> stringResource(R.string.setting_origin_collection)
-    VideoSettingOrigin.RESOLUTION -> stringResource(R.string.setting_origin_resolution)
-    VideoSettingOrigin.DEFAULT -> null
+internal fun ActivePlaybackProfileBadge(section: String? = null) {
+    val context = LocalContext.current
+    val metadata = LocalPlaybackMetadata.current ?: return
+    val revision by TitleVideoSettingsStore.revision.collectAsState()
+    val layers = remember(context, metadata, revision) { TitleVideoSettingsStore.layerValues(context, metadata) }
+    val widthKey = remember(context, metadata, revision) { ResolutionVideoProfileStore.matchedKey(context, metadata) }
+    val origins = remember(layers, widthKey) {
+        // Without a matching width preset the general one fills in: that is the default, not a profile.
+        videoSettingOrigins(layers, widthKey?.let { ResolutionVideoProfileStore.load(context, metadata) })
+    }
+    val parts = if (section != null) listOf(videoSectionOrigin(section, origins) to null)
+        else listOf(
+            origins.renderer to stringResource(R.string.settings_playback_overview_renderer),
+            origins.picture to stringResource(R.string.saved_profiles_part_picture),
+            origins.deinterlace to stringResource(R.string.saved_profiles_part_deinterlace),
+            origins.output to stringResource(R.string.saved_profiles_part_output),
+        )
+    val active = parts.filter { it.first != VideoSettingOrigin.DEFAULT }
+    if (active.isEmpty()) return
+    val live = metadata.isLive
+    val episode = metadata.videoScope?.episode == true
+    val movie = metadata.videoScope != null && !episode
+    val names = active.map { it.first }.distinct().associateWith { origin ->
+        when (origin) {
+            VideoSettingOrigin.RESOLUTION -> {
+                val label = widthKey?.let { VideoResolutionClass.label(it.removePrefix("live:")) }
+                when {
+                    label == null -> stringResource(R.string.playback_profile_section_width_unknown)
+                    live -> stringResource(R.string.playback_profile_section_live_width, label)
+                    else -> stringResource(R.string.playback_profile_section_width, label)
+                }
+            }
+            VideoSettingOrigin.TITLE -> if (live) stringResource(R.string.playback_scope_channel)
+                else videoScopeLabel(VideoScopeLayer(VideoSettingsScope.TITLE, ""), episode, movie)
+            else -> {
+                val scope = when (origin) {
+                    VideoSettingOrigin.SEASON -> VideoSettingsScope.SEASON
+                    VideoSettingOrigin.SERIES -> VideoSettingsScope.SERIES
+                    else -> VideoSettingsScope.COLLECTION
+                }
+                // The layer that supplies it: a collection names itself.
+                val layer = layers.firstOrNull { (layer, value) -> layer.scope == scope && value?.isEmpty == false }?.first
+                    ?: VideoScopeLayer(scope, "")
+                videoScopeLabel(layer, episode, movie)
+            }
+        }
+    }
+    val text = if (names.size == 1) names.values.first()
+        else names.entries.joinToString(" · ") { (origin, name) ->
+            "$name (${active.filter { it.first == origin }.mapNotNull { it.second }.joinToString(", ")})"
+        }
+    ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.playback_profile_supplies, text))
 }
 
 

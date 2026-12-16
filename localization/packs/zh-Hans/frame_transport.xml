@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3：GPU 表面已初始化；播放器管理帧传输。</string>
     <string name="frame_transport_media3_auto">Media3：自动表面传输；无手动 Copy-back 开关。</string>
     <string name="frame_transport_gpu_denoise">降噪 · GPU / CPU 回退</string>
-    <string name="frame_transport_rgb_chroma_idle">此路径接收 RGB 图像：色度缩放和色度滤镜无效；亮度滤镜直接在 GPU 上运行。</string>
+    <string name="frame_transport_rgb_chroma_idle">画面以 RGB 传入：色度缩放和色度滤镜不起作用。</string>
 </resources>

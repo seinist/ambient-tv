@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Berjalan · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">Menunggu laju sumber dan layar</string>
     <string name="smoothing_state_svp">Mati selama SVP dipilih</string>
-    <string name="smoothing_svp_exclusive_hint">SVP aktif. Penghalusan dan SVP tidak berjalan bersamaan: memilih metode di sini mematikan SVP.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP aktif – penghalusan mematikan SVP.</string>
     <string name="svp_source_rate">Sesuai sumber</string>
     <string name="svp_source_rate_hint">Layar beralih ke kelipatan terbersih dari laju sumber dengan gambar hasil hitungan paling sedikit, mis. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (atau 47,95 Hz bila tersedia). Tidak pernah di atas laju saat ini atau 60 Hz. Beban grafis lebih ringan dan ritme merata; peralihan bisa memakan waktu sebentar di awal.</string>
     <string name="svp_source_rate_unavailable">Hanya MPV yang menyesuaikan layar dengan sumber; pemutar ini memakai frekuensi layar.</string>

@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: поверхность GPU инициализирована; транспортом кадров управляет плеер.</string>
     <string name="frame_transport_media3_auto">Media3: автоматический транспорт через поверхность; ручного переключателя Copy-back нет.</string>
     <string name="frame_transport_gpu_denoise">Шумоподавление · GPU / резервный CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Изображение поступает по этому пути в RGB: масштабирование и фильтры цветности не действуют; фильтры яркости работают непосредственно на GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Изображение приходит в RGB: масштабирование цветности и фильтры цветности не действуют.</string>
 </resources>

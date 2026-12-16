@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU yüzeyi başlatıldı; kare aktarımını oynatıcı yönetir.</string>
     <string name="frame_transport_media3_auto">Media3: otomatik yüzey aktarımı; elle Copy-back seçeneği yok.</string>
     <string name="frame_transport_gpu_denoise">Gürültü azaltma · GPU / CPU alternatifi</string>
-    <string name="frame_transport_rgb_chroma_idle">Görüntü bu yolda RGB olarak gelir: renk bileşeni ölçekleme ve filtreleri etkisizdir; parlaklık filtreleri doğrudan GPU’da çalışır.</string>
+    <string name="frame_transport_rgb_chroma_idle">Görüntü RGB olarak geliyor: renk ölçekleme ve renk filtreleri etkisiz.</string>
 </resources>
