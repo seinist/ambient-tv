@@ -20,7 +20,9 @@ enum class SystemModule(val id: String) {
     LIBRETRODROID("libretrodroid"),
     PROJECTM("projectm"),
     SVP("svp"),
-    SHADERS("shaders");
+    SHADERS("shaders"),
+    /** The Shadertoy visualizer's preset collection: assets only, no executable code. */
+    SHADERTOY("shadertoy");
 
     companion object {
         fun fromId(id: String): SystemModule? = entries.firstOrNull { it.id == id }

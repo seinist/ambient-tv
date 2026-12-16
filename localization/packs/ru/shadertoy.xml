@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">С VLC и MPV Shadertoy получает декодированный звук через библиотеку projectM.</string>
     <string name="shadertoy_native_audio_missing">С VLC и MPV Shadertoy реагирует на музыку, только если установлена библиотека projectM; Media3, радио и Spotify работают и без неё.</string>
     <string name="shadertoy_network_error">Shadertoy.com сейчас недоступен.</string>
-    <string name="shadertoy_no_builtin_presets">Коллекция Shadertoy входит в пакет шейдеров. Установите его или скачайте шейдеры с Shadertoy.com в панели визуализации плеера.</string>
+    <string name="shadertoy_no_builtin_presets">Коллекция Shadertoy — отдельная системная библиотека. Установите её или скачайте шейдеры с Shadertoy.com в панели визуализации плеера.</string>
     <string name="shadertoy_no_key">Для поиска на Shadertoy.com нужен API-ключ: введите его в Настройки › Визуализация.</string>
     <string name="shadertoy_no_presets">В этой подборке нет шейдеров.</string>
     <string name="shadertoy_no_results">Шейдеры не найдены.</string>

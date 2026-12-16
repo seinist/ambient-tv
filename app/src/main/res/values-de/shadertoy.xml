@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">Mit VLC und MPV liest Shadertoy den dekodierten Ton über die projectM-Bibliothek.</string>
     <string name="shadertoy_native_audio_missing">Mit VLC und MPV reagiert Shadertoy nur auf die Musik, wenn die projectM-Bibliothek installiert ist; Media3, Radio und Spotify gehen auch ohne.</string>
     <string name="shadertoy_network_error">Shadertoy.com ist gerade nicht erreichbar.</string>
-    <string name="shadertoy_no_builtin_presets">Die Shadertoy-Sammlung kommt mit dem Shader-Paket. Installiere es, oder lade Shader im Visualisierungs-Panel des Players von Shadertoy.com.</string>
+    <string name="shadertoy_no_builtin_presets">Die Shadertoy-Sammlung ist eine eigene Systembibliothek. Installiere sie, oder lade Shader im Visualisierungs-Panel des Players von Shadertoy.com.</string>
     <string name="shadertoy_no_key">Die Suche auf Shadertoy.com braucht einen API-Schlüssel: Trage deinen unter Einstellungen › Visualisierung ein.</string>
     <string name="shadertoy_no_presets">Keine Shader in dieser Auswahl.</string>
     <string name="shadertoy_no_results">Keine Shader gefunden.</string>

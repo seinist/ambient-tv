@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">Dengan VLC dan MPV, Shadertoy membaca audio terdekode melalui pustaka projectM.</string>
     <string name="shadertoy_native_audio_missing">Dengan VLC dan MPV, Shadertoy hanya bereaksi pada musik jika pustaka projectM terpasang; Media3, radio, dan Spotify berjalan tanpanya.</string>
     <string name="shadertoy_network_error">Shadertoy.com sedang tidak dapat dijangkau.</string>
-    <string name="shadertoy_no_builtin_presets">Koleksi Shadertoy disertakan dalam paket shader. Pasang paketnya, atau unduh shader dari Shadertoy.com di panel visualizer pemutar.</string>
+    <string name="shadertoy_no_builtin_presets">Koleksi Shadertoy adalah pustaka sistem tersendiri. Pasang, atau unduh shader dari Shadertoy.com di panel visualizer pemutar.</string>
     <string name="shadertoy_no_key">Mencari di Shadertoy.com memerlukan kunci API: masukkan di Setelan › Visualizer.</string>
     <string name="shadertoy_no_presets">Tidak ada shader dalam pilihan ini.</string>
     <string name="shadertoy_no_results">Shader tidak ditemukan.</string>

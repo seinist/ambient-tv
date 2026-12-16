@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">เมื่อใช้ VLC และ MPV Shadertoy จะอ่านเสียงที่ถอดรหัสแล้วผ่านไลบรารี projectM</string>
     <string name="shadertoy_native_audio_missing">เมื่อใช้ VLC และ MPV Shadertoy จะตอบสนองต่อเพลงก็ต่อเมื่อติดตั้งไลบรารี projectM แล้ว ส่วน Media3 วิทยุ และ Spotify ใช้ได้โดยไม่ต้องมี</string>
     <string name="shadertoy_network_error">ขณะนี้เข้าถึง Shadertoy.com ไม่ได้</string>
-    <string name="shadertoy_no_builtin_presets">คอลเลกชัน Shadertoy มาพร้อมแพ็กเกจเชดเดอร์ ติดตั้งแพ็กเกจ หรือดาวน์โหลดเชดเดอร์จาก Shadertoy.com ในแผงภาพประกอบเสียงของเครื่องเล่น</string>
+    <string name="shadertoy_no_builtin_presets">คอลเลกชัน Shadertoy เป็นไลบรารีระบบแยกต่างหาก ติดตั้งไลบรารีนี้ หรือดาวน์โหลดเชดเดอร์จาก Shadertoy.com ในแผงภาพประกอบเสียงของเครื่องเล่น</string>
     <string name="shadertoy_no_key">การค้นหาใน Shadertoy.com ต้องใช้คีย์ API: ป้อนคีย์ใน การตั้งค่า › ภาพประกอบเสียง</string>
     <string name="shadertoy_no_presets">ไม่มีเชดเดอร์ในตัวเลือกนี้</string>
     <string name="shadertoy_no_results">ไม่พบเชดเดอร์</string>

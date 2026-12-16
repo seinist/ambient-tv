@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">Με VLC και MPV, το Shadertoy διαβάζει τον αποκωδικοποιημένο ήχο μέσω της βιβλιοθήκης projectM.</string>
     <string name="shadertoy_native_audio_missing">Με VLC και MPV, το Shadertoy αντιδρά στη μουσική μόνο αν είναι εγκατεστημένη η βιβλιοθήκη projectM· Media3, ραδιόφωνο και Spotify λειτουργούν και χωρίς αυτήν.</string>
     <string name="shadertoy_network_error">Το Shadertoy.com δεν είναι διαθέσιμο αυτή τη στιγμή.</string>
-    <string name="shadertoy_no_builtin_presets">Η συλλογή Shadertoy έρχεται με το πακέτο shaders. Εγκαταστήστε το ή κατεβάστε shaders από το Shadertoy.com στον πίνακα οπτικοποίησης της αναπαραγωγής.</string>
+    <string name="shadertoy_no_builtin_presets">Η συλλογή Shadertoy είναι ξεχωριστή βιβλιοθήκη συστήματος. Εγκαταστήστε την ή κατεβάστε shaders από το Shadertoy.com στον πίνακα οπτικοποίησης της αναπαραγωγής.</string>
     <string name="shadertoy_no_key">Η αναζήτηση στο Shadertoy.com χρειάζεται κλειδί API: εισαγάγετέ το στις Ρυθμίσεις › Οπτικοποίηση.</string>
     <string name="shadertoy_no_presets">Δεν υπάρχουν shaders σε αυτή την επιλογή.</string>
     <string name="shadertoy_no_results">Δεν βρέθηκαν shaders.</string>

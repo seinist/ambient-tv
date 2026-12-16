@@ -1,8 +1,10 @@
 import datetime
 import hashlib
+import io
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import module_bundle as bundle
@@ -17,6 +19,13 @@ def candidate(root, module, run, legacy=False):
     for abi in (("any",) if legacy else ABIS):
         asset = f"{module}--{abi}--baseline.zip"
         data = f"{module}/{abi}".encode()
+        if legacy:
+            # An asset-only package: a ZIP of nothing but the module's own asset tree.
+            buffer = io.BytesIO()
+            root_dir = {"shaders": "games/slang", "shadertoy": "visualizer/shadertoy"}[module]
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(f"assets/{root_dir}/presets.json", b"{}")
+            data = buffer.getvalue()
         (root / asset).write_bytes(data)
         rows.append({"module": module, "abi": abi, "profile": "baseline", "version": run, "hostApi": 1, "minSdk": 29,
                      "asset": asset, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
@@ -51,15 +60,17 @@ class ModuleBundleTest(unittest.TestCase):
         out = self.root / "bundle"
         engines = bundle.build(out, tag, [candidate(self.root / "mpv", "mpv", 700),
                                           candidate(self.root / "vlc", "vlc", 800),
-                                          candidate(self.root / "shaders", "shaders", 600, legacy=True)])
-        self.assertEqual(["mpv", "shaders", "vlc"], engines)
+                                          candidate(self.root / "shaders", "shaders", 600, legacy=True),
+                                          candidate(self.root / "shadertoy", "shadertoy", 650, legacy=True)])
+        self.assertEqual(["mpv", "shaders", "shadertoy", "vlc"], engines)
         return out, tag
 
     def test_bundle_holds_every_engine_and_checks_each_as_its_own_candidate(self):
         out, tag = self.make()
         manifest = json.loads((out / "manifest.json").read_text())
         self.assertEqual(tag, manifest["tag"])
-        self.assertEqual(9, len(manifest["modules"]))
+        self.assertEqual(10, len(manifest["modules"]))
+        self.assertNotIn("shadertoy--provenance.json", {p.name for p in out.iterdir()})
         self.assertIn("mpv--provenance.json", {p.name for p in out.iterdir()})
         self.assertIn("vlc--corresponding-source.tar.gz", {p.name for p in out.iterdir()})
         (out / "manifest.json.sig").write_bytes(b"sig")
@@ -80,6 +91,19 @@ class ModuleBundleTest(unittest.TestCase):
         (out / "shaders--any--baseline.zip").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             bundle.verify(out, SHA, tag, verify_module=self.fake_verify)
+
+    def test_asset_package_with_foreign_files_fails(self):
+        root = candidate(self.root / "shadertoy", "shadertoy", 650, legacy=True)
+        row = json.loads((root / "manifest.json").read_text())["modules"][0]
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("assets/visualizer/shadertoy/presets.json", b"{}")
+            archive.writestr("lib/libevil.so", b"x")
+        data = buffer.getvalue()
+        (root / row["asset"]).write_bytes(data)
+        row.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        with self.assertRaises(ValueError):
+            bundle.legacy_shaders(root, row)
 
     def test_duplicates_and_bad_tags_are_refused(self):
         with self.assertRaises(ValueError):

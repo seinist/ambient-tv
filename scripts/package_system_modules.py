@@ -125,29 +125,45 @@ def validate_package_paths(names, abi):
         raise ValueError("Module ZIP contains no payload")
 
 
-# Asset trees of the shaders module: the games' built-in Slang presets and the Shadertoy
-# visualizer presets. A changed file changes the package, so the next release publishes it.
-SHADER_ASSET_ROOTS = ("games/slang", "visualizer/shadertoy")
+# Asset trees packaged as modules: the games' built-in Slang presets (also inside the native
+# shaders module) and the Shadertoy visualizer's presets, a module of its own. A changed file
+# changes the package, so the next release publishes it.
+ASSET_ROOTS = {"shaders": "games/slang", "shadertoy": "visualizer/shadertoy"}
+# Modules that are nothing but assets: one ABI-independent ("any") package, no native code.
+ASSET_ONLY_MODULES = ("shadertoy",)
 
 
-def shader_assets():
+def asset_files(module):
+    root = ASSET_ROOTS[module]
+    source = ROOT / "app/src/main/assets" / root
     files = {}
-    for root in SHADER_ASSET_ROOTS:
-        source = ROOT / "app/src/main/assets" / root
-        for path in sorted(source.rglob("*")):
-            if path.is_symlink():
-                raise ValueError(f"symlink in shader source: {path}")
-            if path.is_file():
-                files[f"assets/{root}/" + path.relative_to(source).as_posix()] = path.read_bytes()
-    if not any(name.endswith(".slangp") for name in files):
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"symlink in {module} assets: {path}")
+        if path.is_file():
+            files[f"assets/{root}/" + path.relative_to(source).as_posix()] = path.read_bytes()
+    if module == "shaders" and not any(name.endswith(".slangp") for name in files):
         raise ValueError("no shader presets found")
-    if "assets/visualizer/shadertoy/presets.json" not in files:
+    if module == "shadertoy" and f"assets/{root}/presets.json" not in files:
         raise ValueError("no Shadertoy presets found")
     return files
 
 
+def shader_assets():
+    return asset_files("shaders")
+
+
+def shadertoy_assets():
+    return asset_files("shadertoy")
+
+
 def shaders(out, version):
     return [write_package(out, "shaders", "any", version, shader_assets())]
+
+
+def asset_module(out, module, version):
+    """An asset-only module: one "any" package, the same for every ABI and build."""
+    return [write_package(out, module, "any", version, asset_files(module))]
 
 
 def native_dependencies(data, name, *, alternate_soname=None):
@@ -346,7 +362,7 @@ class UsageError(ValueError):
     """Missing or contradictory inputs, as opposed to an invalid payload."""
 
 
-MODULES = ("shaders", "projectm", "mpv", "spotify", "monogram", "smarttube", "vlc", "svp", "libretrodroid", "moonlight")
+MODULES = ("shaders", "shadertoy", "projectm", "mpv", "spotify", "monogram", "smarttube", "vlc", "svp", "libretrodroid", "moonlight")
 
 
 def host_binding(module, vlc_aar=None, *, abis=ABIS):
@@ -381,6 +397,9 @@ def build_entries(module, output, version, apks, licenses, *, vlc_aar=None, mono
         raise UsageError(f"unknown module: {module}")
     if module == "shaders" and not apks:
         return shaders(output, version)
+    if module in ASSET_ONLY_MODULES:
+        # Assets only: no APK, notices or host binding (the license texts travel in the assets).
+        return asset_module(output, module, version)
     if module == "monogram":
         if not licenses or bool(monogram_aar) == bool(monogram_dex_dir):
             raise UsageError("Monogram requires one adapter format and corresponding license notices")

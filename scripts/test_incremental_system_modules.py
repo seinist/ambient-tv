@@ -85,6 +85,21 @@ class IncrementalSystemModulesTest(unittest.TestCase):
         self.assertTrue(incremental.should_publish(native,
             incremental.entries(legacy, "shaders", legacy["tag"])))
 
+    def test_shadertoy_is_one_asset_package(self):
+        row = {"module": "shadertoy", "abi": "any", "profile": "baseline", "version": 4,
+               "asset": "shadertoy--any--baseline.zip", "sha256": "c" * 64, "size": 42, "hostApi": 1, "minSdk": 29}
+        manifest = {"schema": 1, "tag": "modules-shadertoy-v4", "modules": [row]}
+        version, payload = incremental.entries(manifest, "shadertoy", manifest["tag"])
+        self.assertEqual(4, version)
+        changed = deepcopy(manifest)
+        changed["tag"] = "modules-shadertoy-v5"
+        changed["modules"][0].update(version=5, sha256="d" * 64)
+        self.assertTrue(incremental.should_publish(incremental.entries(changed, "shadertoy", changed["tag"]), (version, payload)))
+        per_abi = {"schema": 1, "tag": "modules-shadertoy-v6", "modules": [
+            dict(row, abi=abi, asset=f"shadertoy--{abi}--baseline.zip", version=6) for abi in incremental.ABIS]}
+        with self.assertRaises(ValueError):
+            incremental.entries(per_abi, "shadertoy", per_abi["tag"])
+
     def test_history_uses_highest_authenticated_version_and_rejects_equivocation(self):
         from pathlib import Path
         import json

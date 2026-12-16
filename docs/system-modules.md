@@ -8,7 +8,7 @@ milestones; they are not claims of current production readiness.
 ## Scope
 
 Optional: Monogram, SmartTube, Spotify native receiver, MPV, VLC, Moonlight,
-LibretroDroid, ProjectM, SVP and shader runtimes/assets.
+LibretroDroid, ProjectM, SVP, shader runtimes/assets and the Shadertoy presets.
 Keep Media3, Radio Browser, weather, Plex, Jellyfin and Emby in the base.
 Retro cores remain separate downloads in both distributions.
 
@@ -389,6 +389,19 @@ liblibretrodroid.so; the audit rejects leakage. Candidate generation
 uses package_system_modules.py --module svp|shaders|libretrodroid with
 matching Full APKs for all four ABIs and corresponding notices.
 For shaders, passing no APKs generates the legacy asset-only candidate.
+
+### Shadertoy presets
+
+The Shadertoy visualizer's preset collection (app/src/main/assets/visualizer/shadertoy:
+shaders, textures, presets.json and the per-shader LICENSE.md) is an asset-only module of
+its own, `shadertoy`, independent of the shaders and ProjectM modules. It is one
+ABI-independent package (`shadertoy--any--baseline.zip`, no host binding, no native or DEX
+code; the host contract is asset-only and rejects code). The Full APK carries the same
+files; the Modular APK excludes them (check_modular_preview_apk.py). `package_system_modules.py
+--module shadertoy` builds it reproducibly from the checkout. The "System module packages"
+workflow packages it on every change and publishes it together with the legacy shader
+assets when dispatched; `./build.sh full-release` and the local module bundles include it
+in every build. Incremental publication compares it like any other catalog.
 For LibretroDroid, prepare the matching pinned sources first.
 
 The remaining Moonlight integration is not present in the inspected

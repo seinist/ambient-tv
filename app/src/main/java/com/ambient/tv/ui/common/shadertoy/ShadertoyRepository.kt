@@ -38,13 +38,19 @@ internal class ShadertoyRepository(context: Context) {
         }.getOrNull()
     }
 
+    // The "shadertoy" system module (assets only), else the Full APK's own copy.
     private val root: Root? by lazy {
         val module = runCatching {
-            com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.SHADERS)
+            com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.SHADERTOY)
         }.getOrNull()
-        module?.assets?.let { File(it, ASSET_ROOT) }?.takeIf { File(it, PRESETS).isFile }?.let(::ModuleRoot)
-            // An older shaders module without the visualizer, or an APK with its own copy.
-            ?: AssetRoot().takeIf { it.read(PRESETS) != null }
+        val external = module?.assets?.let { File(it, ASSET_ROOT) }?.takeIf { File(it, PRESETS).isFile }?.let(::ModuleRoot)
+        val found = external ?: AssetRoot().takeIf {
+            com.ambient.tv.modules.SystemModuleAvailability.bundled(com.ambient.tv.modules.SystemModule.SHADERTOY) &&
+                it.read(PRESETS) != null
+        }
+        com.ambient.tv.modules.SystemModuleAvailability.reportProbe(
+            com.ambient.tv.modules.SystemModule.SHADERTOY, external = external != null, success = found != null)
+        found
     }
 
     /** The shipped presets; empty when neither the module nor the APK carries them. */

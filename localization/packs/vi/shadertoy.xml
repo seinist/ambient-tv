@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">Với VLC và MPV, Shadertoy đọc âm thanh đã giải mã qua thư viện projectM.</string>
     <string name="shadertoy_native_audio_missing">Với VLC và MPV, Shadertoy chỉ phản ứng theo nhạc khi đã cài thư viện projectM; Media3, radio và Spotify vẫn chạy khi không có.</string>
     <string name="shadertoy_network_error">Hiện không truy cập được Shadertoy.com.</string>
-    <string name="shadertoy_no_builtin_presets">Bộ sưu tập Shadertoy đi kèm gói shader. Hãy cài gói, hoặc tải shader từ Shadertoy.com trong bảng trình hiển thị âm thanh của trình phát.</string>
+    <string name="shadertoy_no_builtin_presets">Bộ sưu tập Shadertoy là một thư viện hệ thống riêng. Hãy cài đặt, hoặc tải shader từ Shadertoy.com trong bảng trình hiển thị âm thanh của trình phát.</string>
     <string name="shadertoy_no_key">Tìm trên Shadertoy.com cần khóa API: nhập khóa trong Cài đặt › Trình hiển thị âm thanh.</string>
     <string name="shadertoy_no_presets">Không có shader nào trong lựa chọn này.</string>
     <string name="shadertoy_no_results">Không tìm thấy shader.</string>

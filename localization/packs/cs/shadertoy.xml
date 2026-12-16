@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">S VLC a MPV čte Shadertoy dekódovaný zvuk přes knihovnu projectM.</string>
     <string name="shadertoy_native_audio_missing">S VLC a MPV reaguje Shadertoy na hudbu jen s nainstalovanou knihovnou projectM; Media3, rádio a Spotify fungují i bez ní.</string>
     <string name="shadertoy_network_error">Shadertoy.com teď není dostupný.</string>
-    <string name="shadertoy_no_builtin_presets">Sbírka Shadertoy je součástí balíčku shaderů. Nainstalujte ho, nebo stáhněte shadery ze Shadertoy.com v panelu vizualizace přehrávače.</string>
+    <string name="shadertoy_no_builtin_presets">Sbírka Shadertoy je samostatná systémová knihovna. Nainstalujte ji, nebo stáhněte shadery ze Shadertoy.com v panelu vizualizace přehrávače.</string>
     <string name="shadertoy_no_key">Vyhledávání na Shadertoy.com vyžaduje API klíč: zadejte ho v Nastavení › Vizualizace.</string>
     <string name="shadertoy_no_presets">V tomto výběru nejsou žádné shadery.</string>
     <string name="shadertoy_no_results">Nenalezeny žádné shadery.</string>

@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">使用 VLC 和 MPV 时，Shadertoy 通过 projectM 库读取解码后的音频。</string>
     <string name="shadertoy_native_audio_missing">使用 VLC 和 MPV 时，仅在安装了 projectM 库后 Shadertoy 才会随音乐变化；Media3、电台和 Spotify 无需它。</string>
     <string name="shadertoy_network_error">目前无法连接 Shadertoy.com。</string>
-    <string name="shadertoy_no_builtin_presets">Shadertoy 合集随着色器包提供。请安装该包，或在播放器的可视化面板中从 Shadertoy.com 下载着色器。</string>
+    <string name="shadertoy_no_builtin_presets">Shadertoy 合集是一个独立的系统库。请安装它，或在播放器的可视化面板中从 Shadertoy.com 下载着色器。</string>
     <string name="shadertoy_no_key">搜索 Shadertoy.com 需要 API 密钥：请在 设置 › 可视化 中输入。</string>
     <string name="shadertoy_no_presets">此选择中没有着色器。</string>
     <string name="shadertoy_no_results">未找到着色器。</string>

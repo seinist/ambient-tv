@@ -176,6 +176,18 @@ def candidates(args):
                         *tools, "--notices", str(source / "notices"),
                         "--source", str(source / "corresponding-source.tar.gz")], cwd=ROOT, check=True)
         summary["modules"][module] = str(candidate.relative_to(args.out))
+    # Asset-only modules (the Shadertoy presets): one "any" package from the checkout, like the
+    # GitHub "System module packages" workflow; no APK, provenance or corresponding source.
+    import package_system_modules as packages
+    for module in packages.ASSET_ONLY_MODULES:
+        print(f"\n==> Module candidate: {module}", flush=True)
+        candidate = args.out / module / "candidate"
+        shutil.rmtree(candidate, ignore_errors=True)
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([sys.executable, "scripts/package_system_modules.py", "--module", module,
+                        "--tag", f"modules-{module}-v{args.run_id}", "--version", str(args.run_id),
+                        "--output", str(candidate)], cwd=ROOT, check=True)
+        summary["modules"][module] = str(candidate.relative_to(args.out))
     (args.out / "modules.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     for module, reason in summary["skipped"].items():
         print(f"Module {module} left out: {reason}")

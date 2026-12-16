@@ -22,7 +22,7 @@
     <string name="shadertoy_native_audio_hint">VLC と MPV では、Shadertoy は projectM ライブラリ経由でデコード済みの音声を読み取ります。</string>
     <string name="shadertoy_native_audio_missing">VLC と MPV では、projectM ライブラリがインストールされている場合のみ Shadertoy が音楽に反応します。Media3、ラジオ、Spotify はなくても動作します。</string>
     <string name="shadertoy_network_error">現在 Shadertoy.com に接続できません。</string>
-    <string name="shadertoy_no_builtin_presets">Shadertoy コレクションはシェーダーパッケージに含まれます。インストールするか、プレーヤーのビジュアライザーパネルで Shadertoy.com からシェーダーをダウンロードしてください。</string>
+    <string name="shadertoy_no_builtin_presets">Shadertoy コレクションは独立したシステムライブラリです。インストールするか、プレーヤーのビジュアライザーパネルで Shadertoy.com からシェーダーをダウンロードしてください。</string>
     <string name="shadertoy_no_key">Shadertoy.com の検索には API キーが必要です。設定 › ビジュアライザーで入力してください。</string>
     <string name="shadertoy_no_presets">この選択にはシェーダーがありません。</string>
     <string name="shadertoy_no_results">シェーダーが見つかりません。</string>

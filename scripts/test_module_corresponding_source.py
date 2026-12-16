@@ -259,7 +259,7 @@ class CorrespondingSourceTest(unittest.TestCase):
                 sources.collect_vlc_contrib_provenance(contrib, root / "bad", pin)
 
     def test_all_modules_have_explicit_roots(self):
-        self.assertEqual(10, len(sources.ROOTS))
+        self.assertEqual(11, len(sources.ROOTS))
         self.assertTrue(all(paths for paths in sources.ROOTS.values()))
 
 

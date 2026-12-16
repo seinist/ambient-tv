@@ -44,12 +44,24 @@ class SystemModulePackageTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_shader_package_carries_slang_and_shadertoy_presets(self):
-        names = set(packages.shader_assets())
-        self.assertTrue(any(name.startswith("assets/games/slang/") and name.endswith(".slangp") for name in names))
-        self.assertIn("assets/visualizer/shadertoy/presets.json", names)
-        self.assertIn("assets/visualizer/shadertoy/LICENSE.md", names)
-        self.assertTrue(any(name.startswith("assets/visualizer/shadertoy/shaders/") for name in names))
+    def test_shader_and_shadertoy_assets_are_separate_modules(self):
+        shaders = set(packages.shader_assets())
+        self.assertTrue(any(name.endswith(".slangp") for name in shaders))
+        self.assertTrue(all(name.startswith("assets/games/slang/") for name in shaders))
+        shadertoy = set(packages.shadertoy_assets())
+        self.assertIn("assets/visualizer/shadertoy/presets.json", shadertoy)
+        self.assertIn("assets/visualizer/shadertoy/LICENSE.md", shadertoy)
+        self.assertTrue(all(name.startswith("assets/visualizer/shadertoy/") for name in shadertoy))
+
+    def test_shadertoy_is_one_reproducible_asset_package(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            a = packages.build_entries("shadertoy", Path(first), 5, [], [])
+            b = packages.build_entries("shadertoy", Path(second), 5, [], [])
+            self.assertEqual(a, b)
+            self.assertEqual([(e["module"], e["abi"], e["asset"]) for e in a],
+                             [("shadertoy", "any", "shadertoy--any--baseline.zip")])
+            self.assertNotIn("hostBindingSha256", a[0])
+            self.assertEqual({}, a[0]["hostNativeSha256"])
 
     def test_deterministic_regular_file_zip_and_digest(self):
         with tempfile.TemporaryDirectory() as root:

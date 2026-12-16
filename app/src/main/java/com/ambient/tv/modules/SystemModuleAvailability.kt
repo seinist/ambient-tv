@@ -34,6 +34,7 @@ internal object SystemModuleAvailability {
         SystemModule.SPOTIFY -> BuildConfig.SPOTIFY_ENABLED && BuildConfig.MODULE_PACKAGING == "full"
         SystemModule.PROJECTM, SystemModule.MPV, SystemModule.SVP -> BuildConfig.MODULE_PACKAGING == "full"
         SystemModule.SHADERS -> BuildConfig.SHADER_RUNTIME_BUNDLED
+        SystemModule.SHADERTOY -> BuildConfig.SHADERTOY_BUNDLED
         SystemModule.MOONLIGHT -> BuildConfig.MOONLIGHT_MODULE_BUNDLED
     }
 

@@ -7,9 +7,15 @@ import re
 import subprocess
 import tempfile
 
-from prepare_native_module_release import MODULES
-from package_system_modules import ABIS
+from prepare_native_module_release import MODULES as NATIVE_MODULES
+from package_system_modules import ABIS, ASSET_ONLY_MODULES
 from module_bundle import is_bundle_tag
+
+
+# Native modules (one candidate per Full APK build) and asset-only modules ("any" packages).
+MODULES = NATIVE_MODULES + ASSET_ONLY_MODULES
+# Modules whose catalog may hold one ABI-independent asset package instead of four ABIs.
+ASSET_PACKAGES = {"shaders", *ASSET_ONLY_MODULES}
 
 
 def validate_row(row, module):
@@ -61,10 +67,12 @@ def entries(manifest, module, tag):
         raise ValueError("Invalid catalog entry count")
     for row in rows:
         validate_row(row, module)
-    if module == "shaders" and len(rows) == 1 and rows[0].get("abi") == "any":
+    if module in ASSET_PACKAGES and len(rows) == 1 and rows[0].get("abi") == "any":
         row = rows[0]
-        if row.get("module") != module or row.get("asset") != "shaders--any--baseline.zip":
-            raise ValueError("Invalid legacy shader catalog")
+        if row.get("module") != module or row.get("asset") != f"{module}--any--baseline.zip":
+            raise ValueError("Invalid asset module catalog")
+    elif module in ASSET_ONLY_MODULES:
+        raise ValueError("An asset-only module has exactly one any package")
     elif len(rows) != len(ABIS) or {row["abi"] for row in rows} != set(ABIS):
         raise ValueError("Incomplete native catalog")
     versions = set()
@@ -156,7 +164,7 @@ def main():
     candidate = entries(manifest, args.module, manifest["tag"])
     if candidate is None:
         raise ValueError(f"The candidate catalog has no {args.module} entries")
-    if any(row["abi"] == "any" for row in candidate[1]) and args.module != "shaders":
+    if any(row["abi"] == "any" for row in candidate[1]) and args.module not in ASSET_PACKAGES:
         raise ValueError("Unexpected legacy candidate")
     previous = previous_catalog(args.repo, args.module, args.public_key)
     changed = should_publish(candidate, previous)

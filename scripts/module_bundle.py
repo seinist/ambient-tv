@@ -29,6 +29,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 BUNDLE_TAG = re.compile(r"modules-(\d{4})(\d{2})(\d{2})-([1-9][0-9]{0,17})")
 MODULE_TAG = re.compile(r"modules-([a-z]+)-v([1-9][0-9]{0,17})")
 LEGACY_SHADERS = "shaders--any--baseline.zip"
+# Asset-only packages: built without a Full APK, so without provenance or corresponding source.
+ASSET_PACKAGES = {"shaders": LEGACY_SHADERS, "shadertoy": "shadertoy--any--baseline.zip"}
+
+
+def asset_package(module, rows):
+    return module in ASSET_PACKAGES and [row["asset"] for row in rows] == [ASSET_PACKAGES[module]]
 SIDE_FILES = ("provenance.json", "corresponding-source.tar.gz")
 # SmartTube's legacy J2V8 provenance is not cleared for publication (system-modules.yml).
 BLOCKED_MODULES = {"smarttube": "J2V8 source correspondence and runtime validation incomplete"}
@@ -95,7 +101,7 @@ def build(out, tag, candidates):
             raise ValueError(f"Engine {module} twice in one bundle")
         modules.add(module)
         expected = {row["asset"] for row in manifest["modules"]} | {"manifest.json"}
-        legacy = [row["asset"] for row in manifest["modules"]] == [LEGACY_SHADERS]
+        legacy = asset_package(module, manifest["modules"])
         if not legacy:
             expected |= set(SIDE_FILES)
         present = {path.name for path in root.iterdir()} - {"manifest.json.sig"}
@@ -142,7 +148,7 @@ def verify(root, sha, tag=None, verify_module=None, verify_legacy=None):
     expected = {"manifest.json"}
     for module, version in sorted(versions.items()):
         rows = [row for row in manifest["modules"] if row["module"] == module]
-        legacy = [row["asset"] for row in rows] == [LEGACY_SHADERS]
+        legacy = asset_package(module, rows)
         with tempfile.TemporaryDirectory() as temp:
             candidate = Path(temp)
             own_tag = f"modules-{module}-v{version}"
@@ -165,11 +171,21 @@ def verify(root, sha, tag=None, verify_module=None, verify_legacy=None):
 
 
 def legacy_shaders(candidate, row):
-    """The asset-only shader package (system-modules.yml without a native candidate)."""
+    """An asset-only package (system-modules.yml): exact hash, and nothing but its own assets."""
+    import zipfile
+    import package_system_modules as packages
+    module = row["module"]
     blob = (candidate / row["asset"]).read_bytes()
-    if row["module"] != "shaders" or row["abi"] != "any" or len(blob) != row["size"] or \
-            hashlib.sha256(blob).hexdigest() != row["sha256"]:
-        raise ValueError("Invalid shader assets")
+    if module not in ASSET_PACKAGES or row["abi"] != "any" or row["asset"] != ASSET_PACKAGES[module] or \
+            len(blob) != row["size"] or hashlib.sha256(blob).hexdigest() != row["sha256"] or \
+            row.get("hostNativeSha256") or row.get("dependencies"):
+        raise ValueError(f"Invalid {module} assets")
+    with zipfile.ZipFile(candidate / row["asset"]) as archive:
+        names = archive.namelist()
+        packages.validate_package_paths(names, "any")
+        prefix = f"assets/{packages.ASSET_ROOTS[module]}/"
+        if any(not name.startswith(prefix) for name in names) or archive.testzip() is not None:
+            raise ValueError(f"{module} package holds files outside its assets")
 
 
 def notes(root, runs=None):

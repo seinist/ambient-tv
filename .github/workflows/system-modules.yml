@@ -123,10 +123,21 @@ jobs:
           python3 scripts/package_system_modules.py --module shaders --tag "$tag" --version "$GITHUB_RUN_ID" --output module-repeat
           diff -r module-release module-repeat
           python3 -m zipfile -t module-release/shaders--any--baseline.zip
+          # The Shadertoy visualizer presets: an asset-only module of their own.
+          tag="modules-shadertoy-v${GITHUB_RUN_ID}"
+          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$GITHUB_RUN_ID" --output shadertoy-release
+          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$GITHUB_RUN_ID" --output shadertoy-repeat
+          diff -r shadertoy-release shadertoy-repeat
+          python3 -m zipfile -t shadertoy-release/shadertoy--any--baseline.zip
       - uses: actions/upload-artifact@v4
         with:
           name: shader-module-candidate
           path: module-release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadertoy-module-candidate
+          path: shadertoy-release/
           if-no-files-found: error
 
   publish-shaders:
@@ -141,7 +152,11 @@ jobs:
         with:
           name: shader-module-candidate
           path: module-release
-      - name: Sign and publish module
+      - uses: actions/download-artifact@v4
+        with:
+          name: shadertoy-module-candidate
+          path: shadertoy-release
+      - name: Sign and publish modules
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
@@ -155,30 +170,35 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           openssl pkey -in "$key" -pubout -out "$pub"
           cmp "$pub" cores/signing-public.pem
-          tag="modules-shaders-v${GITHUB_RUN_ID}"
-          python3 - "$tag" <<'PY'
+          changed=()
+          for pair in shaders:module-release shadertoy:shadertoy-release; do
+            module="${pair%%:*}" dir="${pair#*:}"
+            python3 - "modules-$module-v${GITHUB_RUN_ID}" "$module" "$dir" <<'PY'
           import hashlib, json, pathlib, sys
-          root = pathlib.Path("module-release")
+          tag, module, folder = sys.argv[1:]
+          root = pathlib.Path(folder)
           manifest = json.loads((root / "manifest.json").read_text())
-          assert manifest["tag"] == sys.argv[1]
+          assert manifest["tag"] == tag
           assert len(manifest["modules"]) == 1
           entry = manifest["modules"][0]
-          assert entry["module"] == "shaders" and entry["asset"] == "shaders--any--baseline.zip"
+          assert entry["module"] == module and entry["asset"] == f"{module}--any--baseline.zip"
           blob = (root / entry["asset"]).read_bytes()
           assert len(blob) == entry["size"] and hashlib.sha256(blob).hexdigest() == entry["sha256"]
           PY
-          result="$(python3 scripts/incremental_system_modules.py --repo "$GITHUB_REPOSITORY" --module shaders --candidate module-release/manifest.json --public-key cores/signing-public.pem)"
-          if [[ "$result" == unchanged ]]; then
-            echo "Unchanged shader assets; retaining existing release." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          test "$result" = publish
+            result="$(python3 scripts/incremental_system_modules.py --repo "$GITHUB_REPOSITORY" --module "$module" --candidate "$dir/manifest.json" --public-key cores/signing-public.pem)"
+            case "$result" in
+              publish) changed+=("$dir") ;;
+              unchanged) echo "Unchanged $module assets; retaining the published version." >> "$GITHUB_STEP_SUMMARY" ;;
+              *) exit 1 ;;
+            esac
+          done
+          if (( ${#changed[@]} == 0 )); then exit 0; fi
           # Never publish a stale candidate after main moves.
           git fetch origin main
           test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           # One engine release, like the Retro Cores (scripts/module_bundle.py).
           bundle="$(python3 scripts/module_bundle.py tag --run-id "$GITHUB_RUN_ID")"
-          python3 scripts/module_bundle.py build --out engine-release --tag "$bundle" module-release
+          python3 scripts/module_bundle.py build --out engine-release --tag "$bundle" "${changed[@]}"
           python3 scripts/module_bundle.py verify --dir engine-release --sha "$GITHUB_SHA" --tag "$bundle"
           openssl dgst -sha256 -sign "$key" -out engine-release/manifest.json.sig engine-release/manifest.json
           openssl dgst -sha256 -verify cores/signing-public.pem -signature engine-release/manifest.json.sig engine-release/manifest.json

@@ -675,6 +675,8 @@ android {
         buildConfigField("String", "FFMPEG_VERSION", quotedBuildConfigString(externalVersion("FFMPEG_REF")))
         buildConfigField("String", "FFMPEG_REF", quotedBuildConfigString(externalVersion("FFMPEG_COMMIT")))
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", libretroBundled.toString())
+        // The Shadertoy presets are a module of their own; Full APKs carry them too.
+        buildConfigField("boolean", "SHADERTOY_BUNDLED", (!modularPreview).toString())
         buildConfigField("String", "LIBRETRODROID_MODULE_BINDING_SHA256", quotedBuildConfigString(libretroModuleBinding))
         buildConfigField("String", "LIBRETRODROID_DEX_BINDING_SHA256", quotedBuildConfigString(libretroDexBinding))
         buildConfigField("boolean", "LIBRETRODROID_DEX_ENABLED", libretroDexEnabled.toString())

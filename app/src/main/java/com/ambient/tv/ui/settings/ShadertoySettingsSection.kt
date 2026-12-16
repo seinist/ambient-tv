@@ -58,9 +58,9 @@ internal fun ShadertoySettingsSection(
     val displayLines = LocalView.current.display?.mode?.let { minOf(it.physicalWidth, it.physicalHeight) } ?: 0
 
     SettingsGroup(subtitle = stringResource(R.string.settings_shadertoy_hint), explains = true) {
-        if (builtIns == 0 && installable(com.ambient.tv.modules.SystemModule.SHADERS)) {
+        if (builtIns == 0 && installable(com.ambient.tv.modules.SystemModule.SHADERTOY)) {
             com.ambient.tv.modules.SystemModuleInstallRow(
-                com.ambient.tv.modules.SystemModule.SHADERS,
+                com.ambient.tv.modules.SystemModule.SHADERTOY,
                 stringResource(R.string.shadertoy_no_builtin_presets),
                 install,
             )
