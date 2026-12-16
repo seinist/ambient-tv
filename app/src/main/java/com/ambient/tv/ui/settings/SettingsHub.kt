@@ -700,8 +700,7 @@ internal fun SettingsHub(
         val history = decodeSettingsHistory(historyCode)
         val entry = history.lastOrNull() ?: return false
         historyCode = encodeSettingsHistory(history.dropLast(1))
-        if (handheld || entry.page != null) {
-            // A page settles its own focus (as when it is opened from a card or link).
+        if (handheld) {
             restoreView(entry)
             return true
         }
@@ -716,6 +715,8 @@ internal fun SettingsHub(
                 restoreView(entry)
                 withFrameNanos { }
                 val restored = when {
+                    // A page settles on its rows (its own effect does the same, as after a card or link).
+                    page != null -> false
                     // The head's add button opened the catalog.
                     fromCatalog && runCatching { addRowFocus.requestFocus() }.getOrDefault(false) -> true
                     focusLastPage() -> true
