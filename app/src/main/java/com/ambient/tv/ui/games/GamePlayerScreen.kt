@@ -76,6 +76,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
@@ -2397,6 +2398,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.Info, onClick = { openSettingsPanel(GamePanel.INFO) })
                             if (model.testingCore) GamePanelChoice(
                                 stringResource(R.string.games_core_test_play_regular), selected = false,
+                                icon = Icons.Filled.PlayArrow,
                                 enabled = !exiting && !stateBusy && !netplay.busy,
                                 onClick = {
                                     exiting = true

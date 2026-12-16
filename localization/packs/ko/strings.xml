@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">재생: %1$s</string>
     <string name="notice_ui_performance">인터페이스: %1$s</string>
     <string name="notice_unreachable_reason">연결할 수 없음: %1$s</string>
+    <string name="notice_service_not_ready_reason">실행 중이지만 아직 준비되지 않음: %1$s</string>
     <string name="notification_display_changed">디스플레이: %1$s</string>
     <string name="offline_badge">오프라인</string>
     <string name="offline_library_title">%1$s에 연결할 수 없음</string>

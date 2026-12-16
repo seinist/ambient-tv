@@ -789,6 +789,7 @@
     <string name="notice_playback_performance">Redare: %1$s</string>
     <string name="notice_ui_performance">Interfață: %1$s</string>
     <string name="notice_unreachable_reason">Inaccesibil: %1$s</string>
+    <string name="notice_service_not_ready_reason">Rulează, dar nu este încă pregătit: %1$s</string>
     <string name="notification_display_changed">Ecran: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s nu este accesibil</string>

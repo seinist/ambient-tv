@@ -787,6 +787,7 @@
     <string name="notice_playback_performance">Phát lại: %1$s</string>
     <string name="notice_ui_performance">Giao diện: %1$s</string>
     <string name="notice_unreachable_reason">Không kết nối được: %1$s</string>
+    <string name="notice_service_not_ready_reason">Đang chạy nhưng chưa sẵn sàng: %1$s</string>
     <string name="notification_display_changed">Màn hình: %1$s</string>
     <string name="offline_badge">Ngoại tuyến</string>
     <string name="offline_library_title">Không kết nối được %1$s</string>

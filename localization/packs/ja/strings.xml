@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">再生：%1$s</string>
     <string name="notice_ui_performance">インターフェース：%1$s</string>
     <string name="notice_unreachable_reason">接続できません：%1$s</string>
+    <string name="notice_service_not_ready_reason">起動中ですが、まだ準備ができていません：%1$s</string>
     <string name="notification_display_changed">ディスプレイ：%1$s</string>
     <string name="offline_badge">オフライン</string>
     <string name="offline_library_title">%1$s に接続できません</string>

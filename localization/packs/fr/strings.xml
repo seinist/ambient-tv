@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">Lecture : %1$s</string>
     <string name="notice_ui_performance">Interface : %1$s</string>
     <string name="notice_unreachable_reason">Injoignable : %1$s</string>
+    <string name="notice_service_not_ready_reason">Démarré, mais pas encore prêt : %1$s</string>
     <string name="notification_display_changed">Écran : %1$s</string>
     <string name="offline_badge">Hors ligne</string>
     <string name="offline_library_title">%1$s n’est pas joignable</string>

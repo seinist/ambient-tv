@@ -1045,6 +1045,7 @@
     <string name="notice_failed_reason">Fehlgeschlagen: %1$s</string>
     <string name="notice_login_failed_reason">Anmeldung fehlgeschlagen: %1$s</string>
     <string name="notice_unreachable_reason">Nicht erreichbar: %1$s</string>
+    <string name="notice_service_not_ready_reason">Läuft, aber noch nicht bereit: %1$s</string>
     <string name="notice_home_rows_failed_reason">Einige Reihen konnten nicht geladen werden: %1$s</string>
     <string name="tvh_test_auth">Anmeldung abgelehnt (HTTP %1$s). Benutzername und Passwort prüfen; in TVHeadend braucht der Benutzer Zugriff auf Weboberfläche/API.</string>
     <string name="tvh_test_http">TVHeadend antwortet mit HTTP %1$s. Adresse und Pfad prüfen.</string>

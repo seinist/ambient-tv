@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">Afspelen: %1$s</string>
     <string name="notice_ui_performance">Interface: %1$s</string>
     <string name="notice_unreachable_reason">Niet bereikbaar: %1$s</string>
+    <string name="notice_service_not_ready_reason">Draait, maar is nog niet klaar: %1$s</string>
     <string name="notification_display_changed">Scherm: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s is niet bereikbaar</string>

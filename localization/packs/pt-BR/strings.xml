@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">Reprodução: %1$s</string>
     <string name="notice_ui_performance">Interface: %1$s</string>
     <string name="notice_unreachable_reason">Inacessível: %1$s</string>
+    <string name="notice_service_not_ready_reason">Em execução, mas ainda não está pronto: %1$s</string>
     <string name="notification_display_changed">Tela: %1$s</string>
     <string name="offline_badge">Off-line</string>
     <string name="offline_library_title">%1$s não está acessível</string>

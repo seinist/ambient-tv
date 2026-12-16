@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">播放：%1$s</string>
     <string name="notice_ui_performance">界面：%1$s</string>
     <string name="notice_unreachable_reason">无法访问：%1$s</string>
+    <string name="notice_service_not_ready_reason">正在运行，但尚未就绪：%1$s</string>
     <string name="notification_display_changed">显示：%1$s</string>
     <string name="offline_badge">离线</string>
     <string name="offline_library_title">无法访问 %1$s</string>

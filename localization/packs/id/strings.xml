@@ -1656,6 +1656,7 @@
     <string name="notice_playback_performance">Pemutaran: %1$s</string>
     <string name="notice_ui_performance">Antarmuka: %1$s</string>
     <string name="notice_unreachable_reason">Tidak dapat dijangkau: %1$s</string>
+    <string name="notice_service_not_ready_reason">Berjalan, tetapi belum siap: %1$s</string>
     <string name="notification_display_changed">Layar: %1$s</string>
     <string name="offline_badge">Luring</string>
     <string name="offline_library_title">%1$s tidak dapat dijangkau</string>

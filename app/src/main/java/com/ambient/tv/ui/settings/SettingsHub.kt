@@ -1210,7 +1210,8 @@ internal fun SettingsHub(
                             }
                         }
                         items(settingsAreasFor(settingsLevel).filter { it != SettingsArea.OVERVIEW }, key = { "area-card-" + it.name }) { target ->
-                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth()) {
+                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth(),
+                                icon = areaIcon(target)) {
                                 selectArea(target)
                                 handheldAreaOpen = true
                             }
@@ -1365,7 +1366,9 @@ internal fun SettingsHub(
                                     item(key = "app-exit") {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             SettingsPageCard(stringResource(R.string.settings_exit_app_action),
-                                                stringResource(R.string.settings_exit_app_hint), Modifier.weight(1f), onClick = onRequestAppExit)
+                                                stringResource(R.string.settings_exit_app_hint), Modifier.weight(1f),
+                                                // Same mark as the menu entry and the dialog's button.
+                                                icon = Icons.Filled.PowerSettingsNew, onClick = onRequestAppExit)
                                             repeat(indexColumns - 1) { Spacer(Modifier.weight(1f)) }
                                         }
                                     }

@@ -788,6 +788,7 @@
     <string name="notice_playback_performance">Lejátszás: %1$s</string>
     <string name="notice_ui_performance">Felület: %1$s</string>
     <string name="notice_unreachable_reason">Nem érhető el: %1$s</string>
+    <string name="notice_service_not_ready_reason">Fut, de még nem áll készen: %1$s</string>
     <string name="notification_display_changed">Kijelző: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s nem érhető el</string>

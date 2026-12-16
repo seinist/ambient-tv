@@ -122,15 +122,24 @@ class ConnectionNotifications @Inject constructor(
                                 val failed = group.filter { !it.cancelled && (it.state == ServerConnectionState.Offline || it.state == ServerConnectionState.WakeTimedOut || it.state is ServerConnectionState.Error) }
                                 val cancelled = group.any { it.cancelled && it.state !is ServerConnectionState.Online }
                                 val online = group.all { it.state is ServerConnectionState.Online }
-                                // The cause: the connection manager's reason for an error, the address for "offline".
-                                val reason = failed.firstNotNullOfOrNull { (it.state as? ServerConnectionState.Error)?.message?.let(::sanitizeFailureDetail)?.takeIf(String::isNotBlank) }
-                                    ?: failed.firstOrNull { it.state == ServerConnectionState.Offline }?.let {
-                                        val shown = it.host.trim().ifBlank { it.system }
-                                        // A home-network address seen from elsewhere (mobile data, other Wi-Fi):
-                                        // say what helps instead of "server off or firewall".
-                                        val outside = !it.vpnEnabled && runCatching { wol.get().serverUnreachableFromHere(it.host) }.getOrDefault(false)
-                                        context.getString(if (outside) R.string.reason_outside_home else R.string.reason_unreachable, shown)
-                                    }
+                                // The cause of each failed service: the connection manager's reason for an
+                                // error, the address for "offline". Services on one machine can fail for
+                                // different reasons (one answers 503, another refuses): each keeps its own.
+                                val reason = groupedFailureReason(failed.mapNotNull { target ->
+                                    val text = (target.state as? ServerConnectionState.Error)?.message?.let(::sanitizeFailureDetail)?.takeIf(String::isNotBlank)
+                                        ?: target.takeIf { it.state == ServerConnectionState.Offline }?.let {
+                                            val shown = it.host.trim().ifBlank { it.system }
+                                            // A home-network address seen from elsewhere (mobile data, other Wi-Fi):
+                                            // say what helps instead of "server off or firewall".
+                                            val outside = !it.vpnEnabled && runCatching { wol.get().serverUnreachableFromHere(it.host) }.getOrDefault(false)
+                                            context.getString(if (outside) R.string.reason_outside_home else R.string.reason_unreachable, shown)
+                                        }
+                                    text?.let { systemLabel(target.system) to it }
+                                })
+                                // Every failed service answered "not ready" (5xx): its server runs.
+                                val notReady = failed.isNotEmpty() && failed.all {
+                                    (it.state as? ServerConnectionState.Error)?.cause == com.ambient.tv.server.ServerConnectionFailure.SERVICE_NOT_READY
+                                }
                                 val phase = when {
                                     waking -> NoticePhase.WORKING
                                     failed.isNotEmpty() -> NoticePhase.ERROR
@@ -141,7 +150,9 @@ class ConnectionNotifications @Inject constructor(
                                 AppNotice(
                                     key = "connection:$host",
                                     systems = (if (phase == NoticePhase.ERROR) failed else group).map { it.system },
-                                    subject = group.mapNotNull { it.name?.takeIf(String::isNotBlank) }.distinct().joinToString(", ").ifBlank { host },
+                                    // A failure names only the failed services' servers, never a healthy sibling.
+                                    subject = (if (phase == NoticePhase.ERROR) failed else group)
+                                        .mapNotNull { it.name?.takeIf(String::isNotBlank) }.distinct().joinToString(", ").ifBlank { host },
                                     phase = phase,
                                     kind = if (waking) NoticeKind.WAKE else NoticeKind.CONNECTION,
                                     message = when {
@@ -151,6 +162,7 @@ class ConnectionNotifications @Inject constructor(
                                             // No answer is expected to a wake that never left this device.
                                             if (com.ambient.tv.wol.WolSendLog.shared.machineNothingSentRecently(host))
                                                 R.string.notice_wake_not_sent else R.string.notice_wake_failed
+                                        notReady && reason != null -> R.string.notice_service_not_ready_reason
                                         failed.isNotEmpty() && reason != null -> R.string.notice_unreachable_reason
                                         failed.isNotEmpty() -> R.string.notice_unreachable
                                         online -> R.string.notice_connected
@@ -285,6 +297,10 @@ class ConnectionNotifications @Inject constructor(
         }
     }
 
+    /** A service's name as the menu shows it (custom name first), for texts outside Compose. */
+    private fun systemLabel(system: String): String =
+        com.ambient.tv.ui.common.MediaSystem.fromKey(system)?.let { it.customName ?: it.brand ?: context.getString(it.label) } ?: system
+
     private data class Target(
         val system: String,
         val host: String,
@@ -319,3 +335,15 @@ internal fun machinesNowOnline(
 ): List<String> = current.filter { (machine, health) ->
     health == com.ambient.tv.connectivity.HostHealth.ONLINE && previous[machine] != com.ambient.tv.connectivity.HostHealth.ONLINE
 }.keys.toList()
+
+/**
+ * One reason line for the failed services of a machine. Equal reasons are shown once; different
+ * ones are named per service ("Jellyfin: … · TVHeadend: …") instead of the first one standing
+ * for all of them. Null when no failed service has a reason.
+ */
+internal fun groupedFailureReason(reasons: List<Pair<String, String>>): String? {
+    if (reasons.isEmpty()) return null
+    val byText = reasons.groupBy({ it.second }, { it.first })
+    if (byText.size == 1) return byText.keys.first()
+    return byText.entries.joinToString(" · ") { (text, names) -> names.distinct().joinToString(", ") + ": " + text }
+}

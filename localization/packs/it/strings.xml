@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">Riproduzione: %1$s</string>
     <string name="notice_ui_performance">Interfaccia: %1$s</string>
     <string name="notice_unreachable_reason">Non raggiungibile: %1$s</string>
+    <string name="notice_service_not_ready_reason">In esecuzione, ma non ancora pronto: %1$s</string>
     <string name="notification_display_changed">Schermo: %1$s</string>
     <string name="offline_badge">Non in linea</string>
     <string name="offline_library_title">%1$s non è raggiungibile</string>

@@ -1518,6 +1518,7 @@
     <string name="notice_playback_performance">Воспроизведение: %1$s</string>
     <string name="notice_ui_performance">Интерфейс: %1$s</string>
     <string name="notice_unreachable_reason">Недоступно: %1$s</string>
+    <string name="notice_service_not_ready_reason">Работает, но ещё не готов: %1$s</string>
     <string name="notification_display_changed">Экран: %1$s</string>
     <string name="offline_badge">Не в сети</string>
     <string name="offline_library_title">%1$s недоступен</string>

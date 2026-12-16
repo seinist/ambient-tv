@@ -788,6 +788,7 @@
     <string name="notice_playback_performance">Αναπαραγωγή: %1$s</string>
     <string name="notice_ui_performance">Διεπαφή: %1$s</string>
     <string name="notice_unreachable_reason">Μη προσβάσιμο: %1$s</string>
+    <string name="notice_service_not_ready_reason">Λειτουργεί, αλλά δεν είναι ακόμη έτοιμο: %1$s</string>
     <string name="notification_display_changed">Οθόνη: %1$s</string>
     <string name="offline_badge">Εκτός σύνδεσης</string>
     <string name="offline_library_title">Το %1$s δεν είναι προσβάσιμο</string>
