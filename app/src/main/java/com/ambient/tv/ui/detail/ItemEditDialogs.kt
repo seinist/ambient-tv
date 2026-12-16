@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
@@ -286,6 +287,7 @@ private fun VersionsPage(item: MediaItem, allowAll: Boolean, onBack: () -> Unit,
                 com.ambient.tv.ui.common.SettingsNavigationRow(
                     title = version.fileName ?: stringResource(R.string.item_edit_version_n, index + 1),
                     summary = version.details,
+                    icon = Icons.Filled.VideoFile,
                     onClick = { onPick(listOf(version.ratingKey)) },
                     modifier = Modifier.fillMaxWidth().then(if (!allowAll && index == 0) Modifier.focusRequester(firstFocus) else Modifier),
                 )

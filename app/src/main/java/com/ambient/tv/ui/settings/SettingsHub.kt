@@ -1210,7 +1210,8 @@ internal fun SettingsHub(
                             }
                         }
                         items(settingsAreasFor(settingsLevel).filter { it != SettingsArea.OVERVIEW }, key = { "area-card-" + it.name }) { target ->
-                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth()) {
+                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth(),
+                                icon = areaIcon(target)) {
                                 selectArea(target)
                                 handheldAreaOpen = true
                             }
