@@ -62,7 +62,7 @@ MODIFICATIONS = {
     "vendor/mono-rs/crates/mono-proto-client/src/dispatch.rs":
         "added leave_chat and search_global_channels dispatch",
     "native/mtproto-rs/src/ffi.rs":
-        "added leave_chat, search_global_filtered and bounded in-memory media ranges and complete previews; removed unused exports; unexported UniFFI functions Ambient TV does not call",
+        "added leave_chat, search_global_filtered and bounded in-memory media ranges and complete previews; removed unused exports; unexported UniFFI functions and callback interfaces Ambient TV does not call",
     "vendor/mono-rs/crates/mono-proto-media/src/download.rs":
         "added scoped bounded in-memory range and exact-size preview output with existing session publication",
     "vendor/mono-rs/crates/mono-proto-media/src/profile.rs":
@@ -84,9 +84,13 @@ MODIFICATIONS = {
     "vendor/mono-rs/crates/mono-proto-messages/src/messages/search_rpc.rs":
         "added search_global_channels (messages.searchGlobal with media filter, channels only)",
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNative.kt":
-        "added leaveChat",
+        "added leaveChat; removed members that name DTOs without UniFFI declaration",
+    "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeStub.kt":
+        "removed members that name DTOs without UniFFI declaration",
+    "native/mtproto-rs/src/dto.rs":
+        "dropped UniFFI declarations of DTOs that no function exported to Ambient TV reaches",
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeUniFfi.kt":
-        "added leaveChat binding; methods needing unexported UniFFI functions throw UnsupportedOperationException",
+        "added leaveChat binding; methods needing unexported UniFFI functions throw UnsupportedOperationException; removed members that name DTOs without UniFFI declaration",
 }
 
 
@@ -2698,6 +2702,114 @@ def trim_uniffi_exports() -> None:
 
 
 trim_uniffi_exports()
+
+uniffi_dto = "native/mtproto-rs/src/dto.rs"
+uniffi_stub = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeStub.kt"
+
+
+def rust_block_end(source: str, start: int) -> int:
+    """End index after the brace block that opens at or after start (no strings in DTO bodies)."""
+    first = source.index("{", start)
+    depth = 0
+    for i in range(first, len(source)):
+        if source[i] == "{":
+            depth += 1
+        elif source[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    raise SystemExit("Unbalanced Rust declaration in pinned Monogram")
+
+
+def drop_kotlin_members(source: str, prefix: str, names: set) -> tuple:
+    """Remove the named 4-space members with their annotations, comments and one blank line."""
+    members = kotlin_members(source, prefix)
+    dropped = set()
+    for name, (start, _, _, end) in sorted(members.items(), key=lambda item: -item[1][0]):
+        if name not in names:
+            continue
+        lines_before = source[:start].split("\n")[:-1]
+        cut = start
+        while lines_before and re.match(r"    (@|/\*\*| \*|//)", lines_before[-1]):
+            cut -= len(lines_before.pop()) + 1
+        if lines_before and not lines_before[-1].strip():
+            cut -= len(lines_before.pop()) + 1
+        if source[end:end + 1] == "\n":
+            end += 1
+        source = source[:cut] + source[end:]
+        dropped.add(name)
+    return source, dropped
+
+
+def trim_unused_dtos() -> None:
+    """Drop UniFFI declarations of DTOs that no kept export reaches, and facade members naming them.
+
+    The Rust types stay (unexported functions still use them); only their FFI converters,
+    metadata and generated Kotlin classes go. Kotlin keeps every uniffi.* class under R8."""
+    ffi_path, dto_path = root / ffi, root / uniffi_dto
+    ffi_source = changes.get(ffi_path, ffi_path.read_text(encoding="utf-8"))
+    dto_source = changes.get(dto_path, dto_path.read_text(encoding="utf-8"))
+    declaration = re.compile(r"#\[uniffi::remote\((Record|Enum)\)\]\npub (?:struct|enum) (\w+)\b")
+    blocks = {}
+    for match in declaration.finditer(dto_source):
+        blocks[match.group(2)] = (match.start(), rust_block_end(dto_source, match.end()))
+    if len(blocks) != dto_source.count("#[uniffi::remote("):
+        raise SystemExit("Unexpected UniFFI remote declaration form in " + uniffi_dto)
+    # Types named by kept exports, then everything their fields reach.
+    roots = set()
+    for match in re.finditer(r"#\[uniffi::export\]\n(?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn \w+\(", ffi_source):
+        close = kotlin_scan(ffi_source, match.end(), lambda i: ffi_source[i] == ")")
+        roots |= set(re.findall(r"\b[A-Z]\w*", ffi_source[match.start():ffi_source.index("{", close)]))
+    reached, pending = set(), [name for name in roots if name in blocks]
+    while pending:
+        name = pending.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        start, end = blocks[name]
+        pending += [t for t in re.findall(r"\b[A-Z]\w*", dto_source[start:end]) if t in blocks and t not in reached]
+    unused = set(blocks) - reached
+    for name in sorted(unused, key=lambda n: -blocks[n][0]):
+        start, end = blocks[name]
+        dto_source = dto_source[:start] + f"// {UNEXPORTED_MARKER}: no UniFFI declaration for {name}." + dto_source[end:]
+    changes[dto_path] = dto_source
+    # A callback interface no kept export accepts is not exported either.
+    callback = re.compile(r"#\[uniffi::export\(callback_interface\)\]\n(pub trait (\w+))")
+    ffi_source = callback.sub(lambda m: m.group(0) if m.group(2) in roots
+                              else f"// {UNEXPORTED_MARKER}.\n" + m.group(1), ffi_source)
+    changes[ffi_path] = ffi_source
+
+    # Previously removed declarations count as unused on a repeated run.
+    unused |= set(re.findall(re.escape(UNEXPORTED_MARKER) + r": no UniFFI declaration for (\w+)\.", dto_source))
+    names = re.compile(r"\b(?:" + "|".join(sorted(unused)) + r")\b") if unused else None
+    if names is None:
+        return
+    contract_path, facade_path, stub_path = root / uniffi_interface, root / uniffi_facade, root / uniffi_stub
+    contract = changes.get(contract_path, contract_path.read_text(encoding="utf-8"))
+    doomed = {name for name, (start, _, _, end) in kotlin_members(contract, r"(?:suspend )?").items()
+              if names.search(contract[start:end])}
+    needed = doomed & (AMBIENT_FACADE_METHODS | {"libraryVersion"})
+    if needed:
+        raise SystemExit(f"Ambient TV needs MtprotoNative members {sorted(needed)} with unexported DTOs")
+    removed = 0
+    for path, prefix in ((contract_path, r"(?:suspend )?"), (facade_path, "override "), (stub_path, "override ")):
+        text = changes.get(path, path.read_text(encoding="utf-8"))
+        text, dropped = drop_kotlin_members(text, prefix, doomed)
+        text = re.sub(r"(?m)^import uniffi\.monogram_mtproto\.(\w+)\n",
+                      lambda m: "" if m.group(1) in unused else m.group(0), text)
+        if path == contract_path:
+            removed = len(dropped)
+        changes[path] = text
+    sources = root / "native/mtproto/src/main/java/org/monogram/mtproto"
+    for other in sorted(sources.glob("*.kt")):
+        text = changes.get(other, other.read_text(encoding="utf-8"))
+        code = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(("//", "*", "/*")))
+        if names.search(code):
+            raise SystemExit(f"{other.name} still names a DTO without UniFFI declaration")
+    print(f"Dropped UniFFI declarations of {len(unused)} unused DTOs; {removed} facade members removed")
+
+
+trim_unused_dtos()
 
 # Commit files only after every source contract has been checked.
 for path, result in changes.items():

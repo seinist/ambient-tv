@@ -54,10 +54,23 @@ upstream, if a kept facade method would need an unexported function, or if any
 upstream Kotlin source still calls one. New upstream exports are not exported
 until they are added to the list. `scripts/tests/test_monogram_export_trim.py`
 checks that both lists match the adapter's calls, so a new call has to extend
-them instead of failing at runtime. A host x86_64 comparison build of the
-pinned 0.5.0 crate (same LTO profile, `opt-level=2`, stripped) measured
-10.31 MB before and 6.82 MB after (3.92/2.80 MB gzip), and 10,588/7,558 lines
-of generated Kotlin; Android per-ABI figures come from the CI size report.
+them instead of failing at runtime.
+
+The same step then computes which DTOs the kept exports still reach (their
+signatures and, transitively, the fields of those records) and drops the
+`#[uniffi::remote]` declarations of the rest, 42 of 61 for the pinned 0.5.0, as
+well as the callback interface no kept export accepts. The Rust types stay;
+unexported functions still use them. Their FFI converters and generated Kotlin
+classes go, which matters because the AAR's R8 rule keeps every
+`uniffi.monogram_mtproto` class. Facade members that name one of these DTOs
+(46 interface members, with their stub and UniFFI overrides) are removed; the
+build stops if Ambient TV calls one, and if any upstream Kotlin source still
+names such a DTO.
+
+A host x86_64 comparison build of the pinned 0.5.0 crate (same LTO profile,
+`opt-level=2`, stripped) measured 10.31 MB before and 6.81 MB after
+(3.92/2.80 MB gzip). The generated Kotlin bindings shrink from 10,588 to 4,729
+lines. Android per-ABI figures come from the CI size report.
 
 The adapter lives under `app/src/monogram/java` and is included when
 `MONOGRAM_NATIVE=1`. `./build.sh release` sets that flag for all four ABIs.

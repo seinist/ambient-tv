@@ -67,6 +67,9 @@ class MonogramExportTrimTests(unittest.TestCase):
         self.assertIn("no longer exports", patch)
         self.assertIn("which needs an unexported function", patch)
         self.assertIn("still calls an unexported UniFFI function", patch)
+        self.assertIn("with unexported DTOs", patch)
+        self.assertIn("still names a DTO without UniFFI declaration", patch)
+        self.assertIn('{"libraryVersion"}', patch)
         docs = (ROOT / "docs" / "monogram-integration.md").read_text(encoding="utf-8")
         self.assertIn("AMBIENT_UNIFFI_EXPORTS", docs)
 
