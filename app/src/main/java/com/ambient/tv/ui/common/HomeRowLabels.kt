@@ -48,6 +48,14 @@ fun HomeRowDefinition.displayTitle(context: Context): String {
         return (MediaSystem.MOONLIGHT.customName ?: context.getString(R.string.moonlight_title)) +
             " · " + context.getString(suffix)
     }
+    if (system == HomeRowDefinition.SYSTEM_MY_MEDIA) {
+        val suffix = when (contentKey) {
+            HomeRowDefinition.MY_MEDIA_CONTINUE -> R.string.home_continue_watching
+            HomeRowDefinition.MY_MEDIA_EPISODES -> R.string.home_recently_added_episodes
+            else -> R.string.home_recently_added
+        }
+        return (MediaSystem.MY_MEDIA.customName ?: context.getString(R.string.my_media_title)) + " · " + context.getString(suffix)
+    }
     if (system == HomeRowDefinition.SYSTEM_ROMM) {
         val suffix = when (contentKey) {
             HomeRowDefinition.GAMES_FAVORITES -> R.string.game_library_home_favorites

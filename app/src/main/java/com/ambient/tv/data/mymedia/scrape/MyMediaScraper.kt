@@ -9,6 +9,7 @@ import com.ambient.tv.data.mymedia.LibraryType
 import com.ambient.tv.data.mymedia.MatchSource
 import com.ambient.tv.data.mymedia.MatchState
 import com.ambient.tv.data.mymedia.MyMediaDatabase
+import com.ambient.tv.data.mymedia.MyMediaWatchedMemory
 import com.ambient.tv.data.mymedia.MyMediaWriter
 import com.ambient.tv.data.mymedia.args
 import com.ambient.tv.data.mymedia.first
@@ -145,6 +146,7 @@ class MyMediaScraper @Inject constructor(
             db.write { database ->
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
+                MyMediaWatchedMemory.restoreMatched(database, owner, id)
             }
         } else {
             val body = tmdb.show(tmdbId, language)
@@ -153,6 +155,7 @@ class MyMediaScraper @Inject constructor(
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
                 database.update("episode", values("match_state" to MatchState.MATCHED.key), "show_id=?", args(id))
+                MyMediaWatchedMemory.restoreMatched(database, owner, id)
             }
             refreshSeasons(id, tmdbId, language, keepLocal)
         }

@@ -94,6 +94,8 @@ data class SidebarUiState(
     val sections: List<LibrarySection> = emptyList(),
     val jellyfinSections: List<LibrarySection> = emptyList(),
     val embySections: List<LibrarySection> = emptyList(),
+    /** Libraries of My Media (own library from the Files sources); empty until one is set up. */
+    val myMediaSections: List<LibrarySection> = emptyList(),
     /** Confirmed host outages and unavailable public services; entries and focus IDs stay stable. */
     val offlineSystems: Set<String> = emptySet(),
 )
@@ -124,6 +126,8 @@ class SidebarViewModel @Inject constructor(
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
     private val rommAccounts: com.ambient.tv.romm.RommAccountStore,
     private val xAccounts: com.ambient.tv.x.XAccountStore,
+    private val myMedia: com.ambient.tv.data.mymedia.MyMediaRepository,
+    private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -245,6 +249,12 @@ class SidebarViewModel @Inject constructor(
         }
 
     init {
+        viewModelScope.launch {
+            // Library changes (and the first library) arrive with the database revision.
+            myMediaDatabase.revision.map {
+                if (!myMediaDatabase.exists()) emptyList() else myMedia.getLibrarySections().getOrDefault(myMedia.cachedLibrarySections().orEmpty())
+            }.distinctUntilChanged().collect { sections -> _uiState.update { it.copy(myMediaSections = sections) } }
+        }
         viewModelScope.launch {
             tvheadendRepository.hbbtvChanges.collect {
                 _uiState.update { it.copy(tvheadendHbbtvAvailable = tvheadendRepository.hasCachedHbbtvApps()) }

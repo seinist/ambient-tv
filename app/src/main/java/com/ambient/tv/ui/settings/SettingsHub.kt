@@ -1783,6 +1783,7 @@ internal fun homeRowSourceAddable(system: String, contentKey: String, state: Set
             moonlightReady = sourceConfigured(SettingsCategory.MOONLIGHT, state),
             telegramReady = sourceConfigured(SettingsCategory.TELEGRAM, state),
             xReady = sourceConfigured(SettingsCategory.X, state),
+            myMediaReady = sourceConfigured(SettingsCategory.MY_MEDIA, state),
             photosReady = sourceConfigured(SettingsCategory.PLEX, state) ||
                 sourceConfigured(SettingsCategory.JELLYFIN, state) || sourceConfigured(SettingsCategory.EMBY, state),
         )

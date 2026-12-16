@@ -160,6 +160,7 @@ class MyMediaSettingsViewModel @Inject constructor(
         val path = mutable.value.pickerPath.lastOrNull()?.first ?: return
         viewModelScope.launch {
             val libraryId = libraries.create(name, type, language, preferLocal)
+            libraries.addDefaultHomeRows()
             val rootId = libraries.addRoot(libraryId, source.id, path, singleShow = singleShow)
             closePicker()
             work.start()

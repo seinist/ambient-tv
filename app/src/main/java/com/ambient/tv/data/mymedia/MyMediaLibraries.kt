@@ -11,7 +11,20 @@ import javax.inject.Singleton
  * only place besides the cleanup where entries are deleted.
  */
 @Singleton
-class MyMediaLibraries @Inject constructor(private val db: MyMediaDatabase) {
+class MyMediaLibraries @Inject constructor(
+    private val db: MyMediaDatabase,
+    private val preferences: com.ambient.tv.data.local.AppPreferences,
+) {
+
+    /** The first library brings My Media's rows to Home, like signing in to a server does. */
+    fun addDefaultHomeRows() {
+        val system = com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MY_MEDIA
+        if (preferences.homeRows.any { it.system == system }) return
+        preferences.homeRows = preferences.homeRows + listOf(
+            com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_CONTINUE),
+            com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_RECENT),
+        )
+    }
 
     suspend fun libraries(): List<Library> = if (!db.exists()) emptyList() else db.read { database -> loadLibraries(database) }
 

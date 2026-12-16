@@ -126,6 +126,28 @@ class MyMediaSettings @Inject constructor(@ApplicationContext context: Context) 
     var rememberWatched: Boolean get() = bool("remember_watched", true); set(value) = set("remember_watched", value)
     /** Music: look up albums on MusicBrainz and covers on the Cover Art Archive (off by default). */
     var musicBrainz: Boolean get() = bool("musicbrainz", false); set(value) = set("musicbrainz", value)
+    /** The options for the settings backup (keys as stored). */
+    fun export(): Map<String, String> = BOOLEAN_KEYS.associateWith { key -> prefs.getBoolean(key, DEFAULTS.getValue(key)).toString() } +
+        ("update_interval_hours" to updateIntervalHours.toString())
+
+    /** Options from a backup; unknown keys and invalid values are ignored. */
+    fun import(values: Map<String, String>) {
+        if (values.isEmpty()) return
+        val editor = prefs.edit()
+        var changed = false
+        values.forEach { (key, value) ->
+            when {
+                key in BOOLEAN_KEYS -> value.toBooleanStrictOrNull()?.let {
+                    if (prefs.getBoolean(key, DEFAULTS.getValue(key)) != it) { editor.putBoolean(key, it); changed = true }
+                }
+                key == "update_interval_hours" -> value.toIntOrNull()?.takeIf { it in INTERVALS }?.let {
+                    if (updateIntervalHours != it) { editor.putInt(key, it); changed = true }
+                }
+            }
+        }
+        if (changed) { editor.apply(); _changes.value++ }
+    }
+
     /** Last time any automatic update ran, for the interval trigger. */
     var lastAutomaticUpdateAt: Long
         get() = prefs.getLong("last_auto_update", 0L)
@@ -133,5 +155,9 @@ class MyMediaSettings @Inject constructor(@ApplicationContext context: Context) 
 
     companion object {
         val INTERVALS = setOf(0, 6, 12, 24)
+        private val DEFAULTS = mapOf("update_on_start" to true, "update_on_connect" to true, "auto_scrape" to true,
+            "check_running_shows" to true, "fetch_missing" to true, "show_unrecognized" to false, "store_artwork" to true,
+            "store_episode_thumbs" to true, "store_fanart" to false, "remember_watched" to true, "musicbrainz" to false)
+        private val BOOLEAN_KEYS = DEFAULTS.keys
     }
 }

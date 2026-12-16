@@ -38,9 +38,9 @@ import kotlinx.coroutines.launch
 
 enum class SearchViewMode { ROWS, LIST }
 enum class SearchSourceState { IDLE, DISABLED, LOADING, READY, PARTIAL, ERROR }
-enum class SearchSource { PLEX, JELLYFIN, EMBY, LIVE_TV, ROMM, MOONLIGHT, TRAILERS, TELEGRAM, X, YOUTUBE, SPOTIFY, RADIO }
+enum class SearchSource { PLEX, JELLYFIN, EMBY, MY_MEDIA, LIVE_TV, ROMM, MOONLIGHT, TRAILERS, TELEGRAM, X, YOUTUBE, SPOTIFY, RADIO }
 
-private val LOCAL_SEARCH_SOURCES = setOf(SearchSource.PLEX, SearchSource.JELLYFIN, SearchSource.EMBY, SearchSource.LIVE_TV, SearchSource.ROMM, SearchSource.MOONLIGHT)
+private val LOCAL_SEARCH_SOURCES = setOf(SearchSource.PLEX, SearchSource.JELLYFIN, SearchSource.EMBY, SearchSource.MY_MEDIA, SearchSource.LIVE_TV, SearchSource.ROMM, SearchSource.MOONLIGHT)
 internal fun defaultSearchSources(available: Set<SearchSource>): Set<SearchSource> =
     (available intersect LOCAL_SEARCH_SOURCES).ifEmpty { available }
 internal fun reconcileSearchSources(selected: Set<SearchSource>, previous: Set<SearchSource>, available: Set<SearchSource>): Set<SearchSource> =
@@ -95,6 +95,7 @@ data class SearchUiState(
     val results: List<MediaItem> = emptyList(),
     val jellyfinResults: List<MediaItem> = emptyList(),
     val embyResults: List<MediaItem> = emptyList(),
+    val myMediaResults: List<MediaItem> = emptyList(),
     val trailerResults: List<MediaItem> = emptyList(),
     /** RomM games from the catalog on this device, as game cards (game Home keys). */
     val rommResults: List<MediaItem> = emptyList(),
@@ -115,6 +116,7 @@ data class SearchUiState(
     val plexState: SearchSourceState = SearchSourceState.IDLE,
     val jellyfinState: SearchSourceState = SearchSourceState.IDLE,
     val embyState: SearchSourceState = SearchSourceState.IDLE,
+    val myMediaState: SearchSourceState = SearchSourceState.IDLE,
     val trailerState: SearchSourceState = SearchSourceState.IDLE,
     val rommState: SearchSourceState = SearchSourceState.IDLE,
     val moonlightState: SearchSourceState = SearchSourceState.IDLE,
@@ -134,11 +136,12 @@ data class SearchUiState(
     /** Account that supplied the displayed Spotify results, not the current login. */
     val spotifyResultAccountGeneration: Long? = null,
 ) {
-    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + xResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
+    val resultCount: Int get() = results.size + jellyfinResults.size + embyResults.size + myMediaResults.size + rommResults.size + moonlightResults.size + trailerResults.size + telegramResults.size + xResults.size + youtubeResults.size + spotifyResults.size + radioResults.size + tvheadendResults.size
     val hasResults: Boolean get() = resultCount > 0
     val isSearching: Boolean get() =
         plexState == SearchSourceState.LOADING || jellyfinState == SearchSourceState.LOADING ||
             embyState == SearchSourceState.LOADING || rommState == SearchSourceState.LOADING ||
+            myMediaState == SearchSourceState.LOADING ||
             moonlightState == SearchSourceState.LOADING || trailerState == SearchSourceState.LOADING || telegramState == SearchSourceState.LOADING ||
             xState == SearchSourceState.LOADING ||
             youtubeState == SearchSourceState.LOADING || spotifyState == SearchSourceState.LOADING ||
@@ -154,6 +157,7 @@ class SearchViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val jellyfinRepository: JellyfinRepository,
     private val embyRepository: EmbyRepository,
+    private val myMediaRepository: com.ambient.tv.data.mymedia.MyMediaRepository,
     private val trailerRepository: TmdbTrailerRepository,
     private val preferences: AppPreferences,
     private val browseScopes: com.ambient.tv.data.browse.BrowseScopes,
@@ -193,6 +197,7 @@ class SearchViewModel @Inject constructor(
             if (preferences.isConfigured) add(SearchSource.PLEX)
             if (preferences.isJellyfinConfigured) add(SearchSource.JELLYFIN)
             if (preferences.isEmbyConfigured) add(SearchSource.EMBY)
+            if (myMediaRepository.hasLibraries()) add(SearchSource.MY_MEDIA)
             if (liveTvRegistry.configured().any { liveTvSearchSource(it.source.system) == SearchSource.LIVE_TV }) add(SearchSource.LIVE_TV)
             if (preferences.isRommConfigured) add(SearchSource.ROMM)
             if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences))
@@ -437,14 +442,14 @@ class SearchViewModel @Inject constructor(
         resultFocus.clear()
         return state.copy(
             resultResetRevision = state.resultResetRevision + 1,
-            results = emptyList(), jellyfinResults = emptyList(), embyResults = emptyList(),
+            results = emptyList(), jellyfinResults = emptyList(), embyResults = emptyList(), myMediaResults = emptyList(),
             trailerResults = emptyList(), rommResults = emptyList(), moonlightResults = emptyList(),
             telegramResults = emptyList(), youtubeResults = emptyList(), spotifyResults = emptyList(), radioResults = emptyList(),
             xResults = emptyList(), xCursor = null, xState = SearchSourceState.IDLE,
             spotifyResultAccountGeneration = null,
             tvheadendResults = TvhSearchResults(), hasSearched = false,
             plexState = SearchSourceState.IDLE, jellyfinState = SearchSourceState.IDLE,
-            embyState = SearchSourceState.IDLE, trailerState = SearchSourceState.IDLE,
+            embyState = SearchSourceState.IDLE, trailerState = SearchSourceState.IDLE, myMediaState = SearchSourceState.IDLE,
             rommState = SearchSourceState.IDLE, moonlightState = SearchSourceState.IDLE,
             telegramState = SearchSourceState.IDLE, telegramRetryAfterSeconds = null,
             youtubeState = SearchSourceState.IDLE, spotifyState = SearchSourceState.IDLE, radioState = SearchSourceState.IDLE,
@@ -519,6 +524,7 @@ class SearchViewModel @Inject constructor(
         val plexEnabled = SearchSource.PLEX in enabled
         val jellyfinEnabled = SearchSource.JELLYFIN in enabled
         val embyEnabled = SearchSource.EMBY in enabled
+        val myMediaEnabled = SearchSource.MY_MEDIA in enabled
         val trailersEnabled = SearchSource.TRAILERS in enabled
         val rommEnabled = SearchSource.ROMM in enabled
         val moonlightEnabled = SearchSource.MOONLIGHT in enabled
@@ -549,6 +555,7 @@ class SearchViewModel @Inject constructor(
                 results = if (preserveResults && plexEnabled) it.results else emptyList(),
                 jellyfinResults = if (preserveResults && jellyfinEnabled) it.jellyfinResults else emptyList(),
                 embyResults = if (preserveResults && embyEnabled) it.embyResults else emptyList(),
+                myMediaResults = if (preserveResults && myMediaEnabled) it.myMediaResults else emptyList(),
                 trailerResults = if (preserveResults && trailersEnabled) it.trailerResults else emptyList(),
                 rommResults = if (preserveResults && rommEnabled) it.rommResults else emptyList(),
                 moonlightResults = if (preserveResults && moonlightEnabled) it.moonlightResults else emptyList(),
@@ -566,6 +573,7 @@ class SearchViewModel @Inject constructor(
                 plexState = if (plexEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 jellyfinState = if (jellyfinEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 embyState = if (embyEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
+                myMediaState = if (myMediaEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 trailerState = if (trailersEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 rommState = if (rommEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
                 moonlightState = if (moonlightEnabled) SearchSourceState.LOADING else SearchSourceState.DISABLED,
@@ -652,6 +660,18 @@ class SearchViewModel @Inject constructor(
                     result.fold(
                         onSuccess = { state.copy(embyResults = it, embyState = SearchSourceState.READY) },
                         onFailure = { state.copy(embyState = SearchSourceState.ERROR) },
+                    )
+                }
+            }
+            if (myMediaEnabled) launch {
+                val result = suspendResult {
+                    val keys = myMediaRepository.getLibrarySections().getOrThrow().map { it.key }
+                    myMediaRepository.search(keys, query).getOrThrow()
+                }
+                updateForQuery(query, revision) { state ->
+                    result.fold(
+                        onSuccess = { state.copy(myMediaResults = it, myMediaState = SearchSourceState.READY) },
+                        onFailure = { state.copy(myMediaState = SearchSourceState.ERROR) },
                     )
                 }
             }

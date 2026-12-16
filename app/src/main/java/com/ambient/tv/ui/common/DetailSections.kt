@@ -104,6 +104,7 @@ fun DetailEyebrow(text: String) {
 fun detailMediaSystem(ratingKey: String): MediaSystem = when {
     com.ambient.tv.data.emby.EmbyBackend.owns(ratingKey) -> MediaSystem.EMBY
     com.ambient.tv.data.jellyfin.JellyfinBackend.owns(ratingKey) -> MediaSystem.JELLYFIN
+    com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> MediaSystem.MY_MEDIA
     else -> MediaSystem.PLEX
 }
 

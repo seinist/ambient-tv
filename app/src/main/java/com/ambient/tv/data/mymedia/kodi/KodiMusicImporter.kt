@@ -107,7 +107,7 @@ class KodiMusicImporter @Inject constructor(
                             "title" to (c.text("strTitle") ?: FileNameParser.removeExtension(path.substringAfterLast('/'))).take(300),
                             "artist" to c.text("strArtistDisp")?.take(300),
                             // Kodi packs the disc into the track number (disc * 65536 + track).
-                            "track_no" to c.number("iTrack")?.let { (it and 0xffff).toInt() }?.takeIf { it > 0 },
+                            "track_no" to c.number("iTrack")?.let { (it and 0xffffL).toInt() }?.takeIf { it > 0 },
                             "disc_no" to c.number("iTrack")?.let { (it shr 16).toInt() }?.takeIf { it > 0 },
                             "duration_ms" to c.number("iDuration")?.let { it * 1000 }, "mbid" to c.text("mbid"),
                             "added_at" to (MyMediaDates.parseLocal(c.text("dateAdded")) ?: now)))

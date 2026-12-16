@@ -2344,6 +2344,9 @@ private fun HomeRowAddButtons(
         stringResource(R.string.settings_home_source_emby_recent) to (HomeRowDefinition.SYSTEM_EMBY to "recent"),
         stringResource(R.string.settings_home_source_emby_collections) to (HomeRowDefinition.SYSTEM_EMBY to "collections"),
         stringResource(R.string.settings_home_source_emby_libraries) to (HomeRowDefinition.SYSTEM_EMBY to "libraries"),
+        stringResource(R.string.home_continue_watching) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_CONTINUE),
+        stringResource(R.string.home_recently_added) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_RECENT),
+        stringResource(R.string.home_recently_added_episodes) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_EPISODES),
         *listOf("plex", "jellyfin", "emby").flatMap { system -> listOf("live", "recent_channels").map { key ->
             HomeRowDefinition(system = system, contentKey = key).displayTitle(context) to (system to key)
         } }.toTypedArray(),
@@ -2419,6 +2422,7 @@ private fun HomeRowAddButtons(
     } else {
         // Short per-system groups instead of one mega horizontal row.
         val systemOrder = listOf(HomeRowDefinition.SYSTEM_ALL) + mediaServers + listOf(
+            HomeRowDefinition.SYSTEM_MY_MEDIA,
             HomeRowDefinition.SYSTEM_TVHEADEND,
             HomeRowDefinition.SYSTEM_YOUTUBE,
             HomeRowDefinition.SYSTEM_TELEGRAM,

@@ -94,6 +94,9 @@ internal object CompanionBackupPolicy {
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
             "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
         "credentials" to setOf("gameMetadata", "fanartApiKey"),
+        // Device-local like game folders: its library folders name this device's file sources.
+        // Not part of any companion transfer group, so it stays on the device.
+        "myMedia" to setOf("libraries", "settings", "watched"),
     )
     /**
      * Classified extras the companion does not transfer: RomM pairs every device on its own (QR

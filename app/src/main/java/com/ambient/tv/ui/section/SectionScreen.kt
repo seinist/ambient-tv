@@ -276,6 +276,7 @@ fun SectionScreen(
                 state = state,
                 sectionKey = viewModel.sectionKey,
                 system = when {
+                    com.ambient.tv.data.mymedia.MyMediaKeys.owns(viewModel.sectionKey) -> com.ambient.tv.ui.common.MediaSystem.MY_MEDIA
                     com.ambient.tv.data.emby.EmbyBackend.owns(viewModel.sectionKey) -> com.ambient.tv.ui.common.MediaSystem.EMBY
                     com.ambient.tv.data.jellyfin.JellyfinBackend.owns(viewModel.sectionKey) -> com.ambient.tv.ui.common.MediaSystem.JELLYFIN
                     else -> com.ambient.tv.ui.common.MediaSystem.PLEX

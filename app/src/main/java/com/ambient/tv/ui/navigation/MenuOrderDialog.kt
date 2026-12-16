@@ -165,6 +165,7 @@ internal fun menuOrderSystems(state: SidebarUiState): List<MediaSystem> =
     buildList {
         if (state.dlnaServers.isNotEmpty()) add(MediaSystem.DLNA)
         if (state.filesEnabled) add(MediaSystem.FILES)
+        if (state.myMediaSections.isNotEmpty()) add(MediaSystem.MY_MEDIA)
         if (state.plexEnabled) add(MediaSystem.PLEX)
         if (state.jellyfinEnabled) add(MediaSystem.JELLYFIN)
         if (state.embyEnabled) add(MediaSystem.EMBY)

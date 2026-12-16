@@ -145,7 +145,12 @@ object KodiGameClientMap {
     }
 
     /** Kodi 22 game folder key: the last three path components (reference part C §1.1). */
-    fun folderKey(path: String): String = path.replace('\\', '/').split('/').filter(String::isNotEmpty).takeLast(3).joinToString("/")
+    fun folderKey(path: String): String {
+        val parts = path.replace('\\', '/').split('/').filter(String::isNotEmpty).toMutableList()
+        // A SAF document id ("1234-ABCD:roms") or a drive letter is not part of the key.
+        if (parts.isNotEmpty() && ':' in parts[0]) parts[0] = parts[0].substringAfter(':')
+        return parts.filter(String::isNotEmpty).takeLast(3).joinToString("/")
+    }
 
     /** Kodi 22 game folder name `<file name>_<crc32>` for [path]. */
     fun folderName(path: String): String {

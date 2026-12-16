@@ -22,6 +22,24 @@ internal object MyMediaWatchedMemory {
         }
     }
 
+    /**
+     * After a title was recognized (TMDB, manually): a movie, or a show's episodes, get the
+     * watched state remembered for their ids. Cheap when nothing is remembered.
+     */
+    fun restoreMatched(db: SQLiteDatabase, ownerType: String, ownerId: Long) {
+        if ((db.longValue("SELECT COUNT(*) FROM watched_memory") ?: 0L) == 0L) return
+        when (ownerType) {
+            MyMediaDatabase.MOVIE -> restore(db, ownerType, ownerId, MyMediaWriter.externalIds(db, ownerType, ownerId))
+            MyMediaDatabase.SHOW -> {
+                val tmdb = MyMediaWriter.externalIds(db, ownerType, ownerId)["tmdb"] ?: return
+                db.list("SELECT id, season_no, episode_no FROM episode WHERE show_id=?", args(ownerId)) { Triple(it.getLong(0), it.getInt(1), it.getInt(2)) }
+                    .forEach { (episodeId, season, episode) ->
+                        restore(db, MyMediaDatabase.EPISODE, episodeId, mapOf("tmdb" to episodeKey(tmdb, season, episode)))
+                    }
+            }
+        }
+    }
+
     /** Gives a new entry its remembered watched state; the memory is used up. */
     fun restore(db: SQLiteDatabase, ownerType: String, ownerId: Long, ids: Map<String, String>) {
         for ((provider, value) in ids) {

@@ -263,9 +263,9 @@ class KodiImportViewModel @Inject constructor(
             val volume = (KodiPathMapper.treeRoot(source) ?: access.root(source)).substringBefore(':')
             volume + ":" + (KodiPaths.androidVolume(kodiPath)?.second ?: url?.path).orEmpty().trim('/')
         } else when (url?.scheme) {
-            "smb" -> url.afterShare.trim('/').removePrefix(source.rootPath.trim('/')).trim('/')
+            "smb" -> url?.afterShare.orEmpty().trim('/').removePrefix(source.rootPath.trim('/')).trim('/')
             null -> KodiPaths.androidVolume(kodiPath)?.second.orEmpty().trim('/')
-            else -> url.path.trim('/').removePrefix(source.share.trim('/')).trim('/')
+            else -> url?.path.orEmpty().trim('/').removePrefix(source.share.trim('/')).trim('/')
         }
         mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = KodiPathMapper.Target(source.id, path), reachable = null) else it }) }
         sample()
@@ -306,6 +306,7 @@ class KodiImportViewModel @Inject constructor(
                     runCatching { games.import(analysis, mapper) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 } else null
                 repository.invalidateCaches()
+                if (libraries.libraries().isNotEmpty()) libraries.addDefaultHomeRows()
                 work.start()
                 work.scrapeNow()
                 mutable.update { it.copy(step = KodiStep.RESULT, result = result, musicResult = musicResult, gamesResult = gamesResult, progress = null) }

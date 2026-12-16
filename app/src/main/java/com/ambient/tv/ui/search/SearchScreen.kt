@@ -311,11 +311,11 @@ fun SearchScreen(
                         !uiState.hasSearched -> RecentSearches(uiState.recentSearches, viewModel::useRecentSearch, viewModel::clearRecentSearches)
                         uiState.hasSearched && !uiState.hasResults && !uiState.isSearching ->
                             com.ambient.tv.ui.common.BrowseStatusPanel(
-                                title = stringResource(if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState,
+                                title = stringResource(if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.myMediaState, uiState.rommState, uiState.moonlightState,
                                     uiState.trailerState, uiState.telegramState, uiState.xState, uiState.youtubeState, uiState.spotifyState,
                                     uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL })
                                     R.string.offline_browse_search_unavailable else R.string.search_no_results),
-                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.rommState, uiState.moonlightState, uiState.trailerState, uiState.telegramState, uiState.xState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
+                                body = if (listOf(uiState.plexState, uiState.jellyfinState, uiState.embyState, uiState.myMediaState, uiState.rommState, uiState.moonlightState, uiState.trailerState, uiState.telegramState, uiState.xState, uiState.youtubeState, uiState.spotifyState, uiState.radioState, uiState.tvheadendState).any { it == SearchSourceState.ERROR || it == SearchSourceState.PARTIAL }) {
                                     stringResource(R.string.search_no_results_partial_error)
                                 } else stringResource(R.string.search_no_results_body),
                             )
@@ -385,6 +385,7 @@ private fun searchSourceLabel(source: SearchSource): String = when (source) {
     SearchSource.PLEX -> searchSystemName(MediaSystem.PLEX)
     SearchSource.JELLYFIN -> searchSystemName(MediaSystem.JELLYFIN)
     SearchSource.EMBY -> searchSystemName(MediaSystem.EMBY)
+    SearchSource.MY_MEDIA -> searchSystemName(MediaSystem.MY_MEDIA)
     SearchSource.LIVE_TV -> stringResource(R.string.tvh_live)
     SearchSource.ROMM -> searchSystemName(MediaSystem.ROMM)
     SearchSource.MOONLIGHT -> searchSystemName(MediaSystem.MOONLIGHT)
@@ -452,6 +453,7 @@ private fun SearchRows(
     val plexGroups = remember(state.results) { searchMediaGroups(state.results) }
     val jellyfinGroups = remember(state.jellyfinResults) { searchMediaGroups(state.jellyfinResults) }
     val embyGroups = remember(state.embyResults) { searchMediaGroups(state.embyResults) }
+    val myMediaGroups = remember(state.myMediaResults) { searchMediaGroups(state.myMediaResults) }
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
@@ -464,6 +466,7 @@ private fun SearchRows(
     val firstMediaKey = plexGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: jellyfinGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: embyGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
+        ?: myMediaGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: rommGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: trailerGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
@@ -482,10 +485,10 @@ private fun SearchRows(
     // The outer list spans all provider rows. It can locate the first remaining result even
     // when the row holding focus disappears and its nested LazyRow is no longer composed.
     val focusSlots = remember(
-        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
+        plexGroups, jellyfinGroups, embyGroups, myMediaGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
         channelsBySource, programsBySource, recordingsBySource, state.liveTvSources,
         state.youtubeResults, state.radioResults,
-        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState, state.xState,
+        state.plexState, state.jellyfinState, state.embyState, state.myMediaState, state.rommState, state.trailerState, state.telegramState, state.xState,
         state.tvheadendState, state.youtubeState, state.spotifyState, state.radioState,
     ) { buildList {
         var index = 1 // Result count.
@@ -502,6 +505,7 @@ private fun SearchRows(
         status(state.plexState); mediaGroups(plexGroups, "plex")
         status(state.jellyfinState); mediaGroups(jellyfinGroups, "jellyfin")
         status(state.embyState); mediaGroups(embyGroups, "emby")
+        status(state.myMediaState); mediaGroups(myMediaGroups, "mymedia")
         status(state.rommState); mediaGroups(rommGroups, "romm")
         status(state.moonlightState)
         if (state.moonlightResults.isNotEmpty()) {
@@ -639,6 +643,27 @@ private fun SearchRows(
                 LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
                     itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
                         MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && item.ratingKey == firstMediaKey))
+                    }
+                }
+                }
+                }
+            }
+        }
+        sourceStatusItem("mymedia-status", MediaSystem.MY_MEDIA, state.myMediaState)
+        itemsIndexed(myMediaGroups, key = { _, group -> "mymedia-${group.first}" }) { groupIndex, (titleRes, groupItems) ->
+            Column(modifier = Modifier.bringFocusedContextIntoView(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SearchGroupTitle(MediaSystem.MY_MEDIA, titleRes)
+                val rowKey = "search:mymedia:$titleRes"
+                val keys = remember(groupItems) { groupItems.map { it.ratingKey } }
+                val rowState = rememberBrowseRowState(initialFirstVisibleItemIndex = keys.indexOf(resultFocus.itemKey).coerceAtLeast(0))
+                RegisterRowColumnFocus(rowFocus, rowKey, rowState, keys)
+                BrowseFocusRow(rowKey) {
+                val aheadHandheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+                val (aheadFocus, aheadActive) = com.ambient.tv.ui.common.rememberRowAheadActive(rowState)
+                com.ambient.tv.ui.common.ArtworkAheadScope(rowState, aheadActive, modelAt = { groupItems.getOrNull(it)?.let { item -> com.ambient.tv.ui.common.mediaTileAheadArtwork(item, mediaTileStyle, aheadHandheld) } }) {
+                LazyRow(state = rowState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.containRowFocusExit().then(aheadFocus)) {
+                    itemsIndexed(groupItems, key = { _, it -> it.ratingKey }) { _, item ->
+                        MediaTile(item = item, modifier = Modifier.rowColumnFocusTarget(rowFocus, rowKey, item.ratingKey), style = mediaTileStyle, showDescription = false, onClick = { onItemClick(item.ratingKey) }, onFocused = { onFocused(item) }, requestInitialFocus = (restoreResultFocus && item.ratingKey == focusedKey) || (requestInitialResultFocus && plexGroups.isEmpty() && jellyfinGroups.isEmpty() && embyGroups.isEmpty() && item.ratingKey == firstMediaKey))
                     }
                 }
                 }
@@ -1302,6 +1327,7 @@ private fun SearchList(
     val plexGroups = remember(state.results) { searchMediaGroups(state.results) }
     val jellyfinGroups = remember(state.jellyfinResults) { searchMediaGroups(state.jellyfinResults) }
     val embyGroups = remember(state.embyResults) { searchMediaGroups(state.embyResults) }
+    val myMediaGroups = remember(state.myMediaResults) { searchMediaGroups(state.myMediaResults) }
     val trailerGroups = remember(state.trailerResults) { searchMediaGroups(state.trailerResults) }
     val rommGroups = remember(state.rommResults) { rommSearchGroups(state.rommResults) }
     val telegramGroups = remember(state.telegramResults) { telegramSearchGroups(state.telegramResults) }
@@ -1313,6 +1339,7 @@ private fun SearchList(
     val firstMediaKey = plexGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: jellyfinGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: embyGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
+        ?: myMediaGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: rommGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: trailerGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
         ?: telegramGroups.firstOrNull()?.second?.firstOrNull()?.ratingKey
@@ -1331,10 +1358,10 @@ private fun SearchList(
 
     // Include non-focusable headers/status rows in physical lazy indices.
     val focusSlots = remember(
-        plexGroups, jellyfinGroups, embyGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
+        plexGroups, jellyfinGroups, embyGroups, myMediaGroups, rommGroups, trailerGroups, telegramGroups, xGroups, spotifyGroups,
         channelsBySource, programsBySource, recordingsBySource, state.liveTvSources,
         state.youtubeResults, state.radioResults,
-        state.plexState, state.jellyfinState, state.embyState, state.rommState, state.trailerState, state.telegramState, state.xState,
+        state.plexState, state.jellyfinState, state.embyState, state.myMediaState, state.rommState, state.trailerState, state.telegramState, state.xState,
         state.tvheadendState, state.youtubeState, state.spotifyState, state.radioState,
     ) { buildList {
         var index = 0
@@ -1350,6 +1377,7 @@ private fun SearchList(
         status(state.plexState); mediaGroups(plexGroups)
         status(state.jellyfinState); mediaGroups(jellyfinGroups)
         status(state.embyState); mediaGroups(embyGroups)
+        status(state.myMediaState); mediaGroups(myMediaGroups)
         status(state.rommState); mediaGroups(rommGroups)
         status(state.moonlightState)
         if (state.moonlightResults.isNotEmpty()) {
@@ -1444,6 +1472,19 @@ private fun SearchList(
         embyGroups.forEach { (groupRes, groupItems) ->
             item(key = "emby-list-header:$groupRes") { SearchListGroupHeader(MediaSystem.EMBY, groupRes) }
             items(groupItems, key = { "emby-media:${it.ratingKey}" }) { item ->
+                SearchMediaListItem(
+                    item = item,
+                    onClick = { onItemClick(item.ratingKey) },
+                    onFocused = { onFocused(item) },
+                    requestInitialFocus = item.ratingKey == requestedMediaKey,
+                )
+            }
+        }
+
+        sourceListStatusItem("mymedia-list-status", MediaSystem.MY_MEDIA, state.myMediaState)
+        myMediaGroups.forEach { (groupRes, groupItems) ->
+            item(key = "mymedia-list-header:$groupRes") { SearchListGroupHeader(MediaSystem.MY_MEDIA, groupRes) }
+            items(groupItems, key = { "mymedia-media:${it.ratingKey}" }) { item ->
                 SearchMediaListItem(
                     item = item,
                     onClick = { onItemClick(item.ratingKey) },

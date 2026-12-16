@@ -14,6 +14,8 @@ data class SettingsBackupExtras(
     val connections: ConnectionSettingsExtras? = null,
     /** Present only when the user explicitly includes credentials. Never contains built-in keys. */
     val credentials: CredentialSettingsExtras? = null,
+    /** My Media's libraries, options and watched state (no pictures, no metadata). */
+    val myMedia: com.ambient.tv.data.mymedia.MyMediaBackupData? = null,
 )
 
 @Serializable

@@ -235,6 +235,8 @@ class HomeViewModel @Inject constructor(
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
     private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore,
     private val moonlightCatalog: com.ambient.tv.moonlight.MoonlightCatalogRepository,
+    private val myMedia: dagger.Lazy<com.ambient.tv.data.mymedia.MyMediaRepository>,
+    private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
 ) : ViewModel() {
 
     private val smartTubeEngine get() = smartTubeProvider.get()
@@ -319,6 +321,9 @@ class HomeViewModel @Inject constructor(
     private var moonlightRowsJob: Job? = null
     private var moonlightPrefetchJob: Job? = null
     private var moonlightRowsGeneration = 0
+    /** My Media rows from the local database (never a network call). */
+    private var myMediaRows: List<ContentRowData> = emptyList()
+    private var myMediaRowsJob: Job? = null
     private var gameRowsGeneration = 0
     /** The actual stations behind each displayed Radio Browser Home row. */
     private val radioSourceRows = java.util.concurrent.ConcurrentHashMap<String, List<RadioStation>>()
@@ -769,6 +774,18 @@ class HomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            // Scans, imports and watched marks change the rows; follow them calmly.
+            combine(myMediaDatabase.revision, appPreferences.changes().onStart { emit(Unit) }) { revision, _ ->
+                revision to appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
+            }.distinctUntilChanged().drop(1).collectLatest {
+                delay(1_500)
+                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadMyMediaRows()
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
             combine(moonlightStore.metadataRevisions, moonlightStore.trustRevisions, appPreferences.changes().onStart { emit(Unit) }) { revision, trustRevision, _ ->
                 Triple(revision to trustRevision, appPreferences.moonlightEnabled to appPreferences.moonlightHosts,
                     appPreferences.homeRows.filter { it.enabled &&
@@ -1201,6 +1218,7 @@ class HomeViewModel @Inject constructor(
         if (wanted("radio")) loadRadioRows(forceRefresh = refreshing)
         if (wanted("games")) loadGameRows()
         if (wanted("romm")) loadRommRows()
+        if (wanted("mymedia")) loadMyMediaRows()
         if (wanted("moonlight")) {
             loadMoonlightRows()
             if (!plexOnly && !jellyfinOnly && !embyOnly) prefetchMoonlightCatalogs(refreshing)
@@ -2594,6 +2612,30 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** My Media's continue, recent and episode rows; reloaded after library changes. */
+    private fun loadMyMediaRows() {
+        myMediaRowsJob?.cancel()
+        val definitions = appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
+        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !myMediaDatabase.exists()) {
+            val changed = myMediaRows.isNotEmpty()
+            myMediaRows = emptyList()
+            if (changed && !_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
+            return
+        }
+        myMediaRowsJob = viewModelScope.launch {
+            val rows = try {
+                myMediaHomeRows(context, definitions, myMedia.get(), HOME_ROW_LIMIT)
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (error: Exception) {
+                timber.log.Timber.w(error, "My Media Home rows unavailable")
+                return@launch
+            }
+            if (rows == myMediaRows) return@launch
+            myMediaRows = rows
+            if (!_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
+        }
+    }
+
     /** Saved Sunshine titles, never synchronous network discovery or WOL during Home paint. */
     private fun loadMoonlightRows() {
         val generation = ++moonlightRowsGeneration
@@ -2894,7 +2936,7 @@ class HomeViewModel @Inject constructor(
         val offlineSystems = homeUnavailableSystems()
         publishRowsInternal(
             withAllContinueRow(applyOverviewStyle(rows), homeHiddenSystems(offlineSystems)),
-            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty() || xRows.isNotEmpty(),
+            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || myMediaRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty() || xRows.isNotEmpty(),
             offlineSystems = offlineSystems,
             immediate = immediate,
         )
@@ -3076,8 +3118,8 @@ class HomeViewModel @Inject constructor(
         val combinedRows = visibleMediaRows.filterNot {
             it.id == PHOTO_ROW_ID || it.id.startsWith("trailers.") || it.id.startsWith("radio.") ||
                 it.id.startsWith("youtube.") || it.id.startsWith("telegram.") || it.id.startsWith("x.") || it.id.startsWith("games.") ||
-                it.id.startsWith("romm.") || it.id.startsWith("moonlight.") || it.id == HOME_PROGRAMME_REMINDER_ROW
-        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + youtubeRows + telegramRows + xRows +
+                it.id.startsWith("romm.") || it.id.startsWith("moonlight.") || it.id.startsWith("mymedia.") || it.id == HOME_PROGRAMME_REMINDER_ROW
+        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + myMediaRows + youtubeRows + telegramRows + xRows +
             listOfNotNull(if (!plexOnly && !jellyfinOnly && !embyOnly && programmeReminderStore.homeVisible.value)
                 programmeReminderHomeRow(context, programmeReminderStore.reminders.value) else null)
         val playedRow = trailerPlaybackReturn.source?.takeIf {
@@ -3420,6 +3462,7 @@ class HomeViewModel @Inject constructor(
         moonlightReady = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         telegramReady = appPreferences.telegramEnabled && telegramRepository.available,
         xReady = xReady(),
+        myMediaReady = myMediaDatabase.exists() && myMedia.get().hasLibraries(),
         embyReady = embyOnly || appPreferences.isEmbyConfigured,
         photosReady = photoRepository.hasAnyPhotoSource(),
         trailersReady = appPreferences.trailersEnabled && trailerRepository.configured,

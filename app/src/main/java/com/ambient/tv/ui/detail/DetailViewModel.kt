@@ -97,6 +97,8 @@ class DetailViewModel @Inject constructor(
     val focusScope: String get() = playbackAvailability.mediaIdentity(ratingKey)
     val reconnectSources: Set<String> = setOf(when {
         FileKeys.owns(ratingKey) -> runCatching { "files:${FileKeys.parse(ratingKey).first}" }.getOrDefault("files")
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) ->
+            com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.sourceOf(ratingKey)?.let { "files:$it" } ?: "mymedia"
         com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> runCatching {
             "dlna:${com.ambient.tv.data.dlna.DlnaKeys.parse(ratingKey).first}"
         }.getOrDefault("dlna")
@@ -536,6 +538,7 @@ class DetailViewModel @Inject constructor(
 
     private fun themeMusicEnabled(): Boolean = when {
         FileKeys.owns(ratingKey) -> false
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> false
         EmbyBackend.owns(ratingKey) -> appPreferences.embyThemeMusicEnabled
         JellyfinBackend.owns(ratingKey) -> appPreferences.jellyfinThemeMusicEnabled
         else -> appPreferences.plexThemeMusicEnabled
@@ -657,6 +660,7 @@ class DetailViewModel @Inject constructor(
 
     private fun detailSystem(): String = when {
         com.ambient.tv.data.files.FileKeys.owns(ratingKey) -> "files"
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> "mymedia"
         com.ambient.tv.data.jellyfin.JellyfinBackend.owns(ratingKey) -> "jellyfin"
         com.ambient.tv.data.emby.EmbyBackend.owns(ratingKey) -> "emby"
         com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> "dlna"
