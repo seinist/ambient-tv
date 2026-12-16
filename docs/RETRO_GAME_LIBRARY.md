@@ -25,7 +25,7 @@ per folder; no actual files or access grants are changed.
 - An optional Home editor group adds the cached All, Favorites and Recent rows.
   Home does not scan or wake network servers. Selecting a game launches Libretro
   with its explicit system ID, or opens Games for an offline manual wake.
-- Each of the 31 systems has a distinct, original Android VectorDrawable:
+- Each registered system has a distinct, original Android VectorDrawable:
   `app/src/main/res/drawable/game_system_<system_id>.xml`. Use
   `GameSystemIcons.drawable(id)` everywhere. They have a shared 64×64 drawing
   grid, round linecaps, neutral tintable strokes and hardware-first silhouettes.

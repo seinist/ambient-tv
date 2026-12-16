@@ -411,7 +411,7 @@ Einstellungen › Systeme & Konten › **IPTV**: beliebig viele M3U-Wiedergabeli
 
 ### 4.11 Monogram (Telegram-Medien)
 
-**Verfügbarkeit:** Monogram ist in regulären Release-APKs enthalten, muss aber mit eigenen Telegram-API-Zugangsdaten aktiviert werden. Entwickler-/Debug-Builds können es auslassen. Die Integration steht unter GPL-3.0-only; siehe [Einrichtung](../README.de.md#monogram-einrichten-telegram-medien) und [technische Integrationsdoku](monogram-integration.md). Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
+**Verfügbarkeit:** Full-Releases liefern Monogram mit. Bei Modular installierst du zuerst die Monogram-Systembibliothek. Monogram muss mit eigenen Telegram-API-Zugangsdaten aktiviert werden. Entwickler-/Debug-Builds können es auslassen. Die Integration steht unter GPL-3.0-only; siehe [Einrichtung](../README.de.md#monogram-einrichten-telegram-medien) und [technische Integrationsdoku](monogram-integration.md). Die Wiedergabekompatibilität hängt vom Renderer, Medienformat und Gerät ab.
 
 | Einstellung | Optionen / Werte | Standard | Geräte | Beschreibung |
 | --- | --- | --- | --- | --- |
@@ -473,6 +473,10 @@ Spiele von einem PC mit Sunshine (oder einem kompatiblen Host) über die eingeba
 | Startfehler | Ein abgelehnter Start (etwa kein Display oder Encoder am Host) oder ein verlorener Host wird erklärt statt mit einem nackten Fehlercode. |
 
 Controller, Tastatur und Maus werden an den Host weitergegeben. Technische Hinweise: [MOONLIGHT_INTEGRATION.md](MOONLIGHT_INTEGRATION.md).
+
+### 4.14 X
+
+X zeigt Videos, GIFs und Fotos aus dem eigenen Konto im Lesemodus. Die Medien können in Startseitenreihen und der Suche erscheinen. Vor der Anmeldung zeigt die App einen Hinweis zum inoffiziellen Zugriff und möglichen Kontoeinschränkungen. Siehe [Einrichtung und Funktionsumfang](x-integration.md).
 
 ## 5. Geräte & Netzwerk
 
@@ -1026,7 +1030,7 @@ Unter **App & Daten › Sicherung**:
 - **Ohne Zugangsdaten exportieren** (Standard): keine Plex-Tokens, kein TVHeadend-Passwort; Dateiquellen-Passwörter nur bei Export mit Zugangsdaten. Vor dem Speichern kann optional ein Passwort gesetzt werden (zweimal einzugeben, Anzeigen/Verbergen); leer lassen ergibt wie bisher eine unverschlüsselte JSON-Datei
 - **Mit Zugangsdaten exportieren:** nur bei Bedarf; die Datei wird mit einer Passphrase (mindestens 8 Zeichen, AES-256-GCM, PBKDF2) verschlüsselt, die beim Import abgefragt wird. Ohne Passphrase ist das Backup nicht wiederherstellbar. Die Übertragung per Companion bleibt TLS-geschützt.
 - Verschlüsselte Dateien sind ein kleiner JSON-Umschlag (`"format":"ambient-tv-encrypted-backup"`, Version 1, PBKDF2-HMAC-SHA256 mit 310 000 Iterationen, zufälliges 16-Byte-Salt und 12-Byte-IV, AES-256-GCM). Der Import erkennt unverschlüsselte und verschlüsselte Dateien automatisch und fragt nach dem Passwort; bei falschem Passwort oder beschädigter Datei erscheint ein Hinweis und der Dialog bleibt für einen neuen Versuch offen.
-- Import stellt Einstellungen und Serverprofile wieder her (Schema bis aktuell **80**), einschließlich Wetter-Orten, Anzeigeschaltern und getrennt gewählten Radar-/Satellitendiensten
+- Import stellt Einstellungen und Serverprofile wieder her (Schema bis aktuell **87**), einschließlich Wetter-Orten, Anzeigeschaltern und getrennt gewählten Radar-/Satellitendiensten
 - Monogram-Aktivierung, sechs Menü-/TV-Chips, Home-Reihen und Ansichtsmodi sind im normalen Backup enthalten; Telegram-API-ID/Hash nur im passwortverschlüsselten Export **mit Zugangsdaten**. Native Telegram-Anmeldung/2FA, Sitzungen und private Medien bleiben auf dem Gerät; auf neuen Geräten neu anmelden.
 - IPTV-Wiedergabelisten sowie OpenSubtitles-Schlüssel und -Konto sind nur in Backups **mit Zugangsdaten** enthalten (Listen-Adressen enthalten oft das Anbieterkonto); ein Backup ohne Zugangsdaten lässt die vorhandenen auf dem Gerät unverändert. Timeshift-Größe, Timeshift-/Direktaufnahme-Schalter (ab Schema 59), Erinnerungs-Vorlauf und automatisches Umschalten bei Erinnerungen werden gesichert; geplante Erinnerungen bleiben auf dem Gerät.
 - Dateiquellen und WOL werden gesichert; **lokale Ordner-Berechtigungen (SAF) sind nicht übertragbar** und müssen auf dem neuen Gerät erneut erteilt werden
@@ -1123,6 +1127,8 @@ Unit-Tests liegen unter `app/src/test/`. Technische Testverfahren sind in der [E
 ---
 
 ### 14.5 Releases und Versionierung
+
+Full und Modular haben eigene APK-Dateinamen und Update-Manifeste. Bibliotheken für Modular werden unter **Einstellungen → Systeme → Systembibliotheken** installiert und nach einem Neustart geladen. Der Bereich **Updates** im Netzwerk-Panel bündelt die verfügbaren Aktualisierungen. Siehe [APK-Updates](app-updates.md) und [Systembibliotheken](system-modules.md#updates-all-downloadable-parts).
 
 Ein gepushter `v*`-Tag startet `.github/workflows/release.yml`: MPV wird nativ über `build.sh` gebaut, dazu die vier signierten Release-APKs (`arm64`, `armv7`, `x86`, `x86_64`) und die Debug-APKs (`…-debug.apk`); alle landen zusammen mit `SHA256SUMS.txt` in einem GitHub-Release. Tags mit `alpha`, `beta` oder `rc` werden als Vorabversion markiert.
 

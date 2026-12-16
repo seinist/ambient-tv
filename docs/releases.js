@@ -58,17 +58,31 @@
     if (previous) links.append(link(lang === "de" ? "Änderungen zum vorherigen Release" : "Compare with previous release", github + "/compare/" + encodeURIComponent(previous.tag_name) + "..." + encodeURIComponent(r.tag_name)));
     // The full asset list can be very large for cores; the canonical release
     // link always exposes it, even when the API's embedded list is truncated.
+    const variants = new Map([
+      ["Full", element("div", undefined, "release-links")],
+      ["Modular", element("div", undefined, "release-links")]
+    ]);
     for (const asset of r.assets || []) {
-      if (!/(\.apk$|^shader-pack\.zip$|^manifest\.json$|^update\.json$|^ambient-tv-lang-[A-Za-z-]+\.zip$|^lang-packs\.json$)/.test(asset.name)) continue;
+      if (!/(\.apk$|^shader-pack\.zip$|^manifest\.json$|^update(?:-modular)?\.json$|^ambient-tv-lang-[A-Za-z-]+\.zip$|^lang-packs\.json$)/.test(asset.name)) continue;
       if (typeof asset.browser_download_url !== "string" || !asset.browser_download_url.startsWith(github + "/releases/download/")) continue;
-      links.append(link(t("download") + ": " + asset.name, asset.browser_download_url));
+      const action = link(t("download") + ": " + asset.name, asset.browser_download_url);
+      if (type(r.tag_name) === "app" && (/\.apk$/.test(asset.name) || /^update(?:-modular)?\.json$/.test(asset.name))) {
+        const variant = /^(ambient-tv-modular-|update-modular\.json$)/.test(asset.name) ? "Modular" : "Full";
+        variants.get(variant).append(action);
+      } else {
+        links.append(action);
+      }
     }
     box.append(links);
+    for (const [variant, downloads] of variants) {
+      if (downloads.childElementCount) box.append(element("p", variant, "release-meta"), downloads);
+    }
     return box;
   }
   function group(key, channelKeys) {
     const outer = element("details", undefined, "release-group");
     outer.dataset.key = key;
+    outer.id = key;
     outer.append(element("summary", t(key)));
     for (const k of channelKeys) {
       const items = releases.filter(r => type(r.tag_name) === k);
@@ -91,6 +105,7 @@
     $("release-retry").hidden = !["error", "partial"].includes(status);
     const root = $("release-groups");
     const open = new Set([...root.querySelectorAll("details[open]")].map(node=>node.dataset.key));
+    if (location.hash === "#app") open.add("app");
     root.replaceChildren();
     if (releases.length || !status) {
       root.append(group("app", ["app"]), group("cores", ["baseline","optimized","a57"]), group("shaders", ["shaders"]), group("languages", ["languages"]));

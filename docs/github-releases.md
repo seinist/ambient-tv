@@ -50,10 +50,25 @@ CI erhöht den Versionscode nicht automatisch und schreibt keine Versionsdateien
 Bei erneutem Lauf für einen bereits bestehenden Release wird dieser nicht überschrieben;
 die neu gebauten Dateien bleiben im Actions-Artefakt verfügbar.
 
+### Full und Modular gemeinsam veröffentlichen
+
+Nach Merge und Geräteprüfung **Build release** manuell auf `main` starten.
+`paired_release=true` auswählen und `module_candidate` auf `none` lassen.
+Vorher prüfen, dass die benötigten Systembibliotheken für die angebotenen ABIs
+über den signierten Modulkanal verfügbar sind.
+
+Der Workflow baut vier `ambient-tv-full-*.apk` und vier
+`ambient-tv-modular-*.apk` mit derselben App-ID, Signatur und Version. Er prüft
+die gemeinsamen nativen Dateien, lädt `update.json` für Full sowie
+`update-modular.json` für Modular hoch und erstellt einen gemeinsamen Entwurf.
+Die Moonlight-Quellen gehören bei diesem Lauf ebenfalls zu den Release-Dateien.
+Nach erfolgreichem Lauf im Entwurf die APKs, beide Manifeste und die Quellen
+prüfen, dann veröffentlichen.
+
 Alternativ startet ein gepushter Tag wie `v1.0.274-beta` den Build. Dabei wird die
 Version aus dem Tag und der Code aus der committed `version.properties` verwendet.
 Vor dem Taggen den passenden, erhöhten Code committen. Der Entwurf verwendet den
-gepushten Tag; auch hier bestimmt allein `build.sh` die APK-Dateinamen.
+gepushten Tag und enthält Full. Auch hier bestimmt `build.sh` die APK-Dateinamen.
 
 Der vollständige native Build kann lange dauern und viel Speicherplatz benötigen.
 Der Workflow hat ein Zeitlimit von sechs Stunden. Ein erfolgreicher lokaler
@@ -87,7 +102,8 @@ werden sie unter Einstellungen → Systeme → Systembibliotheken → Aus Datei 
 Die öffentliche Übersicht unter [Releases](releases.html) zeigt App, Libretro-Cores
 (Standard, Optimized, Optimized Cortex-A57), Shader-Pakete und Sprachpakete getrennt an.
 Sie liest veröffentlichte Releases direkt aus der GitHub-API, ignoriert Entwürfe
-und bietet bei API-Fehlern einen Link zur nativen Release-Seite.
+und bietet bei API-Fehlern einen Link zur nativen Release-Seite. App-Releases
+zeigen Full- und Modular-Downloads mit dem jeweils passenden Manifest.
 
 Neue Release-Notes werden aus dem letzten veröffentlichten Vorgänger desselben
 Kanals erzeugt, dessen Tag ein Vorfahr des tatsächlich gebauten Commits ist.
