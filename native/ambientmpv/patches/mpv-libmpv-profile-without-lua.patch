@@ -1,0 +1,39 @@
+diff --git a/etc/builtin.conf b/etc/builtin.conf
+index 0274593..c96a186 100644
+--- a/etc/builtin.conf
++++ b/etc/builtin.conf
+@@ -23,13 +23,12 @@ config=no
+ idle=yes
+ terminal=no
+ input-terminal=no
+-osc=no
+ input-default-bindings=no
+ input-vo-keyboard=no
+ # macOS global input hooks
+ input-media-keys=no
+ media-controls=no
+-script-opt=select-populate_menu_data=no
++# Ambient TV: libmpv is built without Lua; its built-in scripts and their options do not exist.
+ 
+ [encoding]
+ vo=lavc
+@@ -39,7 +38,6 @@ force-window=no
+ gapless-audio=yes
+ resume-playback=no
+ load-scripts=no
+-osc=no
+ framedrop=no
+ 
+ [fast]
+@@ -85,11 +83,6 @@ zimg-dither=no
+ osd-border-style=background-box
+ osd-outline-size=0
+ osd-shadow-offset=4
+-script-opt=console-border_size=0
+-script-opt=console-corner_radius=0
+-script-opt=context_menu-padding_y=0
+-script-opt=context_menu-corner_radius=0
+-script-opt=stats-border_size=0
+ 
+ [sub-box]
+ sub-border-style=background-box
