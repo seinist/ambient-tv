@@ -773,7 +773,7 @@ class AppPreferences @Inject constructor(
             val raw = prefs.getString(KEY_HOME_ROWS, null) ?: return legacyHomeRows()
             val rows = runCatching { decodeCached(KEY_HOME_ROWS, raw) { json.decodeFromString<List<HomeRowDefinition>>(it) } }
                 .getOrDefault(legacyHomeRows())
-                .filter { it.system in HOME_SYSTEMS && it.displayMode in HomeRowDefinition.DISPLAY_MODES }
+                .filter(::homeRowSupported)
                 .distinctBy { it.system to it.contentKey }
             if (prefs.getBoolean(KEY_HOME_ROWS_DEFAULT_POSTER, false)) return rows
             val migrated = rows.withDefaultPosterCards()
@@ -785,10 +785,13 @@ class AppPreferences @Inject constructor(
         }
         set(value) = prefs.edit {
             putBoolean(KEY_HOME_ROWS_DEFAULT_POSTER, true)
-            putString(KEY_HOME_ROWS, json.encodeToString(value.filter {
-                it.system in HOME_SYSTEMS && it.displayMode in HomeRowDefinition.DISPLAY_MODES
-            }.distinctBy { it.system to it.contentKey }))
+            putString(KEY_HOME_ROWS, json.encodeToString(value.filter(::homeRowSupported).distinctBy { it.system to it.contentKey }))
         }
+
+    /** A row this version can show; X's former bookmark and like rows are dropped. */
+    private fun homeRowSupported(row: HomeRowDefinition): Boolean =
+        row.system in HOME_SYSTEMS && row.displayMode in HomeRowDefinition.DISPLAY_MODES &&
+            (row.system != HomeRowDefinition.SYSTEM_X || row.contentKey in HomeRowDefinition.X_ROW_KEYS)
 
     fun resetHomeRowsToLegacy() = prefs.edit { remove(KEY_HOME_ROWS) }
 

@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Подписки</string>
     <string name="x_section_for_you">Для вас</string>
-    <string name="x_section_bookmarks">Закладки</string>
-    <string name="x_section_likes">Нравится</string>
+    <string name="x_section_videos">Видео</string>
     <string name="x_section_accounts">Аккаунты</string>
     <string name="x_unofficial_notice">Неофициальный клиент. Ambient TV читает X так же, как сайт x.com, с сеансом вашего аккаунта. X этого не разрешает; используемый аккаунт может быть ограничен или заблокирован. Рекомендуется второй аккаунт. Ambient TV только читает: никогда не публикует, не лайкает и не подписывается.</string>
     <string name="settings_x_enable">Показывать X</string>
-    <string name="settings_x_enable_hint">Видео и GIF из подписок, закладок и отметок «Нравится»</string>
+    <string name="settings_x_enable_hint">Видео и GIF из ленты «Для вас» и подписок</string>
     <string name="settings_page_x_hint">Видео из X как медиатека</string>
     <string name="x_account">Аккаунт X</string>
     <string name="x_signed_in_as">Вход выполнен как %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">Сейчас X не предоставляет здесь этот список.</string>
     <string name="x_empty">Здесь пока нет видео</string>
     <string name="x_load_more">Загрузить ещё</string>
-    <string name="setup_desc_x">Видео и GIF из X: подписки, закладки, «Нравится» и аккаунты. Неофициально, только чтение.</string>
+    <string name="setup_desc_x">Видео и GIF из X: для вас, подписки, видео и аккаунты. Неофициально, только чтение.</string>
     <string name="x_post_text">Пост</string>
     <string name="x_qr_sign_in">Войти с телефона</string>
     <string name="x_sign_in_on_device">Войти на ТВ</string>
