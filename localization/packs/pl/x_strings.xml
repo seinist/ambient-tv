@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Obserwowani</string>
     <string name="x_section_for_you">Dla ciebie</string>
-    <string name="x_section_bookmarks">Zakładki</string>
-    <string name="x_section_likes">Polubienia</string>
+    <string name="x_section_videos">Filmy wideo</string>
     <string name="x_section_accounts">Konta</string>
     <string name="x_unofficial_notice">Nieoficjalny klient. Ambient TV odczytuje X tak jak strona x.com, z sesją twojego konta. X na to nie zezwala; używane konto może zostać ograniczone lub zawieszone. Zalecane jest drugie konto. Ambient TV tylko odczytuje: nigdy nie publikuje, nie lajkuje ani nie obserwuje.</string>
     <string name="settings_x_enable">Pokaż X</string>
-    <string name="settings_x_enable_hint">Filmy i GIF-y z obserwowanych kont, zakładek i polubień</string>
+    <string name="settings_x_enable_hint">Filmy i GIF-y z sekcji Dla ciebie i z obserwowanych kont</string>
     <string name="settings_page_x_hint">Filmy z X jako biblioteka multimediów</string>
     <string name="x_account">Konto X</string>
     <string name="x_signed_in_as">Zalogowano jako %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X obecnie nie udostępnia tu tej listy.</string>
     <string name="x_empty">Brak jeszcze filmów</string>
     <string name="x_load_more">Wczytaj więcej</string>
-    <string name="setup_desc_x">Filmy i GIF-y z X: obserwowani, zakładki, polubienia i konta. Nieoficjalnie, tylko odczyt.</string>
+    <string name="setup_desc_x">Filmy i GIF-y z X: dla ciebie, obserwowani, filmy wideo i konta. Nieoficjalnie, tylko odczyt.</string>
     <string name="x_post_text">Wpis</string>
     <string name="x_qr_sign_in">Zaloguj telefonem</string>
     <string name="x_sign_in_on_device">Zaloguj na TV</string>

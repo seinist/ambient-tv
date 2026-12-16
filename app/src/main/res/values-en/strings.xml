@@ -1037,6 +1037,7 @@
     <string name="notice_failed_reason">Failed: %1$s</string>
     <string name="notice_login_failed_reason">Sign-in failed: %1$s</string>
     <string name="notice_unreachable_reason">Not reachable: %1$s</string>
+    <string name="notice_service_not_ready_reason">Running but not ready yet: %1$s</string>
     <string name="notice_home_rows_failed_reason">Some rows could not be loaded: %1$s</string>
     <string name="tvh_test_auth">Login rejected (HTTP %1$s). Check user name and password; in TVHeadend the user needs access to the web interface/API.</string>
     <string name="tvh_test_http">TVHeadend answered with HTTP %1$s. Check the address and path.</string>
@@ -1230,7 +1231,7 @@
     <string name="image_media3_device_bypass">Picture effects are off here so the video does not freeze.</string>
     <string name="image_filters_sparsam_hint">Off in saver mode.</string>
     <string name="image_media3_active">SDR effects enabled</string>
-    <string name="image_vlc_fallback">Software filters could not be enabled. Playback continues without them.</string>
+    <string name="image_vlc_fallback">Software filters failed to start – playing without them.</string>
     <string name="audio_profile">Audio profile</string>
     <string name="audio_profile_auto">Auto (current output)</string>
     <string name="audio_profile_active">Current output: %1$s</string>
@@ -2096,14 +2097,14 @@
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Quick picks</string>
     <string name="settings_performance_auto_low_end">Auto (Low power)</string>
-    <string name="image_sparsam_auto_low_end">Low performance is active (Auto: this device was detected as low-end). Untouched defaults run cheap (bilinear scaling, no deband); whatever you choose is applied. Motion interpolation stays off.</string>
-    <string name="image_sparsam_override">Low performance mode is active. Untouched defaults run cheap (bilinear scaling, no deband); whatever you choose is applied. Motion interpolation stays off.</string>
-    <string name="image_svp_needs_maximum">Motion interpolation (SVP) needs Maximum playback performance, or Auto on a device that is not low-end.</string>
+    <string name="image_sparsam_auto_low_end">Performance “Low” is on (low-end device): defaults simplified, no motion interpolation. Your own choices apply.</string>
+    <string name="image_sparsam_override">Performance “Low” is on: defaults simplified, no motion interpolation. Your own choices apply.</string>
+    <string name="image_svp_needs_maximum">SVP needs “Maximum performance”.</string>
     <string name="image_sparsam_switch_balanced">Set playback performance to Balanced</string>
     <string name="image_sparsam_switch_maximum">Set playback performance to Maximum</string>
     <string name="image_sparsam_locked_row">%1$s stays at %2$s. Another value applies at once.</string>
     <string name="image_upscaler_not_needed_native">Upscaler: not needed – the video is shown 1:1 at this output resolution.</string>
-    <string name="image_upscaler_not_needed_downscale">Upscaler: not needed – the video is larger than the output and is downscaled.</string>
+    <string name="image_upscaler_not_needed_downscale">No upscaling needed – the video is scaled down.</string>
     <string name="player_output_sparsam_gpu">Low power: simple scaling, no filters or motion smoothing.</string>
     <string name="sdr_reference_white">SDR brightness (reference white)</string>
     <string name="sdr_reference_white_auto">Auto (203 nits)</string>

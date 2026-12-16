@@ -2,6 +2,11 @@ package com.ambient.tv.ui.youtube
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.HdrOn
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.LowPriority
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,6 +25,8 @@ internal data class YouTubeQualityField(
     val label: String,
     val selected: String,
     val options: List<Pair<String, String>>,
+    /** Leading mark in the player panel, beside its entry rows. */
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     val update: (YouTubeVideoPreset, String) -> YouTubeVideoPreset,
 )
 
@@ -37,19 +44,19 @@ internal fun youtubeQualityFields(profile: YouTubeVideoPreset): List<YouTubeQual
     val priorities = listOf("resolution" to stringResource(R.string.youtube_quality_priority_resolution),
         "fps" to stringResource(R.string.youtube_quality_priority_fps))
     return listOf(
-        YouTubeQualityField(stringResource(R.string.youtube_quality_resolution), profile.height.toString(), resolution) { p, key ->
+        YouTubeQualityField(stringResource(R.string.youtube_quality_resolution), profile.height.toString(), resolution, icon = Icons.Filled.HighQuality) { p, key ->
             p.copy(height = key.toInt())
         },
-        YouTubeQualityField(stringResource(R.string.youtube_quality_frame_rate), youtubeFpsValue(profile.frameRate) ?: "0", rates) { p, key ->
+        YouTubeQualityField(stringResource(R.string.youtube_quality_frame_rate), youtubeFpsValue(profile.frameRate) ?: "0", rates, icon = Icons.Filled.SlowMotionVideo) { p, key ->
             p.withRate(key.toDouble())
         },
-        YouTubeQualityField(stringResource(R.string.youtube_quality_codec), profile.family, families) { p, key ->
+        YouTubeQualityField(stringResource(R.string.youtube_quality_codec), profile.family, families, icon = Icons.Filled.Memory) { p, key ->
             p.copy(family = key)
         },
-        YouTubeQualityField(stringResource(R.string.youtube_quality_dynamic_range), profile.dynamicRange, ranges) { p, key ->
+        YouTubeQualityField(stringResource(R.string.youtube_quality_dynamic_range), profile.dynamicRange, ranges, icon = Icons.Filled.HdrOn) { p, key ->
             p.copy(dynamicRange = key)
         },
-        YouTubeQualityField(stringResource(R.string.youtube_quality_priority), if (profile.preferFps) "fps" else "resolution", priorities) { p, key ->
+        YouTubeQualityField(stringResource(R.string.youtube_quality_priority), if (profile.preferFps) "fps" else "resolution", priorities, icon = Icons.Filled.LowPriority) { p, key ->
             p.copy(preferFps = key == "fps")
         },
     )
@@ -64,6 +71,7 @@ internal fun YouTubeDesiredQualityControls(preferences: AppPreferences) {
     RightPanelSectionTitle(stringResource(R.string.youtube_quality_future_videos))
     youtubeQualityFields(profile).forEachIndexed { index, field ->
         PlayerDropUpSelector(
+            icon = field.icon,
             label = field.label,
             value = field.options.firstOrNull { it.first == field.selected }?.second ?: stringResource(R.string.player_automatic),
             options = field.options,

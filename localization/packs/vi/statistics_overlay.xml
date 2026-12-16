@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI chấp nhận</string>
     <string name="statistics_wsi_acquire">Không lấy được WSI</string>
     <string name="statistics_wsi_rejected">WSI từ chối</string>
+    <string name="statistics_active_processing">Xử lý đang hoạt động</string>
+    <string name="statistics_graph_markers">Dấu thay đổi</string>
+    <string name="statistics_marker_off">%1$s tắt</string>
 </resources>

@@ -96,4 +96,7 @@
     <string name="statistics_group_playback">Playback</string>
     <string name="statistics_group_game">Gaming</string>
     <string name="statistics_group_system">System &amp; hardware</string>
+    <string name="statistics_active_processing">Active processing</string>
+    <string name="statistics_graph_markers">Change markers</string>
+    <string name="statistics_marker_off">%1$s off</string>
 </resources>

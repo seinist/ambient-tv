@@ -959,6 +959,8 @@ class TelegramRepository @Inject constructor(
         return lanes
     }
 
+    private val thumbnailStats = MonogramThumbnailStats()
+
     /** One download per card, shared by the prefetch and the card's own image request. */
     private class ThumbnailLoad(val deferred: kotlinx.coroutines.Deferred<String?>, var waiters: Int,
         val priority: TelegramTransferPriority)
@@ -1075,6 +1077,7 @@ class TelegramRepository @Inject constructor(
             selected.cachedThumbnail(chatId, messageId, target)?.let { return it.takeIf { valid() } }
             val key = "$generation:$chatId:$messageId:$revision:$target"
             if (thumbnailMisses.isRecent(key)) return null
+            val queuedAt = android.os.SystemClock.elapsedRealtime()
             if (!priority.foreground) awaitInteractiveIdle(priority)
             // Speculative viewport images do not take native slots while playback, gaming
             // or input owns the budget. A real card joining the flight bypasses this wait.
@@ -1090,7 +1093,15 @@ class TelegramRepository @Inject constructor(
                         retry = true
                         null
                     } else {
-                        val image = selected.thumbnail(chatId, messageId, priority, target)
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        val image = try {
+                            selected.thumbnail(chatId, messageId, priority, target)
+                        } catch (failure: Exception) {
+                            if (failure !is kotlinx.coroutines.CancellationException)
+                                thumbnailStats.failed(target, priority.foreground, queuedAt, started, failure)
+                            throw failure
+                        }
+                        thumbnailStats.loaded(target, priority.foreground, queuedAt, started, image != null)
                         // Only ordinary misses, never deferred/cancelled work, are cached.
                         if (image == null && valid()) thumbnailMisses.record(key)
                         image

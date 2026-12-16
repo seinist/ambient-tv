@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Automatisch werkt nu direct, omdat hier niets de GPU nodig heeft: geen upscalers, filters, SVP of vloeiing. Kies OpenGL of Vulkan om ze te gebruiken.</string>
+    <string name="mpv_auto_direct_no_gpu">Automatisch gebruikt Direct: niets heeft de GPU nodig. Voor filters, upscalers, SVP of vloeiend maken: OpenGL of Vulkan.</string>
     <string name="mpv_direct_no_gpu">Directe uitvoer: geen upscalers, filters, SVP of vloeiing. Kies OpenGL of Vulkan om ze te gebruiken.</string>
-    <string name="mpv_direct_no_gpu_width">Directe uitvoer komt uit de opgeslagen instellingen voor alle %1$s-video\'s: geen upscalers, filters, SVP of vloeiing. Kies daar OpenGL of Vulkan en sla op, of verwijder de instellingen.</string>
+    <string name="mpv_direct_no_gpu_width">Direct komt uit het profiel ‘Alle %1$s-video’s’ – zonder filters, upscalers, SVP en vloeiend maken.</string>
     <string name="width_profiles_active">Deze resolutie heeft eigen opgeslagen instellingen; die gaan voor de algemene.</string>
     <string name="width_profiles_audio_inherits">Gebruikt de algemene audio-instellingen tot je hier iets wijzigt.</string>
     <string name="width_profiles_hint">Eigen standaarden voor alle video\'s van één resolutie (bibliotheek en web). Ze gaan voor de algemene instellingen; toegepast bij de volgende start.</string>

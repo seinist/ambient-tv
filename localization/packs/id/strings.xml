@@ -700,12 +700,12 @@
     <string name="settings_home_radio_facet_none">Tidak ada entri yang tersedia.</string>
     <string name="settings_home_radio_facet_pick">Radio Browser: pilih %1$s</string>
     <string name="settings_home_remove">Hapus</string>
-    <string name="image_sparsam_override">Mode kinerja rendah aktif. Nilai bawaan yang tidak diubah berjalan ringan (penskalaan bilinear, tanpa debanding); apa pun yang Anda pilih tetap diterapkan. Interpolasi gerakan tetap nonaktif.</string>
+    <string name="image_sparsam_override">Hemat aktif: bawaan disederhanakan, tanpa bingkai antara. Pilihanmu sendiri tetap berlaku.</string>
     <string name="image_sparsam_switch_balanced">Atur kinerja pemutaran ke Seimbang</string>
     <string name="image_sparsam_switch_maximum">Atur kinerja pemutaran ke Maksimum</string>
     <string name="image_strong">Kuat</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Interpolasi gerakan (SVP) memerlukan kinerja pemutaran Maksimum, atau Otomatis pada perangkat yang bukan kelas bawah.</string>
+    <string name="image_svp_needs_maximum">SVP butuh “Performa maksimum”.</string>
     <string name="image_tonemap">Pemetaan nada HDR</string>
     <string name="image_tonemap_auto">Otomatis</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standar, seimbang)</string>
@@ -713,10 +713,10 @@
     <string name="image_tonemap_hable">Hable (kontras filmis)</string>
     <string name="image_tonemap_mobius">Möbius (mempertahankan nada tengah)</string>
     <string name="image_tonemap_reinhard">Reinhard (lembut, lebih terang)</string>
-    <string name="image_upscaler_not_needed_downscale">Peningkat skala: tidak diperlukan – video lebih besar dari keluaran dan diperkecil.</string>
+    <string name="image_upscaler_not_needed_downscale">Tidak perlu diperbesar – video diperkecil.</string>
     <string name="image_upscaler_not_needed_native">Peningkat skala: tidak diperlukan – video ditampilkan 1:1 pada resolusi keluaran ini.</string>
     <string name="image_vlc_cpu_hint">Memulai ulang pemutaran. Mungkin tersendat.</string>
-    <string name="image_vlc_fallback">Filter perangkat lunak tidak dapat diaktifkan. Pemutaran berlanjut tanpa filter tersebut.</string>
+    <string name="image_vlc_fallback">Filter perangkat lunak gagal dimulai – diputar tanpanya.</string>
     <string name="image_vlc_hardware">Perangkat keras · standar</string>
     <string name="image_vlc_scaler_hint">Tidak berpengaruh untuk semua video.</string>
     <string name="image_vlc_software">Filter perangkat lunak · SDR</string>
@@ -1656,6 +1656,7 @@
     <string name="notice_playback_performance">Pemutaran: %1$s</string>
     <string name="notice_ui_performance">Antarmuka: %1$s</string>
     <string name="notice_unreachable_reason">Tidak dapat dijangkau: %1$s</string>
+    <string name="notice_service_not_ready_reason">Berjalan, tetapi belum siap: %1$s</string>
     <string name="notification_display_changed">Layar: %1$s</string>
     <string name="offline_badge">Luring</string>
     <string name="offline_library_title">%1$s tidak dapat dijangkau</string>
@@ -1974,7 +1975,7 @@
     <string name="image_sharpen_builtin">Penajaman standar</string>
     <string name="image_sharpen_shader">Penajaman shader</string>
     <string name="image_sigmoid">Upscaling sigmoid</string>
-    <string name="image_sparsam_auto_low_end">Performa rendah aktif (Otomatis: perangkat ini terdeteksi berkemampuan rendah). Bawaan yang tidak diubah berjalan hemat (penskalaan bilinear, tanpa deband); apa pun yang Anda pilih tetap diterapkan. Interpolasi gerakan tetap nonaktif.</string>
+    <string name="image_sparsam_auto_low_end">Hemat aktif (perangkat lemah): bawaan disederhanakan, tanpa bingkai antara. Pilihanmu sendiri tetap berlaku.</string>
     <string name="image_sparsam_locked_row">%1$s tetap pada %2$s. Nilai lain langsung berlaku.</string>
     <string name="player_backend_vlc">VLC</string>
     <string name="player_broadcast_color_blue">Biru</string>

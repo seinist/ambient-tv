@@ -772,12 +772,12 @@ private fun GameNameDatabasePage(
             }
             item(key = "catalog-update") {
                 com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_update_all),
-                    onClick = { onLoad(null, false) }, enabled = ready)
+                    onClick = { onLoad(null, false) }, enabled = ready, icon = Icons.Filled.Sync)
             }
         }
         if (state.nameCatalogs.isNotEmpty()) item(key = "catalog-remove-all") {
             com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_remove_all),
-                onClick = { removeAll = true }, enabled = ready)
+                onClick = { removeAll = true }, enabled = ready, icon = Icons.Filled.DeleteSweep)
         }
         items(inLibrary, key = { it.id }) { system ->
             com.ambient.tv.ui.common.SettingsNavigationRow(title = system.name, summary = status(system.id),
@@ -837,7 +837,8 @@ private fun GameFolderManager(
         com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_library_select_system), firstInContent = true)
         TvLazyColumn(modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_library_auto), onClick = { onAdd("auto") }) }
+            item { com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_library_auto),
+                icon = Icons.Filled.AutoAwesome, onClick = { onAdd("auto") }) }
             items(GameSystems.alphabetical, key = { it.id }) { system ->
                 com.ambient.tv.ui.common.SettingsNavigationRow(title = system.name, icon = gameSystemVector(system.id), onClick = { onAdd(system.id) })
             }

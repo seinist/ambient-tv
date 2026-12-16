@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Em execução · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">Aguardando as taxas da fonte e da tela</string>
     <string name="smoothing_state_svp">Desativado enquanto o SVP estiver selecionado</string>
-    <string name="smoothing_svp_exclusive_hint">O SVP está ativado. Suavização e SVP não funcionam juntos: escolher um método aqui desativa o SVP.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP ativo – a suavização desliga o SVP.</string>
     <string name="svp_source_rate">De acordo com a fonte</string>
     <string name="svp_source_rate_hint">A tela muda para o múltiplo mais limpo da taxa da fonte com o menor número de imagens calculadas, ex.: 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (ou 47,95 Hz quando disponível). Nunca acima da taxa atual ou de 60 Hz. Menos carga gráfica e ritmo uniforme; a troca pode levar um instante no início.</string>
     <string name="svp_source_rate_unavailable">Só o MPV ajusta a tela à fonte; este player usa a frequência da tela.</string>

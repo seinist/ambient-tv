@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI: принято</string>
     <string name="statistics_wsi_acquire">WSI: получение недоступно</string>
     <string name="statistics_wsi_rejected">WSI: отклонено</string>
+    <string name="statistics_active_processing">Активная обработка</string>
+    <string name="statistics_graph_markers">Метки изменений</string>
+    <string name="statistics_marker_off">%1$s выкл.</string>
 </resources>

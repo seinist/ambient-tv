@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3：GPU サーフェス初期化済み。フレーム転送はプレーヤーが管理します。</string>
     <string name="frame_transport_media3_auto">Media3：自動サーフェス転送。手動 Copy-back 切り替えはありません。</string>
     <string name="frame_transport_gpu_denoise">ノイズ低減 · GPU / CPU フォールバック</string>
-    <string name="frame_transport_rgb_chroma_idle">この経路では画像が RGB で届くため、色差のスケーリングとフィルターは効果がありません。輝度フィルターは GPU 上で直接実行されます。</string>
+    <string name="frame_transport_rgb_chroma_idle">映像はRGBで届くため、クロマスケーリングとクロマフィルターは無効です</string>
 </resources>

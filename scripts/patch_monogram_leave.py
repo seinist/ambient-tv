@@ -9,6 +9,7 @@ Every upstream file this script changes gets a dated modification notice at its
 top (GPL-3.0 section 5a). Files it removes are listed in docs/monogram-integration.md.
 """
 from pathlib import Path
+import re
 import sys
 
 root = Path(sys.argv[1]).resolve()
@@ -16,7 +17,7 @@ changes = {}
 
 # GPL-3.0 section 5a: modified files carry a prominent notice with a relevant date.
 # The date is fixed (not the build date) so repeated builds stay reproducible.
-MODIFICATION_DATE = "2026-11-27"
+MODIFICATION_DATE = "2026-12-16"
 NOTICE_MARKER = "Modified by Ambient TV, "
 COMMENT_PREFIX = {".rs": "//", ".kt": "//", ".kts": "//", ".toml": "#"}
 MODIFICATIONS = {
@@ -61,7 +62,7 @@ MODIFICATIONS = {
     "vendor/mono-rs/crates/mono-proto-client/src/dispatch.rs":
         "added leave_chat and search_global_channels dispatch",
     "native/mtproto-rs/src/ffi.rs":
-        "added leave_chat, search_global_filtered and bounded in-memory media ranges and complete previews; removed unused exports",
+        "added leave_chat, search_global_filtered and bounded in-memory media ranges and complete previews; removed unused exports; unexported UniFFI functions and callback interfaces Ambient TV does not call",
     "vendor/mono-rs/crates/mono-proto-media/src/download.rs":
         "added scoped bounded in-memory range and exact-size preview output with existing session publication",
     "vendor/mono-rs/crates/mono-proto-media/src/profile.rs":
@@ -85,9 +86,13 @@ MODIFICATIONS = {
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeLoader.kt":
         "use the verified absolute UniFFI library override for platform-verifier JNI",
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNative.kt":
-        "added leaveChat",
+        "added leaveChat; removed members that name DTOs without UniFFI declaration",
+    "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeStub.kt":
+        "removed members that name DTOs without UniFFI declaration",
+    "native/mtproto-rs/src/dto.rs":
+        "dropped UniFFI declarations of DTOs that no function exported to Ambient TV reaches",
     "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeUniFfi.kt":
-        "added leaveChat binding",
+        "added leaveChat binding; methods needing unexported UniFFI functions throw UnsupportedOperationException; removed members that name DTOs without UniFFI declaration",
 }
 
 
@@ -2517,6 +2522,310 @@ amend(native_loader,
             require(library.isAbsolute && library.isFile && library.name == "libmonogram_mtproto.so")
             System.load(library.absolutePath)
         }''')
+
+# Ambient TV reaches only these UniFFI functions: through the MtprotoNative facade,
+# directly from MonogramNativeBackend, and libraryVersion from MtprotoNativeLoader.
+# Every other upstream #[uniffi::export] stays an ordinary Rust function. Exported
+# FFI symbols are link roots, so LTO keeps their whole call graph; the generated
+# Kotlin bindings are kept in full by the AAR's R8 rule. Unexporting removes both.
+# Upstream behaviour of everything Ambient TV calls is unchanged.
+AMBIENT_UNIFFI_EXPORTS = frozenset({
+    "accept_login_token", "acknowledge_update_batch", "ambient_clear_preview_index",
+    "ambient_cpu_features", "ambient_display_identity", "bind_request_control",
+    "cancel_request_control", "check_password", "connect", "create_client",
+    "create_encrypted_client", "create_request_control", "destroy_client",
+    "download_message_display", "download_message_media",
+    "download_message_media_window_bytes", "download_message_preview_bytes",
+    "download_message_preview_file", "download_message_thumb", "drain_updates",
+    "export_login_token", "get_chats", "get_history_page", "get_message", "is_authorized",
+    "join_chat", "leave_chat", "library_version", "load_more_chats", "logout",
+    "peek_message_inline_thumb", "peek_peer_inline_thumb", "pending_update_batches",
+    "perf_set_enabled", "perf_snapshot", "poll_login_token", "promote_request_control",
+    "release_request_control", "resend_auth_code", "resolve_username", "search_global",
+    "search_global_filtered", "search_messages_page", "send_auth_code",
+    "set_ambient_cdn_ranges", "set_ambient_media_mode", "set_dispatch_class",
+    "set_download_chunk_kib", "set_download_concurrency", "set_init_connection_info",
+    "sign_in", "start_updates",
+})
+# MtprotoNative facade methods Ambient TV calls. Their overrides must not reach an
+# unexported function. scripts/tests/test_monogram_export_trim.py keeps both lists
+# in step with app/src/monogram.
+AMBIENT_FACADE_METHODS = frozenset({
+    "acceptLoginToken", "acknowledgeUpdateBatch", "checkPassword", "connect", "createClient",
+    "destroyClient", "downloadMessageDisplay", "downloadMessageThumb", "drainUpdateBatches",
+    "exportLoginToken", "getChats", "getHistoryPage", "getMessage", "isAuthorized", "joinChat",
+    "leaveChat", "loadMoreChats", "logout", "peekMessageInlineThumb", "peekPeerInlineThumb",
+    "pendingUpdateBatches", "pollLoginToken", "resendAuthCode", "resolveUsername",
+    "searchGlobal", "searchMessagesPage", "sendAuthCode", "setDispatchClass",
+    "setDownloadChunkKib", "setDownloadConcurrency", "setInitConnectionInfo", "signIn",
+    "startUpdates",
+})
+uniffi_facade = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeUniFfi.kt"
+uniffi_interface = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNative.kt"
+UNEXPORTED_MARKER = "Ambient TV: not exported by this build"
+
+
+def kotlin_camel(name: str) -> str:
+    head, *rest = name.split("_")
+    return head + "".join(part[:1].upper() + part[1:] for part in rest)
+
+
+def kotlin_scan(source: str, start: int, stop) -> int:
+    """Index of the first character at bracket depth 0 for which stop(index) holds.
+
+    Skips string literals (including templates) and comments, so brackets inside them
+    do not count. Raises on unbalanced input, which fails the patch closed."""
+    depth, i, n = 0, start, len(source)
+    while i < n:
+        c = source[i]
+        if source.startswith("//", i):
+            i = source.index("\n", i)
+            continue
+        if source.startswith("/*", i):
+            i = source.index("*/", i) + 2
+            continue
+        if c == '"':
+            if source.startswith('"""', i):
+                i = source.index('"""', i + 3) + 3
+                continue
+            i += 1
+            while source[i] != '"':
+                i += 2 if source[i] == "\\" else 1
+            i += 1
+            continue
+        if c == "'":
+            i += 1
+            while source[i] != "'":
+                i += 2 if source[i] == "\\" else 1
+            i += 1
+            continue
+        if depth == 0 and stop(i):
+            return i
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                raise SystemExit("Unbalanced Kotlin source in pinned Monogram facade")
+        i += 1
+    raise SystemExit("Unexpected end of pinned Monogram Kotlin facade")
+
+
+def kotlin_members(source: str, prefix: str) -> dict:
+    """Map member name -> (start, params_end, header_end, end) for 4-space members."""
+    members = {}
+    for match in re.finditer(r"(?m)^    " + prefix + r"fun ([A-Za-z0-9_]+)\(", source):
+        name = match.group(1)
+        if name in members:
+            raise SystemExit(f"Unexpected overloaded Monogram facade member {name}")
+        params_end = kotlin_scan(source, match.end(), lambda i: source[i] == ")") + 1
+        # Return type, then '=' (expression body), '{' (block body) or end of line.
+        header_end = kotlin_scan(source, params_end,
+                                 lambda i: source[i] in "={" or source[i] == "\n" and
+                                 not source[params_end:i].strip().endswith(":"))
+        if source[header_end] == "{":
+            end = kotlin_scan(source, header_end + 1, lambda i: source[i] == "}") + 1
+        elif source[header_end] == "=":
+            # An expression body ends at a depth-0 line break before a blank line or the
+            # next 4-space member (continuation lines are indented further).
+            end = kotlin_scan(source, header_end + 1,
+                              lambda i: source[i] == "\n" and
+                              not source[i + 1:].startswith("     "))
+        else:
+            end = header_end
+        members[name] = (match.start(), params_end, header_end, end)
+    return members
+
+
+def trim_uniffi_exports() -> None:
+    path = root / ffi
+    source = changes.get(path, path.read_text(encoding="utf-8"))
+    attributes = source.count("#[uniffi::export]")
+    exported = re.compile(r"#\[uniffi::export\]\n((?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn ([a-z0-9_]+)\()")
+    found = exported.findall(source)
+    if len(found) != attributes:
+        raise SystemExit("Unexpected pinned UniFFI export form in " + ffi)
+    names = {name for _, name in found}
+    missing = sorted(AMBIENT_UNIFFI_EXPORTS - names)
+    if missing:
+        raise SystemExit(f"Pinned Monogram no longer exports {missing} needed by Ambient TV")
+    removed = sorted(names - AMBIENT_UNIFFI_EXPORTS)
+    source = exported.sub(lambda m: m.group(0) if m.group(2) in AMBIENT_UNIFFI_EXPORTS
+                          else "// " + UNEXPORTED_MARKER + ".\n" + m.group(1), source)
+    changes[path] = source
+
+    # Every unexported function, including those unexported by an earlier run.
+    unexported = set(removed) | set(re.findall(
+        r"// " + re.escape(UNEXPORTED_MARKER) + r"\.\n(?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn ([a-z0-9_]+)\(",
+        source))
+    gone = {kotlin_camel(name) for name in unexported}
+    kotlin = root / uniffi_facade
+    facade = changes.get(kotlin, kotlin.read_text(encoding="utf-8"))
+    contract_path = root / uniffi_interface
+    interface = changes.get(contract_path, contract_path.read_text(encoding="utf-8"))
+
+    aliases = dict((alias, target) for target, alias in re.findall(
+        r"(?m)^import uniffi\.monogram_mtproto\.([A-Za-z0-9_]+) as ([A-Za-z0-9_]+)$", facade))
+    dead_calls = [re.escape("uniffi.monogram_mtproto." + name) for name in gone]
+    dead_calls += [r"(?<![.\w])" + re.escape(alias) for alias, target in aliases.items() if target in gone]
+    dead_call = re.compile(r"(?:" + "|".join(dead_calls) + r")\(") if dead_calls else None
+
+    contracts = kotlin_members(interface, r"(?:suspend )?")
+    overrides = kotlin_members(facade, "override ")
+    stubbed = []
+    for name, (start, params_end, header_end, end) in sorted(overrides.items(), key=lambda item: -item[1][0]):
+        body = facade[start:end]
+        if dead_call is None or not dead_call.search(body):
+            continue
+        if name in AMBIENT_FACADE_METHODS:
+            raise SystemExit(f"Ambient TV calls MtprotoNative.{name}, which needs an unexported function")
+        if name not in contracts:
+            raise SystemExit(f"MtprotoNative.{name} has no interface declaration")
+        c_start, c_params_end, c_header_end, _ = contracts[name]
+        returns = interface[c_params_end:c_header_end].strip()
+        returns = returns.removeprefix(":").strip() or "Unit"
+        header = facade[start:params_end]
+        stub = (f"{header}: {returns} =\n"
+                f'        throw UnsupportedOperationException("{UNEXPORTED_MARKER}: {name}")')
+        facade = facade[:start] + stub + facade[end:]
+        stubbed.append((name, returns))
+    # Stub return types name interface types the facade previously only inferred.
+    available = {simple: line for line, simple in re.findall(r"(?m)^(import [\w.]+\.(\w+))$", interface)}
+    imported = set(re.findall(r"(?m)^import [\w.]+\.(\w+)$", facade))
+    needed = sorted({token for _, returns in stubbed
+                     for token in re.findall(r"(?<![\w.])([A-Z]\w*)", returns)
+                     if token in available and token not in imported})
+    if needed:
+        first = re.search(r"(?m)^import ", facade).start()
+        facade = facade[:first] + "".join(available[n] + "\n" for n in needed) + facade[first:]
+    # Drop imports of unexported functions; a still-used one would fail compilation anyway.
+    facade = re.sub(r"(?m)^import uniffi\.monogram_mtproto\.([A-Za-z0-9_]+)(?: as [A-Za-z0-9_]+)?\n",
+                    lambda m: "" if m.group(1) in gone else m.group(0), facade)
+    if dead_call is not None and dead_call.search(facade):
+        raise SystemExit("Monogram facade still calls an unexported UniFFI function")
+    changes[kotlin] = facade
+
+    # No other upstream Kotlin source may reach an unexported function.
+    sources = root / "native/mtproto/src/main/java/org/monogram/mtproto"
+    for other in sorted(sources.glob("*.kt")):
+        if other == kotlin:
+            continue
+        text = changes.get(other, other.read_text(encoding="utf-8"))
+        for name in sorted(gone):
+            if re.search(r"uniffi\.monogram_mtproto\." + re.escape(name) + r"\b", text):
+                raise SystemExit(f"{other.name} calls unexported UniFFI function {name}")
+    print(f"Unexported {len(unexported)} unused UniFFI functions; {len(stubbed)} facade methods now throw")
+
+
+trim_uniffi_exports()
+
+uniffi_dto = "native/mtproto-rs/src/dto.rs"
+uniffi_stub = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeStub.kt"
+
+
+def rust_block_end(source: str, start: int) -> int:
+    """End index after the brace block that opens at or after start (no strings in DTO bodies)."""
+    first = source.index("{", start)
+    depth = 0
+    for i in range(first, len(source)):
+        if source[i] == "{":
+            depth += 1
+        elif source[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    raise SystemExit("Unbalanced Rust declaration in pinned Monogram")
+
+
+def drop_kotlin_members(source: str, prefix: str, names: set) -> tuple:
+    """Remove the named 4-space members with their annotations, comments and one blank line."""
+    members = kotlin_members(source, prefix)
+    dropped = set()
+    for name, (start, _, _, end) in sorted(members.items(), key=lambda item: -item[1][0]):
+        if name not in names:
+            continue
+        lines_before = source[:start].split("\n")[:-1]
+        cut = start
+        while lines_before and re.match(r"    (@|/\*\*| \*|//)", lines_before[-1]):
+            cut -= len(lines_before.pop()) + 1
+        if lines_before and not lines_before[-1].strip():
+            cut -= len(lines_before.pop()) + 1
+        if source[end:end + 1] == "\n":
+            end += 1
+        source = source[:cut] + source[end:]
+        dropped.add(name)
+    return source, dropped
+
+
+def trim_unused_dtos() -> None:
+    """Drop UniFFI declarations of DTOs that no kept export reaches, and facade members naming them.
+
+    The Rust types stay (unexported functions still use them); only their FFI converters,
+    metadata and generated Kotlin classes go. Kotlin keeps every uniffi.* class under R8."""
+    ffi_path, dto_path = root / ffi, root / uniffi_dto
+    ffi_source = changes.get(ffi_path, ffi_path.read_text(encoding="utf-8"))
+    dto_source = changes.get(dto_path, dto_path.read_text(encoding="utf-8"))
+    declaration = re.compile(r"#\[uniffi::remote\((Record|Enum)\)\]\npub (?:struct|enum) (\w+)\b")
+    blocks = {}
+    for match in declaration.finditer(dto_source):
+        blocks[match.group(2)] = (match.start(), rust_block_end(dto_source, match.end()))
+    if len(blocks) != dto_source.count("#[uniffi::remote("):
+        raise SystemExit("Unexpected UniFFI remote declaration form in " + uniffi_dto)
+    # Types named by kept exports, then everything their fields reach.
+    roots = set()
+    for match in re.finditer(r"#\[uniffi::export\]\n(?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn \w+\(", ffi_source):
+        close = kotlin_scan(ffi_source, match.end(), lambda i: ffi_source[i] == ")")
+        roots |= set(re.findall(r"\b[A-Z]\w*", ffi_source[match.start():ffi_source.index("{", close)]))
+    reached, pending = set(), [name for name in roots if name in blocks]
+    while pending:
+        name = pending.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        start, end = blocks[name]
+        pending += [t for t in re.findall(r"\b[A-Z]\w*", dto_source[start:end]) if t in blocks and t not in reached]
+    unused = set(blocks) - reached
+    for name in sorted(unused, key=lambda n: -blocks[n][0]):
+        start, end = blocks[name]
+        dto_source = dto_source[:start] + f"// {UNEXPORTED_MARKER}: no UniFFI declaration for {name}." + dto_source[end:]
+    changes[dto_path] = dto_source
+    # A callback interface no kept export accepts is not exported either.
+    callback = re.compile(r"#\[uniffi::export\(callback_interface\)\]\n(pub trait (\w+))")
+    ffi_source = callback.sub(lambda m: m.group(0) if m.group(2) in roots
+                              else f"// {UNEXPORTED_MARKER}.\n" + m.group(1), ffi_source)
+    changes[ffi_path] = ffi_source
+
+    # Previously removed declarations count as unused on a repeated run.
+    unused |= set(re.findall(re.escape(UNEXPORTED_MARKER) + r": no UniFFI declaration for (\w+)\.", dto_source))
+    names = re.compile(r"\b(?:" + "|".join(sorted(unused)) + r")\b") if unused else None
+    if names is None:
+        return
+    contract_path, facade_path, stub_path = root / uniffi_interface, root / uniffi_facade, root / uniffi_stub
+    contract = changes.get(contract_path, contract_path.read_text(encoding="utf-8"))
+    doomed = {name for name, (start, _, _, end) in kotlin_members(contract, r"(?:suspend )?").items()
+              if names.search(contract[start:end])}
+    needed = doomed & (AMBIENT_FACADE_METHODS | {"libraryVersion"})
+    if needed:
+        raise SystemExit(f"Ambient TV needs MtprotoNative members {sorted(needed)} with unexported DTOs")
+    removed = 0
+    for path, prefix in ((contract_path, r"(?:suspend )?"), (facade_path, "override "), (stub_path, "override ")):
+        text = changes.get(path, path.read_text(encoding="utf-8"))
+        text, dropped = drop_kotlin_members(text, prefix, doomed)
+        text = re.sub(r"(?m)^import uniffi\.monogram_mtproto\.(\w+)\n",
+                      lambda m: "" if m.group(1) in unused else m.group(0), text)
+        if path == contract_path:
+            removed = len(dropped)
+        changes[path] = text
+    sources = root / "native/mtproto/src/main/java/org/monogram/mtproto"
+    for other in sorted(sources.glob("*.kt")):
+        text = changes.get(other, other.read_text(encoding="utf-8"))
+        code = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith(("//", "*", "/*")))
+        if names.search(code):
+            raise SystemExit(f"{other.name} still names a DTO without UniFFI declaration")
+    print(f"Dropped UniFFI declarations of {len(unused)} unused DTOs; {removed} facade members removed")
+
+
+trim_unused_dtos()
 
 # Commit files only after every source contract has been checked.
 for path, result in changes.items():

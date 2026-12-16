@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: superficie GPU inizializzata; il lettore gestisce il trasporto dei fotogrammi.</string>
     <string name="frame_transport_media3_auto">Media3: trasporto automatico tramite superficie; nessun interruttore Copy-back manuale.</string>
     <string name="frame_transport_gpu_denoise">Riduzione rumore · GPU / alternativa CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">L’immagine arriva in RGB su questo percorso: scalatura e filtri di crominanza non hanno effetto; i filtri di luminanza vengono eseguiti direttamente sulla GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">L’immagine arriva in RGB: scala crominanza e filtri crominanza non hanno effetto.</string>
 </resources>

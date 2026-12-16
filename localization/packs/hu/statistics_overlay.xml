@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI elfogadva</string>
     <string name="statistics_wsi_acquire">WSI-lekérés nem elérhető</string>
     <string name="statistics_wsi_rejected">WSI elutasítva</string>
+    <string name="statistics_active_processing">Aktív feldolgozás</string>
+    <string name="statistics_graph_markers">Változásjelölők</string>
+    <string name="statistics_marker_off">%1$s ki</string>
 </resources>

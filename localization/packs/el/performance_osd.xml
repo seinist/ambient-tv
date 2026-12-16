@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">απλοποιημένο προφίλ</string>
     <string name="performance_svp_starting">εκκινεί</string>
     <string name="performance_svp_too_heavy">προφίλ πολύ βαρύ</string>
+    <string name="performance_graph_calm">Ομαλότερη καμπύλη</string>
 </resources>

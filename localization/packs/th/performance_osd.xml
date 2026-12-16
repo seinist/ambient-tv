@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">ลดความซับซ้อนโปรไฟล์</string>
     <string name="performance_svp_starting">กำลังเริ่ม</string>
     <string name="performance_svp_too_heavy">โปรไฟล์หนักเกินไป</string>
+    <string name="performance_graph_calm">เส้นโค้งที่นิ่งขึ้น</string>
 </resources>

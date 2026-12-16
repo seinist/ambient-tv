@@ -32,6 +32,12 @@ internal const val RECENT_WAKE_MS = 5 * 60_000L
  */
 internal const val SIBLING_WAKE_GRACE_MS = 6_000L
 
+/** An answered "not ready" (5xx, 408, 429) is typed, so no surface calls the running server unreachable. */
+internal fun connectFailureCause(error: Throwable): ServerConnectionFailure? =
+    com.ambient.tv.notifications.failureHttpCode(error)
+        ?.takeIf { it >= 500 || it == 408 || it == 429 }
+        ?.let { ServerConnectionFailure.SERVICE_NOT_READY }
+
 internal fun connectBackoffMs(attempt: Int): Long =
     CONNECT_RETRY_BACKOFF_MS[attempt.coerceIn(0, CONNECT_RETRY_BACKOFF_MS.lastIndex)]
 
@@ -190,6 +196,11 @@ internal suspend fun waitForService(
     sessions: com.ambient.tv.wol.MachineWakeRegistry? = null,
     /** See [SIBLING_WAKE_GRACE_MS]; 0 = do not wait for a sibling's wake. */
     siblingWakeGraceMs: Long = SIBLING_WAKE_GRACE_MS,
+    /**
+     * This machine was seen offline and answers again a moment ago (machine-specific evidence,
+     * also after the app restarted itself mid-wake): its services may still be starting.
+     */
+    hostRecovered: () -> Boolean = { false },
 ): ServiceWaitResult {
     val bundled = machine != null && sessions != null
     // Another service or a button is already waking this machine: wait for it like the others.
@@ -201,25 +212,35 @@ internal suspend fun waitForService(
     ) return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
     val hostWasOffline = hostHealth() == com.ambient.tv.connectivity.HostHealth.OFFLINE
     if (serviceReady()) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
-    val machineUp = machineAwake()
+    var machineUp = machineAwake()
     if (!machineUp && !canWake && bundled && !sessions.isWaking(machine) && siblingWakeGraceMs > 0) {
         // A sibling service with the MAC may be about to start the machine's wake: join it
-        // instead of reporting this service unreachable a few seconds into the start.
+        // instead of reporting this service unreachable a few seconds into the start. A sibling
+        // may also find the machine already up (no wake needed): that ends the wait as well
+        // (log 2026-12-16: TVHeadend reported "no connection" 5 s after Plex reached the machine).
         val until = nowMs() + siblingWakeGraceMs
-        while (!sessions.isWaking(machine) && nowMs() < until) kotlinx.coroutines.delay(minOf(pollMs, 250L))
+        while (!sessions.isWaking(machine) && hostHealth() != com.ambient.tv.connectivity.HostHealth.ONLINE &&
+            nowMs() < until) kotlinx.coroutines.delay(minOf(pollMs, 250L))
         if (sessions.isWaking(machine)) {
             com.ambient.tv.diagnostics.DiagnosticLog.info("connect", "joins the wake of $machine started by another service")
+        } else if (hostHealth() == com.ambient.tv.connectivity.HostHealth.ONLINE) {
+            com.ambient.tv.diagnostics.DiagnosticLog.info("connect", "$machine answered meanwhile; waiting for the service")
+            machineUp = true
         }
     }
     joinable = bundled && sessions.isWaking(machine)
     if (!machineUp && !canWake && !joinable)
         return ServiceWaitResult(ServerConnectionState.Offline, 0L, waited = false)
+    val recovered = machineUp && hostRecovered()
     // Only a machine this device can wake (MAC set) gets the wake countdown. Without a MAC
     // an awake machine is connected to at once; a slow service start is covered by the
     // connect retry instead of a "waking" wait for a wake that was never sent.
     val recentlyWoken = (canWake || joinable) &&
-        (joinable || hostWasOffline || nowMs() - lastWakeAtMs() in 0 until RECENT_WAKE_MS)
-    if (machineUp && !recentlyWoken) return ServiceWaitResult(null, nowMs() + CONNECT_RETRY_GRACE_MS, waited = false)
+        (joinable || hostWasOffline || recovered || nowMs() - lastWakeAtMs() in 0 until RECENT_WAKE_MS)
+    // A machine that just came back without a wake from here: no countdown, but the identity
+    // request outlasts a service start (503, refused) instead of failing after 10 s.
+    if (machineUp && !recentlyWoken) return ServiceWaitResult(null,
+        nowMs() + if (recovered) SERVICE_START_GRACE_MS else CONNECT_RETRY_GRACE_MS, waited = recovered)
     if (bundled && !machineUp) return waitForBundledWake(
         machine = machine, sessions = sessions, canWake = canWake, serviceReady = serviceReady,
         machineAwake = machineAwake, send = send, retries = retries, windowMs = windowMs, pollMs = pollMs,

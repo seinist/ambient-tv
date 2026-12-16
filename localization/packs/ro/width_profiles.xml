@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Automat rulează acum direct, deoarece nimic de aici nu are nevoie de GPU: fără upscalere, filtre, SVP sau netezire. Alege OpenGL sau Vulkan pentru ele.</string>
+    <string name="mpv_auto_direct_no_gpu">Automat folosește Direct: nimic nu are nevoie de GPU. Pentru filtre, upscalere, SVP sau netezire: OpenGL sau Vulkan.</string>
     <string name="mpv_direct_no_gpu">Ieșire directă: fără upscalere, filtre, SVP sau netezire. Alege OpenGL sau Vulkan pentru ele.</string>
-    <string name="mpv_direct_no_gpu_width">Ieșirea directă provine din setările salvate pentru toate videoclipurile %1$s: fără upscalere, filtre, SVP sau netezire. Alege acolo OpenGL sau Vulkan și salvează, sau șterge setările.</string>
+    <string name="mpv_direct_no_gpu_width">Direct provine din profilul „Toate videoclipurile %1$s” – fără filtre, upscalere, SVP sau netezire.</string>
     <string name="width_profiles_active">Această rezoluție are propriile setări salvate; ele au prioritate față de cele generale.</string>
     <string name="width_profiles_audio_inherits">Folosește setările audio generale până modifici ceva aici.</string>
     <string name="width_profiles_hint">Valori implicite proprii pentru toate videoclipurile unei rezoluții (bibliotecă și web). Au prioritate față de setările generale; se aplică la următoarea pornire.</string>

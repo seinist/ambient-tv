@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU 표면이 초기화되었으며 플레이어가 프레임 전송을 관리합니다.</string>
     <string name="frame_transport_media3_auto">Media3: 자동 표면 전송, 수동 Copy-back 스위치 없음.</string>
     <string name="frame_transport_gpu_denoise">노이즈 제거 · GPU / CPU 대체</string>
-    <string name="frame_transport_rgb_chroma_idle">이 경로에서는 이미지가 RGB로 전달되므로 색차 스케일링과 필터가 효과가 없으며 휘도 필터는 GPU에서 직접 실행됩니다.</string>
+    <string name="frame_transport_rgb_chroma_idle">영상이 RGB로 들어옵니다: 크로마 스케일링과 크로마 필터는 효과가 없습니다</string>
 </resources>

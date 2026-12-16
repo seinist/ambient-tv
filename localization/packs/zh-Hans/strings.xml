@@ -977,12 +977,12 @@
     <string name="settings_area_home">首页</string>
     <string name="settings_area_playback">播放器</string>
     <string name="settings_area_start">外观</string>
-    <string name="image_sparsam_override">低功耗性能模式已启用。未更改的默认值将以低开销方式运行（双线性缩放、无去色带）；你自行选择的设置会照常应用。运动插帧保持关闭。</string>
+    <string name="image_sparsam_override">节能已开启：默认值已简化，无中间帧。你自己的选择仍然有效。</string>
     <string name="image_sparsam_switch_balanced">将播放性能设为“均衡”</string>
     <string name="image_sparsam_switch_maximum">将播放性能设为“最高”</string>
     <string name="image_strong">强</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">运动插帧（SVP）需要将播放性能设为“最高”，或在非低端设备上设为“自动”。</string>
+    <string name="image_svp_needs_maximum">SVP 需要“最大性能”。</string>
     <string name="image_tonemap">HDR 色调映射</string>
     <string name="image_tonemap_auto">自动</string>
     <string name="image_tonemap_bt_2390">BT.2390（标准，均衡）</string>
@@ -990,10 +990,10 @@
     <string name="image_tonemap_hable">Hable（电影感对比度）</string>
     <string name="image_tonemap_mobius">Möbius（保留中间调）</string>
     <string name="image_tonemap_reinhard">Reinhard（柔和，较亮）</string>
-    <string name="image_upscaler_not_needed_downscale">放大器：不需要。视频大于输出分辨率，将被缩小。</string>
+    <string name="image_upscaler_not_needed_downscale">无需放大——视频会被缩小。</string>
     <string name="image_upscaler_not_needed_native">放大器：不需要。在此输出分辨率下，视频以 1:1 显示。</string>
     <string name="image_vlc_cpu_hint">将重新开始播放。可能会卡顿。</string>
-    <string name="image_vlc_fallback">无法启用软件滤镜。播放将在不使用滤镜的情况下继续。</string>
+    <string name="image_vlc_fallback">软件滤镜无法启动——不使用滤镜播放。</string>
     <string name="image_vlc_hardware">硬件 · 标准</string>
     <string name="image_vlc_scaler_hint">并非对所有视频都有效。</string>
     <string name="image_vlc_software">软件滤镜 · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">标准锐化</string>
     <string name="image_sharpen_shader">着色器锐化</string>
     <string name="image_sigmoid">Sigmoid 放大</string>
-    <string name="image_sparsam_auto_low_end">低性能模式已启用（自动：此设备被识别为低端设备）。未更改的默认值以低开销方式运行（双线性缩放、无去色带）；你自行选择的设置会照常应用。运动插帧保持关闭。</string>
+    <string name="image_sparsam_auto_low_end">节能已开启（低性能设备）：默认值已简化，无中间帧。你自己的选择仍然有效。</string>
     <string name="image_sparsam_locked_row">%1$s 保持为 %2$s。选择其他值将立即生效。</string>
     <string name="tvh_test_permission">不允许访问本地网络（Android 权限）。</string>
     <string name="tvh_test_tls">HTTPS 连接失败。如果 TVHeadend 未使用 HTTPS，请关闭 HTTPS。</string>
@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">播放：%1$s</string>
     <string name="notice_ui_performance">界面：%1$s</string>
     <string name="notice_unreachable_reason">无法访问：%1$s</string>
+    <string name="notice_service_not_ready_reason">正在运行，但尚未就绪：%1$s</string>
     <string name="notification_display_changed">显示：%1$s</string>
     <string name="offline_badge">离线</string>
     <string name="offline_library_title">无法访问 %1$s</string>

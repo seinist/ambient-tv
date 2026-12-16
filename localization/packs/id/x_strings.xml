@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Mengikuti</string>
     <string name="x_section_for_you">Untuk Anda</string>
-    <string name="x_section_bookmarks">Markah</string>
-    <string name="x_section_likes">Suka</string>
+    <string name="x_section_videos">Video</string>
     <string name="x_section_accounts">Akun</string>
     <string name="x_unofficial_notice">Klien tidak resmi. Ambient TV membaca X seperti situs x.com, dengan sesi akun Anda. X tidak mengizinkan ini; akun yang digunakan dapat dibatasi atau ditangguhkan. Disarankan menggunakan akun kedua. Ambient TV hanya membaca: tidak pernah memposting, menyukai, atau mengikuti.</string>
     <string name="settings_x_enable">Tampilkan X</string>
-    <string name="settings_x_enable_hint">Video dan GIF dari akun yang Anda ikuti, markah, dan suka</string>
+    <string name="settings_x_enable_hint">Video dan GIF dari Untuk Anda dan akun yang Anda ikuti</string>
     <string name="settings_page_x_hint">Video dari X sebagai pustaka media</string>
     <string name="x_account">Akun X</string>
     <string name="x_signed_in_as">Masuk sebagai %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X saat ini tidak menyediakan daftar ini di sini.</string>
     <string name="x_empty">Belum ada video di sini</string>
     <string name="x_load_more">Muat lainnya</string>
-    <string name="setup_desc_x">Video dan GIF dari X: mengikuti, markah, suka, dan akun. Tidak resmi, hanya baca.</string>
+    <string name="setup_desc_x">Video dan GIF dari X: untuk Anda, mengikuti, video, dan akun. Tidak resmi, hanya baca.</string>
     <string name="x_post_text">Postingan</string>
     <string name="x_qr_sign_in">Masuk dengan ponsel</string>
     <string name="x_sign_in_on_device">Masuk di TV</string>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Otomatik şu anda doğrudan çalışıyor, çünkü burada hiçbir şey GPU gerektirmiyor: yükseltici, filtre, SVP veya yumuşatma yok. Bunlar için OpenGL veya Vulkan\'ı seçin.</string>
+    <string name="mpv_auto_direct_no_gpu">Otomatik, Doğrudan kullanıyor: hiçbir şey GPU gerektirmiyor. Filtreler, ölçekleyiciler, SVP veya yumuşatma için: OpenGL veya Vulkan.</string>
     <string name="mpv_direct_no_gpu">Doğrudan çıkış: yükseltici, filtre, SVP veya yumuşatma yok. Bunlar için OpenGL veya Vulkan\'ı seçin.</string>
-    <string name="mpv_direct_no_gpu_width">Doğrudan çıkış, tüm %1$s videolar için kayıtlı ayarlardan geliyor: yükseltici, filtre, SVP veya yumuşatma yok. Orada OpenGL veya Vulkan seçip kaydedin ya da ayarları silin.</string>
+    <string name="mpv_direct_no_gpu_width">Doğrudan, “Tüm %1$s videoları” profilinden geliyor – filtre, ölçekleyici, SVP ve yumuşatma yok.</string>
     <string name="width_profiles_active">Bu çözünürlüğün kendi kayıtlı ayarları var; bunlar genel ayarlardan önceliklidir.</string>
     <string name="width_profiles_audio_inherits">Burada bir şey değiştirene kadar genel ses ayarlarını kullanır.</string>
     <string name="width_profiles_hint">Bir çözünürlükteki tüm videolar için ayrı varsayılanlar (kitaplık ve web). Genel ayarlardan önceliklidir; bir sonraki başlatmada uygulanır.</string>

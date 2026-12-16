@@ -2154,6 +2154,8 @@ private fun AmbientTvApp(
     // View transitions: the outgoing page is captured the moment navigation starts, before the
     // new destination is composed (the listener runs synchronously inside navigate/pop).
     val viewTransitionSnapshots = com.ambient.tv.ui.common.rememberViewTransitionSnapshots()
+    // While the screensaver is up, the app draws directly (not through the capture layer).
+    androidx.compose.runtime.SideEffect { viewTransitionSnapshots.paused.value = screensaverOverlayPresent }
     val currentRoute = currentBackStackEntry?.destination?.route ?: startDestination
     // A reopened background player returns to the browse page currently underneath it;
     // never reconstruct the original playback launch destination.

@@ -262,4 +262,46 @@ class ServiceConnectTest {
         assertEquals(null, result.failure)
         assertEquals(1, asked)
     }
+
+    @Test
+    fun `a machine that just came back gets the service start time even without a wake MAC`() = runBlocking {
+        val clock = Clock()
+        val states = mutableListOf<ServerConnectionState>()
+        val result = waitForService({ false }, { true }, { HostHealth.ONLINE }, canWake = false,
+            send = { error("no wake without a MAC") },
+            retries = 1, windowMs = 5_000L, pollMs = 1L, setState = { states += it },
+            lastWakeAtMs = { 0L }, nowMs = clock::read, hostRecovered = { true })
+        assertNull(result.failure)
+        // No countdown for a wake never sent, but the identity outlasts a 503 while it starts.
+        assertTrue(states.none { it is ServerConnectionState.Waking })
+        assertTrue(result.waited)
+        assertTrue(result.identityDeadlineMs - clock.now >= SERVICE_START_GRACE_MS - 2_000L)
+    }
+
+    @Test
+    fun `a wakeable machine that just came back is shown as starting until its service answers`() = runBlocking {
+        val clock = Clock()
+        val states = mutableListOf<ServerConnectionState>()
+        var polls = 0
+        val result = waitForService(
+            serviceReady = { ++polls >= 4 }, machineAwake = { true }, hostHealth = { HostHealth.ONLINE },
+            canWake = true, send = { error("no packets for an awake machine") },
+            retries = 2, windowMs = 60_000L, pollMs = 1L,
+            setState = { states += it }, lastWakeAtMs = { 0L }, nowMs = clock::read, hostRecovered = { true },
+        )
+        assertNull(result.failure)
+        assertTrue(result.waited)
+        val waking = states.filterIsInstance<ServerConnectionState.Waking>()
+        assertTrue(waking.isNotEmpty() && waking.all { it.serviceStarting })
+    }
+
+    @Test
+    fun `an answered not ready is typed, unreachable and login answers are not`() {
+        assertEquals(ServerConnectionFailure.SERVICE_NOT_READY, connectFailureCause(http(503)))
+        assertEquals(ServerConnectionFailure.SERVICE_NOT_READY, connectFailureCause(http(502)))
+        assertEquals(ServerConnectionFailure.SERVICE_NOT_READY, connectFailureCause(http(429)))
+        assertNull(connectFailureCause(http(401)))
+        assertNull(connectFailureCause(http(404)))
+        assertNull(connectFailureCause(java.net.ConnectException("ECONNREFUSED")))
+    }
 }

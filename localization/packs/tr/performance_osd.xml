@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">profil basitleştirildi</string>
     <string name="performance_svp_starting">başlatılıyor</string>
     <string name="performance_svp_too_heavy">profil fazla ağır</string>
+    <string name="performance_graph_calm">Daha sakin eğri</string>
 </resources>

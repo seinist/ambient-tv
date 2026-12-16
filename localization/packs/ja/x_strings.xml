@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">フォロー中</string>
     <string name="x_section_for_you">おすすめ</string>
-    <string name="x_section_bookmarks">ブックマーク</string>
-    <string name="x_section_likes">いいね</string>
+    <string name="x_section_videos">動画</string>
     <string name="x_section_accounts">アカウント</string>
     <string name="x_unofficial_notice">非公式クライアントです。Ambient TV はアカウントのセッションを使い、x.com のウェブサイトと同じ方法で X を読み込みます。X はこれを許可していないため、使用するアカウントが制限または凍結される可能性があります。サブアカウントの使用をおすすめします。Ambient TV は読み込むだけで、投稿・いいね・フォローは一切行いません。</string>
     <string name="settings_x_enable">X を表示</string>
-    <string name="settings_x_enable_hint">フォロー中のアカウント、ブックマーク、いいねの動画と GIF</string>
+    <string name="settings_x_enable_hint">おすすめとフォロー中のアカウントの動画と GIF</string>
     <string name="settings_page_x_hint">X の動画をメディアライブラリとして</string>
     <string name="x_account">X アカウント</string>
     <string name="x_signed_in_as">%1$s としてログイン中</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X は現在ここでこのリストを提供していません。</string>
     <string name="x_empty">まだ動画がありません</string>
     <string name="x_load_more">さらに読み込む</string>
-    <string name="setup_desc_x">X の動画と GIF：フォロー中、ブックマーク、いいね、アカウント。非公式・読み取り専用。</string>
+    <string name="setup_desc_x">X の動画と GIF：おすすめ、フォロー中、動画、アカウント。非公式・読み取り専用。</string>
     <string name="x_post_text">投稿</string>
     <string name="x_qr_sign_in">スマートフォンでログイン</string>
     <string name="x_sign_in_on_device">テレビでログイン</string>

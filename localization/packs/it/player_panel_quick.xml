@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Traccia audio</string>
     <string name="player_quick_change">Cambio rapido</string>
     <string name="player_quick_format">Formato immagine</string>
-    <string name="player_section_origin">Valori di quest’area: %1$s</string>
 </resources>

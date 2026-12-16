@@ -466,13 +466,13 @@
     <string name="image_sharpen_builtin">Làm nét tiêu chuẩn</string>
     <string name="image_sharpen_shader">Làm nét bằng shader</string>
     <string name="image_sigmoid">Phóng to sigmoid</string>
-    <string name="image_sparsam_auto_low_end">Đang bật hiệu năng thấp (Tự động: thiết bị này được nhận là máy yếu). Mặc định chưa đổi chạy tiết kiệm (phóng bilinear, không deband); mọi thứ bạn chọn vẫn được áp dụng. Nội suy chuyển động vẫn tắt.</string>
+    <string name="image_sparsam_auto_low_end">Tiết kiệm đang bật (thiết bị yếu): mặc định được giản lược, không có khung hình trung gian. Lựa chọn của bạn vẫn áp dụng.</string>
     <string name="image_sparsam_locked_row">%1$s giữ ở %2$s. Giá trị khác áp dụng ngay.</string>
-    <string name="image_sparsam_override">Đang bật chế độ hiệu năng thấp. Mặc định chưa đổi chạy tiết kiệm (phóng bilinear, không deband); mọi thứ bạn chọn vẫn được áp dụng. Nội suy chuyển động vẫn tắt.</string>
+    <string name="image_sparsam_override">Tiết kiệm đang bật: mặc định được giản lược, không có khung hình trung gian. Lựa chọn của bạn vẫn áp dụng.</string>
     <string name="image_sparsam_switch_balanced">Đặt hiệu năng phát thành Cân bằng</string>
     <string name="image_sparsam_switch_maximum">Đặt hiệu năng phát thành Tối đa</string>
     <string name="image_strong">Mạnh</string>
-    <string name="image_svp_needs_maximum">Nội suy chuyển động (SVP) cần hiệu năng phát Tối đa, hoặc Tự động trên thiết bị không phải máy yếu.</string>
+    <string name="image_svp_needs_maximum">SVP cần “Hiệu năng tối đa”.</string>
     <string name="image_tonemap">Thích ứng HDR</string>
     <string name="image_tonemap_auto">Tự động</string>
     <string name="image_tonemap_bt_2390">BT.2390 (tiêu chuẩn, cân bằng)</string>
@@ -480,10 +480,10 @@
     <string name="image_tonemap_hable">Hable (tương phản kiểu phim)</string>
     <string name="image_tonemap_mobius">Möbius (giữ tông trung)</string>
     <string name="image_tonemap_reinhard">Reinhard (mềm, sáng hơn)</string>
-    <string name="image_upscaler_not_needed_downscale">Bộ phóng to: không cần – video lớn hơn đầu ra và được thu nhỏ.</string>
+    <string name="image_upscaler_not_needed_downscale">Không cần phóng to – video được thu nhỏ.</string>
     <string name="image_upscaler_not_needed_native">Bộ phóng to: không cần – video hiển thị 1:1 ở độ phân giải đầu ra này.</string>
     <string name="image_vlc_cpu_hint">Khởi động lại phát. Có thể bị giật.</string>
-    <string name="image_vlc_fallback">Không thể bật bộ lọc phần mềm. Phát lại tiếp tục mà không có chúng.</string>
+    <string name="image_vlc_fallback">Bộ lọc phần mềm không khởi động – phát không có chúng.</string>
     <string name="image_vlc_hardware">Phần cứng · tiêu chuẩn</string>
     <string name="image_vlc_scaler_hint">Không hiệu quả với mọi video.</string>
     <string name="image_vlc_software">Bộ lọc phần mềm · SDR</string>
@@ -787,6 +787,7 @@
     <string name="notice_playback_performance">Phát lại: %1$s</string>
     <string name="notice_ui_performance">Giao diện: %1$s</string>
     <string name="notice_unreachable_reason">Không kết nối được: %1$s</string>
+    <string name="notice_service_not_ready_reason">Đang chạy nhưng chưa sẵn sàng: %1$s</string>
     <string name="notification_display_changed">Màn hình: %1$s</string>
     <string name="offline_badge">Ngoại tuyến</string>
     <string name="offline_library_title">Không kết nối được %1$s</string>

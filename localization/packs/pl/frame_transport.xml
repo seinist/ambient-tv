@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: zainicjowano powierzchnię GPU; transportem klatek zarządza odtwarzacz.</string>
     <string name="frame_transport_media3_auto">Media3: automatyczny transport przez powierzchnię; brak ręcznego przełącznika Copy-back.</string>
     <string name="frame_transport_gpu_denoise">Redukcja szumu · GPU / awaryjnie CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Obraz dociera tą ścieżką jako RGB: skalowanie i filtry chrominancji nie działają; filtry luminancji działają bezpośrednio na GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Obraz przychodzi jako RGB: skalowanie chrominancji i filtry chrominancji nie działają.</string>
 </resources>

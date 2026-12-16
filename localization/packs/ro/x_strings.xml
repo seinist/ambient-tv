@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Urmăriți</string>
     <string name="x_section_for_you">Pentru tine</string>
-    <string name="x_section_bookmarks">Marcaje</string>
-    <string name="x_section_likes">Aprecieri</string>
+    <string name="x_section_videos">Videoclipuri</string>
     <string name="x_section_accounts">Conturi</string>
     <string name="x_unofficial_notice">Client neoficial. Ambient TV citește X ca site-ul x.com, cu sesiunea contului tău. X nu permite acest lucru; contul folosit poate fi restricționat sau suspendat. Se recomandă un al doilea cont. Ambient TV doar citește: nu publică, nu apreciază și nu urmărește niciodată.</string>
     <string name="settings_x_enable">Afișează X</string>
-    <string name="settings_x_enable_hint">Videoclipuri și GIF-uri din conturile urmărite, marcaje și aprecieri</string>
+    <string name="settings_x_enable_hint">Videoclipuri și GIF-uri din Pentru tine și din conturile urmărite</string>
     <string name="settings_page_x_hint">Videoclipuri X ca bibliotecă media</string>
     <string name="x_account">Cont X</string>
     <string name="x_signed_in_as">Conectat ca %1$s</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X nu oferă momentan această listă aici.</string>
     <string name="x_empty">Încă nu există videoclipuri aici</string>
     <string name="x_load_more">Încarcă mai multe</string>
-    <string name="setup_desc_x">Videoclipuri și GIF-uri din X: urmăriți, marcaje, aprecieri și conturi. Neoficial, doar citire.</string>
+    <string name="setup_desc_x">Videoclipuri și GIF-uri din X: pentru tine, urmăriți, videoclipuri și conturi. Neoficial, doar citire.</string>
     <string name="x_post_text">Postare</string>
     <string name="x_qr_sign_in">Conectare cu telefonul</string>
     <string name="x_sign_in_on_device">Conectare pe TV</string>

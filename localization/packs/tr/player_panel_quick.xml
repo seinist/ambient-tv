@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Ses parçası</string>
     <string name="player_quick_change">Hızlı değiştir</string>
     <string name="player_quick_format">Görüntü biçimi</string>
-    <string name="player_section_origin">Bu alanın değerleri: %1$s</string>
 </resources>

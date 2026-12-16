@@ -9,5 +9,4 @@
     <string name="player_quick_audio">音轨</string>
     <string name="player_quick_change">快速切换</string>
     <string name="player_quick_format">画面比例</string>
-    <string name="player_section_origin">此区域的值：%1$s</string>
 </resources>

@@ -467,13 +467,13 @@
     <string name="image_sharpen_builtin">Τυπική όξυνση</string>
     <string name="image_sharpen_shader">Όξυνση με shader</string>
     <string name="image_sigmoid">Σιγμοειδής μεγέθυνση</string>
-    <string name="image_sparsam_auto_low_end">Η χαμηλή απόδοση είναι ενεργή (Αυτόματο: η συσκευή εντοπίστηκε ως χαμηλών δυνατοτήτων). Οι αμετάβλητες προεπιλογές τρέχουν οικονομικά (διγραμμική κλιμάκωση, χωρίς deband)· ό,τι επιλέξετε εφαρμόζεται. Η παρεμβολή κίνησης μένει ανενεργή.</string>
+    <string name="image_sparsam_auto_low_end">Η εξοικονόμηση είναι ενεργή (αδύναμη συσκευή): απλοποιημένες προεπιλογές, χωρίς ενδιάμεσα καρέ. Οι δικές σας επιλογές ισχύουν.</string>
     <string name="image_sparsam_locked_row">Το %1$s μένει στο %2$s. Άλλη τιμή εφαρμόζεται αμέσως.</string>
-    <string name="image_sparsam_override">Η λειτουργία χαμηλής απόδοσης είναι ενεργή. Οι αμετάβλητες προεπιλογές τρέχουν οικονομικά (διγραμμική κλιμάκωση, χωρίς deband)· ό,τι επιλέξετε εφαρμόζεται. Η παρεμβολή κίνησης μένει ανενεργή.</string>
+    <string name="image_sparsam_override">Η εξοικονόμηση είναι ενεργή: απλοποιημένες προεπιλογές, χωρίς ενδιάμεσα καρέ. Οι δικές σας επιλογές ισχύουν.</string>
     <string name="image_sparsam_switch_balanced">Ορισμός απόδοσης αναπαραγωγής σε Ισορροπημένη</string>
     <string name="image_sparsam_switch_maximum">Ορισμός απόδοσης αναπαραγωγής σε Μέγιστη</string>
     <string name="image_strong">Έντονο</string>
-    <string name="image_svp_needs_maximum">Η παρεμβολή κίνησης (SVP) χρειάζεται Μέγιστη απόδοση αναπαραγωγής ή Αυτόματο σε συσκευή που δεν είναι χαμηλών δυνατοτήτων.</string>
+    <string name="image_svp_needs_maximum">Το SVP χρειάζεται «Μέγιστη απόδοση».</string>
     <string name="image_tonemap">Προσαρμογή HDR</string>
     <string name="image_tonemap_auto">Αυτόματο</string>
     <string name="image_tonemap_bt_2390">BT.2390 (τυπικό, ισορροπημένο)</string>
@@ -481,10 +481,10 @@
     <string name="image_tonemap_hable">Hable (κινηματογραφική αντίθεση)</string>
     <string name="image_tonemap_mobius">Möbius (διατηρεί τους μεσαίους τόνους)</string>
     <string name="image_tonemap_reinhard">Reinhard (απαλό, φωτεινότερο)</string>
-    <string name="image_upscaler_not_needed_downscale">Μεγεθυντής: δεν χρειάζεται – το βίντεο είναι μεγαλύτερο από την έξοδο και σμικρύνεται.</string>
+    <string name="image_upscaler_not_needed_downscale">Δεν χρειάζεται μεγέθυνση – το βίντεο σμικρύνεται.</string>
     <string name="image_upscaler_not_needed_native">Μεγεθυντής: δεν χρειάζεται – το βίντεο εμφανίζεται 1:1 σε αυτή την ανάλυση εξόδου.</string>
     <string name="image_vlc_cpu_hint">Επανεκκινεί την αναπαραγωγή. Μπορεί να κολλάει.</string>
-    <string name="image_vlc_fallback">Δεν ενεργοποιήθηκαν τα φίλτρα λογισμικού. Η αναπαραγωγή συνεχίζει χωρίς αυτά.</string>
+    <string name="image_vlc_fallback">Τα φίλτρα λογισμικού δεν ξεκινούν – αναπαραγωγή χωρίς αυτά.</string>
     <string name="image_vlc_hardware">Υλικό · τυπικό</string>
     <string name="image_vlc_scaler_hint">Δεν είναι αποτελεσματικό σε κάθε βίντεο.</string>
     <string name="image_vlc_software">Φίλτρα λογισμικού · SDR</string>
@@ -788,6 +788,7 @@
     <string name="notice_playback_performance">Αναπαραγωγή: %1$s</string>
     <string name="notice_ui_performance">Διεπαφή: %1$s</string>
     <string name="notice_unreachable_reason">Μη προσβάσιμο: %1$s</string>
+    <string name="notice_service_not_ready_reason">Λειτουργεί, αλλά δεν είναι ακόμη έτοιμο: %1$s</string>
     <string name="notification_display_changed">Οθόνη: %1$s</string>
     <string name="offline_badge">Εκτός σύνδεσης</string>
     <string name="offline_library_title">Το %1$s δεν είναι προσβάσιμο</string>

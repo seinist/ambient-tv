@@ -251,6 +251,7 @@ abstract class MediaBrowserConnectionManager internal constructor(
             unreachableFromHere = unreachableFromHere,
             machine = hosts.machine(system),
             sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
+            hostRecovered = { hosts.recentlyRecovered(system) },
         )
         wait.failure?.let {
             // Neither reachable nor wakeable from here: the whole machine is offline at once.
@@ -260,7 +261,8 @@ abstract class MediaBrowserConnectionManager internal constructor(
         _state.value = ServerConnectionState.Connecting
         // A server that just started may still answer 503 or refuse once: retry within the wake budget.
         val identity = retryTransient(wait.identityDeadlineMs) { repository.getIdentity() }.getOrElse {
-            _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${settings.host}:${settings.port}")); return false
+            _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${settings.host}:${settings.port}"),
+                connectFailureCause(it)); return false
         }
         lastServerId = endpointKey
         lastSuccessfulCheckMs = System.currentTimeMillis()

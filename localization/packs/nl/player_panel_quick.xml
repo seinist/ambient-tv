@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Audiospoor</string>
     <string name="player_quick_change">Snel wisselen</string>
     <string name="player_quick_format">Beeldformaat</string>
-    <string name="player_section_origin">Waarden van dit onderdeel: %1$s</string>
 </resources>

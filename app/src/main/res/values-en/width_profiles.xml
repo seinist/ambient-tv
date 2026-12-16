@@ -13,7 +13,7 @@
     <string name="width_profiles_not_set">not set</string>
     <string name="width_profiles_saved">Saved</string>
     <string name="mpv_direct_no_gpu">Direct output: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan for them.</string>
-    <string name="mpv_auto_direct_no_gpu">Automatic is running direct right now, as nothing here needs the GPU: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan for them.</string>
-    <string name="mpv_direct_no_gpu_width">Direct output comes from the saved settings for all %1$s videos: no upscalers, filters, SVP or smoothing. Choose OpenGL or Vulkan and save there, or delete the settings.</string>
+    <string name="mpv_auto_direct_no_gpu">Automatic uses Direct: nothing needs the GPU. For filters, upscalers, SVP or smoothing: OpenGL or Vulkan.</string>
+    <string name="mpv_direct_no_gpu_width">Direct comes from the profile “All %1$s videos” – no filters, upscalers, SVP or smoothing.</string>
     <string name="width_profiles_section_player">Player and output</string>
 </resources>

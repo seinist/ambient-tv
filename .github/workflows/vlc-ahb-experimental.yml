@@ -40,6 +40,7 @@ on:
       - 'scripts/tests/test_vlc_*.py'
       - 'scripts/prepare_vlc_ahb_experimental.sh'
       - 'scripts/build_vlc_vulkan.sh'
+      - 'scripts/vlc_module_policy.py'
       - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/run_vlc_seek_e2e.sh'
       - 'scripts/verify_vlc_cached_aar.py'

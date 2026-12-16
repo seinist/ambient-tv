@@ -466,13 +466,13 @@
     <string name="image_sharpen_builtin">เพิ่มความคมมาตรฐาน</string>
     <string name="image_sharpen_shader">เพิ่มความคมด้วย shader</string>
     <string name="image_sigmoid">ขยายแบบ sigmoid</string>
-    <string name="image_sparsam_auto_low_end">ประสิทธิภาพต่ำทำงานอยู่ (อัตโนมัติ: ตรวจพบว่าอุปกรณ์นี้สเปกต่ำ) ค่าเริ่มต้นที่ไม่ได้แตะทำงานแบบประหยัด (ปรับขนาด bilinear ไม่มี deband) สิ่งที่คุณเลือกจะถูกใช้ การประมาณภาพเคลื่อนไหวยังปิด</string>
+    <string name="image_sparsam_auto_low_end">โหมดประหยัดเปิดอยู่ (อุปกรณ์สเปกต่ำ): ค่าเริ่มต้นแบบง่าย ไม่มีเฟรมแทรก ตัวเลือกของคุณเองยังมีผล</string>
     <string name="image_sparsam_locked_row">%1$s คงที่ %2$s ค่าอื่นมีผลทันที</string>
-    <string name="image_sparsam_override">โหมดประสิทธิภาพต่ำทำงานอยู่ ค่าเริ่มต้นที่ไม่ได้แตะทำงานแบบประหยัด (ปรับขนาด bilinear ไม่มี deband) สิ่งที่คุณเลือกจะถูกใช้ การประมาณภาพเคลื่อนไหวยังปิด</string>
+    <string name="image_sparsam_override">โหมดประหยัดเปิดอยู่: ค่าเริ่มต้นแบบง่าย ไม่มีเฟรมแทรก ตัวเลือกของคุณเองยังมีผล</string>
     <string name="image_sparsam_switch_balanced">ตั้งประสิทธิภาพการเล่นเป็น สมดุล</string>
     <string name="image_sparsam_switch_maximum">ตั้งประสิทธิภาพการเล่นเป็น สูงสุด</string>
     <string name="image_strong">แรง</string>
-    <string name="image_svp_needs_maximum">การประมาณภาพเคลื่อนไหว (SVP) ต้องใช้ประสิทธิภาพการเล่นระดับสูงสุด หรืออัตโนมัติบนอุปกรณ์ที่ไม่ใช่สเปกต่ำ</string>
+    <string name="image_svp_needs_maximum">SVP ต้องใช้ “ประสิทธิภาพสูงสุด”</string>
     <string name="image_tonemap">การปรับ HDR</string>
     <string name="image_tonemap_auto">อัตโนมัติ</string>
     <string name="image_tonemap_bt_2390">BT.2390 (มาตรฐาน สมดุล)</string>
@@ -480,10 +480,10 @@
     <string name="image_tonemap_hable">Hable (คอนทราสต์แบบภาพยนตร์)</string>
     <string name="image_tonemap_mobius">Möbius (คงโทนกลาง)</string>
     <string name="image_tonemap_reinhard">Reinhard (นุ่ม สว่างขึ้น)</string>
-    <string name="image_upscaler_not_needed_downscale">ตัวขยาย: ไม่จำเป็น – วิดีโอใหญ่กว่าเอาต์พุตและถูกย่อ</string>
+    <string name="image_upscaler_not_needed_downscale">ไม่ต้องขยาย – วิดีโอถูกย่อลง</string>
     <string name="image_upscaler_not_needed_native">ตัวขยาย: ไม่จำเป็น – วิดีโอแสดงแบบ 1:1 ที่ความละเอียดเอาต์พุตนี้</string>
     <string name="image_vlc_cpu_hint">เริ่มการเล่นใหม่ อาจกระตุก</string>
-    <string name="image_vlc_fallback">เปิดฟิลเตอร์ซอฟต์แวร์ไม่ได้ การเล่นดำเนินต่อโดยไม่มีฟิลเตอร์</string>
+    <string name="image_vlc_fallback">ฟิลเตอร์ซอฟต์แวร์เริ่มไม่ได้ – เล่นโดยไม่มีฟิลเตอร์</string>
     <string name="image_vlc_hardware">ฮาร์ดแวร์ · มาตรฐาน</string>
     <string name="image_vlc_scaler_hint">ไม่ได้ผลกับทุกวิดีโอ</string>
     <string name="image_vlc_software">ฟิลเตอร์ซอฟต์แวร์ · SDR</string>
@@ -787,6 +787,7 @@
     <string name="notice_playback_performance">การเล่น: %1$s</string>
     <string name="notice_ui_performance">อินเทอร์เฟซ: %1$s</string>
     <string name="notice_unreachable_reason">เข้าถึงไม่ได้: %1$s</string>
+    <string name="notice_service_not_ready_reason">ทำงานอยู่ แต่ยังไม่พร้อม: %1$s</string>
     <string name="notification_display_changed">จอ: %1$s</string>
     <string name="offline_badge">ออฟไลน์</string>
     <string name="offline_library_title">เข้าถึง %1$s ไม่ได้</string>

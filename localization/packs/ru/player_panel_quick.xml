@@ -9,5 +9,4 @@
     <string name="player_quick_audio">Звуковая дорожка</string>
     <string name="player_quick_change">Быстрая смена</string>
     <string name="player_quick_format">Формат изображения</string>
-    <string name="player_section_origin">Значения этого раздела: %1$s</string>
 </resources>

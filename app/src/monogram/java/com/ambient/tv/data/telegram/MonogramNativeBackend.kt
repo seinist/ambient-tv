@@ -109,7 +109,9 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private val inlinePreviewIndex = PreviewFileIndex(cache, 500, 32L * 1024 * 1024) {
         it.name.startsWith("thumb-") || it.name.startsWith("channel-")
     }
-    private val sharpPreviewIndex = PreviewFileIndex(File(cache, "previews"), 500, 64L * 1024 * 1024) {
+    // A card image is downloaded once and kept: a few rows of 640-class previews already
+    // exceeded 500 files, and every evicted one was a new getFile (FLOOD_WAIT budget) later.
+    private val sharpPreviewIndex = PreviewFileIndex(File(cache, "previews"), 2_000, 192L * 1024 * 1024) {
         it.name.endsWith(".img") && !it.name.startsWith("pending-")
     }
     // Full photographs are much larger than thumbnails; independent storage budget.
@@ -386,7 +388,8 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private fun applyUpdates(events: List<UpdateEventDto>): ContentChanges? {
         if (events.isEmpty()) return null
         val touched = HashSet<Long>()
-        var everything = false
+        // Nothing a channel can report invalidates every post (see MessagesDeleted below).
+        val everything = false
         val changedMessages = HashSet<Pair<Long, Int>>()
         val latest = HashMap<Long, Pair<Long, Int>>()
         for (event in events) {
@@ -405,10 +408,15 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                     touched += event.chatId
                     changedMessages += event.chatId to event.messageId
                 }
+                // Without a chat id Telegram reports deletions in private chats and basic
+                // groups only; channels always name themselves. Monogram shows channel posts
+                // only, so such a deletion changes nothing here. Treating it as "everything"
+                // deleted every card image and chunk and reloaded every channel history
+                // whenever someone deleted a message in any private chat.
                 is UpdateEventDto.MessagesDeleted -> event.chatId?.let { chat ->
                     touched += chat
                     event.messageIds.forEach { changedMessages += chat to it }
-                } ?: run { everything = true }
+                }
                 else -> Unit
             }
         }

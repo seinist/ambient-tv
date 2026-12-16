@@ -1117,12 +1117,12 @@
     <string name="sponsorblock_mode_mark">マークのみ</string>
     <string name="sponsorblock_mode_off">オフ</string>
     <string name="spotify_auth_access_missing">Spotify のアクセストークンがありません。</string>
-    <string name="image_sparsam_override">低パフォーマンスモードが有効です。変更していない既定値は軽い処理（バイリニアスケーリング、バンディング除去なし）で実行され、選択した項目はそのまま適用されます。動き補間はオフのままです。</string>
+    <string name="image_sparsam_override">省電力がオン：標準値を簡略化、中間フレームなし。自分で選んだ設定は有効です。</string>
     <string name="image_sparsam_switch_balanced">再生パフォーマンスを「バランス」に設定</string>
     <string name="image_sparsam_switch_maximum">再生パフォーマンスを「最大」に設定</string>
     <string name="image_strong">強</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">動き補間（SVP）を使用するには、再生パフォーマンスを「最大」にするか、ローエンドではない端末で「自動」にする必要があります。</string>
+    <string name="image_svp_needs_maximum">SVPには「最大パフォーマンス」が必要です</string>
     <string name="image_tonemap">HDR トーンマッピング</string>
     <string name="image_tonemap_auto">自動</string>
     <string name="image_tonemap_bt_2390">BT.2390（標準、バランス重視）</string>
@@ -1130,10 +1130,10 @@
     <string name="image_tonemap_hable">Hable（映画のようなコントラスト）</string>
     <string name="image_tonemap_mobius">Möbius（中間調を維持）</string>
     <string name="image_tonemap_reinhard">Reinhard（柔らかく明るめ）</string>
-    <string name="image_upscaler_not_needed_downscale">アップスケーラー：不要。動画が出力より大きいため、ダウンスケールされます。</string>
+    <string name="image_upscaler_not_needed_downscale">拡大は不要です（動画は縮小されます）</string>
     <string name="image_upscaler_not_needed_native">アップスケーラー：不要。この出力解像度では動画が等倍で表示されます。</string>
     <string name="image_vlc_cpu_hint">再生が再開されます。カクつく場合があります。</string>
-    <string name="image_vlc_fallback">ソフトウェアフィルターを有効にできませんでした。フィルターなしで再生を続けます。</string>
+    <string name="image_vlc_fallback">ソフトウェアフィルターを開始できないため、なしで再生します</string>
     <string name="image_vlc_hardware">ハードウェア · 標準</string>
     <string name="image_vlc_scaler_hint">すべての動画で効果があるわけではありません。</string>
     <string name="image_vlc_software">ソフトウェアフィルター · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">標準のシャープ化</string>
     <string name="image_sharpen_shader">シェーダーによるシャープ化</string>
     <string name="image_sigmoid">シグモイドアップスケーリング</string>
-    <string name="image_sparsam_auto_low_end">低パフォーマンスが有効です（自動：この端末は低スペックと判定されました）。変更していない既定値は軽い処理で動作します（バイリニアスケーリング、デバンドなし）。ご自身で選択した設定はそのまま適用されます。動き補間はオフのままです。</string>
+    <string name="image_sparsam_auto_low_end">省電力がオン（低性能の端末）：標準値を簡略化、中間フレームなし。自分で選んだ設定は有効です。</string>
     <string name="image_sparsam_locked_row">%1$s は %2$s のままです。別の値を選ぶとすぐに適用されます。</string>
     <string name="detail_more_with">%1$s の他の作品</string>
     <string name="detail_release_date">公開日：%1$s</string>
@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">再生：%1$s</string>
     <string name="notice_ui_performance">インターフェース：%1$s</string>
     <string name="notice_unreachable_reason">接続できません：%1$s</string>
+    <string name="notice_service_not_ready_reason">起動中ですが、まだ準備ができていません：%1$s</string>
     <string name="notification_display_changed">ディスプレイ：%1$s</string>
     <string name="offline_badge">オフライン</string>
     <string name="offline_library_title">%1$s に接続できません</string>

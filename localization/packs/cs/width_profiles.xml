@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Automaticky teď běží přímo, protože tu nic nepotřebuje GPU: žádné škálovače, filtry, SVP ani vyhlazování. Pro ně zvolte OpenGL nebo Vulkan.</string>
+    <string name="mpv_auto_direct_no_gpu">Automaticky používá Přímo: nic nepotřebuje GPU. Pro filtry, upscalery, SVP nebo vyhlazení: OpenGL nebo Vulkan.</string>
     <string name="mpv_direct_no_gpu">Přímý výstup: žádné škálovače, filtry, SVP ani vyhlazování. Pro ně zvolte OpenGL nebo Vulkan.</string>
-    <string name="mpv_direct_no_gpu_width">Přímý výstup pochází z uložených nastavení pro všechna videa %1$s: žádné škálovače, filtry, SVP ani vyhlazování. Zvolte tam OpenGL nebo Vulkan a uložte, nebo nastavení smažte.</string>
+    <string name="mpv_direct_no_gpu_width">Přímo pochází z profilu „Všechna videa %1$s“ – bez filtrů, upscalerů, SVP a vyhlazení.</string>
     <string name="width_profiles_active">Toto rozlišení má vlastní uložená nastavení; mají přednost před obecnými.</string>
     <string name="width_profiles_audio_inherits">Používá obecná nastavení zvuku, dokud zde něco nezměníte.</string>
     <string name="width_profiles_hint">Vlastní výchozí hodnoty pro všechna videa jednoho rozlišení (knihovna i web). Mají přednost před obecnými nastaveními; použijí se při příštím spuštění.</string>

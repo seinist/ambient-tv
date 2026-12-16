@@ -9,5 +9,4 @@
     <string name="playback_profile_apply_more">Also apply to …</string>
     <string name="playback_profile_apply_more_hint">Keeps these picture and sound values for the season, the series, all videos of this resolution or as default.</string>
     <string name="playback_profile_reset_title_hint">Forgets what was remembered for this video; the season, series, resolution or default values apply again. Press twice to confirm.</string>
-    <string name="player_section_origin">Values of this area: %1$s</string>
 </resources>

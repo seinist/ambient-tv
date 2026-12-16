@@ -80,4 +80,5 @@
     <string name="performance_svp_too_heavy">profile too heavy</string>
     <string name="performance_svp_simplified">profile simplified</string>
     <string name="performance_media_render_gpu">GPU per frame</string>
+    <string name="performance_graph_calm">Calm curve</string>
 </resources>

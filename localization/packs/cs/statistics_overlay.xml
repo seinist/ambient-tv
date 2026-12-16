@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI přijato</string>
     <string name="statistics_wsi_acquire">Získání WSI nedostupné</string>
     <string name="statistics_wsi_rejected">WSI odmítnuto</string>
+    <string name="statistics_active_processing">Aktivní zpracování</string>
+    <string name="statistics_graph_markers">Značky změn</string>
+    <string name="statistics_marker_off">%1$s vyp.</string>
 </resources>

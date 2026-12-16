@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Работает · %1$s → %2$s кадр/с</string>
     <string name="smoothing_state_starting">Ожидание частоты источника и экрана</string>
     <string name="smoothing_state_svp">Выключено, пока выбран SVP</string>
-    <string name="smoothing_svp_exclusive_hint">SVP включён. Сглаживание и SVP не работают вместе: выбор метода здесь выключит SVP.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP включён — сглаживание отключает SVP.</string>
     <string name="svp_source_rate">По источнику</string>
     <string name="svp_source_rate_hint">Экран переключается на самую ровную кратную частоту источника с наименьшим числом вычисляемых кадров, например 25 кадр/с → 50 Гц, 23,976 кадр/с → 59,94 Гц (или 47,95 Гц, если доступно). Никогда выше текущей частоты или 60 Гц. Меньше нагрузка на графику и ровный ритм; в начале переключение может занять мгновение.</string>
     <string name="svp_source_rate_unavailable">Только MPV подстраивает экран под источник; этот плеер использует частоту экрана.</string>

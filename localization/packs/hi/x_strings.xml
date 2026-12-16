@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">फ़ॉलो किए जा रहे</string>
     <string name="x_section_for_you">आपके लिए</string>
-    <string name="x_section_bookmarks">बुकमार्क</string>
-    <string name="x_section_likes">पसंद</string>
+    <string name="x_section_videos">वीडियो</string>
     <string name="x_section_accounts">खाते</string>
     <string name="x_unofficial_notice">अनौपचारिक क्लाइंट। Ambient TV आपके खाते के सत्र से X को x.com वेबसाइट की तरह पढ़ता है। X इसकी अनुमति नहीं देता; इस्तेमाल किया गया खाता प्रतिबंधित या निलंबित हो सकता है। दूसरा खाता इस्तेमाल करने की सलाह दी जाती है। Ambient TV केवल पढ़ता है: कभी पोस्ट, पसंद या फ़ॉलो नहीं करता।</string>
     <string name="settings_x_enable">X दिखाएँ</string>
-    <string name="settings_x_enable_hint">फ़ॉलो किए खातों, बुकमार्क और पसंद से वीडियो और GIF</string>
+    <string name="settings_x_enable_hint">आपके लिए और फ़ॉलो किए खातों से वीडियो और GIF</string>
     <string name="settings_page_x_hint">X के वीडियो मीडिया लाइब्रेरी के रूप में</string>
     <string name="x_account">X खाता</string>
     <string name="x_signed_in_as">%1$s के रूप में साइन इन</string>
@@ -24,7 +23,7 @@
     <string name="x_section_unavailable">X फ़िलहाल यह सूची यहाँ उपलब्ध नहीं कराता।</string>
     <string name="x_empty">यहाँ अभी कोई वीडियो नहीं</string>
     <string name="x_load_more">और लोड करें</string>
-    <string name="setup_desc_x">X से वीडियो और GIF: फ़ॉलो किए जा रहे, बुकमार्क, पसंद और खाते। अनौपचारिक, केवल पढ़ने के लिए।</string>
+    <string name="setup_desc_x">X से वीडियो और GIF: आपके लिए, फ़ॉलो किए जा रहे, वीडियो और खाते। अनौपचारिक, केवल पढ़ने के लिए।</string>
     <string name="x_post_text">पोस्ट</string>
     <string name="x_qr_sign_in">फ़ोन से साइन इन करें</string>
     <string name="x_sign_in_on_device">टीवी पर साइन इन करें</string>

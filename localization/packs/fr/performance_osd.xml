@@ -80,4 +80,5 @@
     <string name="performance_svp_simplified">profil simplifié</string>
     <string name="performance_svp_starting">démarrage</string>
     <string name="performance_svp_too_heavy">profil trop lourd</string>
+    <string name="performance_graph_calm">Courbe plus calme</string>
 </resources>
