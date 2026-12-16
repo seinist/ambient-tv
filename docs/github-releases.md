@@ -32,16 +32,16 @@ als Secret speichern. Ohne vollständige Signierung bricht der Workflow früh ab
 
 Beispiel: `1.0-beta` und Code `274` ergeben den Tag `v1.0.274-beta` und:
 
-- `ambient-tv-arm64-1.0.274-beta.apk`
-- `ambient-tv-armv7-1.0.274-beta.apk`
-- `ambient-tv-x86-1.0.274-beta.apk`
-- `ambient-tv-x86_64-1.0.274-beta.apk`
+- `ambient-tv-full-arm64-1.0.274-beta.apk`
+- `ambient-tv-full-armv7-1.0.274-beta.apk`
+- `ambient-tv-full-x86-1.0.274-beta.apk`
+- `ambient-tv-full-x86_64-1.0.274-beta.apk`
 - `update.json`
 
 Auch stabile Versionen enthalten den Build-Code: `1.0` und Code `353` ergeben
-`ambient-tv-arm64-1.0.353.apk` und beim manuellen Workflow den Tag `v1.0.353`.
+`ambient-tv-full-arm64-1.0.353.apk` und beim manuellen Workflow den Tag `v1.0.353`.
 Debug- und unsignierte APKs verwenden dieselbe Versionsbezeichnung, z. B.
-`ambient-tv-debug-1.0.353.apk` und `ambient-tv-arm64-unsigned-1.0.353.apk`.
+`ambient-tv-debug-1.0.353.apk` und `ambient-tv-full-arm64-unsigned-1.0.353.apk`.
 Ein bereits enthaltener Code wird nicht doppelt angehängt (`1.0.353` bleibt bei
 Code `353` unverändert). Name und Code stammen direkt aus den AGP-Metadaten der
 gebauten APK. Damit stimmen Dateiname, lokaler Build-Zähler und die tatsächlich

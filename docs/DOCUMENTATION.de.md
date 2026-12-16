@@ -1106,7 +1106,7 @@ Unter **App & Daten › Diagnose** (Fehlerprotokoll für Release-Builds):
 ```
 
 Native Engines werden für `arm64-v8a`, `armeabi-v7a`, `x86` und `x86_64` gebaut.  
-Ausgabe typischerweise unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
+Ausgabe typischerweise unter `dist/` (z. B. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Umgebungsvariablen u. a.: `SKIP_MPV_NATIVE=1`, `REBUILD_MPV=1`, `MPV_ANDROID_REF`, `ADB_DEVICE` für `*-adb`-Modi.
 

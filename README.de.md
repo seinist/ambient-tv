@@ -240,7 +240,7 @@ Alle registrierten Cores werden über `cores/cores.json` verwaltet. `cores-updat
 
 Lokale APK-Builds mit `build.sh` reservieren eine Build-Nummer pro Aufruf und aktualisieren `version.properties` sowie beide README-Versionsanzeigen erst nach erfolgreicher Fertigstellung aller angeforderten APKs und des Release-Packagings. Fehlgeschlagene Builds erhöhen den Zähler nicht.
 
-Artefakte landen unter `dist/` (z. B. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-arm64-1.0.270-beta.apk`).
+Artefakte landen unter `dist/` (z. B. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Vorab-Suffixe wie `beta`, `alpha` oder `rc` bleiben am Ende, die Build-Nummer steht davor (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Gradle direkt (mit automatischer MPV/FFmpeg-Vorbereitung bei fehlenden Local-Audio-Headern oder -Bibliotheken): `./gradlew :app:assembleDebug` – für produktnahe Builds `./build.sh` bevorzugen. `SKIP_MPV_NATIVE=1` überspringt den nativen MPV-Build (schnelle Builds/CI), z. B. `SKIP_MPV_NATIVE=1 ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
 

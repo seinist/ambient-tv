@@ -88,7 +88,7 @@ class ApkArtifactNamesTest(unittest.TestCase):
         })
         self.assert_shell_success(result)
         self.assertEqual(
-            ["ambient-tv-arm64-2.0.777-rc.1.apk"],
+            ["ambient-tv-full-arm64-2.0.777-rc.1.apk"],
             sorted(path.name for path in (self.root / "dist").iterdir()),
         )
 
@@ -166,7 +166,7 @@ done
         self.assertEqual(4, len(verified[::2]))
         marker = "-unsigned" if unsigned and not sign else ""
         expected = {
-            f"ambient-tv-{variant.lower()}{marker}-1.0.353.apk": variant.encode()
+            f"ambient-tv-full-{variant.lower()}{marker}-1.0.353.apk": variant.encode()
             for variant in ABIS
         }
         actual = {}

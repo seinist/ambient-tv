@@ -74,11 +74,11 @@
 #
 # Output:
 #   dist/ambient-tv-debug-<version>.apk
-#   dist/ambient-tv-{arm64,armv7,x86,x86_64}-<version>.apk          (signed when configured)
-#   dist/ambient-tv-{arm64,armv7,x86,x86_64}-unsigned-<version>.apk (without signing config)
+#   dist/ambient-tv-full-{arm64,armv7,x86,x86_64}-<version>.apk          (signed when configured)
+#   dist/ambient-tv-full-{arm64,armv7,x86,x86_64}-unsigned-<version>.apk (without signing config)
 #   All names include the build number; pre-release suffixes stay at the end:
-#   dist/ambient-tv-arm64-1.0.<versionCode>.apk
-#   dist/ambient-tv-arm64-1.0.<versionCode>-beta.apk
+#   dist/ambient-tv-full-arm64-1.0.<versionCode>.apk
+#   dist/ambient-tv-full-arm64-1.0.<versionCode>-beta.apk
 #
 # Signing:
 #   If keystore.properties exists (local only, git-ignored) or the AMBIENT_TV_KEYSTORE_FILE,
@@ -1112,9 +1112,14 @@ package_release_variant_output() {
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
-    # APK_NAME_PREFIX: modular-local names its Full and Modular APKs apart (ambient-tv-full/-modular).
-    local prefix="${APK_NAME_PREFIX:-ambient-tv}"
-    [[ -n "${APK_NAME_PREFIX:-}" || "${MODULE_PACKAGING:-full}" != modular ]] || prefix=ambient-tv-modular
+    local prefix="${APK_NAME_PREFIX:-}"
+    if [[ -z "$prefix" ]]; then
+        case "${MODULE_PACKAGING:-full}" in
+            full) prefix=ambient-tv-full ;;
+            modular) prefix=ambient-tv-modular ;;
+            *) prefix=ambient-tv ;;
+        esac
+    fi
     local signed_dest="$DIST_DIR/${prefix}-${suffix}-${label}.apk"
     local unsigned_dest="$DIST_DIR/${prefix}-${suffix}-unsigned-${label}.apk"
 

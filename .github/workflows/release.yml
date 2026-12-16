@@ -515,9 +515,9 @@ jobs:
           set -euo pipefail
           # Derive the tag from build.sh output, including its stable/pre-release build number.
           shopt -s nullglob
-          apks=(dist/ambient-tv-arm64-*.apk)
+          apks=(dist/ambient-tv-full-arm64-*.apk)
           [[ ${#apks[@]} == 1 ]]
-          label="${apks[0]#dist/ambient-tv-arm64-}"
+          label="${apks[0]#dist/ambient-tv-full-arm64-}"
           label="${label%.apk}"
           tag="v$label"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi

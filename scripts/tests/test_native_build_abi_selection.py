@@ -38,6 +38,7 @@ ensure_projectm() { check_native projectm "${PROJECTM_CACHE_PARTIAL:-0}" "$PROJE
 verify_gradle_build_graph() { printf 'graph:%s\n' "$*"; }
 run_release_gradle() { printf 'gradle:%s\n' "$*"; }
 package_release_variant_output() { LAST_BUILT_APK="$1"; }
+prune_r8_mappings() { :; }
 generate_release_update_manifest() { printf 'manifest:%s:%s\n' "\${UPDATE_ABIS[*]}" "\${UPDATE_APKS[*]}"; }
 MPV_ANDROID_ABIS="all-original"
 MPV_VULKAN_ABIS="all-original"

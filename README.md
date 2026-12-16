@@ -246,7 +246,7 @@ All registered cores are managed by `cores/cores.json`. `cores-update` resolves 
 
 Local `build.sh` APK builds reserve one build number per invocation and update `version.properties` and both README version markers only after all requested APKs and release packaging succeed. Failed builds do not advance the counter.
 
-Artifacts land under `dist/` (e.g. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-arm64-1.0.270-beta.apk`).
+Artifacts land under `dist/` (e.g. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Local native cache maintenance: `./build.sh cache-status` lists usage; `./build.sh clean-native --dry-run` previews safe eviction. See [native build cache maintenance](docs/native-build-cache.md) for retention, shared downloads and lock behavior.
 
