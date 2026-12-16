@@ -606,7 +606,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                             langCode = lang,
                         )
                     }
-                    handle = native.createClient(id, hash, session.absolutePath)
+                    handle = createClientRecoveringSession(id, hash)
                     native.setDownloadChunkKib(512)
                     // Measured on a phone: with upstream's pipelined parts (several getFile parts
                     // in flight) a ~15 KiB card preview took 6-17 s, in steps of the native 5 s
@@ -634,6 +634,55 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
             }
             try { action(current) } finally { handleUse.readLock().unlock() }
         }
+
+    /**
+     * Upstream refuses to open a session whose Keystore wrapping key is gone (for example after the
+     * Keystore was reset while the app data stayed): every call then failed with "session key
+     * unavailable" and sign-in could never start again. Without that key the stored session can
+     * never be decrypted, so only in exactly that case are its files removed for a fresh sign-in.
+     * Any other failure is logged with the session state and passed on unchanged.
+     */
+    private fun createClientRecoveringSession(id: Int, hash: String): Long {
+        try {
+            return native.createClient(id, hash, session.absolutePath)
+        } catch (failure: Exception) {
+            val state = sessionKeyState()
+            android.util.Log.w(LOG_TAG, "createClient failed: ${failure.javaClass.simpleName}: ${failure.message} ($state)")
+            if (!state.unrecoverable) throw failure
+            android.util.Log.w(LOG_TAG, "Stored session can no longer be decrypted; removed for a new sign-in")
+            listOf(session, File("${session.path}.key"), File("${session.path}.key.bak"),
+                File("${session.path}.key.new"), accountIdFile).forEach { it.delete() }
+            // A later sign-in is a different account as far as the caches are concerned.
+            accountId = null
+            return native.createClient(id, hash, session.absolutePath)
+        }
+    }
+
+    private class SessionKeyState(val sessionBytes: Long, val encryptedSession: Boolean,
+        val wrappedKey: Boolean, val keystoreKey: Boolean?) {
+        /** Exactly the states in which upstream's SessionKeyStore refuses to create a new key. */
+        val unrecoverable: Boolean get() = keystoreKey == false && (wrappedKey || encryptedSession)
+        override fun toString() = "session=${sessionBytes}B encrypted=$encryptedSession " +
+            "wrappedKey=$wrappedKey keystoreKey=${keystoreKey ?: "unknown"}"
+    }
+
+    /** Mirrors upstream SessionKeyStore: aliases are derived from the canonical session path. */
+    private fun sessionKeyState(): SessionKeyState {
+        val path = session.canonicalPath
+        val keystoreKey = runCatching {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(path.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            SESSION_KEY_ALIAS_PREFIXES.any { store.containsAlias(it + digest) }
+        }.getOrNull()
+        val head = runCatching {
+            if (!session.isFile) ByteArray(0)
+            else session.inputStream().use { input -> ByteArray(32).let { it.copyOf(maxOf(0, input.read(it))) } }
+        }.getOrDefault(ByteArray(0))
+        val encrypted = SESSION_MAGICS.any { magic -> head.size >= magic.size && magic.indices.all { head[it] == magic[it] } }
+        val wrapped = File("$path.key").exists() || File("$path.key.bak").exists()
+        return SessionKeyState(if (session.isFile) session.length() else 0L, encrypted, wrapped, keystoreKey)
+    }
 
     /** Application credentials changed while logged out: never reuse the old MTProto handle. */
     override suspend fun resetForCredentials() = withContext(Dispatchers.IO) {
@@ -1774,6 +1823,14 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
         const val GLOBAL_CATEGORY_PAGE = 50
         const val GLOBAL_CATEGORY_ROUNDS = 3
         /** Native dispatch classes (ffi.rs set_dispatch_class). */
+        const val LOG_TAG = "Monogram"
+        /** Upstream SessionKeyStore's Keystore aliases and encrypted-session headers. */
+        val SESSION_KEY_ALIAS_PREFIXES = listOf("monogram.session.", "monore.session.")
+        val SESSION_MAGICS = listOf(
+            byteArrayOf(0xC3.toByte(), 0xA7.toByte(), 0x5E, 0x01),
+            "MONOGRAM_SESSION\u0001".toByteArray(Charsets.US_ASCII),
+            "MONORE_SESSION\u0001".toByteArray(Charsets.US_ASCII),
+        )
         const val DISPATCH_READ = 0
         const val DISPATCH_BACKGROUND = 3
         const val DISPATCH_VISIBLE = 6

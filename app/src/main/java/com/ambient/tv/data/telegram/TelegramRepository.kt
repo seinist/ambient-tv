@@ -350,6 +350,10 @@ class TelegramRepository @Inject constructor(
             mutableLogin.value = previous.copy(busy = false)
             throw cancelled
         } catch (error: Exception) {
+            // The step's reason was shown, but never logged: a failing sign-in left no trace.
+            timber.log.Timber.tag("monogram").w("Sign-in step %s failed: %s: %s%s", previous.step,
+                error.javaClass.simpleName, error.message,
+                error.cause?.let { " (cause ${it.javaClass.simpleName}: ${it.message})" } ?: "")
             // Wrong OTP / two-factor password MUST keep the same input step.
             // Disconnecting on an auth error could also invalidate an existing session.
             mutableLogin.value = previous.copy(
