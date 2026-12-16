@@ -1157,6 +1157,29 @@ keep_r8_mapping() {
     log "R8 mapping: ${dest#$ROOT_DIR/}"
 }
 
+prune_r8_mappings() {
+    local mapping filename suffix label id prefix
+    for mapping in "$DIST_DIR"/mappings/ambient-tv-*.txt; do
+        [[ -f "$mapping" && ! -L "$mapping" ]] || continue
+        filename="${mapping##*/}"
+        if [[ ! "$filename" =~ ^ambient-tv-(arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|universal)-(.+)\.txt$ ]]; then
+            continue
+        fi
+        suffix="${BASH_REMATCH[1]}"
+        label="${BASH_REMATCH[2]}"
+        id="$(sed -nE '/^# pg_map_id: [0-9a-f]+/ { s/^# pg_map_id: ([0-9a-f]+).*/\1/p; q; }; /^#/!q' "$mapping")"
+        [[ -z "$id" ]] || label="${label%-${id:0:12}}"
+        for prefix in ambient-tv ambient-tv-full ambient-tv-modular; do
+            if [[ -f "$DIST_DIR/$prefix-$suffix-$label.apk" ||
+                  -f "$DIST_DIR/$prefix-$suffix-unsigned-$label.apk" ]]; then
+                continue 2
+            fi
+        done
+        rm -- "$mapping"
+        log "Removed R8 mapping without a local APK: ${mapping#$ROOT_DIR/}"
+    done
+}
+
 # Only APKs produced by this invocation are eligible; stale dist artifacts must not leak in.
 UPDATE_APKS=()
 UPDATE_ABIS=()
@@ -1209,6 +1232,7 @@ build_release_variant() {
     package_release_variant_output "$variant" "$ROOT_DIR/app/build/outputs/apk/release"
     UPDATE_APKS+=("$LAST_BUILT_APK")
     generate_release_update_manifest
+    prune_r8_mappings
 }
 
 find_adb_binary() {
@@ -1368,6 +1392,7 @@ build_release() {
         python3 "$ROOT_DIR/scripts/check_modular_preview_apk.py" "${module_audit_args[@]}" "${UPDATE_APKS[@]}"
     fi
     generate_release_update_manifest
+    prune_r8_mappings
 }
 
 # Full and Modular APKs of one source state plus the module bundles made from the Full

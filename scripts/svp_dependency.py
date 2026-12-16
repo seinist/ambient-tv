@@ -86,12 +86,26 @@ def fingerprint(root: Path) -> str:
 
 
 def resolve_lock(crate: Path) -> None:
-    # Keep the existing lockfile: Cargo updates the changed Git source and only
-    # the dependencies it needs, rather than refreshing unrelated wgpu versions.
+    cargo = ["rustup", "run", "stable", "cargo"]
+    manifest = ["--manifest-path", str(crate / "Cargo.toml")]
+    metadata = [*cargo, "metadata", "--format-version", "1", *manifest]
+    result = subprocess.run(metadata, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    sys.stderr.write(result.stderr)
+    if result.returncode == 0:
+        return
+    if not re.search(
+        r"(?m)^error: failed to select a version for `wasm-bindgen`\.",
+        result.stderr,
+    ):
+        result.check_returncode()
+
+    # These crates pin one another to matching releases. Unlock them together
+    # so a higher minimum version in SVPFlow can also satisfy wgpu's graph.
     subprocess.run([
-        "rustup", "run", "stable", "cargo", "metadata", "--format-version", "1",
-        "--manifest-path", str(crate / "Cargo.toml"),
-    ], check=True, stdout=subprocess.DEVNULL)
+        *cargo, "update", *manifest,
+        "-p", "wasm-bindgen", "-p", "wasm-bindgen-futures", "-p", "js-sys", "-p", "web-sys",
+    ], check=True)
+    subprocess.run([*metadata, "--locked"], check=True, stdout=subprocess.DEVNULL)
 
 
 def stage_update(root: Path, revision: str, download: Callable[[str], bytes]) -> dict[Path, bytes]:
