@@ -69,6 +69,15 @@ class VlcModulePolicyTests(unittest.TestCase):
         rewrite = build.index('vlc_module_policy.py" rewrite "$JNI/buildsystem"')
         self.assertLess(rewrite, build.index('stage_signature > "$JNI/.ambient-stage-signature"'))
 
+    def test_seek_audit_harness_provides_what_the_copied_receiver_imports(self):
+        receiver = (ROOT / "app/src/main/java/com/ambient/tv/ui/player/backend/VlcTimedMetadataReceiver.kt").read_text()
+        harness = ROOT / "native/vlc-aar/seek-audit/src/main/kotlin"
+        for module in re.findall(r"(?m)^import (com\.ambient\.tv\.[\w.]+)$", receiver):
+            package, name = module.rsplit(".", 1)
+            sources = list((harness / package.replace(".", "/")).glob("*.kt"))
+            self.assertTrue(any(re.search(rf"\bfun (?:<[^>]+> )?{name}\b", p.read_text()) for p in sources),
+                            f"seek-audit lacks {module}")
+
     def test_every_switch_is_a_vlc_disable_flag(self):
         for flag in policy.DISABLED_FEATURES:
             self.assertRegex(flag, r"^--disable-[a-z0-9]+$")
