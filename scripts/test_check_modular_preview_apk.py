@@ -28,6 +28,8 @@ class ModularPreviewTest(unittest.TestCase):
                     preview.verify(self.make_apk(root, ["lib/arm64-v8a/" + name]))
             with self.assertRaises(ValueError):
                 preview.verify(self.make_apk(root, ["assets/games/slang/a.slang"]))
+            with self.assertRaises(ValueError):
+                preview.verify(self.make_apk(root, ["assets/visualizer/shadertoy/presets.json"]))
 
     def test_missing_shared_library_fails(self):
         with tempfile.TemporaryDirectory() as root:

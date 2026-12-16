@@ -645,6 +645,7 @@ android {
         buildConfigField("String", "PROJECTM_MODULE_BINDING_SHA256", quotedBuildConfigString(
             MessageDigest.getInstance("SHA-256").apply {
                 update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMAudioTap.kt").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientprojectm/ambientprojectm.cpp").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
             }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -828,7 +829,8 @@ if (modularPreview) {
     val filteredAssets = layout.buildDirectory.dir("generated/modularPreview/assets")
     val prepareModularAssets = tasks.register<Sync>("prepareModularPreviewAssets") {
         from("src/main/assets")
-        exclude("games/slang/**")
+        // Both arrive with the shaders module in the modular APK.
+        exclude("games/slang/**", "visualizer/shadertoy/**")
         into(filteredAssets)
     }
     android.sourceSets {

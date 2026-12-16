@@ -1,0 +1,412 @@
+{
+  "schema": 1,
+  "source": "https://github.com/xbmc/visualization.shadertoy/tree/6e90918eb2d9ed91d4eec59f9e2677dfb334c3e9/visualization.shadertoy/resources",
+  "presets": [
+    {
+      "id": "2dspectrum",
+      "name": "2D LED Spectrum",
+      "author": "un1versal",
+      "shader": "shaders/2dspectrum.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Mlj3WV",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "audioeclipse",
+      "name": "Audio Eclipse",
+      "author": "airtight",
+      "shader": "shaders/audioeclipse.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "MdsXWM",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "audioreaktive",
+      "name": "Audio Reaktive",
+      "author": "choard1895",
+      "shader": "shaders/audioreaktive.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XssGRj",
+      "license": "CC BY-SA 3.0"
+    },
+    {
+      "id": "audiovisual",
+      "name": "AudioVisual",
+      "author": "Passion",
+      "shader": "shaders/audiovisual.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "MsBSzw",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "beatingcircles",
+      "name": "Beating Circles",
+      "author": "Phoenix72",
+      "shader": "shaders/beatingcircles.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "4d23Ww",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "bpm",
+      "name": "BPM",
+      "author": "iq",
+      "shader": "shaders/bpm.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "ldB3D1",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "circlewave",
+      "name": "Circle Wave",
+      "author": "TekF",
+      "shader": "shaders/circlewave.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Xsf3WB",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "circuits",
+      "name": "Circuits",
+      "author": "Kali",
+      "shader": "shaders/circuits.glsl",
+      "channels": [
+        "audio",
+        "textures/tex07.png",
+        "",
+        ""
+      ],
+      "shadertoy": "XlX3Rj",
+      "license": "MIT"
+    },
+    {
+      "id": "coloredbars",
+      "name": "Colored Bars",
+      "author": "novalis",
+      "shader": "shaders/coloredbars.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XsBXW1",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "cubescape",
+      "name": "Cubescape",
+      "author": "iq",
+      "shader": "shaders/cubescape.glsl",
+      "channels": [
+        "audio",
+        "textures/tex05.png",
+        "",
+        ""
+      ],
+      "shadertoy": "Msl3Rr",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "dancingmetalights",
+      "name": "Dancing Metalights",
+      "author": "Danguafare",
+      "shader": "shaders/dancingmetalights.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XdfGRH",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "discotunnel",
+      "name": "The Disco Tunnel",
+      "author": "poljere",
+      "shader": "shaders/discotunnel.glsl",
+      "channels": [
+        "textures/tex02.png",
+        "textures/tex15.png",
+        "audio",
+        ""
+      ],
+      "shadertoy": "lsBSRR",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "electricpulse",
+      "name": "Electric pulse",
+      "author": "un1versal",
+      "shader": "shaders/electricpulse.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "llj3WV",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "fractalland",
+      "name": "Fractal Land",
+      "author": "Kali",
+      "shader": "shaders/fractalland.glsl",
+      "channels": [
+        "textures/tex02.png",
+        "textures/tex15.png",
+        "audio",
+        ""
+      ],
+      "shadertoy": "XsBXWt",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "gameboy",
+      "name": "Gameboy",
+      "author": "iq",
+      "shader": "shaders/gameboy.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XdlGzr",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "input",
+      "name": "Input Sound",
+      "author": "iq",
+      "shader": "shaders/input.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Xds3Rr",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "io",
+      "name": "I/O",
+      "author": "movAX13h",
+      "shader": "shaders/io.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XsfGDS",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "kaleidoscopevisualizer",
+      "name": "Kaleidoscope Visualizer",
+      "author": "Qqwy",
+      "shader": "shaders/kaleidoscopevisualizer.glsl",
+      "channels": [
+        "audio",
+        "textures/tex14.png",
+        "",
+        ""
+      ],
+      "shadertoy": "ldsXWn",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "ledspectrum",
+      "name": "LED spectrum",
+      "author": "simesgreen",
+      "shader": "shaders/ledspectrum.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Msl3zr",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "polarbeats",
+      "name": "Polar Beats",
+      "author": "sauj123",
+      "shader": "shaders/polarbeats.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "4dBXRz",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "simplicitygalaxy",
+      "name": "Simplicity Galaxy",
+      "author": "CBS",
+      "shader": "shaders/simplicitygalaxy.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "MslGWN",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "soundflower",
+      "name": "Sound Flower",
+      "author": "iq",
+      "shader": "shaders/soundflower.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Msf3Dn",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "soundsinuswave",
+      "name": "Sound sinus wave",
+      "author": "Eitraz",
+      "shader": "shaders/soundsinuswave.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XsX3zS",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "spectrometer",
+      "name": "Spectrometer",
+      "author": "jaba",
+      "shader": "shaders/spectrometer.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": null,
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "symmetricalsound",
+      "name": "symmetrical sound visualiser",
+      "author": "thelinked",
+      "shader": "shaders/symmetricalsound.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "MdlSzB",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "twistedrings",
+      "name": "Twisted Rings",
+      "author": "poljere",
+      "shader": "shaders/twistedrings.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "Xtj3DW",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "undulantspectre",
+      "name": "Undulant Spectre",
+      "author": "mafik",
+      "shader": "shaders/undulantspectre.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "XsjGz3",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "volumetriclines",
+      "name": "Demo - Volumetric Lines",
+      "author": "iq",
+      "shader": "shaders/volumetriclines.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "4slGz4",
+      "license": "CC BY-NC-SA 3.0"
+    },
+    {
+      "id": "wavesremix",
+      "name": "Waves Remix",
+      "author": "ADOB",
+      "shader": "shaders/wavesremix.glsl",
+      "channels": [
+        "audio",
+        "",
+        "",
+        ""
+      ],
+      "shadertoy": "4ljGD1",
+      "license": "CC BY-NC-SA 3.0"
+    }
+  ]
+}

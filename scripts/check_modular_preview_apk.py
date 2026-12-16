@@ -75,7 +75,7 @@ def verify(apk, expect_vlc_external=False, expect_libretro_dex=False):
     libraries = {}
     for name in names:
         parts = name.split("/")
-        if name.startswith("assets/games/slang/"):
+        if name.startswith(("assets/games/slang/", "assets/visualizer/shadertoy/")):
             raise ValueError(f"{apk}: bundled shader preset: {name}")
         if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
             abi, library = parts[1:]

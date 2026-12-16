@@ -44,6 +44,13 @@ class SystemModulePackageTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_shader_package_carries_slang_and_shadertoy_presets(self):
+        names = set(packages.shader_assets())
+        self.assertTrue(any(name.startswith("assets/games/slang/") and name.endswith(".slangp") for name in names))
+        self.assertIn("assets/visualizer/shadertoy/presets.json", names)
+        self.assertIn("assets/visualizer/shadertoy/LICENSE.md", names)
+        self.assertTrue(any(name.startswith("assets/visualizer/shadertoy/shaders/") for name in names))
+
     def test_deterministic_regular_file_zip_and_digest(self):
         with tempfile.TemporaryDirectory() as root:
             a = Path(root) / "a"

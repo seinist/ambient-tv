@@ -5,7 +5,11 @@ on:
     paths:
       - 'app/src/main/java/com/ambient/tv/modules/**'
       - 'app/src/main/assets/games/slang/**'
+      - 'app/src/main/assets/visualizer/shadertoy/**'
       - 'scripts/package_system_modules.py'
+      - 'scripts/check_shadertoy_presets.py'
+      - 'scripts/test_check_shadertoy_presets.py'
+      - 'app/src/main/java/com/ambient/tv/ui/common/shadertoy/ShadertoyProgram.kt'
       - 'scripts/build_local_modules.py'
       - 'scripts/test_build_local_modules.py'
       - 'scripts/prepare_native_module_release.py'
@@ -83,10 +87,13 @@ jobs:
       - name: Install shader validation tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq glslang-tools
       - name: Validate bundled shader sources
-        run: python3 scripts/check_game_slang.py
+        run: |
+          python3 scripts/check_game_slang.py
+          python3 scripts/check_shadertoy_presets.py
       - name: Package format tests
         run: |
           python3 -m unittest discover -s scripts -p test_package_system_modules.py
+          python3 -m unittest discover -s scripts -p test_check_shadertoy_presets.py
           python3 -m unittest discover -s scripts -p test_build_local_modules.py
           python3 -m unittest discover -s scripts -p test_prepare_native_module_release.py
           python3 -m unittest discover -s scripts -p test_module_bundle.py

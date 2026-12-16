@@ -122,7 +122,7 @@ for alias, library in catalog['libraries'].items():
         errors.append(f'catalog: unknown version for {alias}')
 # Reflection/JNI-only callback classes are invisible to the shrinker's reachability analysis.
 proguard = (ROOT / 'app/proguard-rules.pro').read_text()
-for cls in ['dev.rusty.app.SpotifyService', 'dev.rusty.app.NativeBridge', 'com.ambient.tv.ui.player.backend.MpvNativeBridge', 'com.ambient.tv.ui.common.projectm.ProjectMNativeBridge']:
+for cls in ['dev.rusty.app.SpotifyService', 'dev.rusty.app.NativeBridge', 'com.ambient.tv.ui.player.backend.MpvNativeBridge', 'com.ambient.tv.ui.common.projectm.ProjectMNativeBridge', 'com.ambient.tv.ui.common.projectm.ProjectMAudioTap']:
     if f'-keep class {cls} ' not in proguard:
         errors.append(f'missing JNI keep rule: {cls}')
 libs = list((MAIN / 'jniLibs').glob('*/*.so'))

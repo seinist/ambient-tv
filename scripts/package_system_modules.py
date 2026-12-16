@@ -125,16 +125,24 @@ def validate_package_paths(names, abi):
         raise ValueError("Module ZIP contains no payload")
 
 
+# Asset trees of the shaders module: the games' built-in Slang presets and the Shadertoy
+# visualizer presets. A changed file changes the package, so the next release publishes it.
+SHADER_ASSET_ROOTS = ("games/slang", "visualizer/shadertoy")
+
+
 def shader_assets():
-    source = ROOT / "app/src/main/assets/games/slang"
     files = {}
-    for path in sorted(source.rglob("*")):
-        if path.is_symlink():
-            raise ValueError(f"symlink in shader source: {path}")
-        if path.is_file():
-            files["assets/games/slang/" + path.relative_to(source).as_posix()] = path.read_bytes()
+    for root in SHADER_ASSET_ROOTS:
+        source = ROOT / "app/src/main/assets" / root
+        for path in sorted(source.rglob("*")):
+            if path.is_symlink():
+                raise ValueError(f"symlink in shader source: {path}")
+            if path.is_file():
+                files[f"assets/{root}/" + path.relative_to(source).as_posix()] = path.read_bytes()
     if not any(name.endswith(".slangp") for name in files):
         raise ValueError("no shader presets found")
+    if "assets/visualizer/shadertoy/presets.json" not in files:
+        raise ValueError("no Shadertoy presets found")
     return files
 
 
@@ -164,6 +172,7 @@ NATIVE_JNI_BINDING_INPUTS = {
     ],
     "projectm": [
         "app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt",
+        "app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMAudioTap.kt",
         "native/ambientprojectm/ambientprojectm.cpp",
         "native/ambientprojectm/native_audio_tap.h"
     ],
