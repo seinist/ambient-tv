@@ -111,7 +111,7 @@ internal object MyMediaMusicScanner {
                 sourceId: String?, folder: String?, now: Long): Long {
         val existing = database.longValue("SELECT id FROM album WHERE library_id=? AND artist_id=? AND title=?", args(libraryId, artistId, title))
         if (existing != null) {
-            if (year != null) database.execSQL("UPDATE album SET year=COALESCE(year, ?) WHERE id=?", arrayOf(year, existing))
+            if (year != null) database.execSQL("UPDATE album SET year=COALESCE(year, ?) WHERE id=?", arrayOf<Any?>(year, existing))
             return existing
         }
         val artist = database.first("SELECT name FROM artist WHERE id=?", args(artistId)) { it.getString(0) }.orEmpty()

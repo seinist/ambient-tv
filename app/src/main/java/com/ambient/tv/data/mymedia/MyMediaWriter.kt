@@ -171,7 +171,7 @@ internal object MyMediaWriter {
             ?: return db.insert("person", null, values("name" to name, "tmdb_id" to tmdbId, "image_url" to thumb))
         if (thumb != null || tmdbId != null) {
             db.execSQL("UPDATE person SET image_url=COALESCE(?, image_url), tmdb_id=COALESCE(tmdb_id, ?) WHERE id=?",
-                arrayOf(thumb, tmdbId, id))
+                arrayOf<Any?>(thumb, tmdbId, id))
         }
         return id
     }
@@ -180,7 +180,7 @@ internal object MyMediaWriter {
         val clean = title.trim().take(200)
         val existing = db.longValue("SELECT id FROM movie_set WHERE title=?", args(clean))
         if (existing != null) {
-            db.execSQL("UPDATE movie_set SET summary=COALESCE(summary, ?), tmdb_id=COALESCE(tmdb_id, ?) WHERE id=?", arrayOf(summary, tmdbId, existing))
+            db.execSQL("UPDATE movie_set SET summary=COALESCE(summary, ?), tmdb_id=COALESCE(tmdb_id, ?) WHERE id=?", arrayOf<Any?>(summary, tmdbId, existing))
             return existing
         }
         return db.insert("movie_set", null, values("title" to clean, "summary" to summary, "tmdb_id" to tmdbId))

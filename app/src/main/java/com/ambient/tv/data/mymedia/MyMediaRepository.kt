@@ -694,7 +694,7 @@ class MyMediaRepository @Inject constructor(
     override suspend fun removeFromContinueWatching(ratingKey: String): Result<Unit> = suspendResult {
         val parsed = MyMediaKeys.parse(ratingKey) ?: return@suspendResult
         val owner = ownerOf(parsed.kind) ?: return@suspendResult
-        db.write { it.execSQL("UPDATE play_state SET position_ms=0, part=1 WHERE owner_type=? AND owner_id=?", arrayOf(owner, parsed.id)) }
+        db.write { it.execSQL("UPDATE play_state SET position_ms=0, part=1 WHERE owner_type=? AND owner_id=?", arrayOf<Any?>(owner, parsed.id)) }
         invalidateCaches()
     }
 

@@ -18,6 +18,8 @@ import com.ambient.tv.data.mymedia.LibraryType
 import com.ambient.tv.data.mymedia.MatchSource
 import com.ambient.tv.data.mymedia.MatchState
 import com.ambient.tv.data.mymedia.MyMediaDatabase
+import com.ambient.tv.data.mymedia.MyMediaDates
+import com.ambient.tv.data.mymedia.MyMediaWatchedMemory
 import com.ambient.tv.data.mymedia.MyMediaWriter
 import com.ambient.tv.data.mymedia.RootScanResult
 import com.ambient.tv.data.mymedia.ScanSummary
@@ -430,7 +432,7 @@ class MyMediaScanner @Inject constructor(
                 val episodeId = orphan?.also { database.update("episode", values("file_id" to fileId, "updated_at" to now), "id=?", args(it)) }
                     ?: database.insert("episode", null, values("show_id" to showId, "season_id" to seasonId, "file_id" to fileId,
                         "season_no" to seasonNo, "episode_no" to episodeNo, "episode_end" to null,
-                        "title" to (if (useEpisodeNfo) nfo?.title else null) ?: guess?.specialTitle,
+                        "title" to ((if (useEpisodeNfo) nfo?.title else null) ?: guess?.specialTitle),
                         "aired" to guess?.aired, "match_state" to (if (showMatched || useEpisodeNfo) MatchState.MATCHED else MatchState.PENDING).key,
                         "match_source" to (if (useEpisodeNfo) MatchSource.NFO else MatchSource.FILENAME).key,
                         "added_at" to (entry.modified.takeIf { it in 1..now } ?: now), "updated_at" to now))
@@ -463,7 +465,7 @@ class MyMediaScanner @Inject constructor(
 
     private fun seasonId(database: SQLiteDatabase, showId: Long, number: Int, title: String?): Long {
         database.insertWithOnConflict("season", null, values("show_id" to showId, "number" to number, "title" to title), SQLiteDatabase.CONFLICT_IGNORE)
-        if (title != null) database.execSQL("UPDATE season SET title=COALESCE(title, ?) WHERE show_id=? AND number=?", arrayOf(title, showId, number))
+        if (title != null) database.execSQL("UPDATE season SET title=COALESCE(title, ?) WHERE show_id=? AND number=?", arrayOf<Any?>(title, showId, number))
         return database.longValue("SELECT id FROM season WHERE show_id=? AND number=?", args(showId, number))!!
     }
 

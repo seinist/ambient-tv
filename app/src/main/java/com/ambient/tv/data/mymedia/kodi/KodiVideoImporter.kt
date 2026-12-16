@@ -529,7 +529,7 @@ class KodiVideoImporter @Inject constructor(
         // Complete Kodi entries need no TMDB look-up; the metadata check fills what is missing later.
         val complete = !meta.summary.isNullOrBlank() && meta.ids.isNotEmpty()
         database.execSQL("UPDATE $owner SET match_state='matched', match_source=CASE WHEN match_source='manual' THEN 'manual' ELSE 'kodi' END, " +
-            "scraped_at=CASE WHEN ? THEN ? ELSE scraped_at END WHERE id=?", arrayOf(if (complete) 1 else 0, System.currentTimeMillis(), id))
+            "scraped_at=CASE WHEN ? THEN ? ELSE scraped_at END WHERE id=?", arrayOf<Any?>(if (complete) 1 else 0, System.currentTimeMillis(), id))
     }
 
     /**
