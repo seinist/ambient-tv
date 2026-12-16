@@ -24,7 +24,6 @@
     <string name="x_empty">Ancora nessun video qui</string>
     <string name="x_load_more">Carica altro</string>
     <string name="setup_desc_x">Video e GIF da X: per te, seguiti, video e account. Non ufficiale, sola lettura.</string>
-    <string name="x_post_text">Post</string>
     <string name="x_qr_sign_in">Accedi con il telefono</string>
     <string name="x_sign_in_on_device">Accedi sulla TV</string>
     <string name="x_qr_title">Accedi a X con il telefono</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Accesso eseguito sulla TV</string>
     <string name="x_media_selection_hint">Vale solo per X.</string>
     <string name="x_search_videos">Video e foto dai post su X</string>
+    <string name="x_subscriptions_empty">Iscriviti agli account dalla pagina di un post, di un account o dal lettore. Le iscrizioni restano in questa app; su X non cambia nulla.</string>
 </resources>

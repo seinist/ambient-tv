@@ -9,6 +9,12 @@ sign-in step and recommends a second account.
 ## What it does
 
 - Read-only. No code path posts, likes, follows, bookmarks or marks anything as seen.
+- Subscriptions are local, like SmartTube's without a Google account: Subscribe on a post
+  page, an account page or in the player only adds the account to the app's own list
+  (backed up with the settings). The "Subscriptions" section and Home row search
+  `(from:a OR from:b …) filter:media` (Latest), one request per 15 accounts and page.
+- The player's OSD shows the account under the post text and an account button (opens its
+  media), like SmartTube's channel line and button.
 - Sections: Following (chronological; a `filter:follows filter:media` search when the
   timeline call is unknown), For you, Bookmarks, Likes, followed accounts and an
   account's media. Sections whose web call is not found are not offered.

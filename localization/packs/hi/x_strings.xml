@@ -24,7 +24,6 @@
     <string name="x_empty">यहाँ अभी कोई वीडियो नहीं</string>
     <string name="x_load_more">और लोड करें</string>
     <string name="setup_desc_x">X से वीडियो और GIF: आपके लिए, फ़ॉलो किए जा रहे, वीडियो और खाते। अनौपचारिक, केवल पढ़ने के लिए।</string>
-    <string name="x_post_text">पोस्ट</string>
     <string name="x_qr_sign_in">फ़ोन से साइन इन करें</string>
     <string name="x_sign_in_on_device">टीवी पर साइन इन करें</string>
     <string name="x_qr_title">फ़ोन से X में साइन इन करें</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">टीवी पर साइन इन हो गया</string>
     <string name="x_media_selection_hint">केवल X पर लागू होता है।</string>
     <string name="x_search_videos">X पर पोस्ट के वीडियो और फ़ोटो</string>
+    <string name="x_subscriptions_empty">पोस्ट पेज, खाता पेज या प्लेयर से खातों की सदस्यता लें। सदस्यताएँ इसी ऐप में रहती हैं, X पर कुछ नहीं बदलता।</string>
 </resources>

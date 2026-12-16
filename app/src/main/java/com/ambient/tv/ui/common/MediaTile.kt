@@ -181,9 +181,9 @@ fun MediaTile(
     val presentationKey = remember(item) { item.browsePresentationKey() }
     val visualItem = remember(item.ratingKey, presentationKey) { item }
 
-    // Monogram mirrors SmartTube's single-surface cards in Home, rows and grids.
-    // All non-Monogram sources keep the existing MediaTile presentation unchanged.
-    if (isMonogramMediaTile(visualItem)) {
+    // Monogram and X mirror SmartTube's single-surface cards in Home, rows and grids.
+    // All other sources keep the existing MediaTile presentation unchanged.
+    if (isMonogramMediaTile(visualItem) || isXMediaCard(visualItem)) {
         MonogramMediaCard(
             item = visualItem,
             onClick = onClick,

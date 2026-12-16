@@ -24,7 +24,6 @@
     <string name="x_empty">Hier gibt es noch keine Videos</string>
     <string name="x_load_more">Mehr laden</string>
     <string name="setup_desc_x">Videos und GIFs von X: Für dich, Gefolgt, Videos und Konten. Inoffiziell, nur lesend.</string>
-    <string name="x_post_text">Beitrag</string>
     <string name="x_qr_sign_in">Mit dem Handy anmelden</string>
     <string name="x_sign_in_on_device">Am TV anmelden</string>
     <string name="x_qr_title">Mit dem Handy bei X anmelden</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Am TV angemeldet</string>
     <string name="x_media_selection_hint">Gilt nur für X.</string>
     <string name="x_search_videos">Videos und Fotos aus Beiträgen auf X</string>
+    <string name="x_subscriptions_empty">Abonniere Konten auf einer Beitragsseite, einer Kontoseite oder im Player. Die Abos bleiben in dieser App, auf X ändert sich nichts.</string>
 </resources>

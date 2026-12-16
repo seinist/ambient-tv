@@ -24,7 +24,6 @@
     <string name="x_empty">아직 동영상이 없습니다</string>
     <string name="x_load_more">더 불러오기</string>
     <string name="setup_desc_x">X의 동영상과 GIF: 추천, 팔로잉, 동영상, 계정. 비공식, 읽기 전용.</string>
-    <string name="x_post_text">게시물</string>
     <string name="x_qr_sign_in">휴대폰으로 로그인</string>
     <string name="x_sign_in_on_device">TV에서 로그인</string>
     <string name="x_qr_title">휴대폰으로 X에 로그인</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">TV에 로그인됨</string>
     <string name="x_media_selection_hint">X에만 적용됩니다.</string>
     <string name="x_search_videos">X 게시물의 동영상 및 사진</string>
+    <string name="x_subscriptions_empty">게시물 페이지, 계정 페이지 또는 플레이어에서 계정을 구독하세요. 구독은 이 앱에만 저장되며 X에서는 아무것도 바뀌지 않습니다.</string>
 </resources>

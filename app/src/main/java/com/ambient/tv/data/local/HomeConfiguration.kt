@@ -24,7 +24,7 @@ data class HomeRowDefinition(
         val TELEGRAM_ROW_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
         /** X: the media of a section (for you, following, videos). */
         const val SYSTEM_X = "x"
-        val X_ROW_KEYS = listOf("for_you", "following", "videos")
+        val X_ROW_KEYS = listOf("for_you", "following", "videos", "subscriptions")
         const val SYSTEM_TRAILERS = "trailers"
         const val SYSTEM_SPOTIFY = "spotify"
         const val SYSTEM_RADIO = "radio"

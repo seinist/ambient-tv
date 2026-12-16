@@ -2017,6 +2017,11 @@ class AppPreferences @Inject constructor(
             )
         }
 
+    /** Locally subscribed X accounts (JSON, [com.ambient.tv.x.XSubscriptionStore]); never sent to X. */
+    var xSubscriptionsJson: String
+        get() = prefs.getString(KEY_X_SUBSCRIPTIONS, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_X_SUBSCRIPTIONS, value) }
+
     /** X's own choice, like Monogram's; the post page stays the default. */
     var xMediaSelectionBehaviorKey: String
         get() = MediaSelectionPreferences.normalize(
@@ -3104,6 +3109,7 @@ class AppPreferences @Inject constructor(
         val DEFAULT_TELEGRAM_SUBMENU_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
         const val KEY_RADIO_ENABLED = "radio_enabled"
         const val KEY_X_ENABLED = "x_enabled"
+        const val KEY_X_SUBSCRIPTIONS = "x_subscriptions"
         const val KEY_X_MEDIA_SELECTION_BEHAVIOR = "x_media_selection_behavior"
         const val KEY_RADIO_SUBMENU_KEYS = "radio_submenu_keys"
         val RADIO_SUBMENU_KEYS = setOf("popular", "favorites", "recent", "genres", "countries", "languages")

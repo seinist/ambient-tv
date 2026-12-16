@@ -24,7 +24,6 @@
     <string name="x_empty">Încă nu există videoclipuri aici</string>
     <string name="x_load_more">Încarcă mai multe</string>
     <string name="setup_desc_x">Videoclipuri și GIF-uri din X: pentru tine, urmăriți, videoclipuri și conturi. Neoficial, doar citire.</string>
-    <string name="x_post_text">Postare</string>
     <string name="x_qr_sign_in">Conectare cu telefonul</string>
     <string name="x_sign_in_on_device">Conectare pe TV</string>
     <string name="x_qr_title">Conectează-te la X cu telefonul</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Conectat pe TV</string>
     <string name="x_media_selection_hint">Se aplică doar pentru X.</string>
     <string name="x_search_videos">Videoclipuri și fotografii din postările de pe X</string>
+    <string name="x_subscriptions_empty">Abonează-te la conturi din pagina unei postări, a unui cont sau din player. Abonamentele rămân în această aplicație; pe X nu se schimbă nimic.</string>
 </resources>

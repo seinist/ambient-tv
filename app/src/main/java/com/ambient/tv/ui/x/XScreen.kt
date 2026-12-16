@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -116,6 +117,17 @@ fun XScreen(
                     iconOnly = true,
                     onClick = { onSelectSection(XSection.ACCOUNTS.key) },
                 )
+                // An account page: Subscribe (local), like SmartTube's channel page.
+                state.accountUser?.let { user ->
+                    val (subscribed, toggle) = rememberXSubscription(user)
+                    TvChip(
+                        text = stringResource(if (subscribed) R.string.youtube_subscribed else R.string.youtube_subscribe),
+                        selected = subscribed,
+                        icon = Icons.Filled.Subscriptions,
+                        iconOnly = true,
+                        onClick = toggle,
+                    )
+                }
                 TvChip(
                     text = stringResource(R.string.action_reload),
                     icon = Icons.Filled.Refresh,
@@ -123,13 +135,14 @@ fun XScreen(
                     loading = state.loading || state.loadingMore,
                     onClick = { viewModel.open(sectionKey, refresh = true) },
                 )
-                ViewOptionsChip(0, onClick = { showViewOptions = true })
                 TvChip(
                     text = stringResource(R.string.nav_settings),
                     icon = Icons.Filled.Settings,
                     iconOnly = true,
                     onClick = onOpenSettings,
                 )
+                // Like SmartTube and Monogram: the view options are the rightmost action.
+                ViewOptionsChip(0, onClick = { showViewOptions = true })
             },
         ) {
             SystemPageTitle(MediaSystem.X)
@@ -176,6 +189,8 @@ fun XScreen(
                 )
                 !state.loading && state.items.isEmpty() -> BrowseStatusPanel(
                     title = stringResource(R.string.x_empty),
+                    // Subscriptions start empty: say where to subscribe.
+                    body = if (state.section == XSection.SUBSCRIPTIONS) stringResource(R.string.x_subscriptions_empty) else null,
                     kind = BrowseStatusKind.EMPTY,
                     actionLabel = stringResource(R.string.action_reload),
                     onAction = { viewModel.open(sectionKey, refresh = true) },

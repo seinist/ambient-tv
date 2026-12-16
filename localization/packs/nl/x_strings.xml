@@ -24,7 +24,6 @@
     <string name="x_empty">Hier zijn nog geen video’s</string>
     <string name="x_load_more">Meer laden</string>
     <string name="setup_desc_x">Video’s en GIF’s van X: voor jou, volgend, video’s en accounts. Onofficieel, alleen lezen.</string>
-    <string name="x_post_text">Post</string>
     <string name="x_qr_sign_in">Inloggen met telefoon</string>
     <string name="x_sign_in_on_device">Inloggen op de tv</string>
     <string name="x_qr_title">Met je telefoon inloggen bij X</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Ingelogd op de tv</string>
     <string name="x_media_selection_hint">Geldt alleen voor X.</string>
     <string name="x_search_videos">Video\'s en foto\'s uit posts op X</string>
+    <string name="x_subscriptions_empty">Abonneer je op accounts via een postpagina, een accountpagina of de speler. De abonnementen blijven in deze app; op X verandert niets.</string>
 </resources>

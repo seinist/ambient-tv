@@ -2475,6 +2475,7 @@ private fun HomeRowAddButtons(
         stringResource(R.string.x_section_for_you) to (HomeRowDefinition.SYSTEM_X to "for_you"),
         stringResource(R.string.x_section_following) to (HomeRowDefinition.SYSTEM_X to "following"),
         stringResource(R.string.x_section_videos) to (HomeRowDefinition.SYSTEM_X to "videos"),
+        stringResource(R.string.nav_youtube_subscriptions) to (HomeRowDefinition.SYSTEM_X to "subscriptions"),
         stringResource(R.string.settings_home_source_radio_popular) to (HomeRowDefinition.SYSTEM_RADIO to HomeRowDefinition.RADIO_POPULAR),
         stringResource(R.string.settings_home_source_radio_favorites) to (HomeRowDefinition.SYSTEM_RADIO to HomeRowDefinition.RADIO_FAVORITES),
         stringResource(R.string.settings_home_source_radio_recent) to (HomeRowDefinition.SYSTEM_RADIO to HomeRowDefinition.RADIO_RECENT),

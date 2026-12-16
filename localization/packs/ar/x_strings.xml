@@ -24,7 +24,6 @@
     <string name="x_empty">لا توجد مقاطع فيديو هنا بعد</string>
     <string name="x_load_more">تحميل المزيد</string>
     <string name="setup_desc_x">مقاطع فيديو وصور GIF من X: لك والمتابَعون والفيديوهات والحسابات. غير رسمي، للقراءة فقط.</string>
-    <string name="x_post_text">منشور</string>
     <string name="x_qr_sign_in">تسجيل الدخول بالهاتف</string>
     <string name="x_sign_in_on_device">تسجيل الدخول على التلفاز</string>
     <string name="x_qr_title">تسجيل الدخول إلى X بالهاتف</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">تم تسجيل الدخول على التلفاز</string>
     <string name="x_media_selection_hint">ينطبق على X فقط.</string>
     <string name="x_search_videos">مقاطع فيديو وصور من منشورات على X</string>
+    <string name="x_subscriptions_empty">اشترك في الحسابات من صفحة منشور أو صفحة حساب أو من المشغّل. تبقى الاشتراكات في هذا التطبيق ولا يتغير شيء على X.</string>
 </resources>

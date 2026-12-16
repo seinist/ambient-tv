@@ -24,7 +24,6 @@
     <string name="x_empty">まだ動画がありません</string>
     <string name="x_load_more">さらに読み込む</string>
     <string name="setup_desc_x">X の動画と GIF：おすすめ、フォロー中、動画、アカウント。非公式・読み取り専用。</string>
-    <string name="x_post_text">投稿</string>
     <string name="x_qr_sign_in">スマートフォンでログイン</string>
     <string name="x_sign_in_on_device">テレビでログイン</string>
     <string name="x_qr_title">スマートフォンで X にログイン</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">テレビでログインしました</string>
     <string name="x_media_selection_hint">X にのみ適用されます。</string>
     <string name="x_search_videos">X の投稿の動画と写真</string>
+    <string name="x_subscriptions_empty">投稿ページ、アカウントページ、またはプレーヤーからアカウントを登録します。登録はこのアプリ内に保存され、X 側は何も変わりません。</string>
 </resources>

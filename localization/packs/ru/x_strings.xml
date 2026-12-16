@@ -24,7 +24,6 @@
     <string name="x_empty">Здесь пока нет видео</string>
     <string name="x_load_more">Загрузить ещё</string>
     <string name="setup_desc_x">Видео и GIF из X: для вас, подписки, видео и аккаунты. Неофициально, только чтение.</string>
-    <string name="x_post_text">Пост</string>
     <string name="x_qr_sign_in">Войти с телефона</string>
     <string name="x_sign_in_on_device">Войти на ТВ</string>
     <string name="x_qr_title">Вход в X с телефона</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Вход на ТВ выполнен</string>
     <string name="x_media_selection_hint">Действует только для X.</string>
     <string name="x_search_videos">Видео и фото из постов в X</string>
+    <string name="x_subscriptions_empty">Подписывайтесь на аккаунты на странице поста, странице аккаунта или в плеере. Подписки хранятся только в этом приложении, в X ничего не меняется.</string>
 </resources>

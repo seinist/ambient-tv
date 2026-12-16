@@ -24,7 +24,6 @@
     <string name="x_empty">No videos here yet</string>
     <string name="x_load_more">Load more</string>
     <string name="setup_desc_x">Videos and GIFs from X: for you, following, videos and accounts. Unofficial, read-only.</string>
-    <string name="x_post_text">Post</string>
     <string name="x_qr_sign_in">Sign in with phone</string>
     <string name="x_sign_in_on_device">Sign in on the TV</string>
     <string name="x_qr_title">Sign in to X with your phone</string>
@@ -37,4 +36,5 @@
     <string name="x_qr_sent">Signed in on the TV</string>
     <string name="x_media_selection_hint">Applies to X only.</string>
     <string name="x_search_videos">Videos and photos from posts on X</string>
+    <string name="x_subscriptions_empty">Subscribe to accounts on a post page, an account page or in the player. The subscriptions stay in this app; nothing changes on X.</string>
 </resources>

@@ -55,6 +55,23 @@ internal fun isMonogramMediaTile(item: MediaItem): Boolean =
     item.ratingKey.startsWith("telegram-youtube:") ||
     item.ratingKey.startsWith("telegram-channel:")
 
+/**
+ * X clips and photos use the same SmartTube card. Posts have no title, so like SmartTube's
+ * title and channel the card names the author, never the post's text.
+ */
+internal fun isXMediaCard(item: MediaItem): Boolean = com.ambient.tv.x.parseXClipKey(item.ratingKey) != null
+
+/** Title and meta line of the SmartTube card: X shows the author and date/duration only. */
+internal fun smartTubeCardLines(
+    item: MediaItem,
+    dateLabel: (Long) -> String,
+    durationLabel: (Long) -> String?,
+): Pair<String, String> {
+    if (!isXMediaCard(item)) return item.title to monogramCardMeta(item, dateLabel, durationLabel)
+    val author = com.ambient.tv.x.xCardAuthor(item) ?: item.title
+    return author to monogramCardMeta(item.copy(parentTitle = null), dateLabel, durationLabel)
+}
+
 /** A stable-height card only gets fields that the originating source actually supplied. */
 internal fun monogramCardMeta(
     item: MediaItem,
@@ -160,8 +177,8 @@ internal fun MonogramMediaCard(
         }
     }
 
-    val meta = remember(item, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]) {
-        monogramCardMeta(item,
+    val (cardTitle, meta) = remember(item, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]) {
+        smartTubeCardLines(item,
             dateLabel = { relativePublishedLabel(it) },
             durationLabel = { formatDuration(it) },
         )
@@ -205,7 +222,7 @@ internal fun MonogramMediaCard(
                 if (!heroRow) {
                     Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
                         CenteredMarqueeTitle(
-                            text = item.title,
+                            text = cardTitle,
                             focused = focused,
                             style = MaterialTheme.typography.titleSmall,
                         )
