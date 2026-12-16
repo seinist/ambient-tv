@@ -91,5 +91,6 @@ jobs:
             smarttube_wrappers/youtubeapi/build/test-results/
             smarttube_wrappers/sharedutils/build/test-results/
             app/build/outputs/mapping/release/
+            app/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt
             app/build/test-results/
           if-no-files-found: warn
