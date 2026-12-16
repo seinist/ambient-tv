@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">मेरा मीडिया</string>
+    <string name="settings_page_my_media_hint">USB और नेटवर्क फ़ोल्डरों से आपकी अपनी फ़िल्म, शो और संगीत लाइब्रेरी</string>
+    <string name="setup_desc_my_media">आपके अपने फ़ोल्डरों की फ़िल्में, शो और संगीत, पोस्टर और विवरण के साथ</string>
+    <string name="my_media_intro">मेरा मीडिया आपके USB ड्राइव और नेटवर्क शेयर के फ़ोल्डरों से एक लाइब्रेरी बनाता है: पोस्टर, विवरण और देखे जाने की स्थिति के साथ फ़िल्में, शो और संगीत। आपकी फ़ाइलें केवल पढ़ी जाती हैं, कभी बदली नहीं जातीं।</string>
+    <string name="my_media_episode_title">एपिसोड %1$d</string>
+    <string name="my_media_specials">विशेष</string>
+    <string name="my_media_season_title">सीज़न %1$d</string>
+    <string name="my_media_overview_empty">यहाँ अभी कुछ नहीं है। नई फ़ाइलें अगले अपडेट के बाद दिखेंगी।</string>
+    <string name="my_media_libraries">लाइब्रेरी</string>
+    <string name="my_media_add_library">लाइब्रेरी जोड़ें</string>
+    <string name="my_media_add_folder">फ़ोल्डर जोड़ें</string>
+    <string name="my_media_add_usb">USB ड्राइव या डिवाइस फ़ोल्डर चुनें</string>
+    <string name="my_media_network_sources_hint">नेटवर्क शेयर (SMB, NFS, WebDAV, SFTP) फ़ाइलें में सेट किए जाते हैं और फिर यहाँ चुने जा सकते हैं।</string>
+    <string name="my_media_choose_source">आपका मीडिया कहाँ है?</string>
+    <string name="my_media_choose_source_for">%1$s के लिए एक और फ़ोल्डर</string>
+    <string name="my_media_use_folder">यह फ़ोल्डर इस्तेमाल करें</string>
+    <string name="my_media_library_type">प्रकार</string>
+    <string name="my_media_library_name">नाम</string>
+    <string name="my_media_type_movies">फ़िल्में</string>
+    <string name="my_media_type_shows">टीवी शो</string>
+    <string name="my_media_type_music">संगीत</string>
+    <string name="my_media_naming_hint">Ambient शीर्षक NFO फ़ाइलों और फ़ाइल नामों से पहचानता है। अच्छे नाम वाले फ़ोल्डर सबसे अच्छे नतीजे देते हैं।</string>
+    <string name="my_media_naming_movies">सबसे अच्छा: हर फ़िल्म के लिए एक फ़ोल्डर, जैसे “फ़िल्म का नाम (2010)/फ़िल्म का नाम (2010).mkv”।</string>
+    <string name="my_media_naming_shows">सबसे अच्छा: हर शो के लिए सीज़न फ़ोल्डर वाला एक फ़ोल्डर, जैसे “शो/Season 01/शो S01E01.mkv”।</string>
+    <string name="my_media_naming_music">संगीत ऑडियो टैग के अनुसार व्यवस्थित होता है; टैग न हों तो कलाकार और एल्बम के फ़ोल्डर मदद करते हैं।</string>
+    <string name="my_media_single_show">यह फ़ोल्डर एक ही शो है</string>
+    <string name="my_media_single_show_hint">ऐसे फ़ोल्डर के लिए जिसमें एक ही शो के एपिसोड हों</string>
+    <string name="my_media_prefer_local">स्थानीय जानकारी को प्राथमिकता दें</string>
+    <string name="my_media_prefer_local_hint">फ़ोल्डर की NFO फ़ाइलें और चित्र इंटरनेट के डेटा से पहले आते हैं</string>
+    <string name="my_media_language">मेटाडेटा की भाषा</string>
+    <string name="my_media_language_app">ऐप के अनुसार</string>
+    <string name="my_media_library_created">लाइब्रेरी बन गई। फ़ोल्डर पढ़ा जा रहा है।</string>
+    <string name="my_media_folders">फ़ोल्डर</string>
+    <string name="my_media_folder_remove">फ़ोल्डर हटाएँ</string>
+    <string name="my_media_library_remove">लाइब्रेरी हटाएँ</string>
+    <string name="my_media_library_remove_confirm">“%1$s” को मेरा मीडिया से हटाएँ? आपकी फ़ाइलें अपनी जगह रहेंगी।</string>
+    <string name="my_media_update">अपडेट</string>
+    <string name="my_media_update_now">अभी अपडेट करें</string>
+    <string name="my_media_cancel">रोकें</string>
+    <string name="my_media_auto_update">अपने आप अपडेट करें</string>
+    <string name="my_media_auto_update_hint">नई और बदली गई फ़ाइलें अपने आप जुड़ जाती हैं</string>
+    <string name="my_media_update_on_start">ऐप शुरू होने पर</string>
+    <string name="my_media_update_on_start_hint">शुरू होने के थोड़ी देर बाद नई फ़ाइलें खोजता है</string>
+    <string name="my_media_update_on_connect">जब कोई स्रोत वापस आए</string>
+    <string name="my_media_update_on_connect_hint">NAS या USB ड्राइव फिर से उपलब्ध होते ही अपडेट करता है</string>
+    <string name="my_media_update_interval">नियमित रूप से</string>
+    <string name="my_media_interval_off">बंद</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">हर %1$d घंटे</item>
+        <item quantity="other">हर %1$d घंटे</item>
+    </plurals>
+    <string name="my_media_update_notification">मेरा मीडिया अपडेट हो रहा है</string>
+    <string name="my_media_progress_idle">अप टू डेट</string>
+    <string name="my_media_progress_scanning">%1$s पढ़ा जा रहा है</string>
+    <string name="my_media_progress_scanning_count">%1$s पढ़ा जा रहा है (%3$d में से %2$d)</string>
+    <string name="my_media_progress_scraping">जानकारी ली जा रही है (%2$d में से %1$d)</string>
+    <string name="my_media_progress_artwork">चित्र सहेजे जा रहे हैं (%2$d में से %1$d)</string>
+    <string name="my_media_progress_checking">नए एपिसोड खोजे जा रहे हैं</string>
+    <string name="my_media_last_update">पिछला अपडेट: %1$d नए, %2$d गायब, %3$d स्थानांतरित</string>
+    <string name="my_media_scan_ok">पढ़ लिया गया</string>
+    <string name="my_media_scan_empty">फ़ोल्डर खाली है – कुछ नहीं हटाया गया</string>
+    <string name="my_media_scan_too_many_missing">कई फ़ाइलें गायब हैं – कुछ नहीं हटाया गया</string>
+    <string name="my_media_scan_cancelled">रोका गया</string>
+    <string name="my_media_source_offline">स्रोत ऑफ़लाइन</string>
+    <string name="my_media_source_missing">स्रोत अब सेट नहीं है</string>
+    <string name="my_media_metadata">जानकारी और चित्र</string>
+    <string name="my_media_auto_scrape">TMDB से जानकारी लें</string>
+    <string name="my_media_auto_scrape_hint">पहचाने गए शीर्षकों के लिए विवरण, कलाकार और पोस्टर</string>
+    <string name="my_media_check_running">चल रहे शो जाँचें</string>
+    <string name="my_media_check_running_hint">दिन में एक बार नए एपिसोड की जानकारी खोजता है</string>
+    <string name="my_media_fetch_missing">छूटी जानकारी पूरी करें</string>
+    <string name="my_media_fetch_missing_hint">विवरण या पोस्टर जैसी कमियाँ बाद में पूरी करता है</string>
+    <string name="my_media_show_unrecognized">न पहचाने गए शीर्षक दिखाएँ</string>
+    <string name="my_media_show_unrecognized_hint">उन फ़ाइलों को भी दिखाता है जिनका मिलान नहीं हो सका</string>
+    <string name="my_media_musicbrainz">संगीत के लिए MusicBrainz</string>
+    <string name="my_media_musicbrainz_hint">MusicBrainz और Cover Art Archive से एल्बम कवर और कलाकार की जानकारी</string>
+    <string name="my_media_tmdb_notice">यह उत्पाद TMDB API का उपयोग करता है, लेकिन TMDB द्वारा समर्थित या प्रमाणित नहीं है।</string>
+    <string name="my_media_tmdb_missing">TMDB एक्सेस सेट नहीं है। पहचाने गए शीर्षक अपनी फ़ाइलों की जानकारी रखते हैं।</string>
+    <string name="my_media_artwork">चित्र</string>
+    <string name="my_media_store_artwork">इस डिवाइस पर चित्र सहेजें</string>
+    <string name="my_media_store_artwork_hint">इंटरनेट या स्रोत उपलब्ध न होने पर भी पोस्टर दिखते रहते हैं</string>
+    <string name="my_media_store_episode_thumbs">एपिसोड के चित्र सहेजें</string>
+    <string name="my_media_store_fanart">पृष्ठभूमि चित्र सहेजें</string>
+    <string name="my_media_store_fanart_hint">बड़े चित्रों को अधिक जगह चाहिए</string>
+    <string name="my_media_artwork_clear">सहेजे गए चित्र हटाएँ</string>
+    <string name="my_media_artwork_cleared">%1$s खाली हुआ</string>
+    <string name="my_media_maintenance">रखरखाव</string>
+    <string name="my_media_remember_watched">देखी गई स्थिति याद रखें</string>
+    <string name="my_media_remember_watched_hint">हटाया गया शीर्षक वापस आने पर अपनी देखी गई स्थिति बनाए रखता है</string>
+    <string name="my_media_reload_metadata">सारी जानकारी फिर से लोड करें</string>
+    <string name="my_media_reload_metadata_hint">जानकारी दोबारा लेता है; आपके बदले गए शीर्षक वैसे ही रहते हैं</string>
+    <string name="my_media_cleanup">लाइब्रेरी साफ़ करें</string>
+    <string name="my_media_cleanup_hint">जिन शीर्षकों की फ़ाइलें नहीं रहीं उन्हें हटाता है। पहले आपको पूर्वावलोकन दिखेगा।</string>
+    <string name="my_media_cleanup_checking">फ़ोल्डर जाँचे जा रहे हैं…</string>
+    <string name="my_media_cleanup_preview_hint">केवल उपलब्ध फ़ोल्डर जाँचे जाते हैं। ये प्रविष्टियाँ हटाई जाएँगी:</string>
+    <string name="my_media_cleanup_nothing">साफ़ करने को कुछ नहीं</string>
+    <string name="my_media_cleanup_confirm">हटाएँ</string>
+    <string name="my_media_cleanup_freed">%1$s चित्रों की जगह खाली होगी</string>
+    <string name="my_media_cleanup_skipped">%1$s उपलब्ध नहीं है और जैसा है वैसा रहेगा</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d फ़िल्म</item>
+        <item quantity="other">%1$d फ़िल्में</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d एपिसोड</item>
+        <item quantity="other">%1$d एपिसोड</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d ट्रैक</item>
+        <item quantity="other">%1$d ट्रैक</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d फ़ाइल वापस आ गई है और रहेगी</item>
+        <item quantity="other">%1$d फ़ाइलें वापस आ गई हैं और रहेंगी</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d प्रविष्टि हटाई गई</item>
+        <item quantity="other">%1$d प्रविष्टियाँ हटाई गईं</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">न पहचाने गए</string>
+    <string name="my_media_unrecognized_hint">सही शीर्षक चुनें, किसी दूसरे नाम से खोजें या फ़ाइल को अनदेखा करें।</string>
+    <string name="my_media_unrecognized_empty">सब कुछ पहचान लिया गया।</string>
+    <string name="my_media_state_uncertain">अनिश्चित मिलान</string>
+    <string name="my_media_state_unmatched">पहचाना नहीं गया</string>
+    <string name="my_media_search">खोजें</string>
+    <string name="my_media_search_title">शीर्षक</string>
+    <string name="my_media_search_again">अपने आप फिर से खोजें</string>
+    <string name="my_media_ignore">अनदेखा करें</string>
+    <string name="my_media_no_matches">कोई नतीजा नहीं मिला</string>
+    <string name="my_media_error_generic">यह काम नहीं कर पाया।</string>
+    <string name="my_media_error_network">कोई कनेक्शन नहीं। कृपया बाद में फिर कोशिश करें।</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d लाइब्रेरी</item>
+        <item quantity="other">%1$d लाइब्रेरी</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d फ़िल्म</item>
+        <item quantity="other">%1$d फ़िल्में</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d शो</item>
+        <item quantity="other">%1$d शो</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d एपिसोड</item>
+        <item quantity="other">%1$d एपिसोड</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d एल्बम</item>
+        <item quantity="other">%1$d एल्बम</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d न पहचाना गया</item>
+        <item quantity="other">%1$d न पहचाने गए</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d गायब</item>
+        <item quantity="other">%1$d गायब</item>
+    </plurals>
+    <string name="my_media_kodi_import">Kodi से लाएँ…</string>
+    <string name="my_media_kodi_import_hint">Kodi बैकअप से लाइब्रेरी, देखी गई स्थिति, चित्र और गेम सेव</string>
+    <string name="kodi_info_title">अपनी Kodi लाइब्रेरी लाएँ</string>
+    <string name="kodi_info_backup">Kodi में “Backup” ऐड-ऑन से USB ड्राइव या नेटवर्क शेयर पर बैकअप बनाएँ। पूरे Kodi फ़ोल्डर (“userdata”) की कॉपी भी चलेगी।</string>
+    <string name="kodi_info_options">दूसरी प्रोफ़ाइलों के लिए ऐड-ऑन में “Profiles” चालू करें, रेट्रो गेम के लिए “Game Saves”। हाथ से कॉपी करने से पहले Kodi बंद करें।</string>
+    <string name="kodi_info_same_device">Android ऐप्स को इस डिवाइस पर Kodi का फ़ोल्डर सीधे पढ़ने नहीं देता, इसलिए बैकअप ज़रूरी है।</string>
+    <string name="kodi_info_mysql">MySQL या MariaDB से साझा की गई लाइब्रेरी नहीं लाई जा सकती।</string>
+    <string name="kodi_info_start">बैकअप चुनें</string>
+    <string name="kodi_info_qr">फ़ोन पर निर्देश</string>
+    <string name="kodi_info_qr_hint">Backup ऐड-ऑन के निर्देश खोलने के लिए कोड स्कैन करें।</string>
+    <string name="kodi_pick_title">बैकअप कहाँ है?</string>
+    <string name="kodi_pick_found">इस फ़ोल्डर के बैकअप</string>
+    <string name="kodi_pick_newest">सबसे नया</string>
+    <string name="kodi_pick_hint">यहाँ अभी कोई बैकअप नहीं है। वह फ़ोल्डर खोलें जिसमें बैकअप है।</string>
+    <string name="kodi_form_folder">Backup ऐड-ऑन, फ़ोल्डर</string>
+    <string name="kodi_form_zip">Backup ऐड-ऑन, ZIP</string>
+    <string name="kodi_form_raw">Kodi फ़ोल्डर</string>
+    <string name="kodi_analyzing">बैकअप पढ़ा जा रहा है…</string>
+    <string name="kodi_error_unreadable">बैकअप पढ़ा नहीं जा सका।</string>
+    <string name="kodi_error_import">लाना विफल रहा। कुछ नहीं बदला गया।</string>
+    <string name="kodi_summary_title">सामग्री</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">प्रोफ़ाइल</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d देखा गया</item>
+        <item quantity="other">%1$d देखे गए</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi इस वीडियो लाइब्रेरी को MySQL/MariaDB में रखता है। बैकअप की कॉपी पुरानी है और लाई नहीं जा सकती।</string>
+    <string name="kodi_problem_mysql_music">संगीत लाइब्रेरी MySQL/MariaDB में है और छोड़ दी जाएगी।</string>
+    <string name="kodi_problem_no_video">बैकअप में कोई वीडियो लाइब्रेरी नहीं है।</string>
+    <string name="kodi_problem_old">यह Kodi संस्करण बहुत पुराना है (Kodi 19 या नया चाहिए)।</string>
+    <string name="kodi_problem_newer">यह Kodi संस्करण ज्ञात संस्करणों से नया है। फिर भी लाने की कोशिश की जाएगी।</string>
+    <string name="kodi_problem_damaged">डेटाबेस खराब है। Kodi बंद करके दोबारा बैकअप बनाएँ।</string>
+    <string name="kodi_problem_interrupted">कॉपी तब बनी जब Kodi लिख रहा था। इसे ठीक कर दिया गया है; कुछ छूटा हो तो Kodi बंद करके बैकअप दोबारा बनाएँ।</string>
+    <string name="kodi_missing_thumbnails">Kodi के चित्र बैकअप में नहीं हैं; उन्हें फिर से लिया जाएगा।</string>
+    <string name="kodi_missing_savestates">सेव स्टेट बैकअप में नहीं हैं। उनके लिए Kodi का “saves” फ़ोल्डर भी कॉपी करें।</string>
+    <string name="kodi_next">जारी रखें</string>
+    <string name="kodi_mapping_title">फ़ोल्डर</string>
+    <string name="kodi_mapping_hint">हर Kodi फ़ोल्डर के लिए Ambient में एक स्रोत चाहिए। स्रोत तय करने या बनाने के लिए फ़ोल्डर चुनें।</string>
+    <string name="kodi_mapping_none">लाइब्रेरी में कोई फ़ोल्डर नहीं है।</string>
+    <string name="kodi_type_music_videos">म्यूज़िक वीडियो</string>
+    <string name="kodi_root_music_videos">अभी नहीं लाए जाते</string>
+    <string name="kodi_root_unmapped">कोई स्रोत नहीं – तय करने के लिए चुनें</string>
+    <string name="kodi_root_offline">ऑफ़लाइन, फिर भी लाया जाएगा</string>
+    <string name="kodi_root_skip">छोड़ें</string>
+    <string name="kodi_root_create">स्रोत “%1$s” बनाएँ</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d प्रविष्टि</item>
+        <item quantity="other">%1$d प्रविष्टियाँ</item>
+    </plurals>
+    <string name="kodi_use_credentials">Kodi के पासवर्ड इस्तेमाल करें</string>
+    <string name="kodi_use_credentials_hint">नए स्रोतों को वह उपयोगकर्ता नाम और पासवर्ड मिलता है जो Kodi ने उस सर्वर के लिए सहेजा था</string>
+    <string name="kodi_unsupported_plugin">ऐड-ऑन फ़ोल्डर – समर्थित नहीं</string>
+    <string name="kodi_unsupported_upnp">UPnP – समर्थित नहीं</string>
+    <string name="kodi_unsupported_archive">आर्काइव के अंदर – समर्थित नहीं</string>
+    <string name="kodi_unsupported_disc">डिस्क फ़ोल्डर – समर्थित नहीं</string>
+    <string name="kodi_unsupported_other">समर्थित नहीं</string>
+    <string name="kodi_options_title">क्या लाना है?</string>
+    <string name="kodi_option_watched">देखी गई स्थिति और प्रगति</string>
+    <string name="kodi_option_sets">संग्रह और टैग</string>
+    <string name="kodi_option_images">चित्र</string>
+    <string name="kodi_option_images_size">लगभग %1$s</string>
+    <string name="kodi_option_games">रेट्रो गेम</string>
+    <string name="kodi_option_games_hint">गेम लाइब्रेरी के लिए गेम फ़ोल्डर, गेम सेव और सेव स्टेट</string>
+    <string name="kodi_option_existing">मेरा मीडिया में पहले से सामग्री है</string>
+    <string name="kodi_option_merge">मिलाएँ</string>
+    <string name="kodi_option_replace">बदलें</string>
+    <string name="kodi_start_import">लाएँ</string>
+    <string name="kodi_importing">लाया जा रहा है…</string>
+    <string name="kodi_importing_hint">कृपया प्रतीक्षा करें। जानकारी पूरी होने तक कुछ नहीं बदलेगा।</string>
+    <string name="kodi_progress_metadata">जानकारी: %2$d में से %1$d</string>
+    <string name="kodi_progress_images">चित्र: %2$d में से %1$d</string>
+    <string name="kodi_progress_music">संगीत…</string>
+    <string name="kodi_progress_games">गेम…</string>
+    <string name="kodi_result_title">ला दिया गया</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d चित्र</item>
+        <item quantity="other">%1$d चित्र</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d ट्रैक</item>
+        <item quantity="other">%1$d ट्रैक</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">चुने गए फ़ोल्डरों से बाहर %1$d प्रविष्टि</item>
+        <item quantity="other">चुने गए फ़ोल्डरों से बाहर %1$d प्रविष्टियाँ</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">बिना स्रोत की %1$d प्रविष्टि</item>
+        <item quantity="other">बिना स्रोत की %1$d प्रविष्टियाँ</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">असमर्थित जगह पर %1$d प्रविष्टि</item>
+        <item quantity="other">असमर्थित जगहों पर %1$d प्रविष्टियाँ</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d म्यूज़िक वीडियो छोड़ा गया</item>
+        <item quantity="other">%1$d म्यूज़िक वीडियो छोड़े गए</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d डिस्क छोड़ी गई</item>
+        <item quantity="other">%1$d डिस्क छोड़ी गईं</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d गेम फ़ोल्डर</item>
+        <item quantity="other">%1$d गेम फ़ोल्डर</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d गेम सेव</item>
+        <item quantity="other">%1$d गेम सेव</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d सेव स्टेट</item>
+        <item quantity="other">%1$d सेव स्टेट</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d गेम का अपना सेव पहले से था, उसे रखा गया</item>
+        <item quantity="other">%1$d गेम का अपना सेव पहले से था, उसे रखा गया</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">बिना मिलते गेम का %1$d सेव</item>
+        <item quantity="other">बिना मिलते गेम के %1$d सेव</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">ऐसे एमुलेटर का %1$d सेव स्टेट जो Ambient में नहीं है</item>
+        <item quantity="other">ऐसे एमुलेटरों के %1$d सेव स्टेट जो Ambient में नहीं हैं</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Kodi बैकअप की अब ज़रूरत नहीं है।</string>
+    <string name="kodi_result_auto_update">अपने आप अपडेट चालू करें</string>
+    <string name="kodi_done">हो गया</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (अपने आप): %1$s</string>
+</resources>

@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Moje média</string>
+    <string name="settings_page_my_media_hint">Vlastní knihovna filmů, seriálů a hudby ze složek na USB a v síti</string>
+    <string name="setup_desc_my_media">Filmy, seriály a hudba z vlastních složek, s plakáty a popisy</string>
+    <string name="my_media_intro">Moje média vytvoří knihovnu z vašich složek na USB discích a síťových sdíleních: filmy, seriály a hudbu s plakáty, popisy a stavem zhlédnutí. Vaše soubory se pouze čtou, nikdy se nemění.</string>
+    <string name="my_media_episode_title">Epizoda %1$d</string>
+    <string name="my_media_specials">Speciály</string>
+    <string name="my_media_season_title">Řada %1$d</string>
+    <string name="my_media_overview_empty">Zatím tu nic není. Nové soubory se objeví po příští aktualizaci.</string>
+    <string name="my_media_libraries">Knihovny</string>
+    <string name="my_media_add_library">Přidat knihovnu</string>
+    <string name="my_media_add_folder">Přidat složku</string>
+    <string name="my_media_add_usb">Vybrat USB disk nebo složku zařízení</string>
+    <string name="my_media_network_sources_hint">Síťová sdílení (SMB, NFS, WebDAV, SFTP) se nastavují v Souborech a pak je lze vybrat zde.</string>
+    <string name="my_media_choose_source">Kde máte svá média?</string>
+    <string name="my_media_choose_source_for">Další složka pro %1$s</string>
+    <string name="my_media_use_folder">Použít tuto složku</string>
+    <string name="my_media_library_type">Druh</string>
+    <string name="my_media_library_name">Název</string>
+    <string name="my_media_type_movies">Filmy</string>
+    <string name="my_media_type_shows">Seriály</string>
+    <string name="my_media_type_music">Hudba</string>
+    <string name="my_media_naming_hint">Ambient rozpoznává tituly podle souborů NFO a názvů souborů. Nejlepší výsledky dávají dobře pojmenované složky.</string>
+    <string name="my_media_naming_movies">Nejlépe: jedna složka na film, např. „Název filmu (2010)/Název filmu (2010).mkv“.</string>
+    <string name="my_media_naming_shows">Nejlépe: jedna složka na seriál se složkami řad, např. „Seriál/Řada 01/Seriál S01E01.mkv“.</string>
+    <string name="my_media_naming_music">Hudba se řadí podle zvukových štítků; pokud chybí, pomohou složky podle interpreta a alba.</string>
+    <string name="my_media_single_show">Tato složka je jeden seriál</string>
+    <string name="my_media_single_show_hint">Pro složku s epizodami jediného seriálu</string>
+    <string name="my_media_prefer_local">Upřednostnit místní údaje</string>
+    <string name="my_media_prefer_local_hint">Soubory NFO a obrázky ve složce mají přednost před daty z internetu</string>
+    <string name="my_media_language">Jazyk metadat</string>
+    <string name="my_media_language_app">Jako aplikace</string>
+    <string name="my_media_library_created">Knihovna vytvořena. Složka se načítá.</string>
+    <string name="my_media_folders">Složky</string>
+    <string name="my_media_folder_remove">Odebrat složku</string>
+    <string name="my_media_library_remove">Odebrat knihovnu</string>
+    <string name="my_media_library_remove_confirm">Odebrat „%1$s“ z Mých médií? Vaše soubory zůstanou, kde jsou.</string>
+    <string name="my_media_update">Aktualizace</string>
+    <string name="my_media_update_now">Aktualizovat nyní</string>
+    <string name="my_media_cancel">Zastavit</string>
+    <string name="my_media_auto_update">Aktualizovat automaticky</string>
+    <string name="my_media_auto_update_hint">Nové a změněné soubory se přidávají samy</string>
+    <string name="my_media_update_on_start">Při spuštění aplikace</string>
+    <string name="my_media_update_on_start_hint">Krátce po spuštění hledá nové soubory</string>
+    <string name="my_media_update_on_connect">Když se zdroj vrátí</string>
+    <string name="my_media_update_on_connect_hint">Aktualizuje NAS nebo USB disk, jakmile je znovu dostupný</string>
+    <string name="my_media_update_interval">Pravidelně</string>
+    <string name="my_media_interval_off">Vypnuto</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Každou %1$d hodinu</item>
+        <item quantity="few">Každé %1$d hodiny</item>
+        <item quantity="other">Každých %1$d hodin</item>
+    </plurals>
+    <string name="my_media_update_notification">Aktualizace Mých médií</string>
+    <string name="my_media_progress_idle">Aktuální</string>
+    <string name="my_media_progress_scanning">Načítání: %1$s</string>
+    <string name="my_media_progress_scanning_count">Načítání: %1$s (%2$d z %3$d)</string>
+    <string name="my_media_progress_scraping">Získávání informací (%1$d z %2$d)</string>
+    <string name="my_media_progress_artwork">Ukládání obrázků (%1$d z %2$d)</string>
+    <string name="my_media_progress_checking">Hledání nových epizod</string>
+    <string name="my_media_last_update">Poslední aktualizace: nové %1$d, chybí %2$d, přesunuto %3$d</string>
+    <string name="my_media_scan_ok">Načteno</string>
+    <string name="my_media_scan_empty">Složka je prázdná – nic nebylo odebráno</string>
+    <string name="my_media_scan_too_many_missing">Chybí mnoho souborů – nic nebylo odebráno</string>
+    <string name="my_media_scan_cancelled">Zastaveno</string>
+    <string name="my_media_source_offline">Zdroj je offline</string>
+    <string name="my_media_source_missing">Zdroj už není nastaven</string>
+    <string name="my_media_metadata">Informace a obrázky</string>
+    <string name="my_media_auto_scrape">Získávat informace z TMDB</string>
+    <string name="my_media_auto_scrape_hint">Popisy, obsazení a plakáty pro rozpoznané tituly</string>
+    <string name="my_media_check_running">Kontrolovat vysílané seriály</string>
+    <string name="my_media_check_running_hint">Jednou denně hledá informace o nových epizodách</string>
+    <string name="my_media_fetch_missing">Doplňovat chybějící informace</string>
+    <string name="my_media_fetch_missing_hint">Později doplní mezery, například popisy nebo plakáty</string>
+    <string name="my_media_show_unrecognized">Zobrazit nerozpoznané tituly</string>
+    <string name="my_media_show_unrecognized_hint">Zobrazí i soubory, které se nepodařilo přiřadit</string>
+    <string name="my_media_musicbrainz">MusicBrainz pro hudbu</string>
+    <string name="my_media_musicbrainz_hint">Obaly alb a informace o interpretech z MusicBrainz a Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Tento produkt používá API TMDB, ale není schválen ani certifikován společností TMDB.</string>
+    <string name="my_media_tmdb_missing">Přístup k TMDB není nastaven. Rozpoznané tituly si ponechají informace ze svých souborů.</string>
+    <string name="my_media_artwork">Obrázky</string>
+    <string name="my_media_store_artwork">Ukládat obrázky v tomto zařízení</string>
+    <string name="my_media_store_artwork_hint">Plakáty zůstanou viditelné, i když internet nebo zdroj nejsou dostupné</string>
+    <string name="my_media_store_episode_thumbs">Ukládat obrázky epizod</string>
+    <string name="my_media_store_fanart">Ukládat pozadí</string>
+    <string name="my_media_store_fanart_hint">Velké obrázky zabírají více místa</string>
+    <string name="my_media_artwork_clear">Smazat uložené obrázky</string>
+    <string name="my_media_artwork_cleared">Uvolněno %1$s</string>
+    <string name="my_media_maintenance">Údržba</string>
+    <string name="my_media_remember_watched">Pamatovat si stav zhlédnutí</string>
+    <string name="my_media_remember_watched_hint">Odebraný titul, který se vrátí, si ponechá stav zhlédnutí</string>
+    <string name="my_media_reload_metadata">Znovu načíst všechny informace</string>
+    <string name="my_media_reload_metadata_hint">Znovu získá informace; tituly, které jste upravili, zůstanou beze změny</string>
+    <string name="my_media_cleanup">Vyčistit knihovnu</string>
+    <string name="my_media_cleanup_hint">Odebere tituly, jejichž soubory zmizely. Nejdřív uvidíte náhled.</string>
+    <string name="my_media_cleanup_checking">Kontrola složek…</string>
+    <string name="my_media_cleanup_preview_hint">Kontrolují se jen dostupné složky. Tyto položky budou odebrány:</string>
+    <string name="my_media_cleanup_nothing">Není co čistit</string>
+    <string name="my_media_cleanup_confirm">Odebrat</string>
+    <string name="my_media_cleanup_freed">Uvolní se %1$s obrázků</string>
+    <string name="my_media_cleanup_skipped">%1$s není dostupné a zůstane beze změny</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="few">%1$d filmy</item>
+        <item quantity="other">%1$d filmů</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d epizoda</item>
+        <item quantity="few">%1$d epizody</item>
+        <item quantity="other">%1$d epizod</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d skladba</item>
+        <item quantity="few">%1$d skladby</item>
+        <item quantity="other">%1$d skladeb</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d soubor se vrátil a zůstává</item>
+        <item quantity="few">%1$d soubory se vrátily a zůstávají</item>
+        <item quantity="other">%1$d souborů se vrátilo a zůstává</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">Odebrána %1$d položka</item>
+        <item quantity="few">Odebrány %1$d položky</item>
+        <item quantity="other">Odebráno %1$d položek</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Nerozpoznané</string>
+    <string name="my_media_unrecognized_hint">Vyberte správný titul, hledejte pod jiným názvem nebo soubor ignorujte.</string>
+    <string name="my_media_unrecognized_empty">Vše bylo rozpoznáno.</string>
+    <string name="my_media_state_uncertain">Nejisté přiřazení</string>
+    <string name="my_media_state_unmatched">Nerozpoznáno</string>
+    <string name="my_media_search">Hledat</string>
+    <string name="my_media_search_title">Název</string>
+    <string name="my_media_search_again">Automaticky hledat znovu</string>
+    <string name="my_media_ignore">Ignorovat</string>
+    <string name="my_media_no_matches">Nic nenalezeno</string>
+    <string name="my_media_error_generic">Nepodařilo se.</string>
+    <string name="my_media_error_network">Žádné připojení. Zkuste to později.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d knihovna</item>
+        <item quantity="few">%1$d knihovny</item>
+        <item quantity="other">%1$d knihoven</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="few">%1$d filmy</item>
+        <item quantity="other">%1$d filmů</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d seriál</item>
+        <item quantity="few">%1$d seriály</item>
+        <item quantity="other">%1$d seriálů</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d epizoda</item>
+        <item quantity="few">%1$d epizody</item>
+        <item quantity="other">%1$d epizod</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="few">%1$d alba</item>
+        <item quantity="other">%1$d alb</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d nerozpoznaný</item>
+        <item quantity="few">%1$d nerozpoznané</item>
+        <item quantity="other">%1$d nerozpoznaných</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">Chybí %1$d</item>
+        <item quantity="few">Chybí %1$d</item>
+        <item quantity="other">Chybí %1$d</item>
+    </plurals>
+    <string name="my_media_kodi_import">Převzít z Kodi…</string>
+    <string name="my_media_kodi_import_hint">Knihovna, stav zhlédnutí, obrázky a uložené hry ze zálohy Kodi</string>
+    <string name="kodi_info_title">Převzít knihovnu Kodi</string>
+    <string name="kodi_info_backup">V Kodi vytvořte doplňkem „Backup“ zálohu na USB disk nebo síťové sdílení. Stačí i kopie celé složky Kodi („userdata“).</string>
+    <string name="kodi_info_options">Pro další profily zapněte v doplňku „Profiles“, pro retro hry „Game Saves“. Před ručním kopírováním Kodi ukončete.</string>
+    <string name="kodi_info_same_device">Android nedovolí aplikacím číst složku Kodi v tomto zařízení přímo, proto je potřeba záloha.</string>
+    <string name="kodi_info_mysql">Knihovnu sdílenou přes MySQL nebo MariaDB nelze převzít.</string>
+    <string name="kodi_info_start">Vybrat zálohu</string>
+    <string name="kodi_info_qr">Návod v telefonu</string>
+    <string name="kodi_info_qr_hint">Naskenujte kód a otevřete návod k doplňku Backup.</string>
+    <string name="kodi_pick_title">Kde je záloha?</string>
+    <string name="kodi_pick_found">Zálohy v této složce</string>
+    <string name="kodi_pick_newest">nejnovější</string>
+    <string name="kodi_pick_hint">Zatím tu žádná záloha není. Otevřete složku, která zálohu obsahuje.</string>
+    <string name="kodi_form_folder">Doplněk Backup, složka</string>
+    <string name="kodi_form_zip">Doplněk Backup, ZIP</string>
+    <string name="kodi_form_raw">Složka Kodi</string>
+    <string name="kodi_analyzing">Načítání zálohy…</string>
+    <string name="kodi_error_unreadable">Zálohu se nepodařilo načíst.</string>
+    <string name="kodi_error_import">Převzetí se nezdařilo. Nic nebylo změněno.</string>
+    <string name="kodi_summary_title">Obsah</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profil</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">Zhlédnuto: %1$d</item>
+        <item quantity="few">Zhlédnuto: %1$d</item>
+        <item quantity="other">Zhlédnuto: %1$d</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi uchovává tuto videotéku v MySQL/MariaDB. Kopie v záloze je zastaralá a nelze ji převzít.</string>
+    <string name="kodi_problem_mysql_music">Hudební knihovna je v MySQL/MariaDB a bude vynechána.</string>
+    <string name="kodi_problem_no_video">Záloha neobsahuje videotéku.</string>
+    <string name="kodi_problem_old">Tato verze Kodi je příliš stará (je potřeba Kodi 19 nebo novější).</string>
+    <string name="kodi_problem_newer">Tato verze Kodi je novější než známé verze. Převzetí se přesto zkusí.</string>
+    <string name="kodi_problem_damaged">Databáze je poškozená. Vytvořte zálohu znovu při ukončeném Kodi.</string>
+    <string name="kodi_problem_interrupted">Kopie vznikla, zatímco Kodi zapisovalo. Byla opravena; pokud něco chybí, zopakujte zálohu při ukončeném Kodi.</string>
+    <string name="kodi_missing_thumbnails">Obrázky Kodi v záloze nejsou; budou získány znovu.</string>
+    <string name="kodi_missing_savestates">Uložené stavy v záloze nejsou. Zkopírujte k tomu i složku „saves“ z Kodi.</string>
+    <string name="kodi_next">Pokračovat</string>
+    <string name="kodi_mapping_title">Složky</string>
+    <string name="kodi_mapping_hint">Každá složka Kodi potřebuje zdroj v Ambientu. Vyberte složku a přiřaďte nebo vytvořte její zdroj.</string>
+    <string name="kodi_mapping_none">Knihovna nemá žádné složky.</string>
+    <string name="kodi_type_music_videos">Hudební videa</string>
+    <string name="kodi_root_music_videos">Zatím se nepřebírá</string>
+    <string name="kodi_root_unmapped">Bez zdroje – vyberte k přiřazení</string>
+    <string name="kodi_root_offline">offline, přesto se převezme</string>
+    <string name="kodi_root_skip">Vynechat</string>
+    <string name="kodi_root_create">Vytvořit zdroj „%1$s“</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d položka</item>
+        <item quantity="few">%1$d položky</item>
+        <item quantity="other">%1$d položek</item>
+    </plurals>
+    <string name="kodi_use_credentials">Použít hesla z Kodi</string>
+    <string name="kodi_use_credentials_hint">Nové zdroje dostanou uživatelské jméno a heslo, které Kodi pro daný server uložilo</string>
+    <string name="kodi_unsupported_plugin">Složka doplňku – nepodporováno</string>
+    <string name="kodi_unsupported_upnp">UPnP – nepodporováno</string>
+    <string name="kodi_unsupported_archive">V archivu – nepodporováno</string>
+    <string name="kodi_unsupported_disc">Složka disku – nepodporováno</string>
+    <string name="kodi_unsupported_other">Nepodporováno</string>
+    <string name="kodi_options_title">Co se má převzít?</string>
+    <string name="kodi_option_watched">Stav zhlédnutí a průběh</string>
+    <string name="kodi_option_sets">Kolekce a štítky</string>
+    <string name="kodi_option_images">Obrázky</string>
+    <string name="kodi_option_images_size">Asi %1$s</string>
+    <string name="kodi_option_games">Retro hry</string>
+    <string name="kodi_option_games_hint">Složky her, uložené hry a uložené stavy pro knihovnu her</string>
+    <string name="kodi_option_existing">Moje média už obsahují položky</string>
+    <string name="kodi_option_merge">Sloučit</string>
+    <string name="kodi_option_replace">Nahradit</string>
+    <string name="kodi_start_import">Převzít</string>
+    <string name="kodi_importing">Přebírání…</string>
+    <string name="kodi_importing_hint">Počkejte prosím. Dokud nebudou informace úplné, nic se nezmění.</string>
+    <string name="kodi_progress_metadata">Informace: %1$d z %2$d</string>
+    <string name="kodi_progress_images">Obrázky: %1$d z %2$d</string>
+    <string name="kodi_progress_music">Hudba…</string>
+    <string name="kodi_progress_games">Hry…</string>
+    <string name="kodi_result_title">Převzato</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d obrázek</item>
+        <item quantity="few">%1$d obrázky</item>
+        <item quantity="other">%1$d obrázků</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d skladba</item>
+        <item quantity="few">%1$d skladby</item>
+        <item quantity="other">%1$d skladeb</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d položka mimo vybrané složky</item>
+        <item quantity="few">%1$d položky mimo vybrané složky</item>
+        <item quantity="other">%1$d položek mimo vybrané složky</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d položka bez zdroje</item>
+        <item quantity="few">%1$d položky bez zdroje</item>
+        <item quantity="other">%1$d položek bez zdroje</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d položka na nepodporovaném místě</item>
+        <item quantity="few">%1$d položky na nepodporovaných místech</item>
+        <item quantity="other">%1$d položek na nepodporovaných místech</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">Vynecháno %1$d hudební video</item>
+        <item quantity="few">Vynechána %1$d hudební videa</item>
+        <item quantity="other">Vynecháno %1$d hudebních videí</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">Vynechán %1$d disk</item>
+        <item quantity="few">Vynechány %1$d disky</item>
+        <item quantity="other">Vynecháno %1$d disků</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d složka her</item>
+        <item quantity="few">%1$d složky her</item>
+        <item quantity="other">%1$d složek her</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d uložená hra</item>
+        <item quantity="few">%1$d uložené hry</item>
+        <item quantity="other">%1$d uložených her</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d uložený stav</item>
+        <item quantity="few">%1$d uložené stavy</item>
+        <item quantity="other">%1$d uložených stavů</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d hra už měla vlastní uloženou hru, ta zůstala</item>
+        <item quantity="few">%1$d hry už měly vlastní uloženou hru, ta zůstala</item>
+        <item quantity="other">%1$d her už mělo vlastní uloženou hru, ta zůstala</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d uložená hra bez odpovídající hry</item>
+        <item quantity="few">%1$d uložené hry bez odpovídající hry</item>
+        <item quantity="other">%1$d uložených her bez odpovídající hry</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d uložený stav emulátoru, který Ambient nemá</item>
+        <item quantity="few">%1$d uložené stavy emulátorů, které Ambient nemá</item>
+        <item quantity="other">%1$d uložených stavů emulátorů, které Ambient nemá</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Záloha Kodi už není potřeba.</string>
+    <string name="kodi_result_auto_update">Zapnout automatickou aktualizaci</string>
+    <string name="kodi_done">Hotovo</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automaticky): %1$s</string>
+</resources>

@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">我的媒體</string>
+    <string name="settings_page_my_media_hint">來自 USB 和網路資料夾的個人電影、影集和音樂庫</string>
+    <string name="setup_desc_my_media">來自你自己資料夾的電影、影集和音樂，附帶海報和簡介</string>
+    <string name="my_media_intro">「我的媒體」會根據你在 USB 隨身碟和網路共享中的資料夾建立媒體庫：電影、影集和音樂，帶有海報、簡介和觀看狀態。你的檔案只會被讀取，絕不會被修改。</string>
+    <string name="my_media_episode_title">第 %1$d 集</string>
+    <string name="my_media_specials">特別篇</string>
+    <string name="my_media_season_title">第 %1$d 季</string>
+    <string name="my_media_overview_empty">這裡還沒有內容。新檔案會在下次更新後出現。</string>
+    <string name="my_media_libraries">媒體庫</string>
+    <string name="my_media_add_library">新增媒體庫</string>
+    <string name="my_media_add_folder">新增資料夾</string>
+    <string name="my_media_add_usb">選擇 USB 隨身碟或裝置資料夾</string>
+    <string name="my_media_network_sources_hint">網路共享（SMB、NFS、WebDAV、SFTP）在「檔案」中設定，之後即可在此選擇。</string>
+    <string name="my_media_choose_source">你的媒體在哪裡？</string>
+    <string name="my_media_choose_source_for">為 %1$s 新增另一個資料夾</string>
+    <string name="my_media_use_folder">使用此資料夾</string>
+    <string name="my_media_library_type">類型</string>
+    <string name="my_media_library_name">名稱</string>
+    <string name="my_media_type_movies">電影</string>
+    <string name="my_media_type_shows">影集</string>
+    <string name="my_media_type_music">音樂</string>
+    <string name="my_media_naming_hint">Ambient 透過 NFO 檔案和檔名識別標題。命名規範的資料夾效果最好。</string>
+    <string name="my_media_naming_movies">最佳方式：每部電影一個資料夾，例如「電影名 (2010)/電影名 (2010).mkv」。</string>
+    <string name="my_media_naming_shows">最佳方式：每部影集一個資料夾，內含季資料夾，例如「劇名/Season 01/劇名 S01E01.mkv」。</string>
+    <string name="my_media_naming_music">音樂按音訊標籤整理；缺少標籤時，按藝人和專輯劃分的資料夾會有幫助。</string>
+    <string name="my_media_single_show">此資料夾為單部影集</string>
+    <string name="my_media_single_show_hint">用於只包含一部影集各集的資料夾</string>
+    <string name="my_media_prefer_local">優先使用本地資訊</string>
+    <string name="my_media_prefer_local_hint">資料夾中的 NFO 檔案和圖片優先於網路資料</string>
+    <string name="my_media_language">中繼資料語言</string>
+    <string name="my_media_language_app">與應用相同</string>
+    <string name="my_media_library_created">媒體庫已建立，正在讀取資料夾。</string>
+    <string name="my_media_folders">資料夾</string>
+    <string name="my_media_folder_remove">移除資料夾</string>
+    <string name="my_media_library_remove">移除媒體庫</string>
+    <string name="my_media_library_remove_confirm">要從「我的媒體」中移除「%1$s」嗎？你的檔案會保留在原處。</string>
+    <string name="my_media_update">更新</string>
+    <string name="my_media_update_now">立即更新</string>
+    <string name="my_media_cancel">停止</string>
+    <string name="my_media_auto_update">自動更新</string>
+    <string name="my_media_auto_update_hint">新檔案和已更改的檔案會自動加入</string>
+    <string name="my_media_update_on_start">應用啟動時</string>
+    <string name="my_media_update_on_start_hint">啟動後不久查詢新檔案</string>
+    <string name="my_media_update_on_connect">來源重新可用時</string>
+    <string name="my_media_update_on_connect_hint">NAS 或 USB 隨身碟重新可訪問時立即更新</string>
+    <string name="my_media_update_interval">定期</string>
+    <string name="my_media_interval_off">關閉</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">每 %1$d 小時</item>
+    </plurals>
+    <string name="my_media_update_notification">正在更新「我的媒體」</string>
+    <string name="my_media_progress_idle">已是最新</string>
+    <string name="my_media_progress_scanning">正在讀取 %1$s</string>
+    <string name="my_media_progress_scanning_count">正在讀取 %1$s（%2$d / %3$d）</string>
+    <string name="my_media_progress_scraping">正在獲取資訊（%1$d / %2$d）</string>
+    <string name="my_media_progress_artwork">正在儲存圖片（%1$d / %2$d）</string>
+    <string name="my_media_progress_checking">正在查詢新影集</string>
+    <string name="my_media_last_update">上次更新：新增 %1$d，缺失 %2$d，移動 %3$d</string>
+    <string name="my_media_scan_ok">已讀取</string>
+    <string name="my_media_scan_empty">資料夾為空——未移除任何內容</string>
+    <string name="my_media_scan_too_many_missing">缺少大量檔案——未移除任何內容</string>
+    <string name="my_media_scan_cancelled">已停止</string>
+    <string name="my_media_source_offline">來源離線</string>
+    <string name="my_media_source_missing">來源已不再設定</string>
+    <string name="my_media_metadata">資訊和圖片</string>
+    <string name="my_media_auto_scrape">從 TMDB 獲取資訊</string>
+    <string name="my_media_auto_scrape_hint">為已識別的標題獲取簡介、演員和海報</string>
+    <string name="my_media_check_running">檢查連載中的影集</string>
+    <string name="my_media_check_running_hint">每天查詢一次新影集的資訊</string>
+    <string name="my_media_fetch_missing">補全缺失資訊</string>
+    <string name="my_media_fetch_missing_hint">稍後補全簡介或海報等缺失內容</string>
+    <string name="my_media_show_unrecognized">顯示未識別的標題</string>
+    <string name="my_media_show_unrecognized_hint">同時列出無法匹配的檔案</string>
+    <string name="my_media_musicbrainz">音樂使用 MusicBrainz</string>
+    <string name="my_media_musicbrainz_hint">來自 MusicBrainz 和 Cover Art Archive 的專輯封面和藝人資訊</string>
+    <string name="my_media_tmdb_notice">本產品使用 TMDB API，但未經 TMDB 認可或認證。</string>
+    <string name="my_media_tmdb_missing">未設定 TMDB 訪問。已識別的標題將保留其檔案中的資訊。</string>
+    <string name="my_media_artwork">圖片</string>
+    <string name="my_media_store_artwork">在此裝置上儲存圖片</string>
+    <string name="my_media_store_artwork_hint">網路或來源不可用時，海報仍然可見</string>
+    <string name="my_media_store_episode_thumbs">儲存影集圖片</string>
+    <string name="my_media_store_fanart">儲存背景圖</string>
+    <string name="my_media_store_fanart_hint">大圖片需要更多儲存空間</string>
+    <string name="my_media_artwork_clear">刪除已儲存的圖片</string>
+    <string name="my_media_artwork_cleared">已釋放 %1$s</string>
+    <string name="my_media_maintenance">維護</string>
+    <string name="my_media_remember_watched">記住觀看狀態</string>
+    <string name="my_media_remember_watched_hint">被移除後又回來的標題會保留其觀看狀態</string>
+    <string name="my_media_reload_metadata">重新載入所有資訊</string>
+    <string name="my_media_reload_metadata_hint">重新獲取資訊；你編輯過的標題保持不變</string>
+    <string name="my_media_cleanup">清理媒體庫</string>
+    <string name="my_media_cleanup_hint">移除檔案已不存在的標題。會先顯示預覽。</string>
+    <string name="my_media_cleanup_checking">正在檢查資料夾…</string>
+    <string name="my_media_cleanup_preview_hint">只檢查可訪問的資料夾。將移除以下條目：</string>
+    <string name="my_media_cleanup_nothing">無需清理</string>
+    <string name="my_media_cleanup_confirm">移除</string>
+    <string name="my_media_cleanup_freed">將釋放 %1$s 的圖片空間</string>
+    <string name="my_media_cleanup_skipped">%1$s 無法訪問，保持不變</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">%1$d 部電影</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">%1$d 首曲目</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">%1$d 個檔案已回來並保留</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">已移除 %1$d 個條目</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">未識別</string>
+    <string name="my_media_unrecognized_hint">選擇正確的標題、用其他名稱搜尋，或忽略該檔案。</string>
+    <string name="my_media_unrecognized_empty">全部已識別。</string>
+    <string name="my_media_state_uncertain">匹配不確定</string>
+    <string name="my_media_state_unmatched">未識別</string>
+    <string name="my_media_search">搜尋</string>
+    <string name="my_media_search_title">標題</string>
+    <string name="my_media_search_again">自動重新搜尋</string>
+    <string name="my_media_ignore">忽略</string>
+    <string name="my_media_no_matches">未找到結果</string>
+    <string name="my_media_error_generic">操作未成功。</string>
+    <string name="my_media_error_network">無網路連線。請稍後再試。</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">%1$d 個媒體庫</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">%1$d 部電影</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">%1$d 部影集</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">%1$d 集</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">%1$d 張專輯</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">%1$d 個未識別</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">缺失 %1$d 個</item>
+    </plurals>
+    <string name="my_media_kodi_import">從 Kodi 匯入…</string>
+    <string name="my_media_kodi_import_hint">從 Kodi 備份匯入媒體庫、觀看狀態、圖片和遊戲存檔</string>
+    <string name="kodi_info_title">匯入你的 Kodi 媒體庫</string>
+    <string name="kodi_info_backup">在 Kodi 中使用「Backup」外掛將備份儲存到 USB 隨身碟或網路共享。複製整個 Kodi 資料夾（「userdata」）也可以。</string>
+    <string name="kodi_info_options">如需其他配置檔案，請在外掛中開啟「Profiles」；如需復古遊戲，請開啟「Game Saves」。手動複製前請關閉 Kodi。</string>
+    <string name="kodi_info_same_device">Android 不允許其他應用直接讀取此裝置上的 Kodi 資料夾，因此需要備份。</string>
+    <string name="kodi_info_mysql">透過 MySQL 或 MariaDB 共享的媒體庫無法匯入。</string>
+    <string name="kodi_info_start">選擇備份</string>
+    <string name="kodi_info_qr">在手機上檢視說明</string>
+    <string name="kodi_info_qr_hint">掃描QR 碼以開啟 Backup 外掛的說明。</string>
+    <string name="kodi_pick_title">備份在哪裡？</string>
+    <string name="kodi_pick_found">此資料夾中的備份</string>
+    <string name="kodi_pick_newest">最新</string>
+    <string name="kodi_pick_hint">這裡還沒有備份。請開啟包含備份的資料夾。</string>
+    <string name="kodi_form_folder">Backup 外掛，資料夾</string>
+    <string name="kodi_form_zip">Backup 外掛，ZIP</string>
+    <string name="kodi_form_raw">Kodi 資料夾</string>
+    <string name="kodi_analyzing">正在讀取備份…</string>
+    <string name="kodi_error_unreadable">無法讀取備份。</string>
+    <string name="kodi_error_import">匯入失敗。未做任何更改。</string>
+    <string name="kodi_summary_title">內容</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">配置檔案</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">已觀看 %1$d</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi 將此影片庫儲存在 MySQL/MariaDB 中。備份中的副本已過時，無法匯入。</string>
+    <string name="kodi_problem_mysql_music">音樂庫儲存在 MySQL/MariaDB 中，將被跳過。</string>
+    <string name="kodi_problem_no_video">備份中沒有影片庫。</string>
+    <string name="kodi_problem_old">此 Kodi 版本過舊（需要 Kodi 19 或更高版本）。</string>
+    <string name="kodi_problem_newer">此 Kodi 版本比已知版本更新。仍會嘗試匯入。</string>
+    <string name="kodi_problem_damaged">資料庫已損壞。請在關閉 Kodi 的情況下重新備份。</string>
+    <string name="kodi_problem_interrupted">複製時 Kodi 正在寫入資料。已修復；如有缺失，請在關閉 Kodi 後重新備份。</string>
+    <string name="kodi_missing_thumbnails">備份中沒有 Kodi 的圖片，將重新獲取。</string>
+    <string name="kodi_missing_savestates">備份中沒有即時存檔。如需匯入，請同時複製 Kodi 的「saves」資料夾。</string>
+    <string name="kodi_next">繼續</string>
+    <string name="kodi_mapping_title">資料夾</string>
+    <string name="kodi_mapping_hint">每個 Kodi 資料夾都需要在 Ambient 中對應一個來源。選擇資料夾以分配或建立其來源。</string>
+    <string name="kodi_mapping_none">媒體庫中沒有資料夾。</string>
+    <string name="kodi_type_music_videos">音樂影片</string>
+    <string name="kodi_root_music_videos">暫不匯入</string>
+    <string name="kodi_root_unmapped">無來源——選擇以分配</string>
+    <string name="kodi_root_offline">離線，仍會匯入</string>
+    <string name="kodi_root_skip">跳過</string>
+    <string name="kodi_root_create">建立來源「%1$s」</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">%1$d 個條目</item>
+    </plurals>
+    <string name="kodi_use_credentials">使用 Kodi 的密碼</string>
+    <string name="kodi_use_credentials_hint">新來源將使用 Kodi 為該伺服器儲存的使用者名稱和密碼</string>
+    <string name="kodi_unsupported_plugin">外掛資料夾——不支援</string>
+    <string name="kodi_unsupported_upnp">UPnP——不支援</string>
+    <string name="kodi_unsupported_archive">位於壓縮包內——不支援</string>
+    <string name="kodi_unsupported_disc">光碟資料夾——不支援</string>
+    <string name="kodi_unsupported_other">不支援</string>
+    <string name="kodi_options_title">要匯入哪些內容？</string>
+    <string name="kodi_option_watched">觀看狀態和進度</string>
+    <string name="kodi_option_sets">合集和標籤</string>
+    <string name="kodi_option_images">圖片</string>
+    <string name="kodi_option_images_size">約 %1$s</string>
+    <string name="kodi_option_games">復古遊戲</string>
+    <string name="kodi_option_games_hint">用於遊戲庫的遊戲資料夾、遊戲記憶體檔和即時存檔</string>
+    <string name="kodi_option_existing">「我的媒體」中已有內容</string>
+    <string name="kodi_option_merge">合併</string>
+    <string name="kodi_option_replace">替換</string>
+    <string name="kodi_start_import">匯入</string>
+    <string name="kodi_importing">正在匯入…</string>
+    <string name="kodi_importing_hint">請稍候。在資訊完整之前不會有任何更改。</string>
+    <string name="kodi_progress_metadata">資訊：%1$d / %2$d</string>
+    <string name="kodi_progress_images">圖片：%1$d / %2$d</string>
+    <string name="kodi_progress_music">音樂…</string>
+    <string name="kodi_progress_games">遊戲…</string>
+    <string name="kodi_result_title">已匯入</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">%1$d 張圖片</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">%1$d 首曲目</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">%1$d 個條目位於所選資料夾之外</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">%1$d 個條目沒有來源</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">%1$d 個條目位於不支援的位置</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">已跳過 %1$d 個音樂影片</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">已跳過 %1$d 張光碟</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">%1$d 個遊戲資料夾</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">%1$d 個遊戲記憶體檔</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">%1$d 個即時存檔</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">%1$d 個遊戲已有自己的存檔，已保留</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">%1$d 個存檔沒有對應的遊戲</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">%1$d 個即時存檔來自 Ambient 沒有的模擬器</item>
+    </plurals>
+    <string name="kodi_result_backup_done">不再需要 Kodi 備份。</string>
+    <string name="kodi_result_auto_update">開啟自動更新</string>
+    <string name="kodi_done">完成</string>
+    <string name="kodi_state_label">Kodi：%1$s</string>
+    <string name="kodi_state_label_auto">Kodi（自動）：%1$s</string>
+</resources>

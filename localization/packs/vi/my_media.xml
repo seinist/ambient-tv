@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Phương tiện của tôi</string>
+    <string name="settings_page_my_media_hint">Thư viện phim, chương trình TV và nhạc của riêng bạn từ thư mục USB và mạng</string>
+    <string name="setup_desc_my_media">Phim, chương trình TV và nhạc từ thư mục của bạn, kèm áp phích và mô tả</string>
+    <string name="my_media_intro">Phương tiện của tôi tạo thư viện từ các thư mục của bạn trên ổ USB và thư mục chia sẻ mạng: phim, chương trình TV và nhạc kèm áp phích, mô tả và trạng thái đã xem. Tệp của bạn chỉ được đọc, không bao giờ bị thay đổi.</string>
+    <string name="my_media_episode_title">Tập %1$d</string>
+    <string name="my_media_specials">Tập đặc biệt</string>
+    <string name="my_media_season_title">Phần %1$d</string>
+    <string name="my_media_overview_empty">Chưa có gì ở đây. Tệp mới sẽ xuất hiện sau lần cập nhật tiếp theo.</string>
+    <string name="my_media_libraries">Thư viện</string>
+    <string name="my_media_add_library">Thêm thư viện</string>
+    <string name="my_media_add_folder">Thêm thư mục</string>
+    <string name="my_media_add_usb">Chọn ổ USB hoặc thư mục thiết bị</string>
+    <string name="my_media_network_sources_hint">Thư mục chia sẻ mạng (SMB, NFS, WebDAV, SFTP) được thiết lập trong Tệp, sau đó có thể chọn tại đây.</string>
+    <string name="my_media_choose_source">Phương tiện của bạn ở đâu?</string>
+    <string name="my_media_choose_source_for">Thêm thư mục cho %1$s</string>
+    <string name="my_media_use_folder">Dùng thư mục này</string>
+    <string name="my_media_library_type">Loại</string>
+    <string name="my_media_library_name">Tên</string>
+    <string name="my_media_type_movies">Phim</string>
+    <string name="my_media_type_shows">Chương trình TV</string>
+    <string name="my_media_type_music">Nhạc</string>
+    <string name="my_media_naming_hint">Ambient nhận dạng tựa đề từ tệp NFO và tên tệp. Thư mục được đặt tên tốt cho kết quả tốt nhất.</string>
+    <string name="my_media_naming_movies">Tốt nhất: mỗi phim một thư mục, ví dụ “Tên phim (2010)/Tên phim (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Tốt nhất: mỗi chương trình một thư mục có thư mục phần, ví dụ “Chương trình/Season 01/Chương trình S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Nhạc được sắp xếp theo thẻ âm thanh; thư mục theo nghệ sĩ và album sẽ giúp khi thiếu thẻ.</string>
+    <string name="my_media_single_show">Thư mục này là một chương trình</string>
+    <string name="my_media_single_show_hint">Cho thư mục chứa các tập của một chương trình duy nhất</string>
+    <string name="my_media_prefer_local">Ưu tiên thông tin cục bộ</string>
+    <string name="my_media_prefer_local_hint">Tệp NFO và hình ảnh trong thư mục được ưu tiên hơn dữ liệu từ internet</string>
+    <string name="my_media_language">Ngôn ngữ siêu dữ liệu</string>
+    <string name="my_media_language_app">Giống ứng dụng</string>
+    <string name="my_media_library_created">Đã tạo thư viện. Đang đọc thư mục.</string>
+    <string name="my_media_folders">Thư mục</string>
+    <string name="my_media_folder_remove">Xóa thư mục</string>
+    <string name="my_media_library_remove">Xóa thư viện</string>
+    <string name="my_media_library_remove_confirm">Xóa “%1$s” khỏi Phương tiện của tôi? Tệp của bạn vẫn ở nguyên chỗ cũ.</string>
+    <string name="my_media_update">Cập nhật</string>
+    <string name="my_media_update_now">Cập nhật ngay</string>
+    <string name="my_media_cancel">Dừng</string>
+    <string name="my_media_auto_update">Tự động cập nhật</string>
+    <string name="my_media_auto_update_hint">Tệp mới và tệp đã thay đổi được tự động thêm vào</string>
+    <string name="my_media_update_on_start">Khi khởi động ứng dụng</string>
+    <string name="my_media_update_on_start_hint">Tìm tệp mới ngay sau khi khởi động</string>
+    <string name="my_media_update_on_connect">Khi một nguồn quay lại</string>
+    <string name="my_media_update_on_connect_hint">Cập nhật NAS hoặc ổ USB ngay khi truy cập lại được</string>
+    <string name="my_media_update_interval">Định kỳ</string>
+    <string name="my_media_interval_off">Tắt</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">Mỗi %1$d giờ</item>
+    </plurals>
+    <string name="my_media_update_notification">Đang cập nhật Phương tiện của tôi</string>
+    <string name="my_media_progress_idle">Đã cập nhật</string>
+    <string name="my_media_progress_scanning">Đang đọc %1$s</string>
+    <string name="my_media_progress_scanning_count">Đang đọc %1$s (%2$d/%3$d)</string>
+    <string name="my_media_progress_scraping">Đang lấy thông tin (%1$d/%2$d)</string>
+    <string name="my_media_progress_artwork">Đang lưu hình ảnh (%1$d/%2$d)</string>
+    <string name="my_media_progress_checking">Đang tìm tập mới</string>
+    <string name="my_media_last_update">Lần cập nhật gần nhất: %1$d mới, %2$d thiếu, %3$d đã di chuyển</string>
+    <string name="my_media_scan_ok">Đã đọc</string>
+    <string name="my_media_scan_empty">Thư mục trống – không xóa gì</string>
+    <string name="my_media_scan_too_many_missing">Thiếu nhiều tệp – không xóa gì</string>
+    <string name="my_media_scan_cancelled">Đã dừng</string>
+    <string name="my_media_source_offline">Nguồn ngoại tuyến</string>
+    <string name="my_media_source_missing">Nguồn không còn được thiết lập</string>
+    <string name="my_media_metadata">Thông tin và hình ảnh</string>
+    <string name="my_media_auto_scrape">Lấy thông tin từ TMDB</string>
+    <string name="my_media_auto_scrape_hint">Mô tả, diễn viên và áp phích cho các tựa đề đã nhận dạng</string>
+    <string name="my_media_check_running">Kiểm tra chương trình đang phát sóng</string>
+    <string name="my_media_check_running_hint">Tìm thông tin tập mới mỗi ngày một lần</string>
+    <string name="my_media_fetch_missing">Bổ sung thông tin còn thiếu</string>
+    <string name="my_media_fetch_missing_hint">Bổ sung sau các phần thiếu như mô tả hoặc áp phích</string>
+    <string name="my_media_show_unrecognized">Hiện tựa đề chưa nhận dạng</string>
+    <string name="my_media_show_unrecognized_hint">Liệt kê cả các tệp không thể khớp</string>
+    <string name="my_media_musicbrainz">MusicBrainz cho nhạc</string>
+    <string name="my_media_musicbrainz_hint">Bìa album và thông tin nghệ sĩ từ MusicBrainz và Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Sản phẩm này sử dụng API của TMDB nhưng không được TMDB xác nhận hay chứng nhận.</string>
+    <string name="my_media_tmdb_missing">Chưa thiết lập quyền truy cập TMDB. Các tựa đề đã nhận dạng giữ thông tin từ tệp của chúng.</string>
+    <string name="my_media_artwork">Hình ảnh</string>
+    <string name="my_media_store_artwork">Lưu hình ảnh trên thiết bị này</string>
+    <string name="my_media_store_artwork_hint">Áp phích vẫn hiển thị khi không truy cập được internet hoặc nguồn</string>
+    <string name="my_media_store_episode_thumbs">Lưu hình ảnh tập</string>
+    <string name="my_media_store_fanart">Lưu hình nền</string>
+    <string name="my_media_store_fanart_hint">Hình ảnh lớn cần nhiều dung lượng hơn</string>
+    <string name="my_media_artwork_clear">Xóa hình ảnh đã lưu</string>
+    <string name="my_media_artwork_cleared">Đã giải phóng %1$s</string>
+    <string name="my_media_maintenance">Bảo trì</string>
+    <string name="my_media_remember_watched">Ghi nhớ trạng thái đã xem</string>
+    <string name="my_media_remember_watched_hint">Tựa đề bị xóa rồi quay lại vẫn giữ trạng thái đã xem</string>
+    <string name="my_media_reload_metadata">Tải lại toàn bộ thông tin</string>
+    <string name="my_media_reload_metadata_hint">Lấy lại thông tin; các tựa đề bạn đã sửa vẫn giữ nguyên</string>
+    <string name="my_media_cleanup">Dọn dẹp thư viện</string>
+    <string name="my_media_cleanup_hint">Xóa các tựa đề có tệp đã biến mất. Bạn sẽ thấy bản xem trước trước.</string>
+    <string name="my_media_cleanup_checking">Đang kiểm tra thư mục…</string>
+    <string name="my_media_cleanup_preview_hint">Chỉ kiểm tra các thư mục truy cập được. Các mục sau sẽ bị xóa:</string>
+    <string name="my_media_cleanup_nothing">Không có gì để dọn dẹp</string>
+    <string name="my_media_cleanup_confirm">Xóa</string>
+    <string name="my_media_cleanup_freed">Sẽ giải phóng %1$s hình ảnh</string>
+    <string name="my_media_cleanup_skipped">%1$s không truy cập được và được giữ nguyên</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">%1$d phim</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">%1$d tập</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">%1$d bài hát</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">%1$d tệp đã quay lại và được giữ</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">Đã xóa %1$d mục</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Chưa nhận dạng</string>
+    <string name="my_media_unrecognized_hint">Chọn đúng tựa đề, tìm bằng tên khác hoặc bỏ qua tệp.</string>
+    <string name="my_media_unrecognized_empty">Đã nhận dạng tất cả.</string>
+    <string name="my_media_state_uncertain">Khớp không chắc chắn</string>
+    <string name="my_media_state_unmatched">Chưa nhận dạng</string>
+    <string name="my_media_search">Tìm kiếm</string>
+    <string name="my_media_search_title">Tựa đề</string>
+    <string name="my_media_search_again">Tự động tìm lại</string>
+    <string name="my_media_ignore">Bỏ qua</string>
+    <string name="my_media_no_matches">Không tìm thấy kết quả</string>
+    <string name="my_media_error_generic">Không thành công.</string>
+    <string name="my_media_error_network">Không có kết nối. Vui lòng thử lại sau.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">%1$d thư viện</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">%1$d phim</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">%1$d chương trình</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">%1$d tập</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">%1$d album</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">%1$d chưa nhận dạng</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">%1$d bị thiếu</item>
+    </plurals>
+    <string name="my_media_kodi_import">Chuyển từ Kodi…</string>
+    <string name="my_media_kodi_import_hint">Thư viện, trạng thái đã xem, hình ảnh và dữ liệu lưu trò chơi từ bản sao lưu Kodi</string>
+    <string name="kodi_info_title">Chuyển thư viện Kodi của bạn</string>
+    <string name="kodi_info_backup">Tạo bản sao lưu trong Kodi bằng tiện ích “Backup” vào ổ USB hoặc thư mục chia sẻ mạng. Bản sao của toàn bộ thư mục Kodi (“userdata”) cũng được.</string>
+    <string name="kodi_info_options">Với hồ sơ khác, bật “Profiles” trong tiện ích; với trò chơi retro, bật “Game Saves”. Hãy đóng Kodi trước khi sao chép thủ công.</string>
+    <string name="kodi_info_same_device">Android không cho ứng dụng đọc trực tiếp thư mục Kodi trên thiết bị này, nên cần có bản sao lưu.</string>
+    <string name="kodi_info_mysql">Không thể chuyển thư viện được chia sẻ qua MySQL hoặc MariaDB.</string>
+    <string name="kodi_info_start">Chọn bản sao lưu</string>
+    <string name="kodi_info_qr">Hướng dẫn trên điện thoại</string>
+    <string name="kodi_info_qr_hint">Quét mã để mở hướng dẫn cho tiện ích Backup.</string>
+    <string name="kodi_pick_title">Bản sao lưu ở đâu?</string>
+    <string name="kodi_pick_found">Bản sao lưu trong thư mục này</string>
+    <string name="kodi_pick_newest">mới nhất</string>
+    <string name="kodi_pick_hint">Chưa có bản sao lưu ở đây. Hãy mở thư mục chứa bản sao lưu.</string>
+    <string name="kodi_form_folder">Tiện ích Backup, thư mục</string>
+    <string name="kodi_form_zip">Tiện ích Backup, ZIP</string>
+    <string name="kodi_form_raw">Thư mục Kodi</string>
+    <string name="kodi_analyzing">Đang đọc bản sao lưu…</string>
+    <string name="kodi_error_unreadable">Không đọc được bản sao lưu.</string>
+    <string name="kodi_error_import">Chuyển không thành công. Không có gì thay đổi.</string>
+    <string name="kodi_summary_title">Nội dung</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Hồ sơ</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">%1$d đã xem</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi lưu thư viện video này trong MySQL/MariaDB. Bản sao trong bản sao lưu đã cũ và không thể chuyển.</string>
+    <string name="kodi_problem_mysql_music">Thư viện nhạc nằm trong MySQL/MariaDB và sẽ bị bỏ qua.</string>
+    <string name="kodi_problem_no_video">Bản sao lưu không có thư viện video.</string>
+    <string name="kodi_problem_old">Phiên bản Kodi này quá cũ (cần Kodi 19 trở lên).</string>
+    <string name="kodi_problem_newer">Phiên bản Kodi này mới hơn các phiên bản đã biết. Vẫn sẽ thử chuyển.</string>
+    <string name="kodi_problem_damaged">Cơ sở dữ liệu bị hỏng. Hãy sao lưu lại khi Kodi đã đóng.</string>
+    <string name="kodi_problem_interrupted">Bản sao được tạo trong lúc Kodi đang ghi. Đã sửa; nếu thiếu gì, hãy sao lưu lại khi Kodi đã đóng.</string>
+    <string name="kodi_missing_thumbnails">Hình ảnh của Kodi không có trong bản sao lưu; sẽ được lấy lại.</string>
+    <string name="kodi_missing_savestates">Bản lưu trạng thái không có trong bản sao lưu. Hãy sao chép thêm thư mục “saves” của Kodi.</string>
+    <string name="kodi_next">Tiếp tục</string>
+    <string name="kodi_mapping_title">Thư mục</string>
+    <string name="kodi_mapping_hint">Mỗi thư mục Kodi cần một nguồn trong Ambient. Chọn một thư mục để gán hoặc tạo nguồn.</string>
+    <string name="kodi_mapping_none">Thư viện không có thư mục nào.</string>
+    <string name="kodi_type_music_videos">Video âm nhạc</string>
+    <string name="kodi_root_music_videos">Chưa được chuyển</string>
+    <string name="kodi_root_unmapped">Không có nguồn – chọn để gán</string>
+    <string name="kodi_root_offline">ngoại tuyến, vẫn được chuyển</string>
+    <string name="kodi_root_skip">Bỏ qua</string>
+    <string name="kodi_root_create">Tạo nguồn “%1$s”</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">%1$d mục</item>
+    </plurals>
+    <string name="kodi_use_credentials">Dùng mật khẩu của Kodi</string>
+    <string name="kodi_use_credentials_hint">Nguồn mới nhận tên người dùng và mật khẩu mà Kodi đã lưu cho máy chủ đó</string>
+    <string name="kodi_unsupported_plugin">Thư mục tiện ích – không hỗ trợ</string>
+    <string name="kodi_unsupported_upnp">UPnP – không hỗ trợ</string>
+    <string name="kodi_unsupported_archive">Trong tệp nén – không hỗ trợ</string>
+    <string name="kodi_unsupported_disc">Thư mục đĩa – không hỗ trợ</string>
+    <string name="kodi_unsupported_other">Không hỗ trợ</string>
+    <string name="kodi_options_title">Chuyển những gì?</string>
+    <string name="kodi_option_watched">Trạng thái đã xem và tiến độ</string>
+    <string name="kodi_option_sets">Bộ sưu tập và thẻ</string>
+    <string name="kodi_option_images">Hình ảnh</string>
+    <string name="kodi_option_images_size">Khoảng %1$s</string>
+    <string name="kodi_option_games">Trò chơi retro</string>
+    <string name="kodi_option_games_hint">Thư mục trò chơi, dữ liệu lưu và bản lưu trạng thái cho thư viện trò chơi</string>
+    <string name="kodi_option_existing">Phương tiện của tôi đã có nội dung</string>
+    <string name="kodi_option_merge">Gộp</string>
+    <string name="kodi_option_replace">Thay thế</string>
+    <string name="kodi_start_import">Chuyển</string>
+    <string name="kodi_importing">Đang chuyển…</string>
+    <string name="kodi_importing_hint">Vui lòng chờ. Không có gì thay đổi cho đến khi thông tin đầy đủ.</string>
+    <string name="kodi_progress_metadata">Thông tin: %1$d/%2$d</string>
+    <string name="kodi_progress_images">Hình ảnh: %1$d/%2$d</string>
+    <string name="kodi_progress_music">Nhạc…</string>
+    <string name="kodi_progress_games">Trò chơi…</string>
+    <string name="kodi_result_title">Đã chuyển</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">%1$d hình ảnh</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">%1$d bài hát</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">%1$d mục nằm ngoài các thư mục đã chọn</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">%1$d mục không có nguồn</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">%1$d mục ở vị trí không được hỗ trợ</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">Đã bỏ qua %1$d video âm nhạc</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">Đã bỏ qua %1$d đĩa</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">%1$d thư mục trò chơi</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">%1$d dữ liệu lưu trò chơi</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">%1$d bản lưu trạng thái</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">%1$d trò chơi đã có dữ liệu lưu riêng nên được giữ nguyên</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">%1$d dữ liệu lưu không có trò chơi phù hợp</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">%1$d bản lưu trạng thái của trình giả lập mà Ambient không có</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Không còn cần bản sao lưu Kodi nữa.</string>
+    <string name="kodi_result_auto_update">Bật tự động cập nhật</string>
+    <string name="kodi_done">Xong</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (tự động): %1$s</string>
+</resources>

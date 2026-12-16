@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">สื่อของฉัน</string>
+    <string name="settings_page_my_media_hint">คลังภาพยนตร์ รายการทีวี และเพลงของคุณเองจากโฟลเดอร์ USB และเครือข่าย</string>
+    <string name="setup_desc_my_media">ภาพยนตร์ รายการทีวี และเพลงจากโฟลเดอร์ของคุณ พร้อมโปสเตอร์และคำอธิบาย</string>
+    <string name="my_media_intro">สื่อของฉันจะสร้างคลังจากโฟลเดอร์ของคุณบนไดรฟ์ USB และแชร์ในเครือข่าย ได้แก่ ภาพยนตร์ รายการทีวี และเพลง พร้อมโปสเตอร์ คำอธิบาย และสถานะการรับชม ไฟล์ของคุณจะถูกอ่านเท่านั้น ไม่มีการเปลี่ยนแปลงใดๆ</string>
+    <string name="my_media_episode_title">ตอนที่ %1$d</string>
+    <string name="my_media_specials">ตอนพิเศษ</string>
+    <string name="my_media_season_title">ซีซัน %1$d</string>
+    <string name="my_media_overview_empty">ยังไม่มีอะไรที่นี่ ไฟล์ใหม่จะปรากฏหลังการอัปเดตครั้งถัดไป</string>
+    <string name="my_media_libraries">คลัง</string>
+    <string name="my_media_add_library">เพิ่มคลัง</string>
+    <string name="my_media_add_folder">เพิ่มโฟลเดอร์</string>
+    <string name="my_media_add_usb">เลือกไดรฟ์ USB หรือโฟลเดอร์ในอุปกรณ์</string>
+    <string name="my_media_network_sources_hint">แชร์ในเครือข่าย (SMB, NFS, WebDAV, SFTP) ตั้งค่าได้ในไฟล์ แล้วจึงเลือกได้ที่นี่</string>
+    <string name="my_media_choose_source">สื่อของคุณอยู่ที่ไหน</string>
+    <string name="my_media_choose_source_for">โฟลเดอร์เพิ่มเติมสำหรับ %1$s</string>
+    <string name="my_media_use_folder">ใช้โฟลเดอร์นี้</string>
+    <string name="my_media_library_type">ประเภท</string>
+    <string name="my_media_library_name">ชื่อ</string>
+    <string name="my_media_type_movies">ภาพยนตร์</string>
+    <string name="my_media_type_shows">รายการทีวี</string>
+    <string name="my_media_type_music">เพลง</string>
+    <string name="my_media_naming_hint">Ambient จดจำชื่อเรื่องจากไฟล์ NFO และชื่อไฟล์ โฟลเดอร์ที่ตั้งชื่ออย่างดีจะให้ผลลัพธ์ดีที่สุด</string>
+    <string name="my_media_naming_movies">ดีที่สุด: หนึ่งโฟลเดอร์ต่อหนึ่งภาพยนตร์ เช่น “ชื่อภาพยนตร์ (2010)/ชื่อภาพยนตร์ (2010).mkv”</string>
+    <string name="my_media_naming_shows">ดีที่สุด: หนึ่งโฟลเดอร์ต่อหนึ่งรายการพร้อมโฟลเดอร์ซีซัน เช่น “รายการ/Season 01/รายการ S01E01.mkv”</string>
+    <string name="my_media_naming_music">เพลงจะจัดเรียงตามแท็กเสียง หากไม่มีแท็ก โฟลเดอร์ตามศิลปินและอัลบั้มจะช่วยได้</string>
+    <string name="my_media_single_show">โฟลเดอร์นี้เป็นรายการเดียว</string>
+    <string name="my_media_single_show_hint">สำหรับโฟลเดอร์ที่มีตอนของรายการเดียว</string>
+    <string name="my_media_prefer_local">ใช้ข้อมูลในเครื่องก่อน</string>
+    <string name="my_media_prefer_local_hint">ไฟล์ NFO และรูปภาพในโฟลเดอร์จะมาก่อนข้อมูลจากอินเทอร์เน็ต</string>
+    <string name="my_media_language">ภาษาของข้อมูลเมตา</string>
+    <string name="my_media_language_app">เหมือนแอป</string>
+    <string name="my_media_library_created">สร้างคลังแล้ว กำลังอ่านโฟลเดอร์</string>
+    <string name="my_media_folders">โฟลเดอร์</string>
+    <string name="my_media_folder_remove">นำโฟลเดอร์ออก</string>
+    <string name="my_media_library_remove">นำคลังออก</string>
+    <string name="my_media_library_remove_confirm">นำ “%1$s” ออกจากสื่อของฉันหรือไม่ ไฟล์ของคุณจะยังอยู่ที่เดิม</string>
+    <string name="my_media_update">การอัปเดต</string>
+    <string name="my_media_update_now">อัปเดตเดี๋ยวนี้</string>
+    <string name="my_media_cancel">หยุด</string>
+    <string name="my_media_auto_update">อัปเดตอัตโนมัติ</string>
+    <string name="my_media_auto_update_hint">ไฟล์ใหม่และไฟล์ที่เปลี่ยนแปลงจะถูกเพิ่มเอง</string>
+    <string name="my_media_update_on_start">เมื่อเริ่มแอป</string>
+    <string name="my_media_update_on_start_hint">ค้นหาไฟล์ใหม่ไม่นานหลังเริ่มแอป</string>
+    <string name="my_media_update_on_connect">เมื่อแหล่งที่มากลับมา</string>
+    <string name="my_media_update_on_connect_hint">อัปเดต NAS หรือไดรฟ์ USB ทันทีที่เข้าถึงได้อีกครั้ง</string>
+    <string name="my_media_update_interval">เป็นประจำ</string>
+    <string name="my_media_interval_off">ปิด</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">ทุก %1$d ชั่วโมง</item>
+    </plurals>
+    <string name="my_media_update_notification">กำลังอัปเดตสื่อของฉัน</string>
+    <string name="my_media_progress_idle">เป็นปัจจุบันแล้ว</string>
+    <string name="my_media_progress_scanning">กำลังอ่าน %1$s</string>
+    <string name="my_media_progress_scanning_count">กำลังอ่าน %1$s (%2$d จาก %3$d)</string>
+    <string name="my_media_progress_scraping">กำลังดึงข้อมูล (%1$d จาก %2$d)</string>
+    <string name="my_media_progress_artwork">กำลังบันทึกรูปภาพ (%1$d จาก %2$d)</string>
+    <string name="my_media_progress_checking">กำลังค้นหาตอนใหม่</string>
+    <string name="my_media_last_update">อัปเดตล่าสุด: ใหม่ %1$d หายไป %2$d ย้าย %3$d</string>
+    <string name="my_media_scan_ok">อ่านแล้ว</string>
+    <string name="my_media_scan_empty">โฟลเดอร์ว่างเปล่า – ไม่ได้นำสิ่งใดออก</string>
+    <string name="my_media_scan_too_many_missing">ไฟล์หายไปจำนวนมาก – ไม่ได้นำสิ่งใดออก</string>
+    <string name="my_media_scan_cancelled">หยุดแล้ว</string>
+    <string name="my_media_source_offline">แหล่งที่มาออฟไลน์</string>
+    <string name="my_media_source_missing">ไม่ได้ตั้งค่าแหล่งที่มานี้แล้ว</string>
+    <string name="my_media_metadata">ข้อมูลและรูปภาพ</string>
+    <string name="my_media_auto_scrape">ดึงข้อมูลจาก TMDB</string>
+    <string name="my_media_auto_scrape_hint">คำอธิบาย นักแสดง และโปสเตอร์สำหรับชื่อเรื่องที่จดจำได้</string>
+    <string name="my_media_check_running">ตรวจสอบรายการที่กำลังออกอากาศ</string>
+    <string name="my_media_check_running_hint">ค้นหาข้อมูลตอนใหม่วันละครั้ง</string>
+    <string name="my_media_fetch_missing">เติมข้อมูลที่ขาด</string>
+    <string name="my_media_fetch_missing_hint">เติมส่วนที่ขาด เช่น คำอธิบายหรือโปสเตอร์ในภายหลัง</string>
+    <string name="my_media_show_unrecognized">แสดงชื่อเรื่องที่จดจำไม่ได้</string>
+    <string name="my_media_show_unrecognized_hint">แสดงไฟล์ที่จับคู่ไม่ได้ด้วย</string>
+    <string name="my_media_musicbrainz">MusicBrainz สำหรับเพลง</string>
+    <string name="my_media_musicbrainz_hint">ปกอัลบั้มและข้อมูลศิลปินจาก MusicBrainz และ Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">ผลิตภัณฑ์นี้ใช้ API ของ TMDB แต่ไม่ได้รับการรับรองหรือรับรองมาตรฐานจาก TMDB</string>
+    <string name="my_media_tmdb_missing">ยังไม่ได้ตั้งค่าการเข้าถึง TMDB ชื่อเรื่องที่จดจำได้จะใช้ข้อมูลจากไฟล์ของตน</string>
+    <string name="my_media_artwork">รูปภาพ</string>
+    <string name="my_media_store_artwork">บันทึกรูปภาพในอุปกรณ์นี้</string>
+    <string name="my_media_store_artwork_hint">โปสเตอร์ยังคงแสดงอยู่เมื่อเข้าถึงอินเทอร์เน็ตหรือแหล่งที่มาไม่ได้</string>
+    <string name="my_media_store_episode_thumbs">บันทึกรูปภาพของตอน</string>
+    <string name="my_media_store_fanart">บันทึกภาพพื้นหลัง</string>
+    <string name="my_media_store_fanart_hint">รูปภาพขนาดใหญ่ใช้พื้นที่มากขึ้น</string>
+    <string name="my_media_artwork_clear">ลบรูปภาพที่บันทึกไว้</string>
+    <string name="my_media_artwork_cleared">เพิ่มพื้นที่ว่าง %1$s แล้ว</string>
+    <string name="my_media_maintenance">การดูแลรักษา</string>
+    <string name="my_media_remember_watched">จดจำสถานะการรับชม</string>
+    <string name="my_media_remember_watched_hint">ชื่อเรื่องที่ถูกนำออกแล้วกลับมาจะคงสถานะการรับชมไว้</string>
+    <string name="my_media_reload_metadata">โหลดข้อมูลทั้งหมดใหม่</string>
+    <string name="my_media_reload_metadata_hint">ดึงข้อมูลอีกครั้ง ชื่อเรื่องที่คุณแก้ไขจะยังคงเหมือนเดิม</string>
+    <string name="my_media_cleanup">ล้างคลัง</string>
+    <string name="my_media_cleanup_hint">นำชื่อเรื่องที่ไฟล์หายไปแล้วออก คุณจะเห็นตัวอย่างก่อน</string>
+    <string name="my_media_cleanup_checking">กำลังตรวจสอบโฟลเดอร์…</string>
+    <string name="my_media_cleanup_preview_hint">ตรวจสอบเฉพาะโฟลเดอร์ที่เข้าถึงได้ รายการต่อไปนี้จะถูกนำออก:</string>
+    <string name="my_media_cleanup_nothing">ไม่มีอะไรต้องล้าง</string>
+    <string name="my_media_cleanup_confirm">นำออก</string>
+    <string name="my_media_cleanup_freed">จะเพิ่มพื้นที่ว่างจากรูปภาพ %1$s</string>
+    <string name="my_media_cleanup_skipped">%1$s เข้าถึงไม่ได้และจะไม่เปลี่ยนแปลง</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">ภาพยนตร์ %1$d เรื่อง</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">%1$d ตอน</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">%1$d เพลง</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">ไฟล์ %1$d ไฟล์กลับมาแล้วและจะคงไว้</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">นำออกแล้ว %1$d รายการ</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">จดจำไม่ได้</string>
+    <string name="my_media_unrecognized_hint">เลือกชื่อเรื่องที่ถูกต้อง ค้นหาด้วยชื่ออื่น หรือข้ามไฟล์นี้</string>
+    <string name="my_media_unrecognized_empty">จดจำได้ทั้งหมดแล้ว</string>
+    <string name="my_media_state_uncertain">การจับคู่ไม่แน่นอน</string>
+    <string name="my_media_state_unmatched">จดจำไม่ได้</string>
+    <string name="my_media_search">ค้นหา</string>
+    <string name="my_media_search_title">ชื่อเรื่อง</string>
+    <string name="my_media_search_again">ค้นหาใหม่อัตโนมัติ</string>
+    <string name="my_media_ignore">ข้าม</string>
+    <string name="my_media_no_matches">ไม่พบผลลัพธ์</string>
+    <string name="my_media_error_generic">ไม่สำเร็จ</string>
+    <string name="my_media_error_network">ไม่มีการเชื่อมต่อ โปรดลองอีกครั้งภายหลัง</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">%1$d คลัง</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">ภาพยนตร์ %1$d เรื่อง</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">รายการ %1$d รายการ</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">%1$d ตอน</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">%1$d อัลบั้ม</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">จดจำไม่ได้ %1$d รายการ</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">หายไป %1$d รายการ</item>
+    </plurals>
+    <string name="my_media_kodi_import">ย้ายจาก Kodi…</string>
+    <string name="my_media_kodi_import_hint">คลัง สถานะการรับชม รูปภาพ และเซฟเกมจากข้อมูลสำรองของ Kodi</string>
+    <string name="kodi_info_title">ย้ายคลัง Kodi ของคุณ</string>
+    <string name="kodi_info_backup">สร้างข้อมูลสำรองใน Kodi ด้วยส่วนเสริม “Backup” ไปยังไดรฟ์ USB หรือแชร์ในเครือข่าย การคัดลอกโฟลเดอร์ Kodi ทั้งหมด (“userdata”) ก็ใช้ได้</string>
+    <string name="kodi_info_options">สำหรับโปรไฟล์อื่น ให้เปิด “Profiles” ในส่วนเสริม สำหรับเกมย้อนยุคให้เปิด “Game Saves” ปิด Kodi ก่อนคัดลอกด้วยตนเอง</string>
+    <string name="kodi_info_same_device">Android ไม่อนุญาตให้แอปอ่านโฟลเดอร์ Kodi บนอุปกรณ์นี้โดยตรง จึงต้องใช้ข้อมูลสำรอง</string>
+    <string name="kodi_info_mysql">ไม่สามารถย้ายคลังที่แชร์ผ่าน MySQL หรือ MariaDB ได้</string>
+    <string name="kodi_info_start">เลือกข้อมูลสำรอง</string>
+    <string name="kodi_info_qr">คำแนะนำบนโทรศัพท์</string>
+    <string name="kodi_info_qr_hint">สแกนรหัสเพื่อเปิดคำแนะนำของส่วนเสริม Backup</string>
+    <string name="kodi_pick_title">ข้อมูลสำรองอยู่ที่ไหน</string>
+    <string name="kodi_pick_found">ข้อมูลสำรองในโฟลเดอร์นี้</string>
+    <string name="kodi_pick_newest">ล่าสุด</string>
+    <string name="kodi_pick_hint">ยังไม่มีข้อมูลสำรองที่นี่ เปิดโฟลเดอร์ที่มีข้อมูลสำรอง</string>
+    <string name="kodi_form_folder">ส่วนเสริม Backup, โฟลเดอร์</string>
+    <string name="kodi_form_zip">ส่วนเสริม Backup, ZIP</string>
+    <string name="kodi_form_raw">โฟลเดอร์ Kodi</string>
+    <string name="kodi_analyzing">กำลังอ่านข้อมูลสำรอง…</string>
+    <string name="kodi_error_unreadable">อ่านข้อมูลสำรองไม่ได้</string>
+    <string name="kodi_error_import">การย้ายล้มเหลว ไม่มีการเปลี่ยนแปลงใดๆ</string>
+    <string name="kodi_summary_title">เนื้อหา</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">โปรไฟล์</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">รับชมแล้ว %1$d รายการ</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi เก็บคลังวิดีโอนี้ไว้ใน MySQL/MariaDB สำเนาในข้อมูลสำรองล้าสมัยและย้ายไม่ได้</string>
+    <string name="kodi_problem_mysql_music">คลังเพลงอยู่ใน MySQL/MariaDB และจะถูกข้าม</string>
+    <string name="kodi_problem_no_video">ข้อมูลสำรองไม่มีคลังวิดีโอ</string>
+    <string name="kodi_problem_old">Kodi เวอร์ชันนี้เก่าเกินไป (ต้องใช้ Kodi 19 ขึ้นไป)</string>
+    <string name="kodi_problem_newer">Kodi เวอร์ชันนี้ใหม่กว่าที่รู้จัก แต่จะลองย้ายอยู่ดี</string>
+    <string name="kodi_problem_damaged">ฐานข้อมูลเสียหาย สร้างข้อมูลสำรองใหม่ขณะปิด Kodi</string>
+    <string name="kodi_problem_interrupted">สำเนาถูกสร้างขณะที่ Kodi กำลังเขียนข้อมูล ซ่อมแซมแล้ว หากมีสิ่งใดขาด ให้สำรองใหม่ขณะปิด Kodi</string>
+    <string name="kodi_missing_thumbnails">รูปภาพของ Kodi ไม่อยู่ในข้อมูลสำรอง จะดึงมาใหม่</string>
+    <string name="kodi_missing_savestates">ไม่มีเซฟสเตตในข้อมูลสำรอง หากต้องการ ให้คัดลอกโฟลเดอร์ “saves” ของ Kodi ด้วย</string>
+    <string name="kodi_next">ดำเนินการต่อ</string>
+    <string name="kodi_mapping_title">โฟลเดอร์</string>
+    <string name="kodi_mapping_hint">แต่ละโฟลเดอร์ของ Kodi ต้องมีแหล่งที่มาใน Ambient เลือกโฟลเดอร์เพื่อกำหนดหรือสร้างแหล่งที่มา</string>
+    <string name="kodi_mapping_none">คลังไม่มีโฟลเดอร์</string>
+    <string name="kodi_type_music_videos">มิวสิกวิดีโอ</string>
+    <string name="kodi_root_music_videos">ยังไม่ย้าย</string>
+    <string name="kodi_root_unmapped">ไม่มีแหล่งที่มา – เลือกเพื่อกำหนด</string>
+    <string name="kodi_root_offline">ออฟไลน์ แต่ยังคงย้าย</string>
+    <string name="kodi_root_skip">ข้าม</string>
+    <string name="kodi_root_create">สร้างแหล่งที่มา “%1$s”</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">%1$d รายการ</item>
+    </plurals>
+    <string name="kodi_use_credentials">ใช้รหัสผ่านของ Kodi</string>
+    <string name="kodi_use_credentials_hint">แหล่งที่มาใหม่จะได้รับชื่อผู้ใช้และรหัสผ่านที่ Kodi บันทึกไว้สำหรับเซิร์ฟเวอร์นั้น</string>
+    <string name="kodi_unsupported_plugin">โฟลเดอร์ส่วนเสริม – ไม่รองรับ</string>
+    <string name="kodi_unsupported_upnp">UPnP – ไม่รองรับ</string>
+    <string name="kodi_unsupported_archive">อยู่ในไฟล์บีบอัด – ไม่รองรับ</string>
+    <string name="kodi_unsupported_disc">โฟลเดอร์ดิสก์ – ไม่รองรับ</string>
+    <string name="kodi_unsupported_other">ไม่รองรับ</string>
+    <string name="kodi_options_title">จะย้ายอะไรบ้าง</string>
+    <string name="kodi_option_watched">สถานะการรับชมและความคืบหน้า</string>
+    <string name="kodi_option_sets">คอลเลกชันและแท็ก</string>
+    <string name="kodi_option_images">รูปภาพ</string>
+    <string name="kodi_option_images_size">ประมาณ %1$s</string>
+    <string name="kodi_option_games">เกมย้อนยุค</string>
+    <string name="kodi_option_games_hint">โฟลเดอร์เกม เซฟเกม และเซฟสเตตสำหรับคลังเกม</string>
+    <string name="kodi_option_existing">สื่อของฉันมีเนื้อหาอยู่แล้ว</string>
+    <string name="kodi_option_merge">รวม</string>
+    <string name="kodi_option_replace">แทนที่</string>
+    <string name="kodi_start_import">ย้าย</string>
+    <string name="kodi_importing">กำลังย้าย…</string>
+    <string name="kodi_importing_hint">โปรดรอ จะไม่มีการเปลี่ยนแปลงจนกว่าข้อมูลจะครบ</string>
+    <string name="kodi_progress_metadata">ข้อมูล: %1$d จาก %2$d</string>
+    <string name="kodi_progress_images">รูปภาพ: %1$d จาก %2$d</string>
+    <string name="kodi_progress_music">เพลง…</string>
+    <string name="kodi_progress_games">เกม…</string>
+    <string name="kodi_result_title">ย้ายแล้ว</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">รูปภาพ %1$d รูป</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">%1$d เพลง</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">%1$d รายการอยู่นอกโฟลเดอร์ที่เลือก</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">%1$d รายการไม่มีแหล่งที่มา</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">%1$d รายการอยู่ในตำแหน่งที่ไม่รองรับ</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">ข้ามมิวสิกวิดีโอ %1$d รายการ</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">ข้ามดิสก์ %1$d แผ่น</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">โฟลเดอร์เกม %1$d โฟลเดอร์</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">เซฟเกม %1$d รายการ</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">เซฟสเตต %1$d รายการ</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">เกม %1$d เกมมีเซฟของตัวเองอยู่แล้ว จึงเก็บไว้ตามเดิม</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">เซฟ %1$d รายการไม่มีเกมที่ตรงกัน</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">เซฟสเตต %1$d รายการจากอีมูเลเตอร์ที่ Ambient ไม่มี</item>
+    </plurals>
+    <string name="kodi_result_backup_done">ไม่ต้องใช้ข้อมูลสำรองของ Kodi อีกต่อไป</string>
+    <string name="kodi_result_auto_update">เปิดการอัปเดตอัตโนมัติ</string>
+    <string name="kodi_done">เสร็จสิ้น</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (อัตโนมัติ): %1$s</string>
+</resources>
