@@ -18,7 +18,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae"}
 
 
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
@@ -340,6 +340,15 @@ def requirements(core, abi, profile):
     # is enabled or a particular function has become faster.
     if core in {"vecx", "o2em"}:
         return {"frontend_hotpath": ("libretro.c", ())}
+    if core == "puae":
+        return {"driveclick_mix": ("sources/src/driveclick.c", ())}
+    if core == "dosbox_pure":
+        return {"mixer_drain": ("src/hardware/mixer.cpp", ())}
+    if core == "mame2003_plus":
+        return {"frame_convert": ("src/mame2003/video.c", ())}
+    if core == "fbneo":
+        return {"palette_transfer": ("src/burn/tiles_generic.cpp", ()),
+                "dc_filter": ("src/burn/burn_sound.cpp", ())}
     if core == "stella":
         return {"tia_render": ("src/emucore/TIASurface.cxx", ()),
                 "audio_dequeue": ("src/os/libretro/StellaLIBRETRO.cxx", ())}

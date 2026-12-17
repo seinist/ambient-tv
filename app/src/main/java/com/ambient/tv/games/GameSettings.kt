@@ -512,9 +512,10 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         withSelectionChanges(mapOf("core_strategy" to strategy.key, "core_source" to null))
 
     fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
-        ownGameCore(system, gameKey)?.let { return listOf(it) }
+        // A chosen core that cannot open this format (MAME 2003-Plus and a 7z set) falls back.
+        ownGameCore(system, gameKey)?.takeIf { it.opens(extension) }?.let { return listOf(it) }
         val explicitAuto = explicitAutomaticCore(gameKey)
-        if (!explicitAuto) ownSystemCore(system)?.let { return listOf(it) }
+        if (!explicitAuto) ownSystemCore(system)?.takeIf { it.opens(extension) }?.let { return listOf(it) }
         return if (gameCoreSource(system, gameKey) == GameCoreSource.AUTO)
             GameCoreResolver.cores(system, coreStrategy, extension)
         else listOf(system.core)

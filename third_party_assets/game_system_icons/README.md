@@ -1,6 +1,6 @@
 # Game system icons
 
-The 30 SVG files in `monochrome/` are unmodified source artwork from the
+The 33 SVG files in `monochrome/` are unmodified source artwork from the
 **RetroArch Assets XMB Monochrome** theme. `manifest.json` records the original
 path, SHA-256 digest and generated Android resource for every imported icon.
 
@@ -33,7 +33,7 @@ python3 scripts/import_game_system_icons.py --check
 
 The importer uses only the Python standard library. It verifies every source
 digest and preserves SVG path data, fill rules, clipping and affine transforms
-as native Android `VectorDrawable` geometry. Polygon elements become closed
+as native Android `VectorDrawable` geometry. Opaque white strokes keep their width, caps, joins and miter limit as vector strokes. Polygon elements become closed
 paths. The Android viewport is normalized to 64 × 64, including source files
 with an offset viewBox or a 256 × 256 viewport. General affine transforms are
 represented by nested translation, rotation and scale groups, including

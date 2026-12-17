@@ -76,6 +76,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
+    "arcade", "dos", "amiga",
 )
 
 /**
@@ -211,6 +212,9 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "jaguar" -> "Atari Jaguar"
         "3do" -> "3DO"
         "sega32x" -> "Sega 32X"
+        "arcade" -> "Arcade"
+        "dos" -> "MS-DOS"
+        "amiga" -> "Commodore Amiga"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
     return when (systemId) {
@@ -453,6 +457,19 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             key("b", "Fire", .71f, .70f, RetroPadButton.B, true),
             key("a", "Fire 2", .84f, .70f, RetroPadButton.A, true),
             key("start", "Start", .46f, .83f, RetroPadButton.START, true),
+        ))
+        // FinalBurn Neo and MAME 2003-Plus: up to six buttons, Select inserts a coin.
+        "arcade" -> InputArtwork(title, InputArtworkShape.OVAL, direction() + sixFace() + startSelect("Start", "Coin"))
+        // DOSBox Pure's generic keyboard preset (games without a known mapping).
+        "dos" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Alt", b = "Ctrl", x = "Space", y = "Shift") + shoulderPair("1", "2") +
+            startSelect("Enter", "Esc"))
+        // PUAE's default RetroPad mapping: joystick fire buttons, Space and the on-screen keyboard.
+        "amiga" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
+            key("x", "Space", .70f, .34f, RetroPadButton.X, true),
+            key("select", "Keyboard", .43f, .79f, RetroPadButton.SELECT, true),
         ))
         else -> InputArtwork(title, InputArtworkShape.PAD, snesKeys())
     }

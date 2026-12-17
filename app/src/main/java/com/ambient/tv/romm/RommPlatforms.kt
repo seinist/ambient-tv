@@ -53,6 +53,10 @@ object RommPlatforms {
         map("vectrex", "vectrex", "gce-vectrex")
         map("odyssey2", "odyssey-2", "odyssey2", "videopac", "videopacplus", "videopac-g7400", "videopac-g7000")
         map("colecovision", "colecovision", "coleco-vision", "coleco")
+        map("arcade", "arcade", "fbneo", "mame", "cps1", "cps2", "cps3", "neogeoaes", "neogeomvs", "neo-geo",
+            "neo-geo-mvs", "neo-geo-aes")
+        map("dos", "dos", "ms-dos", "msdos")
+        map("amiga", "amiga", "commodore-amiga", "amiga-cd32", "cd32", "commodore-cdtv", "cdtv")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */

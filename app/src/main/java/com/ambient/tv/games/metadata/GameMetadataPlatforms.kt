@@ -66,6 +66,9 @@ internal object GameMetadataPlatforms {
             "Philips Videopac", "Philips Videopac+", "Videopac G7000", "Videopac G7400"),
         "colecovision" to platform("Coleco - ColecoVision", 48, "ColecoVision", "Coleco ColecoVision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
+        "arcade" to platform("FBNeo - Arcade Games", 75, "Arcade"),
+        "dos" to platform("DOS", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "amiga" to platform("Commodore - Amiga", 64, "Amiga", "Commodore Amiga"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

@@ -107,7 +107,11 @@ class GameRomPreparer @Inject constructor(
         // launches a foreign console as a fallback. Archives are checked after extraction.
         val assignedId = systemOverride?.takeUnless { it.isBlank() || it == "auto" }
         val assigned = assignedId?.let { GameSystems.byId(it) ?: throw UnknownGameException(entry.name) }
-        val sourceSystem = if (ext in GameSystems.archiveExtensions) assigned else {
+        // An arcade set or DOSBox ZIP is the game itself: copied as it is, never unpacked.
+        val archiveContent = if (ext in GameSystems.archiveExtensions)
+            GameSystems.archiveContentSystem(entry.name, entry.path, assignedId) else null
+        val sourceSystem = if (archiveContent != null) archiveContent
+            else if (ext in GameSystems.archiveExtensions) assigned else {
             GameSystems.forAssignedFile(entry.name, assignedId, detectedSystem,
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
@@ -180,7 +184,7 @@ class GameRomPreparer @Inject constructor(
                 if (relative == mainName) entry
                 else access.stat(source, discSourceRequestPath(path, relative))
             } else copiedGameCacheMatches(marker, main, stamp, entry.size)
-        if (ext in setOf("zip", "7z", "gz")) {
+        if (archiveContent == null && ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId, entry.name)
             val singleContent = File(folder, "content")
@@ -235,9 +239,10 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId, entry.path) else main
+        val playable = if (archiveContent == null && GameSystems.extension(main.name) in GameSystems.archiveExtensions)
+            unpack(main, folder, assignedId, entry.path) else main
         trim(keep = folder)
-        val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
+        val system = archiveContent ?: GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
         if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
         return PreparedGame(
@@ -460,7 +465,8 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions &&
+            GameSystems.archiveContentSystem(main.name, name, systemId) == null) unpack(main, folder, systemId, name) else main
         if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe cached RomM game")
         if (GameSystems.extension(playable.name) == "m3u" &&
             GameSystems.forPreparedFile(playable, name, systemId)?.id == "doom") requireDoomPlaylist(playable)

@@ -22,7 +22,7 @@ object GameCoreResolver {
             else -> system.core.id
         }
         // Keep the registered default as fallback; don't assume every alternate supports every format.
-        return listOfNotNull(system.core(preferred), system.core).distinctBy { it.id }
+        return listOfNotNull(system.core(preferred)?.takeIf { it.opens(extension) }, system.core).distinctBy { it.id }
     }
 
     fun builds(core: GameCore, abi: String, strategy: GameCoreStrategy, cortexA57: Boolean): List<GameCoreSource> {

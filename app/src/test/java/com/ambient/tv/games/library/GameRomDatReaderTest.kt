@@ -390,4 +390,35 @@ class GameRomDatReaderTest {
         }
     }
 
+
+    @Test fun arcadeCatalogsAreKeyedBySetNameNotByThePackersCrc() {
+        val data = """
+            clrmamepro (
+                name "FBNeo - Arcade Games"
+            )
+
+            game (
+                name "Street Fighter II - The World Warrior (World 910522)"
+                rom ( name sf2.zip size 1 crc C1544E79 )
+            )
+
+            game (
+                name "Nested Path"
+                rom ( name "sub/kof98.zip" size 1 crc 12345678 )
+            )
+
+            game (
+                name "Chip Dump"
+                rom ( name chip.bin size 1 crc 87654321 )
+            )
+        """.trimIndent()
+        val seen = mutableListOf<GameRomDatReader.Entry>()
+        val count = GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray()), keyBySetName = true, seen::add)
+        assertEquals(1, count)
+        assertEquals(GameRomDatReader.Entry("S:sf2", "Street Fighter II - The World Warrior (World 910522)"), seen.single())
+        val xml = """<datafile><game name="Pac-Man (Midway)"><rom name="PACMAN.ZIP" crc="00000000"/></game></datafile>"""
+        val fromXml = mutableListOf<GameRomDatReader.Entry>()
+        assertEquals(1, GameRomDatReader.parse(ByteArrayInputStream(xml.toByteArray()), keyBySetName = true, fromXml::add))
+        assertEquals("S:pacman", fromXml.single().crc32)
+    }
 }

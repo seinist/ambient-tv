@@ -39,7 +39,11 @@ data class GameCore(
     val needsBios: Boolean = false,
     /** Core-specific starting options, overridden by explicit user/game settings. */
     val defaultOptions: Map<String, String> = emptyMap(),
-)
+    /** File formats this core opens; null = every format of its system. */
+    val extensions: Set<String>? = null,
+) {
+    fun opens(extension: String): Boolean = extensions == null || extension in extensions
+}
 
 /**
  * A firmware file a core reads from the system directory. [requiredFor]: null = optional (the core
@@ -66,6 +70,12 @@ data class GameSystem(
     val pointerInput: Boolean = false,
     /** Engine content needs its directory layout and companion files, not a single ROM buffer. */
     val directoryContent: Boolean = false,
+    /**
+     * Archive formats the core opens itself (arcade ROM sets, DOSBox ZIP installations). Such an
+     * archive is the game: it is never unpacked, and only an assignment or a folder named after
+     * the system claims it, since a ZIP elsewhere holds an ordinary ROM.
+     */
+    val archiveContent: Set<String> = emptySet(),
 ) {
     /** Every core for this system, the default first. */
     val cores: List<GameCore> get() = listOf(core) + alternatives
@@ -74,6 +84,24 @@ data class GameSystem(
 }
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
+
+// FinalBurn Neo looks for BIOS sets in the system folder itself (also in its fbneo subfolder).
+// The checksums are the FBNeo sets libretro-database lists in System.dat.
+private val FBNEO_BIOS = listOf(
+    GameBios("neogeo.zip", "00dad01abdbf8ea9e79ad2fe11bdb182", "Neo Geo MVS/AES BIOS"),
+    GameBios("pgm.zip", "87cc944eef4c671aa2629a8ba48a08e0", "IGS PolyGame Master BIOS"),
+    GameBios("skns.zip", "3f956c4e7008804cb47cbde49bd5b908", "Super Kaneko Nova System BIOS"),
+    GameBios("decocass.zip", "b7e1189b341bf6a8e270017c096d21b0", "DECO Cassette System BIOS"),
+    GameBios("isgsm.zip", "4a56d56e2219c5e2b006b66a4263c01c", "ISG Selection Master BIOS"),
+    GameBios("nmk004.zip", "bfacf1a68792d5348f93cf724d2f1dda", "NMK004 sound MCU"),
+    GameBios("ym2608.zip", "79ae0d2bb1901b7e606b6dc339b79a97", "YM2608 rhythm samples"),
+    GameBios("cchip.zip", "df6f8a3d83c028a5cb9f2f2be60773f3", "Taito C-Chip"),
+    GameBios("bubsys.zip", "f81298afd68a1a24a49a1a2d9f087964", "Konami Bubble System BIOS"),
+    GameBios("midssio.zip", "5904b0de768d1d506e766aa7e18994c1", "Midway SSIO"),
+    GameBios("namcoc69.zip", "ad9af7a9560cad74f1644328213748f6", "Namco C69 MCU"),
+    GameBios("namcoc70.zip", "aa569a303793510b2b4173480148de4b", "Namco C70 MCU"),
+    GameBios("namcoc75.zip", "17516c33298e52424ffb58afc2ad208c", "Namco C75 MCU"),
+)
 
 object GameSystems {
     val all: List<GameSystem> = listOf(
@@ -340,6 +368,30 @@ object GameSystems {
         GameSystem("sega32x", "Sega 32X", setOf("32x"),
             GameCore("picodrive", "PicoDrive", "MAME (non-commercial)", freeLicense = false),
             shortName = "32X"),
+        // A ROM set is a ZIP (or FBNeo 7z) named after the game: never unpacked, played as it is.
+        // Non-merged sets are self-contained; a split clone also needs its parent next to it.
+        GameSystem("arcade", "Arcade (FinalBurn Neo / MAME 2003-Plus)", emptySet(),
+            GameCore("fbneo", "FinalBurn Neo", "FBNeo (non-commercial)", freeLicense = false),
+            bios = FBNEO_BIOS,
+            alternatives = listOf(GameCore("mame2003_plus", "MAME 2003-Plus", "MAME (non-commercial)",
+                freeLicense = false, extensions = setOf("zip"))),
+            shortName = "Arcade", archiveContent = setOf("zip", "7z")),
+        // DOSBox Pure mounts a ZIP or DOSZ as drive C and boots the game it finds there.
+        GameSystem("dos", "MS-DOS", setOf("dosz"),
+            GameCore("dosbox_pure", "DOSBox Pure", "GPL-2.0", rewind = false, netplay = false, cheats = false),
+            shortName = "DOS", archiveContent = setOf("zip")),
+        // Without a Kickstart, PUAE boots its built-in AROS replacement (fewer games run).
+        GameSystem("amiga", "Commodore Amiga", setOf("adf", "adz", "dms", "fdi", "ipf", "hdf", "hdz", "lha", "uae"),
+            GameCore("puae", "PUAE", "GPL-2.0", netplay = false, achievements = false),
+            bios = listOf(
+                GameBios("kick34005.A500", "82a21c1890cae844b3df741f2762d48d", "Kickstart 1.3 (A500)"),
+                GameBios("kick40063.A600", "e40a5dfb3d017ba8779faba30cbd1c8e", "Kickstart 3.1 (A600)"),
+                GameBios("kick40068.A1200", "646773759326fbac3b2311fd8c8793ee", "Kickstart 3.1 (A1200)"),
+                GameBios("kick40060.CD32", "5f8924d013dd57a89cf349f4cdedc6b1", "CD32 Kickstart 3.1"),
+                GameBios("kick40060.CD32.ext", "bb72565701b1b6faece07d68ea5da639", "CD32 extended ROM"),
+                GameBios("kick34005.CDTV", "89da1838a24460e4b93f4f0c5d92d48d", "CDTV extended ROM"),
+            ),
+            shortName = "Amiga"),
     )
 
     /** Display order is independent of registration/default-core order. */
@@ -365,12 +417,12 @@ object GameSystems {
     private val sharedFormats: Map<String, Set<String>> = mapOf(
         "wad" to setOf("doom", "wii"),
         "pak" to setOf("quake", "quake2"),
-        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do"),
+        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do", "dos", "amiga"),
         "rvz" to setOf("gamecube", "wii"),
-        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar"),
-        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar"),
+        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
+        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
         "cdi" to setOf("dreamcast", "jaguar"),
-        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom") + commodoreIds),
+        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom", "dos", "amiga") + commodoreIds),
         "pbp" to setOf("psx", "psp"),
         "ciso" to setOf("gamecube", "wii", "ps2"),
         "cso" to setOf("psp", "ps2"),
@@ -383,6 +435,8 @@ object GameSystems {
     // or a recognized console directory; generic mixed folders never infer from .bin/.rom.
     private val assignedOnlyFormats = mapOf(
         "rom" to setOf("intellivision", "jaguar", "colecovision"),
+        // Floppy and hard-disk images of a DOS installation.
+        "img" to setOf("dos"), "ima" to setOf("dos"), "vhd" to setOf("dos"),
         "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
@@ -392,8 +446,27 @@ object GameSystems {
     /** A concrete ROM/descriptor, never an uninspected archive or a firmware/core file. */
     fun acceptsFile(system: GameSystem, name: String): Boolean =
         extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
-            system.id in assignedOnlyFormats[it].orEmpty() } &&
+            system.id in assignedOnlyFormats[it].orEmpty() || it in system.archiveContent } &&
             !isBios(name) && !isEngineData(name) && !isCore(name)
+
+    private val archiveContentFormats: Set<String> = all.flatMap { it.archiveContent }.toSet()
+
+    /**
+     * The system that plays [name] as the archive itself, or null when the archive is unpacked
+     * like any other. Decided by the assignment, else by the nearest folder named after a system.
+     */
+    fun archiveContentSystem(name: String, originalPath: String, systemId: String? = null): GameSystem? {
+        val ext = extension(name)
+        if (ext !in archiveContentFormats || isBios(name)) return null
+        if (systemId != null && systemId != "auto")
+            return byId(systemId)?.takeIf { ext in it.archiveContent }
+        return folderSystem(originalPath) { ext in it.archiveContent }
+    }
+
+    private fun folderSystem(originalPath: String, accepts: (GameSystem) -> Boolean): GameSystem? =
+        originalPath.replace('\\', '/').lowercase(Locale.ROOT)
+            .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
+            .asReversed().firstNotNullOfOrNull { folder -> folderIds[folder]?.let(::byId)?.takeIf(accepts) }
 
     /**
      * Explicit library assignments are a filter, not a fallback to another console. Shared
@@ -473,12 +546,9 @@ object GameSystems {
         forDiscHeader(name, header)?.let { return it }
         val ext = extension(name)
         if (ext in ambiguousExtensions || ext in assignedOnlyFormats) {
-            val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
-                .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
-            folders.asReversed().firstNotNullOfOrNull { folder ->
-                folderIds[folder]?.let(::byId)?.takeIf { acceptsFile(it, name) }
-            }?.let { return it }
+            folderSystem(originalPath) { acceptsFile(it, name) }?.let { return it }
         }
+        if (ext in archiveContentFormats) return archiveContentSystem(name, originalPath)
         return forFile(name)
     }
 
@@ -510,6 +580,14 @@ object GameSystems {
         "saturn" to "saturn", "sega saturn" to "saturn",
         "dreamcast" to "dreamcast", "sega dreamcast" to "dreamcast",
         "psx" to "psx", "ps1" to "psx", "playstation" to "psx",
+        "arcade" to "arcade", "mame" to "arcade", "mame2003" to "arcade", "mame2003-plus" to "arcade",
+        "mame 2003-plus" to "arcade", "mame2003plus" to "arcade", "fbneo" to "arcade", "fba" to "arcade",
+        "finalburn neo" to "arcade", "fbneo - arcade games" to "arcade", "neogeo" to "arcade",
+        "neo geo" to "arcade", "snk - neo geo" to "arcade", "cps1" to "arcade", "cps2" to "arcade", "cps3" to "arcade",
+        "dos" to "dos", "ms-dos" to "dos", "msdos" to "dos", "dosbox" to "dos", "pc dos" to "dos",
+        "amiga" to "amiga", "commodore amiga" to "amiga", "commodore - amiga" to "amiga",
+        "cd32" to "amiga", "amiga cd32" to "amiga", "commodore - cd32" to "amiga", "cdtv" to "amiga",
+        "whdload" to "amiga",
     )
 
     // Static catalog indices are constructed once. ROM browsing and NAS scans should

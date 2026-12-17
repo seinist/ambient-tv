@@ -248,7 +248,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             mapOf(RetroPadButton.LEFT to "*", RetroPadButton.RIGHT to "#")))
     val engineClassic = systemId in setOf("doom", "quake") && selected.contains("classic")
     val engineDual = systemId in setOf("doom", "quake", "quake2") && !engineClassic
-    val six = systemId == "saturn" ||
+    val six = systemId == "saturn" || systemId == "arcade" ||
         (systemId in setOf("megadrive", "sega32x") && selected == "md6") ||
         (systemId == "pce" && selected == "pce6")
     val faceOrder = if (six) listOf(RetroPadButton.L, RetroPadButton.X, RetroPadButton.R,
@@ -277,7 +277,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             systemId == "wii" -> GameTouchMode.DPAD
             else -> null
         },
-        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2"),
+        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2", "amiga"),
         stickLabels = when (systemId) {
             "n3ds" -> listOf("○", "C")
             "intellivision" -> listOf("Disc", "1–9")

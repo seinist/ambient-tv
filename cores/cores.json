@@ -524,6 +524,38 @@
       "build": "ndk",
       "jni": "src/os/libretro",
       "extended": true
+    },
+    {
+      "core": "fbneo",
+      "repo": "https://github.com/libretro/FBNeo",
+      "commit": "7db9116deaf31c24785f9c0cb5831a22ee4383a1",
+      "build": "ndk",
+      "jni": "src/burner/libretro",
+      "extended": true
+    },
+    {
+      "core": "mame2003_plus",
+      "repo": "https://github.com/libretro/mame2003-plus-libretro",
+      "commit": "a5b964d727f9079fa15f1e86d4d24fa5e245d094",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "dosbox_pure",
+      "repo": "https://github.com/libretro/dosbox-pure",
+      "commit": "e39497e7c2a32c67c26e6598dd14f6d58c384bfd",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "puae",
+      "repo": "https://github.com/libretro/libretro-uae",
+      "commit": "cf9ae8b26fdb9a8c81f49cb4cc2345df9e758c53",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
     }
   ]
 }

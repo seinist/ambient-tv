@@ -44,6 +44,34 @@ def numbers(value: str) -> list[float]:
     return values
 
 
+WHITE = {"#fff", "#ffffff", "white"}
+STROKE_CAPS = {"butt": "butt", "round": "round", "square": "square"}
+STROKE_JOINS = {"miter": "miter", "round": "round", "bevel": "bevel"}
+
+
+def stroke_attributes(paint: dict[str, str]) -> dict[str, str] | None:
+    """Opaque white SVG strokes map directly onto Android vector stroke attributes."""
+    color = paint.get("stroke", "none").lower()
+    width = float(re.sub(r"px$", "", paint.get("stroke-width", "1").strip()))
+    if color == "none" or width == 0:
+        return None
+    if color not in WHITE or float(paint.get("stroke-opacity", "1")) != 1:
+        raise ValueError("Only the source theme's opaque white strokes are accepted")
+    if paint.get("stroke-dasharray", "none") != "none":
+        raise ValueError("Dashed strokes require a different import")
+    if not math.isfinite(width) or width < 0:
+        raise ValueError(f"Invalid stroke width: {width}")
+    cap = paint.get("stroke-linecap", "butt")
+    join = paint.get("stroke-linejoin", "miter")
+    if cap not in STROKE_CAPS or join not in STROKE_JOINS:
+        raise ValueError(f"Unsupported stroke style: {cap}/{join}")
+    return {
+        "strokeColor": "#FFFFFFFF", "strokeWidth": number(width),
+        "strokeLineCap": STROKE_CAPS[cap], "strokeLineJoin": STROKE_JOINS[join],
+        "strokeMiterLimit": number(float(paint.get("stroke-miterlimit", "4"))),
+    }
+
+
 def android_attributes(**values: str) -> dict[str, str]:
     return {f"{{{ANDROID}}}{key}": value for key, value in values.items()}
 
@@ -150,7 +178,9 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
             raise ValueError(f"Unsupported SVG shape: {tag}")
         paint = dict(inherited)
         paint.update({key: value for key, value in node.attrib.items()
-                      if key in {"fill", "fill-opacity", "fill-rule", "opacity", "stroke", "display", "clip-path"}})
+                      if key in {"fill", "fill-opacity", "fill-rule", "opacity", "stroke", "stroke-width", "stroke-opacity",
+                                 "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray",
+                                 "display", "clip-path"}})
         for name in node.attrib.get("class", "").split():
             if name not in classes:
                 raise ValueError(f"Unknown SVG class: {name}")
@@ -177,12 +207,12 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
             for child in node:
                 walk(child, destination, paint)
             return
-        if paint.get("fill") == "none":
+        filled = paint.get("fill", "#000000").lower() != "none"
+        stroke = stroke_attributes(paint)
+        if not filled and stroke is None:
             return
-        if paint.get("fill", "#000000").lower() not in {"#fff", "#ffffff", "white"}:
+        if filled and paint.get("fill", "#000000").lower() not in WHITE:
             raise ValueError("Only the source theme's opaque white geometry is accepted")
-        if paint.get("stroke", "none") != "none" and float(paint.get("stroke-width", "1")) != 0:
-            raise ValueError("Stroked geometry requires a different import")
         if tag == "polygon":
             coordinates = numbers(node.attrib["points"])
             if len(coordinates) < 6 or len(coordinates) % 2:
@@ -193,8 +223,10 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
         fill_rule = paint.get("fill-rule", "nonzero")
         if fill_rule not in {"nonzero", "evenodd"}:
             raise ValueError(f"Unsupported fill rule: {fill_rule}")
+        attributes = {"fillColor": "#FFFFFFFF"} if filled else {}
+        attributes.update(stroke or {})
         ET.SubElement(destination, "path", android_attributes(
-            fillColor="#FFFFFFFF", fillType="evenOdd" if fill_rule == "evenodd" else "nonZero", pathData=data,
+            **attributes, fillType="evenOdd" if fill_rule == "evenodd" else "nonZero", pathData=data,
         ))
 
     walk(svg, parent, {})

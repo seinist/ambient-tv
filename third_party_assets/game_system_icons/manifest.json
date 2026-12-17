@@ -31,6 +31,20 @@
       "output": "app/src/main/res/drawable/game_system_a7800.xml"
     },
     {
+      "system_id": "amiga",
+      "upstream_path": "src/xmb/monochrome/Commodore - Amiga.svg",
+      "source_file": "monochrome/amiga.svg",
+      "source_sha256": "e3fae08ff0d9c07fee7b89f8f62854b9c58fa833d8d2e81a0b34469574b2a911",
+      "output": "app/src/main/res/drawable/game_system_amiga.xml"
+    },
+    {
+      "system_id": "arcade",
+      "upstream_path": "src/xmb/monochrome/FBNeo - Arcade Games.svg",
+      "source_file": "monochrome/arcade.svg",
+      "source_sha256": "e76f99afdd46216ae8877149923b9cd8cd0cf13f95f1d6df86ccd37177d76824",
+      "output": "app/src/main/res/drawable/game_system_arcade.xml"
+    },
+    {
       "system_id": "c64",
       "upstream_path": "src/xmb/monochrome/Commodore - 64.svg",
       "source_file": "monochrome/c64.svg",
@@ -43,6 +57,13 @@
       "source_file": "monochrome/cbm2.svg",
       "source_sha256": "555170beb522764bff1b71f9f8e05d139f8f016bccaaee48f403fc69ebcb62a2",
       "output": "app/src/main/res/drawable/game_system_cbm2.xml"
+    },
+    {
+      "system_id": "dos",
+      "upstream_path": "src/xmb/monochrome/DOS.svg",
+      "source_file": "monochrome/dos.svg",
+      "source_sha256": "a586562fb72a93a781fec3d621be2d0d6334f75fdfd2ea477c70112f77721b78",
+      "output": "app/src/main/res/drawable/game_system_dos.xml"
     },
     {
       "system_id": "dreamcast",
