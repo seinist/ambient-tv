@@ -386,20 +386,25 @@ class MyMediaRepository @Inject constructor(
 
     // ---- On Deck ------------------------------------------------------------------------------
 
-    override suspend fun getOnDeck(): Result<List<MediaItem>> = suspendResult {
-        if (!db.exists()) return@suspendResult emptyList()
+    override suspend fun getOnDeck(): Result<List<MediaItem>> = getOnDeckForSections(null)
+
+    /** Apply visibility before the per-kind limits. A hidden show must not seed Next Up either. */
+    internal suspend fun getOnDeckForSections(sectionKeys: List<String>?): Result<List<MediaItem>> = suspendResult {
+        if (sectionKeys?.isEmpty() == true || !db.exists()) return@suspendResult emptyList()
+        val ids = sectionKeys?.map(::libraryOf)?.distinct()?.joinToString(",")
+        fun scope(alias: String) = if (ids == null) "" else " AND $alias.library_id IN ($ids)"
         db.read { database ->
             val visible = visibleStates()
-            val movies = movies(database, """m.match_state IN $visible AND EXISTS(SELECT 1 FROM play_state p
+            val movies = movies(database, """m.match_state IN $visible${scope("m")} AND EXISTS(SELECT 1 FROM play_state p
                 WHERE p.owner_type='movie' AND p.owner_id=m.id AND (p.position_ms>0 OR p.part>1))""", emptyArray(),
                 "(SELECT last_played FROM play_state p WHERE p.owner_type='movie' AND p.owner_id=m.id) DESC", ON_DECK)
-            val inProgress = episodes(database, """s.match_state IN $visible AND EXISTS(SELECT 1 FROM play_state p
+            val inProgress = episodes(database, """s.match_state IN $visible${scope("s")} AND EXISTS(SELECT 1 FROM play_state p
                 WHERE p.owner_type='episode' AND p.owner_id=e.id AND p.position_ms>0)""", emptyArray(),
                 "(SELECT last_played FROM play_state p WHERE p.owner_type='episode' AND p.owner_id=e.id) DESC", ON_DECK)
             val busyShows = inProgress.mapNotNull { it.grandparentRatingKey }.toSet()
             // The next episode after the last one watched to the end, for shows watched lately.
             val recentShows = database.list("""SELECT e.show_id, MAX(p.last_played) lp FROM episode e JOIN play_state p ON p.owner_type='episode' AND p.owner_id=e.id
-                JOIN show s ON s.id=e.show_id WHERE p.play_count>0 AND s.match_state IN $visible AND p.last_played>?
+                JOIN show s ON s.id=e.show_id WHERE p.play_count>0 AND s.match_state IN $visible${scope("s")} AND p.last_played>?
                 GROUP BY e.show_id ORDER BY lp DESC LIMIT $ON_DECK""", args(System.currentTimeMillis() - NEXT_UP_WINDOW_MS)) { it.getLong(0) to it.getLong(1) }
             val next = recentShows.filter { MyMediaKeys.show(it.first) !in busyShows }.mapNotNull { (showId, lastPlayed) ->
                 val last = database.first("""SELECT e.season_no, e.episode_no FROM episode e JOIN play_state p ON p.owner_type='episode' AND p.owner_id=e.id

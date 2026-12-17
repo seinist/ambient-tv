@@ -1661,8 +1661,11 @@ class HomeViewModel @Inject constructor(
         }
         coroutineScope {
             if (hasEnabledRow(system, "continue") || (allContinueRow() != null && system in appPreferences.allContinueSystems)) launch {
-                val result = loadCoordinator.request(system, "home:ondeck", BrowseLoadPriority.HOME) {
-                    repository.getOnDeck()
+                val local = repository as? com.ambient.tv.data.mymedia.MyMediaRepository
+                val keys = if (local == null) emptyList() else sections.map { it.key }
+                val resource = if (local == null) "home:ondeck" else "home:ondeck:" + keys.joinToString(",")
+                val result = loadCoordinator.request(system, resource, BrowseLoadPriority.HOME) {
+                    local?.getOnDeckForSections(keys) ?: repository.getOnDeck()
                 }
                 onDeck = result.counted(repository.cachedOnDeck().orEmpty())
                 // Feeds the cross-system row; a failed answer keeps the last list of that server.
@@ -1725,7 +1728,7 @@ class HomeViewModel @Inject constructor(
         }
         sections.take(2).forEach { metadataPrefetcher.section(it.key) }
         val fetchedRows = keepPendingCollectionRows(system, rows(), enrichment)
-        val completed = if (failed.get() == 0) fetchedRows else {
+        val completed = if (failed.get() == 0 || system == HomeRowDefinition.SYSTEM_MY_MEDIA) fetchedRows else {
             val oldRows = retainedHomeRows().filter { it.id.startsWith("$system.") }
             val ids = fetchedRows.mapTo(hashSetOf()) { it.id }
             fetchedRows + oldRows.filterNot { it.id in ids }
@@ -2656,12 +2659,14 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun loadMyMediaRows(): List<ContentRowData> {
         val repository = myMedia.get()
-        val wanted = myMediaOnly || appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
+        val wanted = myMediaOnly || appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA } ||
+            (allContinueRow() != null && HomeRowDefinition.SYSTEM_MY_MEDIA in appPreferences.allContinueSystems)
         val sections = if (!wanted || !myMediaDatabase.exists()) emptyList()
             else repository.getLibrarySections().getOrNull().orEmpty().filterNot { it.key in appPreferences.myMediaHiddenSectionKeys }
         if (sections.isEmpty()) {
+            val cleared = continueBySystem.remove(HomeRowDefinition.SYSTEM_MY_MEDIA) != null
             val retained = retainedHomeRows()
-            if (retained.any { it.id.startsWith("${HomeRowDefinition.SYSTEM_MY_MEDIA}.") })
+            if (cleared || retained.any { it.id.startsWith("${HomeRowDefinition.SYSTEM_MY_MEDIA}.") })
                 publishRows(retained.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_MY_MEDIA}.") })
             // Nothing else fills this page (its overview, or Home without any server): leave the loading state.
             else if (_uiState.value !is HomeUiState.Loaded && (myMediaOnly ||
