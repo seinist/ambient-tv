@@ -30,7 +30,9 @@ internal fun nextProjectMPreset(
     if (presets.isEmpty()) return null
     if (!shuffle || presets.size == 1) {
         val currentIndex = presets.indexOfFirst { it.assetPath == currentPath }
-        return (1..presets.size).asSequence().map { presets[(currentIndex + it) % presets.size] }
+        // Never the current preset again: the following entries in order, then plain "next".
+        val following = if (currentIndex < 0) presets.size else presets.size - 1
+        return (1..following).asSequence().map { presets[(currentIndex + it) % presets.size] }
             .firstOrNull { it.assetPath !in avoid } ?: presets[(currentIndex + 1) % presets.size]
     }
     val alternatives = presets.filter { it.assetPath != currentPath }

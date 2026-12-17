@@ -11,7 +11,7 @@ load or compile on OpenGL ES, a few draw nothing, and some cost many times the t
 - `exclude`: left out of the APK. It failed to load or compile on GLES (`failed`, `glerror`),
   crashed or hung the renderer (`crash<signal>`, `hang`), or still drew nothing after six seconds
   of music (`blank`).
-- `heavy`: frame time at least 2.5 times the pack's median. The preset stays in the APK and in
+- `heavy`: frame time at least twice the pack's median. The preset stays in the APK and in
   the browser; the automatic rotation skips it while the visualizer runs constrained (24 fps
   saver, economy quality, or the adaptive resolution has stepped down; `ProjectMBrowser.constrained`).
 

@@ -40,7 +40,7 @@ def read_optimized(path):
     return header, names
 
 # A preset is heavy from this multiple of the pack's median frame time on the audit renderer.
-HEAVY_FACTOR = 2.5
+HEAVY_FACTOR = 2.0
 # Brightest luma (0-255) under which a long render counts as drawing nothing: thin lines on
 # black (lasers) keep a low mean but bright pixels.
 BLANK_MAX_LUMA = 8.0
