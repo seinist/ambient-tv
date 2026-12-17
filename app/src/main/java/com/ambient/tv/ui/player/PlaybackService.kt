@@ -496,18 +496,24 @@ class PlaybackService : MediaLibraryService() {
                     terminal = stopped || !state.playing).getOrThrow()
                 // "My Media" keeps its progress in its own library, like Files on the device.
                 "mymedia" -> {
-                    myMedia.get().updateProgress(metadata.mediaId, position,
-                        duration.takeIf { it > 0 } ?: state.status.durationMs.takeIf { it > 0 } ?: metadata.durationMs,
-                        ended = if (metadata.hasVideo) completed else state.status.ended && state.status.error == null,
-                        streamUrl = metadata.fileProgressStreamUrl ?: (metadata.resumeState as? PlayerUiState.Ready)?.streamUrl).getOrThrow()
+                    val ready = metadata.resumeState as? PlayerUiState.Ready
+                    val playedDuration = state.status.durationMs.takeIf { it > 0 } ?: duration
+                    val finished = (if (metadata.hasVideo) completed else state.status.ended && state.status.error == null) ||
+                        (playedDuration > 0 && position >= playedDuration * com.ambient.tv.data.mymedia.MyMediaRepository.WATCHED_FRACTION)
+                    myMedia.get().updateProgress(metadata.mediaId, position, playedDuration, ended = finished,
+                        streamUrl = metadata.fileProgressStreamUrl ?: ready?.streamUrl,
+                        countPlay = state.generation !in markedWatched,
+                        playingPart = ready?.item?.mediaVersions?.getOrNull(ready.selectedVersionIndex)?.let { it.stackPart ?: 0 }).getOrThrow()
+                    if (finished) markedWatched.add(state.generation)
+                    val movieFinished = finished && ready?.nextStackPart == null
                     if (stopped && metadata.hasVideo) launcher.onPlaybackStopped(
                         com.ambient.tv.launcher.LauncherTitle(
                             key = metadata.mediaId, title = metadata.title, subtitle = metadata.subtitle.takeIf { it.isNotBlank() },
                             artworkUrl = metadata.artworkUrl, artworkHeaders = metadata.artworkHeaders,
                             episode = metadata.subtitle.isNotBlank(), landscapeArtwork = metadata.artworkAspectRatio > 1f,
-                            durationMs = duration, positionMs = if (clearResume) 0L else position,
+                            durationMs = duration, positionMs = if (finished || clearResume) 0L else position,
                         ),
-                        finished = completed,
+                        finished = movieFinished,
                     )
                 }
                 "files" -> files.updateProgress(metadata.mediaId, position, state.status.durationMs.takeIf { it > 0 } ?: metadata.durationMs,

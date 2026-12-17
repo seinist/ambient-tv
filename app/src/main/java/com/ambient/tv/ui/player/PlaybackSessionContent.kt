@@ -73,6 +73,7 @@ fun PlaybackSessionContent(
     /** A failed new engine must be reported by its screen, not mistaken for stopping the old one. */
     acquisitionKey: Any = metadata.route,
     onPlayPrevious: (() -> Unit)? = null,
+    onNextPart: (() -> Boolean)? = null,
     content: @Composable () -> Unit,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -485,6 +486,8 @@ fun PlaybackSessionContent(
             current.replacingSource || current.generation != snapshot.generation || current.metadata?.route != metadata.route ||
             com.ambient.tv.companion.CompanionQueuePlayback.pending || (handledKey != null && handledKey == candidateKey)) return@LaunchedEffect
         when {
+            current.status.ended && current.status.error == null &&
+                BackgroundPlaybackSession.sleepTimer.kind != SleepTimerKind.END_OF_ITEM && onNextPart?.invoke() == true -> Unit
             audioSuccessor != null && BackgroundPlaybackSession.sleepTimer.kind != SleepTimerKind.END_OF_ITEM -> playNext(automatic = true)
             autoAdvanceDue -> playNext(automatic = true)
             // This manual choice is kept only for NEXT_UP_CONFIRMATION_TIMEOUT_MS after EOF,

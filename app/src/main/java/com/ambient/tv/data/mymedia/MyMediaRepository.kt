@@ -71,6 +71,7 @@ class MyMediaRepository @Inject constructor(
     }
     override fun cachedMediaItem(ratingKey: String): MediaItem? = synchronized(itemCache) { itemCache[ratingKey] }
     override fun invalidateCaches() {
+        sectionsCache = null
         synchronized(itemCache) { itemCache.clear() }
         synchronized(sectionItemsCache) { sectionItemsCache.clear() }
     }
@@ -353,7 +354,7 @@ class MyMediaRepository @Inject constructor(
         db.read { database ->
             val visible = visibleStates()
             val movies = movies(database, """m.match_state IN $visible AND EXISTS(SELECT 1 FROM play_state p
-                WHERE p.owner_type='movie' AND p.owner_id=m.id AND p.position_ms>0)""", emptyArray(),
+                WHERE p.owner_type='movie' AND p.owner_id=m.id AND (p.position_ms>0 OR p.part>1))""", emptyArray(),
                 "(SELECT last_played FROM play_state p WHERE p.owner_type='movie' AND p.owner_id=m.id) DESC", ON_DECK)
             val inProgress = episodes(database, """s.match_state IN $visible AND EXISTS(SELECT 1 FROM play_state p
                 WHERE p.owner_type='episode' AND p.owner_id=e.id AND p.position_ms>0)""", emptyArray(),
@@ -445,19 +446,22 @@ class MyMediaRepository @Inject constructor(
             )
             Loaded(item, files, art?.get("backdrop"), art?.get("logo"), MyMediaRows.play(database, MyMediaDatabase.MOVIE, listOf(id))[id])
         }?.let { if (streams) it.copy(files = revive(it.files)) else it } ?: return null
-        val source = loaded.files.firstOrNull()?.sourceId
-        loaded.files.firstOrNull()?.let { MyMediaPlaybackIndex.remember(loaded.item.ratingKey, it.sourceId, it.path, missing = loaded.files.none { f -> f.state == "present" }) }
-        // A stacked movie continues with the part it stopped in (plan section 14).
-        val parts = loaded.files.filter { it.role == "part" }
-        val ordered = if (parts.size > 1) {
-            val current = loaded.play?.part ?: 1
-            parts.sortedBy { if (it.part == current) 0 else 1 } + loaded.files.filter { it.role != "part" }
-        } else loaded.files
-        if (streams) prepareMain(ordered.firstOrNull())
+        // Keep indices stable when progress changes between the detail and player requests.
+        val ordered = loaded.files.sortedBy { if (it.role != "part" && it.state != "present") 1 else 0 }
+        val current = loaded.play?.part ?: 1
+        val primary = ordered.firstOrNull { it.role == "part" && it.part == current } ?: ordered.firstOrNull()
+        val source = primary?.sourceId
+        primary?.let { MyMediaPlaybackIndex.remember(loaded.item.ratingKey, it.sourceId, it.path, missing = it.state != "present") }
+        if (streams) prepareMain(primary)
         return loaded.item.copy(
             artUrl = loaded.item.artUrl ?: artwork.detailUrl(loaded.backdrop, source),
             logoUrl = loaded.item.logoUrl ?: artwork.detailUrl(loaded.logo, source),
-            mediaVersions = ordered.mapIndexed { index, file -> version(loaded.item.ratingKey, index, file, streams) },
+            mediaVersions = ordered.mapIndexed { index, file ->
+                version(loaded.item.ratingKey, index, file, streams).copy(
+                    stackPart = file.part.takeIf { file.role == "part" },
+                    resumePart = file.role == "part" && file.part == current,
+                )
+            },
         )
     }
 
@@ -593,7 +597,7 @@ class MyMediaRepository @Inject constructor(
         return MediaVersion(streamUrl = url, resolution = resolution, videoCodec = streamFacts?.videoCodec, audioCodec = streamFacts?.audioCodec,
             container = FilePaths.extension(file.name), width = streamFacts?.width, height = streamFacts?.height,
             videoDynamicRange = streamFacts?.hdr, tracks = subtitles, sourceRatingKey = ratingKey, sourceMediaIndex = index,
-            sourceId = file.sourceId, fileName = file.name)
+            sourceId = "mymedia-file-${file.id}", fileName = file.name)
     }
 
     // ---- related ------------------------------------------------------------------------------
@@ -695,7 +699,8 @@ class MyMediaRepository @Inject constructor(
      * tells which part of a stacked movie plays, so reports after 94 % of one part only move on to
      * the next part once, and the movie counts as watched only at the end of its last part.
      */
-    suspend fun updateProgress(ratingKey: String, positionMs: Long, durationMs: Long, ended: Boolean, streamUrl: String? = null): Result<Unit> = suspendResult {
+    suspend fun updateProgress(ratingKey: String, positionMs: Long, durationMs: Long, ended: Boolean, streamUrl: String? = null,
+                               countPlay: Boolean = true, playingPart: Int? = null): Result<Unit> = suspendResult {
         val parsed = MyMediaKeys.parse(ratingKey) ?: return@suspendResult
         val owner = ownerOf(parsed.kind) ?: return@suspendResult
         db.write { database ->
@@ -705,14 +710,15 @@ class MyMediaRepository @Inject constructor(
             }
             val duration = durationMs.takeIf { it > 0 } ?: current?.get(1) ?: 0L
             val finished = ended || (duration > 0 && positionMs >= duration * WATCHED_FRACTION)
-            val parts = if (owner == MyMediaDatabase.MOVIE) database.longValue("SELECT COUNT(*) FROM movie_file WHERE movie_id=? AND role='part'", args(parsed.id))?.toInt() ?: 0 else 0
-            // The part on screen; without a known stream the stored one (it is what the detail page started).
-            val part = (streamUrl?.let(streamParts::get) ?: current?.get(2)?.toInt() ?: 1).coerceIn(1, maxOf(1, parts))
-            val (position, nextPart, plays) = when {
-                finished && parts > 1 && part < parts -> Triple(0L, part + 1, current?.get(3)?.toInt() ?: 0)
-                finished -> Triple(0L, 1, (current?.get(3)?.toInt() ?: 0) + 1)
-                else -> Triple(positionMs.coerceAtLeast(0), part, current?.get(3)?.toInt() ?: 0)
-            }
+            // Part numbers need not be contiguous after cleanup. Zero means the player
+            // explicitly chose a standalone version of a movie that also has a stack.
+            val part = playingPart ?: streamUrl?.let(streamParts::get) ?: current?.get(2)?.toInt() ?: 1
+            val following = if (finished && owner == MyMediaDatabase.MOVIE && part > 0)
+                database.longValue("SELECT MIN(part) FROM movie_file WHERE movie_id=? AND role='part' AND part>?", args(parsed.id, part))?.toInt()
+            else null
+            val position = if (finished) 0L else positionMs.coerceAtLeast(0)
+            val nextPart = if (finished) following ?: 1 else part.coerceAtLeast(1)
+            val plays = (current?.get(3)?.toInt() ?: 0) + if (finished && following == null && countPlay) 1 else 0
             database.insertWithOnConflict("play_state", null, values("owner_type" to owner, "owner_id" to parsed.id, "position_ms" to position,
                 "duration_ms" to duration, "part" to nextPart, "play_count" to plays, "last_played" to now), SQLiteDatabase.CONFLICT_REPLACE)
         }

@@ -118,6 +118,7 @@ sealed interface PlayerUiState {
         val sourceAccessIdentity: String? = null,
         val forceMpvSoftware: Boolean = false,
     ) : PlayerUiState {
+        val nextStackPart: Int? get() = MediaVersionSelection.nextPart(item?.mediaVersions.orEmpty(), selectedVersionIndex)
         val nextVideoItem: MediaItem? get() = nextEpisode ?: nextCollectionItem
         /** What the engine was built from: the item's own stream, or the first of a gapless chain. */
         val playerStreamUrl: String get() = engineStreamUrl ?: streamUrl
@@ -243,6 +244,7 @@ class PlayerViewModel @Inject constructor(
     suspend fun loadTimeline(sourceKey: String, sourceIndex: Int) =
         mediaRepository.getPlaybackTimeline(sourceKey, sourceIndex).getOrDefault(com.ambient.tv.domain.model.PlaybackTimeline())
 
+    private var requestedPart: Int? = null
     private var forcedVersion: Int? = null
     private var versionResumeMs: Long? = null
     private var conversionRestart: AudioConversionRestart? = null
@@ -256,8 +258,10 @@ class PlayerViewModel @Inject constructor(
         cancelRecovery()
         resetVideoRecovery()
         BackgroundPlaybackSession.cancelResumeRewind()
+        requestedPart = null
         forcedVersion = index
-        versionResumeMs = (BackgroundPlaybackSession.currentStatus()?.positionMs ?: state.startPositionMs) + state.timelineOffsetMs
+        versionResumeMs = if (state.item?.mediaVersions?.any { it.stackPart != null } == true) 0L
+            else (BackgroundPlaybackSession.currentStatus()?.positionMs ?: state.startPositionMs) + state.timelineOffsetMs
         _uiState.value = PlayerUiState.Loading
         // A still-running load of the previous version must not finish over the new one.
         playbackLoadJob?.cancel()
@@ -373,7 +377,20 @@ class PlayerViewModel @Inject constructor(
         if (changingItem || nextId == ratingKey) return
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (nextId != current.nextAudioTrack?.ratingKey && nextId != current.nextVideoItem?.ratingKey) return
+        advance(current, nextId, null)
+    }
+
+    fun playNextPart(): Boolean {
+        val current = _uiState.value as? PlayerUiState.Ready ?: return false
+        val next = current.nextStackPart ?: return false
+        if (changingItem || current.sourceAccessIdentity != playbackAvailability.mediaIdentity(ratingKey)) return false
+        advance(current, ratingKey, next)
+        return true
+    }
+
+    private fun advance(current: PlayerUiState.Ready, nextId: String, part: Int?) {
         if (current.sourceAccessIdentity != playbackAvailability.mediaIdentity(ratingKey)) return
+        requestedPart = part
         cancelServerAudioFallback()
         cancelRecovery()
         changingItem = true
@@ -392,7 +409,7 @@ class PlayerViewModel @Inject constructor(
         savedStateHandle["mediaIndex"] = "0"
         savedStateHandle["restart"] = false
         forcedVersion = null
-        versionResumeMs = null
+        versionResumeMs = if (part != null) 0L else null
         conversionRestart = null
         restoreConversionSettings = false
         audioFallbackBackends.clear()
@@ -402,7 +419,7 @@ class PlayerViewModel @Inject constructor(
         lastReadyForAudioRecovery = null
         playbackLoadJob = viewModelScope.launch {
             try {
-                loadPlayback()
+                loadPlayback(reuseActive = part == null)
                 (_uiState.value as? PlayerUiState.Error)?.let { error ->
                     itemTransitionToken?.takeIf(BackgroundPlaybackSession::isSourceReplacement)?.let {
                         BackgroundPlaybackSession.pause()
@@ -553,11 +570,15 @@ class PlayerViewModel @Inject constructor(
                 if (!currentLoad()) return@fold
                 // An explicit version picker click wins over display Auto and codec preference.
                 // Match the source after metadata refresh, rather than trusting a shifted list index.
-                var selectedVersionIndex = forcedVersion ?: if (explicitVersion) {
+                val stacked = item.mediaVersions.any { it.stackPart != null }
+                var selectedVersionIndex = requestedPart?.let { part -> item.mediaVersions.indexOfFirst { it.stackPart == part } }
+                    ?: forcedVersion ?: if (explicitVersion) {
                     MediaVersionSelection.explicitIndex(
                         item.mediaVersions, mediaIndex, item.ratingKey,
                         versionSourceKey, versionSourceIndex, versionSourceId,
                     )
+                } else if (stacked) {
+                    MediaVersionSelection.stackIndex(item.mediaVersions, restartFromBeginning)
                 } else displayVersionSelector.selectIndex(item.mediaVersions, mediaIndex)
                 var version = item.mediaVersions.getOrNull(selectedVersionIndex)
                 if (version == null) {
@@ -570,7 +591,7 @@ class PlayerViewModel @Inject constructor(
                     routedAudioOptions().localFallback == "off" &&
                     appPreferences.playbackBackendKey == "media3" &&
                     appPreferences.autoSelectDisplayVersion && forcedVersion == null && !explicitVersion &&
-                    assessment.audioOnlyFallbackRecommended
+                    !stacked && assessment.audioOnlyFallbackRecommended
                 ) {
                     val selectedPixels = version.pixelCount
                     val compatible = item.mediaVersions
@@ -634,11 +655,12 @@ class PlayerViewModel @Inject constructor(
                 // retain a viewOffset at (or just before) the end for watched items; feeding that
                 // position back into a fresh player makes the decoder open and immediately close.
                 val resumeAtEnd = (item.progressFraction ?: 0f) > 0.94f
-                val recoveryPosition = if (restartFromBeginning) {
+                val recoveryPosition = if (restartFromBeginning || (transitionToken != null && requestedPart != null)) {
                     BackgroundPlaybackSession.clearRecoveryPosition(reopenRoute, sourceIdentity)
                     null
                 } else BackgroundPlaybackSession.recoveryPosition(reopenRoute, sourceIdentity)
-                val savedPositionMs = recoveryPosition ?: versionResumeMs ?: if (restartFromBeginning || resumeAtEnd) {
+                val savedPositionMs = recoveryPosition ?: versionResumeMs ?: if (restartFromBeginning || resumeAtEnd ||
+                    (stacked && !version.resumePart)) {
                     0L
                 } else {
                     item.viewOffsetMs ?: 0L
@@ -774,7 +796,7 @@ class PlayerViewModel @Inject constructor(
                         summary = item.summary,
                         tagline = item.tagline,
                         startPositionMs = if (selectedPlan.mode == PlaybackMode.DIRECT_PLAY) startPositionMs else 0L,
-                        durationMs = item.durationMs,
+                        durationMs = item.durationMs.takeIf { version.stackPart == null },
                         videoCodec = version.videoCodec,
                         videoDynamicRange = version.videoDynamicRange,
                         videoBitDepth = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.bitDepth,
@@ -850,7 +872,8 @@ class PlayerViewModel @Inject constructor(
             val nextEpisode = if (item.type == "episode") {
                 mediaRepository.getNextEpisode(ratingKey).getOrNull()
             } else null
-            val nextCollectionItem = if (item.type == "movie" && collectionId != null) {
+            val moreParts = (_uiState.value as? PlayerUiState.Ready)?.nextStackPart != null
+            val nextCollectionItem = if (item.type == "movie" && !moreParts && collectionId != null) {
                 val collectionItems = mediaRepository.getItemsByCollection(collectionId).getOrDefault(emptyList())
                     .filter { it.type == "movie" }
                     .let { items ->

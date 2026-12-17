@@ -164,6 +164,9 @@ data class MediaVersion(
     val sourceMediaIndex: Int = 0,
     val sourceId: String? = null,
     val fileName: String? = null,
+    /** Sequential movie parts share a rating key. Ordinary alternate versions have no part. */
+    val stackPart: Int? = null,
+    val resumePart: Boolean = false,
 ) {
     val selectedAudioTrack: MediaTrack?
         get() = tracks.firstOrNull { it.type == MediaTrackType.AUDIO && it.selected }
