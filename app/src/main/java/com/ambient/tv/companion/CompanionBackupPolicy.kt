@@ -292,8 +292,8 @@ internal object CompanionBackupPolicy {
 
     /**
      * [sessions]: login sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify tokens,
-     * the RetroAchievements token and the X session), so the receiver is signed in. [credentials]: passwords and keys. Both are off by default
-     * and chosen separately; a Telegram user session is never part of either.
+     * the RetroAchievements token and the X session), so the receiver is signed in.
+     * [credentials]: passwords and keys. Both are off by default and chosen separately; a Telegram user session is never part of either.
      */
     fun prepareWithInfo(source: SettingsBackup, credentials: Boolean, mode: String = "settings",
         sessions: Boolean = credentials, presentFields: Set<String>? = null): Prepared {

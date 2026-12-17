@@ -352,7 +352,8 @@ class SettingsBackupManager @Inject constructor(
 
     /**
      * [includeSessions]: sign-in sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify
-     * tokens, the RetroAchievements token and the X session), so the restored device is signed in. [includeCredentials]: passwords and keys.
+     * tokens, the RetroAchievements token and the X session), so the restored device is signed in.
+     * [includeCredentials]: passwords and keys.
      * A Telegram user session is never exported.
      */
     fun exportJson(includeCredentials: Boolean = false, includeSessions: Boolean = includeCredentials): String {
