@@ -154,9 +154,9 @@ object KodiConfigReader {
     // ---- parsing helpers ---------------------------------------------------------------------------
 
     private fun read(text: String, newParser: () -> XmlPullParser, block: (XmlPullParser) -> Unit) {
-        runCatching {
+        val _ = runCatching {
             val parser = newParser()
-            runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+            val _ = runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
             parser.setInput(StringReader(text.removePrefix("﻿").replace(Regex("""<!DOCTYPE[^>]*>""", RegexOption.IGNORE_CASE), "")))
             block(parser)
         }

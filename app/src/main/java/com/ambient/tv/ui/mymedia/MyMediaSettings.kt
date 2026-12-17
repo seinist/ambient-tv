@@ -319,7 +319,7 @@ private fun AddFolderPage(libraryId: Long?, state: MyMediaSettingsState, model: 
             SettingsNavigationRow(title = candidate.name, summary = com.ambient.tv.data.files.FileKinds.label(candidate.kind),
                 icon = if (candidate.kind == "local") Icons.Filled.Usb else Icons.Filled.Storage, onClick = { model.pickSource(candidate) })
         }
-        SettingsNavigationRow(title = stringResource(R.string.my_media_add_usb), icon = Icons.Filled.Usb, onClick = { runCatching { pickUsb.launch(null) } })
+        SettingsNavigationRow(title = stringResource(R.string.my_media_add_usb), icon = Icons.Filled.Usb, onClick = { val _ = runCatching { pickUsb.launch(null) } })
         SettingsHint(stringResource(R.string.my_media_network_sources_hint))
         state.pickerError?.let { StatusLine(it, StatusTone.ERROR) }
         return

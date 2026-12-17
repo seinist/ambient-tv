@@ -96,7 +96,7 @@ class KodiImportViewModel @Inject constructor(
         stageDir = null
         if (opened != null || stage != null) {
             Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable {
-                runCatching { opened?.close() }
+                val _ = runCatching { opened?.close() }
                 stage?.deleteRecursively()
             })
         }
@@ -186,7 +186,7 @@ class KodiImportViewModel @Inject constructor(
                 stageDir = staged
             } catch (error: Throwable) {
                 withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                    runCatching { opened?.close() }
+                    val _ = runCatching { opened?.close() }
                     staged?.deleteRecursively()
                 }
                 if (error is CancellationException || error !is Exception) throw error
@@ -311,9 +311,9 @@ class KodiImportViewModel @Inject constructor(
             val volume = (KodiPathMapper.treeRoot(source) ?: access.root(source)).substringBefore(':')
             volume + ":" + (KodiPaths.androidVolume(kodiPath)?.second ?: url?.path).orEmpty().trim('/')
         } else when (url?.scheme) {
-            "smb" -> below(url?.afterShare.orEmpty().trim('/'), source.rootPath.trim('/'))
+            "smb" -> below(url.afterShare.orEmpty().trim('/'), source.rootPath.trim('/'))
             null -> KodiPaths.androidVolume(kodiPath)?.second.orEmpty().trim('/')
-            else -> below(url?.path.orEmpty().trim('/'), source.share.trim('/'))
+            else -> below(url.path.orEmpty().trim('/'), source.share.trim('/'))
         }
         mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = KodiPathMapper.Target(source.id, path), reachable = null, skipped = false) else it }) }
         sample()

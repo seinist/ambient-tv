@@ -192,7 +192,7 @@ internal fun playerDetailForX(
         artworkUrl = cover ?: post.author.avatarUrl,
         artShape = when {
             cover == null -> PlayerDetailArtShape.SQUARE
-            media != null && media.height > media.width -> PlayerDetailArtShape.POSTER
+            media.height > media.width -> PlayerDetailArtShape.POSTER
             else -> PlayerDetailArtShape.WIDE
         },
         eyebrow = post.author.handle,

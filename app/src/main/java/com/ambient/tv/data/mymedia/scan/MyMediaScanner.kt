@@ -328,7 +328,7 @@ class MyMediaScanner @Inject constructor(
         val useNfo = library.preferLocal && movieNfo?.identifies == true
         val art = sidecarArt(group.siblings, listOfNotNull(base, stackBase), group.singleMovieFolder, MOVIE_ART) +
             (if (library.preferLocal) nfoArt(movieNfo) else emptyList())
-        val meta = if (useNfo) metadataOf(movieNfo!!) else EntryMetadata(title = guess.title, year = guess.year)
+        val meta = if (useNfo) metadataOf(movieNfo) else EntryMetadata(title = guess.title, year = guess.year)
         val state = when {
             useNfo -> MatchState.MATCHED
             ids.isNotEmpty() -> MatchState.MATCHED
@@ -356,7 +356,7 @@ class MyMediaScanner @Inject constructor(
                     "role" to if (group.files.size > 1) "part" else "default", "part" to (index + 1)))
             }
             MyMediaWriter.apply(database, MyMediaDatabase.MOVIE, movieId, meta.copy(ids = ids, art = art), overwrite = true, now = now)
-            if (useNfo) applyNfoPlayState(database, MyMediaDatabase.MOVIE, movieId, movieNfo!!)
+            if (useNfo) applyNfoPlayState(database, MyMediaDatabase.MOVIE, movieId, movieNfo)
             MyMediaWatchedMemory.restore(database, MyMediaDatabase.MOVIE, movieId, ids)
             1
         }
@@ -402,13 +402,13 @@ class MyMediaScanner @Inject constructor(
             val showId = existingShowId ?: run {
                 val byId = MyMediaWriter.findByExternalId(database, MyMediaDatabase.SHOW, library.id, showIds)
                 val id = byId ?: database.insert("show", null, values("library_id" to library.id,
-                    "title" to ((if (useShowNfo) tvshow?.title else null) ?: showGuess.title), "year" to showGuess.year,
+                    "title" to ((if (useShowNfo) tvshow.title else null) ?: showGuess.title), "year" to showGuess.year,
                     "match_state" to (if (useShowNfo || showIds.isNotEmpty()) MatchState.MATCHED else MatchState.PENDING).key,
                     "match_source" to (if (useShowNfo) MatchSource.NFO else MatchSource.FILENAME).key, "added_at" to now, "updated_at" to now))
                 database.insertWithOnConflict("show_folder", null, values("show_id" to id, "root_id" to root.id,
                     "source_id" to root.sourceId, "path" to showFolder), SQLiteDatabase.CONFLICT_IGNORE)
                 if (byId == null) {
-                    val meta = if (useShowNfo) metadataOf(tvshow!!) else EntryMetadata()
+                    val meta = if (useShowNfo) metadataOf(tvshow) else EntryMetadata()
                     MyMediaWriter.apply(database, MyMediaDatabase.SHOW, id, meta.copy(ids = showIds, art = showArt), overwrite = true, now = now)
                     tvshow?.namedSeasons?.forEach { (number, title) -> seasonId(database, id, number, title) }
                 }
@@ -445,13 +445,13 @@ class MyMediaScanner @Inject constructor(
                 val episodeId = orphan?.also { database.update("episode", values("file_id" to fileId, "updated_at" to now), "id=?", args(it)) }
                     ?: database.insert("episode", null, values("show_id" to showId, "season_id" to seasonId, "file_id" to fileId,
                         "season_no" to seasonNo, "episode_no" to episodeNo, "episode_end" to null,
-                        "title" to ((if (useEpisodeNfo) nfo?.title else null) ?: guess?.specialTitle),
+                        "title" to ((if (useEpisodeNfo) nfo.title else null) ?: guess?.specialTitle),
                         "aired" to guess?.aired, "match_state" to (if (showMatched || useEpisodeNfo) MatchState.MATCHED else MatchState.PENDING).key,
                         "match_source" to (if (useEpisodeNfo) MatchSource.NFO else MatchSource.FILENAME).key,
                         "added_at" to (entry.modified.takeIf { it in 1..now } ?: now), "updated_at" to now))
-                val meta = if (useEpisodeNfo) metadataOf(nfo!!).copy(art = thumb) else EntryMetadata(art = thumb)
+                val meta = if (useEpisodeNfo) metadataOf(nfo).copy(art = thumb) else EntryMetadata(art = thumb)
                 MyMediaWriter.apply(database, MyMediaDatabase.EPISODE, episodeId, meta, overwrite = useEpisodeNfo, now = now)
-                if (useEpisodeNfo) applyNfoPlayState(database, MyMediaDatabase.EPISODE, episodeId, nfo!!)
+                if (useEpisodeNfo) applyNfoPlayState(database, MyMediaDatabase.EPISODE, episodeId, nfo)
                 val showTmdb = MyMediaWriter.externalIds(database, MyMediaDatabase.SHOW, showId)["tmdb"]
                 if (showTmdb != null) MyMediaWatchedMemory.restore(database, MyMediaDatabase.EPISODE, episodeId,
                     mapOf("tmdb" to MyMediaWatchedMemory.episodeKey(showTmdb, seasonNo, episodeNo)))

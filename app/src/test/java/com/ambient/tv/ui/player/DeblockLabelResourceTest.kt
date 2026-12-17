@@ -34,7 +34,7 @@ class DeblockLabelResourceTest {
         // Language packs (localization/packs) carry the same label without template expressions.
         val packs = java.io.File("../localization/packs").takeIf { it.isDirectory } ?: java.io.File("localization/packs")
         val labels = packs.walk().filter { it.extension == "xml" }.flatMap { file ->
-            Regex("<string name=\"image_deblock\">([^<]*)</string>").findAll(file.readText()).map { file.parentFile.name to it.groupValues[1] }
+            Regex("<string name=\"image_deblock\">([^<]*)</string>").findAll(file.readText()).map { file.parentFile!!.name to it.groupValues[1] }
         }.toList()
         assertEquals(22, labels.size)
         org.junit.Assert.assertTrue(labels.contains("fr" to "Réduction des blocs"))

@@ -172,10 +172,12 @@ class KodiBackupAnalyzer @Inject constructor(
             videoVersion?.let { if (it < MIN_VIDEO_VERSION) problems += Problem.UNSUPPORTED_VERSION else if (it > KNOWN_VIDEO_VERSION) problems += Problem.NEWER_VERSION }
         }
         var musicVersion: Int? = null
-        if (musicDb != null) runCatching {
-            SQLiteDatabase.openDatabase(musicDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-                musicVersion = db.rawQuery("SELECT idVersion FROM version", null).use { if (it.moveToFirst()) it.getInt(0) else null }
-                counts = counts.copy(albums = db.rawQuery("SELECT COUNT(*) FROM album", null).use { if (it.moveToFirst()) it.getInt(0) else 0 })
+        if (musicDb != null) {
+            val _ = runCatching {
+                SQLiteDatabase.openDatabase(musicDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    musicVersion = db.rawQuery("SELECT idVersion FROM version", null).use { if (it.moveToFirst()) it.getInt(0) else null }
+                    counts = counts.copy(albums = db.rawQuery("SELECT COUNT(*) FROM album", null).use { if (it.moveToFirst()) it.getInt(0) else 0 })
+                }
             }
         }
         val hasThumbnails = backup.contains(thumbnailsHome)

@@ -475,7 +475,7 @@ class KodiVideoImporter @Inject constructor(
 
     private fun credits(k: SQLiteDatabase, id: Long, type: String): List<CreditInfo> {
         val out = mutableListOf<CreditInfo>()
-        runCatching {
+        val _ = runCatching {
             k.rawQuery("""SELECT a.name, l.role, l.cast_order, (SELECT url FROM art WHERE media_type='actor' AND media_id=a.actor_id AND type='thumb') thumb
                 FROM actor_link l JOIN actor a ON a.actor_id=l.actor_id WHERE l.media_id=? AND l.media_type=? ORDER BY l.cast_order""", args(id, type)).use { c ->
                 while (c.moveToNext()) out += CreditInfo(c.str("name") ?: continue, "actor", c.str("role"), c.int("cast_order") ?: out.size,
@@ -483,7 +483,7 @@ class KodiVideoImporter @Inject constructor(
             }
         }
         listOf("director" to "director_link", "writer" to "writer_link").forEach { (role, link) ->
-            runCatching {
+            val _ = runCatching {
                 k.rawQuery("SELECT a.name FROM $link l JOIN actor a ON a.actor_id=l.actor_id WHERE l.media_id=? AND l.media_type=?", args(id, type)).use { c ->
                     while (c.moveToNext()) out += CreditInfo(c.str("name") ?: continue, role)
                 }
@@ -640,7 +640,7 @@ class KodiVideoImporter @Inject constructor(
     }
 
     private fun parse(xml: String, onStart: (XmlPullParser) -> Unit) {
-        runCatching {
+        val _ = runCatching {
             val parser = android.util.Xml.newPullParser()
             parser.setInput(StringReader(xml))
             var event = parser.eventType

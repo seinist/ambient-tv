@@ -212,7 +212,7 @@ internal object CompanionBackupPolicy {
         }
         // Switched on when the sender uses it, never switched off.
         if (incoming.rommEnabled == true) putExtra(result, "connections", "rommEnabled", JsonPrimitive(true))
-        val password = source.extras?.credentials?.rommPassword?.takeIf(String::isNotEmpty)
+        val password = source.extras.credentials?.rommPassword?.takeIf(String::isNotEmpty)
         if (password != null) putExtra(result, "credentials", "rommPassword", JsonPrimitive(password))
         else if (adopt) putExtra(result, "credentials", "rommPassword", JsonNull)
     }
