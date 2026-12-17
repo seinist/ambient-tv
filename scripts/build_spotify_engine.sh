@@ -100,7 +100,8 @@ export CARGO_TARGET_DIR="${SPOTIFY_CARGO_TARGET_DIR:-$ROOT/third_party/spotify/c
 mkdir -p "$CARGO_TARGET_DIR"
 (
   cd "$WORK/rust"
-  cargo ndk "${cargo_targets[@]}" --platform 26 -o "$OUT" build --release --locked
+  cargo ndk "${cargo_targets[@]}" --platform 26 -o "$OUT" rustc --release --locked -- \
+    -C link-arg=-Wl,-z,max-page-size=16384
 )
 
 # Rusty >= 2.7 no longer needs libc++_shared itself, but other native components in the APK
@@ -119,13 +120,17 @@ copy_ndk_libcxx() {
   cp "$src" "$OUT/$abi/libc++_shared.so"
 }
 
+readelf="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -path '*/bin/llvm-readelf' -print -quit)"
+spotify_libraries=()
 for ABI in "${selected_abis[@]}"; do
   test -f "$OUT/$ABI/libspotify_receiver_core.so" || { echo "Missing $ABI Spotify core after build" >&2; exit 4; }
+  spotify_libraries+=("$OUT/$ABI/libspotify_receiver_core.so")
   copy_ndk_libcxx "$ABI"
 done
+python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$readelf" "${spotify_libraries[@]}"
 
 rm -f "$OUT/.spotify-pcm-v39"
-printf 'rusty_ref=%s\nabis=%s\n' "$RUSTY_REF" "${selected_abis[*]}" > "$OUT/.spotify-rusty"
+printf 'rusty_ref=%s\nabis=%s\npage_size=16384\n' "$RUSTY_REF" "${selected_abis[*]}" > "$OUT/.spotify-rusty"
 if [ "$RUSTY_SOURCE" = "$(external_version SPOTIFY_RUSTY_COMMIT)" ]; then
   printf 'token_login=4\n' >> "$OUT/.spotify-rusty"
 fi

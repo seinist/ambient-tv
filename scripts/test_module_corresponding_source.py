@@ -157,6 +157,22 @@ class CorrespondingSourceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(sources.source_files(root, preserve_vendor=True))
 
+    def test_vendor_credential_directories_preserve_only_known_source_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for package in (
+                "windows-0.58.0/src/Windows/Security/Credentials/mod.rs",
+                "windows-sys-0.59.0/src/Windows/Win32/Security/Credentials/mod.rs",
+                "librespot-protocol-0.8.0/proto/spotify/login5/v3/credentials/password.proto",
+            ):
+                path = root / "workspace-0/vendor" / package
+                path.parent.mkdir(parents=True)
+                path.write_text("source")
+            self.assertEqual(len(list(sources.source_files(root, preserve_vendor=True))), 3)
+            (root / "credentials").write_text("private")
+            with self.assertRaisesRegex(ValueError, "Unsafe Cargo vendor input"):
+                list(sources.source_files(root, preserve_vendor=True))
+
     def maven_fixture(self, directory, identities):
         for identity in identities:
             group, artifact = identity.split(":")
@@ -241,6 +257,58 @@ class CorrespondingSourceTest(unittest.TestCase):
                     archive.writestr("lib/x86/libj2v8.so", b"changed")
                 with self.assertRaisesRegex(ValueError, "executable text differs"):
                     sources.collect_j2v8_provenance(shared, dist, root / "bad")
+
+    def test_moonlight_reuses_verified_distribution_source_archives(self):
+        import package_moonlight_sources as moonlight
+
+        with tempfile.TemporaryDirectory() as temp:
+            dist = Path(temp)
+            prepared = dist / "moonlight-sources"
+            prepared.mkdir()
+            rows = []
+            for name, pin in (("openssl", moonlight.OPENSSL), ("moonlight-mobile-deps", moonlight.MOBILE_DEPS)):
+                archive = prepared / f"{name}-{pin[:12]}.tar.gz"
+                archive.write_bytes(name.encode())
+                rows.append({"component": name, "commit": pin, "archive": archive.name,
+                             "sha256": sources.digest(archive)})
+            (prepared / "manifest.json").write_text(json.dumps({
+                "apks": {"abi": "apk"}, "update_manifest_sha256": "manifest", "sources": rows,
+            }))
+            with mock.patch.object(moonlight, "collect_apks", return_value={"abi": "apk"}), mock.patch.object(
+                    moonlight, "verify_update_manifest", return_value="manifest"):
+                destination = sources.moonlight_source_dependencies(dist, dist / "reuse")
+                self.assertEqual({path.name for path in destination.iterdir()}, {row["archive"] for row in rows})
+                (prepared / rows[0]["archive"]).write_bytes(b"modified")
+                with self.assertRaisesRegex(ValueError, "does not match pinned openssl"):
+                    sources.moonlight_source_dependencies(dist, dist / "invalid")
+
+    def test_vlc_source_uses_build_tree_from_aar_receipt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            libs = root / "app/libs"
+            libs.mkdir(parents=True)
+            aar = libs / "libvlc-vulkan.aar"
+            aar.write_bytes(b"packaged VLC")
+            source, toolchain = "a" * 64, "b" * 64
+            build = root / ".native" / f"libvlcjni-ahb-experimental-{source[:16]}-{toolchain[:16]}"
+            build.mkdir(parents=True)
+            (build / ".ambient-source-hash").write_text(source)
+            (build / ".ambient-toolchain-hash").write_text(toolchain)
+            (libs / ".vlc-runtime.json").write_text(json.dumps({
+                "version": 1, "mode": "1", "source": source, "toolchain": toolchain,
+                "sha256": sources.digest(aar),
+            }))
+            with mock.patch.object(sources, "ROOT", root), mock.patch.dict(sources.os.environ, {"VLC_BUILD_ROOT": ""}):
+                self.assertEqual(sources.vlc_build_root(), build)
+                snapshot = root / "dist/full/.vlc"
+                snapshot.mkdir(parents=True)
+                (snapshot / aar.name).write_bytes(aar.read_bytes())
+                (snapshot / ".vlc-runtime.json").write_bytes((libs / ".vlc-runtime.json").read_bytes())
+                aar.write_bytes(b"replaced by another build")
+                self.assertEqual(sources.vlc_build_root(snapshot.parent), build)
+                (build / ".ambient-toolchain-hash").write_text("c" * 64)
+                with self.assertRaisesRegex(ValueError, "does not match the AAR receipt"):
+                    sources.vlc_build_root(snapshot.parent)
 
     def test_vlc_contrib_source_inventory_checks_recipe_and_git_pins(self):
         import hashlib

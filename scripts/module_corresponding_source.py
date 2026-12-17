@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -42,8 +43,11 @@ CARGO_MANIFESTS = {
 # credentials, local config, VCS metadata, native binaries or signing keys.
 EXCLUDED_DIRS = {".git", ".gradle", ".cxx", ".idea", "__pycache__", "target", "obj", "node_modules", "ambient-built"}
 EXCLUDED_SUFFIXES = {".apk", ".aar", ".dex", ".so", ".a", ".o", ".class", ".jks", ".keystore", ".p12", ".pfx", ".key"}
-# Public LLVM snapshot verification key shipped by the untrusted 0.9.0 crate.
-LLVM_SNAPSHOT_PUBLIC_KEY_SHA256 = "88c1936349db1b7798b92cb62fe7d69e0b676b7900f4cb120c1c8ad5ac6b93d6"
+# Public upstream verification key and TLS test fixture, pinned to their packaged bytes.
+CARGO_VENDOR_KEYS = {
+    "untrusted-0.9.0/mk/llvm-snapshot.gpg.key": "88c1936349db1b7798b92cb62fe7d69e0b676b7900f4cb120c1c8ad5ac6b93d6",
+    "tokio-rustls-0.26.4/tests/certs/end.key": "5137467345dd24a91915c17cac20e66f6ac83cd8e0a0ca7aece5eb26e20ad739",
+}
 NOTICE = re.compile(r"^(license|licence|copying|notice|copyright|unlicense|authors)([._ -].*|$)", re.I)
 MAX_SOURCE_BYTES = 1_800_000_000
 MAX_SOURCE_FILES = 500_000
@@ -62,7 +66,7 @@ def safe_path(relative):
                    for part in relative.parts) and relative.suffix.lower() not in EXCLUDED_SUFFIXES
 
 
-def source_files(root, preserve_vendor=False):
+def source_files(root, preserve_vendor=False, vlc_source=False):
     # For git worktrees include tracked files as modified by the actual build,
     # including recursively checked-out submodules. Also capture generated
     # source/patches and non-git source trees from explicitly selected roots.
@@ -82,20 +86,19 @@ def source_files(root, preserve_vendor=False):
                                                "gradle.properties.local") for part in relative.parts)
                         or item.suffix.lower() in (".jks", ".keystore", ".p12", ".pfx")):
                     raise ValueError(f"Unsafe Cargo vendor input: {relative}")
-                # windows-sys uses this directory for its Win32 API bindings.
+                # Windows API bindings and Spotify protocol definitions use this directory name.
                 if name.lower() == "credentials" and not (
                     item.is_dir() and re.fullmatch(
-                        r"workspace-[0-9]+/vendor/windows-sys-(?:0\.52\.0|0\.61\.2)/"
-                        r"src/Windows/Win32/Security/Credentials", relative.as_posix())
+                        r"workspace-[0-9]+/vendor/(?:windows(?:-sys)?-[0-9]+\.[0-9]+\.[0-9]+/"
+                        r"src/Windows/(?:Win32/)?Security/Credentials|"
+                        r"librespot-protocol-0\.8\.0/proto/spotify/login5/v3/credentials)", relative.as_posix())
                 ):
                     raise ValueError(f"Unsafe Cargo vendor input: {relative}")
-                if item.suffix.lower() == ".key" and not (
-                    re.fullmatch(r"workspace-[0-9]+/vendor/untrusted-0\.9\.0/mk/llvm-snapshot\.gpg\.key",
-                                 relative.as_posix())
-                    and item.is_file()
-                    and digest(item) == LLVM_SNAPSHOT_PUBLIC_KEY_SHA256
-                ):
-                    raise ValueError(f"Unsafe Cargo vendor input: {relative}")
+                if item.suffix.lower() == ".key":
+                    expected = CARGO_VENDOR_KEYS.get("/".join(relative.parts[2:]))
+                    if (not expected or not re.fullmatch(r"workspace-[0-9]+", relative.parts[0])
+                            or relative.parts[1] != "vendor" or not item.is_file() or digest(item) != expected):
+                        raise ValueError(f"Unsafe Cargo vendor input: {relative}")
         else:
             def build_output(name):
                 if name in ("build", "prefix", "install"):
@@ -105,6 +108,15 @@ def source_files(root, preserve_vendor=False):
                         r"_(?:build|vulkan)(?:[-_].*)?", name))
                 if root.name == "glslang" and base == root:
                     return name in {"build-arm64-v8a", "build-armeabi-v7a", "build-x86", "build-x86_64"}
+                if vlc_source:
+                    relative = base.relative_to(root).as_posix()
+                    if relative == "vlc":
+                        return name.startswith("build-android-") or name == "autom4te.cache"
+                    if relative == "vlc/contrib":
+                        return (name.startswith("contrib-android-") or name in {"bin", "python-venv"}
+                                or name.endswith(("-linux-android", "-linux-androideabi")))
+                    if relative == "libvlc/jni":
+                        return name in {"libs", "pkgconfig"}
                 return False
             dirs[:] = sorted(d for d in dirs if safe_path((base / d).relative_to(root)) and
                              not (base / d).is_symlink() and not build_output(d))
@@ -679,6 +691,33 @@ def is_vlc_source_tarball(name):
     return name.endswith((".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".zip", ".tar", ".gz", ".bz2", ".xz"))
 
 
+def vlc_aar_directory(dist):
+    snapshot = dist / ".vlc" if dist is not None else None
+    return snapshot if snapshot is not None and snapshot.exists() else ROOT / "app/libs"
+
+
+def vlc_build_root(dist=None):
+    from vlc_runtime_receipt import AAR, RECEIPT
+
+    libs = vlc_aar_directory(dist)
+    receipt = json.loads((libs / RECEIPT).read_text())
+    source, toolchain = receipt.get("source", ""), receipt.get("toolchain", "")
+    if (receipt.get("version") != 1 or receipt.get("mode") != "1"
+            or not all(isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value)
+                       for value in (source, toolchain))
+            or receipt.get("sha256") != digest(libs / AAR)):
+        raise ValueError("Invalid VLC AAR receipt for corresponding source")
+    default = ROOT / ".native" / f"libvlcjni-ahb-experimental-{source[:16]}-{toolchain[:16]}"
+    root = Path(os.environ.get("VLC_BUILD_ROOT") or default).resolve()
+    if not root.is_relative_to(ROOT.resolve()):
+        raise ValueError("VLC build root must be within the build workspace")
+    for marker, expected in ((".ambient-source-hash", source), (".ambient-toolchain-hash", toolchain)):
+        path = root / marker
+        if not path.is_file() or path.is_symlink() or path.read_text().strip() != expected:
+            raise ValueError(f"VLC source tree does not match the AAR receipt: {root} ({marker})")
+    return root
+
+
 def collect_vlc_contrib_provenance(contrib, destination, ffmpeg_commit):
     """Inventory the exact downloaded inputs, not merely VLC recipe versions."""
     if not re.fullmatch(r"[a-f0-9]{40}", ffmpeg_commit):
@@ -760,7 +799,31 @@ def fetch_moonlight_source_dependencies(destination):
     return destination
 
 
-def collect(module, commit, output, notices, extra_roots=()):
+def moonlight_source_dependencies(dist, destination):
+    prepared = dist / "moonlight-sources" if dist is not None else None
+    if prepared is None or not prepared.exists():
+        return fetch_moonlight_source_dependencies(destination)
+
+    from package_moonlight_sources import MOBILE_DEPS, OPENSSL, collect_apks, verify_update_manifest
+
+    manifest = json.loads((prepared / "manifest.json").read_text())
+    apks = collect_apks(dist)
+    if (manifest.get("apks") != apks
+            or manifest.get("update_manifest_sha256") != verify_update_manifest(dist, apks)):
+        raise ValueError("Prepared Moonlight source does not match the Full APKs")
+    destination.mkdir(parents=True, exist_ok=False)
+    for component, pin in (("openssl", OPENSSL), ("moonlight-mobile-deps", MOBILE_DEPS)):
+        name = f"{component}-{pin[:12]}.tar.gz"
+        archive = prepared / name
+        rows = [row for row in manifest["sources"] if row["component"] == component]
+        if (len(rows) != 1 or rows[0]["commit"] != pin or rows[0]["archive"] != name
+                or not archive.is_file() or archive.is_symlink() or digest(archive) != rows[0]["sha256"]):
+            raise ValueError(f"Prepared Moonlight source does not match pinned {component}")
+        shutil.copyfile(archive, destination / name)
+    return destination
+
+
+def collect(module, commit, output, notices, extra_roots=(), vlc_root=None):
     if module not in ROOTS or not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise ValueError("Invalid source candidate identity")
     actual = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -768,7 +831,11 @@ def collect(module, commit, output, notices, extra_roots=()):
         raise ValueError("Source checkout differs from candidate commit")
     if output.exists() or notices.exists():
         raise ValueError("Source and notices outputs must be fresh")
-    roots = [(p, ROOT / p) for p in ROOTS[module]]
+    if module == "vlc":
+        # Keep the published archive path stable across source and toolchain cache keys.
+        roots = [(ROOTS["vlc"][0], vlc_root or vlc_build_root())]
+    else:
+        roots = [(p, ROOT / p) for p in ROOTS[module]]
     for extra in extra_roots:
         resolved = extra.resolve()
         if not resolved.is_relative_to(ROOT.resolve()):
@@ -807,7 +874,8 @@ def collect(module, commit, output, notices, extra_roots=()):
             for index, (name, root) in enumerate(roots):
                 count = 0
                 found = 0
-                for path, relative in source_files(root, preserve_vendor=root.name == "resolved-cargo-source"):
+                for path, relative in source_files(root, preserve_vendor=root.name == "resolved-cargo-source",
+                                                   vlc_source=module == "vlc" and name in ROOTS["vlc"]):
                     add_file(archive, path, f"upstream/{name}/{relative.as_posix()}", budget)
                     count += 1
                     if NOTICE.match(path.name) and 0 < path.stat().st_size <= 4 * 1024 * 1024:
@@ -851,6 +919,7 @@ def main():
     parser.add_argument("--dist", type=Path, help="Signed Full APK directory for native binary provenance")
     args = parser.parse_args()
     extra_roots = list(args.extra_root)
+    vlc_root = None
     cargo = vendor_cargo(args.module, args.output.parent / "resolved-cargo-source")
     if cargo:
         extra_roots.append(cargo)
@@ -866,15 +935,16 @@ def main():
             ROOT / "app/build/outputs/system-modules/smarttube-maven-inputs",
             args.output.parent / "resolved-smarttube-maven-source"))
     if args.module == "vlc":
+        vlc_root = vlc_build_root(args.dist)
         pins = (ROOT / "gradle/external-versions.properties").read_text()
         matches = re.findall(r"(?m)^FFMPEG_COMMIT=([a-f0-9]{40})$", pins)
         if len(matches) != 1:
             raise ValueError("Missing FFmpeg pin")
-        extra_roots.append(collect_vlc_contrib_provenance(ROOT / ".native/libvlcjni/vlc/contrib",
+        extra_roots.append(collect_vlc_contrib_provenance(vlc_root / "vlc/contrib",
             args.output.parent / "resolved-vlc-contrib", matches[0]))
     if args.module == "moonlight":
-        extra_roots.append(fetch_moonlight_source_dependencies(args.output.parent / "pinned-moonlight-dependencies"))
-    collect(args.module, args.sha, args.output, args.notices, extra_roots)
+        extra_roots.append(moonlight_source_dependencies(args.dist, args.output.parent / "pinned-moonlight-dependencies"))
+    collect(args.module, args.sha, args.output, args.notices, extra_roots, vlc_root=vlc_root)
 
 
 if __name__ == "__main__":

@@ -721,6 +721,7 @@ spotify_libs_ready() {
     expected_ref="${RUSTY_REF:-$(external_version SPOTIFY_RUSTY_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "rusty_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    grep -Fx "page_size=16384" "$marker" >/dev/null || return 1
     local built_abis
     built_abis="$(sed -n 's/^abis=//p' "$marker")"
     for abi in "${SUPPORTED_ABIS[@]}"; do
@@ -1573,6 +1574,11 @@ full_release() {
         export MODULE_PACKAGING=full APK_NAME_PREFIX=ambient-tv-full
         DIST_DIR="$FULL_RELEASE_DIR/full"
         build_release
+        if [[ "${SKIP_VLC_VULKAN:-0}" != 1 ]]; then
+            # Keep the AAR and receipt from the Full APK build for module packaging.
+            mkdir -p "$DIST_DIR/.vlc"
+            cp "$ROOT_DIR/app/libs/"{libvlc-vulkan.aar,.vlc-runtime.json} "$DIST_DIR/.vlc/"
+        fi
         local -a exports=(:app:exportMonogramAdapterDex)
         [[ -d "$ROOT_DIR/third_party/smarttube/MediaServiceCore/youtubeapi/src/main" &&
             -d "$ROOT_DIR/third_party/smarttube/SharedModules/sharedutils/src/main" ]] && exports+=(:app:exportSmartTubeAdapterDex)

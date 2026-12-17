@@ -254,7 +254,8 @@ def build(args):
         if args.module in ("monogram", "smarttube"):
             command += [f"--{args.module}-dex-dir", str(ROOT / f"app/build/outputs/system-modules/{args.module}-dex")]
         if args.module == "vlc":
-            command += ["--vlc-aar", str(ROOT / "app/libs/libvlc-vulkan.aar")]
+            from module_corresponding_source import vlc_aar_directory
+            command += ["--vlc-aar", str(vlc_aar_directory(args.dist) / "libvlc-vulkan.aar")]
         if args.module == "libretrodroid" and args.libretro_dex:
             command += ["--libretrodroid-dex-dir", str(ROOT / "app/build/outputs/system-modules/libretrodroid-dex")]
         subprocess.run(command, cwd=ROOT, check=True)
