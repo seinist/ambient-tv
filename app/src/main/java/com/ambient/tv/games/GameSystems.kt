@@ -131,6 +131,9 @@ object GameSystems {
             shortName = "Lynx"),
         GameSystem("a2600", "Atari 2600", setOf("a26"),
             GameCore("stella2014", "Stella 2014", "GPL-2.0"),
+            // Current Stella: more accurate (newer bankswitch schemes, TIA quirks); the light
+            // 2014 build stays the default so existing games and states keep their core.
+            alternatives = listOf(GameCore("stella", "Stella", "GPL-2.0")),
             shortName = "Atari 2600"),
         GameSystem("vb", "Virtual Boy", setOf("vb", "vboy"),
             GameCore("mednafen_vb", "Beetle VB", "GPL-2.0"),

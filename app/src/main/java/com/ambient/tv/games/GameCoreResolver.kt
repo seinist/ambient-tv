@@ -18,6 +18,7 @@ object GameCoreResolver {
             strategy == GameCoreStrategy.ACCURACY && system.id == "snes" && extension in setOf("sfc", "smc") -> "bsnes"
             strategy == GameCoreStrategy.ACCURACY && system.id == "nes" && extension == "nes" -> "mesen"
             strategy == GameCoreStrategy.ACCURACY && system.id in setOf("gb", "gbc") && extension in setOf("gb", "gbc") -> "sameboy"
+            strategy == GameCoreStrategy.ACCURACY && system.id == "a2600" && extension == "a26" -> "stella"
             else -> system.core.id
         }
         // Keep the registered default as fallback; don't assume every alternate supports every format.
