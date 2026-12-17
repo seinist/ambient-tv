@@ -272,7 +272,7 @@ internal fun SidebarContent(
             dlnaMenuDestinations(sidebarState)))
         if (filesEnabled) add(MenuSystem("files", menuSystemName(MediaSystem.FILES), Icons.Filled.Folder, system = MediaSystem.FILES, entries =
             filesMenuDestinations(sidebarState)))
-        if (sidebarState.myMediaSections.isNotEmpty()) add(MenuSystem("mymedia", menuSystemName(MediaSystem.MY_MEDIA), Icons.Filled.VideoLibrary,
+        if (sidebarState.myMediaAvailable) add(MenuSystem("mymedia", menuSystemName(MediaSystem.MY_MEDIA), Icons.Filled.VideoLibrary,
             system = MediaSystem.MY_MEDIA, entries = providerMenuDestinations(sidebarState, "mymedia")))
         if (sidebarState.gamesAvailable) add(MenuSystem(
             GAMES_MENU_ID, gamesMenuName(), Icons.Filled.SportsEsports,

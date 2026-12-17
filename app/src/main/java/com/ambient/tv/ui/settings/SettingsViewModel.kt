@@ -128,6 +128,7 @@ class SettingsViewModel @Inject constructor(
     private val networkDlnaStore: com.ambient.tv.data.dlna.DlnaStore,
     private val myMediaLibraries: com.ambient.tv.data.mymedia.MyMediaLibraries,
     private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
+    private val myMediaRepository: dagger.Lazy<com.ambient.tv.data.mymedia.MyMediaRepository>,
     private val iptvStore: com.ambient.tv.data.iptv.IptvStore,
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
@@ -2466,6 +2467,7 @@ class SettingsViewModel @Inject constructor(
             when (system) {
                 HomeRowDefinition.SYSTEM_JELLYFIN -> { repository = jellyfinRepository; hidden = appPreferences.jellyfinHiddenSectionKeys }
                 HomeRowDefinition.SYSTEM_EMBY -> { repository = embyRepository; hidden = appPreferences.embyHiddenSectionKeys }
+                HomeRowDefinition.SYSTEM_MY_MEDIA -> { repository = myMediaRepository.get(); hidden = appPreferences.myMediaHiddenSectionKeys }
                 else -> { repository = mediaRepository; hidden = emptySet() }
             }
             val genres = coroutineScope {

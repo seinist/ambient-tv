@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Episodio %1$d</string>
     <string name="my_media_specials">Especiales</string>
     <string name="my_media_season_title">Temporada %1$d</string>
-    <string name="my_media_overview_empty">Aún no hay nada. Los archivos nuevos aparecen tras la próxima actualización.</string>
     <string name="my_media_libraries">Bibliotecas</string>
     <string name="my_media_add_library">Añadir biblioteca</string>
     <string name="my_media_add_folder">Añadir carpeta</string>

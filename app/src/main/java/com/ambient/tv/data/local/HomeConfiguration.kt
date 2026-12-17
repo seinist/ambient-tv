@@ -37,9 +37,6 @@ data class HomeRowDefinition(
         const val SYSTEM_MOONLIGHT = "moonlight"
         /** My Media (own library from the Files sources). */
         const val SYSTEM_MY_MEDIA = "mymedia"
-        const val MY_MEDIA_CONTINUE = "continue"
-        const val MY_MEDIA_RECENT = "recent"
-        const val MY_MEDIA_EPISODES = "episodes"
         const val RADIO_POPULAR = "popular"
         const val RADIO_FAVORITES = "favorites"
         const val RADIO_RECENT = "recent"

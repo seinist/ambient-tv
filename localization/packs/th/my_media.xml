@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">ตอนที่ %1$d</string>
     <string name="my_media_specials">ตอนพิเศษ</string>
     <string name="my_media_season_title">ซีซัน %1$d</string>
-    <string name="my_media_overview_empty">ยังไม่มีอะไรที่นี่ ไฟล์ใหม่จะปรากฏหลังการอัปเดตครั้งถัดไป</string>
     <string name="my_media_libraries">คลัง</string>
     <string name="my_media_add_library">เพิ่มคลัง</string>
     <string name="my_media_add_folder">เพิ่มโฟลเดอร์</string>

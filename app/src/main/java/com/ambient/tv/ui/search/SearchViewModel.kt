@@ -665,8 +665,10 @@ class SearchViewModel @Inject constructor(
             }
             if (myMediaEnabled) launch {
                 val result = suspendResult {
-                    val keys = myMediaRepository.getLibrarySections().getOrThrow().map { it.key }
-                    myMediaRepository.search(keys, query).getOrThrow()
+                    val hidden = preferences.myMediaHiddenSectionKeys
+                    val keys = myMediaRepository.getLibrarySections().getOrThrow().filterNot { it.key in hidden }.map { it.key }
+                    // No keys would mean "every library" to the repository: all hidden means no results.
+                    if (keys.isEmpty()) emptyList() else myMediaRepository.search(keys, query).getOrThrow()
                 }
                 updateForQuery(query, revision) { state ->
                     result.fold(

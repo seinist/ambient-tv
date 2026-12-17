@@ -112,6 +112,22 @@ internal fun LazyListScope.settingsSystemCategoryItems(
             item(key = "my-media-settings") {
                 com.ambient.tv.ui.mymedia.MyMediaSettingsSection(
                     nameField = { SystemNameField(MediaSystem.MY_MEDIA, uiState, viewModel) },
+                    // Same customization as the media servers: submenu entries and the overview's rows.
+                    customization = { libraryRows ->
+                        SettingsSubheader(stringResource(R.string.settings_system_library_display))
+                        SystemCustomizationTabs(
+                            showStartPageTab = true,
+                            submenuContent = {
+                                SettingsGroup(title = stringResource(R.string.settings_submenu_items), subtitle = stringResource(R.string.settings_submenu_items_hint), explains = true, collapsible = true) {
+                                    libraryRows()
+                                    SubmenuSettingsRow(MediaSystem.MY_MEDIA, uiState, viewModel::onSidebarSettingsShortcutChanged)
+                                }
+                            },
+                            startPageContent = {
+                                SystemHomeRowsGroup(HomeRowDefinition.SYSTEM_MY_MEDIA, uiState, viewModel::onSystemHomeRowChanged)
+                            },
+                        )
+                    },
                 )
             }
         }

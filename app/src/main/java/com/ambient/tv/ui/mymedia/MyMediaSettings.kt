@@ -44,6 +44,7 @@ import com.ambient.tv.R
 import com.ambient.tv.data.mymedia.Library
 import com.ambient.tv.data.mymedia.LibraryType
 import com.ambient.tv.data.mymedia.MatchState
+import com.ambient.tv.data.mymedia.MyMediaKeys
 import com.ambient.tv.data.mymedia.MyMediaSettings
 import com.ambient.tv.data.mymedia.RootScanResult
 import com.ambient.tv.ui.common.AppDialog
@@ -91,6 +92,7 @@ private fun restorePage(text: String): MyMediaPage = when {
 @Composable
 fun MyMediaSettingsSection(
     nameField: @Composable () -> Unit,
+    customization: @Composable (libraryRows: @Composable () -> Unit) -> Unit = {},
     model: MyMediaSettingsViewModel = hiltViewModel(),
     kodi: KodiImportViewModel = hiltViewModel(),
 ) {
@@ -112,7 +114,7 @@ fun MyMediaSettingsSection(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (page) {
-            MyMediaPage.Root -> RootPage(state, model, nameField, ::open)
+            MyMediaPage.Root -> RootPage(state, model, nameField, ::open, customization)
             is MyMediaPage.LibraryPage -> state.libraries.firstOrNull { it.id == page.id }
                 ?.let { LibraryPage(it, state, model, ::open, ::back) } ?: run { open(MyMediaPage.Root) }
             is MyMediaPage.AddFolder -> AddFolderPage(page.libraryId, state, model, onDone = {
@@ -128,7 +130,13 @@ fun MyMediaSettingsSection(
 }
 
 @Composable
-private fun RootPage(state: MyMediaSettingsState, model: MyMediaSettingsViewModel, nameField: @Composable () -> Unit, open: (MyMediaPage) -> Unit) {
+private fun RootPage(
+    state: MyMediaSettingsState,
+    model: MyMediaSettingsViewModel,
+    nameField: @Composable () -> Unit,
+    open: (MyMediaPage) -> Unit,
+    customization: @Composable (libraryRows: @Composable () -> Unit) -> Unit,
+) {
     val settings = model.settings
     settings.changes.collectAsState().value // Observe here so Compose cannot skip the controls.
     if (state.libraries.isEmpty()) {
@@ -153,6 +161,17 @@ private fun RootPage(state: MyMediaSettingsState, model: MyMediaSettingsViewMode
     SettingsNavigationRow(title = stringResource(R.string.my_media_add_library), icon = Icons.Filled.Add, onClick = { open(MyMediaPage.AddFolder(null)) })
     SettingsNavigationRow(title = stringResource(R.string.my_media_kodi_import), summary = stringResource(R.string.my_media_kodi_import_hint),
         onClick = { open(MyMediaPage.Kodi) })
+
+    customization {
+        state.libraries.forEach { library ->
+            TvSettingRow(
+                title = libraryTitle(library),
+                checked = MyMediaKeys.section(library.id) !in state.hiddenSections,
+                onCheckedChange = { visible -> model.setSectionVisible(library.id, visible) },
+                leadingContent = { com.ambient.tv.ui.common.SettingsItemIcon(libraryIcon(library.type)) },
+            )
+        }
+    }
 
     SettingsSubheader(stringResource(R.string.my_media_update))
     UpdateStatus(state, model)

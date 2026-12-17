@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">第 %1$d 話</string>
     <string name="my_media_specials">スペシャル</string>
     <string name="my_media_season_title">シーズン %1$d</string>
-    <string name="my_media_overview_empty">まだ何もありません。新しいファイルは次回の更新後に表示されます。</string>
     <string name="my_media_libraries">ライブラリ</string>
     <string name="my_media_add_library">ライブラリを追加</string>
     <string name="my_media_add_folder">フォルダを追加</string>

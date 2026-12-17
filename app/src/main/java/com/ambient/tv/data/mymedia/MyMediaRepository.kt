@@ -189,7 +189,9 @@ class MyMediaRepository @Inject constructor(
     // ---- lists --------------------------------------------------------------------------------
 
     private fun movies(database: SQLiteDatabase, where: String, a: Array<String>, order: String, limit: Int = Int.MAX_VALUE): List<MediaItem> {
-        val rows = database.list("SELECT m.* FROM movie m WHERE $where ORDER BY $order LIMIT $limit", a) { c -> c.lng("id")!! to snapshot(c) }
+        // The film series rides along, so Home's collection rows work as for the servers.
+        val rows = database.list("""SELECT m.*, (SELECT title FROM movie_set ms WHERE ms.id=m.set_id) AS set_title FROM movie m
+            WHERE $where ORDER BY $order LIMIT $limit""", a) { c -> c.lng("id")!! to snapshot(c) }
         val ids = rows.map { it.first }
         val art = MyMediaRows.art(database, MyMediaDatabase.MOVIE, ids)
         val play = MyMediaRows.play(database, MyMediaDatabase.MOVIE, ids)

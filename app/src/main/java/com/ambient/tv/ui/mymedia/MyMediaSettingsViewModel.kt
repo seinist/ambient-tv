@@ -48,6 +48,8 @@ data class MyMediaSettingsState(
     val work: MyMediaWork.State = MyMediaWork.State(),
     val tmdbConfigured: Boolean = false,
     val artworkBytes: Long = 0,
+    /** Libraries left out of the sidebar submenu, Home and search. */
+    val hiddenSections: Set<String> = emptySet(),
     // Folder picker
     val pickerSource: FileSource? = null,
     val pickerPath: List<Pair<String, String>> = emptyList(),
@@ -79,8 +81,10 @@ class MyMediaSettingsViewModel @Inject constructor(
     private val editing: MyMediaEditing,
     private val repository: MyMediaRepository,
     private val tmdb: TmdbClient,
+    private val preferences: com.ambient.tv.data.local.AppPreferences,
 ) : ViewModel() {
-    private val mutable = MutableStateFlow(MyMediaSettingsState(sources = files.sources(), tmdbConfigured = tmdb.configured))
+    private val mutable = MutableStateFlow(MyMediaSettingsState(sources = files.sources(), tmdbConfigured = tmdb.configured,
+        hiddenSections = preferences.myMediaHiddenSectionKeys))
     val state: StateFlow<MyMediaSettingsState> = mutable.asStateFlow()
     private var pickerJob: Job? = null
     private var matchJob: Job? = null
@@ -182,6 +186,13 @@ class MyMediaSettingsViewModel @Inject constructor(
             closePicker()
             work.scanRoot(rootId)
         }
+    }
+
+    fun setSectionVisible(libraryId: Long, visible: Boolean) {
+        val key = com.ambient.tv.data.mymedia.MyMediaKeys.section(libraryId)
+        val hidden = preferences.myMediaHiddenSectionKeys.let { if (visible) it - key else it + key }
+        preferences.myMediaHiddenSectionKeys = hidden
+        mutable.update { it.copy(hiddenSections = hidden) }
     }
 
     fun removeFolder(rootId: Long) = viewModelScope.launch { libraries.removeRoot(rootId); repository.invalidateCaches() }

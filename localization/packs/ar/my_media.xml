@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">الحلقة %1$d</string>
     <string name="my_media_specials">حلقات خاصة</string>
     <string name="my_media_season_title">الموسم %1$d</string>
-    <string name="my_media_overview_empty">لا شيء هنا بعد. تظهر الملفات الجديدة بعد التحديث التالي.</string>
     <string name="my_media_libraries">المكتبات</string>
     <string name="my_media_add_library">إضافة مكتبة</string>
     <string name="my_media_add_folder">إضافة مجلد</string>

@@ -48,13 +48,10 @@ fun HomeRowDefinition.displayTitle(context: Context): String {
         return (MediaSystem.MOONLIGHT.customName ?: context.getString(R.string.moonlight_title)) +
             " · " + context.getString(suffix)
     }
-    if (system == HomeRowDefinition.SYSTEM_MY_MEDIA) {
-        val suffix = when (contentKey) {
-            HomeRowDefinition.MY_MEDIA_CONTINUE -> R.string.home_continue_watching
-            HomeRowDefinition.MY_MEDIA_EPISODES -> R.string.home_recently_added_episodes
-            else -> R.string.home_recently_added
-        }
-        return (MediaSystem.MY_MEDIA.customName ?: context.getString(R.string.my_media_title)) + " · " + context.getString(suffix)
+    // My Media has the media servers' rows; its name can be changed, so it is not baked into the text.
+    if (system == HomeRowDefinition.SYSTEM_MY_MEDIA && contentKey in setOf("continue", "recent", "collections", "libraries")) {
+        return context.getString(R.string.settings_home_source_system_row,
+            MediaSystem.MY_MEDIA.customName ?: context.getString(MediaSystem.MY_MEDIA.label), systemHomeRowTypeTitle(context, contentKey))
     }
     if (system == HomeRowDefinition.SYSTEM_ROMM) {
         val suffix = when (contentKey) {

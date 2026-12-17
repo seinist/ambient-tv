@@ -269,6 +269,10 @@ class HomeViewModel @Inject constructor(
     private var plexOnly = false
     private var jellyfinOnly = false
     private var embyOnly = false
+    /** My Media's own overview: rows from the local library like a media server's page. */
+    private var myMediaOnly = false
+    /** A system's own overview (Plex, Jellyfin, Emby or My Media) instead of the app home. */
+    private val systemOnly: Boolean get() = systemOnly || myMediaOnly
     private var hasEntered = false
     private val _overviewViewMode = MutableStateFlow(HomeRowDefinition.DISPLAY_POSTER)
     /** Poster, landscape or list for the open system overview. Unused on the app home screen. */
@@ -323,7 +327,6 @@ class HomeViewModel @Inject constructor(
     private var moonlightPrefetchJob: Job? = null
     private var moonlightRowsGeneration = 0
     /** My Media rows from the local database (never a network call). */
-    private var myMediaRows: List<ContentRowData> = emptyList()
     private var myMediaRowsJob: Job? = null
     private var gameRowsGeneration = 0
     /** The actual stations behind each displayed Radio Browser Home row. */
@@ -607,13 +610,13 @@ class HomeViewModel @Inject constructor(
                     coroutineScope {
                         launch {
                             telegram.catalogRevision.drop(1).collect {
-                                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly &&
+                                if (hasEntered && !systemOnly &&
                                     telegram.available) loadTelegramRows()
                             }
                         }
                         telegram.authorized.collect { authorized ->
                             if (!authorized) clearTelegramRows()
-                            else if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadTelegramRows()
+                            else if (hasEntered && !systemOnly) loadTelegramRows()
                         }
                     }
                 }
@@ -632,7 +635,7 @@ class HomeViewModel @Inject constructor(
                     if (activeToken == null) clearXRows()
                     else {
                         clearXRowsQuietly()
-                        if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+                        if (hasEntered && !systemOnly) loadXRows(force = true)
                     }
                 }
         }
@@ -642,7 +645,7 @@ class HomeViewModel @Inject constructor(
                 val rowEnabled = appPreferences.homeRows.any {
                     it.enabled && it.system == HomeRowDefinition.SYSTEM_X && it.contentKey == com.ambient.tv.x.XSection.SUBSCRIPTIONS.key
                 }
-                if (rowEnabled && hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadXRows(force = true)
+                if (rowEnabled && hasEntered && !systemOnly) loadXRows(force = true)
             }
         }
     }
@@ -674,7 +677,7 @@ class HomeViewModel @Inject constructor(
      * them (X limits requests); a refresh, a new account or a changed row list reads them again.
      */
     private fun loadXRows(force: Boolean = false) {
-        if (plexOnly || jellyfinOnly || embyOnly || !xReady()) {
+        if (systemOnly || !xReady()) {
             clearXRowsQuietly()
             return
         }
@@ -769,7 +772,7 @@ class HomeViewModel @Inject constructor(
                     it.enabled && it.system == HomeRowDefinition.SYSTEM_GAMES
                 })
             }.distinctUntilChanged().drop(1).collect {
-                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadGameRows()
+                if (hasEntered && !systemOnly) loadGameRows()
             }
         }
         viewModelScope.launch {
@@ -777,7 +780,7 @@ class HomeViewModel @Inject constructor(
                 listOf(romm.serverKey, romm.catalog?.fetchedAt, romm.revision, gameLibrary.titleStyle(), appPreferences.isRommConfigured,
                     appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_ROMM })
             }.distinctUntilChanged().drop(1).collect {
-                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadRommRows()
+                if (hasEntered && !systemOnly) loadRommRows()
             }
         }
     }
@@ -786,10 +789,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             // Scans, imports and watched marks change the rows; follow them calmly.
             combine(myMediaDatabase.revision, appPreferences.changes().onStart { emit(Unit) }) { revision, _ ->
-                revision to appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
+                Triple(revision, appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA },
+                    appPreferences.systemHomeHiddenRows to appPreferences.myMediaHiddenSectionKeys)
             }.distinctUntilChanged().drop(1).collectLatest {
                 delay(1_500)
-                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadMyMediaRows()
+                if (hasEntered && (myMediaOnly || !systemOnly)) launchMyMediaRows()
             }
         }
     }
@@ -802,7 +806,7 @@ class HomeViewModel @Inject constructor(
                         it.system == HomeRowDefinition.SYSTEM_MOONLIGHT })
             }.distinctUntilChanged().drop(1).collectLatest {
                 delay(150)
-                if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadMoonlightRows()
+                if (hasEntered && !systemOnly) loadMoonlightRows()
             }
         }
     }
@@ -852,7 +856,7 @@ class HomeViewModel @Inject constructor(
                 if (nextFavorites != favoriteIds || nextRecent != recentIds) {
                     favoriteIds = nextFavorites
                     recentIds = nextRecent
-                    if (hasEntered && !plexOnly && !jellyfinOnly && !embyOnly) loadRadioRows()
+                    if (hasEntered && !systemOnly) loadRadioRows()
                 }
             }
         }
@@ -915,7 +919,7 @@ class HomeViewModel @Inject constructor(
                     if (hasEntered) {
                         (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.retainedRows) }
                         if (online && !wasOnline && tvPreviewJob?.isActive != true &&
-                            !plexOnly && !jellyfinOnly && !embyOnly &&
+                            !systemOnly &&
                             appPreferences.isTvheadendConfigured
                         ) startTvPreview()
                     }
@@ -931,6 +935,7 @@ class HomeViewModel @Inject constructor(
         embyOnly: Boolean = false,
         focusStateKey: String = HOME_FOCUS_STATE_KEY,
         playbackReturn: HomePlaybackReturnRequest? = null,
+        myMediaOnly: Boolean = false,
     ) {
         restorePlaybackFocus(focusStateKey, playbackReturn)
         trailerPlaybackReturn.enter()
@@ -938,7 +943,7 @@ class HomeViewModel @Inject constructor(
         // Like the SmartTube page, a new opening shows the order of the last completed load;
         // returning from playback keeps the visit's tiles so the played card stays in place.
         start(plexOnly, jellyfinOnly, embyOnly, focusStateKey, refreshing = false, youtubeMode = HomeYouTubeLoadMode.OPEN,
-            youtubeAdoptFreshOrder = playbackReturn == null)
+            youtubeAdoptFreshOrder = playbackReturn == null, myMediaOnly = myMediaOnly)
     }
 
     private var explicitHomeReloadGeneration = -1
@@ -952,12 +957,13 @@ class HomeViewModel @Inject constructor(
         youtubeMode: HomeYouTubeLoadMode = HomeYouTubeLoadMode.BACKGROUND,
         youtubeAdoptFreshOrder: Boolean = false,
         only: Set<String>? = null,
+        myMediaOnly: Boolean = this.myMediaOnly,
     ) {
         val nextMediaIdentities = homeRowSnapshots.mediaIdentities()
         val mediaIdentityChanged = currentMediaIdentities != nextMediaIdentities
         currentMediaIdentities = nextMediaIdentities
         val sameContext = this.plexOnly == plexOnly && this.jellyfinOnly == jellyfinOnly &&
-            this.embyOnly == embyOnly && homeFocusStateKey == focusStateKey && !mediaIdentityChanged
+            this.embyOnly == embyOnly && this.myMediaOnly == myMediaOnly && homeFocusStateKey == focusStateKey && !mediaIdentityChanged
         val keepSnapshot = _uiState.value is HomeUiState.Loaded && sameContext
         // A reconnect names the recovered sources; everything else keeps its rows untouched.
         fun wants(vararg keys: String): Boolean = only == null || keys.any { key ->
@@ -967,7 +973,7 @@ class HomeViewModel @Inject constructor(
         if (only != null && sameContext && !wants(
                 HomeRowDefinition.SYSTEM_PLEX, HomeRowDefinition.SYSTEM_JELLYFIN, HomeRowDefinition.SYSTEM_EMBY)) {
             startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
-            if (reloadTv && !plexOnly && !jellyfinOnly && !embyOnly) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
+            if (reloadTv && !systemOnly) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
             republishHomeVisibility()
             return
         }
@@ -981,6 +987,7 @@ class HomeViewModel @Inject constructor(
         this.plexOnly = plexOnly
         this.jellyfinOnly = jellyfinOnly
         this.embyOnly = embyOnly
+        this.myMediaOnly = myMediaOnly
         _overviewViewMode.value = systemOverviewPageMode() ?: HomeRowDefinition.DISPLAY_POSTER
         if (homeFocusStateKey != focusStateKey || mediaIdentityChanged) {
             trailerPlaybackReturn.clear()
@@ -1025,8 +1032,8 @@ class HomeViewModel @Inject constructor(
         if (_uiState.value is HomeUiState.Loaded) flushColdStartReveal()
         else if (!(coldStartReveal.active && sameContext)) beginColdStartReveal()
         startIndependentRows(refreshing, youtubeMode, youtubeAdoptFreshOrder, ::wants)
-        if (restartTv && !plexOnly && !jellyfinOnly && !embyOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
-        if ((jellyfinOnly || embyOnly) && !refreshing && _uiState.value !is HomeUiState.Loaded) {
+        if (restartTv && !systemOnly && liveTvRegistry.configured().isNotEmpty()) startTvPreview(youtubeMode == HomeYouTubeLoadMode.EXPLICIT)
+        if ((jellyfinOnly || embyOnly || myMediaOnly) && !refreshing && _uiState.value !is HomeUiState.Loaded) {
             libraryLoading = true
             // Hydration and cached row construction run in launchLoad, off the UI thread.
         }
@@ -1046,8 +1053,14 @@ class HomeViewModel @Inject constructor(
             }
             return
         }
+        if (myMediaOnly) {
+            if (!myMediaDatabase.exists()) { _uiState.value = HomeUiState.NotConfigured; return }
+            // Local database: no connection, no wake, and USB drives work without a network.
+            launchLoad(explicitReload = youtubeMode == HomeYouTubeLoadMode.EXPLICIT, requiresNetwork = false) { loadMyMediaRows() }
+            return
+        }
         if (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && !appPreferences.isEmbyConfigured) {
-            if (appPreferences.isTvheadendConfigured || trailerJob?.isActive == true ||
+            if (appPreferences.isTvheadendConfigured || trailerJob?.isActive == true || myMediaRowsJob?.isActive == true ||
                 radioJob?.isActive == true || radioRows.isNotEmpty() ||
                 telegramJob?.isActive == true || telegramRows.isNotEmpty() ||
                 xJob?.isActive == true || xRows.isNotEmpty() ||
@@ -1168,7 +1181,7 @@ class HomeViewModel @Inject constructor(
         startSceneJob?.cancel()
         saveStartSceneJob?.cancel()
         savedStartSceneKey = null
-        if (plexOnly || jellyfinOnly || embyOnly || _uiState.value is HomeUiState.Loaded) return
+        if (systemOnly || _uiState.value is HomeUiState.Loaded) return
         startSceneJob = viewModelScope.launch {
             val snapshot = homeRowSnapshots.readStartScene() ?: return@launch
             val scope = currentStartSceneScope(snapshot.scene.key, display = true) ?: return@launch
@@ -1203,7 +1216,7 @@ class HomeViewModel @Inject constructor(
 
     /** Remember the hero this visit opened on, with its source and current layout identity. */
     private fun rememberStartScene(hero: HomeHeroContent?) {
-        if (plexOnly || jellyfinOnly || embyOnly || hero == null || hero.key == savedStartSceneKey) return
+        if (systemOnly || hero == null || hero.key == savedStartSceneKey) return
         val scene = HomeStartScene.of(hero) ?: return
         saveStartSceneJob?.cancel()
         saveStartSceneJob = viewModelScope.launch {
@@ -1228,10 +1241,11 @@ class HomeViewModel @Inject constructor(
         if (wanted("radio")) loadRadioRows(forceRefresh = refreshing)
         if (wanted("games")) loadGameRows()
         if (wanted("romm")) loadRommRows()
-        if (wanted("mymedia")) loadMyMediaRows()
+        // On its own overview the page load reads them (start → launchLoad).
+        if (wanted("mymedia") && !systemOnly) launchMyMediaRows()
         if (wanted("moonlight")) {
             loadMoonlightRows()
-            if (!plexOnly && !jellyfinOnly && !embyOnly) prefetchMoonlightCatalogs(refreshing)
+            if (!systemOnly) prefetchMoonlightCatalogs(refreshing)
             else moonlightPrefetchJob?.cancel()
         }
         if (wanted("youtube")) loadYouTubeRows(youtubeMode, youtubeAdoptFreshOrder)
@@ -1263,6 +1277,7 @@ class HomeViewModel @Inject constructor(
     /** Runs a library load; until it ends, an empty Home shows loading instead of "no libraries". */
     private fun launchLoad(
         explicitReload: Boolean = false,
+        requiresNetwork: Boolean = true,
         block: suspend kotlinx.coroutines.CoroutineScope.(Deferred<Unit>) -> Unit,
     ) {
         val generation = ++loadGeneration
@@ -1291,7 +1306,7 @@ class HomeViewModel @Inject constructor(
                     coldStartReveal.mediaCacheRestored()
                 }
             }
-            if (!availability.hasNetwork()) {
+            if (requiresNetwork && !availability.hasNetwork()) {
                 cached.await()
                 failOrContinue(HomeUiState.Offline(activeServerName()))
                 return@launch
@@ -1320,15 +1335,15 @@ class HomeViewModel @Inject constructor(
     val browseProviders: List<String>
         get() = homeBrowseProviders(
             appPreferences.isConfigured, appPreferences.isJellyfinConfigured, appPreferences.isEmbyConfigured,
-            plexOnly, jellyfinOnly, embyOnly,
+            plexOnly, jellyfinOnly, embyOnly, myMediaOnly,
         )
 
-    fun reconnectSources(plexOnly: Boolean, jellyfinOnly: Boolean, embyOnly: Boolean): Set<String> = buildSet {
+    fun reconnectSources(plexOnly: Boolean, jellyfinOnly: Boolean, embyOnly: Boolean, myMediaOnly: Boolean = false): Set<String> = buildSet {
         addAll(homeBrowseProviders(
             appPreferences.isConfigured, appPreferences.isJellyfinConfigured, appPreferences.isEmbyConfigured,
-            plexOnly, jellyfinOnly, embyOnly,
+            plexOnly, jellyfinOnly, embyOnly, myMediaOnly,
         ))
-        if (!plexOnly && !jellyfinOnly && !embyOnly) {
+        if (!plexOnly && !jellyfinOnly && !embyOnly && !myMediaOnly) {
             addAll(liveTvRegistry.configured().map { it.source.system })
             // Reconnecting an account can restore its Home shortcuts as well as its own page.
             if (appPreferences.youtubeEnabled && smartTubeEngine.available && appPreferences.homeRows.any {
@@ -1512,9 +1527,9 @@ class HomeViewModel @Inject constructor(
     } ?: context.getString(R.string.home_server_generic_name)
 
     private fun cachedRows(): List<ContentRowData>? {
-        val includePlex = !jellyfinOnly && !embyOnly && (plexOnly || appPreferences.isConfigured)
-        val includeJellyfin = !plexOnly && !embyOnly && appPreferences.isJellyfinConfigured
-        val includeEmby = !plexOnly && !jellyfinOnly && appPreferences.isEmbyConfigured
+        val includePlex = !jellyfinOnly && !embyOnly && !myMediaOnly && (plexOnly || appPreferences.isConfigured)
+        val includeJellyfin = !plexOnly && !embyOnly && !myMediaOnly && appPreferences.isJellyfinConfigured
+        val includeEmby = !plexOnly && !jellyfinOnly && !myMediaOnly && appPreferences.isEmbyConfigured
         if (!includePlex && !includeJellyfin && !includeEmby) return null
         val plexRows = if (includePlex) {
             val sections = mediaRepository.cachedLibrarySections()?.filter { it.type != "photo" }
@@ -1798,7 +1813,7 @@ class HomeViewModel @Inject constructor(
 
     private fun sortCombinedRows(rows: List<ContentRowData>): List<ContentRowData> {
         // Provider landing pages use their own feed order; only Home follows the editor.
-        if (plexOnly || jellyfinOnly || embyOnly) return rows
+        if (systemOnly) return rows
         val order = appPreferences.homeRows.withIndex().associate { indexed ->
             "${indexed.value.system}.${indexed.value.contentKey}" to indexed.index
         }
@@ -2036,7 +2051,7 @@ class HomeViewModel @Inject constructor(
         val order = appPreferences.homeRows.withIndex().associate { indexed ->
             "${indexed.value.system}.${indexed.value.contentKey}" to indexed.index
         }
-        return if (plexOnly || jellyfinOnly || embyOnly) rows else rows.sortedBy { order[homeRowSource(it.id)] ?: Int.MAX_VALUE }
+        return if (systemOnly) rows else rows.sortedBy { order[homeRowSource(it.id)] ?: Int.MAX_VALUE }
     }
 
     /** Channel previews use saved metadata; only the central playback entry verifies a stream. */
@@ -2159,7 +2174,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++photoRowGeneration
         photoJob?.cancel()
         photoRowPending = false
-        val definition = if (plexOnly || jellyfinOnly || embyOnly) null else configuredRow(HomeRowDefinition.SYSTEM_PHOTOS, "recent")
+        val definition = if (systemOnly) null else configuredRow(HomeRowDefinition.SYSTEM_PHOTOS, "recent")
         if (definition == null) { photoRow = null; return }
         photoRowPending = true
         photoJob = viewModelScope.launch {
@@ -2243,7 +2258,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++youtubeRowsGeneration
         youtubeJob?.cancel()
         youtubeRowsPending = false
-        val definitions = if (plexOnly || jellyfinOnly || embyOnly || !appPreferences.youtubeEnabled ||
+        val definitions = if (systemOnly || !appPreferences.youtubeEnabled ||
             !smartTubeEngine.available) emptyList() else appPreferences.homeRows
             .filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_YOUTUBE }
             .distinctBy { it.contentKey }
@@ -2454,7 +2469,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++telegramRowsGeneration
         telegramJob?.cancel()
         telegramRowsPending = false
-        if (plexOnly || jellyfinOnly || embyOnly || !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered || !appPreferences.telegramEnabled ||
+        if (systemOnly || !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered || !appPreferences.telegramEnabled ||
             !telegramRepository.available) {
             telegramRows = emptyList()
             return
@@ -2571,7 +2586,7 @@ class HomeViewModel @Inject constructor(
                 publishRows(retainedHomeRows())
             }
         }
-        if (plexOnly || jellyfinOnly || embyOnly) {
+        if (systemOnly) {
             clearRows()
             return
         }
@@ -2622,28 +2637,34 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    /** My Media's continue, recent and episode rows; reloaded after library changes. */
-    private fun loadMyMediaRows() {
+    /**
+     * My Media's rows on Home and on its own overview, built like a media server's: continue
+     * watching, recently added, the ranked rows, collections and one row per library. Local
+     * database, so no connection or wake; the rows replace the previous "mymedia." ones.
+     */
+    private fun launchMyMediaRows() {
         myMediaRowsJob?.cancel()
-        val definitions = appPreferences.homeRows.filter { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
-        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !myMediaDatabase.exists()) {
-            val changed = myMediaRows.isNotEmpty()
-            myMediaRows = emptyList()
-            if (changed && !_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
-            return
+        // On its own overview the page load (launchLoad) reads them; the collector reloads here.
+        if (systemOnly && !myMediaOnly) return
+        myMediaRowsJob = viewModelScope.launch { loadMyMediaRows() }
+    }
+
+    private suspend fun loadMyMediaRows(): List<ContentRowData> {
+        val repository = myMedia.get()
+        val wanted = myMediaOnly || appPreferences.homeRows.any { it.enabled && it.system == HomeRowDefinition.SYSTEM_MY_MEDIA }
+        val sections = if (!wanted || !myMediaDatabase.exists()) emptyList()
+            else repository.getLibrarySections().getOrNull().orEmpty().filterNot { it.key in appPreferences.myMediaHiddenSectionKeys }
+        if (sections.isEmpty()) {
+            val retained = retainedHomeRows()
+            if (retained.any { it.id.startsWith("${HomeRowDefinition.SYSTEM_MY_MEDIA}.") })
+                publishRows(retained.filterNot { it.id.startsWith("${HomeRowDefinition.SYSTEM_MY_MEDIA}.") })
+            // Nothing else fills this page (its overview, or Home without any server): leave the loading state.
+            else if (_uiState.value !is HomeUiState.Loaded && (myMediaOnly ||
+                    (!appPreferences.isConfigured && !appPreferences.isJellyfinConfigured && !appPreferences.isEmbyConfigured)))
+                publishRows(emptyList())
+            return emptyList()
         }
-        myMediaRowsJob = viewModelScope.launch {
-            val rows = try {
-                myMediaHomeRows(context, definitions, myMedia.get(), HOME_ROW_LIMIT)
-            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) {
-                timber.log.Timber.w(error, "My Media Home rows unavailable")
-                return@launch
-            }
-            if (rows == myMediaRows) return@launch
-            myMediaRows = rows
-            if (!_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
-        }
+        return loadProviderRows(repository, sections, HomeRowDefinition.SYSTEM_MY_MEDIA, MY_MEDIA_HOME_PREVIEW_LIMIT, MY_MEDIA_HOME_RELEASE_PREVIEW_LIMIT)
     }
 
     /** Saved Sunshine titles, never synchronous network discovery or WOL during Home paint. */
@@ -2653,7 +2674,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_MOONLIGHT
         }
-        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() ||
+        if (systemOnly || definitions.isEmpty() ||
             !com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences)) {
             val changed = moonlightRows.isNotEmpty()
             moonlightRows = emptyList()
@@ -2685,7 +2706,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_ROMM
         }
-        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
+        if (systemOnly || definitions.isEmpty() || !appPreferences.isRommConfigured || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
             val changed = rommRows.isNotEmpty()
             rommRows = emptyList()
             if (changed && !_uiState.value.isFailurePage()) publishRows(retainedHomeRows())
@@ -2714,7 +2735,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++radioRowsGeneration
         radioJob?.cancel()
         radioRowsPending = false
-        if (plexOnly || jellyfinOnly || embyOnly || !appPreferences.radioEnabled) {
+        if (systemOnly || !appPreferences.radioEnabled) {
             radioRows = emptyList()
             radioSourceRows.clear()
             return
@@ -2858,7 +2879,7 @@ class HomeViewModel @Inject constructor(
         val generation = ++trailerRowsGeneration
         trailerJob?.cancel()
         trailerRowsPending = false
-        if (plexOnly || jellyfinOnly || embyOnly || !appPreferences.trailersEnabled || !trailerRepository.configured) {
+        if (systemOnly || !appPreferences.trailersEnabled || !trailerRepository.configured) {
             trailerRows = emptyList()
             return
         }
@@ -2946,7 +2967,7 @@ class HomeViewModel @Inject constructor(
         val offlineSystems = homeUnavailableSystems()
         publishRowsInternal(
             withAllContinueRow(applyOverviewStyle(rows), homeHiddenSystems(offlineSystems)),
-            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || myMediaRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty() || xRows.isNotEmpty(),
+            hasRows = rows.isNotEmpty() || radioRows.isNotEmpty() || gameRows.isNotEmpty() || rommRows.isNotEmpty() || moonlightRows.isNotEmpty() || youtubeRows.isNotEmpty() || telegramRows.isNotEmpty() || xRows.isNotEmpty(),
             offlineSystems = offlineSystems,
             immediate = immediate,
         )
@@ -2971,6 +2992,7 @@ class HomeViewModel @Inject constructor(
         val system = when {
             plexOnly -> HomeRowDefinition.SYSTEM_PLEX
             jellyfinOnly -> HomeRowDefinition.SYSTEM_JELLYFIN
+            myMediaOnly -> HomeRowDefinition.SYSTEM_MY_MEDIA
             else -> HomeRowDefinition.SYSTEM_EMBY
         }
         if (mode == appPreferences.overviewViewMode(system)) return
@@ -2985,6 +3007,7 @@ class HomeViewModel @Inject constructor(
             plexOnly -> HomeRowDefinition.SYSTEM_PLEX
             jellyfinOnly -> HomeRowDefinition.SYSTEM_JELLYFIN
             embyOnly -> HomeRowDefinition.SYSTEM_EMBY
+            myMediaOnly -> HomeRowDefinition.SYSTEM_MY_MEDIA
             else -> return null
         }
         return appPreferences.overviewViewMode(system)
@@ -2992,7 +3015,7 @@ class HomeViewModel @Inject constructor(
 
     /** The Home editor's "Continue watching · all systems" row, when enabled (not on a system's own page). */
     private fun allContinueRow(): HomeRowDefinition? =
-        if (plexOnly || jellyfinOnly || embyOnly) null else configuredRow(HomeRowDefinition.SYSTEM_ALL, "continue")
+        if (systemOnly) null else configuredRow(HomeRowDefinition.SYSTEM_ALL, "continue")
 
     /**
      * Adds (or refreshes) the cross-system continue row: every server's in-progress titles in one
@@ -3006,6 +3029,7 @@ class HomeViewModel @Inject constructor(
             HomeRowDefinition.SYSTEM_PLEX to mediaRepository,
             HomeRowDefinition.SYSTEM_JELLYFIN to jellyfinRepository,
             HomeRowDefinition.SYSTEM_EMBY to embyRepository,
+            HomeRowDefinition.SYSTEM_MY_MEDIA to myMedia.get(),
         ).filter { (system, _) -> system in appPreferences.allContinueSystems && homeSystemActive(system) }
         val itemsBySystem = sources.associate { (system, repository) ->
             system to (continueBySystem[system]
@@ -3026,7 +3050,7 @@ class HomeViewModel @Inject constructor(
 
     /** Home visibility is independent of the global connection dialog and its pending siblings. */
     private fun homeUnavailableSystems(): Set<String> {
-        if (plexOnly || jellyfinOnly || embyOnly) return emptySet()
+        if (systemOnly) return emptySet()
         val gate = unreachableServers.current()
         val internet = onlineServices.state.value.unavailableServices(com.ambient.tv.data.browse.ONLINE_SERVICE_KEYS)
         val managed = gate.unreachable + (if (availability.serverOffline("romm")) setOf("romm") else emptySet())
@@ -3047,7 +3071,7 @@ class HomeViewModel @Inject constructor(
      * server's saved shelves: only programme claims depend on the connection ([savedChannel]).
      */
     private fun homeTvHidden(sourceId: String): Boolean {
-        if (plexOnly || jellyfinOnly || embyOnly) return false
+        if (systemOnly) return false
         return sourceId.substringBefore(':') == "tvheadend" && !appPreferences.isTvheadendConfigured
     }
 
@@ -3095,7 +3119,7 @@ class HomeViewModel @Inject constructor(
                 .ifEmpty { launcherRows.filter { it.id.endsWith(".continue") } }
             val recentRows = launcherRows.filter { ".recentlyAdded" in it.id }
             val live = launcherLiveTv(offlineSystems).takeIf { content ->
-                val wantedSources = if (plexOnly || jellyfinOnly || embyOnly) emptyList()
+                val wantedSources = if (systemOnly) emptyList()
                     else liveTvRegistry.configured().filter { repo ->
                         appPreferences.homeRows.any { it.enabled && it.system == repo.source.system &&
                             it.contentKey in setOf("live", "recent_channels") }
@@ -3128,9 +3152,9 @@ class HomeViewModel @Inject constructor(
         val combinedRows = visibleMediaRows.filterNot {
             it.id == PHOTO_ROW_ID || it.id.startsWith("trailers.") || it.id.startsWith("radio.") ||
                 it.id.startsWith("youtube.") || it.id.startsWith("telegram.") || it.id.startsWith("x.") || it.id.startsWith("games.") ||
-                it.id.startsWith("romm.") || it.id.startsWith("moonlight.") || it.id.startsWith("mymedia.") || it.id == HOME_PROGRAMME_REMINDER_ROW
-        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + myMediaRows + youtubeRows + telegramRows + xRows +
-            listOfNotNull(if (!plexOnly && !jellyfinOnly && !embyOnly && programmeReminderStore.homeVisible.value)
+                it.id.startsWith("romm.") || it.id.startsWith("moonlight.") || it.id == HOME_PROGRAMME_REMINDER_ROW
+        } + listOfNotNull(photoRow) + trailerRows + radioRows + gameRows + rommRows + moonlightRows + youtubeRows + telegramRows + xRows +
+            listOfNotNull(if (!systemOnly && programmeReminderStore.homeVisible.value)
                 programmeReminderHomeRow(context, programmeReminderStore.reminders.value) else null)
         val playedRow = trailerPlaybackReturn.source?.takeIf {
             playbackRowEnabled(it) || (it.items.none { item -> homeTrailerVideoId(item.ratingKey) != null ||
@@ -3161,7 +3185,7 @@ class HomeViewModel @Inject constructor(
             item.channel.sourceId in savedTvSourceIds || tvReadStates[item.channel.sourceId] == true
         }.associate { it.channel.sourceId to it.sourceName.ifBlank { it.channel.sourceId.substringBefore(':') } }
         val previous = _uiState.value as? HomeUiState.Loaded
-        val shortcuts = if (plexOnly || jellyfinOnly || embyOnly) emptyList() else appPreferences.homeRows.filter { row ->
+        val shortcuts = if (systemOnly) emptyList() else appPreferences.homeRows.filter { row ->
             row.enabled && row.system !in hiddenSystems && homeSystemActive(row.system) && when (row.system) {
                 HomeRowDefinition.SYSTEM_YOUTUBE ->
                     !youtubeRowsPending && youtubeRows.none { it.id == "youtube.${row.contentKey}" }
@@ -3193,7 +3217,7 @@ class HomeViewModel @Inject constructor(
             (checkNotNull(returnedTvRow.target.rowId) to checkNotNull(returnedTvRow.liveTvSource).let { row ->
                 row.copy(items = row.items.filterNot { homeTvHidden(it.channel.sourceId) }.map(::savedChannel))
             })
-        val homeDefinitions = if (plexOnly || jellyfinOnly || embyOnly) emptyList() else appPreferences.homeRows
+        val homeDefinitions = if (systemOnly) emptyList() else appPreferences.homeRows
         val tvRowSources = tvRows.keys.filter { ':' in it }.associateWith { key -> "${key.substringAfter(':')}.${if (key.startsWith("recent")) "recent_channels" else "live"}" }
         // Every available shelf is published immediately in editor order. A missing shelf
         // must never hold back an unrelated cached or online system.
@@ -3472,7 +3496,7 @@ class HomeViewModel @Inject constructor(
         moonlightReady = com.ambient.tv.moonlight.MoonlightFeature.configured(appPreferences),
         telegramReady = appPreferences.telegramEnabled && telegramRepository.available,
         xReady = xReady(),
-        myMediaReady = myMediaDatabase.exists() && myMedia.get().hasLibraries(),
+        myMediaReady = myMediaOnly || (myMediaDatabase.exists() && myMedia.get().hasLibraries()),
         embyReady = embyOnly || appPreferences.isEmbyConfigured,
         photosReady = photoRepository.hasAnyPhotoSource(),
         trailersReady = appPreferences.trailersEnabled && trailerRepository.configured,
@@ -3483,7 +3507,8 @@ class HomeViewModel @Inject constructor(
         if (!homeSystemActive(system)) return null
         val ownPage = (plexOnly && system == HomeRowDefinition.SYSTEM_PLEX) ||
             (jellyfinOnly && system == HomeRowDefinition.SYSTEM_JELLYFIN) ||
-            (embyOnly && system == HomeRowDefinition.SYSTEM_EMBY)
+            (embyOnly && system == HomeRowDefinition.SYSTEM_EMBY) ||
+            (myMediaOnly && system == HomeRowDefinition.SYSTEM_MY_MEDIA)
         // A system's own page shows every kind of row unless it was switched off for that system.
         if (ownPage && "$system.${homeRowType(contentKey)}" in appPreferences.systemHomeHiddenRows) return null
         val configured = appPreferences.homeRows.firstOrNull {
@@ -3545,6 +3570,8 @@ class HomeViewModel @Inject constructor(
         const val JELLYFIN_HOME_RELEASE_PREVIEW_LIMIT = 32
         const val EMBY_HOME_PREVIEW_LIMIT = 48
         const val EMBY_HOME_RELEASE_PREVIEW_LIMIT = 32
+        const val MY_MEDIA_HOME_PREVIEW_LIMIT = 48
+        const val MY_MEDIA_HOME_RELEASE_PREVIEW_LIMIT = 32
         const val MAX_COLLECTION_ROWS = 6
         /** Parallel Home metadata fetches (section/ranked/hubs) across backends. */
         const val HOME_LIVE_TV_LIMIT = 12

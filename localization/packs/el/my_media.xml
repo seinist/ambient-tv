@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Επεισόδιο %1$d</string>
     <string name="my_media_specials">Ειδικά επεισόδια</string>
     <string name="my_media_season_title">Σεζόν %1$d</string>
-    <string name="my_media_overview_empty">Δεν υπάρχει τίποτα ακόμη. Τα νέα αρχεία εμφανίζονται μετά την επόμενη ενημέρωση.</string>
     <string name="my_media_libraries">Βιβλιοθήκες</string>
     <string name="my_media_add_library">Προσθήκη βιβλιοθήκης</string>
     <string name="my_media_add_folder">Προσθήκη φακέλου</string>

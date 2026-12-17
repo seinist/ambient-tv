@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Tập %1$d</string>
     <string name="my_media_specials">Tập đặc biệt</string>
     <string name="my_media_season_title">Phần %1$d</string>
-    <string name="my_media_overview_empty">Chưa có gì ở đây. Tệp mới sẽ xuất hiện sau lần cập nhật tiếp theo.</string>
     <string name="my_media_libraries">Thư viện</string>
     <string name="my_media_add_library">Thêm thư viện</string>
     <string name="my_media_add_folder">Thêm thư mục</string>

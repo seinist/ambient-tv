@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Эпизод %1$d</string>
     <string name="my_media_specials">Спецвыпуски</string>
     <string name="my_media_season_title">Сезон %1$d</string>
-    <string name="my_media_overview_empty">Здесь пока пусто. Новые файлы появятся после следующего обновления.</string>
     <string name="my_media_libraries">Библиотеки</string>
     <string name="my_media_add_library">Добавить библиотеку</string>
     <string name="my_media_add_folder">Добавить папку</string>

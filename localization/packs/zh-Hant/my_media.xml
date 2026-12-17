@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">第 %1$d 集</string>
     <string name="my_media_specials">特別篇</string>
     <string name="my_media_season_title">第 %1$d 季</string>
-    <string name="my_media_overview_empty">這裡還沒有內容。新檔案會在下次更新後出現。</string>
     <string name="my_media_libraries">媒體庫</string>
     <string name="my_media_add_library">新增媒體庫</string>
     <string name="my_media_add_folder">新增資料夾</string>

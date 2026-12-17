@@ -22,10 +22,10 @@ class MyMediaLibraries @Inject constructor(
         val system = com.ambient.tv.data.local.HomeRowDefinition.SYSTEM_MY_MEDIA
         if (settings.homeRowsOffered || preferences.homeRows.any { it.system == system }) return
         settings.homeRowsOffered = true
-        preferences.homeRows = preferences.homeRows + listOf(
-            com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_CONTINUE),
-            com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = com.ambient.tv.data.local.HomeRowDefinition.MY_MEDIA_RECENT),
-        )
+        // The same four rows a media server brings when it is set up.
+        preferences.homeRows = preferences.homeRows + listOf("continue", "recent", "collections", "libraries").map { key ->
+            com.ambient.tv.data.local.HomeRowDefinition(system = system, contentKey = key)
+        }
     }
 
     suspend fun libraries(): List<Library> = if (!db.exists()) emptyList() else db.read { database -> loadLibraries(database) }

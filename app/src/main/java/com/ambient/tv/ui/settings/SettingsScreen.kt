@@ -1608,6 +1608,7 @@ fun SettingsScreen(
                                     listOf(SettingsCategory.PLEX to HomeRowDefinition.SYSTEM_PLEX,
                                         SettingsCategory.JELLYFIN to HomeRowDefinition.SYSTEM_JELLYFIN,
                                         SettingsCategory.EMBY to HomeRowDefinition.SYSTEM_EMBY,
+                                        SettingsCategory.MY_MEDIA to HomeRowDefinition.SYSTEM_MY_MEDIA,
                                     ).filter { (category, _) -> sourceConfigured(category, uiState) }.forEach { (category, system) ->
                                         TvSettingRow(
                                             title = settingsCategoryTitle(category),
@@ -2429,7 +2430,8 @@ private fun HomeRowAddButtons(
     onCloseGenrePicker: () -> Unit,
 ) {
     val context = LocalContext.current
-    val mediaServers = listOf(HomeRowDefinition.SYSTEM_PLEX, HomeRowDefinition.SYSTEM_JELLYFIN, HomeRowDefinition.SYSTEM_EMBY)
+    // My Media offers the same rows as the servers (ranked rows included), grouped with them.
+    val mediaServers = listOf(HomeRowDefinition.SYSTEM_PLEX, HomeRowDefinition.SYSTEM_JELLYFIN, HomeRowDefinition.SYSTEM_EMBY, HomeRowDefinition.SYSTEM_MY_MEDIA)
     val base = listOf(
         stringResource(R.string.settings_home_source_all_continue) to (HomeRowDefinition.SYSTEM_ALL to "continue"),
         stringResource(R.string.settings_home_source_plex_continue) to (HomeRowDefinition.SYSTEM_PLEX to "continue"),
@@ -2444,9 +2446,9 @@ private fun HomeRowAddButtons(
         stringResource(R.string.settings_home_source_emby_recent) to (HomeRowDefinition.SYSTEM_EMBY to "recent"),
         stringResource(R.string.settings_home_source_emby_collections) to (HomeRowDefinition.SYSTEM_EMBY to "collections"),
         stringResource(R.string.settings_home_source_emby_libraries) to (HomeRowDefinition.SYSTEM_EMBY to "libraries"),
-        stringResource(R.string.home_continue_watching) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_CONTINUE),
-        stringResource(R.string.home_recently_added) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_RECENT),
-        stringResource(R.string.home_recently_added_episodes) to (HomeRowDefinition.SYSTEM_MY_MEDIA to HomeRowDefinition.MY_MEDIA_EPISODES),
+        *listOf("continue", "recent", "collections", "libraries").map { key ->
+            HomeRowDefinition(system = HomeRowDefinition.SYSTEM_MY_MEDIA, contentKey = key).displayTitle(context) to (HomeRowDefinition.SYSTEM_MY_MEDIA to key)
+        }.toTypedArray(),
         *listOf("plex", "jellyfin", "emby").flatMap { system -> listOf("live", "recent_channels").map { key ->
             HomeRowDefinition(system = system, contentKey = key).displayTitle(context) to (system to key)
         } }.toTypedArray(),
@@ -2522,7 +2524,6 @@ private fun HomeRowAddButtons(
     } else {
         // Short per-system groups instead of one mega horizontal row.
         val systemOrder = listOf(HomeRowDefinition.SYSTEM_ALL) + mediaServers + listOf(
-            HomeRowDefinition.SYSTEM_MY_MEDIA,
             HomeRowDefinition.SYSTEM_TVHEADEND,
             HomeRowDefinition.SYSTEM_YOUTUBE,
             HomeRowDefinition.SYSTEM_TELEGRAM,

@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Episodul %1$d</string>
     <string name="my_media_specials">Episoade speciale</string>
     <string name="my_media_season_title">Sezonul %1$d</string>
-    <string name="my_media_overview_empty">Încă nu există nimic aici. Fișierele noi apar după următoarea actualizare.</string>
     <string name="my_media_libraries">Biblioteci</string>
     <string name="my_media_add_library">Adaugă bibliotecă</string>
     <string name="my_media_add_folder">Adaugă folder</string>

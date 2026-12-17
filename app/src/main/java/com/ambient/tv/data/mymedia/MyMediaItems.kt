@@ -119,7 +119,7 @@ internal object MyMediaItemFactory {
             grandparentTitle = null, grandparentRatingKey = null, contentRating = c.str("content_rating"),
             rating = c.dbl("rating"), studio = c.str("studio"), viewCount = play?.playCount ?: 0,
             originallyAvailableAt = c.str("premiered"), addedAt = c.lng("added_at")?.div(1000), lastViewedAt = play?.lastPlayed?.div(1000),
-            logoUrl = resolver.listUrl(art?.get("logo")),
+            logoUrl = resolver.listUrl(art?.get("logo")), collections = setTag(c.lng("set_id"), c.str("set_title")),
         )
     }
 

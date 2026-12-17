@@ -3598,7 +3598,6 @@ private fun AmbientTvApp(
                                             if (route == Destinations.RADIO) navigateTopLevel(route) else navigateToSection(route)
                                         }
                                         HomeRowDefinition.SYSTEM_MOONLIGHT -> navigateSidebar(Destinations.moonlightSection(row.contentKey))
-                                        HomeRowDefinition.SYSTEM_MY_MEDIA -> navigateSidebar(Destinations.MY_MEDIA)
                                         HomeRowDefinition.SYSTEM_TVHEADEND -> navigateToSection(Destinations.liveTvSection(row.contentKey))
                                         else -> if (row.contentKey in setOf("live", "guide", "recordings", "timers")) {
                                             val sourceId = providerNavigationViewModel.uiState.value.liveTvSources
@@ -3657,11 +3656,15 @@ private fun AmbientTvApp(
                     }
                     composable(Destinations.MY_MEDIA) {
                         RestorableSidebarContent {
-                            com.ambient.tv.ui.mymedia.MyMediaScreen(
-                                onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
-                                onOpenSettings = { openSystemSettings("mymedia") },
-                                onBack = ::focusSidebar,
-                            )
+                            com.ambient.tv.ui.navigation.ProviderBrowseContent("mymedia", Destinations.MY_MEDIA, providerNavigationViewModel, ::navigateSidebar) {
+                                com.ambient.tv.ui.mymedia.MyMediaLibraryScreen(
+                                    onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
+                                    onOpenSettings = { openSystemSettings("mymedia") },
+                                    onOpenRelevantSettings = ::openSystemSettings,
+                                    onOpenAppHome = { navigateSidebar(Destinations.HOME) },
+                                    onBack = ::focusSidebar,
+                                )
+                            }
                         }
                     }
                     composable(Destinations.SEARCH) {

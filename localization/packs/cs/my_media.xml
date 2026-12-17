@@ -7,7 +7,6 @@
     <string name="my_media_episode_title">Epizoda %1$d</string>
     <string name="my_media_specials">Speciály</string>
     <string name="my_media_season_title">Řada %1$d</string>
-    <string name="my_media_overview_empty">Zatím tu nic není. Nové soubory se objeví po příští aktualizaci.</string>
     <string name="my_media_libraries">Knihovny</string>
     <string name="my_media_add_library">Přidat knihovnu</string>
     <string name="my_media_add_folder">Přidat složku</string>
