@@ -42,6 +42,8 @@ CARGO_MANIFESTS = {
 # credentials, local config, VCS metadata, native binaries or signing keys.
 EXCLUDED_DIRS = {".git", ".gradle", ".cxx", ".idea", "__pycache__", "target", "obj", "node_modules", "ambient-built"}
 EXCLUDED_SUFFIXES = {".apk", ".aar", ".dex", ".so", ".a", ".o", ".class", ".jks", ".keystore", ".p12", ".pfx", ".key"}
+# Public LLVM snapshot verification key shipped by the untrusted 0.9.0 crate.
+LLVM_SNAPSHOT_PUBLIC_KEY_SHA256 = "88c1936349db1b7798b92cb62fe7d69e0b676b7900f4cb120c1c8ad5ac6b93d6"
 NOTICE = re.compile(r"^(license|licence|copying|notice|copyright|unlicense|authors)([._ -].*|$)", re.I)
 MAX_SOURCE_BYTES = 1_800_000_000
 MAX_SOURCE_FILES = 500_000
@@ -75,10 +77,24 @@ def source_files(root, preserve_vendor=False):
                 item = base / name
                 relative = item.relative_to(root)
                 if (item.is_symlink() or not safe_archive_name(relative.as_posix())
-                        or any(part.lower() in (".git", ".env", ".netrc", "credentials",
+                        or any(part.lower() in (".git", ".env", ".netrc",
                                                "local.properties", "keystore.properties", "private-keys.env",
                                                "gradle.properties.local") for part in relative.parts)
-                        or item.suffix.lower() in (".jks", ".keystore", ".p12", ".pfx", ".key")):
+                        or item.suffix.lower() in (".jks", ".keystore", ".p12", ".pfx")):
+                    raise ValueError(f"Unsafe Cargo vendor input: {relative}")
+                # windows-sys uses this directory for its Win32 API bindings.
+                if name.lower() == "credentials" and not (
+                    item.is_dir() and re.fullmatch(
+                        r"workspace-[0-9]+/vendor/windows-sys-(?:0\.52\.0|0\.61\.2)/"
+                        r"src/Windows/Win32/Security/Credentials", relative.as_posix())
+                ):
+                    raise ValueError(f"Unsafe Cargo vendor input: {relative}")
+                if item.suffix.lower() == ".key" and not (
+                    re.fullmatch(r"workspace-[0-9]+/vendor/untrusted-0\.9\.0/mk/llvm-snapshot\.gpg\.key",
+                                 relative.as_posix())
+                    and item.is_file()
+                    and digest(item) == LLVM_SNAPSHOT_PUBLIC_KEY_SHA256
+                ):
                     raise ValueError(f"Unsafe Cargo vendor input: {relative}")
         else:
             def build_output(name):
