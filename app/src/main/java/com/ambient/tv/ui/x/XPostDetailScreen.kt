@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.x
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,8 @@ import com.ambient.tv.ui.mobile.handheldDetailStacks
 import com.ambient.tv.x.XClip
 import com.ambient.tv.x.XPost
 import com.ambient.tv.x.XRepository
+import com.ambient.tv.x.detailText
+import com.ambient.tv.x.label
 import com.ambient.tv.x.toMediaItem
 import com.ambient.tv.x.xPhotoUrl
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -137,6 +142,8 @@ fun XPostDetailScreen(
                 val image = (clip?.media?.thumbnailUrl ?: selected.media.firstOrNull()?.thumbnailUrl)
                 // A clip playing right now: status and "Open" instead of Play, like SmartTube.
                 val clipItem = remember(clip?.key) { clip?.toMediaItem() }
+                val detailText = remember(selected.id) { selected.detailText() }
+                var textCut by remember(selected.id) { mutableStateOf(false) }
                 val current = clipItem?.let { com.ambient.tv.companion.playbackIndicator(it) }
                 val openCurrent = com.ambient.tv.companion.LocalOpenActivePlayback.current
                 Box(Modifier.fillMaxSize()) {
@@ -184,10 +191,24 @@ fun XPostDetailScreen(
                                 }
                                 if (meta.isNotEmpty()) Text(meta.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                // The post as on x.com: its text, then the quoted post (whose video it may play).
+                                // Cut text is shown whole below, as Monogram shows a post's text.
                                 selected.text.takeIf(String::isNotBlank)?.let {
                                     Text(it.trim(), style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 8, overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { layout -> if (layout.hasVisualOverflow) textCut = true })
                                 }
+                                selected.quoted?.let { quote ->
+                                    XQuotedPost(quote, onCut = { textCut = true })
+                                }
+                                // Videos, channels and Telegram posts linked in the post, openable in the app.
+                                val youtubeLinks = remember(selected.id, detailText) {
+                                    com.ambient.tv.ui.player.playerDetailYouTubeLinks(detailText).take(6)
+                                }
+                                val telegramLinks = remember(selected.id, detailText) {
+                                    com.ambient.tv.ui.player.playerDetailTelegramLinks(detailText)
+                                }
+                                com.ambient.tv.ui.player.DescriptionLinkButtons(youtubeLinks, telegramLinks, lockHorizontal = false)
                                 DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     if (clip != null) {
                                         val photo = clip.media.kind == com.ambient.tv.x.XMediaKind.PHOTO
@@ -213,6 +234,16 @@ fun XPostDetailScreen(
                                     // Subscribe in the app (local), like SmartTube's Subscribe beside Play.
                                     XSubscribeButton(selected.author)
                                 }
+                            }
+                        }
+                        // Below the fold, like SmartTube's chapters: the whole post when the column cut it.
+                        if (textCut && detailText != null) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = deviceDp(46.dp, 16.dp)),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
+                            ) {
+                                Text(stringResource(R.string.monogram_post_text), style = MaterialTheme.typography.titleMedium)
+                                com.ambient.tv.ui.common.PostTextParagraphs(detailText)
                             }
                         }
                     }
@@ -255,6 +286,32 @@ private fun XPostDetailSkeleton() {
                 DetailSkeletonParagraph(lines = 4)
                 DetailSkeletonActions()
             }
+        }
+    }
+}
+
+/**
+ * The quoted post under the text, as x.com shows it: a framed block with its account and text.
+ * [onCut] reports text the block had to shorten (the page then shows the post in full below).
+ */
+@Composable
+private fun XQuotedPost(quote: XPost, onCut: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            quote.author.avatarUrl?.let { url ->
+                ArtworkImage(url, quote.author.name, Modifier.size(20.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            }
+            Text(quote.author.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        quote.text.takeIf(String::isNotBlank)?.let {
+            Text(it.trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 4, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout -> if (layout.hasVisualOverflow) onCut() })
         }
     }
 }

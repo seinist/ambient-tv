@@ -243,7 +243,17 @@ fun PlayerScreen(
                 onPlayNext = onPlayNext,
             )
                 // Outside the engine branch: a renderer switch replaces the engine, not OSD and panel.
-                PublishPlayerDetail(remember(state) { playerDetailForMedia(state) })
+                // An X clip: the details mirror its post page (account, date, post text, quoted post).
+                val detailContext = androidx.compose.ui.platform.LocalContext.current
+                val xPost = remember(state.sourceRatingKey, state.item) {
+                    com.ambient.tv.x.parseXClipKey(state.sourceRatingKey)?.let { (postId, index) ->
+                        com.ambient.tv.ui.x.XAccess.repository(detailContext).cachedPost(postId)?.let { it to index }
+                    }
+                }
+                PublishPlayerDetail(remember(state, xPost) {
+                    xPost?.let { (post, index) -> playerDetailForX(post, index, state.item, state.selectedVersionIndex) }
+                        ?: playerDetailForMedia(state)
+                })
                 PersistentPlayerOverlays()
             }
         }

@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.focusable
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -215,17 +213,7 @@ fun TelegramPostDetailScreen(
                         Text(stringResource(R.string.monogram_post_text),
                             style = MaterialTheme.typography.titleMedium)
                         // Paragraphs are focus stops: D-pad down scrolls through a long post.
-                        fullText.split(Regex("\\n\\s*\\n")).filter(String::isNotBlank).forEach { paragraph ->
-                            var focused by remember { mutableStateOf(false) }
-                            Text(paragraph.trim(), style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(
-                                        if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                                        else androidx.compose.ui.graphics.Color.Transparent,
-                                        RoundedCornerShape(8.dp))
-                                    .onFocusChanged { focused = it.isFocused }
-                                    .focusable())
-                        }
+                        com.ambient.tv.ui.common.PostTextParagraphs(fullText)
                     }
                     // Links to other Telegram posts and channels, openable in Monogram.
                     val telegramLinks = remember(selected.mediaKey, selected.summary) {
