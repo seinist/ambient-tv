@@ -28,10 +28,29 @@ class WideVariantRecipeTest(unittest.TestCase):
             [libretro, "\tinput_poll();\n", "\tinput_poll();\n\tAmbientJoypadFrame ambientFrame(ambientJoypad);\n"],
             [program, "return input_state(libretro_port, libretro_device, libretro_index, libretro_id);",
              "return ambientJoypad.state(input_state, libretro_port, libretro_device, libretro_index, libretro_id);"],
-            ["libco/arm.c", BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW],
-            ["libco/arm.c", BSNES_ARM_INIT_OLD, ""],
-            ["libco/arm.c", BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW],
         ])
+
+    def test_bsnes_hd_libco_fix_follows_thinlto_profiles(self):
+        # libco's ARM32 backend is linked only on armeabi-v7a; the build policy applies the bsnes
+        # ThinLTO fix there instead of demanding linked evidence on every ABI.
+        from core_build_policy import prepare_ndk
+        upstream = "/* head */\n" + BSNES_ARM_SWAP_OLD + "\n" + BSNES_ARM_INIT_OLD + "\n" + BSNES_ARM_CALL_OLD + "\n"
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                jni = root / "bsnes/target-libretro"
+                (jni / "jni").mkdir(parents=True)
+                (jni / "jni/Android.mk").write_text("LOCAL_MODULE := retro\n")
+                (root / "libco").mkdir()
+                (root / "libco/arm.c").write_text(upstream)
+                prepare_ndk(jni, "bsnes_hd_beta", profile)
+                text = (root / "libco/arm.c").read_text()
+                if profile == "baseline":
+                    self.assertEqual(upstream, text)
+                else:
+                    self.assertIn(BSNES_ARM_SWAP_NEW, text)
+                    self.assertIn(BSNES_ARM_CALL_NEW, text)
+                    self.assertNotIn(BSNES_ARM_INIT_OLD, text)
 
     def test_genesis_wide_differs_only_in_renamed_anchors(self):
         parent = PATCHES["genesis_plus_gx"]

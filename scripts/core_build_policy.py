@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, compile_source
 from core_link_evidence import target_commands
-from core_hotpath_patches import prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES
+from core_hotpath_patches import (prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES,
+                                  BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW, BSNES_ARM_INIT_OLD,
+                                  BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW)
 from core_hotpath_remaining import prepare_remaining
 from core_vulkan_frame_contract import prepare_vulkan_frame_contract
 import subprocess
@@ -763,12 +765,13 @@ def prepare_tic80_thinlto(root):
     """TIC-80 appends full -flto to its Clang release flags, after (and over) the profile's ThinLTO."""
     path = root / "CMakeLists.txt"
     source = path.read_text()
-    markers = ('set(CMAKE_C_FLAGS_RELEASE "-flto ${CMAKE_C_FLAGS_RELEASE}")',
-               'set(CMAKE_CXX_FLAGS_RELEASE "-flto ${CMAKE_CXX_FLAGS_RELEASE}")')
+    markers = ('set(CMAKE_C_FLAGS_RELEASE "-O2 -flto ${CMAKE_C_FLAGS_RELEASE}")',
+               'set(CMAKE_CXX_FLAGS_RELEASE "-O2 -flto ${CMAKE_CXX_FLAGS_RELEASE}")')
     if any(source.count(marker) != 1 for marker in markers):
         raise ValueError("TIC-80 Clang LTO anchors changed")
+    # The profile's -O3 (CMAKE_*_FLAGS_RELEASE) still follows the upstream -O2.
     for marker in markers:
-        source = source.replace(marker, marker.replace('"-flto ', '"-flto=thin '))
+        source = source.replace(marker, marker.replace('"-O2 -flto ', '"-O2 -flto=thin '))
     path.write_text(source)
 
 
@@ -925,9 +928,33 @@ def prepare_ndk_optimization(root, core, profile):
         path.write_text(source.replace(marker, "  CFLAGS   := -DNDEBUG -O3 -fno-ident\n  LDFLAGS  += -O3\n"))
 
 
+def prepare_bsnes_hd_libco(root):
+    """bsnes-hd's ARM32 libco: the same ThinLTO-safe code symbol and switch as for bsnes."""
+    path = root.parents[1] / "libco/arm.c"
+    source = path.read_text()
+    source = replace_once(source, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW, "bsnes-hd ARM libco code symbol")
+    source = replace_once(source, BSNES_ARM_INIT_OLD, "", "bsnes-hd ARM libco init")
+    source = replace_once(source, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, "bsnes-hd ARM libco switch")
+    path.write_text(source)
+
+
+def prepare_np2kai_android(root):
+    """NP2kai's Android.mk lost the '$' of its i386 include list (a literal '(' reaches the shell)."""
+    path = root / "jni" / "Android.mk"
+    source = path.read_text()
+    marker = "INCFLAGS += (NP21_INCFLAGS) \\\n"
+    if source.count(marker) != 1:
+        raise ValueError("NP2kai Android include anchor changed")
+    path.write_text(source.replace(marker, "INCFLAGS += $(NP21_INCFLAGS) \\\n"))
+
+
 def prepare_ndk(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
     prepare_ndk_optimization(root, core, profile)
+    if core == "np2kai":
+        prepare_np2kai_android(root)
+    if core == "bsnes_hd_beta" and "-flto=thin" in PROFILES[profile][0]:
+        prepare_bsnes_hd_libco(root)
     if core == "mupen64plus_next_gles3" and "-flto=thin" in PROFILES[profile][0]:
         prepare_mupen_offsets(root)
         return
