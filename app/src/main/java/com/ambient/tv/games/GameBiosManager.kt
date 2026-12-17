@@ -88,23 +88,56 @@ class GameBiosManager @Inject constructor(
         val matches = GameSystems.bios(name)
         if (matches.isEmpty()) throw FileNotFoundException(name)
         access.prepare(source)
-        val target = File(storage.systemDirectory, matches.first().second.file)
-        val digest = runInterruptible {
-            try {
-                GameBiosInstall.installFromSource(target, matches.map { it.second.md5 },
-                    open = { access.open(source, path) }, size = { it.size },
-                    readAt = { media, offset, buffer, count -> media.read(offset, buffer, count) })
-            } finally {
-                // Invalidate even when cancellation races an already committed rename.
-                checked.invalidate(target)
+        val directory = storage.systemDirectory
+        // One plain destination: publish straight there. A name some core keeps in a subfolder
+        // ("np2kai/bios.rom"), or one shared by firmware of different folders, is staged under a
+        // private name first; its checksum then decides where the verified file belongs.
+        val direct = matches.map { it.second.file }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
+            .singleOrNull()?.takeIf { '/' !in it }
+        val staged = File(directory, direct ?: ".bios-import-${java.util.UUID.randomUUID()}.partial")
+        val digest = try {
+            runInterruptible {
+                try {
+                    GameBiosInstall.installFromSource(staged, matches.map { it.second.md5 },
+                        open = { access.open(source, path) }, size = { it.size },
+                        readAt = { media, offset, buffer, count -> media.read(offset, buffer, count) })
+                } finally {
+                    // Invalidate even when cancellation races an already committed rename.
+                    checked.invalidate(staged)
+                }
             }
+        } catch (error: Throwable) {
+            if (direct == null) staged.delete()
+            throw error
+        }
+        val installed = direct ?: try {
+            val chosen = matches.first { it.second.md5.equals(digest, ignoreCase = true) }.second.file
+            val destination = File(directory, chosen)
+            runInterruptible { moveIntoFirmwareFolder(staged, destination) }
+            checked.invalidate(destination)
+            chosen
+        } finally {
+            staged.delete()
         }
         GameBiosImport(
-            file = target.name,
+            file = installed,
             systems = matches.filter { it.second.md5.equals(digest, ignoreCase = true) }
                 .map { it.first.name }.distinct(),
             verified = true,
         )
+    }
+
+    /** A core's firmware subfolder is created on demand; an existing link or file in its place is refused. */
+    private fun moveIntoFirmwareFolder(staged: File, destination: File) {
+        val parent = destination.absoluteFile.parentFile ?: throw java.io.IOException("Missing BIOS directory")
+        if (!Files.isDirectory(parent.toPath(), NOFOLLOW_LINKS)) {
+            if (Files.exists(parent.toPath(), NOFOLLOW_LINKS) || !parent.mkdir())
+                throw java.io.IOException("Unsafe BIOS folder")
+        }
+        if (Files.exists(destination.toPath(), NOFOLLOW_LINKS) && !Files.isRegularFile(destination.toPath(), NOFOLLOW_LINKS))
+            throw java.io.IOException("Unsafe BIOS destination")
+        Files.move(staged.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
     fun remove(bios: GameBios) {

@@ -74,6 +74,10 @@ internal object GameMetadataPlatforms {
         "msx" to platform("Microsoft - MSX", 113, "MSX", "MSX2", "Microsoft MSX"),
         "zxspectrum" to platform("Sinclair - ZX Spectrum", 76, "Sinclair ZX Spectrum", "ZX Spectrum"),
         "cpc" to platform("Amstrad - CPC", 65, "Amstrad CPC"),
+        "pc98" to platform("NEC - PC-98", 208, "NEC PC-98", "PC-98", "NEC PC-9801"),
+        "x68000" to platform("Sharp - X68000", 79, "Sharp X68000", "X68000"),
+        "pc88" to platform("NEC - PC-8001 - PC-8801", 221, "NEC PC-8801", "PC-88"),
+        "pcfx" to platform("NEC - PC-FX", 72, "PC-FX", "NEC PC-FX"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

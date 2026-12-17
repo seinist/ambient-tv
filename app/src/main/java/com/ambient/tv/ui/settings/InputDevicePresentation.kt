@@ -76,7 +76,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
-    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc",
+    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx",
 )
 
 /**
@@ -220,6 +220,10 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "msx" -> "MSX"
         "zxspectrum" -> "ZX Spectrum"
         "cpc" -> "Amstrad CPC"
+        "pc98" -> "PC-98"
+        "x68000" -> "X68000"
+        "pc88" -> "PC-88"
+        "pcfx" -> "PC-FX"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
     return when (systemId) {
@@ -502,6 +506,9 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             key("b", "Fire 1", .73f, .62f, RetroPadButton.B, true),
             key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
         ))
+        // Beetle PC-FX: six buttons I-VI, Run and Select.
+        "pcfx" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "I", b = "II", x = "III", y = "IV") + shoulderPair("V", "VI") + startSelect("Run", "Select"))
         else -> InputArtwork(title, InputArtworkShape.PAD, snesKeys())
     }
 }

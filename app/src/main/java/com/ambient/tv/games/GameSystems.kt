@@ -50,6 +50,15 @@ data class GameCore(
  * has a replacement or runs without), empty = always required, else required for these extensions.
  */
 data class GameBios(val file: String, val md5: String, val description: String, val requiredFor: Set<String>? = null) {
+    init {
+        // At most one subfolder of the system directory, as cores name it ("np2kai/bios.rom").
+        require(file.isNotBlank() && !file.startsWith('/') && file.count { it == '/' } <= 1 &&
+            file.split('/').none { it.isBlank() || it == "." || it == ".." } && '\\' !in file) { "Invalid firmware path: $file" }
+    }
+
+    /** The file name without the core's subfolder. */
+    val name: String get() = file.substringAfterLast('/')
+
     fun requiredFor(extension: String): Boolean = requiredFor != null && (requiredFor.isEmpty() || extension in requiredFor)
 }
 
@@ -437,6 +446,54 @@ object GameSystems {
         GameSystem("cpc", "Amstrad CPC / GX4000", setOf("cdt", "cpr"),
             GameCore("cap32", "Caprice32", "GPL-2.0-or-later", netplay = false, achievements = false),
             shortName = "Amstrad CPC"),
+        // NP2kai's BIOS emulation boots without firmware; the real dumps improve compatibility.
+        GameSystem("pc98", "NEC PC-9801 / PC-9821", setOf("d98", "98d", "fdd", "tfd", "hdi", "thd", "nhd", "hdd", "hdn"),
+            GameCore("np2kai", "Neko Project II Kai", "MIT", netplay = false, achievements = false),
+            bios = listOf(
+                GameBios("np2kai/bios.rom", "cd237e16e7e77c06bb58540e9e9fca68", "PC-98 BIOS"),
+                GameBios("np2kai/FONT.ROM", "38d32748ae49d1815b0614970849fd40", "PC-98 font ROM"),
+                GameBios("np2kai/font.bmp", "7da1e5b7c482d4108d22a5b09631d967", "PC-98 font bitmap"),
+                GameBios("np2kai/itf.rom", "72ea51443070f0e9212bfc9b793ee28e", "PC-98 ITF ROM"),
+                GameBios("np2kai/sound.rom", "524473c1a5a03b17e21d86a0408ff827", "PC-9801-26K sound ROM"),
+                GameBios("np2kai/2608_BD.WAV", "d94546e70f17fd899be8df3544ab6cbb", "YM2608 bass drum"),
+                GameBios("np2kai/2608_SD.WAV", "d71004351c8bbfdad53b18222c061d49", "YM2608 snare drum"),
+                GameBios("np2kai/2608_TOP.WAV", "593cff6597ab9380d822b8f824fd2c28", "YM2608 top cymbal"),
+                GameBios("np2kai/2608_HH.WAV", "08c54a0c1f774a5538a848a6665a34b4", "YM2608 hi-hat"),
+                GameBios("np2kai/2608_TOM.WAV", "96a4ead13f364734f79b0c58af2f0e1f", "YM2608 tom"),
+                GameBios("np2kai/2608_RIM.WAV", "465ea0768b27da404aec45dfc501404b", "YM2608 rim shot"),
+            ),
+            shortName = "PC-98"),
+        // PX68k has no replacement IPL or character ROM.
+        GameSystem("x68000", "Sharp X68000", emptySet(),
+            GameCore("px68k", "PX68k", "PX68k (non-commercial)", freeLicense = false, needsBios = true,
+                netplay = false, achievements = false),
+            bios = listOf(
+                GameBios("keropi/iplrom.dat", "7fd4caabac1d9169e289f0f7bbf71d8e", "X68000 IPL ROM", emptySet()),
+                GameBios("keropi/cgrom.dat", "cb0a5cfcf7247a7eab74bb2716260269", "X68000 character ROM", emptySet()),
+                GameBios("keropi/iplrom30.dat", "f373003710ab4322642f527f567e020a", "X68030 IPL ROM"),
+            ),
+            shortName = "X68000"),
+        // QUASI88 falls back to cisc's PC-8801 pseudo BIOS; the original ROMs run more software.
+        GameSystem("pc88", "NEC PC-8801", setOf("u88"),
+            GameCore("quasi88", "QUASI88", "BSD-3-Clause / MAME (non-commercial)", freeLicense = false,
+                netplay = false, achievements = false),
+            bios = listOf(
+                GameBios("quasi88/n88.rom", "4f984e04a99d56c4cfe36115415d6eb8", "PC-8801 N88-BASIC"),
+                GameBios("quasi88/n88_0.rom", "e28fe3f520bea594350ea8fb00395370", "PC-8801 N88 4th ROM 0"),
+                GameBios("quasi88/n88_1.rom", "a8e298da7ac947669bcb1ff25cee0a83", "PC-8801 N88 4th ROM 1"),
+                GameBios("quasi88/n88_2.rom", "9d03154fd9abfc28c4e6d4dc705e6e23", "PC-8801 N88 4th ROM 2"),
+                GameBios("quasi88/n88_3.rom", "e1791f8154f1cdf22b576a1a365b6e1f", "PC-8801 N88 4th ROM 3"),
+                GameBios("quasi88/n88n.rom", "2ff07b8769367321128e03924af668a0", "PC-8801 N-BASIC"),
+                GameBios("quasi88/disk.rom", "793f86784e5608352a5d7f03f03e0858", "PC-8801 disk ROM"),
+                GameBios("quasi88/n88knj1.rom", "d81c6d5d7ad1a4bbbd6ae22a01257603", "PC-8801 kanji ROM 1"),
+                GameBios("quasi88/n88knj2.rom", "898a3b7b6c3326e8b2069765bca2b944", "PC-8801 kanji ROM 2"),
+                GameBios("quasi88/n88jisho.rom", "2e548679423370262f36cbde38a22789", "PC-8801 dictionary ROM"),
+            ),
+            shortName = "PC-88"),
+        GameSystem("pcfx", "NEC PC-FX", setOf("toc"),
+            GameCore("mednafen_pcfx", "Beetle PC-FX", "GPL-2.0-or-later", needsBios = true, netplay = false),
+            bios = listOf(GameBios("pcfx.rom", "08e36edbea28a017f79f8d4f7ff9b6d7", "PC-FX BIOS", emptySet())),
+            shortName = "PC-FX"),
     )
 
     /** Display order is independent of registration/default-core order. */
@@ -464,16 +521,21 @@ object GameSystems {
         "pak" to setOf("quake", "quake2"),
         "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do", "dos", "amiga"),
         "rvz" to setOf("gamecube", "wii"),
-        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
-        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
+        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx"),
+        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx"),
+        "ccd" to setOf("saturn", "pcfx"),
         "cdi" to setOf("dreamcast", "jaguar"),
         "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom", "dos", "amiga",
-            "atarist", "a800", "msx", "zxspectrum", "cpc") + commodoreIds),
+            "atarist", "a800", "msx", "zxspectrum", "cpc", "x68000", "pc88") + commodoreIds),
         // Home-computer disk and tape images shared by several machines (Amiga stays the default).
         "dsk" to setOf("cpc", "zxspectrum", "msx"),
         "sna" to setOf("cpc", "zxspectrum"),
         "cas" to setOf("msx", "a800"),
-        "fdi" to setOf("amiga", "msx"),
+        "fdi" to setOf("amiga", "msx", "pc98"),
+        // Japanese computer floppy and hard-disk images.
+        "d88" to setOf("pc98", "x68000", "pc88"), "88d" to setOf("pc98", "x68000", "pc88"),
+        "2hd" to setOf("pc98", "x68000"), "hdm" to setOf("pc98", "x68000"), "xdf" to setOf("pc98", "x68000"),
+        "dup" to setOf("pc98", "x68000"), "dim" to setOf("atarist", "x68000"), "hdf" to setOf("amiga", "x68000"),
         "ipf" to setOf("amiga", "atarist", "zxspectrum"),
         "pbp" to setOf("psx", "psp"),
         "ciso" to setOf("gamecube", "wii", "ps2"),
@@ -492,7 +554,7 @@ object GameSystems {
     private val assignedOnlyFormats = mapOf(
         "rom" to setOf("intellivision", "jaguar", "colecovision", "msx", "a800"),
         // Floppy and hard-disk images of a DOS installation (Hatari also mounts VHD hard disks).
-        "img" to setOf("dos"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),
+        "img" to setOf("dos", "x68000"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),
         "com" to setOf("a800"),
         "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "a800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
@@ -657,14 +719,22 @@ object GameSystems {
         "sinclair - zx spectrum +3" to "zxspectrum", "speccy" to "zxspectrum",
         "cpc" to "cpc", "amstrad cpc" to "cpc", "amstrad - cpc" to "cpc", "amstrad" to "cpc",
         "gx4000" to "cpc", "amstrad - gx4000" to "cpc",
+        "pc98" to "pc98", "pc-98" to "pc98", "pc9801" to "pc98", "pc-9801" to "pc98", "pc9821" to "pc98",
+        "pc-9821" to "pc98", "nec pc-98" to "pc98", "nec - pc-98" to "pc98", "np2kai" to "pc98",
+        "x68000" to "x68000", "x68k" to "x68000", "sharp x68000" to "x68000", "sharp - x68000" to "x68000",
+        "pc88" to "pc88", "pc-88" to "pc88", "pc8801" to "pc88", "pc-8801" to "pc88", "nec pc-8801" to "pc88",
+        "nec - pc-8001 - pc-8801" to "pc88", "quasi88" to "pc88",
+        "pcfx" to "pcfx", "pc-fx" to "pcfx", "nec pc-fx" to "pcfx", "nec - pc-fx" to "pcfx",
     )
 
     // Static catalog indices are constructed once. ROM browsing and NAS scans should
     // not rebuild collections proportional to the number of registered cores per file.
     private val systemsById: Map<String, GameSystem> = all.associateBy { it.id }
+    // Keyed by the plain file name: firmware some cores read from a subfolder ("np2kai/bios.rom")
+    // is still recognized as "bios.rom" in the file browser.
     private val biosByName: Map<String, List<Pair<GameSystem, GameBios>>> =
         all.flatMap { system -> system.bios.map { system to it } }
-            .groupBy { it.second.file.lowercase(Locale.ROOT) }
+            .groupBy { it.second.file.substringAfterLast('/').lowercase(Locale.ROOT) }
     val cores: List<GameCore> = all.flatMap { it.cores }.distinctBy { it.id }
     private val coresById: Map<String, GameCore> = cores.associateBy { it.id }
     private val coreReleaseAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")

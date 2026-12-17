@@ -174,7 +174,7 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
         tag = node.tag.removeprefix(f"{{{SVG}}}")
         if tag in {"defs", "metadata", "title", "desc", "style"}:
             return
-        if tag not in {"svg", "g", "path", "polygon"}:
+        if tag not in {"svg", "g", "path", "polygon", "rect"}:
             raise ValueError(f"Unsupported SVG shape: {tag}")
         paint = dict(inherited)
         paint.update({key: value for key, value in node.attrib.items()
@@ -218,6 +218,16 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
             if len(coordinates) < 6 or len(coordinates) % 2:
                 raise ValueError("Invalid polygon")
             data = "M" + " ".join(number(value) for value in coordinates) + "Z"
+        elif tag == "rect":
+            # Square-cornered rectangles become the equivalent closed path.
+            if any(float(node.attrib.get(key, "0")) != 0 for key in ("rx", "ry")):
+                raise ValueError("Rounded rectangles require a different import")
+            x, y = (float(node.attrib.get(key, "0")) for key in ("x", "y"))
+            width, height = (float(node.attrib[key]) for key in ("width", "height"))
+            if not all(math.isfinite(value) for value in (x, y, width, height)) or width < 0 or height < 0:
+                raise ValueError("Invalid rectangle")
+            data = (f"M{number(x)},{number(y)}H{number(x + width)}V{number(y + height)}"
+                    f"H{number(x)}Z")
         else:
             data = node.attrib["d"].strip()
         fill_rule = paint.get("fill-rule", "nonzero")

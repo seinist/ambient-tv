@@ -1,6 +1,6 @@
 # Game system icons
 
-The 38 SVG files in `monochrome/` are unmodified source artwork from the
+The 42 SVG files in `monochrome/` are unmodified source artwork from the
 **RetroArch Assets XMB Monochrome** theme. `manifest.json` records the original
 path, SHA-256 digest and generated Android resource for every imported icon.
 

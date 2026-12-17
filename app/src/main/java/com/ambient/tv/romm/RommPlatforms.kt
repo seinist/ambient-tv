@@ -62,6 +62,10 @@ object RommPlatforms {
         map("msx", "msx", "msx1", "msx2", "msx2plus", "msx-2")
         map("zxspectrum", "zxs", "zx-spectrum", "zxspectrum", "sinclair-zx-spectrum")
         map("cpc", "acpc", "amstrad-cpc", "cpc", "amstrad-gx4000")
+        map("pc98", "pc-9800-series", "pc98", "pc-98", "pc9800")
+        map("x68000", "sharp-x68000", "x68000")
+        map("pc88", "pc-8800-series", "pc88", "pc-88", "pc8800")
+        map("pcfx", "pc-fx", "pcfx")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */

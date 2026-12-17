@@ -596,6 +596,39 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "px68k",
+      "repo": "https://github.com/libretro/px68k-libretro",
+      "commit": "d61c37ba7d744137642d0f871fd2296ac3337527",
+      "build": "ndk",
+      "jni": "libretro",
+      "extended": true
+    },
+    {
+      "core": "quasi88",
+      "repo": "https://github.com/libretro/quasi88-libretro",
+      "commit": "f1a4c794db12206c8b399e95b3a4285ca3a05443",
+      "build": "ndk",
+      "jni": "src/LIBRETRO",
+      "extended": true
+    },
+    {
+      "core": "mednafen_pcfx",
+      "repo": "https://github.com/libretro/beetle-pcfx-libretro",
+      "commit": "c1650bad5fbdcc3c3ccd45e29e3983e1ccf16cff",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "np2kai",
+      "repo": "https://github.com/AZO234/NP2kai",
+      "commit": "5939e0c6d5985c4c08fc70f289a83290e5d3e6f7",
+      "build": "ndk",
+      "jni": ".",
+      "update_ref": "refs/heads/wx_alpha",
+      "extended": true
     }
   ]
 }
