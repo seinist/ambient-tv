@@ -2,15 +2,35 @@
 
 #define WAVES 8.0
 
+// Ambient TV: audio parameters are identical across the full-screen triangle.
+// Keep the fragment path for older hosts and drivers that cannot link the fast path.
+mat3 waveLevels() {
+    mat3 values;
+    for (int k = 0; k < 9; k++)
+        values[k / 3][k % 3] = texture(iChannel0, vec2(float(k) / WAVES, 0.0)).x * 7.0;
+    return values;
+}
+
+#ifdef AMBIENT_VERTEX
+flat out mat3 levels;
+void ambientPrepare() { levels = waveLevels(); }
+#else
+#ifdef AMBIENT_PREPARED
+flat in mat3 levels;
+#endif
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
+#ifndef AMBIENT_PREPARED
+    mat3 levels = waveLevels();
+#endif
     vec2 uv = -1.0 + 2.0 * fragCoord.xy / iResolution.xy;
 
     float time = iTime * 1.0;
-    
+
     vec3 color = vec3(0.0);
 
-    for (float i=0.0; i<WAVES + 1.0; i++) {
-	float freq = texture(iChannel0, vec2(i / WAVES, 0.0)).x * 7.0;
+    for (int k=0; k<9; k++) {
+        float i = float(k);
+	float freq = levels[k / 3][k % 3];
 
 	vec2 p = vec2(uv);
 
@@ -22,3 +42,5 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
 
     fragColor = vec4(color, 1.0);
 }
+
+#endif

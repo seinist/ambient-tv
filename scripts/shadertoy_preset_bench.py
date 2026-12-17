@@ -18,11 +18,7 @@ import numpy as np
 from PIL import Image
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = f"{REPO}/app/src/main/assets/visualizer/shadertoy"
-KT = open(f"{REPO}/app/src/main/java/com/ambient/tv/ui/common/shadertoy/ShadertoyProgram.kt").read()
-def kconst(name):
-    return re.search(rf'const val {name} = """(.*?)"""', KT, re.S).group(1)
-HEADER, FOOTER = kconst("IMAGE_HEADER"), kconst("IMAGE_FOOTER")
-VERTEX = kconst("VERTEX")
+from check_shadertoy_presets import stage_sources
 c = ctypes
 egl = c.CDLL("libEGL.so.1"); gl = c.CDLL("libGLESv2.so.2")
 egl.eglGetProcAddress.restype = c.c_void_p
@@ -57,10 +53,11 @@ def compile_shader(kind, src):
         raise RuntimeError(buf.value.decode()[:500])
     return s
 
-def program(code):
+def program(code, optimized=True):
+    vertex, fragment = stage_sources(code, optimized)
     p = gl.glCreateProgram()
-    gl.glAttachShader(p, compile_shader(GL_VERTEX_SHADER, VERTEX))
-    gl.glAttachShader(p, compile_shader(GL_FRAGMENT_SHADER, HEADER + "\n" + code + "\n" + FOOTER))
+    gl.glAttachShader(p, compile_shader(GL_VERTEX_SHADER, vertex))
+    gl.glAttachShader(p, compile_shader(GL_FRAGMENT_SHADER, fragment))
     gl.glLinkProgram(p); ok = c.c_int(); gl.glGetProgramiv(p, 0x8B82, c.byref(ok))
     if not ok.value: raise RuntimeError("link")
     return p
@@ -96,10 +93,10 @@ def image(path):
     return _tex_cache[path]
 
 class Preset:
-    def __init__(self, entry, code=None):
+    def __init__(self, entry, code=None, optimized=True):
         self.entry = entry
         self.code = code if code is not None else open(f"{ROOT}/{entry['shader']}").read()
-        self.prog = program(self.code)
+        self.prog = program(self.code, optimized)
         self.audio = texture(512, 2, audio_bytes(0), 0x1903, 0x8229)
     def draw(self, t, w, h, frame=0):
         gl.glBindFramebuffer(0x8D40, target(w, h)); gl.glViewport(0, 0, w, h)
@@ -171,6 +168,12 @@ def main():
             continue
         preset = Preset(entry)
         frames = np.stack([preset.pixels(t) for t in TIMES])
+        if "#ifdef AMBIENT_VERTEX" in preset.code:
+            fallback = Preset(entry, optimized=False)
+            baseline = np.stack([fallback.pixels(t) for t in TIMES])
+            error = np.abs(frames.astype(np.int32) - baseline).max()
+            if error > 1:
+                raise RuntimeError(f"{entry['id']}: vertex vs fragment deviation {error}/255")
         cost = preset.cost()
         if args.command == "record":
             np.save(os.path.join(folder, entry["id"] + ".npy"), frames)

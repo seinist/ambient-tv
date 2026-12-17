@@ -18,28 +18,28 @@ const float DEG_TO_RAD = PI / 180.0;
 // -4/9(r/R)^6 + (17/9)(r/R)^4 - (22/9)(r/R)^2 + 1.0
 float field( vec2 p, vec2 center, float r ) {
     float d = length( p - center ) / r;
-    
+
     float t   = d  * d;
     float tt  = t  * d;
     float ttt = tt * d;
-    
+
     float v =
 	( - 10.0 / 9.0 ) * ttt +
 	(  17.0 / 9.0 ) * tt +
 	( -22.0 / 9.0 ) * t +
 	1.0;
-    
+
     return clamp( v, 0.0, 1.0 );
 }
 
 vec2 Kaleidoscope( vec2 uv, float n, float bias ) {
     float angle = PI / n;
-    
+
     float r = length( uv*.5 );
     float a = atan( uv.y, uv.x ) / angle;
-    
+
     a = mix( fract( a ), 1.0 - fract( a ), mod( floor( a ), 2.0 ) ) * angle;
-    
+
     return vec2( cos( a ), sin( a ) ) * r;
 }
 
@@ -47,12 +47,12 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
     vec2 ratio = iResolution.xy / min( iResolution.x, iResolution.y );
     vec2 uv = ( fragCoord.xy * 2.0 - iResolution.xy ) / min( iResolution.x, iResolution.y );
-    
+
     // --- Kaleidoscope ---
-    uv = mix( uv, Kaleidoscope( uv, NUM_SIDES, iChannelTime[1]*10. ), USE_KALEIDOSCOPE ); 
-    
+    uv = mix( uv, Kaleidoscope( uv, NUM_SIDES, iChannelTime[1]*10. ), USE_KALEIDOSCOPE );
+
     uv *= ZOOM_FACTOR+(BASS_INTENSITY)* (texture(iChannel1, vec2(.01,0)).r);
-    
+
     vec3 final_color = vec3( 0.0 );
     float final_density = 0.0;
     // Ambient TV (ARM): the loudness under this pixel's column is the same for every particle,
@@ -70,11 +70,15 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 	// center
 	vec2 pos = fract( noise.xy + iChannelTime[1] * vel * 0.2 );
 
+        // Ambient TV: reject particles beyond the maximum radius before the dependent audio read.
+        vec2 center = (pos * 2.0 - 1.0) * ratio;
+        vec2 delta = uv - center;
+        if (dot(delta, delta) > REACT_INTENSITY * REACT_INTENSITY) continue;
 	//sound loudness to intensity
-	float intensity = texture(iChannel1, vec2(pos.y,0)).r;
+	float intensity = textureLod(iChannel1, vec2(pos.y,0), 0.0).r;
 
 	// remap to screen
-	pos = ( pos * 2.0 - 1.0 ) * ratio;
+	pos = center;
 
 	// radius
 	float radius = clamp( noise.w, 0.3, 0.8 );

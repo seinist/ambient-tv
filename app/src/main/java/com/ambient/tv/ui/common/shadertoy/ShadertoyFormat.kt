@@ -80,7 +80,8 @@ object ShadertoyFormat {
                 else -> null
             }
         }
-        return ShadertoyProgramSpec("", listOf(ShadertoyPass(ShadertoyPass.IMAGE, code, inputs)))
+        return ShadertoyProgramSpec("", listOf(ShadertoyPass(ShadertoyPass.IMAGE, code, inputs)),
+            prepareAudio = "#ifdef AMBIENT_VERTEX" in code)
     }
 
     // ---- Shadertoy.com API ----

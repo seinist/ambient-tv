@@ -10,12 +10,14 @@ vec3 hsv2rgb(vec3 c){
     vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
     return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
 }
-	
+
 void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
-    
+
     vec2 p=(fragCoord.xy-.5*iResolution.xy)/min(iResolution.x,iResolution.y);
+    // Ambient TV: the inner disc is completely opaque and hides all 40 lights.
+    if (dot(p,p) <= 0.26*0.26) { fragColor = vec4(0.,0.,0.,1.); return; }
     vec3 c=vec3(0,0,0.1); //background color
-	
+
     // Ambient TV (ARM): the dot positions follow by rotation instead of a sine and cosine per
     // dot and pixel, and 1/length is one inverse square root. Same picture.
     const float step = 2.*3.14/dots;
@@ -38,9 +40,9 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
 	o = vec2(o.x*r.x - o.y*r.y, o.x*r.y + o.y*r.x);
     }
 
-    //black circle overlay	   
-    float dist = distance(p , vec2(0));  
+    //black circle overlay
+    float dist = distance(p , vec2(0));
     c = c * smoothstep(0.26, 0.28, dist);
-     
+
     fragColor = vec4(c,1);
 }

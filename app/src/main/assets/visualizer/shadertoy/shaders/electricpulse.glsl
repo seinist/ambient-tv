@@ -5,11 +5,9 @@ Electric pulse by: uNiversal - 27th May, 2015
 Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported License.
 */
 
-void mainImage( out vec4 fragColor, in vec2 fragCoord )
-{
-    vec2 tuv = fragCoord.xy / iResolution.xy;
-    vec2 uv = fragCoord.xy / iResolution.yy-vec2(0.9,0.5);
-
+// Ambient TV: audio parameters are identical across the full-screen triangle.
+// Keep the fragment path for older hosts and drivers that cannot link the fast path.
+vec4 pulseData() {
     float acc = .0;
     float best = .0;
     float best_acc = .0;
@@ -33,8 +31,26 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     colorize = normalize(colorize);
 
-    float offset = best;
+    return vec4(colorize, best);
+}
 
+#ifdef AMBIENT_VERTEX
+flat out vec4 pulse;
+void ambientPrepare() { pulse = pulseData(); }
+#else
+#ifdef AMBIENT_PREPARED
+flat in vec4 pulse;
+#endif
+void mainImage( out vec4 fragColor, in vec2 fragCoord )
+{
+#ifndef AMBIENT_PREPARED
+    vec4 pulse = pulseData();
+#endif
+    vec2 tuv = fragCoord.xy / iResolution.xy;
+    vec2 uv = fragCoord.xy / iResolution.yy-vec2(0.9,0.5);
+
+    vec3 colorize = pulse.rgb;
+    float offset = pulse.w;
     float osc = texture(iChannel0,vec2(offset+tuv.x*.4 +.1,1.0)).x-.5;
     osc += texture(iChannel0,vec2(offset+tuv.x*.4 -.01,2.0)).x-.5;
     osc += texture(iChannel0,vec2(offset+tuv.x*.4 +.01,5.0)).x-.5;
@@ -47,14 +63,12 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     color += colorize*vec3((power*.9+.1)*0.02/(abs((power*1.4+.5)*osc-uv.y)));
     color += colorize*.2*((.9-power)*.5+.1);
 
-    vec2 buv = uv*(1.0+power*power*power*.2);
-    buv += vec2(pow(power,12.0)*5.1,iTime*.5);
-    
-    color +=
-    color -= length(uv)*1.1;
+    color = 2.0 * (color - length(uv)*1.1);
 
     color += texture(iChannel0,fragCoord.xy/256.0).xyz*.01;
     color = pow(max(vec3(.05),color),vec3(1.5));
 
     fragColor = vec4(color,0.5);
 }
+
+#endif

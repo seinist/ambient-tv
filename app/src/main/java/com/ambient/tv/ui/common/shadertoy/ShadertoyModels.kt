@@ -44,6 +44,8 @@ data class ShadertoyPass(
 data class ShadertoyProgramSpec(
     val common: String,
     val passes: List<ShadertoyPass>,
+    /** Only the shipped collection may opt into the shared audio calculation in the vertex stage. */
+    val prepareAudio: Boolean = false,
 ) {
     init {
         require(passes.isNotEmpty() && passes.last().buffer == ShadertoyPass.IMAGE) { "The image pass comes last" }

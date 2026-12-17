@@ -23,6 +23,21 @@ class ShadertoyPresetsTest(unittest.TestCase):
     def test_shipped_presets_are_valid(self):
         self.assertGreaterEqual(len(check.validate_list()), 29)
 
+    def test_audio_preparation_and_fragment_fallback(self):
+        for preset in check.validate_list():
+            code = (check.PRESETS / preset["shader"]).read_text()
+            vs, fs = check.stage_sources(code)
+            plain_vs, plain_fs = check.stage_sources(code, optimized=False)
+            self.assertNotIn("#define AMBIENT_VERTEX", plain_vs)
+            self.assertNotIn("#define AMBIENT_PREPARED", plain_fs)
+            if "#ifdef AMBIENT_VERTEX" in code:
+                self.assertIn("#define AMBIENT_VERTEX 1", vs)
+                self.assertIn("#define AMBIENT_PREPARED 1", fs)
+                self.assertEqual(1, vs.count("#version"))
+                self.assertNotIn("out vec4 ambientFragColor;", vs)
+            else:
+                self.assertEqual((plain_vs, plain_fs), (vs, fs))
+
     def test_valid_list(self):
         with tempfile.TemporaryDirectory() as root:
             presets = check.validate_list(self.make(root, [self.preset()], {"shaders/a.glsl": b"x"}))

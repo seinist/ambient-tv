@@ -105,7 +105,7 @@
       ],
       "shadertoy": "Xsf3WB",
       "license": "CC BY-NC-SA 3.0",
-      "load": 3
+      "load": 2
     },
     {
       "id": "circuits",
@@ -195,7 +195,7 @@
       ],
       "shadertoy": "llj3WV",
       "license": "CC BY-NC-SA 3.0",
-      "load": 3
+      "load": 1
     },
     {
       "id": "fractalland",
@@ -435,7 +435,7 @@
       ],
       "shadertoy": "4ljGD1",
       "license": "CC BY-NC-SA 3.0",
-      "load": 2
+      "load": 1
     }
   ],
   "loadNote": "load 1-4: relative GPU cost per pixel (scripts/shadertoy_preset_bench.py); Auto starts lighter presets at more lines"

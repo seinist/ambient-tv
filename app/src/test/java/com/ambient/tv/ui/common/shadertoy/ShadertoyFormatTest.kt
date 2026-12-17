@@ -15,6 +15,13 @@ class ShadertoyFormatTest {
     fun `shipped collection reads with audio and texture channels`() {
         val presets = ShadertoyFormat.builtIns(asset("presets.json").readText())
         assertEquals(29, presets.size)
+        val prepared = presets.filter { ShadertoyFormat.builtInSpec(it, asset(it.shader).readText()).prepareAudio }
+        assertEquals(setOf("kodi:electricpulse", "kodi:circlewave", "kodi:wavesremix", "kodi:soundsinuswave"),
+            prepared.map { it.preset.key }.toSet())
+        val downloaded = ShadertoyFormat.apiShader(
+            """{"info":{"id":"Xy1234"},"renderpass":[{"type":"image","code":"// #ifdef AMBIENT_VERTEX"}]}""",
+        )
+        assertFalse(downloaded.spec.prepareAudio)
         presets.forEach { entry ->
             assertTrue(entry.preset.key.startsWith(ShadertoyPreset.BUILT_IN_PREFIX))
             assertTrue(entry.preset.load in 1..4)

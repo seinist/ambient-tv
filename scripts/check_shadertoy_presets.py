@@ -71,20 +71,35 @@ def validate_list(root=PRESETS):
     return data["presets"]
 
 
+def stage_sources(code, optimized=True):
+    """Match ShadertoyProgram.create, including its legacy fragment-only fallback."""
+    header, footer = renderer_source("IMAGE_HEADER"), renderer_source("IMAGE_FOOTER")
+    vertex = renderer_source("VERTEX")
+    if optimized and "#ifdef AMBIENT_VERTEX" in code:
+        vertex = (header.split("out vec4 ambientFragColor;")[0] + "#define AMBIENT_VERTEX 1\n" +
+                  code + "\n" + vertex.split("\n", 1)[1])
+        header += "#define AMBIENT_PREPARED 1\n"
+    return vertex, header + "\n" + code + "\n" + footer
+
+
 def compile_all(presets, root=PRESETS):
     validator = shutil.which("glslangValidator")
     if not validator:
         print("glslangValidator not installed: skipped GLSL compilation")
         return 0
-    header, footer = renderer_source("IMAGE_HEADER"), renderer_source("IMAGE_FOOTER")
     failed = []
     with tempfile.TemporaryDirectory() as work:
+        vertex = Path(work) / "preset.vert"
+        fragment = Path(work) / "preset.frag"
         for preset in presets:
-            source = Path(work) / f"{preset['id']}.frag"
-            source.write_text(header + "\n" + (root / preset["shader"]).read_text() + "\n" + footer)
-            result = subprocess.run([validator, "-S", "frag", str(source)], capture_output=True, text=True)
-            if result.returncode != 0:
-                failed.append(f"{preset['id']}: {result.stdout.strip().splitlines()[:3]}")
+            code = (root / preset["shader"]).read_text()
+            for optimized in ([True, False] if "#ifdef AMBIENT_VERTEX" in code else [False]):
+                vs, fs = stage_sources(code, optimized)
+                vertex.write_text(vs)
+                fragment.write_text(fs)
+                result = subprocess.run([validator, "-l", str(vertex), str(fragment)], capture_output=True, text=True)
+                if result.returncode != 0:
+                    failed.append(f"{preset['id']} (optimized={optimized}): {result.stdout.strip().splitlines()[-8:]}")
     if failed:
         raise ValueError("GLSL ES 3.00 compile errors:\n" + "\n".join(failed))
     return len(presets)

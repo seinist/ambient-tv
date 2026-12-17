@@ -298,6 +298,9 @@ void main(void) {
 
         private const val VERTEX = """#version 300 es
 void main(void) {
+#ifdef AMBIENT_VERTEX
+    ambientPrepare();
+#endif
     vec2 position = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
     gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
 }
@@ -341,7 +344,18 @@ void main(void) {
             try {
                 for (pass in spec.passes) {
                     val footer = if (pass.buffer == ShadertoyPass.IMAGE) IMAGE_FOOTER else BUFFER_FOOTER
-                    val program = link(IMAGE_HEADER + spec.common + "\n" + pass.code + "\n" + footer)
+                    val body = spec.common + "\n" + pass.code + "\n" + footer
+                    // A few presets scan the same audio bins for every pixel. Evaluate these
+                    // once per triangle vertex, then broadcast flat values without an extra pass.
+                    val program = if (spec.prepareAudio) {
+                        val vertex = IMAGE_HEADER.substringBefore("out vec4 ambientFragColor;") +
+                            "#define AMBIENT_VERTEX 1\n" + pass.code + "\n" + VERTEX.substringAfter('\n')
+                        try {
+                            link(IMAGE_HEADER + "#define AMBIENT_PREPARED 1\n" + body, vertex)
+                        } catch (_: ShadertoyCompileException) {
+                            link(IMAGE_HEADER + body)
+                        }
+                    } else link(IMAGE_HEADER + body)
                     programs += CompiledPass(pass, program, Uniforms(program))
                 }
                 spec.passes.flatMap { it.inputs }.filterIsInstance<ShadertoyInput.Image>().distinct().forEach { input ->
@@ -370,8 +384,8 @@ void main(void) {
             }
         }
 
-        private fun link(fragmentSource: String): Int {
-            val vertex = compile(GLES30.GL_VERTEX_SHADER, VERTEX)
+        private fun link(fragmentSource: String, vertexSource: String = VERTEX): Int {
+            val vertex = compile(GLES30.GL_VERTEX_SHADER, vertexSource)
             val fragment = try {
                 compile(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
             } catch (error: Throwable) {
