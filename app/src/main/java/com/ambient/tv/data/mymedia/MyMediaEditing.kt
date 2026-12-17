@@ -122,13 +122,10 @@ class MyMediaEditing @Inject constructor(
         db.write { it.update(type, values("match_state" to MatchState.IGNORED.key, "match_source" to MatchSource.MANUAL.key), "id=?", args(id)) }
     }
 
-    /** "Search again": back to waiting; the next scraper run looks it up. */
+    /** Retry only this title even if automatic lookups are disabled. */
     suspend fun searchAgain(key: String): Result<Unit> = suspendResult {
         val (type, id) = owner(key)
-        db.write {
-            it.update(type, values("match_state" to MatchState.PENDING.key, "match_source" to MatchSource.FILENAME.key, "scraped_at" to null,
-                "next_scrape_at" to null, "scrape_attempts" to 0), "id=?", args(id))
-        }
+        scraper.retry(type, id)
     }
 
     /** "Refresh metadata": TMDB again for a recognized entry, keeping locked fields and chosen pictures. */

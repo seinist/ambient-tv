@@ -230,10 +230,8 @@ class MyMediaSettingsViewModel @Inject constructor(
             // Albums MusicBrainz did not know are asked again.
             db.execSQL("UPDATE album SET mbid=NULL WHERE mbid=''")
         }
-        work.scrapeNow()
+        work.scrapeNow(reloadMetadata = true)
     }
-
-    fun scrapeNow() = work.scrapeNow()
 
     // ---- not recognized ------------------------------------------------------------------------
 
@@ -263,22 +261,29 @@ class MyMediaSettingsViewModel @Inject constructor(
     }
 
     fun applyMatch(key: String, match: MetadataMatch, libraryId: Long) = viewModelScope.launch {
-        editing.applyMatch(key, match).onFailure { error -> mutable.update { it.copy(error = errorText(error)) } }
+        clearMatches()
+        editing.applyMatch(key, match).onFailure { error ->
+            mutable.update { it.copy(error = errorText(error)) }
+            return@launch
+        }
         repository.invalidateCaches()
         loadUnrecognized(libraryId)
         work.scrapeNow()
     }
 
     fun ignore(key: String, libraryId: Long) = viewModelScope.launch {
-        editing.ignore(key)
+        clearMatches()
+        editing.ignore(key).onFailure { error -> mutable.update { it.copy(error = errorText(error)) } }
         repository.invalidateCaches()
         loadUnrecognized(libraryId)
     }
 
     fun searchAgain(key: String, libraryId: Long) = viewModelScope.launch {
+        clearMatches()
         editing.searchAgain(key)
+            .onFailure { error -> mutable.update { it.copy(error = errorText(error)) } }
+            .onSuccess { repository.invalidateCaches() }
         loadUnrecognized(libraryId)
-        work.scrapeNow()
     }
 
     fun clearMatches() {

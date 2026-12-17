@@ -9,6 +9,7 @@ import com.ambient.tv.data.mymedia.maintenance.MetadataChecker
 import com.ambient.tv.data.mymedia.scan.MyMediaScanner
 import com.ambient.tv.data.mymedia.scrape.MyMediaScraper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -68,7 +69,22 @@ class MyMediaWork @Inject constructor(
         val running: Boolean get() = phase != Phase.IDLE
     }
 
-    private data class Request(val libraryIds: Set<Long>?, val rootIds: Set<Long>?, val manual: Boolean)
+    internal data class Request(
+        val libraryIds: Set<Long>?,
+        val rootIds: Set<Long>?,
+        val manual: Boolean,
+        val reloadMetadata: Boolean = false,
+    ) {
+        fun merge(other: Request): Request {
+            require(manual == other.manual)
+            val all = (libraryIds == null && rootIds == null) || (other.libraryIds == null && other.rootIds == null)
+            return Request(
+                if (all) null else libraryIds.orEmpty() + other.libraryIds.orEmpty(),
+                if (all) null else rootIds.orEmpty() + other.rootIds.orEmpty(),
+                manual, reloadMetadata || other.reloadMetadata,
+            )
+        }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutable = MutableStateFlow(State())
@@ -90,8 +106,9 @@ class MyMediaWork @Inject constructor(
         startService()
     }
 
-    /** Scraper and pictures only, e.g. after a TMDB key was entered or "Search again". */
-    fun scrapeNow() = enqueue(Request(emptySet(), emptySet(), manual = true))
+    /** Only an explicit reload overrides the automatic lookup preference. */
+    fun scrapeNow(reloadMetadata: Boolean = false) =
+        enqueue(Request(emptySet(), emptySet(), manual = true, reloadMetadata = reloadMetadata))
 
     fun cancel() {
         synchronized(queue) {
@@ -149,17 +166,10 @@ class MyMediaWork @Inject constructor(
             val waiting = queue.firstOrNull { it.manual == request.manual }
             if (waiting != null) {
                 queue.remove(waiting)
-                queue.addLast(merge(waiting, request))
+                queue.addLast(waiting.merge(request))
             } else queue.addLast(request)
             startWorkerLocked()
         }
-    }
-
-    /** Both ids null means "everything"; otherwise the libraries and folders of both requests. */
-    private fun merge(a: Request, b: Request): Request {
-        fun all(r: Request) = r.libraryIds == null && r.rootIds == null
-        return if (all(a) || all(b)) Request(null, null, a.manual)
-        else Request(a.libraryIds.orEmpty() + b.libraryIds.orEmpty(), a.rootIds.orEmpty() + b.rootIds.orEmpty(), a.manual)
     }
 
     /** A single owner, also when cancel and enqueue race or cancellation precedes dispatch. */
@@ -216,15 +226,17 @@ class MyMediaWork @Inject constructor(
     /** Playback can begin during any phase. Stop the child and retry after playback. The
      * probe also covers NFO, music and picture reads, which prepare their source again. */
     private suspend fun runAutomatic(request: Request): Unit = coroutineScope {
+        val interruptedByPlayback = AtomicBoolean()
         val task = launch(PlaybackAccessProbe, start = CoroutineStart.LAZY) { run(request) }
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             BackgroundPlaybackSession.snapshot.first { it.active }
+            interruptedByPlayback.set(true)
             task.cancel()
         }
         try {
             task.start()
             task.join()
-            if (task.isCancelled) {
+            if (task.isCancelled && interruptedByPlayback.get()) {
                 val owner = currentCoroutineContext()
                 synchronized(queue) {
                     owner.ensureActive()
@@ -261,7 +273,7 @@ class MyMediaWork @Inject constructor(
         mutable.update { it.copy(lastSummary = summary, skipped = skipped) }
 
         var outcome: MyMediaScraper.Outcome? = null
-        if (settings.autoScrape && scraper.available) {
+        if ((request.reloadMetadata || settings.autoScrape) && scraper.available) {
             mutable.update { it.copy(phase = Phase.SCRAPING, done = 0, total = 0, folder = null) }
             outcome = scraper.run { progress -> mutable.update { it.copy(done = progress.done, total = progress.total) } }
             repository.invalidateCaches()

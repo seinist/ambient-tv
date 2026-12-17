@@ -88,13 +88,25 @@ class MyMediaScraper @Inject constructor(
         val due = "(o.next_scrape_at IS NULL OR o.next_scrape_at<=$now)"
         val wanted = "(o.match_state='pending' OR (o.match_state='matched' AND o.scraped_at IS NULL AND o.match_source<>'manual'))"
         return listOf(MyMediaDatabase.MOVIE, MyMediaDatabase.SHOW).flatMap { owner ->
-            database.list("""SELECT o.id, o.library_id, o.title, o.year, o.match_state, o.match_source, l.language FROM $owner o
-                JOIN library l ON l.id=o.library_id WHERE $wanted AND $due$scope ORDER BY o.added_at DESC LIMIT 2000""") { c ->
-                val id = c.getLong(0)
-                Job(owner, id, c.getLong(1), c.getString(2), c.lngOrNull(3)?.toInt(), MatchState.of(c.getString(4)), MatchSource.of(c.getString(5)),
-                    language(c.getString(6)), MyMediaWriter.externalIds(database, owner, id))
-            }
+            selectJobs(database, owner, "$wanted AND $due$scope")
         }
+    }
+
+    private fun selectJobs(database: SQLiteDatabase, owner: String, condition: String): List<Job> =
+        database.list("""SELECT o.id, o.library_id, o.title, o.year, o.match_state, o.match_source, l.language FROM $owner o
+            JOIN library l ON l.id=o.library_id WHERE $condition ORDER BY o.added_at DESC LIMIT 2000""") { c ->
+            val id = c.getLong(0)
+            Job(owner, id, c.getLong(1), c.getString(2), c.lngOrNull(3)?.toInt(), MatchState.of(c.getString(4)), MatchSource.of(c.getString(5)),
+                language(c.getString(6)), MyMediaWriter.externalIds(database, owner, id))
+        }
+
+    /** Keep the entry visible for correction until a retry actually succeeds. */
+    suspend fun retry(owner: String, id: Long) {
+        require(owner == MyMediaDatabase.MOVIE || owner == MyMediaDatabase.SHOW)
+        if (!available) throw TmdbFailure.Credentials()
+        val job = db.read { selectJobs(it, owner, "o.id=$id AND o.match_source<>'manual' AND o.match_state<>'ignored'").firstOrNull() }
+            ?: return
+        scrape(job)
     }
 
     private fun android.database.Cursor.lngOrNull(index: Int): Long? = if (isNull(index)) null else getLong(index)
@@ -132,7 +144,8 @@ class MyMediaScraper @Inject constructor(
         if (job.owner == MyMediaDatabase.SHOW) database.update("episode", values("match_state" to state.key), "show_id=? AND match_source<>'nfo'", args(job.id))
     }
 
-    private suspend fun failed(job: Job, error: Exception) = db.write { database ->
+    private suspend fun failed(job: Job, error: Exception) = db.write<Unit> { database ->
+        if (MyMediaWriter.manual(database, job.owner, job.id)) return@write
         val attempts = (database.longValue("SELECT scrape_attempts FROM ${job.owner} WHERE id=?", args(job.id)) ?: 0L) + 1
         // 15 min, 1 h, 4 h, 16 h, then daily: a temporary failure never hides the entry.
         val pause = minOf(24L * 60, 15L * (1L shl (2 * (attempts - 1).toInt().coerceAtMost(4)))) * 60_000

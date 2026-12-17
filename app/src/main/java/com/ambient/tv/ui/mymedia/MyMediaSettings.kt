@@ -258,7 +258,7 @@ private fun LibraryPage(library: Library, state: MyMediaSettingsState, model: My
     if (library.unrecognizedCount > 0) SettingsNavigationRow(
         title = pluralStringResource(R.plurals.my_media_unrecognized_count, library.unrecognizedCount, library.unrecognizedCount),
         summary = stringResource(R.string.my_media_unrecognized_hint), icon = Icons.Filled.Search,
-        onClick = { model.loadUnrecognized(library.id); open(MyMediaPage.Unrecognized(library.id)) })
+        onClick = { open(MyMediaPage.Unrecognized(library.id)) })
     SettingsSubheader(stringResource(R.string.my_media_folders))
     library.roots.forEach { root ->
         val source = state.sources.firstOrNull { it.id == root.sourceId }
@@ -365,7 +365,8 @@ private fun AddFolderPage(libraryId: Long?, state: MyMediaSettingsState, model: 
 
 @Composable
 private fun UnrecognizedPage(libraryId: Long, state: MyMediaSettingsState, model: MyMediaSettingsViewModel, back: () -> Unit) {
-    var selected by remember { mutableStateOf<UnrecognizedEntry?>(null) }
+    LaunchedEffect(libraryId) { model.loadUnrecognized(libraryId) }
+    var selected by remember(libraryId) { mutableStateOf<UnrecognizedEntry?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     TvActionButton(stringResource(R.string.back), back, icon = Icons.AutoMirrored.Filled.ArrowBack)
     Text(stringResource(R.string.my_media_unrecognized_title), style = MaterialTheme.typography.titleLarge)
