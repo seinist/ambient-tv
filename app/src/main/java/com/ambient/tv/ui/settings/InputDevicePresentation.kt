@@ -77,6 +77,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
     "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
+    "wolf3d", "cavestory",
 )
 
 /**
@@ -204,6 +205,8 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "doom" -> "Doom"
         "quake" -> "Quake"
         "quake2" -> "Quake II"
+        "wolf3d" -> "Wolfenstein 3D"
+        "cavestory" -> "Cave Story"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
         "vectrex" -> "Vectrex"
@@ -408,6 +411,13 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             else -> enginePad(title, fourFace("Strafe R", "Swim ↓", "Strafe L", "Swim ↑"),
                 "Prev", "Next", "Jump", "Fire", "Menu", "Score")
         }
+        // ECWolf: left stick moves and strafes, right stick turns.
+        "wolf3d" -> enginePad(title, fourFace(a = "Fire", b = "Use", x = "Run", y = "Status"),
+            "Strafe L", "Strafe R", "Prev", "Next", "Menu", "Map")
+        // NXEngine: jump and fire on the face buttons, weapons on the shoulders.
+        "cavestory" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Fire", b = "Jump", x = "Map", y = "").filter { it.label.isNotEmpty() } +
+            shoulderPair("Prev", "Next") + startSelect("Items", "Options"))
         "quake2" -> enginePad(title, fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() },
             "Run", "Crouch", "Jump", "Fire", "Menu", "Help", r3 = "Drop",
             directions = direction().map { it.copy(label = when (it.target) {

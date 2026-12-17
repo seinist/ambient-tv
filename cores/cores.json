@@ -681,6 +681,49 @@
       "build": "cmake",
       "args": "-DBUILD_LIBRETRO=ON -D__LIBRETRO__=ON -DBUILD_PLAYER=OFF -DBUILD_PRO=OFF -DBUILD_SDL=OFF -DBUILD_TOOLS=OFF -DBUILD_TOUCH_INPUT=OFF -DBUILD_STATIC=ON -DBUILD_WITH_ALL=OFF -DBUILD_WITH_LUA=ON -DBUILD_WITH_MOON=ON -DBUILD_WITH_FENNEL=ON -DBUILD_WITH_WREN=ON -DBUILD_WITH_WASM=ON -DBUILD_WITH_SQUIRREL=ON -DBUILD_WITH_PYTHON=ON -DBUILD_WITH_JS=ON -DBUILD_WITH_RUBY=OFF -DBUILD_WITH_YUE=OFF -DBUILD_WITH_SCHEME=OFF -DBUILD_WITH_JANET=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON -DBUILD_EDITORS=OFF",
       "extended": true
+    },
+    {
+      "core": "ecwolf",
+      "repo": "https://github.com/libretro/ecwolf",
+      "commit": "0cccd9a85d7ffa33fb695691a8a5db246606518c",
+      "build": "ndk",
+      "jni": "src/libretro",
+      "extended": true
+    },
+    {
+      "core": "nxengine",
+      "repo": "https://github.com/libretro/nxengine-libretro",
+      "commit": "fd1c0686f8b4c0aea9b5addbc077e3ad7da23bb7",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2_rogue",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "058bbf257d0e517426ba445dd2d47b3a90a5c977",
+      "build": "ndk",
+      "jni": ".",
+      "env": "basegame=rogue",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2_xatrix",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "058bbf257d0e517426ba445dd2d47b3a90a5c977",
+      "build": "ndk",
+      "jni": ".",
+      "env": "basegame=xatrix",
+      "extended": true
+    },
+    {
+      "core": "vitaquake2_zaero",
+      "repo": "https://github.com/libretro/vitaquake2",
+      "commit": "058bbf257d0e517426ba445dd2d47b3a90a5c977",
+      "build": "ndk",
+      "jni": ".",
+      "env": "basegame=zaero",
+      "extended": true
     }
   ]
 }

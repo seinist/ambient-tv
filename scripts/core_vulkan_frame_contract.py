@@ -807,6 +807,9 @@ CORE_SOURCES = {
     "prboom": {"libretro/libretro.c"},
     "freeintv": {"src/libretro.c"},
     "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
+    "vitaquake2_rogue": set(VITAQUAKE2_FRAME_PATCHES),
+    "vitaquake2_xatrix": set(VITAQUAKE2_FRAME_PATCHES),
+    "vitaquake2_zaero": set(VITAQUAKE2_FRAME_PATCHES),
     "pokemini": {"libretro/libretro.c"},
     "tyrquake": {"common/libretro.c"},
     "noods": {"src/libretro/libretro.cpp"},
@@ -824,6 +827,13 @@ def prepare_vulkan_frame_contract(root, core):
     elif core == "freeintv":
         prepare_freeintv_software_frame(root)
     elif core == "vitaquake2":
+        prepare_vitaquake2_software_frame(root)
+    # The Quake II mission packs compile the identical vitaQuake II frontend.
+    elif core == "vitaquake2_rogue":
+        prepare_vitaquake2_software_frame(root)
+    elif core == "vitaquake2_xatrix":
+        prepare_vitaquake2_software_frame(root)
+    elif core == "vitaquake2_zaero":
         prepare_vitaquake2_software_frame(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)

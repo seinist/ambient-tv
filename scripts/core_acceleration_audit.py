@@ -18,7 +18,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}
 
 
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
@@ -370,6 +370,10 @@ def requirements(core, abi, profile):
         return {"screen_draw": ("src/libretro/libretro.cpp", ())}
     if core == "tic80":
         return {"screen_blit": ("src/core/core.c", ())}
+    if core == "ecwolf":
+        return {"mixer_upscale": ("src/libretro/id_sd.cpp", ())}
+    if core == "nxengine":
+        return {"colour_key_blit": ("nxengine/sdl/video/SDL_blit_N.c", ())}
     if core == "puae":
         return {"driveclick_mix": ("sources/src/driveclick.c", ())}
     if core == "dosbox_pure":
@@ -390,7 +394,8 @@ def requirements(core, abi, profile):
     if core == "opera":
         return {"input_hotpath": ("lr_input.c", ()),
                 "vdlp_scanline": ("libopera/opera_vdlp.c", ())}
-    if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
+    # The Quake II mission packs build the vitaQuake II frontend with another game library.
+    if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":

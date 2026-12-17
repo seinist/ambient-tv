@@ -41,8 +41,17 @@ data class GameCore(
     val defaultOptions: Map<String, String> = emptyMap(),
     /** File formats this core opens; null = every format of its system. */
     val extensions: Set<String>? = null,
+    /**
+     * Engine game directories this core plays (vitaQuake II builds one core per mission pack);
+     * null = any. Checked only where the prepared content's directory is known.
+     */
+    val contentRoots: Set<String>? = null,
+    /** The libretro buildbot's file name stem, where it differs from [id] (hyphenated mission packs). */
+    val buildbotId: String = id,
 ) {
-    fun opens(extension: String): Boolean = extensions == null || extension in extensions
+    fun opens(extension: String, contentRoot: String? = null): Boolean =
+        (extensions == null || extension in extensions) &&
+            (contentRoots == null || contentRoot == null || contentRoot in contentRoots)
 }
 
 /**
@@ -93,6 +102,9 @@ data class GameSystem(
 }
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
+
+// vitaQuake II builds one core per game directory: the base game and each mission pack.
+private val VITAQUAKE2_RENDERER = mapOf("vitaquakeii_renderer" to "Software")
 
 // Geolith plays converted .neo cartridges and Neo Geo CD discs; it has no replacement BIOS.
 private val GEOLITH = GameCore("geolith", "Geolith", "BSD-3-Clause", needsBios = true, netplay = false,
@@ -325,10 +337,36 @@ object GameSystems {
             // The upstream Android NDK recipe builds the software renderer. Desktop GL
             // contexts are not advertised as Android GLES or native Vulkan support.
             GameCore("vitaquake2", "vitaQuake II", "GPL-2.0", saveStates = false, rewind = false,
-                netplay = false, cheats = false, achievements = false,
-                glOptions = mapOf("vitaquakeii_renderer" to "Software"),
-                vulkanOptions = mapOf("vitaquakeii_renderer" to "Software")),
+                netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
+                vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("baseq2")),
+            // Each mission pack is its own build of the same engine with the pack's game library.
+            alternatives = listOf(
+                GameCore("vitaquake2_rogue", "vitaQuake II (Ground Zero)", "GPL-2.0", saveStates = false, rewind = false,
+                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
+                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("rogue"),
+                    buildbotId = "vitaquake2-rogue"),
+                GameCore("vitaquake2_xatrix", "vitaQuake II (The Reckoning)", "GPL-2.0", saveStates = false, rewind = false,
+                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
+                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("xatrix"),
+                    buildbotId = "vitaquake2-xatrix"),
+                GameCore("vitaquake2_zaero", "vitaQuake II (Zaero)", "GPL-2.0", saveStates = false, rewind = false,
+                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
+                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("zaero"),
+                    buildbotId = "vitaquake2-zaero"),
+            ),
             shortName = "Quake II", directoryContent = true),
+        // ECWolf plays the Wolfenstein 3D engine games from their data directory; the game entry
+        // is the map file (GAMEMAPS.*), its other data files are companions. ecwolf.pk3 is built in.
+        GameSystem("wolf3d", "Wolfenstein 3D (ECWolf)", setOf("wl6", "wl1", "sod", "sdm", "n3d"),
+            // ECWolf's state serialization is basic: save states work, rewinding is not offered.
+            GameCore("ecwolf", "ECWolf", "GPL-2.0", rewind = false, netplay = false, cheats = false,
+                achievements = false),
+            shortName = "Wolfenstein 3D", directoryContent = true),
+        // NXEngine reads Cave Story's resources from Doukutsu.exe and its data directory.
+        GameSystem("cavestory", "Cave Story (NXEngine)", emptySet(),
+            GameCore("nxengine", "NXEngine", "GPL-3.0", saveStates = false, rewind = false, netplay = false,
+                cheats = false, achievements = false),
+            shortName = "Cave Story", directoryContent = true),
         GameSystem("vectrex", "GCE Vectrex", setOf("vec"),
             GameCore("vecx", "VecX", "GPL-3.0", hardware = true, supportsVulkan = false,
                 cheats = false, netplay = false), shortName = "Vectrex"),
@@ -553,6 +591,10 @@ object GameSystems {
         compareBy<String> { (byId(it)?.shortName ?: it).lowercase(Locale.ROOT) }.thenBy { it }
     )
 
+    // Content recognized by its file name where the extension is generic (a Windows executable:
+    // Cave Story ships DoConfig.exe and others beside it, which are never games).
+    private val namedContent = mapOf("doukutsu.exe" to "cavestory")
+
     /** Archives may hold a game (also a disc with its tracks); the system is decided by the files inside. */
     val archiveExtensions = GameArchives.extensions
 
@@ -612,8 +654,9 @@ object GameSystems {
 
     /** A concrete ROM/descriptor, never an uninspected archive or a firmware/core file. */
     fun acceptsFile(system: GameSystem, name: String): Boolean =
-        extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
-            system.id in assignedOnlyFormats[it].orEmpty() || it in system.archiveContent } &&
+        (extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
+            system.id in assignedOnlyFormats[it].orEmpty() || it in system.archiveContent } ||
+            namedContentSystem(name)?.id == system.id) &&
             !isBios(name) && !isEngineData(name) && !isCore(name)
 
     private val archiveContentFormats: Set<String> = all.flatMap { it.archiveContent }.toSet()
@@ -630,10 +673,19 @@ object GameSystems {
         return folderSystem(originalPath) { ext in it.archiveContent }
     }
 
-    private fun folderSystem(originalPath: String, accepts: (GameSystem) -> Boolean): GameSystem? =
-        originalPath.replace('\\', '/').lowercase(Locale.ROOT)
+    private fun folderSystem(originalPath: String, accepts: (GameSystem) -> Boolean): GameSystem? {
+        val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
             .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
-            .asReversed().firstNotNullOfOrNull { folder -> folderIds[folder]?.let(::byId)?.takeIf(accepts) }
+        for (index in folders.indices.reversed()) {
+            val id = folderId(folders[index], folders.subList(0, index)) ?: continue
+            byId(id)?.takeIf(accepts)?.let { return it }
+        }
+        return null
+    }
+
+    /** Quake and Quake II both name a mission pack "rogue": the enclosing game folder decides. */
+    private fun folderId(folder: String, ancestors: List<String>): String? =
+        if (folder == "rogue" && ancestors.any { folderIds[it] == "quake2" }) "quake2" else folderIds[folder]
 
     /**
      * Explicit library assignments are a filter, not a fallback to another console. Shared
@@ -734,6 +786,12 @@ object GameSystems {
         "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
         "quake1" to "quake", "quake 1" to "quake",
         "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",
+        // Quake II mission packs; "rogue" is Quake's second mission pack unless inside a Quake II folder.
+        "xatrix" to "quake2", "zaero" to "quake2",
+        "wolf3d" to "wolf3d", "wolfenstein 3d" to "wolf3d", "wolfenstein" to "wolf3d", "ecwolf" to "wolf3d",
+        "spear of destiny" to "wolf3d", "super 3-d noah's ark" to "wolf3d",
+        "cave story" to "cavestory", "cavestory" to "cavestory", "doukutsu" to "cavestory",
+        "doukutsu monogatari" to "cavestory", "nxengine" to "cavestory",
         "c64" to "c64", "commodore 64" to "c64",
         "c128" to "c128", "commodore 128" to "c128",
         "vic20" to "vic20", "vic-20" to "vic20",
@@ -789,6 +847,9 @@ object GameSystems {
             .groupBy { it.second.file.substringAfterLast('/').lowercase(Locale.ROOT) }
     val cores: List<GameCore> = all.flatMap { it.cores }.distinctBy { it.id }
     private val coresById: Map<String, GameCore> = cores.associateBy { it.id }
+    // A buildbot download keeps its own file name ("vitaquake2-rogue_libretro_android.so.zip").
+    private val coresByBuildbotId: Map<String, GameCore> =
+        cores.filter { it.buildbotId != it.id }.associateBy { it.buildbotId }
     private val coreReleaseAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
     private val engineDataNames = setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3", "eos.rom", "writer.rom")
 
@@ -797,11 +858,15 @@ object GameSystems {
 
     fun extension(name: String): String = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
-    fun forFile(name: String): GameSystem? = byExtension[extension(name)]
+    private fun namedContentSystem(name: String): GameSystem? =
+        namedContent[name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)]?.let(::byId)
+
+    fun forFile(name: String): GameSystem? = namedContentSystem(name) ?: byExtension[extension(name)]
 
     /** Files the browser offers as games (archives included). */
     fun isGame(name: String): Boolean =
-        extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions } &&
+        (extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions } ||
+            namedContentSystem(name) != null) &&
             !isBios(name) && !isEngineData(name) && !isCore(name)
 
     /** A recognized directory can disambiguate raw dumps without creating a global default. */
@@ -836,7 +901,7 @@ object GameSystems {
         val stem = lower.removeSuffix(".so").removeSuffix("_android")
         if (!stem.endsWith("_libretro")) return null
         val id = stem.removeSuffix("_libretro")
-        return coresById[id]
+        return coresById[id] ?: coresByBuildbotId[id]
     }
 
     fun isCore(name: String): Boolean = coreForFile(name) != null

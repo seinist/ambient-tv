@@ -371,6 +371,35 @@ class CoreBuildPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare_ndk(root, "dosbox_pure", "optimized")
 
+    def test_citra_and_tic80_cmake_corrections(self):
+        from core_build_policy import prepare_cmake
+        citra = ("    char err_str[255];\n#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && "
+                 "_XOPEN_SOURCE < 600))\n    const char* str = strerror_r(e, err_str, sizeof(err_str));\n")
+        tic = ('if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")\n'
+               'set(CMAKE_C_FLAGS_RELEASE "-flto ${CMAKE_C_FLAGS_RELEASE}")\n'
+               'set(CMAKE_CXX_FLAGS_RELEASE "-flto ${CMAKE_CXX_FLAGS_RELEASE}")\nendif()\n')
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "src/common").mkdir(parents=True)
+                (root / "src/common/error.cpp").write_text(citra)
+                prepare_cmake(root, "citra", profile)
+                text = (root / "src/common/error.cpp").read_text()
+                self.assertIn("defined(__BIONIC__) && defined(__USE_GNU) && __ANDROID_API__ >= 23", text)
+                (root / "CMakeLists.txt").write_text(tic)
+                prepare_cmake(root, "tic80", profile)
+                text = (root / "CMakeLists.txt").read_text()
+                if profile == "baseline":
+                    self.assertEqual(tic, text)
+                else:
+                    self.assertEqual(2, text.count('"-flto=thin ${CMAKE_'))
+                    self.assertNotIn('"-flto ${', text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "CMakeLists.txt").write_text("project(x)\n")
+            with self.assertRaises(ValueError):
+                prepare_cmake(root, "tic80", "optimized")
+
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()

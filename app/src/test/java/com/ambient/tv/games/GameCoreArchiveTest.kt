@@ -84,6 +84,26 @@ class GameCoreArchiveTest {
         }.exceptionOrNull() is CancellationException)
     }
 
+    @Test fun buildbotMissionPackArchivesKeepTheirHyphenatedName() {
+        val core = GameSystems.coreForFile("vitaquake2-rogue_libretro_android.so.zip")!!
+        assertEquals("vitaquake2_rogue", core.id)
+        for (name in listOf("vitaquake2-rogue_libretro_android.so", "vitaquake2_rogue_libretro_android.so")) {
+            val out = ByteArrayOutputStream()
+            extractCoreArchiveNamed(archive(name to binary).inputStream(), out, setOf(core.id, core.buildbotId), 4096, 8)
+            assertArrayEquals(binary, out.toByteArray())
+        }
+        // The signed Ambient path still accepts only the catalog name.
+        assertTrue(runCatching {
+            extractCoreArchive(archive("vitaquake2-rogue_libretro_android.so" to binary).inputStream(),
+                ByteArrayOutputStream(), core.id, 4096, 8)
+        }.exceptionOrNull() is GameCoreIncompatibleException)
+        assertTrue(runCatching {
+            extractCoreArchiveNamed(archive("vitaquake2-rogue_libretro_android.so" to binary,
+                "vitaquake2_rogue_libretro_android.so" to binary).inputStream(), ByteArrayOutputStream(),
+                setOf(core.id, core.buildbotId), 4096, 8)
+        }.exceptionOrNull() is GameCoreIncompatibleException)
+    }
+
     @Test fun bothLibraryNamesWorkForEveryNewCore() {
         for (id in listOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
             "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco")) {

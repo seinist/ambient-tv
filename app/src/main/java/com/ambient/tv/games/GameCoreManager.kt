@@ -224,7 +224,7 @@ class GameCoreManager @Inject constructor(
 
     fun sourceUrl(core: GameCore): String? = abi
         ?.takeIf { core.supportedAbis.isEmpty() || it in core.supportedAbis }
-        ?.let { "$BUILDBOT/$it/${core.id}_libretro_android.so.zip" }
+        ?.let { "$BUILDBOT/$it/${core.buildbotId}_libretro_android.so.zip" }
 
     @Synchronized
     fun remove(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, keepPrevious: Boolean = false) {
@@ -395,7 +395,9 @@ class GameCoreManager @Inject constructor(
                                 if (integrity != null) {
                                     extractVerifiedCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY, integrity) { job?.ensureActive() }
                                 } else {
-                                    extractCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
+                                    // Buildbot archives may name the library by its buildbot file stem.
+                                    extractCoreArchiveNamed(owned, out, setOf(core.id, core.buildbotId),
+                                        MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
                                 }
                             }
                         } else {

@@ -289,6 +289,9 @@ class GamePlayerViewModel @Inject constructor(
             if (game.remote != null) remoteData.syncFirmware(game)
             val candidates = selectedCore?.let { listOf(it) } ?: settings.automaticCoreCandidates(
                 game.system, game.saveKey, GameSystems.extension(game.file.name),
+                // Engine content is staged in its game directory (baseq2, rogue, ...).
+                contentRoot = game.file.parentFile?.name?.lowercase(java.util.Locale.ROOT)
+                    ?.takeIf { game.system.directoryContent },
             )
             val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
             // Exact origins remain pinned; optimized profiles are preferences within an emulator.

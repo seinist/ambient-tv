@@ -747,10 +747,39 @@ void LibretroVulkanPresentation::Destroy(VulkanContext *context) {
     path.write_text(source)
 
 
+def prepare_citra_android(root):
+    """Bionic declares the GNU strerror_r (returning char *) from API 23; upstream tests only glibc."""
+    path = root / "src/common/error.cpp"
+    source = path.read_text()
+    marker = "#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))\n"
+    if source.count(marker) != 1:
+        raise ValueError("Citra strerror_r anchor changed")
+    path.write_text(source.replace(marker,
+        "#if (defined(__GLIBC__) || (defined(__BIONIC__) && defined(__USE_GNU) && __ANDROID_API__ >= 23)) && \\\n"
+        "    (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))\n"))
+
+
+def prepare_tic80_thinlto(root):
+    """TIC-80 appends full -flto to its Clang release flags, after (and over) the profile's ThinLTO."""
+    path = root / "CMakeLists.txt"
+    source = path.read_text()
+    markers = ('set(CMAKE_C_FLAGS_RELEASE "-flto ${CMAKE_C_FLAGS_RELEASE}")',
+               'set(CMAKE_CXX_FLAGS_RELEASE "-flto ${CMAKE_CXX_FLAGS_RELEASE}")')
+    if any(source.count(marker) != 1 for marker in markers):
+        raise ValueError("TIC-80 Clang LTO anchors changed")
+    for marker in markers:
+        source = source.replace(marker, marker.replace('"-flto ', '"-flto=thin '))
+    path.write_text(source)
+
+
 def prepare_cmake(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
     if core == "citra2018":
         prepare_citra_cmake(root)
+    if core == "citra":
+        prepare_citra_android(root)
+    if core == "tic80" and "-flto=thin" in PROFILES[profile][0]:
+        prepare_tic80_thinlto(root)
     if core == "ppsspp":
         prepare_ppsspp_direct_vulkan_source(root)
         path = root / "Common/Input/InputState.cpp"

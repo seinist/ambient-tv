@@ -63,17 +63,22 @@ internal suspend fun collectEngineContent(
         }
     }
     collect(parent, base, 0)
-    // Quake mission packs require the original id1 directory alongside the expansion.
-    if (systemId == "quake" && base != "id1") {
+    // Quake and Quake II mission packs require the original game directory alongside the expansion.
+    val original = when (systemId) {
+        "quake" -> "id1"
+        "quake2" -> "baseq2"
+        else -> null
+    }
+    if (original != null && base != original) {
         val root = parent.substringBeforeLast('/', "")
         currentCoroutineContext().ensureActive()
         val siblings = list(root, 4096)
         currentCoroutineContext().ensureActive()
         if (siblings.more || siblings.entries.size > 4096) throw IOException("Quake data root has too many entries")
-        val original = siblings.entries.singleOrNull { it.directory && it.name.equals("id1", true) }
-            ?: throw IOException("Quake expansion requires a sibling id1 directory")
-        if (original.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
-        collect(original.path, "id1", 0)
+        val directory = siblings.entries.singleOrNull { it.directory && it.name.equals(original, true) }
+            ?: throw IOException("Quake expansion requires a sibling $original directory")
+        if (directory.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
+        collect(directory.path, original, 0)
     }
     currentCoroutineContext().ensureActive()
     val selected = assets.entries.singleOrNull { it.value.path == entry.path }

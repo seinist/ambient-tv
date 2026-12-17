@@ -556,8 +556,13 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             "quake", "quake1", "quake 1" -> "id1"
             else -> null
         }
-        "quake2" -> if (name in setOf("baseq2", "quake2", "quake 2", "quake ii")) "baseq2" else null
-        "doom" -> ""
+        "quake2" -> when (name) {
+            "baseq2", "quake2", "quake 2", "quake ii" -> "baseq2"
+            // Mission packs: each has its own vitaQuake II core and needs baseq2 beside it.
+            "rogue", "xatrix", "zaero" -> name
+            else -> null
+        }
+        "doom", "wolf3d", "cavestory" -> ""
         else -> null
     }
 }
@@ -572,6 +577,8 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         // collect() reaches deeper levels only through an approved root directory.
         // Names are path-validated before this check; file types and global limits still apply.
         "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        // Cave Story keeps its stages, NPC sheets and scripts below data/.
+        "cavestory" -> depth > 0 || lower == "data"
         else -> false
     }
 }
@@ -579,6 +586,11 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     val extension = GameSystems.extension(name)
     return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
         "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+    // The data files of the Wolfenstein 3D engine games, and ECWolf add-on archives.
+    else if (systemId == "wolf3d") extension in setOf("wl1", "wl6", "sod", "sdm", "n3d", "pk3")
+    // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.
+    else if (systemId == "cavestory") extension in setOf("pbm", "bmp", "png", "tsc", "pxm", "pxe",
+        "pxa", "org", "dat", "tbl", "txt", "wav", "ogg")
     else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
         "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
         "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",

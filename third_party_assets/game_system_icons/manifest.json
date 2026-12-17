@@ -66,6 +66,13 @@
       "output": "app/src/main/res/drawable/game_system_c64.xml"
     },
     {
+      "system_id": "cavestory",
+      "upstream_path": "src/xmb/monochrome/Cave Story.svg",
+      "source_file": "monochrome/cavestory.svg",
+      "source_sha256": "19da8be2a0a09c11e4fb9ecfbebcb13fc6a573d87a3d37518199ed8328d52feb",
+      "output": "app/src/main/res/drawable/game_system_cavestory.xml"
+    },
+    {
       "system_id": "cbm2",
       "upstream_path": "src/xmb/monochrome/Commodore - CBM-II.svg",
       "source_file": "monochrome/cbm2.svg",
@@ -316,6 +323,13 @@
       "source_file": "monochrome/wiiu.svg",
       "source_sha256": "4bb4fefd9c6993938600501223d8731b1c6cf9fec6eafc3e9ab1d485e9668b84",
       "output": "app/src/main/res/drawable/game_system_wiiu.xml"
+    },
+    {
+      "system_id": "wolf3d",
+      "upstream_path": "src/xmb/monochrome/Wolfenstein 3D.svg",
+      "source_file": "monochrome/wolf3d.svg",
+      "source_sha256": "4b31a23b6275739b1b953de48a16aca862485eb019f94d62886e8a898db7d169",
+      "output": "app/src/main/res/drawable/game_system_wolf3d.xml"
     },
     {
       "system_id": "wswan",

@@ -84,6 +84,10 @@ internal object GameMetadataPlatforms {
         "tic80" to platform("TIC-80", null, "TIC-80"),
         "pico8" to platform(null, null, "PICO-8"),
         "wasm4" to platform("WASM-4", null, "WASM-4"),
+        // PC engine games: the libretro thumbnail namespaces and the PC platforms of the providers
+        // (Wolfenstein 3D is a DOS release, ScreenScraper's PC Dos as for DOS).
+        "wolf3d" to platform("Wolfenstein 3D", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "cavestory" to platform("Cave Story", null, "PC", "PC (Microsoft Windows)"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

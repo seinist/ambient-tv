@@ -83,6 +83,8 @@ internal object GameNameDatabases {
         "tic80" to listOf("dat/TIC-80"),
         "pico8" to listOf("dat/PICO-8"),
         "wasm4" to listOf("dat/WASM-4"),
+        "wolf3d" to listOf("dat/Wolfenstein 3D"),
+        "cavestory" to listOf("dat/Cave Story"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

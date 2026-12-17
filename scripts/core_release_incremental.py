@@ -491,6 +491,9 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
     if job["core"] != "sameboy":
         build_recipe = re.sub(r"(?m)^            # BEGIN SAMEBOY GENERATED SOURCES\n"
                               r"[\s\S]*?^            # END SAMEBOY GENERATED SOURCES\n", "", build_recipe)
+    if job["core"] != "np2kai":
+        build_recipe = re.sub(r"(?m)^          # BEGIN NP2KAI SUBMODULES\n"
+                              r"[\s\S]*?^          # END NP2KAI SUBMODULES\n", "", build_recipe)
     if job["core"] != "cemu":
         build_recipe = re.sub(r"(?m)^            # BEGIN CEMU RATE LIMIT RETRY\n"
                               r"[\s\S]*?^            # END CEMU RATE LIMIT RETRY\n", "", build_recipe)

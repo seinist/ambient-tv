@@ -81,8 +81,29 @@ internal fun isEnginePrimaryPack(systemId: String, filename: String): Boolean {
     return pack == "pak0.pak"
 }
 
+/**
+ * Engine games whose launch file has a fixed name: Wolfenstein 3D's map file (the extension names
+ * the game) and Cave Story's executable. A checksum match in the DAT still gives the edition.
+ */
+private fun engineFileTitle(systemId: String, filename: String): String? {
+    val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+    return when (systemId) {
+        "wolf3d" -> if (!basename.startsWith("gamemaps.")) null else when (basename.substringAfterLast('.')) {
+            "wl6" -> "Wolfenstein 3D"
+            "wl1" -> "Wolfenstein 3D (Shareware)"
+            "sod" -> "Spear of Destiny"
+            "sdm" -> "Spear of Destiny (Demo)"
+            "n3d" -> "Super 3-D Noah's Ark"
+            else -> null
+        }
+        "cavestory" -> if (basename == "doukutsu.exe") "Cave Story" else null
+        else -> null
+    }
+}
+
 /** Remove known DS release numbering, not genuine numeric names on other platforms. */
 internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath: String? = null): String {
+    engineFileTitle(systemId, filename)?.let { return it }
     // Quake engines use the same pak0 filename for different games and mission packs.
     // A recognized content root is a title hint, never a checksum-verified edition.
     if (isEnginePrimaryPack(systemId, filename) && sourcePath != null) {
@@ -97,7 +118,13 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
                 "quoth" -> "Quoth"
                 else -> null
             }
-            "quake2" -> if (parent in setOf("baseq2", "quake2", "quake 2", "quake ii")) "Quake II" else null
+            "quake2" -> when (parent) {
+                "baseq2", "quake2", "quake 2", "quake ii" -> "Quake II"
+                "rogue" -> "Quake II Mission Pack: Ground Zero"
+                "xatrix" -> "Quake II Mission Pack: The Reckoning"
+                "zaero" -> "Zaero"
+                else -> null
+            }
             else -> null
         }
         if (title != null) return title
