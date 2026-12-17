@@ -17,6 +17,9 @@ import package_system_modules as packages
 
 MODULES = ("monogram", "smarttube", "spotify", "mpv", "vlc", "libretrodroid", "projectm", "svp", "shaders", "moonlight")
 ROOT = packages.ROOT
+# JNA 5.19.1 ARMv7 dispatch has PT_INTERP even when loaded as a shared library.
+# Keep this fingerprint in sync with SystemModuleBinary.kt.
+JNA_ARMV7_SHA256 = "4a2fc525286a13179b1e62e10bd8ab96422eb205a2db8dbeb2e177564700bf4a"
 
 
 def digest(path):
@@ -52,8 +55,11 @@ def validate_elf(data, abi):
             typ, flags, offset, addr, _, size, mem, align = struct.unpack_from("<IIQQQQQQ", data, at)
         else:
             typ, offset, addr, _, size, mem, flags, align = struct.unpack_from("<IIIIIIII", data, at)
-        if offset + size > len(data) or typ == 3 or (typ == 0x6474e551 and flags & 1):
+        if offset + size > len(data) or (typ == 0x6474e551 and flags & 1):
             raise ValueError("Unsafe ELF segment")
+        if typ == 3 and not (abi == "armeabi-v7a" and len(data) == 116344
+                             and hashlib.sha256(data).hexdigest() == JNA_ARMV7_SHA256):
+            raise ValueError("ELF interpreter is not allowed")
         if typ == 1:
             if mem < size or align < 16384 or align & (align - 1) or offset % align != addr % align or flags & 3 == 3:
                 raise ValueError("Unsafe or non-16-KiB ELF load segment")

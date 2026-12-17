@@ -44,6 +44,10 @@ class NativeModuleReleaseTest(unittest.TestCase):
         release.validate_elf(data, "arm64-v8a")
         with self.assertRaises(ValueError):
             release.validate_elf(data, "x86_64")
+        struct.pack_into("<I", data, 64, 3)
+        with self.assertRaisesRegex(ValueError, "ELF interpreter is not allowed"):
+            release.validate_elf(data, "arm64-v8a")
+        struct.pack_into("<I", data, 64, 1)
         struct.pack_into("<Q", data, 112, 4096)
         with self.assertRaises(ValueError):
             release.validate_elf(data, "arm64-v8a")

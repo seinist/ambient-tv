@@ -8,6 +8,8 @@ import java.util.zip.Adler32
 /** Structural checks before ART or the Android dynamic linker sees a payload. */
 internal object SystemModuleBinary {
     data class Native(val soname: String?, val needed: Set<String>)
+    // JNA 5.19.1 ARMv7 dispatch includes PT_INTERP. Match the exact release binary.
+    private const val JNA_ARMV7_SHA256 = "4a2fc525286a13179b1e62e10bd8ab96422eb205a2db8dbeb2e177564700bf4a"
     private val soName = Regex("lib[A-Za-z0-9_+.-]+[.]so([.][0-9]+)*")
     private fun reject(message: String): Nothing = throw SystemModuleTrustException(message)
 
@@ -66,7 +68,13 @@ internal object SystemModuleBinary {
             val mem = word(p + if (wide) 40 else 20)
             val alignment = word(p + if (wide) 48 else 28)
             bounds(offset, size)
-            if (type == 3L) reject("ELF interpreter is not allowed")
+            if (type == 3L) {
+                if (abi != "armeabi-v7a" || length != 116344L) reject("ELF interpreter is not allowed")
+                r.seek(0)
+                val bytes = ByteArray(length.toInt()).also(r::readFully)
+                val hash = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+                if (hash != JNA_ARMV7_SHA256) reject("ELF interpreter is not allowed")
+            }
             if (type == 0x6474e551L && flags and 1L != 0L) reject("Executable ELF stack")
             if (type == 1L) {
                 if (mem < size || mem > Long.MAX_VALUE - address ||
