@@ -78,6 +78,8 @@ internal object GameMetadataPlatforms {
         "x68000" to platform("Sharp - X68000", 79, "Sharp X68000", "X68000"),
         "pc88" to platform("NEC - PC-8001 - PC-8801", 221, "NEC PC-8801", "PC-88"),
         "pcfx" to platform("NEC - PC-FX", 72, "PC-FX", "NEC PC-FX"),
+        "neogeo" to platform("SNK - Neo Geo", 142, "Neo Geo", "SNK Neo Geo AES", "SNK Neo Geo MVS"),
+        "neogeocd" to platform("SNK - Neo Geo CD", 70, "Neo Geo CD", "SNK Neo Geo CD"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

@@ -157,6 +157,20 @@
       "output": "app/src/main/res/drawable/game_system_nds.xml"
     },
     {
+      "system_id": "neogeo",
+      "upstream_path": "src/xmb/monochrome/SNK - Neo Geo.svg",
+      "source_file": "monochrome/neogeo.svg",
+      "source_sha256": "87671dc6c42a5c2fefd1885d13c98726e4215b426e26f7b1412a075496a12a75",
+      "output": "app/src/main/res/drawable/game_system_neogeo.xml"
+    },
+    {
+      "system_id": "neogeocd",
+      "upstream_path": "src/xmb/monochrome/SNK - Neo Geo CD.svg",
+      "source_file": "monochrome/neogeocd.svg",
+      "source_sha256": "2275657050aa6704f948dff1adee0317a674b8d38da1b7f4eee7199c563b0157",
+      "output": "app/src/main/res/drawable/game_system_neogeocd.xml"
+    },
+    {
       "system_id": "nes",
       "upstream_path": "src/xmb/monochrome/Nintendo - Nintendo Entertainment System.svg",
       "source_file": "monochrome/nes.svg",

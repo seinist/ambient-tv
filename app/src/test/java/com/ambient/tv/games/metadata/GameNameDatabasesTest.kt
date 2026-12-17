@@ -16,7 +16,7 @@ class GameNameDatabasesTest {
             for (path in GameNameDatabases.files(system)) {
                 assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") ||
                     path.startsWith("metadat/fbneo-split/") || path.startsWith("metadat/mame-nonmerged/") ||
-                    path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat", "dat/DOS.dat"))
+                    path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat", "dat/DOS.dat", "dat/SNK - Neo Geo.dat"))
                 assertTrue(path, path.endsWith(".dat"))
             }
         }

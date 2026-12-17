@@ -629,6 +629,33 @@
       "jni": ".",
       "update_ref": "refs/heads/wx_alpha",
       "extended": true
+    },
+    {
+      "core": "citra",
+      "repo": "https://github.com/libretro/citra",
+      "commit": "ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3",
+      "build": "cmake",
+      "args": "-DENABLE_TESTS=OFF -DENABLE_DEDICATED_ROOM=OFF -DENABLE_SDL2=OFF -DENABLE_QT=OFF -DENABLE_WEB_SERVICE=OFF -DENABLE_SCRIPTING=OFF -DENABLE_OPENAL=OFF -DENABLE_LIBUSB=OFF -DCITRA_ENABLE_BUNDLE_TARGET=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF -DENABLE_OPT=0 -DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+      "abis": [
+        "arm64-v8a"
+      ],
+      "extended": true
+    },
+    {
+      "core": "geolith",
+      "repo": "https://github.com/libretro/geolith-libretro",
+      "commit": "b165a0dfbfcb3b048f6da3f61cbeab2cc57f9a43",
+      "build": "ndk",
+      "jni": "libretro",
+      "extended": true
+    },
+    {
+      "core": "neocd",
+      "repo": "https://github.com/libretro/neocd_libretro",
+      "commit": "b1e04c738cb48a1dae0574b8877f6a116d270ca1",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
     }
   ]
 }

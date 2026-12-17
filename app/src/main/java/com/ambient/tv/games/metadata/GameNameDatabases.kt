@@ -13,7 +13,7 @@ internal object GameNameDatabases {
     private const val HEADERED = "metadat/headered/"
     private const val REDUMP = "metadat/redump/"
     // DOS catalog entries describe single files inside an installation, never a whole ZIP.
-    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do", "dos", "pcfx")
+    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do", "dos", "pcfx", "neogeocd")
     fun usesChecksums(systemId: String): Boolean = systemId !in titleOnly
 
     // Arcade catalogs name ROM sets: the identity is the set (ZIP) name, its CRC differs per packer.
@@ -78,6 +78,8 @@ internal object GameNameDatabases {
         "x68000" to listOf(NO_INTRO + "Sharp - X68000", "metadat/tosec/Sharp - X68000"),
         "pc88" to listOf("metadat/tosec/NEC - PC-88"),
         "pcfx" to listOf(REDUMP + "NEC - PC-FX"),
+        "neogeo" to listOf("dat/SNK - Neo Geo"),
+        "neogeocd" to listOf(REDUMP + "SNK - Neo Geo CD"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

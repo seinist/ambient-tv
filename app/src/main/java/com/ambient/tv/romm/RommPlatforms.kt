@@ -66,6 +66,7 @@ object RommPlatforms {
         map("x68000", "sharp-x68000", "x68000")
         map("pc88", "pc-8800-series", "pc88", "pc-88", "pc8800")
         map("pcfx", "pc-fx", "pcfx")
+        map("neogeocd", "neo-geo-cd", "neogeocd", "neo-geo-cdz")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */

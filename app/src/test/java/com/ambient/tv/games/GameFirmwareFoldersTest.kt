@@ -49,3 +49,19 @@ class GameFirmwareFoldersTest {
         assertTrue(GameSystems.byId("x68000")!!.core.needsBios)
     }
 }
+
+class GameNeoGeoSystemsTest {
+    @Test fun neoGeoCartridgesDiscsAndArcadeSetsStaySeparate() {
+        assertEquals("neogeo", GameSystems.forSourceFile("mslug.neo", "/neogeo/mslug.neo")?.id)
+        assertEquals("arcade", GameSystems.forSourceFile("mslug.zip", "/neogeo/mslug.zip")?.id)
+        assertEquals("neogeocd", GameSystems.forSourceFile("Game.cue", "/Neo Geo CD/Game.cue")?.id)
+        // The arcade folder name does not claim a disc; the PlayStation default stays.
+        assertEquals("psx", GameSystems.forSourceFile("Game.cue", "/neogeo/Game.cue")?.id)
+        val cd = GameSystems.byId("neogeocd")!!
+        assertEquals(listOf("neocd", "geolith"), cd.cores.map { it.id })
+        assertTrue(GameSystems.byId("neogeo")!!.core === cd.core("geolith"))
+        // One BIOS file shared by FinalBurn Neo and Geolith is recognized for both systems.
+        assertEquals(setOf("arcade", "neogeo"), GameSystems.bios("neogeo.zip").map { it.first.id }.toSet())
+        assertTrue(GameSystems.isBios("neocd_f.rom"))
+    }
+}

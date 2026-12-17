@@ -94,6 +94,10 @@ data class GameSystem(
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
 
+// Geolith plays converted .neo cartridges and Neo Geo CD discs; it has no replacement BIOS.
+private val GEOLITH = GameCore("geolith", "Geolith", "BSD-3-Clause", needsBios = true, netplay = false,
+    achievements = false)
+
 // Atari800 plays the 8-bit computers and the 5200; its built-in Altirra OS replaces missing ROMs.
 private val ATARI800 = GameCore("atari800", "Atari800", "GPL-2.0-or-later", netplay = false, achievements = false)
 
@@ -231,7 +235,10 @@ object GameSystems {
             // Panda3DS is built for arm64 only (no x86_64 build on the libretro build server).
             alternatives = listOf(GameCore("panda3ds", "Panda3DS", "GPL-3.0",
                 hardware = true, supportsVulkan = false, rewind = false, netplay = false, achievements = false,
-                supportedAbis = setOf("arm64-v8a"))),
+                supportedAbis = setOf("arm64-v8a")),
+                // Current Citra renders with OpenGL ES 3.2 (its Vulkan switch is disabled upstream), arm64 only.
+                GameCore("citra", "Citra", "GPL-2.0-or-later", hardware = true, supportsVulkan = false,
+                    rewind = false, netplay = false, achievements = false, supportedAbis = setOf("arm64-v8a"))),
             shortName = "3DS", pointerInput = true),
         GameSystem("gamecube", "Nintendo GameCube", setOf("gcm", "dol", "tgc"),
             GameCore("dolphin", "Dolphin", "GPL-2.0", hardware = true, netplay = false, directFile = true,
@@ -490,6 +497,35 @@ object GameSystems {
                 GameBios("quasi88/n88jisho.rom", "2e548679423370262f36cbde38a22789", "PC-8801 dictionary ROM"),
             ),
             shortName = "PC-88"),
+        GameSystem("neogeo", "SNK Neo Geo AES / MVS", setOf("neo"),
+            GEOLITH,
+            bios = listOf(
+                GameBios("aes.zip", "9d2ff2333e23910cf56f7f785609d36a", "Neo Geo AES BIOS"),
+                GameBios("neogeo.zip", "00dad01abdbf8ea9e79ad2fe11bdb182", "Neo Geo MVS/AES BIOS"),
+                GameBios("irrmaze.zip", "0e369df30a70e45547cef9e4078dc511", "The Irritating Maze BIOS"),
+            ),
+            shortName = "Neo Geo"),
+        // NeoCD reads the console BIOS and the LO ROM from its neocd subfolder.
+        GameSystem("neogeocd", "SNK Neo Geo CD", emptySet(),
+            GameCore("neocd", "NeoCD", "LGPL-3.0", needsBios = true, netplay = false),
+            bios = listOf(
+                GameBios("neocd/neocd_f.rom", "8834880c33164ccbe6476b559f3e37de", "Neo Geo CD front loader BIOS"),
+                GameBios("neocd/neocd_sf.rom", "043d76d5f0ef836500700c34faef774d", "Neo Geo CD front loader BIOS (SMKDAN)"),
+                GameBios("neocd/front-sp1.bin", "5c2366f25ff92d71788468ca492ebeca", "Neo Geo CD front loader BIOS (MAME)"),
+                GameBios("neocd/neocd_t.rom", "de3cf45d227ad44645b22aa83b49f450", "Neo Geo CD top loader BIOS"),
+                GameBios("neocd/neocd_st.rom", "f6325a33c6d63ea4b9162a3fa8c32727", "Neo Geo CD top loader BIOS (SMKDAN)"),
+                GameBios("neocd/top-sp1.bin", "122aee210324c72e8a11116e6ef9c0d0", "Neo Geo CD top loader BIOS (MAME)"),
+                GameBios("neocd/neocd_z.rom", "11526d58d4c524daef7d5d677dc6b004", "Neo Geo CDZ BIOS"),
+                GameBios("neocd/neocd_sz.rom", "971ee8a36fb72da57aed01758f0a37f5", "Neo Geo CDZ BIOS (SMKDAN)"),
+                GameBios("neocd/neocd.bin", "f39572af7584cb5b3f70ae8cc848aba2", "Neo Geo CDZ BIOS (MAME)"),
+                GameBios("neocd/uni-bioscd.rom", "08ca8b2dba6662e8024f9e789711c6fc", "Universe BIOS CD"),
+                GameBios("neocd/ng-lo.rom", "e255264d85d5765013b1b2fa8109dd53", "Neo Geo LO ROM"),
+                GameBios("neocd/000-lo.lo", "fc7599f3f871578fe9a0453662d1c966", "Neo Geo LO ROM (MAME)"),
+                GameBios("neocd.zip", "006a881532f2caffc3fe9fb5593f2ed5", "Neo Geo CD BIOS set (Geolith)"),
+                GameBios("neocdz.zip", "66bf2aeb1b870eac603925601e48af82", "Neo Geo CDZ BIOS set (Geolith)"),
+            ),
+            alternatives = listOf(GEOLITH),
+            shortName = "Neo Geo CD"),
         GameSystem("pcfx", "NEC PC-FX", setOf("toc"),
             GameCore("mednafen_pcfx", "Beetle PC-FX", "GPL-2.0-or-later", needsBios = true, netplay = false),
             bios = listOf(GameBios("pcfx.rom", "08e36edbea28a017f79f8d4f7ff9b6d7", "PC-FX BIOS", emptySet())),
@@ -521,8 +557,8 @@ object GameSystems {
         "pak" to setOf("quake", "quake2"),
         "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do", "dos", "amiga"),
         "rvz" to setOf("gamecube", "wii"),
-        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx"),
-        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx"),
+        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx", "neogeocd"),
+        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx", "neogeocd"),
         "ccd" to setOf("saturn", "pcfx"),
         "cdi" to setOf("dreamcast", "jaguar"),
         "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom", "dos", "amiga",
@@ -725,6 +761,8 @@ object GameSystems {
         "pc88" to "pc88", "pc-88" to "pc88", "pc8801" to "pc88", "pc-8801" to "pc88", "nec pc-8801" to "pc88",
         "nec - pc-8001 - pc-8801" to "pc88", "quasi88" to "pc88",
         "pcfx" to "pcfx", "pc-fx" to "pcfx", "nec pc-fx" to "pcfx", "nec - pc-fx" to "pcfx",
+        "neogeocd" to "neogeocd", "neocd" to "neogeocd", "neo geo cd" to "neogeocd", "neogeo cd" to "neogeocd",
+        "snk - neo geo cd" to "neogeocd", "neo-geo cd" to "neogeocd", "neo geo cdz" to "neogeocd",
     )
 
     // Static catalog indices are constructed once. ROM browsing and NAS scans should
