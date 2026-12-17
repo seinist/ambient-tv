@@ -1643,6 +1643,8 @@
     <string name="projectm_display_settings">المظهر والانتقالات</string>
     <string name="projectm_favorite">مفضل</string>
     <string name="projectm_lock">قفل الإعداد المسبق</string>
+    <string name="visualizer_preset_previous">السابق</string>
+    <string name="visualizer_preset_next">التالي</string>
     <string name="projectm_no_favorites">لا توجد مفضلات بعد. استخدم رمز القلب لحفظ الإعدادات المسبقة.</string>
     <string name="projectm_no_presets">لا توجد إعدادات projectM مسبقة مضمّنة.</string>
     <string name="projectm_remove_favorite">إزالة من المفضلة</string>

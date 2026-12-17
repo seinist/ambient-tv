@@ -1503,6 +1503,8 @@
     <string name="projectm_display_settings">外観と切り替え効果</string>
     <string name="projectm_favorite">お気に入り</string>
     <string name="projectm_lock">プリセットを固定</string>
+    <string name="visualizer_preset_previous">前へ</string>
+    <string name="visualizer_preset_next">次へ</string>
     <string name="projectm_no_favorites">お気に入りはまだありません。ハートを使ってプリセットを保存できます。</string>
     <string name="projectm_no_presets">projectM のプリセットは同梱されていません。</string>
     <string name="projectm_remove_favorite">お気に入りから削除</string>

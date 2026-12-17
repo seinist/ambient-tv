@@ -749,6 +749,8 @@
     <string name="projectm_favorite">Favorite</string>
     <string name="projectm_remove_favorite">Remove favorite</string>
     <string name="projectm_lock">Lock preset</string>
+    <string name="visualizer_preset_previous">Previous</string>
+    <string name="visualizer_preset_next">Next</string>
     <string name="projectm_unlock">Unlock preset</string>
     <string name="projectm_current_preset">Current preset</string>
     <string name="projectm_display_settings">Appearance &amp; transitions</string>

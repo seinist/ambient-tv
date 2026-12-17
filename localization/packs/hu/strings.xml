@@ -1120,6 +1120,8 @@
     <string name="projectm_display_settings">Megjelenés &amp; átmenetek</string>
     <string name="projectm_favorite">Kedvenc</string>
     <string name="projectm_lock">Előbeállítás zárolása</string>
+    <string name="visualizer_preset_previous">Előző</string>
+    <string name="visualizer_preset_next">Következő</string>
     <string name="projectm_no_favorites">Még nincs kedvenc. A szívvel menthetsz előbeállítást.</string>
     <string name="projectm_no_presets">Nincsenek mellékelt projectM-előbeállítások.</string>
     <string name="projectm_remove_favorite">Kedvenc eltávolítása</string>

@@ -1643,6 +1643,8 @@
     <string name="projectm_display_settings">Apariencia y transiciones</string>
     <string name="projectm_favorite">Favorito</string>
     <string name="projectm_lock">Bloquear preajuste</string>
+    <string name="visualizer_preset_previous">Anterior</string>
+    <string name="visualizer_preset_next">Siguiente</string>
     <string name="projectm_no_favorites">Aún no hay favoritos. Usa el corazón para guardar preajustes.</string>
     <string name="projectm_no_presets">No se incluye ningún preajuste de projectM.</string>
     <string name="projectm_remove_favorite">Quitar de favoritos</string>

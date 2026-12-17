@@ -1363,6 +1363,8 @@
     <string name="projectm_display_settings">모양 및 전환</string>
     <string name="projectm_favorite">즐겨찾기</string>
     <string name="projectm_lock">사전 설정 고정</string>
+    <string name="visualizer_preset_previous">이전</string>
+    <string name="visualizer_preset_next">다음</string>
     <string name="projectm_no_favorites">아직 즐겨찾기가 없습니다. 하트를 눌러 사전 설정을 저장하세요.</string>
     <string name="projectm_no_presets">포함된 projectM 사전 설정이 없습니다.</string>
     <string name="projectm_remove_favorite">즐겨찾기에서 삭제</string>

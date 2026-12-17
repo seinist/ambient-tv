@@ -1433,6 +1433,8 @@
     <string name="projectm_display_settings">外觀與轉場</string>
     <string name="projectm_favorite">我的最愛</string>
     <string name="projectm_lock">鎖定預設</string>
+    <string name="visualizer_preset_previous">上一個</string>
+    <string name="visualizer_preset_next">下一個</string>
     <string name="projectm_no_favorites">尚無我的最愛。使用愛心圖示儲存預設。</string>
     <string name="projectm_no_presets">未內建任何 projectM 預設。</string>
     <string name="projectm_remove_favorite">從我的最愛中移除</string>

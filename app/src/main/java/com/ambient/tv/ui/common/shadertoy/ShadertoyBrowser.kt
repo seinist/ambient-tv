@@ -107,7 +107,17 @@ class ShadertoyBrowser internal constructor(
         get() = fpsState
         set(value) { settings.fps = value; fpsState = settings.fps }
 
-    var currentKey by mutableStateOf<String?>(null)
+    private var currentKeyState by mutableStateOf<String?>(null)
+    private val history = com.ambient.tv.ui.common.VisualizerPresetHistory()
+    private var rewinding = false
+    /** The shown preset. Every change, automatic or manual, records the previous one for [skipPrevious]. */
+    var currentKey: String?
+        get() = currentKeyState
+        set(value) {
+            if (value == currentKeyState) return
+            if (!rewinding) history.push(currentKeyState)
+            currentKeyState = value
+        }
     var locked by mutableStateOf(false)
     /** Set by the renderer: the current preset did not compile on this device. */
     var failedKey by mutableStateOf<String?>(null)
@@ -186,6 +196,33 @@ class ShadertoyBrowser internal constructor(
         recent.addLast(next.key)
         while (recent.size > (list.size / 2).coerceIn(1, 20)) recent.removeFirst()
         return next
+    }
+
+    /**
+     * The next preset as the rotation would pick it (random or list order), shown now. Unlike
+     * [select] it keeps the rotation running; the interval starts again from this preset.
+     */
+    fun skipNext(): ShadertoyPreset? = nextPreset()?.takeIf { it.key != currentKey }?.also { switchTo(it) }
+
+    /** Back to the previously shown preset in shuffle mode, the previous list entry otherwise. */
+    fun skipPrevious(): ShadertoyPreset? {
+        val list = presets().filter { it.key !in failed }
+        val previous = if (shuffle) {
+            history.pop(currentKey) { key -> list.any { it.key == key } }
+                ?.let { key -> list.first { it.key == key } }
+                ?: nextPreset()
+        } else {
+            com.ambient.tv.ui.common.previousVisualizerPresetInList(list, currentKey) { it.key }
+        }?.takeIf { it.key != currentKey } ?: return null
+        rewinding = true
+        try { switchTo(previous) } finally { rewinding = false }
+        return previous
+    }
+
+    private fun switchTo(preset: ShadertoyPreset) {
+        failedKey = null
+        currentKey = preset.key
+        pendingRevision++
     }
 
     /** The renderer could not compile [key]; the rotation skips it for this session. */

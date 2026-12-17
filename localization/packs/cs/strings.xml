@@ -1121,6 +1121,8 @@
     <string name="projectm_display_settings">Vzhled &amp; přechody</string>
     <string name="projectm_favorite">Oblíbené</string>
     <string name="projectm_lock">Zamknout předvolbu</string>
+    <string name="visualizer_preset_previous">Předchozí</string>
+    <string name="visualizer_preset_next">Další</string>
     <string name="projectm_no_favorites">Zatím žádné oblíbené. Předvolby uložíte srdíčkem.</string>
     <string name="projectm_no_presets">Nejsou přibaleny žádné předvolby projectM.</string>
     <string name="projectm_remove_favorite">Odebrat z oblíbených</string>

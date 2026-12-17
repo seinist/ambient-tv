@@ -1433,6 +1433,8 @@
     <string name="projectm_display_settings">Wygląd i przejścia</string>
     <string name="projectm_favorite">Ulubiony</string>
     <string name="projectm_lock">Zablokuj preset</string>
+    <string name="visualizer_preset_previous">Wstecz</string>
+    <string name="visualizer_preset_next">Dalej</string>
     <string name="projectm_no_favorites">Brak ulubionych. Użyj serca, aby zapisywać presety.</string>
     <string name="projectm_no_presets">Brak dołączonych presetów projectM.</string>
     <string name="projectm_remove_favorite">Usuń z ulubionych</string>

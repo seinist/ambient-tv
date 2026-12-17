@@ -1433,6 +1433,8 @@
     <string name="projectm_display_settings">दिखावट और ट्रांज़िशन</string>
     <string name="projectm_favorite">पसंदीदा</string>
     <string name="projectm_lock">प्रीसेट लॉक करें</string>
+    <string name="visualizer_preset_previous">पिछला</string>
+    <string name="visualizer_preset_next">अगला</string>
     <string name="projectm_no_favorites">अभी कोई पसंदीदा नहीं। प्रीसेट सहेजने के लिए दिल का उपयोग करें।</string>
     <string name="projectm_no_presets">कोई projectM प्रीसेट शामिल नहीं है।</string>
     <string name="projectm_remove_favorite">पसंदीदा से हटाएँ</string>

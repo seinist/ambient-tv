@@ -1119,6 +1119,8 @@
     <string name="projectm_display_settings">ลักษณะ &amp; การเปลี่ยนภาพ</string>
     <string name="projectm_favorite">รายการโปรด</string>
     <string name="projectm_lock">ล็อกพรีเซ็ต</string>
+    <string name="visualizer_preset_previous">ก่อนหน้า</string>
+    <string name="visualizer_preset_next">ถัดไป</string>
     <string name="projectm_no_favorites">ยังไม่มีรายการโปรด ใช้หัวใจเพื่อบันทึกพรีเซ็ต</string>
     <string name="projectm_no_presets">ไม่มีพรีเซ็ต projectM แนบมา</string>
     <string name="projectm_remove_favorite">นำออกจากรายการโปรด</string>

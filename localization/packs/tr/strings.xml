@@ -1503,6 +1503,8 @@
     <string name="projectm_display_settings">Görünüm ve geçişler</string>
     <string name="projectm_favorite">Favori</string>
     <string name="projectm_lock">Ön ayarı kilitle</string>
+    <string name="visualizer_preset_previous">Önceki</string>
+    <string name="visualizer_preset_next">Sonraki</string>
     <string name="projectm_no_favorites">Henüz favori yok. Ön ayarları kaydetmek için kalp simgesini kullanın.</string>
     <string name="projectm_no_presets">Paketle birlikte gelen projectM ön ayarı yok.</string>
     <string name="projectm_remove_favorite">Favoriyi kaldır</string>

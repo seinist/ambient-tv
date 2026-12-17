@@ -1085,6 +1085,8 @@
     <string name="projectm_display_settings">Вид и переходы</string>
     <string name="projectm_favorite">Избранное</string>
     <string name="projectm_lock">Закрепить предустановку</string>
+    <string name="visualizer_preset_previous">Назад</string>
+    <string name="visualizer_preset_next">Далее</string>
     <string name="projectm_no_favorites">Избранного пока нет. Отмечайте предустановки сердечком.</string>
     <string name="projectm_no_presets">Встроенных предустановок projectM нет.</string>
     <string name="projectm_remove_favorite">Удалить из избранного</string>

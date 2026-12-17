@@ -757,6 +757,8 @@
     <string name="projectm_favorite">Favorit</string>
     <string name="projectm_remove_favorite">Favorit entfernen</string>
     <string name="projectm_lock">Preset sperren</string>
+    <string name="visualizer_preset_previous">Zurück</string>
+    <string name="visualizer_preset_next">Weiter</string>
     <string name="projectm_unlock">Preset entsperren</string>
     <string name="projectm_current_preset">Aktuelles Preset</string>
     <string name="projectm_display_settings">Darstellung &amp; Übergänge</string>

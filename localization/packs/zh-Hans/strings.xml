@@ -1643,6 +1643,8 @@
     <string name="projectm_display_settings">外观与过渡</string>
     <string name="projectm_favorite">收藏</string>
     <string name="projectm_lock">锁定预设</string>
+    <string name="visualizer_preset_previous">上一个</string>
+    <string name="visualizer_preset_next">下一个</string>
     <string name="projectm_no_favorites">暂无收藏。使用心形图标保存预设。</string>
     <string name="projectm_no_presets">未附带 projectM 预设。</string>
     <string name="projectm_remove_favorite">移除收藏</string>

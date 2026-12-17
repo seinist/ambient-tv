@@ -1119,6 +1119,8 @@
     <string name="projectm_display_settings">Giao diện &amp; chuyển cảnh</string>
     <string name="projectm_favorite">Yêu thích</string>
     <string name="projectm_lock">Khóa cấu hình</string>
+    <string name="visualizer_preset_previous">Trước</string>
+    <string name="visualizer_preset_next">Tiếp</string>
     <string name="projectm_no_favorites">Chưa có mục yêu thích. Dùng biểu tượng trái tim để lưu.</string>
     <string name="projectm_no_presets">Không kèm cấu hình projectM nào.</string>
     <string name="projectm_remove_favorite">Bỏ yêu thích</string>

@@ -1120,6 +1120,8 @@
     <string name="projectm_display_settings">Εμφάνιση &amp; μεταβάσεις</string>
     <string name="projectm_favorite">Αγαπημένο</string>
     <string name="projectm_lock">Κλείδωμα προεπιλογής</string>
+    <string name="visualizer_preset_previous">Προηγούμενο</string>
+    <string name="visualizer_preset_next">Επόμενο</string>
     <string name="projectm_no_favorites">Δεν υπάρχουν ακόμη αγαπημένα. Χρησιμοποιήστε την καρδιά για αποθήκευση.</string>
     <string name="projectm_no_presets">Δεν περιλαμβάνονται προεπιλογές projectM.</string>
     <string name="projectm_remove_favorite">Αφαίρεση αγαπημένου</string>

@@ -108,6 +108,13 @@ fun ProjectMPresetPanel(
                     currentPreset?.let {
                         Text(it.category, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     }
+                    com.ambient.tv.ui.common.VisualizerPresetSkipRow(
+                        focusPrefix = "projectm",
+                        enabled = browser.presets().size > 1,
+                        onPrevious = { browser.skipPrevious() },
+                        onNext = { browser.skipNext() },
+                        itemModifier = { Modifier.projectMScrollbarTarget() },
+                    )
                     TvChip(
                         text = stringResource(if (browser.locked) R.string.projectm_unlock else R.string.projectm_lock),
                         icon = if (browser.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,

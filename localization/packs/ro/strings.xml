@@ -1121,6 +1121,8 @@
     <string name="projectm_display_settings">Aspect &amp; tranziții</string>
     <string name="projectm_favorite">Favorit</string>
     <string name="projectm_lock">Blochează presetarea</string>
+    <string name="visualizer_preset_previous">Înapoi</string>
+    <string name="visualizer_preset_next">Înainte</string>
     <string name="projectm_no_favorites">Încă nu există favorite. Folosește inima pentru a salva presetări.</string>
     <string name="projectm_no_presets">Nu sunt incluse presetări projectM.</string>
     <string name="projectm_remove_favorite">Elimină din favorite</string>
