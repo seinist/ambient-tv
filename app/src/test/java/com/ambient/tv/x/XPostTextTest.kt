@@ -68,7 +68,7 @@ class XPostTextTest {
         assertNull(post.quoted?.quoted)
         assertEquals("Look at this\n\n❝ Erin · @erin\nThe clip", post.detailText())
         // The card and the player get the same text as the page.
-        assertEquals(post.detailText(), post.clips().single().toMediaItem().summary)
+        assertEquals(post.detailText(), listOf(post).clips().single().toMediaItem().summary)
     }
 
     @Test fun aPostWithoutTextHasNoDetailText() {
