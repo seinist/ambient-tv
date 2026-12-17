@@ -53,6 +53,11 @@ def repository(*versions):
 
 
 class MavenUpdatesTest(unittest.TestCase):
+    def not_found(self, url, message):
+        error = urllib.error.HTTPError(url, 404, message, None, None)
+        self.addCleanup(error.close)
+        return error
+
     def test_numeric_and_release_stage_order(self):
         versions = ["1.12.0-rc01", "1.11.1", "1.12.0-beta10", "1.12.0-beta2",
                     "1.12.0-alpha01", "1.12.0", "1.12.0-beta1", "1.9.10", "1.12.0-rc02"]
@@ -96,7 +101,7 @@ class MavenUpdatesTest(unittest.TestCase):
         def download(url):
             if url.endswith(".pom"):
                 if "media3-session/" in url:
-                    raise urllib.error.HTTPError(url, 404, "not published", None, None)
+                    raise self.not_found(url, "not published")
                 return pom(url)
             return metadata("1.11.1", "1.12.0")
         result, = maven.plan(FIXTURE, download, key="media3")
@@ -152,7 +157,7 @@ class MavenUpdatesTest(unittest.TestCase):
         artifact = maven.Artifact("androidx.media3", "media3-exoplayer")
         def missing(url):
             if url.startswith(maven.GOOGLE):
-                raise urllib.error.HTTPError(url, 404, "missing", None, None)
+                raise self.not_found(url, "missing")
             return metadata("1.11.1")
         self.assertEqual(maven.artifact_versions(artifact, missing), {"1.11.1"})
         with self.assertRaises(OSError):
@@ -233,7 +238,8 @@ class MavenUpdatesTest(unittest.TestCase):
                  mock.patch.object(cli, "get_bytes", side_effect=repository("1.11.1", "1.12.0")), \
                  mock.patch.dict(os.environ, {"MAVEN_CHANNEL": "stable", "MAVEN_ALLOW_MAJOR": "0"}, clear=True), \
                  mock.patch.object(sys, "argv", ["updater", "--apply", "--validate", "media3"]), \
-                 mock.patch.object(cli.subprocess, "run", side_effect=cli.subprocess.CalledProcessError(1, "gradle")):
+                 mock.patch.object(cli.subprocess, "run", side_effect=cli.subprocess.CalledProcessError(1, "gradle")), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(cli.subprocess.CalledProcessError):
                     cli.main()
             self.assertEqual(catalog.read_text(), FIXTURE)
