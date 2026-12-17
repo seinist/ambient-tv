@@ -261,7 +261,8 @@ jobs:
             if [[ "$PROFILE" = o3* || "$PROFILE" = optimized* || "$PROFILE" = pgo-* || "$PROFILE" = citra-arm64-jit ]]; then
               flags+=("-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG")
             fi
-            "${configure[@]}" -G "Unix Makefiles" -S src -B build \
+            # An optional catalog source subdirectory ("jni") holds CMakeLists.txt.
+            "${configure[@]}" -G "Unix Makefiles" -S "src${JNI:+/$JNI}" -B build \
               -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
               -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \

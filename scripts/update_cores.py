@@ -103,7 +103,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         if name in {"vecx", "o2em", "gearcoleco"}:
             files.add((prefix.parent / "Makefile.common").as_posix())
     elif core.get("build") == "cmake":
-        files.add("CMakeLists.txt")
+        files.add((Path(core.get("jni", ".")) / "CMakeLists.txt").as_posix())
     # Match the actual optimized profile's additional build-system recipes.
     if name == "mupen64plus_next_gles3":
         files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c",

@@ -136,11 +136,13 @@ def validate_catalog(catalog):
             raise ValueError("Invalid extended core flag")
         if not isinstance(entry["build"], str) or entry["build"] not in {"ndk", "cmake"}:
             raise ValueError("Unknown build system")
-        if entry["build"] == "ndk":
-            if not entry.get("jni", "").strip():
-                raise ValueError("Missing JNI path")
+        if entry["build"] == "ndk" and not entry.get("jni", "").strip():
+            raise ValueError("Missing JNI path")
+        # NDK: the directory holding jni/Android.mk. CMake: an optional source subdirectory
+        # (the project's CMakeLists.txt is not at the repository root, e.g. WASM-4).
+        if "jni" in entry:
             jni = Path(entry["jni"])
-            if jni.is_absolute() or ".." in jni.parts:
+            if not entry["jni"].strip() or jni.is_absolute() or ".." in jni.parts:
                 raise ValueError("Unsafe JNI path")
     return declared_abis, entries, ids
 
