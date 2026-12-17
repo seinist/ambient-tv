@@ -331,6 +331,8 @@ class SettingsBackupManager @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context? = null,
     private val moonlightTrust: com.ambient.tv.moonlight.MoonlightHostTrust? = null,
     private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore? = null,
+    /** The X session travels only with sign-in sessions. */
+    private val xAccounts: com.ambient.tv.x.XAccountStore? = null,
 ) {
     /** Kept for pure preference tests and small tools that do not install Hilt. */
     constructor(preferences: AppPreferences, tokenStore: TokenStore) : this(preferences, tokenStore, null)
@@ -350,7 +352,7 @@ class SettingsBackupManager @Inject constructor(
 
     /**
      * [includeSessions]: sign-in sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify
-     * tokens), so the restored device is signed in. [includeCredentials]: passwords and keys.
+     * tokens, the RetroAchievements token and the X session), so the restored device is signed in. [includeCredentials]: passwords and keys.
      * A Telegram user session is never exported.
      */
     fun exportJson(includeCredentials: Boolean = false, includeSessions: Boolean = includeCredentials): String {
@@ -735,7 +737,21 @@ class SettingsBackupManager @Inject constructor(
                     val gameMetadata = tokenStore.exportGameMetadataCredentials()
                     // Built-in keys of a private build never leave the device.
                     val fanart = tokenStore.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }
-                    if (gameMetadata != null || fanart != null) CredentialSettingsExtras(gameMetadata = gameMetadata, fanartApiKey = fanart) else null
+                    // A password sign-in only; a device token belongs to this device.
+                    val rommPassword = synchronized(preferences.rommIdentityLock) {
+                        tokenStore.rommPassword.takeIf { preferences.rommAuthMode == "basic" && !it.isNullOrEmpty() }
+                    }
+                    if (gameMetadata != null || fanart != null || rommPassword != null)
+                        CredentialSettingsExtras(gameMetadata = gameMetadata, fanartApiKey = fanart, rommPassword = rommPassword) else null
+                } else null,
+                sessions = if (includeSessions) {
+                    val achievements = tokenStore.retroAchievementsUser?.takeIf(String::isNotBlank)?.let { user ->
+                        tokenStore.retroAchievementsToken?.takeIf(String::isNotBlank)?.let { RetroAchievementsSessionBackup(user, it) }
+                    }
+                    val x = xAccounts?.current()?.let {
+                        XSessionBackup(it.authToken, it.csrfToken, it.userId, it.screenName, it.name, it.avatarUrl)
+                    }
+                    if (achievements != null || x != null) SessionSettingsExtras(achievements, x) else null
                 } else null,
             ),
         )
@@ -758,6 +774,9 @@ class SettingsBackupManager @Inject constructor(
         backup.extras?.portable?.playbackBookmarks?.let { require(it.length <= 256 * 1024) { "Bookmarks too large" } }
         backup.extras?.portable?.youtubeReminderLeadMinutes?.let { require(it in 0..15) }
         backup.extras?.credentials?.fanartApiKey?.let { require(it.length in 1..256) }
+        backup.extras?.credentials?.rommPassword?.let { require(it.length in 1..1024) }
+        backup.extras?.sessions?.retroAchievements?.validated()
+        backup.extras?.sessions?.x?.validated()
         backup.extras?.connections?.moonlightHostProfiles?.let { profiles ->
             require(profiles.size <= 16 && profiles.keys.all { com.ambient.tv.moonlight.validMoonlightHostId(it) })
             profiles.values.forEach { it.validated() }
@@ -1257,6 +1276,36 @@ class SettingsBackupManager @Inject constructor(
         backup.extras?.credentials?.fanartApiKey?.takeIf { it.isNotBlank() && BuiltInKeys.fanartApiKey == null }?.let {
             tokenStore.fanartApiKey = it.trim().take(256)
         }
+        backup.extras?.credentials?.rommPassword?.let(::restoreRommPassword)
+        backup.extras?.sessions?.let { sessions ->
+            sessions.retroAchievements?.let {
+                tokenStore.retroAchievementsUser = it.user
+                tokenStore.retroAchievementsToken = it.token
+            }
+            sessions.x?.let { x ->
+                val session = com.ambient.tv.x.XSession(x.authToken, x.csrfToken, x.userId, x.screenName, x.name, x.avatarUrl)
+                if (xAccounts?.current() != session) xAccounts?.save(session)
+            }
+        }
+    }
+
+    /**
+     * A RomM password from a backup signs in only a device that is not signed in to RomM (or whose
+     * address or account the backup has just changed): a working sign-in, a paired device token in
+     * particular, is never replaced. It needs the address and account it belongs to.
+     */
+    private fun restoreRommPassword(password: String) {
+        val changed = synchronized(preferences.rommIdentityLock) {
+            if (preferences.rommAuthMode.isNotBlank() || password.isEmpty()) return@synchronized false
+            if (com.ambient.tv.romm.RommKeys.normalizeUrl(preferences.rommServerUrl) == null || preferences.rommUsername.isBlank())
+                return@synchronized false
+            com.ambient.tv.romm.initializeRommLegacyNamespace(preferences, tokenStore)
+            tokenStore.rommPassword = password
+            tokenStore.rommToken = null
+            preferences.rommAuthMode = "basic"
+            true
+        }
+        if (changed) preferences.notifyRommIdentityChanged()
     }
 
     private fun applyExtras(extras: SettingsBackupExtras?) {

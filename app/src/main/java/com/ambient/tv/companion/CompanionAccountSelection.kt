@@ -2,6 +2,7 @@ package com.ambient.tv.companion
 
 import com.ambient.tv.data.local.SettingsBackup
 import com.ambient.tv.data.local.SpotifyAccountBackup
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal data class CompanionAccountChoice(val key: String, val label: String)
 
@@ -24,6 +25,19 @@ internal fun syncAccountChoices(source: SettingsBackup): List<CompanionAccountCh
     if (!source.extras?.credentials?.fanartApiKey.isNullOrBlank()) add(CompanionAccountChoice(FANART_CHOICE, "fanart.tv"))
     if (source.extras?.credentials?.gameMetadata?.isEmpty == false)
         add(CompanionAccountChoice(GAME_METADATA_CHOICE, "ScreenScraper / TheGamesDB"))
+    source.extras?.sessions?.retroAchievements?.let { add(CompanionAccountChoice(RETROACHIEVEMENTS_CHOICE, "RetroAchievements · ${it.user}")) }
+    source.extras?.sessions?.x?.let { x ->
+        add(CompanionAccountChoice(X_CHOICE, "X" + (x.screenName?.takeIf(String::isNotBlank)?.let { " · @$it" } ?: "")))
+    }
+    // RomM: address and account; the receiver signs in itself unless a password sign-in travels.
+    source.extras?.connections?.rommServerUrl?.takeIf(String::isNotBlank)?.let { url ->
+        add(CompanionAccountChoice(ROMM_CHOICE, "RomM · " + (url.toHttpUrlOrNull()?.host ?: url)))
+    }
+    // Moonlight: each computer's address; pairing is done again on the receiving device.
+    source.extras?.connections?.moonlightHosts.orEmpty().forEach { host ->
+        add(CompanionAccountChoice(MOONLIGHT_CHOICE_PREFIX + host.id, "Moonlight · " + host.name.ifBlank {
+            com.ambient.tv.moonlight.MoonlightHostAddress.displayHost(host.host) }))
+    }
 }
 
 /** A WireGuard identity used on two devices at once makes the peer flap between them, so it is opt-in. */
@@ -31,6 +45,10 @@ internal const val WIREGUARD_CHOICE = "wireguard"
 internal const val MONOGRAM_CHOICE = "monogram"
 internal const val GAME_METADATA_CHOICE = "game_metadata"
 internal const val FANART_CHOICE = "fanart"
+internal const val RETROACHIEVEMENTS_CHOICE = "retroachievements"
+internal const val X_CHOICE = "x"
+internal const val ROMM_CHOICE = "romm"
+internal const val MOONLIGHT_CHOICE_PREFIX = "moonlight:"
 internal fun defaultSyncAccounts(choices: List<CompanionAccountChoice>) = choices.map { it.key }.toSet() - WIREGUARD_CHOICE
 
 internal fun SpotifyAccountBackup?.signedIn() = this != null && (refreshToken != null || accessToken != null)
@@ -38,10 +56,15 @@ internal fun SpotifyAccountBackup?.signedIn() = this != null && (refreshToken !=
 /** Provider-qualified IDs keep coincident IDs on different providers independent. */
 internal fun selectSyncAccounts(source: SettingsBackup, selected: Set<String>): SettingsBackup = source.copy(
     extras = source.extras?.copy(
-        connections = source.extras.connections.takeIf { "tvheadend" in selected },
+        connections = source.extras.connections?.let { selectConnections(it, selected) },
         credentials = source.extras.credentials?.copy(
             gameMetadata = source.extras.credentials.gameMetadata.takeIf { GAME_METADATA_CHOICE in selected },
             fanartApiKey = source.extras.credentials.fanartApiKey.takeIf { FANART_CHOICE in selected },
+            rommPassword = source.extras.credentials.rommPassword.takeIf { ROMM_CHOICE in selected },
+        ),
+        sessions = source.extras.sessions?.copy(
+            retroAchievements = source.extras.sessions.retroAchievements.takeIf { RETROACHIEVEMENTS_CHOICE in selected },
+            x = source.extras.sessions.x.takeIf { X_CHOICE in selected },
         ),
     ),
     iptvSources = source.iptvSources?.filter { "iptv:${it.id}" in selected },
@@ -69,3 +92,25 @@ internal fun selectSyncAccounts(source: SettingsBackup, selected: Set<String>): 
     wireGuardPrivateKey = source.wireGuardPrivateKey.takeIf { WIREGUARD_CHOICE in selected },
     wireGuardPresharedKey = source.wireGuardPresharedKey.takeIf { WIREGUARD_CHOICE in selected },
 )
+
+/** The connection group with only the chosen accounts: TVHeadend's port, RomM, the chosen Moonlight computers. */
+private fun selectConnections(
+    connections: com.ambient.tv.data.local.ConnectionSettingsExtras,
+    selected: Set<String>,
+): com.ambient.tv.data.local.ConnectionSettingsExtras? {
+    val tvheadend = "tvheadend" in selected
+    val romm = ROMM_CHOICE in selected
+    val hosts = connections.moonlightHosts?.filter { MOONLIGHT_CHOICE_PREFIX + it.id in selected }
+    val moonlight = !hosts.isNullOrEmpty()
+    if (!tvheadend && !romm && !moonlight) return null
+    val hostIds = hosts.orEmpty().map { it.id }.toSet()
+    return connections.copy(
+        tvheadendHtspPort = connections.tvheadendHtspPort.takeIf { tvheadend },
+        rommEnabled = connections.rommEnabled.takeIf { romm },
+        rommServerUrl = connections.rommServerUrl.takeIf { romm },
+        rommUsername = connections.rommUsername.takeIf { romm },
+        moonlightEnabled = connections.moonlightEnabled.takeIf { moonlight },
+        moonlightHosts = hosts.takeIf { moonlight },
+        moonlightHostProfiles = connections.moonlightHostProfiles?.filterKeys { it in hostIds }.takeIf { moonlight },
+    )
+}

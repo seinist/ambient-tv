@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Pilih akun dan sumber jaringan yang akan ditambahkan atau diperbarui pada perangkat penerima.</string>
     <string name="sync_confirmation_hint">Biarkan Ambient TV terbuka pada kedua perangkat. Konfirmasi impor pada TV.</string>
     <string name="sync_wireguard_hint">WireGuard dipilih. Jangan gunakan kunci VPN yang sama pada kedua perangkat secara bersamaan.</string>
-    <string name="sync_credentials_on">Mencakup kata sandi dan kunci (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Perangkat penerima meminta konfirmasi.</string>
+    <string name="sync_credentials_on">Mencakup kata sandi dan kunci (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, API Monogram). Perangkat penerima meminta konfirmasi.</string>
     <string name="sync_credentials_off">Tanpa kata sandi atau kunci. Akses IPTV memerlukan opsi ini diaktifkan.</string>
-    <string name="sync_sessions_on">Perangkat penerima masuk ke Plex, Jellyfin, Emby, SmartTube, dan Spotify. Telegram (Monogram) memerlukan masuk secara terpisah di perangkat tersebut.</string>
+    <string name="sync_sessions_on">Perangkat penerima masuk ke Plex, Jellyfin, Emby, SmartTube, Spotify, X, dan RetroAchievements. Telegram (Monogram) memerlukan masuk secara terpisah di perangkat tersebut.</string>
     <string name="sync_sessions_off">Tanpa sesi masuk: masuk kembali di perangkat penerima.</string>
     <string name="companion_include_sessions">Sertakan sesi masuk</string>
     <string name="sync_more_options">Opsi lainnya</string>
