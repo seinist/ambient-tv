@@ -104,7 +104,7 @@ internal fun settingsAreasFor(level: com.ambient.tv.ui.common.SettingsLevel): Li
 
 /** Pages the overview lists after the set-up sources, in this order; each also stays in its own area. */
 internal val settingsOverviewPages = listOf(
-    SettingsCategory.WAKE, SettingsCategory.WIREGUARD, SettingsCategory.COMPANION, SettingsCategory.STORAGE,
+    SettingsCategory.ACCOUNTS, SettingsCategory.WAKE, SettingsCategory.WIREGUARD, SettingsCategory.COMPANION, SettingsCategory.STORAGE,
     SettingsCategory.BACKUP, SettingsCategory.NOTIFICATIONS, SettingsCategory.ABOUT,
 )
 
@@ -185,6 +185,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     TRAILERS(SettingsArea.SYSTEMS, R.string.trailers_title, R.string.trailers_setup_hint),
     /** M3U playlists with XMLTV guides; offered as a setup card until a playlist is saved. */
     IPTV(SettingsArea.SYSTEMS, R.string.iptv_title, R.string.iptv_settings_hint),
+    /** Every sign-in and access key in one list, each opening the page that keeps it. */
+    ACCOUNTS(SettingsArea.SYSTEMS, R.string.accounts_title, R.string.accounts_hint),
     /** System libraries (engines as modules): install, update, roll back, remove; restart to apply. */
     MODULES(SettingsArea.SYSTEMS, R.string.module_settings_title, R.string.module_settings_page_hint),
     WAKE(SettingsArea.NETWORK, R.string.settings_network_wake, R.string.settings_network_wake_hint),
@@ -235,6 +237,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "monogram", "telegram", "mtproto" -> TELEGRAM.takeIf { com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
             "x", "twitter" -> X
             "mymedia", "my_media", "meine_medien", "kodi", "library_local" -> MY_MEDIA
+            "accounts", "konten", "schluessel", "schlüssel" -> ACCOUNTS
             "live_tv", "livetv", "timeshift", "reminders" -> LIVE_TV
             "locale", "language" -> LANGUAGE
             "nav", "navigation", "media_selection", "mediaselection" -> MEDIA_SELECTION

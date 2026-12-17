@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Выберите учётные записи и сетевые источники для добавления или обновления на принимающем устройстве.</string>
     <string name="sync_confirmation_hint">Оставьте Ambient TV открытым на обоих устройствах. Подтвердите импорт на телевизоре.</string>
     <string name="sync_wireguard_hint">Выбран WireGuard. Не используйте один и тот же ключ VPN на обоих устройствах одновременно.</string>
-    <string name="sync_credentials_on">Включает пароли и ключи (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Принимающее устройство запросит подтверждение.</string>
+    <string name="sync_credentials_on">Включает пароли и ключи (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, API Monogram). Принимающее устройство запросит подтверждение.</string>
     <string name="sync_credentials_off">Без паролей и ключей. Для доступа к IPTV требуется эта опция.</string>
-    <string name="sync_sessions_on">На принимающем устройстве выполняется вход в Plex, Jellyfin, Emby, SmartTube и Spotify. В Telegram (Monogram) необходимо войти отдельно на этом устройстве.</string>
+    <string name="sync_sessions_on">На принимающем устройстве выполняется вход в Plex, Jellyfin, Emby, SmartTube, Spotify, X и RetroAchievements. В Telegram (Monogram) необходимо войти отдельно на этом устройстве.</string>
     <string name="sync_sessions_off">Без сеансов входа: войдите повторно на принимающем устройстве.</string>
     <string name="companion_include_sessions">Включить сеансы входа</string>
     <string name="sync_more_options">Другие параметры</string>

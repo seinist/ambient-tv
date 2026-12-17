@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Escolhe as contas e fontes de rede a adicionar ou atualizar no dispositivo recetor.</string>
     <string name="sync_confirmation_hint">Mantém o Ambient TV aberto nos dois dispositivos. Confirma a importação na TV.</string>
     <string name="sync_wireguard_hint">WireGuard está selecionado. Não uses a mesma chave VPN nos dois dispositivos simultaneamente.</string>
-    <string name="sync_credentials_on">Inclui palavras-passe e chaves (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). O dispositivo recetor pede confirmação.</string>
+    <string name="sync_credentials_on">Inclui palavras-passe e chaves (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, API Monogram). O dispositivo recetor pede confirmação.</string>
     <string name="sync_credentials_off">Sem palavras-passe ou chaves. O acesso a IPTV requer esta opção ativa.</string>
-    <string name="sync_sessions_on">O recetor inicia sessão no Plex, Jellyfin, Emby, SmartTube e Spotify. É necessário iniciar sessão no Telegram (Monogram) separadamente nesse dispositivo.</string>
+    <string name="sync_sessions_on">O recetor inicia sessão no Plex, Jellyfin, Emby, SmartTube, Spotify, X e RetroAchievements. É necessário iniciar sessão no Telegram (Monogram) separadamente nesse dispositivo.</string>
     <string name="sync_sessions_off">Sem sessões iniciadas: inicia novamente sessão no recetor.</string>
     <string name="companion_include_sessions">Incluir sessões iniciadas</string>
     <string name="sync_more_options">Mais opções</string>

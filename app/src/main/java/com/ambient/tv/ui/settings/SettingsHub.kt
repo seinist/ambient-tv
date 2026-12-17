@@ -530,6 +530,7 @@ internal fun SettingsHub(
             if (part == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
             if (part == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
             if (part == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
+            if (part == SettingsCategory.ACCOUNTS) append(" konten konto accounts account anmeldung anmeldungen login logins schlüssel schluessel key keys api token passwort password opensubtitles tmdb fanart screenscraper thegamesdb retroachievements")
             if (part == SettingsCategory.MODULES) append(" module modul systembibliothek systembibliotheken bibliothek engine engines player mpv vlc svp projectm libretro libretrodroid smarttube monogram spotify moonlight shader installieren install update entfernen neustart restart")
             if (part == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
             if (part == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
@@ -621,6 +622,13 @@ internal fun SettingsHub(
             }
     }
     val recentPages by viewModel.recentPages.collectAsState()
+    // Accounts & keys for the overview tile. The keys are written on the pages that keep them (their
+    // dialogs store them directly), so they are read again when the open page changes; the fanart.tv
+    // key is a settings draft until saved. Not on every settings state: each read decrypts the store.
+    val accountServices = remember(moduleStates, page, state.fanartApiKey) {
+        val inputs = viewModel.accountKeyInputs()
+        offeredAccountServices(handheld).map { accountServiceStatus(it, inputs) }
+    }
     fun indexOfPage(category: SettingsCategory?): Int {
         if (addingSystems) {
             // One header item per group, then its card rows.
@@ -1355,7 +1363,7 @@ internal fun SettingsHub(
                         }
                         item(key = "area-status") {
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                settingsOverviewStatus(state, connectivity).take(2).forEach { tile ->
+                                settingsOverviewStatus(state, connectivity, accountServices).take(2).forEach { tile ->
                                     SettingsStatusTile(tile.label, tile.value, tile.note, tile.tone, Modifier.weight(1f)) {
                                         if (tile.page != null) openPage(tile.page) else { selectArea(SettingsArea.SYSTEMS); handheldAreaOpen = true }
                                     }
@@ -1411,9 +1419,15 @@ internal fun SettingsHub(
                             } else if (overviewTiles) {
                                 // Four states at a glance; each opens where it is changed.
                                 item(key = "overview-status") {
-                                    val tiles = settingsOverviewStatus(state, connectivity)
+                                    val tiles = settingsOverviewStatus(state, connectivity, accountServices)
+                                    // Up to four in one row on the TV, otherwise three per row; a short last row keeps the tile width.
+                                    val tileColumns = when {
+                                        handheld -> 2
+                                        tiles.size > 4 -> 3
+                                        else -> tiles.size
+                                    }
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        tiles.chunked(if (handheld) 2 else 4).forEach { row ->
+                                        tiles.chunked(tileColumns).forEach { row ->
                                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 row.forEach { tile ->
                                                     SettingsStatusTile(tile.label, tile.value, tile.note, tile.tone,
@@ -1426,6 +1440,7 @@ internal fun SettingsHub(
                                                         }
                                                     }
                                                 }
+                                                repeat(tileColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                             }
                                         }
                                     }
@@ -1592,7 +1607,13 @@ internal fun SettingsHub(
                                     // A link is a step of the Back path like any other view change;
                                     // it is not a child of this page in the menu.
                                     openPage(target, fromLink = true)
-                                    if (target == SettingsCategory.WAKE) searchLandingQuery = link.substringBefore('-')
+                                    when {
+                                        target == SettingsCategory.WAKE -> searchLandingQuery = link.substringBefore('-')
+                                        // Accounts & keys: land on the row that keeps the key, or open the sub-page.
+                                        link.startsWith(ACCOUNT_LINK_ITEM) ->
+                                            mergedLanding = settingsPageHost(target).name + "|" + link.removePrefix(ACCOUNT_LINK_ITEM)
+                                        link.startsWith(ACCOUNT_LINK_QUERY) -> searchLandingQuery = link.removePrefix(ACCOUNT_LINK_QUERY)
+                                    }
                                 },
                             ) {
                             LaunchedEffect(current, landingQuery) {
@@ -1817,6 +1838,7 @@ internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = whe
     SettingsCategory.ADVANCED -> Icons.Filled.Build
     SettingsCategory.ABOUT -> Icons.Filled.Info
     SettingsCategory.MODULES -> Icons.Filled.Extension
+    SettingsCategory.ACCOUNTS -> Icons.Filled.Key
     // Sources carry their own logo where one is shown; this is the mark of the kind.
     else -> Icons.Filled.Dns
 }
@@ -1978,7 +2000,7 @@ internal fun sourceServiceKey(category: SettingsCategory): String? = when (categ
 }
 
 @Composable
-private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {
+internal fun settingsPageSummary(category: SettingsCategory, state: SettingsUiState): String? {
     if (category == SettingsCategory.NOTIFICATIONS) return null
     if (category == SettingsCategory.DLNA) return null
     if (category == SettingsCategory.MY_MEDIA) return if (state.localSources.myMediaLibraries > 0)
@@ -2133,7 +2155,8 @@ internal fun settingsPageGroup(category: SettingsCategory): SettingsPageGroup? =
 }
 
 /** Pages a state tile of the overview opens; the sources tile opens the source list instead. */
-internal val settingsOverviewTilePages = listOf(SettingsCategory.COMPANION, SettingsCategory.STORAGE, SettingsCategory.ABOUT)
+internal val settingsOverviewTilePages = listOf(SettingsCategory.COMPANION, SettingsCategory.STORAGE, SettingsCategory.ABOUT,
+    SettingsCategory.ACCOUNTS)
 
 /** One state tile of the overview. [page] is null for the sources tile, which opens the source list. */
 internal data class SettingsOverviewStatus(val label: String, val value: String, val note: String?,
@@ -2142,7 +2165,8 @@ internal data class SettingsOverviewStatus(val label: String, val value: String,
 /** Sources, network, storage and app, each with its present state in words. */
 @Composable
 private fun settingsOverviewStatus(state: SettingsUiState,
-    connectivity: com.ambient.tv.connectivity.ConnectivityOverview): List<SettingsOverviewStatus> {
+    connectivity: com.ambient.tv.connectivity.ConnectivityOverview,
+    accountServices: List<AccountServiceStatus>): List<SettingsOverviewStatus> {
     val context = androidx.compose.ui.platform.LocalContext.current
     val sources = SettingsCategory.entries.filter { it.isMediaSource() && sourceConfigured(it, state) }
     val tracked = sources.mapNotNull { category -> sourceServiceKey(category)?.let(connectivity::servicePhase)?.let { category to it } }
@@ -2232,7 +2256,18 @@ private fun settingsOverviewStatus(state: SettingsUiState,
         },
         page = SettingsCategory.ABOUT,
     )
-    return listOf(sourcesTile, networkTile, storageTile, appTile)
+    // Accounts & keys: how many are in use, and which source lost its sign-in.
+    val handheld = LocalHandheldUi.current
+    val accounts = accountsSummary(offeredAccountSources(handheld), accountServices, state)
+    val accountsTile = SettingsOverviewStatus(
+        label = stringResource(SettingsCategory.ACCOUNTS.titleRes),
+        value = stringResource(R.string.accounts_summary_in_use, accounts.inUse),
+        note = if (accounts.needsSignIn.isNotEmpty()) stringResource(R.string.accounts_summary_sign_in,
+            accounts.needsSignIn.map { settingsCategoryTitle(it) }.joinToString(", ")) else null,
+        tone = if (accounts.needsSignIn.isNotEmpty()) com.ambient.tv.ui.common.StatusTone.WARNING else null,
+        page = SettingsCategory.ACCOUNTS,
+    )
+    return listOf(sourcesTile, networkTile, storageTile, appTile, accountsTile)
 }
 
 /** Colour of a source's live state on its overview tile. */

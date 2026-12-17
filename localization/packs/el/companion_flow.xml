@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Επίλεξε τους λογαριασμούς και τις πηγές δικτύου που θα προστεθούν ή θα ενημερωθούν στη συσκευή λήψης.</string>
     <string name="sync_confirmation_hint">Κράτησε το Ambient TV ανοιχτό και στις δύο συσκευές. Επιβεβαίωσε την εισαγωγή στην τηλεόραση.</string>
     <string name="sync_wireguard_hint">Έχει επιλεγεί το WireGuard. Μη χρησιμοποιείς το ίδιο κλειδί VPN και στις δύο συσκευές ταυτόχρονα.</string>
-    <string name="sync_credentials_on">Περιλαμβάνει κωδικούς πρόσβασης και κλειδιά (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API). Η συσκευή λήψης ζητά επιβεβαίωση.</string>
+    <string name="sync_credentials_on">Περιλαμβάνει κωδικούς πρόσβασης και κλειδιά (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, Monogram API). Η συσκευή λήψης ζητά επιβεβαίωση.</string>
     <string name="sync_credentials_off">Χωρίς κωδικούς πρόσβασης ή κλειδιά. Η πρόσβαση IPTV απαιτεί ενεργοποίηση αυτής της επιλογής.</string>
-    <string name="sync_sessions_on">Η συσκευή λήψης συνδέεται στα Plex, Jellyfin, Emby, SmartTube και Spotify. Το Telegram (Monogram) απαιτεί ξεχωριστή σύνδεση εκεί.</string>
+    <string name="sync_sessions_on">Η συσκευή λήψης συνδέεται στα Plex, Jellyfin, Emby, SmartTube, Spotify, X και RetroAchievements. Το Telegram (Monogram) απαιτεί ξεχωριστή σύνδεση εκεί.</string>
     <string name="sync_sessions_off">Χωρίς συνεδρίες σύνδεσης: συνδέσου ξανά στη συσκευή λήψης.</string>
     <string name="companion_include_sessions">Συμπερίληψη συνεδριών σύνδεσης</string>
     <string name="sync_more_options">Περισσότερες επιλογές</string>

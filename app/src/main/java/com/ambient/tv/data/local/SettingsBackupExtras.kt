@@ -16,6 +16,8 @@ data class SettingsBackupExtras(
     val credentials: CredentialSettingsExtras? = null,
     /** My Media's libraries, options and watched state (no pictures, no metadata). */
     val myMedia: com.ambient.tv.data.mymedia.MyMediaBackupData? = null,
+    /** Present only when the user explicitly includes sign-in sessions (never a Telegram session). */
+    val sessions: SessionSettingsExtras? = null,
 )
 
 @Serializable
@@ -29,7 +31,7 @@ data class PortableSettingsExtras(
     val launcherIntegrationEnabled: Boolean? = null,
     val settingsLevelKey: String? = null,
     val autoPictureInPicture: Boolean? = null,
-    /** The X switch and card selection; the X session itself never leaves the device. */
+    /** The X switch and card selection; the X session travels only with sign-in sessions ([SessionSettingsExtras]). */
     val xEnabled: Boolean? = null,
     val xMediaSelectionBehaviorKey: String? = null,
     /** Local X subscriptions (accounts only; nothing of the X session). */
@@ -125,7 +127,10 @@ data class DeviceSettingsExtras(
 @Serializable
 data class ConnectionSettingsExtras(
     val tvheadendHtspPort: Int? = null,
-    /** RomM switch, address and account name; each device signs in itself (its own device token). */
+    /**
+     * RomM switch, address and account name. A device token is the paired device's own; only a
+     * password sign-in travels (in [CredentialSettingsExtras.rommPassword]).
+     */
     val rommEnabled: Boolean? = null,
     val rommServerUrl: String? = null,
     val rommUsername: String? = null,
@@ -146,4 +151,47 @@ data class CredentialSettingsExtras(
     val gameMetadata: com.ambient.tv.games.metadata.GameMetadataCredentials? = null,
     /** The user's own fanart.tv key (artwork); never a built-in key. */
     val fanartApiKey: String? = null,
+    /**
+     * RomM password, only for a sign-in with user name and password. A RomM device token belongs
+     * to the device that was paired and never travels.
+     */
+    val rommPassword: String? = null,
 )
+
+/** Sign-in sessions of accounts without a server profile of their own. */
+@Serializable
+data class SessionSettingsExtras(
+    val retroAchievements: RetroAchievementsSessionBackup? = null,
+    val x: XSessionBackup? = null,
+)
+
+/** The RetroAchievements account token (the password is never kept). */
+@Serializable
+data class RetroAchievementsSessionBackup(val user: String, val token: String) {
+    fun validated(): RetroAchievementsSessionBackup = also {
+        require(user.isNotBlank() && user.length <= 64 && user.none { it.isISOControl() })
+        require(token.isNotBlank() && token.length <= 256 && token.none { it.isWhitespace() })
+    }
+}
+
+/** The x.com session cookies of the signed-in account and its display data. */
+@Serializable
+data class XSessionBackup(
+    val authToken: String,
+    val csrfToken: String,
+    val userId: String? = null,
+    val screenName: String? = null,
+    val name: String? = null,
+    val avatarUrl: String? = null,
+) {
+    fun validated(): XSessionBackup = also {
+        // Cookie values: nothing that could end the cookie or start another header.
+        listOf(authToken, csrfToken).forEach {
+            require(it.isNotBlank() && it.length <= 4096 && it.none { ch -> ch.isWhitespace() || ch.isISOControl() || ch in ";,\"" })
+        }
+        require(userId == null || userId.length <= 64 && userId.none { it.isWhitespace() || it.isISOControl() || it in ";," })
+        require(screenName == null || screenName.length <= 64 && screenName.none { it.isISOControl() })
+        require(name == null || name.length <= 256 && name.none { it.isISOControl() })
+        require(avatarUrl == null || avatarUrl.length <= 2048 && avatarUrl.none { it.isWhitespace() || it.isISOControl() })
+    }
+}

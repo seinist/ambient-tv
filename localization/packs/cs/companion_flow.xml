@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Vyberte účty a síťové zdroje, které chcete přidat nebo aktualizovat na přijímajícím zařízení.</string>
     <string name="sync_confirmation_hint">Nechte Ambient TV otevřenou na obou zařízeních. Potvrďte import na televizoru.</string>
     <string name="sync_wireguard_hint">Je vybrán WireGuard. Nepoužívejte stejný klíč VPN na obou zařízeních současně.</string>
-    <string name="sync_credentials_on">Zahrnuje hesla a klíče (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API). Přijímající zařízení požádá o potvrzení.</string>
+    <string name="sync_credentials_on">Zahrnuje hesla a klíče (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, Monogram API). Přijímající zařízení požádá o potvrzení.</string>
     <string name="sync_credentials_off">Bez hesel a klíčů. Přístup k IPTV vyžaduje zapnutí této možnosti.</string>
-    <string name="sync_sessions_on">Přijímající zařízení se přihlásí do Plex, Jellyfin, Emby, SmartTube a Spotify. Do Telegramu (Monogram) se tam musíte přihlásit zvlášť.</string>
+    <string name="sync_sessions_on">Přijímající zařízení se přihlásí do Plex, Jellyfin, Emby, SmartTube, Spotify, X a RetroAchievements. Do Telegramu (Monogram) se tam musíte přihlásit zvlášť.</string>
     <string name="sync_sessions_off">Bez relací přihlášení: přihlaste se znovu na přijímajícím zařízení.</string>
     <string name="companion_include_sessions">Zahrnout relace přihlášení</string>
     <string name="sync_more_options">Další možnosti</string>

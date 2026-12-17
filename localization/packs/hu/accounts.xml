@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Fiókok és kulcsok</string>
+    <string name="accounts_hint">Minden bejelentkezés és hozzáférési kulcs: mire valók és milyen állapotban vannak</string>
+    <string name="accounts_intro">Az alkalmazás által használható összes fiók és hozzáférési kulcs. Mindegyik a helyén marad; egy sor megnyitja azt a helyet.</string>
+    <string name="accounts_section_sources">Források bejelentkezései</string>
+    <string name="accounts_section_services">Kulcsot igénylő szolgáltatások</string>
+    <string name="accounts_without_account">Fiók nélkül: időjárás (Open-Meteo), Radio Browser, dalszövegek (LRCLIB) és zenei adatok (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Feliratok online keresése a lejátszóban</string>
+    <string name="accounts_use_tmdb">Előzetesek, képek az élő TV-felvételekhez</string>
+    <string name="accounts_use_fanart">Előadói hátterek a Spotifyban</string>
+    <string name="accounts_use_game_metadata">Játékok metaadatai és borítói</string>
+    <string name="accounts_use_retroachievements">Teljesítmények a játékokban</string>
+    <string name="accounts_state_built_in">Ebben a verzióban beépítve</string>
+    <string name="accounts_state_account_missing">Hiányzik a saját fiók</string>
+    <string name="accounts_state_sign_in_again">Jelentkezz be újra</string>
+    <string name="accounts_summary_in_use">Használatban: %1$d</string>
+    <string name="accounts_summary_sign_in">Jelentkezz be újra: %1$s</string>
+</resources>

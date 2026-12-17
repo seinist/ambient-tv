@@ -61,14 +61,17 @@ class XRepository @Inject constructor(
      * pages are read until at least [MIN_CLIPS_PER_LOAD] clips are found.
      */
     suspend fun clips(section: XSection, cursor: String?): Result<XPage<XClip>> = suspendResult {
-        if (section == XSection.SUBSCRIPTIONS) collectClips(cursor, load = ::subscriptionPosts)
-        else if (section == XSection.VIDEOS) collectClips(cursor, maxPages = MAX_VIDEO_PAGES_PER_LOAD, keep = ::isVideoClip) { next -> timeline(section, next) }
-        else collectClips(cursor) { next -> timeline(section, next) }
+        // Everything but X's ranked recommendations is a newest-first grid.
+        val chronological = section != XSection.FOR_YOU
+        if (section == XSection.SUBSCRIPTIONS) collectClips(cursor, chronological = true, load = ::subscriptionPosts)
+        else if (section == XSection.VIDEOS) collectClips(cursor, maxPages = MAX_VIDEO_PAGES_PER_LOAD, keep = ::isVideoClip,
+            chronological = true) { next -> timeline(section, next) }
+        else collectClips(cursor, chronological = chronological) { next -> timeline(section, next) }
     }
 
     suspend fun userClips(screenName: String, cursor: String?): Result<XPage<XClip>> = suspendResult {
         val userId = userId(screenName)
-        collectClips(cursor) { next ->
+        collectClips(cursor, chronological = true) { next ->
             XParser.posts(client.graphql("UserMedia", buildJsonObject {
                 put("userId", userId); put("count", PAGE_SIZE); next?.let { put("cursor", it) }
                 put("includePromotedContent", false); put("withClientEventToken", false)
@@ -155,37 +158,57 @@ class XRepository @Inject constructor(
     /**
      * One page of the subscribed accounts' posts with media, newest first: an X search
      * `(from:a OR from:b …) filter:media` (Latest) per group of [SUBSCRIPTION_GROUP] accounts, so a
-     * page costs one request per group instead of one per account. The cursor holds each group's
-     * own cursor; a changed subscription list starts over.
+     * page costs one request per group instead of one per account. The groups are merged like sorted
+     * lists: a page only gives posts at least as new as the oldest post fetched for every group that
+     * still has more, so a later page never holds a newer post. Posts past that line wait in the
+     * cursor (by id) for the next page; only groups whose waiting posts are used up are asked again.
+     * A changed subscription list starts over.
      */
     private suspend fun subscriptionPosts(cursor: String?): XPage<XPost> {
         val groups = subscriptions.subscriptions.value.map { it.screenName }.chunked(SUBSCRIPTION_GROUP)
         if (groups.isEmpty()) return XPage(emptyList(), null)
-        val cursors: List<String?> = cursor?.let(::decodeGroupCursors)?.takeIf { it.size == groups.size }
-            ?: if (cursor == null) List(groups.size) { null } else return XPage(emptyList(), null)
-        val pages = kotlinx.coroutines.coroutineScope {
+        val state = cursor?.let(::decodeGroupCursors)?.takeIf { it.cursors.size == groups.size }
+            ?: if (cursor == null) XSubscriptionMerge(List(groups.size) { null }, List(groups.size) { emptyList() })
+            else return XPage(emptyList(), null)
+        val waiting: List<List<XPost>> = state.waiting.map { ids -> ids.mapNotNull(::cachedPost) }
+        val fetched = kotlinx.coroutines.coroutineScope {
             groups.indices.map { index ->
                 async {
-                    val own = cursors[index]
-                    if (own == GROUP_DONE) null
+                    val own = state.cursors[index]
+                    if (own == GROUP_DONE || waiting[index].isNotEmpty()) null
                     else searchPosts(groups[index].joinToString(" OR ", "(", ")") { "from:$it" } + " filter:media", own, product = "Latest")
                 }
             }.map { it.await() }
         }
-        val posts = pages.filterNotNull().flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.createdAtMs }
-        val next = pages.mapIndexed { index, page ->
-            if (page == null) GROUP_DONE else page.cursor?.takeIf { it != cursors[index] && page.items.isNotEmpty() } ?: GROUP_DONE
+        val cursors = groups.indices.map { index ->
+            val page = fetched[index] ?: return@map state.cursors[index]
+            page.cursor?.takeIf { it != state.cursors[index] && page.items.isNotEmpty() } ?: GROUP_DONE
         }
-        return XPage(posts, next.takeIf { list -> list.any { it != GROUP_DONE } }?.let(::encodeGroupCursors))
+        val buffers = groups.indices.map { index -> newestFirst((waiting[index] + fetched[index]?.items.orEmpty()).distinctBy { it.id }) }
+        val (posts, rest) = mergeSubscriptionGroups(buffers, cursors.map { it != GROUP_DONE })
+        rest.flatten().forEach(::remember)
+        val next = XSubscriptionMerge(cursors, rest.map { list -> list.map { it.id } })
+        val more = cursors.any { it != GROUP_DONE } || rest.any { it.isNotEmpty() }
+        return XPage(posts, next.takeIf { more }?.let(::encodeGroupCursors))
     }
 
-    private fun encodeGroupCursors(cursors: List<String?>): String =
-        SUBSCRIPTION_CURSOR + kotlinx.serialization.json.JsonArray(cursors.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
+    private fun encodeGroupCursors(state: XSubscriptionMerge): String =
+        SUBSCRIPTION_CURSOR + kotlinx.serialization.json.buildJsonObject {
+            put("c", kotlinx.serialization.json.JsonArray(state.cursors.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            put("w", kotlinx.serialization.json.JsonArray(state.waiting.map { ids ->
+                kotlinx.serialization.json.JsonArray(ids.map { kotlinx.serialization.json.JsonPrimitive(it) })
+            }))
+        }.toString()
 
-    private fun decodeGroupCursors(raw: String): List<String?>? = runCatching {
-        (kotlinx.serialization.json.Json.parseToJsonElement(raw.removePrefix(SUBSCRIPTION_CURSOR)) as kotlinx.serialization.json.JsonArray)
+    private fun decodeGroupCursors(raw: String): XSubscriptionMerge? = runCatching {
+        if (!raw.startsWith(SUBSCRIPTION_CURSOR)) return@runCatching null
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(raw.removePrefix(SUBSCRIPTION_CURSOR)) as kotlinx.serialization.json.JsonObject
+        fun strings(element: kotlinx.serialization.json.JsonElement?) = (element as kotlinx.serialization.json.JsonArray)
             .map { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-    }.getOrNull()?.takeIf { raw.startsWith(SUBSCRIPTION_CURSOR) }
+        val cursors = strings(root["c"])
+        val waiting = (root["w"] as kotlinx.serialization.json.JsonArray).map { strings(it).filterNotNull() }
+        XSubscriptionMerge(cursors, waiting).takeIf { waiting.size == cursors.size }
+    }.getOrNull()
 
     /** Whether the account shows sensitive media on X; read lazily, false when unknown. */
     private suspend fun showsSensitiveMedia(): Boolean {
@@ -201,6 +224,7 @@ class XRepository @Inject constructor(
         cursor: String?,
         maxPages: Int = MAX_PAGES_PER_LOAD,
         keep: (XClip) -> Boolean = { true },
+        chronological: Boolean = false,
         load: suspend (String?) -> XPage<XPost>,
     ): XPage<XClip> {
         // Like x.com: media marked sensitive only shows when the account allows it.
@@ -216,7 +240,10 @@ class XRepository @Inject constructor(
             next = page.cursor?.takeIf { it != next && page.items.isNotEmpty() }
             pages++
         } while (next != null && clips.size < MIN_CLIPS_PER_LOAD && pages < maxPages)
-        return XPage(clips.distinctBy { it.key }, next)
+        val distinct = clips.distinctBy { it.key }
+        // Threads and conversation modules list a reply chain oldest first; reposts come at repost
+        // time. A newest-first grid orders each load by when the post entered the timeline.
+        return XPage(if (chronological) newestFirst(distinct) else distinct, next)
     }
 
     private suspend fun userId(screenName: String): String {
@@ -262,4 +289,29 @@ class XRepository @Inject constructor(
         private const val SEARCH_CURSOR = "fallback:"
         private const val MAX_CACHED_POSTS = 2000
     }
+}
+
+/** Where the subscription groups stand: each group's search cursor and its posts waiting for a later page (ids). */
+internal data class XSubscriptionMerge(val cursors: List<String?>, val waiting: List<List<String>>)
+
+/** Newest first by when each post entered the timeline; stable, so a post's media keep their order. */
+@JvmName("newestFirstPosts")
+internal fun newestFirst(posts: List<XPost>): List<XPost> = posts.sortedByDescending { it.timelineAtMs }
+
+@JvmName("newestFirstClips")
+internal fun newestFirst(clips: List<XClip>): List<XClip> = clips.sortedByDescending { it.post.timelineAtMs }
+
+/**
+ * Merges per-group buffers (each newest first) into one newest-first page. A group that [continues]
+ * may still hold posts newer than any it has not fetched yet only down to its oldest fetched post, so
+ * the page stops at the newest of those floors; everything older waits (returned per group). With no
+ * group continuing, every post is given.
+ */
+internal fun mergeSubscriptionGroups(buffers: List<List<XPost>>, continues: List<Boolean>): Pair<List<XPost>, List<List<XPost>>> {
+    val floor = buffers.indices.filter { continues[it] && buffers[it].isNotEmpty() }
+        .maxOfOrNull { index -> buffers[index].minOf { it.timelineAtMs } }
+    if (floor == null) return newestFirst(buffers.flatten()).distinctBy { it.id } to buffers.map { emptyList() }
+    val given = newestFirst(buffers.flatten().filter { it.timelineAtMs >= floor }).distinctBy { it.id }
+    val ids = given.mapTo(HashSet()) { it.id }
+    return given to buffers.map { list -> list.filter { it.id !in ids } }
 }

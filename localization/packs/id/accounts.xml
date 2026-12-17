@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Akun &amp; kunci</string>
+    <string name="accounts_hint">Semua login dan kunci akses, kegunaan dan statusnya</string>
+    <string name="accounts_intro">Semua akun dan kunci akses yang dapat digunakan aplikasi. Masing-masing tetap di tempatnya; satu baris membuka tempat itu.</string>
+    <string name="accounts_section_sources">Login sumber</string>
+    <string name="accounts_section_services">Layanan dengan kunci</string>
+    <string name="accounts_without_account">Tanpa akun: cuaca (Open-Meteo), Radio Browser, lirik (LRCLIB), dan info musik (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Cari subtitle online di pemutar</string>
+    <string name="accounts_use_tmdb">Trailer, gambar untuk rekaman TV langsung</string>
+    <string name="accounts_use_fanart">Latar artis di Spotify</string>
+    <string name="accounts_use_game_metadata">Metadata dan sampul game</string>
+    <string name="accounts_use_retroachievements">Pencapaian dalam game</string>
+    <string name="accounts_state_built_in">Tersedia di versi ini</string>
+    <string name="accounts_state_account_missing">Akun sendiri belum ada</string>
+    <string name="accounts_state_sign_in_again">Masuk lagi</string>
+    <string name="accounts_summary_in_use">%1$d digunakan</string>
+    <string name="accounts_summary_sign_in">Masuk lagi: %1$s</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">アカウントとキー</string>
+    <string name="accounts_hint">すべてのログインとアクセスキー：用途と状態</string>
+    <string name="accounts_intro">アプリで使えるすべてのアカウントとアクセスキー。それぞれ元の場所に残り、行を選ぶとその場所が開きます。</string>
+    <string name="accounts_section_sources">ソースのログイン</string>
+    <string name="accounts_section_services">キーが必要なサービス</string>
+    <string name="accounts_without_account">アカウント不要：天気（Open-Meteo）、Radio Browser、歌詞（LRCLIB）、音楽情報（MusicBrainz）。</string>
+    <string name="accounts_use_opensubtitles">プレーヤーで字幕をオンライン検索</string>
+    <string name="accounts_use_tmdb">予告編、ライブTV録画の画像</string>
+    <string name="accounts_use_fanart">Spotify のアーティスト背景</string>
+    <string name="accounts_use_game_metadata">ゲームのメタデータとカバー</string>
+    <string name="accounts_use_retroachievements">ゲームの実績</string>
+    <string name="accounts_state_built_in">このバージョンに内蔵</string>
+    <string name="accounts_state_account_missing">自分のアカウントがありません</string>
+    <string name="accounts_state_sign_in_again">再ログイン</string>
+    <string name="accounts_summary_in_use">使用中：%1$d</string>
+    <string name="accounts_summary_sign_in">再ログイン：%1$s</string>
+</resources>

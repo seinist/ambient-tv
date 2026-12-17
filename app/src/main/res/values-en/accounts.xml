@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Accounts &amp; keys</string>
+    <string name="accounts_hint">Every sign-in and access key, what it is for and its state</string>
+    <string name="accounts_intro">Every account and access key the app can use. Each stays where it belongs; a row opens that place.</string>
+    <string name="accounts_section_sources">Sign-ins of sources</string>
+    <string name="accounts_section_services">Services with a key</string>
+    <string name="accounts_without_account">No account needed: weather (Open-Meteo), Radio Browser, lyrics (LRCLIB) and music info (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Search subtitles online in the player</string>
+    <string name="accounts_use_tmdb">Trailers, pictures for live TV recordings</string>
+    <string name="accounts_use_fanart">Artist backdrops on Spotify</string>
+    <string name="accounts_use_game_metadata">Game metadata and covers</string>
+    <string name="accounts_use_retroachievements">Achievements in games</string>
+    <string name="accounts_state_built_in">Built into this version</string>
+    <string name="accounts_state_account_missing">Own account missing</string>
+    <string name="accounts_state_sign_in_again">Sign in again</string>
+    <string name="accounts_summary_in_use">%1$d in use</string>
+    <string name="accounts_summary_sign_in">Sign in again: %1$s</string>
+</resources>

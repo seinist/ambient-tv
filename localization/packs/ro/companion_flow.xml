@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Alege conturile și sursele de rețea de adăugat sau actualizat pe dispozitivul receptor.</string>
     <string name="sync_confirmation_hint">Menține Ambient TV deschis pe ambele dispozitive. Confirmă importul pe televizor.</string>
     <string name="sync_wireguard_hint">WireGuard este selectat. Nu utiliza aceeași cheie VPN pe ambele dispozitive simultan.</string>
-    <string name="sync_credentials_on">Include parole și chei (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Dispozitivul receptor cere confirmare.</string>
+    <string name="sync_credentials_on">Include parole și chei (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, API Monogram). Dispozitivul receptor cere confirmare.</string>
     <string name="sync_credentials_off">Fără parole sau chei. Accesul IPTV necesită activarea acestei opțiuni.</string>
-    <string name="sync_sessions_on">Dispozitivul receptor se autentifică în Plex, Jellyfin, Emby, SmartTube și Spotify. Telegram (Monogram) necesită autentificare separată acolo.</string>
+    <string name="sync_sessions_on">Dispozitivul receptor se autentifică în Plex, Jellyfin, Emby, SmartTube, Spotify, X și RetroAchievements. Telegram (Monogram) necesită autentificare separată acolo.</string>
     <string name="sync_sessions_off">Fără sesiuni de autentificare: autentifică-te din nou pe receptor.</string>
     <string name="companion_include_sessions">Include sesiunile de autentificare</string>
     <string name="sync_more_options">Mai multe opțiuni</string>

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,23 +141,20 @@ fun XScreen(
                     loading = state.loading || state.loadingMore,
                     onClick = { viewModel.open(sectionKey, refresh = true) },
                 )
-                TvChip(
-                    text = stringResource(R.string.nav_settings),
-                    icon = Icons.Filled.Settings,
-                    iconOnly = true,
-                    onClick = onOpenSettings,
-                )
                 // Like SmartTube and Monogram: the view options are the rightmost action.
                 ViewOptionsChip(0, onClick = { showViewOptions = true })
             },
         ) {
             SystemPageTitle(MediaSystem.X)
-            Text(
-                state.account?.let { "@$it" } ?: stringResource(xSectionTitle(state.section ?: XSection.FOLLOWING)),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Like SmartTube: the selected chip already names the section; only an account page says whose it is.
+            state.account?.let { account ->
+                Text(
+                    "@$account",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (!state.signedOut) {
             PageChipRow(chain, selectedIndex = state.section?.let { state.sections.indexOf(it) }?.takeIf { it >= 0 }) {
@@ -214,12 +210,15 @@ fun XScreen(
                     userScrollEnabled = !pending,
                 ) {
                     if (pending) items(if (accountsSection) X_ACCOUNT_SKELETONS else X_POST_SKELETONS, contentType = { "skeleton" }) {
-                        SkeletonTile(style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE, fillCell = true)
+                        SkeletonTile(style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE,
+                            showDescription = false, fillCell = true)
                     }
                     itemsIndexed(shownItems, key = { _, item -> item.ratingKey }) { index, item ->
                         MediaTile(
                             item = item,
                             style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE,
+                            // Like SmartTube's cards: the post text is the title, author and age the line under it.
+                            showDescription = false,
                             fillCell = true,
                             modifier = Modifier.browseFocusTarget(item.ratingKey),
                             onFocused = { if (index >= shownItems.size - 10) viewModel.loadMore() },
