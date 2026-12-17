@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Переключиться на Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Визуализация: %1$s</string>
     <string name="spotify_visual_spectrum">Спектр</string>
     <string name="spotify_volume_down">Громк. −</string>
     <string name="spotify_volume_failed">Не удалось изменить громкость Spotify.</string>
@@ -1085,6 +1084,8 @@
     <string name="projectm_display_settings">Вид и переходы</string>
     <string name="projectm_favorite">Избранное</string>
     <string name="projectm_lock">Закрепить предустановку</string>
+    <string name="visualizer_preset_previous">Назад</string>
+    <string name="visualizer_preset_next">Далее</string>
     <string name="projectm_no_favorites">Избранного пока нет. Отмечайте предустановки сердечком.</string>
     <string name="projectm_no_presets">Встроенных предустановок projectM нет.</string>
     <string name="projectm_remove_favorite">Удалить из избранного</string>

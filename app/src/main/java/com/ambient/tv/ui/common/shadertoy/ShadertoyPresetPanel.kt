@@ -125,6 +125,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.presetsView(
             if (current != null && browser.failedKey == current.key) {
                 Text(stringResource(R.string.shadertoy_compile_failed, current.name), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
+            com.ambient.tv.ui.common.VisualizerPresetSkipRow(
+                focusPrefix = "shadertoy",
+                enabled = browser.presets().size > 1,
+                onPrevious = { browser.skipPrevious() },
+                onNext = { browser.skipNext() },
+                itemModifier = { Modifier.shadertoyScrollbarTarget() },
+            )
             TvChip(
                 text = stringResource(if (browser.locked) R.string.projectm_unlock else R.string.projectm_lock),
                 icon = if (browser.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,

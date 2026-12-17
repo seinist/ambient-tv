@@ -374,18 +374,15 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 showAudio = false,
                 showSubtitles = false,
                 showVisualizer = true,
+                // Spotify keeps its own visualizer setting, with the ambient cover as an extra mode.
+                visualizerModeChoice = com.ambient.tv.ui.common.AudioVisualizerModeChoice(
+                    configuredVisualizer, com.ambient.tv.ui.common.availableAudioVisualizerModes(withCover = true),
+                ) { mode ->
+                    configuredVisualizer = mode
+                    viewModel.setVisualizerMode(mode)
+                },
                 settingsExtras = {
                     Text(stringResource(R.string.audio_spotify_native_hint), style = MaterialTheme.typography.bodySmall)
-                    PlayerPanelEntry(Icons.Default.GraphicEq, stringResource(R.string.spotify_visual, configuredVisualizer), configuredVisualizer, onClick = {
-                        configuredVisualizer = when (configuredVisualizer) {
-                            "cover" -> "spectrum"
-                            "spectrum" -> "projectm"
-                            "projectm" -> if (shadertoySupported) com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE else "off"
-                            com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> "off"
-                            else -> "cover"
-                        }
-                        viewModel.setVisualizerMode(configuredVisualizer)
-                    })
                     PlayerPanelEntry(Icons.Default.Shuffle, stringResource(R.string.spotify_shuffle), if (state.shuffle) stringResource(R.string.player_on) else stringResource(R.string.player_off), onClick = viewModel::shuffle)
                     PlayerPanelEntry(Icons.Default.Repeat, stringResource(R.string.spotify_repeat, state.repeatMode), state.repeatMode.toString(), onClick = viewModel::repeat)
                     PlayerPanelEntry(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.spotify_volume_up), "${state.volume}%", onClick = { viewModel.volume(5) })

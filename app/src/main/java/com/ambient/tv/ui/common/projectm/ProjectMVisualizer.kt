@@ -247,7 +247,8 @@ fun ProjectMVisualizer(
         if (size == null) view.holder.setSizeFromLayout() else view.holder.setFixedSize(size.first, size.second)
     }
 
-    LaunchedEffect(browser, availablePresets.size, intervalSeconds, browser.locked, resumed) {
+    // A manual skip (pendingRevision) starts the interval again from the preset it chose.
+    LaunchedEffect(browser, availablePresets.size, intervalSeconds, browser.locked, resumed, browser.pendingRevision) {
         if (availablePresets.isEmpty() || !resumed || browser.locked) return@LaunchedEffect
         while (true) {
             delay(intervalSeconds.coerceIn(10, 600) * 1000L)

@@ -66,7 +66,17 @@ class ProjectMBrowser(
             hdrVividState = value
             preferences.projectmHdrVivid = value
         }
-    var currentPath by mutableStateOf<String?>(null)
+    private var currentPathState by mutableStateOf<String?>(null)
+    private val history = com.ambient.tv.ui.common.VisualizerPresetHistory()
+    private var rewinding = false
+    /** The shown preset. Every change, automatic or manual, records the previous one for [skipPrevious]. */
+    var currentPath: String?
+        get() = currentPathState
+        set(value) {
+            if (value == currentPathState) return
+            if (!rewinding) history.push(currentPathState)
+            currentPathState = value
+        }
     var locked by mutableStateOf(false)
     var pendingPath by mutableStateOf<String?>(null)
     var pendingRevision by mutableIntStateOf(0)
@@ -126,6 +136,35 @@ class ProjectMBrowser(
         pendingSmooth = smooth
         pendingRevision++
         locked = true
+    }
+
+    /**
+     * The next preset as the rotation would pick it (random or list order), shown now. Unlike
+     * [select] it keeps the rotation running; the interval starts again from this preset.
+     */
+    fun skipNext(): ProjectMPreset? = nextPreset()?.also { switchTo(it) }
+
+    /** Back to the previously shown preset in shuffle mode, the previous list entry otherwise. */
+    fun skipPrevious(): ProjectMPreset? {
+        val list = presets()
+        val previous = if (shuffle) {
+            history.pop(currentPath) { path -> list.any { it.assetPath == path } }
+                ?.let { path -> list.first { it.assetPath == path } }
+                ?: nextProjectMPreset(list, currentPath, shuffle = true, recent = recent)
+        } else {
+            com.ambient.tv.ui.common.previousVisualizerPresetInList(list, currentPath) { it.assetPath }
+        } ?: return null
+        queuedNext = null
+        rewinding = true
+        try { switchTo(previous) } finally { rewinding = false }
+        return previous
+    }
+
+    private fun switchTo(preset: ProjectMPreset) {
+        currentPath = preset.assetPath
+        pendingPath = preset.assetPath
+        pendingSmooth = true
+        pendingRevision++
     }
 
     fun consumePending(): Pair<ProjectMPreset, Boolean>? {

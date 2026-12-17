@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">التبديل إلى Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">المؤثر المرئي: %1$s</string>
     <string name="spotify_visual_spectrum">الطيف</string>
     <string name="spotify_volume_down">الصوت -</string>
     <string name="spotify_volume_failed">فشل تغيير مستوى صوت Spotify.</string>
@@ -1643,6 +1642,8 @@
     <string name="projectm_display_settings">المظهر والانتقالات</string>
     <string name="projectm_favorite">مفضل</string>
     <string name="projectm_lock">قفل الإعداد المسبق</string>
+    <string name="visualizer_preset_previous">السابق</string>
+    <string name="visualizer_preset_next">التالي</string>
     <string name="projectm_no_favorites">لا توجد مفضلات بعد. استخدم رمز القلب لحفظ الإعدادات المسبقة.</string>
     <string name="projectm_no_presets">لا توجد إعدادات projectM مسبقة مضمّنة.</string>
     <string name="projectm_remove_favorite">إزالة من المفضلة</string>

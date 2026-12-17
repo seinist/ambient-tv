@@ -111,14 +111,22 @@ fun XPostDetailScreen(
     val post by viewModel.post.collectAsState()
     val failed by viewModel.failed.collectAsState()
     val primaryFocus = remember(postId) { FocusRequester() }
+    val accountFocus = remember(postId) { FocusRequester() }
+    // Back from the player or the account page: the action that left the post gets focus again.
+    var accountOpened by androidx.compose.runtime.saveable.rememberSaveable(postId) { mutableStateOf(false) }
     val handheld = LocalHandheldUi.current
     LaunchedEffect(post?.id, failed) {
         // A failed load focuses the retry action of the error panel.
         if (handheld || (post == null && !failed)) return@LaunchedEffect
         repeat(3) {
             androidx.compose.runtime.withFrameNanos { }
+            if (accountOpened && post != null && runCatching { accountFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
             if (runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
         }
+    }
+    val openAccount: (String) -> Unit = { handle ->
+        accountOpened = true
+        onOpenAccount(handle)
     }
     val visibleBackgroundVideo = com.ambient.tv.ui.player.LocalVisibleBackgroundVideo.current ||
         com.ambient.tv.ui.common.LocalHomeBackgroundVisible.current
@@ -179,7 +187,8 @@ fun XPostDetailScreen(
                                             Modifier.size(deviceDp(32.dp, 28.dp)).clip(CircleShape), contentScale = ContentScale.Crop)
                                     }
                                     // The account opens its media, like SmartTube's channel name.
-                                    TvActionButton(selected.author.handle, onClick = { onOpenAccount(selected.author.screenName) })
+                                    TvActionButton(selected.author.handle, onClick = { openAccount(selected.author.screenName) },
+                                        modifier = Modifier.focusRequester(accountFocus))
                                 }
                                 val meta = remember(selected.id, clip?.index) {
                                     listOfNotNull(
@@ -219,6 +228,7 @@ fun XPostDetailScreen(
                                                 else -> R.string.common_play
                                             }),
                                             onClick = {
+                                                accountOpened = false
                                                 when {
                                                     current != null -> openCurrent(current)
                                                     photo -> onOpenPhoto(clip.key, selected)
@@ -228,8 +238,10 @@ fun XPostDetailScreen(
                                             modifier = Modifier.focusRequester(primaryFocus),
                                         )
                                     } else {
-                                        TvActionButton(selected.author.name, onClick = { onOpenAccount(selected.author.screenName) },
-                                            modifier = Modifier.focusRequester(primaryFocus))
+                                        TvActionButton(selected.author.name, onClick = {
+                                            accountOpened = false
+                                            onOpenAccount(selected.author.screenName)
+                                        }, modifier = Modifier.focusRequester(primaryFocus))
                                     }
                                     // Subscribe in the app (local), like SmartTube's Subscribe beside Play.
                                     XSubscribeButton(selected.author)

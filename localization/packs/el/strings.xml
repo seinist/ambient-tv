@@ -1120,6 +1120,8 @@
     <string name="projectm_display_settings">Εμφάνιση &amp; μεταβάσεις</string>
     <string name="projectm_favorite">Αγαπημένο</string>
     <string name="projectm_lock">Κλείδωμα προεπιλογής</string>
+    <string name="visualizer_preset_previous">Προηγούμενο</string>
+    <string name="visualizer_preset_next">Επόμενο</string>
     <string name="projectm_no_favorites">Δεν υπάρχουν ακόμη αγαπημένα. Χρησιμοποιήστε την καρδιά για αποθήκευση.</string>
     <string name="projectm_no_presets">Δεν περιλαμβάνονται προεπιλογές projectM.</string>
     <string name="projectm_remove_favorite">Αφαίρεση αγαπημένου</string>
@@ -2094,7 +2096,6 @@
     <string name="spotify_takeover_continue">Συνέχεια αναπαραγωγής</string>
     <string name="spotify_takeover_message">Το Spotify Connect θέλει να αναλάβει την αναπαραγωγή. Η τρέχουσα αναπαραγωγή τέθηκε σε παύση.</string>
     <string name="spotify_takeover_switch">Μετάβαση στο Spotify</string>
-    <string name="spotify_visual">Οπτικό: %1$s</string>
     <string name="spotify_visual_spectrum">Φάσμα</string>
     <string name="spotify_volume_down">Έντ. -</string>
     <string name="spotify_volume_failed">Η αλλαγή έντασης Spotify απέτυχε.</string>

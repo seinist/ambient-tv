@@ -1120,6 +1120,8 @@
     <string name="projectm_display_settings">Megjelenés &amp; átmenetek</string>
     <string name="projectm_favorite">Kedvenc</string>
     <string name="projectm_lock">Előbeállítás zárolása</string>
+    <string name="visualizer_preset_previous">Előző</string>
+    <string name="visualizer_preset_next">Következő</string>
     <string name="projectm_no_favorites">Még nincs kedvenc. A szívvel menthetsz előbeállítást.</string>
     <string name="projectm_no_presets">Nincsenek mellékelt projectM-előbeállítások.</string>
     <string name="projectm_remove_favorite">Kedvenc eltávolítása</string>
@@ -2094,7 +2096,6 @@
     <string name="spotify_takeover_continue">Lejátszás folytatása</string>
     <string name="spotify_takeover_message">A Spotify Connect át szeretné venni a lejátszást. A jelenlegi lejátszás szünetel.</string>
     <string name="spotify_takeover_switch">Váltás Spotifyra</string>
-    <string name="spotify_visual">Vizuál: %1$s</string>
     <string name="spotify_visual_spectrum">Spektrum</string>
     <string name="spotify_volume_down">Hang. -</string>
     <string name="spotify_volume_failed">A Spotify hangerő módosítása nem sikerült.</string>

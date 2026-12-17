@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Naar Spotify overschakelen</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Visualisatie: %1$s</string>
     <string name="spotify_visual_spectrum">Spectrum</string>
     <string name="spotify_volume_down">Zachter</string>
     <string name="spotify_volume_failed">Spotify-volume kan niet worden gewijzigd.</string>
@@ -1363,6 +1362,8 @@
     <string name="projectm_display_settings">Weergave &amp; overgangen</string>
     <string name="projectm_favorite">Favoriet</string>
     <string name="projectm_lock">Voorinstelling vergrendelen</string>
+    <string name="visualizer_preset_previous">Vorige</string>
+    <string name="visualizer_preset_next">Volgende</string>
     <string name="projectm_no_favorites">Nog geen favorieten. Gebruik het hartje om voorinstellingen op te slaan.</string>
     <string name="projectm_no_presets">Er zijn geen projectM-voorinstellingen meegeleverd.</string>
     <string name="projectm_remove_favorite">Favoriet verwijderen</string>

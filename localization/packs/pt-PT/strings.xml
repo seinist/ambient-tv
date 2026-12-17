@@ -1120,6 +1120,8 @@
     <string name="projectm_display_settings">Aspeto &amp; transições</string>
     <string name="projectm_favorite">Favorito</string>
     <string name="projectm_lock">Bloquear predefinição</string>
+    <string name="visualizer_preset_previous">Anterior</string>
+    <string name="visualizer_preset_next">Seguinte</string>
     <string name="projectm_no_favorites">Ainda sem favoritos. Usa o coração para guardar predefinições.</string>
     <string name="projectm_no_presets">Não há predefinições projectM incluídas.</string>
     <string name="projectm_remove_favorite">Remover favorito</string>
@@ -2094,7 +2096,6 @@
     <string name="spotify_takeover_continue">Continuar a reproduzir</string>
     <string name="spotify_takeover_message">O Spotify Connect quer assumir a reprodução. A reprodução atual foi pausada.</string>
     <string name="spotify_takeover_switch">Mudar para o Spotify</string>
-    <string name="spotify_visual">Visual: %1$s</string>
     <string name="spotify_visual_spectrum">Espectro</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_failed">A alteração de volume do Spotify falhou.</string>

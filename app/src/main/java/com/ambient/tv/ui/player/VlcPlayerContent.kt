@@ -81,12 +81,14 @@ internal fun VlcPlayerContent(
     onVideoFormatChanged: (Float, Int?, Int?) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // The playback panel can switch the visualizer while this item plays.
+    val visualizerMode = com.ambient.tv.ui.common.rememberLiveAudioVisualizerMode(state.audioVisualizerModeKey)
     val controller = rememberVlcPlaybackController(
         context = context,
         url = state.streamUrl,
         startPositionMs = state.startPositionMs,
         headers = state.streamHeaders,
-        initialAudioVisualization = !AudioPassthroughPolicy.isBitstreamActive(context, state.audioPassthroughEnabled, state.audioCodec) && state.audioVisualizerModeKey !in setOf("off", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE) && audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec),
+        initialAudioVisualization = !AudioPassthroughPolicy.isBitstreamActive(context, state.audioPassthroughEnabled, state.audioCodec) && visualizerMode !in setOf("off", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE) && audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec),
         initialAudioPassthrough = state.audioPassthroughEnabled,
         initialScalingFilter = viewModel.vlcScalingFilter(),
     )
@@ -192,8 +194,18 @@ internal fun VlcPlayerContent(
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
     val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
         (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.hasAudio && !snapshot.hasVideo)
-    val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
-    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(state.audioVisualizerModeKey)
+    val showProjectM = audioOnlyContent && visualizerMode == "projectm" && ProjectMAvailability.isAvailable
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
+    // VLC draws the spectrum itself; a live switch to or from it reopens the stream with the
+    // visual filter. The mode this controller was opened with needs no reopen.
+    var appliedVisualizerMode by remember(controller) { mutableStateOf(visualizerMode) }
+    LaunchedEffect(controller, visualizerMode) {
+        if (visualizerMode == appliedVisualizerMode) return@LaunchedEffect
+        appliedVisualizerMode = visualizerMode
+        val visualize = !controller.bitstreamPermitted && audioOnlyContent &&
+            visualizerMode !in setOf("off", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE)
+        if (visualize != controller.audioVisualizationEnabled) controller.setAudioVisualizationEnabled(visualize)
+    }
     val showShadertoy = audioOnlyContent && shadertoyBrowser != null
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -406,7 +418,8 @@ internal fun VlcPlayerContent(
                 projectMBrowser = LocalProjectMBrowser.current,
                 shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
                 audioSession = controller.audioSession,
-                showVisualizer = showProjectM || showShadertoy,
+                // Audio-only content offers the visualizer choice; presets follow the chosen mode.
+                showVisualizer = audioOnlyContent,
                 hasVideo = snapshot.hasVideo,
                 isLive = false,
                 scalingKey = resizeKey,

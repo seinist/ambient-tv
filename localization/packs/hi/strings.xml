@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Spotify पर स्विच करें</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">विज़ुअल: %1$s</string>
     <string name="spotify_visual_spectrum">स्पेक्ट्रम</string>
     <string name="spotify_volume_down">वॉल्यूम -</string>
     <string name="spotify_volume_failed">Spotify वॉल्यूम नहीं बदला जा सका।</string>
@@ -1433,6 +1432,8 @@
     <string name="projectm_display_settings">दिखावट और ट्रांज़िशन</string>
     <string name="projectm_favorite">पसंदीदा</string>
     <string name="projectm_lock">प्रीसेट लॉक करें</string>
+    <string name="visualizer_preset_previous">पिछला</string>
+    <string name="visualizer_preset_next">अगला</string>
     <string name="projectm_no_favorites">अभी कोई पसंदीदा नहीं। प्रीसेट सहेजने के लिए दिल का उपयोग करें।</string>
     <string name="projectm_no_presets">कोई projectM प्रीसेट शामिल नहीं है।</string>
     <string name="projectm_remove_favorite">पसंदीदा से हटाएँ</string>

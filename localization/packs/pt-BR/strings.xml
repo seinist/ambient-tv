@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Mudar para o Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Visual: %1$s</string>
     <string name="spotify_visual_spectrum">Espectro</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_failed">Falha ao alterar o volume do Spotify.</string>
@@ -1363,6 +1362,8 @@
     <string name="projectm_display_settings">Aparência e transições</string>
     <string name="projectm_favorite">Favorito</string>
     <string name="projectm_lock">Bloquear predefinição</string>
+    <string name="visualizer_preset_previous">Anterior</string>
+    <string name="visualizer_preset_next">Próximo</string>
     <string name="projectm_no_favorites">Nenhum favorito ainda. Use o coração para salvar predefinições.</string>
     <string name="projectm_no_presets">Nenhuma predefinição do projectM incluída.</string>
     <string name="projectm_remove_favorite">Remover favorito</string>

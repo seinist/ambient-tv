@@ -1119,6 +1119,8 @@
     <string name="projectm_display_settings">Giao diện &amp; chuyển cảnh</string>
     <string name="projectm_favorite">Yêu thích</string>
     <string name="projectm_lock">Khóa cấu hình</string>
+    <string name="visualizer_preset_previous">Trước</string>
+    <string name="visualizer_preset_next">Tiếp</string>
     <string name="projectm_no_favorites">Chưa có mục yêu thích. Dùng biểu tượng trái tim để lưu.</string>
     <string name="projectm_no_presets">Không kèm cấu hình projectM nào.</string>
     <string name="projectm_remove_favorite">Bỏ yêu thích</string>
@@ -2093,7 +2095,6 @@
     <string name="spotify_takeover_continue">Tiếp tục phát</string>
     <string name="spotify_takeover_message">Spotify Connect muốn tiếp quản phát lại. Nội dung đang phát đã tạm dừng.</string>
     <string name="spotify_takeover_switch">Chuyển sang Spotify</string>
-    <string name="spotify_visual">Hình ảnh: %1$s</string>
     <string name="spotify_visual_spectrum">Phổ âm</string>
     <string name="spotify_volume_down">Âm -</string>
     <string name="spotify_volume_failed">Đổi âm lượng Spotify thất bại.</string>

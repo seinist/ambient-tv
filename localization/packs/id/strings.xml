@@ -194,7 +194,6 @@
     <string name="spotify_takeover_switch">Beralih ke Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Visual: %1$s</string>
     <string name="spotify_visual_spectrum">Spektrum</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_failed">Gagal mengubah volume Spotify.</string>
@@ -1225,6 +1224,8 @@
     <string name="projectm_display_settings">Tampilan &amp; transisi</string>
     <string name="projectm_favorite">Favorit</string>
     <string name="projectm_lock">Kunci prasetel</string>
+    <string name="visualizer_preset_previous">Sebelumnya</string>
+    <string name="visualizer_preset_next">Berikutnya</string>
     <string name="projectm_no_favorites">Belum ada favorit. Gunakan ikon hati untuk menyimpan prasetel.</string>
     <string name="projectm_no_presets">Tidak ada prasetel projectM yang disertakan.</string>
     <string name="projectm_remove_favorite">Hapus favorit</string>

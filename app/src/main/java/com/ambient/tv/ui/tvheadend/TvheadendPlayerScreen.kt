@@ -748,7 +748,9 @@ private fun TvheadendPlaybackSurface(
     )
 
     val projectMBrowser = rememberProjectMBrowser(projectmPresetCategoryKey)
-    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(audioVisualizerModeKey)
+    // The playback panel can switch the visualizer while this channel plays.
+    val visualizerMode = com.ambient.tv.ui.common.rememberLiveAudioVisualizerMode(audioVisualizerModeKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
     // One remote handling for the engine and, while the focus is in the OSD or panel above it, the host.
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
@@ -820,7 +822,7 @@ private fun TvheadendPlaybackSurface(
                     browser = shadertoyBrowser,
                     modifier = Modifier.fillMaxSize(),
                 )
-                audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
+                visualizerMode == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
                     analyzer = PlaybackEngineFactory.audioSpectrum(player),
                     intervalSeconds = projectmPresetIntervalSeconds,
                     transitionSeconds = projectmTransitionSeconds,
@@ -830,7 +832,7 @@ private fun TvheadendPlaybackSurface(
                     browser = projectMBrowser,
                     modifier = Modifier.fillMaxSize(),
                 )
-                audioVisualizerModeKey != "off" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), PlaybackEngineFactory.audioSpectrum(player))
+                visualizerMode != "off" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), PlaybackEngineFactory.audioSpectrum(player))
             }
         }
         PlayerTouchLayer(
