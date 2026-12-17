@@ -15,6 +15,7 @@ import com.ambient.tv.youtube.YouTubeItem
 import com.ambient.tv.youtube.YouTubeRow
 import com.ambient.tv.youtube.YouTubeContentCache
 import com.ambient.tv.youtube.YouTubeRowPaging
+import com.ambient.tv.youtube.YouTubeFirstSections
 import com.ambient.tv.youtube.appendYouTubeSections
 import com.ambient.tv.youtube.IncompleteYouTubeFeedException
 import com.ambient.tv.youtube.SmartTubeSignInRequiredException
@@ -1040,7 +1041,11 @@ class YouTubeViewModel @Inject constructor(
                 // the first publication, so they do not appear short and grow a moment later.
                 // A refresh of rows on screen restores their extent below instead.
                 val topRows = if (refreshRows.isEmpty()) YouTubeTopRowPrefill { rowId -> engine.continueRow(cacheKey, rowId) } else null
-                suspend fun withTopRows(rows: List<YouTubeRow>) = topRows?.filled(rows) ?: rows
+                // A fresh Home also gets the screen's rows before its first publication: YouTube's
+                // first section page often holds only one or two, the others used to pop in.
+                val firstSections = if (refreshRows.isEmpty() && selectedFeed == YouTubeFeed.HOME)
+                    YouTubeFirstSections { engine.continueSections(cacheKey) } else null
+                suspend fun withTopRows(rows: List<YouTubeRow>) = topRows?.filled(firstSections?.filled(rows) ?: rows) ?: rows
                 var partialRows = emptyList<YouTubeRow>()
                 suspendResult {
                     val signed = engine.isSignedIn()
