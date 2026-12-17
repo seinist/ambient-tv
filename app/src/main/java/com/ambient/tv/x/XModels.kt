@@ -65,7 +65,12 @@ data class XPost(
     /** The account whose repost brought this post into the timeline. */
     val repostedBy: XUser? = null,
     val sensitive: Boolean = false,
-)
+    /** When [repostedBy] reposted it: the post's place in a chronological timeline. */
+    val repostedAtMs: Long? = null,
+) {
+    /** When the post entered the timeline (the repost, else the post itself); chronological grids sort by it. */
+    val timelineAtMs: Long get() = repostedAtMs?.takeIf { it > 0L } ?: createdAtMs
+}
 
 data class XPage<T>(val items: List<T>, val cursor: String?)
 
@@ -130,7 +135,8 @@ fun XClip.toMediaItem(): MediaItem = MediaItem(
     contentRating = null,
     rating = null,
     studio = null,
-    addedAt = post.createdAtMs.takeIf { it > 0 },
+    // The date the grid is ordered by: a repost shows when it was reposted (its "↻" line says by whom).
+    addedAt = post.timelineAtMs.takeIf { it > 0 },
     parentThumbUrl = post.author.avatarUrl,
     mediaVersions = listOfNotNull(media.streamUrl?.let { url ->
         MediaVersion(
