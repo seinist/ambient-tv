@@ -40,6 +40,8 @@ def validate_row(row, module):
     dependencies = row.get("dependencies", [])
     if not isinstance(dependencies, list) or len(dependencies) >= len(MODULES):
         raise ValueError("Invalid catalog module dependencies")
+    if module in ASSET_ONLY_MODULES and (row["abi"] != "any" or native or dependencies or row.get("hostBindingSha256")):
+        raise ValueError("Asset-only module may not declare a host binding or dependencies")
     seen = set()
     for dep in dependencies:
         if not isinstance(dep, dict) or set(dep) != {"module", "version"} or dep["module"] not in MODULES or dep["module"] == module or dep["module"] in seen or type(dep["version"]) is not int or not 1 <= dep["version"] <= 2**63 - 1:
@@ -167,6 +169,12 @@ def main():
     if any(row["abi"] == "any" for row in candidate[1]) and args.module not in ASSET_PACKAGES:
         raise ValueError("Unexpected legacy candidate")
     previous = previous_catalog(args.repo, args.module, args.public_key)
+    # The asset workflow also ships Shadertoy. Once native shaders have been published,
+    # leave them in place without aborting publication of the independent collection.
+    if (args.module == "shaders" and not args.force and previous and candidate[0] > previous[0]
+            and candidate[1][0]["abi"] == "any" and previous[1][0]["abi"] != "any"):
+        print("unchanged")
+        return
     changed = should_publish(candidate, previous)
     # Force never overrides version conflicts or signature validation.
     publish = changed or (args.force and (previous is None or candidate[0] > previous[0]))

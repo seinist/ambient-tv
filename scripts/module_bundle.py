@@ -178,12 +178,16 @@ def legacy_shaders(candidate, row):
     blob = (candidate / row["asset"]).read_bytes()
     if module not in ASSET_PACKAGES or row["abi"] != "any" or row["asset"] != ASSET_PACKAGES[module] or \
             len(blob) != row["size"] or hashlib.sha256(blob).hexdigest() != row["sha256"] or \
-            row.get("hostNativeSha256") or row.get("dependencies"):
+            row.get("hostNativeSha256") or row.get("hostBindingSha256") is not None or row.get("dependencies"):
         raise ValueError(f"Invalid {module} assets")
     with zipfile.ZipFile(candidate / row["asset"]) as archive:
         names = archive.namelist()
+        if len(names) > 4096 or sum(info.file_size for info in archive.infolist()) > 512 * 1024**2:
+            raise ValueError("Asset package expansion exceeds limits")
         packages.validate_package_paths(names, "any")
         prefix = f"assets/{packages.ASSET_ROOTS[module]}/"
+        if module == "shadertoy" and prefix + "presets.json" not in names:
+            raise ValueError("Missing Shadertoy preset index")
         if any(not name.startswith(prefix) for name in names) or archive.testzip() is not None:
             raise ValueError(f"{module} package holds files outside its assets")
 

@@ -30,6 +30,7 @@ class ShadertoyPresetsTest(unittest.TestCase):
 
     def test_rejects_missing_texture_unknown_license_and_stray_files(self):
         cases = [
+            ([self.preset(shader="A.glsl")], {"A.glsl": b"x"}),
             ([self.preset(channels=["audio", "textures/t.png", "", ""])], {"shaders/a.glsl": b"x"}),
             ([self.preset(license="GPL")], {"shaders/a.glsl": b"x"}),
             ([self.preset(load=7)], {"shaders/a.glsl": b"x"}),

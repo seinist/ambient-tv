@@ -92,6 +92,18 @@ class ModuleBundleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bundle.verify(out, SHA, tag, verify_module=self.fake_verify)
 
+    def test_asset_package_rejects_host_binding_and_missing_index(self):
+        root = candidate(self.root / "shadertoy", "shadertoy", 650, legacy=True)
+        row = json.loads((root / "manifest.json").read_text())["modules"][0]
+        with self.assertRaises(ValueError):
+            bundle.legacy_shaders(root, dict(row, hostBindingSha256="a" * 64))
+        path = root / row["asset"]
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("assets/visualizer/shadertoy/LICENSE.md", b"notice")
+        row.update(size=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        with self.assertRaises(ValueError):
+            bundle.legacy_shaders(root, row)
+
     def test_asset_package_with_foreign_files_fails(self):
         root = candidate(self.root / "shadertoy", "shadertoy", 650, legacy=True)
         row = json.loads((root / "manifest.json").read_text())["modules"][0]

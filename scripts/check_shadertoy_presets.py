@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Shadertoy visualizer presets shipped with the shaders module.
+"""Validate the Shadertoy visualizer presets shipped as a standalone module.
 
 Checks the preset list (ids, files, channels, licenses) and, when glslangValidator is
 installed, compiles every shader as GLSL ES 3.00 with the same header and footer the
@@ -45,7 +45,9 @@ def validate_list(root=PRESETS):
             raise ValueError(f"{pid}: name and a known license required")
         if preset.get("load") not in (1, 2, 3, 4):
             raise ValueError(f"{pid}: load 1-4 required (scripts/shadertoy_preset_bench.py)")
-        shader = root / preset.get("shader", "")
+        if not re.fullmatch(r"shaders/[a-z0-9_-]+[.]glsl", preset.get("shader", "")):
+            raise ValueError(f"{pid}: shader path unsupported by the player")
+        shader = root / preset["shader"]
         if not shader.is_file() or shader.suffix != ".glsl":
             raise ValueError(f"{pid}: shader file missing")
         channels = preset.get("channels")

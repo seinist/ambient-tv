@@ -85,12 +85,33 @@ class IncrementalSystemModulesTest(unittest.TestCase):
         self.assertTrue(incremental.should_publish(native,
             incremental.entries(legacy, "shaders", legacy["tag"])))
 
+    def test_asset_workflow_retains_native_shaders_and_continues(self):
+        import json
+        from pathlib import Path
+        row = dict(self.manifest(3)["modules"][0], module="shaders", abi="any",
+                   asset="shaders--any--baseline.zip", hostNativeSha256={})
+        manifest = {"schema": 1, "tag": "modules-shaders-v3", "modules": [row]}
+        argv = ["incremental", "--repo", "owner/repo", "--module", "shaders",
+                "--candidate", "manifest.json", "--public-key", "public.pem"]
+        previous = (2, [dict(row, abi="arm64-v8a")])
+        with patch("sys.argv", argv), patch.object(Path, "read_text", return_value=json.dumps(manifest)), \
+                patch.object(incremental, "previous_catalog", return_value=previous), patch("builtins.print") as output:
+            incremental.main()
+            output.assert_called_once_with("unchanged")
+            argv.append("--force")
+            with self.assertRaisesRegex(ValueError, "Legacy shader"):
+                incremental.main()
+
     def test_shadertoy_is_one_asset_package(self):
         row = {"module": "shadertoy", "abi": "any", "profile": "baseline", "version": 4,
                "asset": "shadertoy--any--baseline.zip", "sha256": "c" * 64, "size": 42, "hostApi": 1, "minSdk": 29}
         manifest = {"schema": 1, "tag": "modules-shadertoy-v4", "modules": [row]}
         version, payload = incremental.entries(manifest, "shadertoy", manifest["tag"])
         self.assertEqual(4, version)
+        for extra in ({"hostBindingSha256": "a" * 64}, {"hostNativeSha256": {"libabc.so": "a" * 64}},
+                      {"dependencies": [{"module": "mpv", "version": 1}]}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                incremental.entries(dict(manifest, modules=[dict(row, **extra)]), "shadertoy", manifest["tag"])
         changed = deepcopy(manifest)
         changed["tag"] = "modules-shadertoy-v5"
         changed["modules"][0].update(version=5, sha256="d" * 64)

@@ -136,6 +136,9 @@ ASSET_ONLY_MODULES = ("shadertoy",)
 def asset_files(module):
     root = ASSET_ROOTS[module]
     source = ROOT / "app/src/main/assets" / root
+    if module == "shadertoy":
+        from check_shadertoy_presets import validate_list
+        validate_list(source)
     files = {}
     for path in sorted(source.rglob("*")):
         if path.is_symlink():
