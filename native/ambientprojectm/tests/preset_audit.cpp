@@ -4,7 +4,7 @@
 // work on the CPU, so absolute times are not a TV's; relative cost ranks presets.
 //
 // usage: projectm_preset_audit <preset-root> <texture-dir> <list> <out.tsv> [width height frames]
-// Output (one line per preset, flushed): path, status, load_ms, frame_ms, p90_ms, luma, spread
+// Output (one line per preset, flushed): path, status, load_ms, frame_ms, p90_ms, luma, spread, max luma
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <projectM-4/projectM.h>
@@ -117,11 +117,12 @@ int main(int argc, char** argv) {
             if (f > 2) times.push_back(ms(start, Clock::now()));
         }
         glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        double sum = 0, sumSq = 0;
+        double sum = 0, sumSq = 0, brightest = 0;
         for (size_t i = 0; i < pixels.size(); i += 4) {
             const double y = 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
             sum += y;
             sumSq += y * y;
+            brightest = std::max(brightest, y);
         }
         const double n = double(width) * height;
         const double mean = sum / n, spread = std::sqrt(std::max(0.0, sumSq / n - mean * mean));
@@ -132,8 +133,8 @@ int main(int argc, char** argv) {
         const double p90 = times.empty() ? 0 : times[std::min(times.size() - 1, times.size() * 9 / 10)];
         const GLenum error = glGetError();
         const char* status = g_failed ? "failed" : error != GL_NO_ERROR ? "glerror" : "ok";
-        char line[160];
-        std::snprintf(line, sizeof line, "\t%s\t%.1f\t%.2f\t%.2f\t%.1f\t%.1f\n", status, loadMs, avg, p90, mean, spread);
+        char line[192];
+        std::snprintf(line, sizeof line, "\t%s\t%.1f\t%.2f\t%.2f\t%.1f\t%.1f\t%.0f\n", status, loadMs, avg, p90, mean, spread, brightest);
         out << name << line << std::flush;
         projectm_destroy(pm);
     }

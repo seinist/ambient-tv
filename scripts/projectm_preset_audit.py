@@ -71,7 +71,7 @@ def main():
             sys.exit(f"Audit failed without a preset to blame (exit {process.returncode})")
         status = "hang" if hung else f"crash{-process.returncode if process.returncode < 0 else process.returncode}"
         with args.out.open("a") as out:
-            out.write(f"{current}\t{status}\t0\t0\t0\t0\t0\n")
+            out.write(f"{current}\t{status}\t0\t0\t0\t0\t0\t0\n")
         print(f"{status}: {current}", file=sys.stderr, flush=True)
     print(f"Audited {len(done(args.out))} presets into {args.out}")
 

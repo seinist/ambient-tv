@@ -65,7 +65,7 @@ CLEAN=0
 PROJECTM_PATCH_DIR="$ROOT_DIR/native/ambientprojectm/patches"
 
 projectm_fingerprint() {
-  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientprojectm/native_audio_tap.h" "$PROJECTM_PATCH_DIR"/*.patch "$ROOT_DIR/scripts/projectm_preset_policy.py"; find "$ROOT_DIR/native/ambientprojectm/preset-policy" -name '*.tsv' -type f -print0 2>/dev/null | sort -z | xargs -0 -r git hash-object; } | git hash-object --stdin
+  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientprojectm/native_audio_tap.h" "$PROJECTM_PATCH_DIR"/*.patch "$ROOT_DIR/scripts/projectm_preset_policy.py" "$ROOT_DIR/scripts/projectm_preset_optimizer.py"; find "$ROOT_DIR/native/ambientprojectm/preset-policy" -type f -print0 2>/dev/null | sort -z | xargs -0 -r git hash-object; } | git hash-object --stdin
 }
 
 for arg in "$@"; do
@@ -235,7 +235,8 @@ fetch_assets() {
   local policy="$ROOT_DIR/native/ambientprojectm/preset-policy/$preset_subdir.tsv"
   if [[ -f "$policy" ]]; then
     python3 "$ROOT_DIR/scripts/projectm_preset_policy.py" apply --policy "$policy" --source "$preset_src" \
-      --assets "$asset_root" --pack "$preset_subdir" --commit "$(external_version "PROJECTM_PRESETS_${preset_subdir^^}_COMMIT")"
+      --assets "$asset_root" --pack "$preset_subdir" --commit "$(external_version "PROJECTM_PRESETS_${preset_subdir^^}_COMMIT")" \
+      --optimized "$ROOT_DIR/native/ambientprojectm/preset-policy/$preset_subdir-optimized.txt"
   else
     while IFS= read -r preset; do
       rel="${preset#$preset_src/}"
