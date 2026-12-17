@@ -724,6 +724,23 @@
       "jni": ".",
       "env": "basegame=zaero",
       "extended": true
+    },
+    {
+      "core": "bsnes_hd_beta",
+      "repo": "https://github.com/DerKoun/bsnes-hd",
+      "commit": "fc26b25ea236f0f877f0265d2a2c37dfd93dfde9",
+      "build": "ndk",
+      "jni": "bsnes/target-libretro",
+      "cppflags": "-Wno-invalid-specialization",
+      "extended": true
+    },
+    {
+      "core": "genesis_plus_gx_wide",
+      "repo": "https://github.com/libretro/Genesis-Plus-GX-Wide",
+      "commit": "b7ad005431f5f0b55e559f6d598d1ed2479bf13b",
+      "build": "ndk",
+      "jni": "libretro",
+      "extended": true
     }
   ]
 }

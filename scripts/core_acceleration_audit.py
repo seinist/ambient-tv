@@ -18,7 +18,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero", "bsnes_hd_beta", "genesis_plus_gx_wide"}
 
 
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
@@ -533,7 +533,8 @@ def requirements(core, abi, profile):
                 "ppu": ("Core/PPU.cpp", ()),
                 "video_renderer": ("Core/VideoRenderer.cpp", ()),
                 "blip_audio": ("Utilities/blip_buf.cpp", ())}
-    if core == "bsnes":
+    # bsnes-hd is bsnes with widescreen/HD Mode 7 extensions: the same accelerated paths.
+    if core in {"bsnes", "bsnes_hd_beta"}:
         return {"cpu": ("sfc/cpu/cpu.cpp", (("DISABLE_DEBUGGER", "1"),)),
                 "fast_ppu": ("sfc/ppu-fast/ppu.cpp", ()),
                 "audio_dsp": ("sfc/dsp/dsp.cpp", ()),
@@ -561,7 +562,8 @@ def requirements(core, abi, profile):
     if core == "gambatte":
         return {"rgb565_renderer": ("video_libretro.cpp", (("VIDEO_RGB565", "1"),)),
                 "resampler_config": ("libretro/libretro.cpp", (("CC_RESAMPLER_NO_HIGHPASS", "1"),))}
-    if core == "genesis_plus_gx":
+    # Genesis Plus GX Wide keeps the upstream renderer and frontend flags.
+    if core in {"genesis_plus_gx", "genesis_plus_gx_wide"}:
         flags = (("USE_16BPP_RENDERING", "1"), ("FRONTEND_SUPPORTS_RGB565", "1"))
         if abi == "armeabi-v7a":
             flags += (("_ARM_ASSEM_", "1"),)

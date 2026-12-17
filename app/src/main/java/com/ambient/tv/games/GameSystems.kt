@@ -143,6 +143,9 @@ object GameSystems {
             alternatives = listOf(
                 GameCore("snes9x2010", "Snes9x 2010", "Snes9x (non-commercial)", freeLicense = false),
                 GameCore("bsnes", "bsnes", "GPL-3.0"),
+                // bsnes with HD Mode 7 and widescreen extensions (upstream defaults: Mode 7 at 2x,
+                // widescreen in Mode 7 scenes).
+                GameCore("bsnes_hd_beta", "bsnes-hd beta", "GPL-3.0"),
             ),
             shortName = "SNES"),
         GameSystem("gb", "Game Boy / Game Boy Color", setOf("gb", "gbc", "dmg"),
@@ -167,7 +170,12 @@ object GameSystems {
                 GameBios("bios_J.sms", "24a519c53f67b00640d0048ef7089105", "Master System JP"),
                 GameBios("bios.gg", "672e104c3be3a238301aceffc3b23fd6", "Game Gear"),
             ),
-            alternatives = listOf(GameCore("picodrive", "PicoDrive", "MAME (non-commercial)", freeLicense = false)),
+            alternatives = listOf(
+                GameCore("picodrive", "PicoDrive", "MAME (non-commercial)", freeLicense = false),
+                // Genesis Plus GX rendering extra columns for a widescreen picture.
+                GameCore("genesis_plus_gx_wide", "Genesis Plus GX Wide", "Genesis Plus GX (non-commercial)",
+                    freeLicense = false),
+            ),
             shortName = "Mega Drive"),
         GameSystem("pce", "PC Engine / TurboGrafx-16", setOf("pce", "sgx"),
             GameCore("mednafen_pce_fast", "Beetle PCE Fast", "GPL-2.0"),
