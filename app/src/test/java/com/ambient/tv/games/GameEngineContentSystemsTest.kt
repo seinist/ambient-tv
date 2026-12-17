@@ -125,7 +125,7 @@ class GameEngineContentSystemsTest {
             val selected = file("Games/Monkey/monkey.scummvm", 6)
             val pages = mapOf(
                 "Games/Monkey" to page(selected, file("Games/Monkey/MONKEY.000", 8), dir("Games/Monkey/CD"),
-                    file("Games/Monkey/.hidden")),
+                    file("Games/Monkey/.DS_Store"), dir("Games/Monkey/.git")),
                 "Games/Monkey/CD" to page(file("Games/Monkey/CD/track1.ogg", 4)),
             )
             val result = collectEngineContent(selected, "scummvm", 100) { path, _ -> pages.getValue(path) }

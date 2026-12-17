@@ -41,6 +41,9 @@ internal suspend fun collectEngineContent(
             currentCoroutineContext().ensureActive()
             if (++visited > 4096) throw IOException("Engine content has too many entries")
             if (child.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
+            // Hidden entries (".DS_Store", "._file", ".git") are never engine data: leave them behind
+            // instead of rejecting the folder; the selected file itself is never skipped.
+            if (child.name.startsWith(".") && child.path != entry.path) continue
             val name = safeGameCacheRelativePath(child.name)
                 ?.takeIf { it == child.name && '/' !in it }
                 ?: throw IOException("Unsafe engine content path")
