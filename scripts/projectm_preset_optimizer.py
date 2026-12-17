@@ -177,8 +177,13 @@ def optimize(text):
             insert_at = len(out)
     if insert_at is None:
         insert_at = len(out)
-    # A separator first: the last per-frame line need not end its statement.
-    addition = [";"] + moved
+    # The last per-frame statement need not end with ";": close it (an empty statement at the very
+    # start does not compile, so only when there is one).
+    try:
+        frame_tokens = tokens(per_frame)
+    except Unsupported:
+        return None
+    addition = ([";"] if frame_tokens and frame_tokens[-1][1] != ";" else []) + moved
     out[insert_at:insert_at] = [f"per_frame_{frame_count + 1 + offset}={value}" for offset, value in enumerate(addition)]
     return newline.join(out) + newline
 

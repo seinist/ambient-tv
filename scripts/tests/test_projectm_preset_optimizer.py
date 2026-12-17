@@ -20,15 +20,18 @@ class OptimizerTests(unittest.TestCase):
         result = optimizer.optimize(preset(["zoom=1.01", "q1=bass*0.5;"],
                                            ["t = time*0.3 + q1; // spin", "rot = rot + 0.1*sin(t);", "", "zoom=zoom*1.01;"]))
         self.assertNotIn("per_pixel", result)
-        self.assertIn("per_frame_3=;\n", result)
-        self.assertIn("per_frame_4=ambient_pp_t = time * 0.3 + q1;\n", result)
-        self.assertIn("per_frame_5=rot = rot + 0.1 * sin ( ambient_pp_t );\n", result)
-        self.assertIn("per_frame_6=zoom = zoom * 1.01;\n", result)
-        self.assertTrue(result.index("per_frame_6") < result.index("warp_1"))
+        self.assertIn("per_frame_3=ambient_pp_t = time * 0.3 + q1;\n", result)
+        self.assertIn("per_frame_4=rot = rot + 0.1 * sin ( ambient_pp_t );\n", result)
+        self.assertIn("per_frame_5=zoom = zoom * 1.01;\n", result)
+        self.assertTrue(result.index("per_frame_5") < result.index("warp_1"))
 
     def test_statements_continue_across_lines_and_keep_crlf(self):
         result = optimizer.optimize(preset([], ["dx = 0.01", "*sin(time);"], newline="\r\n"))
-        self.assertIn("per_frame_1=;\r\nper_frame_2=dx = 0.01 * sin ( time );\r\n", result)
+        self.assertIn("per_frame_1=dx = 0.01 * sin ( time );\r\n", result)
+
+    def test_an_unterminated_last_frame_statement_is_closed_first(self):
+        result = optimizer.optimize(preset(["zoom=1.01 // no semicolon"], ["rot = 0.1;"]))
+        self.assertIn("per_frame_2=;\nper_frame_3=rot = 0.1;\n", result)
 
     def test_code_that_can_differ_per_vertex_stays(self):
         for code in (["zoom = 1 + 0.1*rad;"],                      # vertex position
@@ -48,7 +51,7 @@ class OptimizerTests(unittest.TestCase):
 
     def test_motion_values_set_earlier_in_the_vertex_count_as_the_same_for_all(self):
         result = optimizer.optimize(preset([], ["zoom = 1.02;", "sx = zoom;", "sy = zoom;"]))
-        self.assertIn("per_frame_3=sx = zoom;", result)
+        self.assertIn("per_frame_2=sx = zoom;", result)
 
 
 if __name__ == "__main__":
