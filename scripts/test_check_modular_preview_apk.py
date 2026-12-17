@@ -33,8 +33,9 @@ class ModularPreviewTest(unittest.TestCase):
 
     def test_missing_shared_library_fails(self):
         with tempfile.TemporaryDirectory() as root:
-            with self.assertRaises(ValueError):
-                preview.verify(self.make_apk(root, omit=["libavcodec.so"]))
+            for dependency in ("libavcodec.so", "libambientaudiotap.so"):
+                with self.subTest(dependency=dependency), self.assertRaises(ValueError):
+                    preview.verify(self.make_apk(root, omit=[dependency]))
 
     def test_definitions_not_references_control_monogram_exclusion(self):
         def dex(descriptor, defined):

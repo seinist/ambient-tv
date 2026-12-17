@@ -84,36 +84,34 @@ AMBIENT_EXPORT size_t ambient_audio_tap_read_v1(int source, float* stereo, size_
 }
 
 #ifndef AMBIENT_AUDIO_TAP_NO_JNI
-namespace {
-// The Kotlin reader (NativePcmTap.kt, the Shadertoy visualizer): one per source.
-uint64_t javaCursor[3];
-std::atomic<bool> javaAttached[3];
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
+// A cursor belongs to the attaching Kotlin reader, even if another surface uses the same source.
+extern "C" JNIEXPORT jlong JNICALL
 Java_com_ambient_tv_ui_player_backend_NativePcmTap_nativeAttach(JNIEnv*, jobject, jint source) {
-    if (!validSource(source)) return JNI_FALSE;
-    if (javaAttached[source].exchange(true)) return JNI_TRUE;
-    if (!ambient_audio_tap_attach_v1(source, 0, &javaCursor[source])) {
-        javaAttached[source] = false;
-        return JNI_FALSE;
-    }
-    return JNI_TRUE;
+    uint64_t cursor = 0;
+    return ambient_audio_tap_attach_v1(source, 0, &cursor) ? static_cast<jlong>(cursor) : -1;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ambient_tv_ui_player_backend_NativePcmTap_nativeDetach(JNIEnv*, jobject, jint source) {
-    if (validSource(source) && javaAttached[source].exchange(false)) ambient_audio_tap_detach_v1(source);
+    ambient_audio_tap_detach_v1(source);
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_com_ambient_tv_ui_player_backend_NativePcmTap_nativeRead(JNIEnv* env, jobject, jint source, jfloatArray output) {
-    if (!validSource(source) || !output || !javaAttached[source]) return 0;
+Java_com_ambient_tv_ui_player_backend_NativePcmTap_nativeRead(
+        JNIEnv* env, jobject, jint source, jfloatArray output, jlongArray position) {
+    if (!validSource(source) || !output || !position || env->GetArrayLength(position) != 1) return 0;
+    jlong start = 0;
+    env->GetLongArrayRegion(position, 0, 1, &start);
+    uint64_t cursor = static_cast<uint64_t>(start);
     const jsize length = env->GetArrayLength(output);
     std::array<float, PcmRing::sampleCapacity> frames;
     const size_t count = ambient_audio_tap_read_v1(source, frames.data(),
-        std::min<size_t>(PcmRing::capacity, static_cast<size_t>(length) / PcmRing::channels), &javaCursor[source], 1);
-    if (count) env->SetFloatArrayRegion(output, 0, static_cast<jsize>(count * PcmRing::channels), frames.data());
+        std::min<size_t>(PcmRing::capacity, static_cast<size_t>(length) / PcmRing::channels), &cursor, 1);
+    if (count) {
+        const auto end = static_cast<jlong>(cursor);
+        env->SetLongArrayRegion(position, 0, 1, &end);
+        env->SetFloatArrayRegion(output, 0, static_cast<jsize>(count * PcmRing::channels), frames.data());
+    }
     return static_cast<jint>(count);
 }
 #endif

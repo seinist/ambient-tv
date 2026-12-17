@@ -41,7 +41,7 @@ import com.ambient.tv.ui.player.backend.AudioSpectrumAnalyzer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import com.ambient.tv.ui.player.backend.NativePcmTap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
@@ -60,7 +60,7 @@ private class PreparedShader(val key: String, val spec: ShadertoyProgramSpec, va
 
 /**
  * Shadertoy audio visualizer, the counterpart of projectM's: [analyzer] feeds Media3 and Spotify
- * PCM; [nativeAudioSource] reads VLC (1) or MPV (2) through projectM's native tap.
+ * PCM; [nativeAudioSource] reads VLC (1) or MPV (2) through the APK's PCM tap.
  */
 @Composable
 fun ShadertoyVisualizer(
@@ -81,7 +81,7 @@ fun ShadertoyVisualizer(
     val prepared = remember { AtomicReference<PreparedShader?>(null) }
     val generation = remember { AtomicLong() }
     val released = remember { AtomicBoolean(false) }
-    val nativeSource = remember { AtomicInteger(0) }
+    val nativeSource = remember { AtomicReference<NativePcmTap.Reader?>(null) }
     var renderLines by remember { mutableIntStateOf(0) }
     val refreshRate = glView?.display?.refreshRate?.takeIf { it.isFinite() && it >= 24f } ?: 60f
     val targetFps = minOf(if (throttled) 30 else browser.fps, refreshRate.roundToInt())
@@ -181,11 +181,11 @@ fun ShadertoyVisualizer(
 
     // VLC and MPV: their decoded PCM through the APK's native tap, read on the GL thread.
     DisposableEffect(nativeAudioSource, resumed) {
-        val attached = resumed && nativeAudioSource != 0 && com.ambient.tv.ui.player.backend.NativePcmTap.attach(nativeAudioSource)
-        nativeSource.set(if (attached) nativeAudioSource else 0)
+        val reader = if (resumed) NativePcmTap.attach(nativeAudioSource) else null
+        nativeSource.set(reader)
         onDispose {
-            nativeSource.set(0)
-            if (attached) com.ambient.tv.ui.player.backend.NativePcmTap.detach(nativeAudioSource)
+            nativeSource.compareAndSet(reader, null)
+            reader?.close()
         }
     }
 
@@ -300,7 +300,7 @@ fun ShadertoyVisualizer(
 /** GL-thread state of one visualizer surface. */
 private class ShadertoyGlState(
     private val audio: ShadertoyAudioTexture,
-    private val nativeSource: AtomicInteger,
+    private val nativeSource: AtomicReference<NativePcmTap.Reader?>,
 ) {
     var generation = -1L
         private set
@@ -314,7 +314,7 @@ private class ShadertoyGlState(
     private var lastFrame = 0L
     private val bytes = ByteArray(ShadertoyAudioTexture.SIZE)
     private val upload = ByteBuffer.allocateDirect(ShadertoyAudioTexture.SIZE).order(ByteOrder.nativeOrder())
-    private val pcm = FloatArray(8192)
+    private val pcm = FloatArray(4096)
 
     fun contextCreated() {
         // Objects of a lost context are invalid; never delete their names in the new one.
@@ -351,8 +351,8 @@ private class ShadertoyGlState(
 
     fun draw(fps: Int) {
         val source = nativeSource.get()
-        if (source != 0) {
-            val frames = com.ambient.tv.ui.player.backend.NativePcmTap.read(source, pcm)
+        if (source != null) {
+            val frames = source.read(pcm)
             if (frames > 0) audio.pushStereo(pcm, frames)
         }
         val current = program

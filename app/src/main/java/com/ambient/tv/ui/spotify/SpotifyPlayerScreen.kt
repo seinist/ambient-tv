@@ -115,7 +115,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         configuredVisualizer == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE
     var pcmTapAvailable by remember(configuredVisualizer) { mutableStateOf(true) }
     LaunchedEffect(art) { art?.let { ScreensaverArtworkRegistry.offer(it) } }
-    DisposableEffect(audioReactive, lifecycleOwner) {
+    DisposableEffect(configuredVisualizer, audioReactive, lifecycleOwner) {
         fun updatePcm(enabled: Boolean) {
             if (audioReactive) pcmTapAvailable = if (enabled) viewModel.setAudioReactiveVisualsEnabled(true) else {
                 viewModel.setAudioReactiveVisualsEnabled(false)

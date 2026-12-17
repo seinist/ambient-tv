@@ -19,18 +19,29 @@ internal object NativePcmTap {
      */
     fun ensureLoaded(): Boolean = loaded
 
-    private external fun nativeAttach(source: Int): Boolean
+    private external fun nativeAttach(source: Int): Long
     private external fun nativeDetach(source: Int)
-    private external fun nativeRead(source: Int, output: FloatArray): Int
+    private external fun nativeRead(source: Int, output: FloatArray, cursor: LongArray): Int
 
-    /** Starts reading [source] (1 = VLC, 2 = MPV); false without the library. */
-    fun attach(source: Int): Boolean = source in 1..2 && loaded && runCatching { nativeAttach(source) }.getOrDefault(false)
+    // Two surfaces may overlap during a player handoff. Each owns one subscription and cursor.
+    class Reader internal constructor(private val source: Int, start: Long) : AutoCloseable {
+        private val cursor = longArrayOf(start)
+        private var closed = false
 
-    fun detach(source: Int) {
-        if (source in 1..2 && loaded) runCatching { nativeDetach(source) }
+        @Synchronized
+        fun read(output: FloatArray): Int = if (closed) 0 else nativeRead(source, output, cursor)
+
+        @Synchronized
+        override fun close() {
+            if (closed) return
+            closed = true
+            nativeDetach(source)
+        }
     }
 
-    /** Stereo frames since the last read, interleaved into [output]; returns the frame count. */
-    fun read(source: Int, output: FloatArray): Int =
-        if (loaded) runCatching { nativeRead(source, output) }.getOrDefault(0) else 0
+    fun attach(source: Int): Reader? {
+        if (source !in 1..2 || !loaded) return null
+        val start = runCatching { nativeAttach(source) }.getOrNull() ?: return null
+        return if (start < 0L) null else Reader(source, start)
+    }
 }
