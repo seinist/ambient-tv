@@ -22,8 +22,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.data.browse.PlaybackAccessProbe
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import timber.log.Timber
 
 /**
@@ -68,11 +73,9 @@ class MyMediaWork @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutable = MutableStateFlow(State())
     val state: StateFlow<State> = mutable.asStateFlow()
-    private val runLock = Mutex()
     private val queue = ArrayDeque<Request>()
     private var worker: Job? = null
-    /** True while [drain] owns the queue; guarded by the queue's lock. */
-    private var draining = false
+    private var waitingForPlayback: Job? = null
     @Volatile private var started = false
 
     /** "Update now": all libraries, or one; may wake a NAS. */
@@ -91,12 +94,16 @@ class MyMediaWork @Inject constructor(
     fun scrapeNow() = enqueue(Request(emptySet(), emptySet(), manual = true))
 
     fun cancel() {
-        synchronized(queue) { queue.clear() }
-        worker?.cancel()
+        synchronized(queue) {
+            queue.clear()
+            worker?.cancel()
+            waitingForPlayback?.cancel()
+            waitingForPlayback = null
+        }
     }
 
     /** Called once from the application: start trigger, connect trigger, interval. */
-    fun start() {
+    @Synchronized fun start() {
         if (started) return
         started = true
         scope.launch {
@@ -131,7 +138,7 @@ class MyMediaWork @Inject constructor(
             if (hours <= 0) continue
             if (System.currentTimeMillis() - settings.lastAutomaticUpdateAt < hours * 3_600_000L) continue
             // Never during playback (plan section 9).
-            if (com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle() != null) continue
+            if (BackgroundPlaybackSession.snapshot.value.active) continue
             enqueue(Request(null, null, manual = false))
         }
     }
@@ -144,9 +151,7 @@ class MyMediaWork @Inject constructor(
                 queue.remove(waiting)
                 queue.addLast(merge(waiting, request))
             } else queue.addLast(request)
-            if (draining) return
-            draining = true
-            worker = scope.launch { drain() }
+            startWorkerLocked()
         }
     }
 
@@ -157,35 +162,77 @@ class MyMediaWork @Inject constructor(
         else Request(a.libraryIds.orEmpty() + b.libraryIds.orEmpty(), a.rootIds.orEmpty() + b.rootIds.orEmpty(), a.manual)
     }
 
-    private suspend fun drain() {
-        try {
-            runLock.withLock {
-                while (true) {
-                    // Manual requests first; automatic ones never run during playback (plan section 9) and wait for it to end.
-                    val request = synchronized(queue) {
-                        (queue.firstOrNull { it.manual }?.also { queue.remove(it) } ?: queue.removeFirstOrNull())
-                            ?: run { draining = false; null }
-                    } ?: break
-                    if (!request.manual && com.ambient.tv.ui.player.BackgroundPlaybackSession.activeHandle() != null) {
-                        synchronized(queue) {
-                            val waiting = queue.firstOrNull { !it.manual }
-                            if (waiting != null) { queue.remove(waiting); queue.addLast(merge(waiting, request)) } else queue.addLast(request)
+    /** A single owner, also when cancel and enqueue race or cancellation precedes dispatch. */
+    private fun startWorkerLocked() {
+        if (worker != null || queue.isEmpty()) return
+        if (queue.none { it.manual } && BackgroundPlaybackSession.snapshot.value.active) {
+            if (waitingForPlayback == null) {
+                val waiter = scope.launch(start = CoroutineStart.LAZY) {
+                    BackgroundPlaybackSession.snapshot.first { !it.active }
+                }
+                waitingForPlayback = waiter
+                waiter.invokeOnCompletion {
+                    synchronized(queue) {
+                        if (waitingForPlayback === waiter) {
+                            waitingForPlayback = null
+                            startWorkerLocked()
                         }
-                        delay(PLAYBACK_WAIT_MS)
-                        continue
                     }
-                    try {
-                        run(request)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Timber.tag("mymedia").w(error, "My Media update failed")
-                    }
+                }
+                waiter.start()
+            }
+            return
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) { drain() }
+        worker = job
+        job.invokeOnCompletion {
+            synchronized(queue) {
+                worker = null
+                mutable.update { it.copy(phase = Phase.IDLE, done = 0, total = 0, folder = null, library = null) }
+                startWorkerLocked()
+            }
+        }
+        job.start()
+    }
+
+    private suspend fun drain() {
+        val owner = currentCoroutineContext()
+        while (true) {
+            val request = synchronized(queue) {
+                owner.ensureActive()
+                queue.firstOrNull { it.manual }?.also { queue.remove(it) }
+                    ?: if (BackgroundPlaybackSession.snapshot.value.active) null else queue.removeFirstOrNull()
+            } ?: return
+            try {
+                if (request.manual) run(request) else runAutomatic(request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Timber.tag("mymedia").w(error, "My Media update failed")
+            }
+        }
+    }
+
+    /** Playback can begin during any phase. Stop the child and retry after playback. The
+     * probe also covers NFO, music and picture reads, which prepare their source again. */
+    private suspend fun runAutomatic(request: Request): Unit = coroutineScope {
+        val task = launch(PlaybackAccessProbe, start = CoroutineStart.LAZY) { run(request) }
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            BackgroundPlaybackSession.snapshot.first { it.active }
+            task.cancel()
+        }
+        try {
+            task.start()
+            task.join()
+            if (task.isCancelled) {
+                val owner = currentCoroutineContext()
+                synchronized(queue) {
+                    owner.ensureActive()
+                    enqueue(request)
                 }
             }
         } finally {
-            synchronized(queue) { draining = false }
-            mutable.update { it.copy(phase = Phase.IDLE, done = 0, total = 0, folder = null, library = null) }
+            watcher.cancel()
         }
     }
 
@@ -211,7 +258,6 @@ class MyMediaWork @Inject constructor(
             }
         }
         repository.invalidateCaches()
-        if (!request.manual) settings.lastAutomaticUpdateAt = System.currentTimeMillis()
         mutable.update { it.copy(lastSummary = summary, skipped = skipped) }
 
         var outcome: MyMediaScraper.Outcome? = null
@@ -233,6 +279,7 @@ class MyMediaWork @Inject constructor(
         mutable.update { it.copy(phase = Phase.ARTWORK, done = 0, total = 0) }
         artwork.run { progress -> mutable.update { it.copy(done = progress.done, total = progress.total) } }
         repository.invalidateCaches()
+        if (!request.manual && scanAll) settings.lastAutomaticUpdateAt = System.currentTimeMillis()
         mutable.update { it.copy(lastScrape = outcome ?: it.lastScrape, lastFinishedAt = System.currentTimeMillis()) }
     }
 
@@ -246,6 +293,5 @@ class MyMediaWork @Inject constructor(
     companion object {
         private const val START_DELAY_MS = 20_000L
         private const val INTERVAL_CHECK_MS = 15 * 60_000L
-        private const val PLAYBACK_WAIT_MS = 60_000L
     }
 }
