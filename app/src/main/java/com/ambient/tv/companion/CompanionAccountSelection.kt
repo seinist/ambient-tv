@@ -30,7 +30,7 @@ internal fun syncAccountChoices(source: SettingsBackup): List<CompanionAccountCh
         add(CompanionAccountChoice(X_CHOICE, "X" + (x.screenName?.takeIf(String::isNotBlank)?.let { " · @$it" } ?: "")))
     }
     // RomM: address and account; the receiver signs in itself unless a password sign-in travels.
-    source.extras?.connections?.rommServerUrl?.takeIf(String::isNotBlank)?.let { url ->
+    source.extras?.connections?.takeIf { !it.rommUsername.isNullOrBlank() }?.rommServerUrl?.takeIf(String::isNotBlank)?.let { url ->
         add(CompanionAccountChoice(ROMM_CHOICE, "RomM · " + (url.toHttpUrlOrNull()?.host ?: url)))
     }
     // Moonlight: each computer's address; pairing is done again on the receiving device.
