@@ -112,6 +112,8 @@ class Np2kaiSdrawTest(unittest.TestCase):
         if compiler is None:
             self.skipTest("No C compiler")
         (p1_path, p1_old, p1_new), (p2_path, p2_old, p2_new) = PATCHES["np2kai"]
+        # The upstream macro file uses CRLF line endings; the compiled fixture is LF.
+        p1_old, p1_new, p2_old, p2_new = (text.replace("\r\n", "\n") for text in (p1_old, p1_new, p2_old, p2_new))
         self.assertEqual((p1_path, p2_path), ("vram/sdraw.mcr", "vram/sdraw.mcr"))
         tail = "}\n\n// text + grph\n"
         self.assertTrue(p1_old.endswith(tail) and p1_new.endswith(tail))

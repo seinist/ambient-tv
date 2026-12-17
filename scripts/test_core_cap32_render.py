@@ -54,6 +54,8 @@ class Cap32RenderTest(unittest.TestCase):
         if compiler is None:
             self.skipTest("No C compiler")
         ((path, old, new),) = PATCHES["cap32"]
+        # The upstream file uses CRLF line endings; the compiled fixture is LF.
+        old, new = old.replace("\r\n", "\n"), new.replace("\r\n", "\n")
         self.assertEqual(path, "cap32/crtc.c")
         rename = lambda block, prefix: block.replace("void render", f"void {prefix}render")
         source = PRELUDE + rename(old, "old_") + rename(new, "new_") + HARNESS
