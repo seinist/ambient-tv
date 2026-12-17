@@ -24,8 +24,8 @@ internal fun nextProjectMPreset(
     currentPath: String?,
     shuffle: Boolean,
     recent: Collection<String>,
-    chooseIndex: (Int) -> Int = { Random.nextInt(it) },
     avoid: Set<String> = emptySet(),
+    chooseIndex: (Int) -> Int = { Random.nextInt(it) },
 ): ProjectMPreset? {
     if (presets.isEmpty()) return null
     if (!shuffle || presets.size == 1) {
