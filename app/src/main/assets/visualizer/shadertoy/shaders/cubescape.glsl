@@ -5,15 +5,6 @@
 
 //---------------------------------
 
-// Ambient TV (ARM): Shadertoy's HW_PERFORMANCE 0 means a mobile GPU. The 2x2 supersampling
-// quadruples the work per pixel; the visualizer's own render size (Auto) spends that budget
-// on resolution instead.
-#if HW_PERFORMANCE==0
-#define ANTIALIAS 1
-#else
-#define ANTIALIAS 2
-#endif
-
 // Ambient TV: all pixels share the same four audio bands.
 vec4 sampleBands()
 {
@@ -30,6 +21,15 @@ void ambientPrepare() { ambientBands = sampleBands(); }
 #else
 #ifdef AMBIENT_PREPARED
 flat in vec4 ambientBands;
+#endif
+
+// Ambient TV (ARM): Shadertoy's HW_PERFORMANCE 0 means a mobile GPU. The 2x2 supersampling
+// quadruples the work per pixel; the visualizer's own render size (Auto) spends that budget
+// on resolution instead.
+#if HW_PERFORMANCE==0
+#define ANTIALIAS 1
+#else
+#define ANTIALIAS 2
 #endif
 
 float hash( float n ) { return fract(sin(n)*13.5453123); }
