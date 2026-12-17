@@ -107,8 +107,9 @@ fun XPostDetailScreen(
     val failed by viewModel.failed.collectAsState()
     val primaryFocus = remember(postId) { FocusRequester() }
     val handheld = LocalHandheldUi.current
-    LaunchedEffect(post?.id) {
-        if (handheld || post == null) return@LaunchedEffect
+    LaunchedEffect(post?.id, failed) {
+        // A failed load focuses the retry action of the error panel.
+        if (handheld || (post == null && !failed)) return@LaunchedEffect
         repeat(3) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect

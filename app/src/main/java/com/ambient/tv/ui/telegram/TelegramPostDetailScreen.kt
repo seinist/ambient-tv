@@ -123,8 +123,9 @@ fun TelegramPostDetailScreen(
     // TV: focus starts on the post's main action (play/open), not nowhere, so D-pad works at once.
     val primaryFocus = remember(chatId, messageId) { androidx.compose.ui.focus.FocusRequester() }
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
-    LaunchedEffect(media?.mediaKey) {
-        if (handheld || media == null) return@LaunchedEffect
+    LaunchedEffect(media?.mediaKey, loading) {
+        // Without media (unavailable, flood wait) the status panel's action takes the focus.
+        if (handheld || (media == null && loading)) return@LaunchedEffect
         repeat(3) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
