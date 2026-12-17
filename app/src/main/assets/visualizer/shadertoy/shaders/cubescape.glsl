@@ -14,6 +14,24 @@
 #define ANTIALIAS 2
 #endif
 
+// Ambient TV: all pixels share the same four audio bands.
+vec4 sampleBands()
+{
+    vec4 freqs;
+    freqs[0] = texture( iChannel0, vec2( 0.01, 0.25 ) ).x;
+    freqs[1] = texture( iChannel0, vec2( 0.07, 0.25 ) ).x;
+    freqs[2] = texture( iChannel0, vec2( 0.15, 0.25 ) ).x;
+    freqs[3] = texture( iChannel0, vec2( 0.30, 0.25 ) ).x;
+    return freqs;
+}
+#ifdef AMBIENT_VERTEX
+flat out vec4 ambientBands;
+void ambientPrepare() { ambientBands = sampleBands(); }
+#else
+#ifdef AMBIENT_PREPARED
+flat in vec4 ambientBands;
+#endif
+
 float hash( float n ) { return fract(sin(n)*13.5453123); }
 
 float maxcomp( in vec3 v ) { return max( max( v.x, v.y ), v.z ); }
@@ -34,7 +52,7 @@ vec4 texcube( sampler2D sam, in vec3 p, in vec3 n )
 
 //---------------------------------
 
-float freqs[4];
+vec4 freqs;
 
 vec3 mapH( in vec2 pos )
 {
@@ -260,10 +278,11 @@ vec3 render( in vec3 ro, in vec3 rd )
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
-    freqs[0] = texture( iChannel0, vec2( 0.01, 0.25 ) ).x;
-    freqs[1] = texture( iChannel0, vec2( 0.07, 0.25 ) ).x;
-    freqs[2] = texture( iChannel0, vec2( 0.15, 0.25 ) ).x;
-    freqs[3] = texture( iChannel0, vec2( 0.30, 0.25 ) ).x;
+#ifdef AMBIENT_PREPARED
+    freqs = ambientBands;
+#else
+    freqs = sampleBands();
+#endif
     //-----------
     float time = 5.0 + 0.2*iTime + 20.0*iMouse.x/iResolution.x;
     
@@ -304,3 +323,4 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     fragColor = vec4( tot, 1.0 );
 }
+#endif

@@ -16,9 +16,10 @@ Circuits and Cubescape take fewer supersamples when HW_PERFORMANCE is 0 (Shadert
 setting), and Demo - Volumetric Lines loops its song choreography instead of staying black
 after 228 seconds.
 
-Ambient TV also moves shared audio calculations in Electric pulse, Circle Wave, Waves Remix
-and Sound sinus wave to the vertex stage on compatible hosts. The original fragment calculation
-remains available as a fallback. Circle Wave uses phase rotation. Audio Eclipse skips the
+Ambient TV moves shared audio calculations in Electric pulse, Circle Wave, Waves Remix,
+Sound sinus wave, Audio Reaktive, Cubescape and Simplicity Galaxy to the vertex stage on
+compatible hosts. The original fragment calculation remains available as a fallback.
+Audio Reaktive and AudioVisual reuse loop-invariant wave calculations. Circle Wave uses phase rotation. Audio Eclipse skips the
 opaque centre, Kaleidoscope Visualizer skips distant particles before sampling audio, and
 Demo - Volumetric Lines uses squared distances and a Gaussian cutoff.
 

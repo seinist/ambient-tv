@@ -5,6 +5,24 @@
 //Inspired by JoshP's Simplicity shader: https://www.shadertoy.com/view/lslGWr
 
 // http://www.fractalforums.com/new-theories-and-research/very-simple-formula-for-fractal-patterns/
+// Ambient TV: all pixels share the same four audio bands.
+vec4 sampleBands()
+{
+    vec4 freqs;
+    freqs[0] = texture( iChannel0, vec2( 0.01, 0.25 ) ).x;
+    freqs[1] = texture( iChannel0, vec2( 0.07, 0.25 ) ).x;
+    freqs[2] = texture( iChannel0, vec2( 0.15, 0.25 ) ).x;
+    freqs[3] = texture( iChannel0, vec2( 0.30, 0.25 ) ).x;
+    return freqs;
+}
+#ifdef AMBIENT_VERTEX
+flat out vec4 ambientBands;
+void ambientPrepare() { ambientBands = sampleBands(); }
+#else
+#ifdef AMBIENT_PREPARED
+flat in vec4 ambientBands;
+#endif
+
 float field(in vec3 p,float s) {
     float strength = 7. + .03 * log(1.e-6 + fract(sin(iTime) * 4373.11));
     float accum = s/4.;
@@ -53,12 +71,13 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     vec3 p = vec3(uvs / 4., 0) + vec3(1., -1.3, 0.);
     p += .2 * vec3(sin(iTime / 16.), sin(iTime / 12.),  sin(iTime / 128.));
     
-    float freqs[4];
+    vec4 freqs;
     //Sound
-    freqs[0] = texture( iChannel0, vec2( 0.01, 0.25 ) ).x;
-    freqs[1] = texture( iChannel0, vec2( 0.07, 0.25 ) ).x;
-    freqs[2] = texture( iChannel0, vec2( 0.15, 0.25 ) ).x;
-    freqs[3] = texture( iChannel0, vec2( 0.30, 0.25 ) ).x;
+#ifdef AMBIENT_PREPARED
+    freqs = ambientBands;
+#else
+    freqs = sampleBands();
+#endif
 
     float t = field(p,freqs[2]);
     float v = (1. - exp((abs(uv.x) - 1.) * 6.)) * (1. - exp((abs(uv.y) - 1.) * 6.));
@@ -85,3 +104,4 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord ) {
     
     fragColor = mix(freqs[3]-.3, 1., v) * vec4(1.5*freqs[2] * t * t* t , 1.2*freqs[1] * t * t, freqs[3]*t, 1.0)+c2+starcolor;
 }
+#endif

@@ -7,16 +7,21 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     vec2 uv = fragCoord.xy / iResolution.xy;  
     float wave = texture( iChannel0, vec2(uv.x,0.75) ).x;
 
+    // Ambient TV: all 19 points share this envelope and animation phase.
+    float envelope = smoothstep( 0.0, 0.15, abs(wave - uv.y));
+    float xScale = cos(iTime*.5);
+    float yScale = sin(iTime*.3);
+    float blue = sin(iTime);
     for(int i = 1; i<20; i++)
     {
         float time = 2.*3.14*float(i)/20.* (iTime*.9);
-        float x = sin(time)*1.8*smoothstep( 0.0, 0.15, abs(wave - uv.y));
-        float y = sin(.5*time) *smoothstep( 0.0, 0.15, abs(wave - uv.y));
+        float x = sin(time)*1.8*envelope;
+        float y = sin(.5*time) *envelope;
         y*=.5;
-        vec2 o = .4*vec2(x*cos(iTime*.5),y*sin(iTime*.3));
+        vec2 o = .4*vec2(x*xScale,y*yScale);
         float red = fract(time);
         float green = 1.-red;
-        c+=0.016/(length(p-o))*vec3(red,green,sin(iTime));
+        c+=0.016/(length(p-o))*vec3(red,green,blue);
     }
     fragColor = vec4(c,1.0);
 }

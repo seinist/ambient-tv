@@ -17,6 +17,35 @@
 #define BEAT_POINT 0.3
 
 
+// Ambient TV: the beat and four band weights are constant across the frame.
+vec4 sampleBands()
+{
+    float w1 = texture(iChannel0, vec2(0.1,0.0)).x;
+    float w2 = texture(iChannel0, vec2(0.2,0.0)).x;
+    float w3 = texture(iChannel0, vec2(0.4,0.0)).x;
+    float w4 = texture(iChannel0, vec2(0.8,0.0)).x;
+    return vec4(w1, w2, w3, w4);
+}
+float estimateBeat()
+{
+    float beat = texture(iChannel0, vec2(BEAT_POINT, 0.0)).x;
+    beat = beat * beat;
+    return beat;
+}
+#ifdef AMBIENT_VERTEX
+flat out vec4 audioBands;
+flat out float beat;
+void ambientPrepare()
+{
+    audioBands = sampleBands();
+    beat = estimateBeat();
+}
+#else
+#ifdef AMBIENT_PREPARED
+flat in vec4 audioBands;
+flat in float beat;
+#endif
+
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
     //screenspace mapping
@@ -25,8 +54,10 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     vec3 final_color, bg_color, wave_color;
     
     //establish a reasonable beat estimation
-    float beat = texture(iChannel0, vec2(BEAT_POINT, 0.0)).x;
-    beat = beat * beat;
+#ifndef AMBIENT_PREPARED
+    vec4 audioBands = sampleBands();
+    float beat = estimateBeat();
+#endif
     
     //sun.x is desaturation. (-1.0 - 1.0) is good
     //sun.y is hue-related (keep around 0.2 - 1.0)
@@ -87,10 +118,10 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     
     //extract some info about wave shape
-    float w1 = texture(iChannel0, vec2(0.1,0.0)).x;
-    float w2 = texture(iChannel0, vec2(0.2,0.0)).x;
-    float w3 = texture(iChannel0, vec2(0.4,0.0)).x;
-    float w4 = texture(iChannel0, vec2(0.8,0.0)).x;
+    float w1 = audioBands.x;
+    float w2 = audioBands.y;
+    float w3 = audioBands.z;
+    float w4 = audioBands.w;
     
     //save screenspace for later
     vec2 ouv = uv;
@@ -112,16 +143,14 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     //for polar calculations
     float rad = length(uv) - 0.3;
     
-    float h;
-    
-    //slightly based on Waves by bonniem 
+    // Ambient TV: only the radius changes during the ten accumulation steps.
+    float h = sin(uv.x*8.0+iTime)*0.2*w1 +
+              sin(uv.x*16.0-2.0*iTime)*0.2*w2 +
+              sin(uv.x*32.0+3.0*iTime)*0.2*w3 +
+              sin(uv.x*64.0-4.0*iTime)*0.2*w4;
+
+    // slightly based on Waves by bonniem
     for(float i = 0.0; i < 10.0; i++) {
-	//build a simple trig series based on wave shape
-	//note that waves are in rectangular coords
-	h = sin(uv.x*8.0+iTime)*0.2*w1+ 
-	    sin(uv.x*16.0-2.0*iTime)*0.2*w2 + 
-	    sin(uv.x*32.0+3.0*iTime)*0.2*w3 + 
-	    sin(uv.x*64.0-4.0*iTime)*0.2*w4;
 	rad += h * 0.4;
 	//find the wave section's width in polar coords
 	wave_width = abs(1.0 / (100.0 * rad));
@@ -195,3 +224,4 @@ when you still play on Commodore?
 
 Any more
 */
+#endif
