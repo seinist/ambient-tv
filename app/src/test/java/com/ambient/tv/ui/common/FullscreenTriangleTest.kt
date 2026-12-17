@@ -21,4 +21,12 @@ class FullscreenTriangleTest {
             assertTrue("clip corner ($x, $y) was not covered", contains(x, y))
         assertTrue(contains(0f, 0f))
     }
+
+    @Test fun sceneRendersReducedButTheWindowBufferKeepsTheViewSize() {
+        // Aurora (960) on a 1080p view at the default quality: half size, scaled up on the GPU.
+        org.junit.Assert.assertEquals(960 to 540, shaderSceneRenderSize(960, ShaderQuality.BALANCED, 1920, 1080))
+        // Never above the view itself (high quality on a small view renders 1:1).
+        org.junit.Assert.assertEquals(1280 to 720, shaderSceneRenderSize(960, ShaderQuality.HIGH, 1280, 720))
+        org.junit.Assert.assertEquals(1 to 1, shaderSceneRenderSize(960, ShaderQuality.BALANCED, 0, 0))
+    }
 }
