@@ -74,6 +74,26 @@ class MyMediaWriterTest {
         assertEquals("27205", db.read { MyMediaWriter.externalIds(it, "movie", movie)["tmdb"] })
     }
 
+    @Test fun extraDoesNotKeepAnEmptyMovieOrDeleteAnotherMoviesFile() = runBlocking {
+        db.write { database ->
+            val library = database.insert("library", null, values("name" to "M", "type" to "movies", "created_at" to 1L))
+            val root = database.insert("library_root", null, values("library_id" to library, "source_id" to "s", "path" to ""))
+            val movie = database.movie(library, root, "feature.mkv", "27205")
+            val other = database.movie(library, root, "other.mkv", "603")
+            val feature = database.longValue("SELECT file_id FROM movie_file WHERE movie_id=?", args(movie))!!
+            val shared = database.longValue("SELECT file_id FROM movie_file WHERE movie_id=?", args(other))!!
+            val trailer = database.insert("media_file", null, values("root_id" to root, "source_id" to "s",
+                "path" to "trailer.mp4", "name" to "trailer.mp4", "first_seen_at" to 1L))
+            for (file in listOf(shared, trailer)) {
+                database.insertOrThrow("movie_file", null, values("movie_id" to movie, "file_id" to file, "role" to "extra"))
+            }
+            MyMediaRemoval.removeFiles(database, library, listOf(feature))
+            assertNull(database.longValue("SELECT id FROM movie WHERE id=?", args(movie)))
+            assertNull(database.longValue("SELECT id FROM media_file WHERE id=?", args(trailer)))
+            assertEquals(shared, database.longValue("SELECT file_id FROM movie_file WHERE movie_id=?", args(other)))
+        }
+    }
+
     @Test fun handMatchedEntriesStayApart() = runBlocking {
         db.write { database ->
             val library = database.insert("library", null, values("name" to "Movies", "type" to "movies", "created_at" to 1L))

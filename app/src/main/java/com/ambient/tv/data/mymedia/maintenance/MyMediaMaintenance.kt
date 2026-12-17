@@ -194,24 +194,25 @@ class LibraryCleaner @Inject constructor(
         var bytes = 0L
         // A stack can straddle two chunks. Count its remaining files across the whole
         // selection, and show individual filenames when only a version or part is going.
+        data class MovieFile(val id: Long, val name: String, val extra: Boolean)
         val selected = fileIds.toHashSet()
         val affected = linkedSetOf<Long>()
         fileIds.chunked(400).forEach { chunk ->
             affected += database.list("SELECT DISTINCT movie_id FROM movie_file WHERE file_id IN (${chunk.joinToString(",")})") { it.getLong(0) }
         }
         affected.chunked(400).forEach { chunk ->
-            database.list("""SELECT m.id, m.title, m.year, f.id, f.name FROM movie m
+            database.list("""SELECT m.id, m.title, m.year, f.id, f.name, mf.role FROM movie m
                 JOIN movie_file mf ON mf.movie_id=m.id JOIN media_file f ON f.id=mf.file_id
                 WHERE m.id IN (${chunk.joinToString(",")})""") {
                 val title = if (it.isNull(2)) it.getString(1) else "${it.getString(1)} (${it.getInt(2)})"
-                Triple(it.getLong(0), title, it.getLong(3) to it.getString(4))
+                Triple(it.getLong(0), title, MovieFile(it.getLong(3), it.getString(4), it.getString(5) == "extra"))
             }.groupBy { it.first }.forEach { (id, rows) ->
                 val title = rows.first().second
-                if (rows.all { it.third.first in selected }) {
+                if (rows.all { it.third.extra || it.third.id in selected }) {
                     movies += title
                     bytes += storedBytes(database, MyMediaDatabase.MOVIE, id)
                 } else {
-                    rows.filter { it.third.first in selected }.forEach { movies += "$title · ${it.third.second}" }
+                    rows.filter { it.third.id in selected }.forEach { movies += "$title · ${it.third.name}" }
                 }
             }
         }

@@ -200,7 +200,7 @@ class MyMediaRepository @Inject constructor(
         val art = MyMediaRows.art(database, MyMediaDatabase.MOVIE, ids)
         val play = MyMediaRows.play(database, MyMediaDatabase.MOVIE, ids)
         val locks = locks(database, MyMediaDatabase.MOVIE, ids)
-        indexFiles(database, "SELECT mf.movie_id, f.source_id, f.path FROM movie_file mf JOIN media_file f ON f.id=mf.file_id WHERE mf.movie_id IN", ids) { MyMediaKeys.movie(it) }
+        indexFiles(database, "SELECT mf.movie_id, f.source_id, f.path FROM movie_file mf JOIN media_file f ON f.id=mf.file_id WHERE mf.role<>'extra' AND mf.movie_id IN", ids) { MyMediaKeys.movie(it) }
         // Genres and the files' picture facts make the library filters (genre, 4K/HD/SD, HDR) and the
         // cards' quality marks work as for the servers; streams are registered only on the details.
         val genres = MyMediaRows.genres(database, MyMediaDatabase.MOVIE, ids)

@@ -132,11 +132,17 @@ internal object MyMediaRemoval {
     fun removeFiles(database: SQLiteDatabase, libraryId: Long, fileIds: Collection<Long>, rememberWatched: Boolean = false) {
         fileIds.chunked(400).forEach { chunk ->
             val inList = chunk.joinToString(",")
-            // Movies whose every file is going.
+            // An extra alone cannot keep a movie playable.
             database.list("""SELECT DISTINCT movie_id FROM movie_file WHERE file_id IN ($inList)
-                AND movie_id NOT IN (SELECT movie_id FROM movie_file WHERE file_id NOT IN ($inList))""") { it.getLong(0) }
+                AND movie_id NOT IN (SELECT movie_id FROM movie_file WHERE role<>'extra' AND file_id NOT IN ($inList))""") { it.getLong(0) }
                 .forEach { movieId ->
                     if (rememberWatched) remember(database, MyMediaDatabase.MOVIE, movieId, MyMediaWriter.externalIds(database, MyMediaDatabase.MOVIE, movieId))
+                    // Release only unshared extra records. No source file is removed.
+                    database.execSQL("""DELETE FROM media_file WHERE id IN
+                        (SELECT file_id FROM movie_file WHERE movie_id=? AND role='extra')
+                        AND NOT EXISTS (SELECT 1 FROM movie_file mf WHERE mf.file_id=media_file.id AND mf.movie_id<>?)
+                        AND NOT EXISTS (SELECT 1 FROM episode e WHERE e.file_id=media_file.id)
+                        AND NOT EXISTS (SELECT 1 FROM track t WHERE t.file_id=media_file.id)""", arrayOf(movieId, movieId))
                     database.deleteOwnerData(MyMediaDatabase.MOVIE, movieId)
                     database.delete("movie", "id=?", args(movieId))
                 }

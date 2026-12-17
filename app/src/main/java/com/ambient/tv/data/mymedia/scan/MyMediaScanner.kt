@@ -112,10 +112,18 @@ class MyMediaScanner @Inject constructor(
                 if (!ExtrasFilter.excluded(relative, kind)) found[entry.path] = entry
             }
         }
+        // Kodi can link extras even in folders excluded from the walk. They are neither
+        // missing movies nor candidates for matching a moved or renamed main feature.
         val known = db.read { database ->
+            val extras: Set<String> = if (library.type != LibraryType.MOVIES) emptySet() else database.list("""
+                SELECT f.path FROM media_file f JOIN movie_file mf ON mf.file_id=f.id
+                WHERE f.root_id=? AND mf.role='extra' AND NOT EXISTS
+                  (SELECT 1 FROM movie_file other WHERE other.file_id=f.id AND other.role<>'extra')
+            """, args(root.id)) { it.getString(0) }.toHashSet()
+            extras.forEach { found.remove(it) }
             database.list("SELECT id, path, name, size, mtime, state FROM media_file WHERE root_id=?", args(root.id)) {
                 KnownFile(it.getLong(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getString(5) == "present")
-            }
+            }.filterNot { it.path in extras }
         }.associateBy { it.path }
         val failedPrefixes = walk.failed
         fun underFailed(path: String) = failedPrefixes.any { prefix -> path == prefix || isBelow(prefix, path) }
