@@ -36,6 +36,8 @@ PUBLIC_EXPERIMENTS = {"optimized", "optimized-a57"}
 # for runtime stability (ScummVM: some engines crash at -O2 and above under Clang). These cores
 # keep the level for compiles and, through the link driver, for ThinLTO code generation.
 UPSTREAM_STABILITY_LEVELS = {"scummvm": "-O1"}
+# Same limit as GameCoreManager (MAX_CORE_BINARY) and core_release_snapshot.
+MAX_CORE_BINARY_BYTES = 128 * 1024 * 1024
 # These source corrections run even without an optimization profile.
 COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv", "handy", "vecx", "race", "gambatte", "gearcoleco"}
 PGO_PROFILES = {"pgo-generate", "pgo-use"}
@@ -1002,7 +1004,15 @@ def prepare_np2kai_android(root):
 
 
 def prepare_scummvm_android(root, profile):
-    """ThinLTO profiles: hand ScummVM's -O1 to the link driver, which passes it to LTO codegen."""
+    """ThinLTO profiles for ScummVM, within its upstream -O1 and the 128 MiB core limit.
+
+    The link driver passes -O1 on to LTO code generation. Cross-module importing is switched off:
+    at -O1 it mainly inlined across engines and grew the library past the core size limit (and
+    upstream keeps optimization low on purpose); whole-program internalization and dead-code
+    removal remain. Identical code is folded where no address is taken (--icf=safe). The bitcode
+    carries no debug info: the core is stripped anyway, and ARM32 ThinLTO rejected engine debug
+    info under the NDK's fatal linker warnings.
+    """
     path = root / "jni" / "Android.mk"
     source = path.read_text()
     compile_marker = "COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE"
@@ -1011,8 +1021,10 @@ def prepare_scummvm_android(root, profile):
         raise ValueError("ScummVM Android optimization anchors changed")
     if UPSTREAM_STABILITY_LEVELS["scummvm"] != "-O1":
         raise ValueError("ScummVM stability level and recipe disagree")
+    source = source.replace(compile_marker, compile_marker + " -g0")
     path.write_text(source.replace(link_marker,
-        "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T -O1\n"))
+        "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T -O1 "
+        "-Wl,-mllvm,-import-instr-limit=0 -Wl,--icf=safe\n"))
 
 
 def prepare_ndk(root, core, profile):
@@ -1123,6 +1135,9 @@ def main():
     elif args.action == "select":
         print(select_library(args.nm, args.root, args.pattern))
     elif args.action == "report":
+        # The app and the release snapshot refuse larger libraries; fail the build, not the download.
+        if args.binary.stat().st_size > MAX_CORE_BINARY_BYTES:
+            raise ValueError(f"Core binary exceeds {MAX_CORE_BINARY_BYTES} bytes: {args.binary.stat().st_size}")
         symbols = exports(args.nm, args.binary)
         missing = REQUIRED_EXPORTS - symbols
         if missing:

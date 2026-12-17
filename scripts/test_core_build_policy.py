@@ -1060,7 +1060,8 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 if profile == "baseline":
                     self.assertEqual(recipe, text)
                 else:
-                    self.assertIn("link.T -O1\n", text)
+                    self.assertIn("link.T -O1 -Wl,-mllvm,-import-instr-limit=0 -Wl,--icf=safe\n", text)
+                    self.assertIn("-O1 -U_FORTIFY_SOURCE -g0", text)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "jni").mkdir()
