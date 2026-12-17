@@ -97,6 +97,8 @@ class RoutingMediaRepository @Inject constructor(
     override suspend fun search(sectionKeys: List<String>, query: String) = forIds(sectionKeys).search(sectionKeys, query)
     override suspend fun getItemsByActor(actorId: String) = forId(actorId).getItemsByActor(actorId)
     override suspend fun getItemsByCollection(collectionId: String) = forId(collectionId).getItemsByCollection(collectionId)
+    override suspend fun checkPlaybackVersion(ratingKey: String, sourceId: String?) =
+        forId(ratingKey).checkPlaybackVersion(ratingKey, sourceId)
     override fun preparePlayback(ratingKey: String, mediaIndex: Int) = forId(ratingKey).preparePlayback(ratingKey, mediaIndex)
     override suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String) = forId(ratingKey).reportProgress(ratingKey, positionMs, state)
     override suspend fun markWatched(ratingKey: String) = forId(ratingKey).markWatched(ratingKey)

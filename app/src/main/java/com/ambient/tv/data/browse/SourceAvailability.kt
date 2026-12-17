@@ -114,8 +114,11 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
             val source = runCatching { com.ambient.tv.data.files.FileKeys.parse(id).first }.getOrNull()
             if (preferences.fileSources.any { it.id == source && it.kind == "local" }) return SourceHealth.ONLINE
         }
-        // My Media: the last scan missed the file (USB stick out, share gone): "source offline".
-        if (mediaProvider(id) == "mymedia" && com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.missing(id)) return SourceHealth.OFFLINE
+        if (mediaProvider(id) == "mymedia") {
+            val target = com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.target(id)
+            val kind = target?.let { file -> preferences.fileSources.firstOrNull { it.id == file.sourceId }?.kind }
+            return myMediaSourceHealth(target, kind) { hostState("files:$it", SourceHealth.UNKNOWN) }
+        }
         val system = hosts.mediaSystem(mediaProvider(id), id)
         if (system != null && system.contains(':')) return hostState(system, SourceHealth.UNKNOWN)
         return state(mediaProvider(id))
@@ -175,6 +178,18 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
         key = "playback:unavailable", message = com.ambient.tv.R.string.browse_playback_unavailable,
         phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
     ))
+}
+
+/** Database-only entries and present USB files do not depend on Android's network state. */
+internal fun myMediaSourceHealth(
+    target: com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.Target?,
+    sourceKind: String?,
+    remote: (String) -> SourceHealth,
+): SourceHealth = when {
+    target == null -> SourceHealth.ONLINE
+    target.missing || sourceKind == null -> SourceHealth.OFFLINE
+    sourceKind == com.ambient.tv.data.files.FileKinds.LOCAL -> SourceHealth.ONLINE
+    else -> remote(target.sourceId)
 }
 
 fun mediaProvider(id: String): String = when {

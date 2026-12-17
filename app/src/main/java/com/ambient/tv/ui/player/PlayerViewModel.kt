@@ -631,6 +631,16 @@ class PlayerViewModel @Inject constructor(
                     _uiState.value = PlayerUiState.Error(context.getString(R.string.browse_playback_unavailable))
                     return@fold
                 }
+                if (item.mediaVersions.size > 1) {
+                    val check = mediaRepository.checkPlaybackVersion(playbackRatingKey, version.sourceId)
+                    currentCoroutineContext().ensureActive()
+                    if (!currentLoad()) return@fold
+                    if (check.isFailure) {
+                        sourceAvailability.notifyBlocked()
+                        _uiState.value = PlayerUiState.Error(context.getString(R.string.browse_playback_unavailable))
+                        return@fold
+                    }
+                }
                 val playbackMediaIndex = version.sourceMediaIndex
                 Timber.i(
                     "Version selection: requested=%d selected=%d display=%s auto=%s sourceKey=%s sourceMedia=%d",

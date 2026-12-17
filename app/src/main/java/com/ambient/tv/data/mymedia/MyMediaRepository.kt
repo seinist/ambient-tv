@@ -349,11 +349,11 @@ class MyMediaRepository @Inject constructor(
             listOf(it.getString(0), it.str("year"), it.getString(2), it.getString(3))
         } ?: return emptyList()
         val cover = artwork.listUrl(MyMediaRows.art(database, MyMediaDatabase.ALBUM, listOf(albumId))[albumId]?.get("poster"))
-        val rows = database.list("""SELECT t.*, f.source_id, f.path FROM track t LEFT JOIN media_file f ON f.id=t.file_id
+        val rows = database.list("""SELECT t.*, f.source_id, f.path, f.state file_state FROM track t LEFT JOIN media_file f ON f.id=t.file_id
             WHERE t.album_id=? ORDER BY COALESCE(t.disc_no, 1), COALESCE(t.track_no, 9999), t.title""", args(albumId)) { snapshot(it) }
         return rows.map { c ->
             val key = MyMediaKeys.track(c.lng("id")!!)
-            c.str("source_id")?.let { source -> c.str("path")?.let { MyMediaPlaybackIndex.remember(key, source, it) } }
+            c.str("source_id")?.let { source -> c.str("path")?.let { MyMediaPlaybackIndex.remember(key, source, it, missing = c.str("file_state") == "missing") } }
             MediaItem(ratingKey = key, title = c.str("title").orEmpty(), type = "track", index = c.int("track_no"),
                 thumbUrl = cover, artUrl = cover, year = album[1]?.toIntOrNull(), summary = null, tagline = null,
                 durationMs = c.lng("duration_ms"), viewOffsetMs = null, parentTitle = album[0], parentIndex = c.int("disc_no"),
@@ -487,14 +487,16 @@ class MyMediaRepository @Inject constructor(
                 guid = MyMediaRows.guids(ids).firstOrNull(), guids = MyMediaRows.guids(ids),
             )
             Loaded(item, files, art?.get("backdrop"), art?.get("logo"), MyMediaRows.play(database, MyMediaDatabase.MOVIE, listOf(id))[id])
-        }?.let { if (streams) it.copy(files = revive(it.files)) else it } ?: return null
+        }?.let { it.copy(files = revive(it.files)) } ?: return null
         // Keep indices stable when progress changes between the detail and player requests.
         val ordered = loaded.files.sortedBy { if (it.role != "part" && it.state != "present") 1 else 0 }
         val current = loaded.play?.part ?: 1
         val primary = ordered.firstOrNull { it.role == "part" && it.part == current } ?: ordered.firstOrNull()
         val source = primary?.sourceId
         primary?.let { MyMediaPlaybackIndex.remember(loaded.item.ratingKey, it.sourceId, it.path, missing = it.state != "present") }
-        if (streams) prepareMain(primary)
+        // With several files, the initial item can point at a different NAS from the
+        // selected version or next part. The player checks that file after selection.
+        if (streams && ordered.size == 1) prepareMain(primary)
         return loaded.item.copy(
             artUrl = loaded.item.artUrl ?: artwork.detailUrl(loaded.backdrop, source),
             logoUrl = loaded.item.logoUrl ?: artwork.detailUrl(loaded.logo, source),
@@ -524,7 +526,7 @@ class MyMediaRepository @Inject constructor(
                 showId?.let { MyMediaRows.art(database, MyMediaDatabase.SHOW, listOf(it))[it]?.get("backdrop") })
         } ?: return null
         val (item, stored, backdrop) = loaded
-        val file = if (streams) revive(listOfNotNull(stored)).firstOrNull() else stored
+        val file = revive(listOfNotNull(stored)).firstOrNull()
         file?.let { MyMediaPlaybackIndex.remember(item.ratingKey, it.sourceId, it.path, missing = it.state != "present") }
         if (streams) prepareMain(file)
         return item.copy(
@@ -574,8 +576,10 @@ class MyMediaRepository @Inject constructor(
             }
             item to file
         } ?: return null
-        if (streams) prepareMain(loaded.second)
-        return loaded.first.copy(mediaVersions = listOfNotNull(loaded.second).mapIndexed { index, row -> version(loaded.first.ratingKey, index, row, streams) })
+        val file = revive(listOfNotNull(loaded.second)).firstOrNull()
+        file?.let { MyMediaPlaybackIndex.remember(loaded.first.ratingKey, it.sourceId, it.path, missing = it.state != "present") }
+        if (streams) prepareMain(file)
+        return loaded.first.copy(mediaVersions = listOfNotNull(file).mapIndexed { index, row -> version(loaded.first.ratingKey, index, row, streams) })
     }
 
     /**
@@ -610,8 +614,25 @@ class MyMediaRepository @Inject constructor(
     private suspend fun prepareMain(file: FileRow?) {
         file ?: return
         val source = files.sources().firstOrNull { it.id == file.sourceId } ?: throw java.io.FileNotFoundException("Source removed")
-        if (source.kind == FileKinds.LOCAL) return
+        if (source.kind == FileKinds.LOCAL && file.state == "present") return
         access.stat(source, file.path)
+    }
+
+    override suspend fun checkPlaybackVersion(ratingKey: String, sourceId: String?): Result<Unit> = suspendResult {
+        val key = MyMediaKeys.parse(ratingKey) ?: return@suspendResult
+        if (key.kind != MyMediaKeys.Kind.MOVIE) return@suspendResult
+        val fileId = sourceId?.takeIf { it.startsWith("mymedia-file-") }?.removePrefix("mymedia-file-")?.toLongOrNull()
+            ?: throw java.io.FileNotFoundException("Invalid movie version")
+        val file = db.read { database ->
+            database.first("""SELECT f.id, f.source_id, f.path, f.name, f.state, mf.role, mf.part, f.stream_json
+                FROM movie_file mf JOIN media_file f ON f.id=mf.file_id
+                WHERE mf.movie_id=? AND f.id=? AND mf.role<>'extra'""", args(key.id, fileId)) {
+                FileRow(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), it.getString(4),
+                    it.getString(5), it.getInt(6), it.str("stream_json"))
+            }
+        } ?: throw java.io.FileNotFoundException("Movie version removed")
+        MyMediaPlaybackIndex.remember(ratingKey, file.sourceId, file.path, missing = file.state != "present")
+        prepareMain(file)
     }
 
     private fun version(ratingKey: String, index: Int, file: FileRow, streams: Boolean): MediaVersion {

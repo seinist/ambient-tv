@@ -127,8 +127,11 @@ class PlaybackAvailability @Inject constructor(
     fun confirmMedia(id: String, scope: String): Boolean {
         if (!local(id) && !availability.hasNetwork()) return false
         if (!proofs.confirm(mediaSystem(id), scope, mediaScope(id))) return false
-        hosts.online(hosts.begin(mediaSystem(id)))
-        availability.online(mediaProvider(id))
+        // A successful local database read says nothing about a file server's reachability.
+        if (mediaProvider(id) != "mymedia") {
+            hosts.online(hosts.begin(mediaSystem(id)))
+            availability.online(mediaProvider(id))
+        }
         changed()
         return true
     }
@@ -166,6 +169,11 @@ class PlaybackAvailability @Inject constructor(
 
     /** Explicit Retry always reads first. Authentication failures never send a wake packet. */
     suspend fun retryMedia(id: String, allowWake: Boolean = true): PlaybackAccessResult {
+        val target = if (mediaProvider(id) == "mymedia") com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.target(id) else null
+        return retrySource(target?.let { FileKeys.key(it.sourceId, it.path) } ?: id, allowWake)
+    }
+
+    private suspend fun retrySource(id: String, allowWake: Boolean): PlaybackAccessResult {
         val identity = mediaIdentity(id)
         val first = checkMedia(id, force = true)
         if (first.allowed || first.authRequired || !allowWake || !availability.hasNetwork()) return first

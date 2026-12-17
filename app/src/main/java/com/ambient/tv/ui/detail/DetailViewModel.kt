@@ -388,7 +388,7 @@ class DetailViewModel @Inject constructor(
                             themeMusic = previous?.themeMusic,
                             connectionVerified = true,
                             connectionChecking = false,
-                            offline = false,
+                            offline = mediaProvider(ratingKey) == "mymedia" && sourceOffline(),
                         )
                         refreshThemeMusic()
                         loadSecondaryContent(item, generation)
@@ -473,7 +473,9 @@ class DetailViewModel @Inject constructor(
             }
         }
 
-        if (item.type == "movie" && !sourceOffline()) {
+        // The local fast read already includes all versions. A playback read here
+        // would register streams and wake the NAS just for opening the detail page.
+        if (item.type == "movie" && mediaProvider(ratingKey) != "mymedia" && !sourceOffline()) {
             launch {
                 mediaRepository.getMetadata(ratingKey).onSuccess { enriched ->
                     if (enriched != null) updateCurrent { it.copy(item = enriched, offline = sourceOffline()) }
