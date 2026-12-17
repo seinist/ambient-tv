@@ -422,7 +422,11 @@ def verify_vendor_packages(prefix, files, checksums, lock):
     for crate, package_files in actual.items():
         checksum_path = f"{prefix}{crate}/.cargo-checksum.json"
         metadata = checksums.get(checksum_path)
-        if not isinstance(metadata, dict) or set(metadata) != {"files", "package"} or metadata["package"] != required[crate]:
+        if (not isinstance(metadata, dict)
+                or not {"files", "package"} <= metadata.keys() <= {"files", "package", "$comment"}
+                or not isinstance(metadata.get("$comment", ""), str)):
+            raise ValueError(f"Invalid Cargo package checksum metadata: {crate}")
+        if metadata["package"] != required[crate]:
             raise ValueError(f"Cargo package checksum differs from lockfile: {crate}")
         declared = metadata["files"]
         observed = {name: value for name, value in package_files.items() if name != ".cargo-checksum.json"}
