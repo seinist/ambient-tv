@@ -31,6 +31,13 @@
       "output": "app/src/main/res/drawable/game_system_a7800.xml"
     },
     {
+      "system_id": "a800",
+      "upstream_path": "src/xmb/monochrome/Atari - 800.svg",
+      "source_file": "monochrome/a800.svg",
+      "source_sha256": "e6cd881adf21c63707811d08f8bedfb83c8fb3eed849460e1ce994128becce0d",
+      "output": "app/src/main/res/drawable/game_system_a800.xml"
+    },
+    {
       "system_id": "amiga",
       "upstream_path": "src/xmb/monochrome/Commodore - Amiga.svg",
       "source_file": "monochrome/amiga.svg",
@@ -45,6 +52,13 @@
       "output": "app/src/main/res/drawable/game_system_arcade.xml"
     },
     {
+      "system_id": "atarist",
+      "upstream_path": "src/xmb/monochrome/Atari - ST.svg",
+      "source_file": "monochrome/atarist.svg",
+      "source_sha256": "c70a43f526994fbe2504797c8618c25e6fa2257ff92c102524a051e74c921c79",
+      "output": "app/src/main/res/drawable/game_system_atarist.xml"
+    },
+    {
       "system_id": "c64",
       "upstream_path": "src/xmb/monochrome/Commodore - 64.svg",
       "source_file": "monochrome/c64.svg",
@@ -57,6 +71,13 @@
       "source_file": "monochrome/cbm2.svg",
       "source_sha256": "555170beb522764bff1b71f9f8e05d139f8f016bccaaee48f403fc69ebcb62a2",
       "output": "app/src/main/res/drawable/game_system_cbm2.xml"
+    },
+    {
+      "system_id": "cpc",
+      "upstream_path": "src/xmb/monochrome/Amstrad - CPC.svg",
+      "source_file": "monochrome/cpc.svg",
+      "source_sha256": "11990a437ac0a7ca99c3265e7b34a332c3d0d0d509520f1b3887a7c4dd726d1b",
+      "output": "app/src/main/res/drawable/game_system_cpc.xml"
     },
     {
       "system_id": "dos",
@@ -106,6 +127,13 @@
       "source_file": "monochrome/megadrive.svg",
       "source_sha256": "d4a3d9f5ea97f3b543ce63abb4d450d3f0763c0da44a983e10bb34603824e8cf",
       "output": "app/src/main/res/drawable/game_system_megadrive.xml"
+    },
+    {
+      "system_id": "msx",
+      "upstream_path": "src/xmb/monochrome/Microsoft - MSX.svg",
+      "source_file": "monochrome/msx.svg",
+      "source_sha256": "e0eb7b74c1f019728ede6f6b45b54d35cdcf8aaed4d16e22bf59d2da5f70e39f",
+      "output": "app/src/main/res/drawable/game_system_msx.xml"
     },
     {
       "system_id": "n3ds",
@@ -239,6 +267,13 @@
       "source_file": "monochrome/wswan.svg",
       "source_sha256": "962f5ca1580ca0dd98b7ad2ac46ac85d344f5cc44809a1309c5a2b084cba7f49",
       "output": "app/src/main/res/drawable/game_system_wswan.xml"
+    },
+    {
+      "system_id": "zxspectrum",
+      "upstream_path": "src/xmb/monochrome/Sinclair - ZX Spectrum.svg",
+      "source_file": "monochrome/zxspectrum.svg",
+      "source_sha256": "7faf620e370094edd152202b43c2fc99780a46472d061b994aebe73665c7211c",
+      "output": "app/src/main/res/drawable/game_system_zxspectrum.xml"
     }
   ],
   "fallbacks": [

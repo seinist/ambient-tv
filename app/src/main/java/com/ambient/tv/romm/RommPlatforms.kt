@@ -57,6 +57,11 @@ object RommPlatforms {
             "neo-geo-mvs", "neo-geo-aes")
         map("dos", "dos", "ms-dos", "msdos")
         map("amiga", "amiga", "commodore-amiga", "amiga-cd32", "cd32", "commodore-cdtv", "cdtv")
+        map("atarist", "atari-st", "atarist", "atari-ste")
+        map("a800", "atari8bit", "atari-8-bit", "atari800", "atari-800", "atari-xegs")
+        map("msx", "msx", "msx1", "msx2", "msx2plus", "msx-2")
+        map("zxspectrum", "zxs", "zx-spectrum", "zxspectrum", "sinclair-zx-spectrum")
+        map("cpc", "acpc", "amstrad-cpc", "cpc", "amstrad-gx4000")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */

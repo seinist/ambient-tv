@@ -556,6 +556,46 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "fmsx",
+      "repo": "https://github.com/libretro/fmsx-libretro",
+      "commit": "4de11755ce4f196ac1c8a7bb20bb4eccbc87a7d4",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "fuse",
+      "repo": "https://github.com/libretro/fuse-libretro",
+      "commit": "17dc5532aa29448a764a922a1b99f57d5e308dde",
+      "build": "ndk",
+      "jni": "build",
+      "extended": true
+    },
+    {
+      "core": "cap32",
+      "repo": "https://github.com/libretro/libretro-cap32",
+      "commit": "53ad3c3757fb8a7db1e77188248414be21ae20a0",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "hatari",
+      "repo": "https://github.com/libretro/hatari",
+      "commit": "97182f74909036b99ac898f9fc6b6f420a6a7941",
+      "build": "cmake",
+      "args": "-DENABLE_LIBRETRO=ON -DENABLE_HATARI=OFF -DENABLE_TOOLS=OFF -DENABLE_STATIC_ZLIB=ON -DENABLE_STATIC_CAPSIMAGE=ON",
+      "extended": true
+    },
+    {
+      "core": "atari800",
+      "repo": "https://github.com/libretro/libretro-atari800",
+      "commit": "05debffb99f6c6dd51ba5206c08614bcda280762",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
     }
   ]
 }

@@ -69,6 +69,11 @@ internal object GameMetadataPlatforms {
         "arcade" to platform("FBNeo - Arcade Games", 75, "Arcade"),
         "dos" to platform("DOS", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
         "amiga" to platform("Commodore - Amiga", 64, "Amiga", "Commodore Amiga"),
+        "atarist" to platform("Atari - ST", 42, "Atari ST"),
+        "a800" to platform("Atari - 8-bit Family", 43, "Atari 800", "Atari 8-bit", "Atari XE"),
+        "msx" to platform("Microsoft - MSX", 113, "MSX", "MSX2", "Microsoft MSX"),
+        "zxspectrum" to platform("Sinclair - ZX Spectrum", 76, "Sinclair ZX Spectrum", "ZX Spectrum"),
+        "cpc" to platform("Amstrad - CPC", 65, "Amstrad CPC"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

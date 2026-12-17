@@ -15,7 +15,7 @@ import com.ambient.tv.R
  */
 object GameSystemIcons {
     val supportedSystemIds: Set<String> = setOf(
-        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision", "arcade", "dos", "amiga"
+        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision", "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc"
     )
 
     @DrawableRes
@@ -64,6 +64,11 @@ object GameSystemIcons {
         "arcade" -> R.drawable.game_system_arcade
         "dos" -> R.drawable.game_system_dos
         "amiga" -> R.drawable.game_system_amiga
+        "atarist" -> R.drawable.game_system_atarist
+        "a800" -> R.drawable.game_system_a800
+        "msx" -> R.drawable.game_system_msx
+        "zxspectrum" -> R.drawable.game_system_zxspectrum
+        "cpc" -> R.drawable.game_system_cpc
         else -> R.drawable.game_library_console
     }
 }

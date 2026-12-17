@@ -69,6 +69,11 @@ internal object GameNameDatabases {
         "arcade" to listOf("metadat/fbneo-split/FBNeo - Arcade Games", "metadat/mame-nonmerged/MAME 2003-Plus"),
         "dos" to listOf("dat/DOS"),
         "amiga" to listOf(NO_INTRO + "Commodore - Amiga", "metadat/tosec/Commodore - Amiga"),
+        "atarist" to listOf(NO_INTRO + "Atari - ST", "metadat/tosec/Atari - ST"),
+        "a800" to listOf(NO_INTRO + "Atari - 8-bit Family", "metadat/tosec/Atari - 8-bit Family"),
+        "msx" to listOf(NO_INTRO + "Microsoft - MSX", NO_INTRO + "Microsoft - MSX2"),
+        "zxspectrum" to listOf(NO_INTRO + "Sinclair - ZX Spectrum +3", "metadat/tosec/Sinclair - ZX Spectrum"),
+        "cpc" to listOf("metadat/tosec/Amstrad - CPC", "metadat/tosec/Amstrad - GX4000"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

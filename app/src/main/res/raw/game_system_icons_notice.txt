@@ -23,11 +23,14 @@ https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7
 https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7aff34d7585/xmb/systematic/README.md
 https://github.com/baxysquare/baxy-retroarch-themes/blob/3798875e3a592b2b5d737212be3a2d4bc9454629/README.md
 
-Imported artwork (33 SVG files at the source revision above)
+Imported artwork (38 SVG files at the source revision above)
+src/xmb/monochrome/Amstrad - CPC.svg
 src/xmb/monochrome/Atari - 2600.svg
 src/xmb/monochrome/Atari - 5200.svg
 src/xmb/monochrome/Atari - 7800.svg
+src/xmb/monochrome/Atari - 800.svg
 src/xmb/monochrome/Atari - Lynx.svg
+src/xmb/monochrome/Atari - ST.svg
 src/xmb/monochrome/Bandai - WonderSwan.svg
 src/xmb/monochrome/Commodore - 64.svg
 src/xmb/monochrome/Commodore - Amiga.svg
@@ -37,6 +40,7 @@ src/xmb/monochrome/Commodore - Plus-4.svg
 src/xmb/monochrome/Commodore - VIC-20.svg
 src/xmb/monochrome/DOS.svg
 src/xmb/monochrome/FBNeo - Arcade Games.svg
+src/xmb/monochrome/Microsoft - MSX.svg
 src/xmb/monochrome/NEC - PC Engine - TurboGrafx 16.svg
 src/xmb/monochrome/Nintendo - Game Boy Advance.svg
 src/xmb/monochrome/Nintendo - Game Boy.svg
@@ -54,6 +58,7 @@ src/xmb/monochrome/Sega - 32X.svg
 src/xmb/monochrome/Sega - Dreamcast.svg
 src/xmb/monochrome/Sega - Mega Drive - Genesis.svg
 src/xmb/monochrome/Sega - Saturn.svg
+src/xmb/monochrome/Sinclair - ZX Spectrum.svg
 src/xmb/monochrome/Sony - PlayStation 2.svg
 src/xmb/monochrome/Sony - PlayStation Portable.svg
 src/xmb/monochrome/Sony - PlayStation.svg

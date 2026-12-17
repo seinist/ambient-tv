@@ -277,7 +277,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             systemId == "wii" -> GameTouchMode.DPAD
             else -> null
         },
-        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2", "amiga"),
+        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800", "odyssey2", "amiga", "atarist", "a800", "zxspectrum", "cpc"),
         stickLabels = when (systemId) {
             "n3ds" -> listOf("○", "C")
             "intellivision" -> listOf("Disc", "1–9")

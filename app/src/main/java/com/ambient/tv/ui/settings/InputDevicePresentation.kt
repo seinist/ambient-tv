@@ -76,7 +76,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
-    "arcade", "dos", "amiga",
+    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc",
 )
 
 /**
@@ -215,6 +215,11 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "arcade" -> "Arcade"
         "dos" -> "MS-DOS"
         "amiga" -> "Commodore Amiga"
+        "atarist" -> "Atari ST"
+        "a800" -> "Atari 8-bit"
+        "msx" -> "MSX"
+        "zxspectrum" -> "ZX Spectrum"
+        "cpc" -> "Amstrad CPC"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
     return when (systemId) {
@@ -470,6 +475,32 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
             key("x", "Space", .70f, .34f, RetroPadButton.X, true),
             key("select", "Keyboard", .43f, .79f, RetroPadButton.SELECT, true),
+        ))
+        // Hatari: joystick fire on B, the second and third buttons on Y and A.
+        "atarist" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("y", "2", .62f, .48f, RetroPadButton.Y),
+            key("a", "3", .84f, .48f, RetroPadButton.A),
+        ))
+        // Atari800: console keys on Start/Select/L, common keys on the face buttons.
+        "a800" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("y", "Space", .62f, .40f, RetroPadButton.Y, true),
+            key("x", "Return", .80f, .34f, RetroPadButton.X, true),
+            key("l", "Option", .24f, .22f, RetroPadButton.L, true),
+            key("l2", "Esc", .16f, .10f, RetroPadButton.L2),
+            key("r2", "Help", .84f, .10f, RetroPadButton.R2),
+        ) + startSelect("Start", "Select"))
+        // fMSX's default joystick mapping with function keys on the remaining buttons.
+        "msx" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Fire A", b = "Fire B", x = "F3", y = "Space") + shoulderPair("F4", "F5") +
+            startSelect("F1", "F2"))
+        "zxspectrum" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+        ))
+        "cpc" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire 1", .73f, .62f, RetroPadButton.B, true),
+            key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
         ))
         else -> InputArtwork(title, InputArtworkShape.PAD, snesKeys())
     }

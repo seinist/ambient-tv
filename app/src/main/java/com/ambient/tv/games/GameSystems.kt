@@ -85,6 +85,9 @@ data class GameSystem(
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
 
+// Atari800 plays the 8-bit computers and the 5200; its built-in Altirra OS replaces missing ROMs.
+private val ATARI800 = GameCore("atari800", "Atari800", "GPL-2.0-or-later", netplay = false, achievements = false)
+
 // FinalBurn Neo looks for BIOS sets in the system folder itself (also in its fbneo subfolder).
 // The checksums are the FBNeo sets libretro-database lists in System.dat.
 private val FBNEO_BIOS = listOf(
@@ -292,6 +295,7 @@ object GameSystems {
             shortName = "Atari 7800"),
         GameSystem("a5200", "Atari 5200", setOf("a52"),
             GameCore("a5200", "a5200", "GPL-2.0"),
+            alternatives = listOf(ATARI800),
             shortName = "Atari 5200"),
         GameSystem("doom", "Doom", setOf("iwad", "pwad", "pk3"),
             GameCore("prboom", "PrBoom", "GPL-2.0", saveStates = false, rewind = false,
@@ -392,6 +396,47 @@ object GameSystems {
                 GameBios("kick34005.CDTV", "89da1838a24460e4b93f4f0c5d92d48d", "CDTV extended ROM"),
             ),
             shortName = "Amiga"),
+        // Hatari has no built-in TOS: a TOS image named tos.img must be in the system folder.
+        GameSystem("atarist", "Atari ST / STE / TT / Falcon", setOf("st", "msa", "stx", "dim"),
+            GameCore("hatari", "Hatari", "GPL-2.0-or-later", needsBios = true, netplay = false, achievements = false),
+            bios = listOf(GameBios("tos.img", "c1c57ce48e8ee4135885cee9e63a68a2", "Atari TOS", emptySet())),
+            shortName = "Atari ST"),
+        GameSystem("a800", "Atari 400 / 800 / XL / XE", setOf("xfd", "atr", "dcm", "atx", "car", "xex"),
+            ATARI800,
+            bios = listOf(
+                GameBios("ATARIOSB.ROM", "4177f386a3bac989a981d3fe3388cb6c", "Atari 400/800 OS B"),
+                GameBios("ATARIOSA.ROM", "eb1f32f5d9f382db1bbfb8d7f9cb343a", "Atari 400/800 OS A"),
+                GameBios("ATARIXL.ROM", "06daac977823773a3eea3422fd26a703", "Atari XL/XE OS"),
+                GameBios("ATARIBAS.ROM", "0bac0c6a50104045d902df4503a4c30b", "Atari BASIC"),
+            ),
+            shortName = "Atari 8-bit"),
+        // fMSX has no free replacement BIOS; the machine model chooses which of these it opens.
+        GameSystem("msx", "MSX / MSX2 / MSX2+", setOf("mx1", "mx2"),
+            GameCore("fmsx", "fMSX", "fMSX (non-commercial)", freeLicense = false, needsBios = true,
+                netplay = false, achievements = false),
+            bios = listOf(
+                GameBios("MSX.ROM", "364a1a579fe5cb8dba54519bcfcdac0d", "MSX BIOS"),
+                GameBios("MSX.ROM", "aa95aea2563cd5ec0a0919b44cc17d47", "MSX BIOS"),
+                GameBios("MSX2.ROM", "ec3a01c91f24fbddcbcab0ad301bc9ef", "MSX2 BIOS"),
+                GameBios("MSX2EXT.ROM", "2183c2aff17cf4297bdb496de78c2e8a", "MSX2 extended BIOS"),
+                GameBios("MSX2P.ROM", "847cc025ffae665487940ff2639540e5", "MSX2+ BIOS"),
+                GameBios("MSX2P.ROM", "6d8c0ca64e726c82a4b726e9b01cdf1e", "MSX2+ BIOS"),
+                GameBios("MSX2PEXT.ROM", "7c8243c71d8f143b2531f01afa6a05dc", "MSX2+ extended BIOS"),
+                GameBios("DISK.ROM", "80dcd1ad1a4cf65d64b7ba10504e8190", "MSX disk ROM"),
+                GameBios("FMPAC.ROM", "6f69cc8b5ed761b03afd78000dfb0e19", "FM-PAC"),
+                GameBios("MSXDOS2.ROM", "6418d091cd6907bbcf940324339e43bb", "MSX-DOS 2"),
+                GameBios("PAINTER.ROM", "403cdea1cbd2bb24fae506941f8f655e", "Yamaha Painter"),
+                GameBios("KANJI.ROM", "febe8782b466d7c3b16de6d104826b34", "Kanji font"),
+            ),
+            shortName = "MSX"),
+        // Fuse brings the 48K, 128K, +2 and +3 ROMs (Amstrad permits their redistribution).
+        GameSystem("zxspectrum", "Sinclair ZX Spectrum", setOf("tzx", "z80", "rzx", "scl", "trd", "szx", "dck"),
+            GameCore("fuse", "Fuse", "GPL-3.0", netplay = false, achievements = false),
+            shortName = "ZX Spectrum"),
+        // Caprice32 includes the CPC 464/664/6128 and AMSDOS ROMs.
+        GameSystem("cpc", "Amstrad CPC / GX4000", setOf("cdt", "cpr"),
+            GameCore("cap32", "Caprice32", "GPL-2.0-or-later", netplay = false, achievements = false),
+            shortName = "Amstrad CPC"),
     )
 
     /** Display order is independent of registration/default-core order. */
@@ -422,22 +467,34 @@ object GameSystems {
         "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
         "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga"),
         "cdi" to setOf("dreamcast", "jaguar"),
-        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom", "dos", "amiga") + commodoreIds),
+        "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "doom", "dos", "amiga",
+            "atarist", "a800", "msx", "zxspectrum", "cpc") + commodoreIds),
+        // Home-computer disk and tape images shared by several machines (Amiga stays the default).
+        "dsk" to setOf("cpc", "zxspectrum", "msx"),
+        "sna" to setOf("cpc", "zxspectrum"),
+        "cas" to setOf("msx", "a800"),
+        "fdi" to setOf("amiga", "msx"),
+        "ipf" to setOf("amiga", "atarist", "zxspectrum"),
         "pbp" to setOf("psx", "psp"),
         "ciso" to setOf("gamecube", "wii", "ps2"),
         "cso" to setOf("psp", "ps2"),
         "zso" to setOf("psp", "ps2"),
     ) + all.first { it.id == "c64" }.extensions.associateWith { ext ->
-        if (ext == "prg") commodoreIds + "jaguar" else commodoreIds
+        when (ext) {
+            "prg" -> commodoreIds + "jaguar"
+            "tap" -> commodoreIds + "zxspectrum"
+            else -> commodoreIds
+        }
     }
 
     // Raw dumps have no universal console identity. Require a compatible explicit assignment
     // or a recognized console directory; generic mixed folders never infer from .bin/.rom.
     private val assignedOnlyFormats = mapOf(
-        "rom" to setOf("intellivision", "jaguar", "colecovision"),
-        // Floppy and hard-disk images of a DOS installation.
-        "img" to setOf("dos"), "ima" to setOf("dos"), "vhd" to setOf("dos"),
-        "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
+        "rom" to setOf("intellivision", "jaguar", "colecovision", "msx", "a800"),
+        // Floppy and hard-disk images of a DOS installation (Hatari also mounts VHD hard disks).
+        "img" to setOf("dos"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),
+        "com" to setOf("a800"),
+        "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "a800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
     /** Extensions that belong to several consoles, or need the disc header to identify them. */
@@ -588,6 +645,18 @@ object GameSystems {
         "amiga" to "amiga", "commodore amiga" to "amiga", "commodore - amiga" to "amiga",
         "cd32" to "amiga", "amiga cd32" to "amiga", "commodore - cd32" to "amiga", "cdtv" to "amiga",
         "whdload" to "amiga",
+        "atari st" to "atarist", "atarist" to "atarist", "atari - st" to "atarist", "atari ste" to "atarist",
+        "atari falcon" to "atarist", "atari tt" to "atarist",
+        "atari 800" to "a800", "atari800" to "a800", "atari 8-bit" to "a800", "atari - 8-bit" to "a800",
+        "atari - 8-bit family" to "a800", "atari 8-bit family" to "a800", "atari xl" to "a800", "atari xe" to "a800",
+        "atari 400" to "a800", "a800" to "a800",
+        "msx" to "msx", "msx1" to "msx", "msx2" to "msx", "msx2+" to "msx", "msx2plus" to "msx",
+        "microsoft - msx" to "msx", "microsoft - msx2" to "msx",
+        "zx spectrum" to "zxspectrum", "zxspectrum" to "zxspectrum", "spectrum" to "zxspectrum",
+        "sinclair - zx spectrum" to "zxspectrum", "sinclair zx spectrum" to "zxspectrum",
+        "sinclair - zx spectrum +3" to "zxspectrum", "speccy" to "zxspectrum",
+        "cpc" to "cpc", "amstrad cpc" to "cpc", "amstrad - cpc" to "cpc", "amstrad" to "cpc",
+        "gx4000" to "cpc", "amstrad - gx4000" to "cpc",
     )
 
     // Static catalog indices are constructed once. ROM browsing and NAS scans should
