@@ -47,6 +47,19 @@ class MyMediaArtwork @Inject constructor(
 
 /** Batch reads that every list needs: pictures, play state, files' presence. */
 internal object MyMediaRows {
+    /** Genre names of many entries in one query, for the library filters (as the servers' list items carry them). */
+    fun genres(db: SQLiteDatabase, ownerType: String, ids: Collection<Long>): Map<Long, List<String>> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<Long, MutableList<String>>()
+        ids.chunked(500).forEach { chunk ->
+            db.list("""SELECT l.owner_id, g.name FROM genre_link l JOIN genre g ON g.id=l.genre_id
+                WHERE l.owner_type=? AND l.owner_id IN (${chunk.joinToString(",")}) ORDER BY g.name""", args(ownerType)) {
+                it.getLong(0) to it.getString(1)
+            }.forEach { (id, name) -> out.getOrPut(id) { mutableListOf() } += name }
+        }
+        return out
+    }
+
     fun art(db: SQLiteDatabase, ownerType: String, ids: Collection<Long>, kinds: Set<String> = setOf("poster", "backdrop", "logo", "thumb")): Map<Long, Map<String, ArtRow>> {
         if (ids.isEmpty()) return emptyMap()
         val out = HashMap<Long, MutableMap<String, ArtRow>>()

@@ -197,7 +197,14 @@ class MyMediaRepository @Inject constructor(
         val play = MyMediaRows.play(database, MyMediaDatabase.MOVIE, ids)
         val locks = locks(database, MyMediaDatabase.MOVIE, ids)
         indexFiles(database, "SELECT mf.movie_id, f.source_id, f.path FROM movie_file mf JOIN media_file f ON f.id=mf.file_id WHERE mf.movie_id IN", ids) { MyMediaKeys.movie(it) }
-        return rows.map { (id, row) -> row.use { MyMediaItemFactory.movie(it, art[id], play[id], artwork, locks[id].orEmpty()) } }
+        // Genres and the files' picture facts make the library filters (genre, 4K/HD/SD, HDR) and the
+        // cards' quality marks work as for the servers; streams are registered only on the details.
+        val genres = MyMediaRows.genres(database, MyMediaDatabase.MOVIE, ids)
+        val versions = listVersions(database, ids)
+        return rows.map { (id, row) -> row.use {
+            MyMediaItemFactory.movie(it, art[id], play[id], artwork, locks[id].orEmpty())
+                .copy(genres = genres[id].orEmpty(), mediaVersions = versions[id].orEmpty())
+        } }
     }
 
     private fun shows(database: SQLiteDatabase, where: String, a: Array<String>, order: String, limit: Int = Int.MAX_VALUE): List<MediaItem> {
@@ -209,8 +216,32 @@ class MyMediaRepository @Inject constructor(
         val ids = rows.map { it.first }
         val art = MyMediaRows.art(database, MyMediaDatabase.SHOW, ids)
         val locks = locks(database, MyMediaDatabase.SHOW, ids)
-        return rows.map { (id, row) -> row.use { MyMediaItemFactory.show(it, art[id], it.int("leaves") ?: 0, it.int("watched") ?: 0, artwork, locks[id].orEmpty()) } }
+        val genres = MyMediaRows.genres(database, MyMediaDatabase.SHOW, ids)
+        return rows.map { (id, row) -> row.use {
+            MyMediaItemFactory.show(it, art[id], it.int("leaves") ?: 0, it.int("watched") ?: 0, artwork, locks[id].orEmpty())
+                .copy(genres = genres[id].orEmpty())
+        } }
     }
+
+    /** Picture facts of each movie's files (no stream URLs) for list items. */
+    private fun listVersions(database: SQLiteDatabase, ids: List<Long>): Map<Long, List<MediaVersion>> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<Long, MutableList<MediaVersion>>()
+        ids.chunked(500).forEach { chunk ->
+            database.list("""SELECT mf.movie_id, f.name, f.stream_json FROM movie_file mf JOIN media_file f ON f.id=mf.file_id
+                WHERE mf.role<>'extra' AND mf.movie_id IN (${chunk.joinToString(",")}) ORDER BY mf.movie_id, mf.part""") { c ->
+                Triple(c.getLong(0), c.getString(1), c.str("stream_json"))
+            }.forEach { (id, name, json) ->
+                val facts = scanner.decodeFacts(json).streams ?: return@forEach
+                out.getOrPut(id) { mutableListOf() } += MediaVersion(streamUrl = null, resolution = resolutionLabel(facts.height),
+                    videoCodec = facts.videoCodec, audioCodec = facts.audioCodec, container = FilePaths.extension(name),
+                    width = facts.width, height = facts.height, videoDynamicRange = facts.hdr, fileName = name)
+            }
+        }
+        return out
+    }
+
+    private fun resolutionLabel(height: Int?): String? = height?.let { h -> when { h >= 2000 -> "4k"; h >= 1000 -> "1080"; h >= 700 -> "720"; h >= 560 -> "576"; else -> "sd" } }
 
     private fun episodes(database: SQLiteDatabase, where: String, a: Array<String>, order: String, limit: Int = Int.MAX_VALUE): List<MediaItem> {
         val rows = database.list("""SELECT e.*, s.title show_title, s.id sid, se.title season_title, se.id season_row,
@@ -595,7 +626,7 @@ class MyMediaRepository @Inject constructor(
                     forced = subtitle.forced, externalUrl = subtitleUrl)
             }
         }
-        val resolution = streamFacts?.height?.let { h -> when { h >= 2000 -> "4k"; h >= 1000 -> "1080"; h >= 700 -> "720"; h >= 560 -> "576"; else -> "sd" } }
+        val resolution = resolutionLabel(streamFacts?.height)
         return MediaVersion(streamUrl = url, resolution = resolution, videoCodec = streamFacts?.videoCodec, audioCodec = streamFacts?.audioCodec,
             container = FilePaths.extension(file.name), width = streamFacts?.width, height = streamFacts?.height,
             videoDynamicRange = streamFacts?.hdr, tracks = subtitles, sourceRatingKey = ratingKey, sourceMediaIndex = index,
