@@ -15,22 +15,28 @@ internal fun initialProjectMPreset(
     return presets[if (shuffle) chooseIndex(presets.size) else 0]
 }
 
-/** Sequential mode also starts at the first entry when the previous preset is outside the pool. */
+/**
+ * Sequential mode also starts at the first entry when the previous preset is outside the pool.
+ * [avoid] (presets too heavy for this device right now) is skipped while anything else remains.
+ */
 internal fun nextProjectMPreset(
     presets: List<ProjectMPreset>,
     currentPath: String?,
     shuffle: Boolean,
     recent: Collection<String>,
     chooseIndex: (Int) -> Int = { Random.nextInt(it) },
+    avoid: Set<String> = emptySet(),
 ): ProjectMPreset? {
     if (presets.isEmpty()) return null
     if (!shuffle || presets.size == 1) {
         val currentIndex = presets.indexOfFirst { it.assetPath == currentPath }
-        return presets[(currentIndex + 1) % presets.size]
+        return (1..presets.size).asSequence().map { presets[(currentIndex + it) % presets.size] }
+            .firstOrNull { it.assetPath !in avoid } ?: presets[(currentIndex + 1) % presets.size]
     }
     val alternatives = presets.filter { it.assetPath != currentPath }
-    val candidates = alternatives.filter { it.assetPath !in recent }
-        .ifEmpty { alternatives }
+    val pool = alternatives.filter { it.assetPath !in avoid }.ifEmpty { alternatives }
+    val candidates = pool.filter { it.assetPath !in recent }
+        .ifEmpty { pool }
         .ifEmpty { presets }
     return candidates[chooseIndex(candidates.size)]
 }
