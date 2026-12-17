@@ -466,6 +466,7 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
     compile_count = 0
     link_count = 0
     opt_levels = {}
+    security_o0 = 0
     thin_compiles = 0
     native_offset_helpers = 0
     native_simd_sources = []
@@ -490,7 +491,12 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
                     codegen_flags[flag] = codegen_flags.get(flag, 0) + 1
             levels = [token for token in args if re.fullmatch(r"-O(?:[0-3szg]|fast)?", token)]
             level = levels[-1] if levels else "(implicit)"
-            opt_levels[level] = opt_levels.get(level, 0) + 1
+            # LibreSSL builds explicit_bzero at -O0 on purpose (the zeroing must not be elided).
+            if (core == "citra" and level == "-O0"
+                    and source.endswith("/externals/libressl/crypto/compat/explicit_bzero.c")):
+                security_o0 += 1
+            else:
+                opt_levels[level] = opt_levels.get(level, 0) + 1
             lto = [token for token in args if token.startswith("-flto") or token == "-fno-lto"]
             # The pinned Mupen64Plus offset generator is read by llvm-strings.
             # LLVM bitcode does not contain its assembled @ASM_DEFINE records.
@@ -521,7 +527,9 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
             shared_outputs.append({"output": output, "lto": mode})
     if profile != "baseline" and (not compile_count or not link_count):
         raise ValueError("Candidate lacks auditable C/C++ compile or shared link commands")
-    if "-O3" in PROFILES[profile][0] and opt_levels != {"-O3": compile_count}:
+    if security_o0 > 1:
+        raise ValueError("More than one security -O0 source in linked inputs")
+    if "-O3" in PROFILES[profile][0] and opt_levels != {"-O3": compile_count - security_o0}:
         raise ValueError(f"Core overrides requested -O3: {opt_levels}")
     if native_offset_helpers > 1:
         raise ValueError("More than one Mupen64Plus native offset helper in linked inputs")
@@ -775,8 +783,27 @@ def prepare_tic80_thinlto(root):
     path.write_text(source)
 
 
+def prepare_citra_soundtouch_o3(root):
+    """SoundTouch compiles itself with -Ofast; -O3 profiles get the same -O3 -ffast-math pair."""
+    path = root / "externals/CMakeLists.txt"
+    source = path.read_text()
+    marker = "    add_subdirectory(soundtouch EXCLUDE_FROM_ALL)\n"
+    if source.count(marker) != 1:
+        raise ValueError("Citra SoundTouch anchor changed")
+    path.write_text(source.replace(marker, marker +
+        "    # Ambient: -Ofast is -O3 -ffast-math; spell it out so the -O3 contract stays auditable.\n"
+        "    get_target_property(AMBIENT_SOUNDTOUCH_OPTIONS SoundTouch COMPILE_OPTIONS)\n"
+        "    if(NOT \"-Ofast\" IN_LIST AMBIENT_SOUNDTOUCH_OPTIONS)\n"
+        "        message(FATAL_ERROR \"SoundTouch no longer requests -Ofast\")\n"
+        "    endif()\n"
+        "    list(TRANSFORM AMBIENT_SOUNDTOUCH_OPTIONS REPLACE \"^-Ofast$\" \"-O3;-ffast-math\")\n"
+        "    set_target_properties(SoundTouch PROPERTIES COMPILE_OPTIONS \"${AMBIENT_SOUNDTOUCH_OPTIONS}\")\n"))
+
+
 def prepare_cmake(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
+    if core == "citra" and "-O3" in PROFILES[profile][0]:
+        prepare_citra_soundtouch_o3(root)
     if core == "citra2018":
         prepare_citra_cmake(root)
     if core == "citra":
@@ -939,13 +966,28 @@ def prepare_bsnes_hd_libco(root):
 
 
 def prepare_np2kai_android(root):
-    """NP2kai's Android.mk lost the '$' of its i386 include list (a literal '(' reaches the shell)."""
+    """Repair NP2kai's Android recipe, which upstream no longer builds (its CMake build does).
+
+    Android.mk lost the '$' of its i386 include list (a literal '(' reaches the shell), and the
+    shared sdl/Makefile.common misses the YMZ ADPCM chip that the 86-board code links, while it
+    lists generic/hostdrv.c twice (two jobs then write one object; ThinLTO rejects the result).
+    """
     path = root / "jni" / "Android.mk"
     source = path.read_text()
     marker = "INCFLAGS += (NP21_INCFLAGS) \\\n"
-    if source.count(marker) != 1:
-        raise ValueError("NP2kai Android include anchor changed")
-    path.write_text(source.replace(marker, "INCFLAGS += $(NP21_INCFLAGS) \\\n"))
+    include = "include $(CORE_DIR)/sdl/Makefile.common\n"
+    if source.count(marker) != 1 or source.count(include) != 1:
+        raise ValueError("NP2kai Android recipe anchors changed")
+    common = (root / "sdl" / "Makefile.common").read_text()
+    if ("$(NP2_PATH)/sound/ymzadpcmc.c" in common or common.count("$(NP2_PATH)/generic/hostdrv.c") != 2
+            or not (root / "sound" / "ymzadpcmc.c").is_file() or not (root / "sound" / "ymzadpcmg.c").is_file()):
+        raise ValueError("NP2kai Android source list changed")
+    source = source.replace(marker, "INCFLAGS += $(NP21_INCFLAGS) \\\n")
+    source = source.replace(include, include +
+        "# Ambient: the YMZ ADPCM chip is missing here; generic/hostdrv.c is already in SOURCES_C.\n"
+        "SOURCES_C += $(NP2_PATH)/sound/ymzadpcmc.c $(NP2_PATH)/sound/ymzadpcmg.c\n"
+        "NP21_SOURCES_C := $(filter-out $(NP2_PATH)/generic/hostdrv.c,$(NP21_SOURCES_C))\n")
+    path.write_text(source)
 
 
 def prepare_ndk(root, core, profile):
