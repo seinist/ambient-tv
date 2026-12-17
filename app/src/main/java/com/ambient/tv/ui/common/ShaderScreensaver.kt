@@ -95,24 +95,20 @@ private class ShaderSceneView(
         surfaceTextureListener = this
     }
 
-    private fun bufferSize(width: Int, height: Int): Pair<Int, Int> {
-        val target = (scene.renderWidth * quality.scale).coerceAtMost(quality.maxWidth.toFloat())
-        val scale = (target / width.coerceAtLeast(1)).coerceAtMost(1f)
-        return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
-    }
-
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-        val (w, h) = bufferSize(width, height)
-        surface.setDefaultBufferSize(w, h)
-        renderer = SceneRenderer(surface, scene, quality, w, h, { brightness }) {
+        // The window buffer stays the size of the view. A smaller buffer, scaled up by the
+        // TextureView, was only repainted in a buffer-sized corner on some TV drivers (the
+        // damage region was taken in buffer pixels). The scene is rendered at its reduced size
+        // into a texture instead and scaled up on the GPU.
+        surface.setDefaultBufferSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
+        renderer = SceneRenderer(surface, scene, quality, width.coerceAtLeast(1), height.coerceAtLeast(1), { brightness }) {
             mainHandler.post(onFailure)
         }.also { it.start() }
     }
 
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-        val (w, h) = bufferSize(width, height)
-        surface.setDefaultBufferSize(w, h)
-        renderer?.resize(w, h)
+        surface.setDefaultBufferSize(width.coerceAtLeast(1), height.coerceAtLeast(1))
+        renderer?.resize(width.coerceAtLeast(1), height.coerceAtLeast(1))
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -124,20 +120,28 @@ private class ShaderSceneView(
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = onFrame()
 }
 
+/** The scene's own render size for a view of [width]×[height]: reduced, never above the view. */
+internal fun shaderSceneRenderSize(renderWidth: Int, quality: ShaderQuality, width: Int, height: Int): Pair<Int, Int> {
+    val target = (renderWidth * quality.scale).coerceAtMost(quality.maxWidth.toFloat())
+    val scale = (target / width.coerceAtLeast(1)).coerceAtMost(1f)
+    return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
+}
+
 private class SceneRenderer(
     private val surfaceTexture: SurfaceTexture,
     private val scene: ShaderScene,
     private val quality: ShaderQuality,
-    @Volatile private var width: Int,
-    @Volatile private var height: Int,
+    /** The view (and window buffer) size; the scene renders at [shaderSceneRenderSize] of it. */
+    @Volatile private var surfaceWidth: Int,
+    @Volatile private var surfaceHeight: Int,
     private val brightness: () -> Float,
     private val onFailure: () -> Unit,
 ) : Thread("ScreensaverGL") {
     @Volatile private var running = true
 
     fun resize(w: Int, h: Int) {
-        width = w
-        height = h
+        surfaceWidth = w
+        surfaceHeight = h
     }
 
     fun finish() {
@@ -198,18 +202,42 @@ private class SceneRenderer(
         val resolution = GLES20.glGetUniformLocation(program, "uRes")
         val time = GLES20.glGetUniformLocation(program, "uTime")
         val bright = GLES20.glGetUniformLocation(program, "uBright")
+        // Second pass: the reduced scene texture stretched over the full window buffer.
+        val blit = buildProgram(VERTEX_SHADER, BLIT_FRAGMENT_SHADER)
+        val blitPosition = GLES20.glGetAttribLocation(blit, "aPos")
+        val blitRes = GLES20.glGetUniformLocation(blit, "uRes")
+        val blitTexture = GLES20.glGetUniformLocation(blit, "uTex")
+        val target = SceneTarget()
         // Random start so every activation looks different; wrapped to keep float precision.
         val offset = Random.nextDouble(0.0, 600.0)
         val start = System.nanoTime()
         while (running) {
             val frameStart = System.nanoTime()
-            val w = width
-            val h = height
+            val fullW = surfaceWidth
+            val fullH = surfaceHeight
+            val (w, h) = shaderSceneRenderSize(scene.renderWidth, quality, fullW, fullH)
+            val scaled = w != fullW || h != fullH
+            if (scaled) target.bind(w, h) else GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            GLES20.glUseProgram(program)
+            GLES20.glEnableVertexAttribArray(position)
+            GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, fullscreenTriangle)
             GLES20.glViewport(0, 0, w, h)
             GLES20.glUniform2f(resolution, w.toFloat(), h.toFloat())
             GLES20.glUniform1f(time, ((offset + (frameStart - start) / 1e9) % TIME_WRAP_SECONDS).toFloat())
             GLES20.glUniform1f(bright, brightness())
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+            if (scaled) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                GLES20.glViewport(0, 0, fullW, fullH)
+                GLES20.glUseProgram(blit)
+                GLES20.glEnableVertexAttribArray(blitPosition)
+                GLES20.glVertexAttribPointer(blitPosition, 2, GLES20.GL_FLOAT, false, 0, fullscreenTriangle)
+                GLES20.glUniform2f(blitRes, fullW.toFloat(), fullH.toFloat())
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, target.texture)
+                GLES20.glUniform1i(blitTexture, 0)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+            }
             if (!EGL14.eglSwapBuffers(display, surface)) {
                 check(!running) { "eglSwapBuffers 0x${Integer.toHexString(EGL14.eglGetError())}" }
                 break
@@ -218,6 +246,8 @@ private class SceneRenderer(
             val sleepMs = quality.frameMs - (System.nanoTime() - frameStart) / 1_000_000L
             if (sleepMs > 0) sleep(sleepMs)
         }
+        target.release()
+        GLES20.glDeleteProgram(blit)
         GLES20.glDeleteProgram(program)
     }
 
@@ -249,6 +279,53 @@ private class SceneRenderer(
 
 // The triangle (-1,-1) -> (3,-1) -> (-1,3) encloses all four clip-space corners.
 internal val FULLSCREEN_TRIANGLE_VERTICES = floatArrayOf(-1f, -1f, 3f, -1f, -1f, 3f)
+
+/** Offscreen colour texture the scene renders into at its reduced size; rebuilt when that size changes. */
+private class SceneTarget {
+    var texture = 0
+        private set
+    private var framebuffer = 0
+    private var width = 0
+    private var height = 0
+
+    fun bind(w: Int, h: Int) {
+        if (framebuffer == 0 || w != width || h != height) {
+            release()
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            texture = ids[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glGenFramebuffers(1, ids, 0)
+            framebuffer = ids[0]
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0)
+            check(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) { "scene framebuffer" }
+            width = w
+            height = h
+        } else {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
+        }
+    }
+
+    fun release() {
+        if (framebuffer != 0) GLES20.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+        if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+        framebuffer = 0
+        texture = 0
+    }
+}
+
+private const val BLIT_FRAGMENT_SHADER = """
+precision mediump float;
+uniform vec2 uRes;
+uniform sampler2D uTex;
+void main() { gl_FragColor = texture2D(uTex, gl_FragCoord.xy / uRes); }
+"""
 
 private const val VERTEX_SHADER = """
 attribute vec2 aPos;
