@@ -17,7 +17,7 @@ GROUPS = {
     "inputs": [
       "native/ambientmpv/**",
       "native/ambientsvp/**",
-      "native/ambientprojectm/native_audio_tap.h",
+      "native/ambientaudiotap/ambient_audio_tap.h",
       "native/ambientaudio/**",
       "scripts/*mpv*",
       "scripts/*ffmpeg*",
@@ -36,7 +36,7 @@ GROUPS = {
     "inputs": [
       "native/vlc*/**",
       "native/ambientsvp/**",
-      "native/ambientprojectm/native_audio_tap.h",
+      "native/ambientaudiotap/ambient_audio_tap.h",
       "scripts/*vlc*",
       "scripts/*svp*",
       "scripts/patches/vlc*/**",
@@ -49,6 +49,8 @@ GROUPS = {
     ],
     "inputs": [
       "native/ambientprojectm/**",
+      "native/ambientaudiotap/pcm_ring.h",
+      "native/ambientaudiotap/ambient_audio_tap.h",
       "scripts/*projectm*",
       "scripts/patches/projectm/**",
       "app/src/main/assets/projectm/**"

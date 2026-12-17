@@ -109,10 +109,13 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
         active = state.connected && track != null)
     val art = track?.album?.images?.firstOrNull()?.url
     var configuredVisualizer by remember { mutableStateOf(viewModel.visualizerMode) }
-    val audioReactive = configuredVisualizer == "spectrum" || configuredVisualizer == "projectm"
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val shadertoySupported = remember { com.ambient.tv.ui.common.shadertoy.ShadertoyAvailability.isSupported(appContext) }
+    val audioReactive = configuredVisualizer == "spectrum" || configuredVisualizer == "projectm" ||
+        configuredVisualizer == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE
     var pcmTapAvailable by remember(configuredVisualizer) { mutableStateOf(true) }
     LaunchedEffect(art) { art?.let { ScreensaverArtworkRegistry.offer(it) } }
-    DisposableEffect(audioReactive, lifecycleOwner) {
+    DisposableEffect(configuredVisualizer, audioReactive, lifecycleOwner) {
         fun updatePcm(enabled: Boolean) {
             if (audioReactive) pcmTapAvailable = if (enabled) viewModel.setAudioReactiveVisualsEnabled(true) else {
                 viewModel.setAudioReactiveVisualsEnabled(false)
@@ -135,6 +138,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     }
     val visualizerMode = when {
         configuredVisualizer == "projectm" && !ProjectMAvailability.isAvailable -> "cover"
+        configuredVisualizer == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE && !shadertoySupported -> "cover"
         audioReactive && !pcmTapAvailable -> "cover"
         else -> configuredVisualizer
     }
@@ -180,7 +184,12 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
     }
     val projectm by viewModel.projectmSettingsChanges.collectAsState(initial = viewModel.projectmSettings())
     val projectMBrowser = rememberProjectMBrowser(projectm.categoryKey)
-    CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
+    CompositionLocalProvider(
+        LocalProjectMBrowser provides projectMBrowser,
+        com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser provides shadertoyBrowser,
+        LocalPlayerPanelNavigation provides panelNavigation,
+    ) {
     Box(Modifier.fillMaxSize().background(Color.Black).focusRequester(rootFocusRequester).onPreviewKeyEvent { event ->
         // Shared remote handling (PlayerOsdKeys) for music: −10 s / +30 s jumps, tracks for next/previous.
         handlePlayerOsdKey(
@@ -219,6 +228,14 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 browser = projectMBrowser,
                 modifier = Modifier.fillMaxSize(),
             )
+            com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> shadertoyBrowser?.let { browser ->
+                com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                    analyzer = viewModel.analyzer,
+                    showControls = false,
+                    browser = browser,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             "cover" -> if (art != null) {
                 val coverMod = if (LocalPerformanceProfile.current.allowBlur) {
                     Modifier.fillMaxSize().blur(42.dp).alpha(0.30f)
@@ -228,7 +245,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 ArtworkImage(art, track.name.orEmpty(), coverMod, contentScale = ContentScale.Crop, placeholder = false)
             }
         }
-        if (visualizerMode == "spectrum" || visualizerMode == "projectm") {
+        if (visualizerMode == "spectrum" || visualizerMode == "projectm" || visualizerMode == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
         }
         if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
@@ -360,7 +377,13 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 settingsExtras = {
                     Text(stringResource(R.string.audio_spotify_native_hint), style = MaterialTheme.typography.bodySmall)
                     PlayerPanelEntry(Icons.Default.GraphicEq, stringResource(R.string.spotify_visual, configuredVisualizer), configuredVisualizer, onClick = {
-                        configuredVisualizer = when (configuredVisualizer) { "cover" -> "spectrum"; "spectrum" -> "projectm"; "projectm" -> "off"; else -> "cover" }
+                        configuredVisualizer = when (configuredVisualizer) {
+                            "cover" -> "spectrum"
+                            "spectrum" -> "projectm"
+                            "projectm" -> if (shadertoySupported) com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE else "off"
+                            com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> "off"
+                            else -> "cover"
+                        }
                         viewModel.setVisualizerMode(configuredVisualizer)
                     })
                     PlayerPanelEntry(Icons.Default.Shuffle, stringResource(R.string.spotify_shuffle), if (state.shuffle) stringResource(R.string.player_on) else stringResource(R.string.player_off), onClick = viewModel::shuffle)

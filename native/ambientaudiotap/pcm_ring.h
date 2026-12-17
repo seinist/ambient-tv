@@ -1,8 +1,6 @@
 #pragma once
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <mutex>
 #include <cstring>
 #include <cstdint>
 
@@ -46,15 +44,6 @@ struct PcmRing {
         return copyLatest(output, std::min(limit, fresh));
     }
 };
-
-// Optional native-player tap. Never wait on rendering from an audio-output thread.
-struct NativeAudioTap {
-    std::atomic<int> consumers{0};
-    std::mutex mutex;
-    PcmRing pcm;
-    size_t maxFrames = PcmRing::capacity; // Configured from the pinned projectM API.
-};
-static NativeAudioTap nativeAudio[3]; // 1 = VLC, 2 = MPV
 
 // Format and common channel-count dispatch occur once per callback. The compiler can
 // unroll/vectorize the fixed mono/stereo loops without changing floating-point semantics.
@@ -106,25 +95,4 @@ inline void toStereoChannels(const unsigned char* data, float* output, size_t co
     if (channels == 1) toStereo<Encoding, 1>(data, output, count, channels);
     else if (channels == 2) toStereo<Encoding, 2>(data, output, count, channels);
     else toStereo<Encoding, 0>(data, output, count, channels);
-}
-
-extern "C" __attribute__((visibility("default"))) void
-ambient_projectm_pcm_v1(int source, const void* data, size_t frames, int channels, int encoding) {
-    if (source < 1 || source > 2 || !data || frames == 0 || channels < 1 || channels > 32 ||
-        (encoding != 1 && encoding != 2 && encoding != 4)) return;
-    auto& tap = nativeAudio[source];
-    if (tap.consumers.load(std::memory_order_relaxed) == 0) return;
-    std::unique_lock<std::mutex> lock(tap.mutex, std::try_to_lock);
-    if (!lock.owns_lock()) return;
-    if (tap.consumers.load(std::memory_order_relaxed) == 0) return;
-    const size_t count = std::min(frames, tap.maxFrames);
-    const auto* bytes = static_cast<const unsigned char*>(data);
-    const size_t stride = channels * encoding;
-    if (frames > SIZE_MAX / stride || count == 0) return;
-    bytes += (frames - count) * stride;
-    std::array<float, PcmRing::sampleCapacity> converted;
-    if (encoding == 4) toStereoChannels<4>(bytes, converted.data(), count, channels);
-    else if (encoding == 2) toStereoChannels<2>(bytes, converted.data(), count, channels);
-    else toStereoChannels<1>(bytes, converted.data(), count, channels);
-    tap.pcm.append(converted.data(), count);
 }

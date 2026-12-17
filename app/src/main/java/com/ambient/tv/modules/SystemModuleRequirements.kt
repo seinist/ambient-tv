@@ -60,4 +60,5 @@ internal fun SystemModule.displayName(shadersLabel: String): String = when (this
     SystemModule.LIBRETRODROID -> "LibretroDroid"
     SystemModule.MOONLIGHT -> "Moonlight"
     SystemModule.SVP -> "SVP"
+    SystemModule.SHADERTOY -> "Shadertoy"
 }

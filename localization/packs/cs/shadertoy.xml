@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Programy Shadertoy reagující na zvuk: sbírka z doplňku Shadertoy pro Kodi a shadery, které si stáhnete ze Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Platí pro všechny přehrávače, které zobrazují Shadertoy. V přehrávači panel vizualizace také vybírá shadery a prohledává Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Vyhledávání a stahování používá API Shadertoy.com. Každý shader zůstává pod licencí svého autora.</string>
+    <string name="shadertoy_api_key">API klíč Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Tato verze už obsahuje API klíč Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Vyhledávání a stahování vyžaduje klíč aplikace ze shadertoy.com/myapps (zdarma, s účtem Shadertoy). Najdou se jen shadery sdílené jako „Public + API“.</string>
+    <string name="shadertoy_api_key_remove">Odebrat klíč</string>
+    <string name="shadertoy_api_key_set">API klíč Shadertoy (uložen; zadejte nový pro nahrazení)</string>
+    <string name="shadertoy_compile_failed">„%1$s“ na tomto zařízení nefunguje.</string>
+    <string name="shadertoy_delete">Smazat stažený</string>
+    <string name="shadertoy_download">Stáhnout</string>
+    <string name="shadertoy_downloaded">Staženo</string>
+    <string name="shadertoy_filter_downloaded">Stažené</string>
+    <string name="shadertoy_fps">Snímková frekvence</string>
+    <string name="shadertoy_fps_hint">30 fps sníží zátěž GPU u náročných shaderů na polovinu.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com odmítl API klíč. Zkontrolujte ho v Nastavení › Vizualizace.</string>
+    <string name="shadertoy_load_more">Načíst další</string>
+    <string name="shadertoy_network_error">Shadertoy.com teď není dostupný.</string>
+    <string name="shadertoy_no_builtin_presets">Sbírka Shadertoy je samostatná systémová knihovna. Nainstalujte ji, nebo stáhněte shadery ze Shadertoy.com v panelu vizualizace přehrávače.</string>
+    <string name="shadertoy_no_key">Vyhledávání na Shadertoy.com vyžaduje API klíč: zadejte ho v Nastavení › Vizualizace.</string>
+    <string name="shadertoy_no_presets">V tomto výběru nejsou žádné shadery.</string>
+    <string name="shadertoy_no_results">Nenalezeny žádné shadery.</string>
+    <string name="shadertoy_presets">Shadery</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Programy Shadertoy počítají každý pixel zvlášť. Auto zvolí velikost, ve které shader běží plynule; obraz se přizpůsobí obrazovce.</string>
+    <string name="shadertoy_results">Výsledky</string>
+    <string name="shadertoy_search">Hledat na Shadertoy.com</string>
+    <string name="shadertoy_search_action">Hledat</string>
+    <string name="shadertoy_search_query">Hledaný výraz (prázdné: všechny shadery)</string>
+    <string name="shadertoy_search_summary">Najít, stáhnout a spustit nové shadery</string>
+    <string name="shadertoy_sort">Řazení</string>
+    <string name="shadertoy_sort_hot">Trendy</string>
+    <string name="shadertoy_sort_love">Nejoblíbenější</string>
+    <string name="shadertoy_sort_newest">Nejnovější</string>
+    <string name="shadertoy_sort_popular">Populární</string>
+    <string name="shadertoy_source">Zvukový vstup</string>
+    <string name="shadertoy_source_hint">Pro vizualizaci se hodí jen shadery reagující na hudbu; zvuk pochází z toho, co hraje.</string>
+    <string name="shadertoy_source_microphone">Mikrofon</string>
+    <string name="shadertoy_source_music">Hudba</string>
+    <string name="shadertoy_unsupported">Zde nečitelné</string>
+    <string name="shadertoy_unsupported_3d">Vyžaduje cubemap nebo 3D textury, nepodporováno</string>
+    <string name="shadertoy_unsupported_camera">Vyžaduje kameru nebo video, nepodporováno</string>
+</resources>

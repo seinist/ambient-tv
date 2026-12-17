@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">โปรแกรม Shadertoy ที่ตอบสนองต่อเสียง: คอลเลกชันจากส่วนเสริม Shadertoy ของ Kodi และเชดเดอร์ที่คุณดาวน์โหลดจาก Shadertoy.com</string>
+    <string name="settings_shadertoy_hint">ใช้กับทุกเครื่องเล่นที่แสดง Shadertoy ในเครื่องเล่น แผงภาพประกอบเสียงยังเลือกเชดเดอร์และค้นหาใน Shadertoy.com ได้ด้วย</string>
+    <string name="shadertoy_api_credit">การค้นหาและดาวน์โหลดใช้ API ของ Shadertoy.com เชดเดอร์แต่ละตัวยังคงอยู่ภายใต้สัญญาอนุญาตของผู้สร้าง</string>
+    <string name="shadertoy_api_key">คีย์ API ของ Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">เวอร์ชันนี้มีคีย์ API ของ Shadertoy ในตัวแล้ว</string>
+    <string name="shadertoy_api_key_hint">การค้นหาและดาวน์โหลดต้องใช้คีย์แอปจาก shadertoy.com/myapps (ฟรี ต้องมีบัญชี Shadertoy) จะพบเฉพาะเชดเดอร์ที่ผู้สร้างแชร์แบบ “Public + API”</string>
+    <string name="shadertoy_api_key_remove">ลบคีย์</string>
+    <string name="shadertoy_api_key_set">คีย์ API ของ Shadertoy (บันทึกแล้ว ป้อนคีย์ใหม่เพื่อแทนที่)</string>
+    <string name="shadertoy_compile_failed">“%1$s” ทำงานบนอุปกรณ์นี้ไม่ได้</string>
+    <string name="shadertoy_delete">ลบรายการที่ดาวน์โหลด</string>
+    <string name="shadertoy_download">ดาวน์โหลด</string>
+    <string name="shadertoy_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="shadertoy_filter_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="shadertoy_fps">อัตราเฟรม</string>
+    <string name="shadertoy_fps_hint">30 fps ลดภาระ GPU ลงครึ่งหนึ่งสำหรับเชดเดอร์ที่หนัก</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com ปฏิเสธคีย์ API โปรดตรวจสอบใน การตั้งค่า › ภาพประกอบเสียง</string>
+    <string name="shadertoy_load_more">โหลดเพิ่ม</string>
+    <string name="shadertoy_network_error">ขณะนี้เข้าถึง Shadertoy.com ไม่ได้</string>
+    <string name="shadertoy_no_builtin_presets">คอลเลกชัน Shadertoy เป็นไลบรารีระบบแยกต่างหาก ติดตั้งไลบรารีนี้ หรือดาวน์โหลดเชดเดอร์จาก Shadertoy.com ในแผงภาพประกอบเสียงของเครื่องเล่น</string>
+    <string name="shadertoy_no_key">การค้นหาใน Shadertoy.com ต้องใช้คีย์ API: ป้อนคีย์ใน การตั้งค่า › ภาพประกอบเสียง</string>
+    <string name="shadertoy_no_presets">ไม่มีเชดเดอร์ในตัวเลือกนี้</string>
+    <string name="shadertoy_no_results">ไม่พบเชดเดอร์</string>
+    <string name="shadertoy_presets">เชดเดอร์</string>
+    <string name="shadertoy_resolution_auto_current">อัตโนมัติ · %1$dp</string>
+    <string name="shadertoy_resolution_hint">โปรแกรม Shadertoy คำนวณทีละพิกเซล อัตโนมัติจะเลือกขนาดที่เชดเดอร์ทำงานลื่นไหล แล้วปรับภาพให้เต็มหน้าจอ</string>
+    <string name="shadertoy_results">ผลลัพธ์</string>
+    <string name="shadertoy_search">ค้นหาใน Shadertoy.com</string>
+    <string name="shadertoy_search_action">ค้นหา</string>
+    <string name="shadertoy_search_query">คำค้นหา (ว่าง: เชดเดอร์ทั้งหมด)</string>
+    <string name="shadertoy_search_summary">ค้นหา ดาวน์โหลด และเล่นเชดเดอร์ใหม่</string>
+    <string name="shadertoy_sort">การเรียงลำดับ</string>
+    <string name="shadertoy_sort_hot">กำลังมาแรง</string>
+    <string name="shadertoy_sort_love">ถูกใจมากที่สุด</string>
+    <string name="shadertoy_sort_newest">ใหม่ล่าสุด</string>
+    <string name="shadertoy_sort_popular">ยอดนิยม</string>
+    <string name="shadertoy_source">อินพุตเสียง</string>
+    <string name="shadertoy_source_hint">ภาพประกอบเสียงเหมาะกับเชดเดอร์ที่ตอบสนองต่อเพลงเท่านั้น เสียงมาจากสิ่งที่กำลังเล่น</string>
+    <string name="shadertoy_source_microphone">ไมโครโฟน</string>
+    <string name="shadertoy_source_music">เพลง</string>
+    <string name="shadertoy_unsupported">อ่านที่นี่ไม่ได้</string>
+    <string name="shadertoy_unsupported_3d">ต้องใช้เท็กซ์เจอร์คิวบ์แมปหรือ 3D ไม่รองรับ</string>
+    <string name="shadertoy_unsupported_camera">ต้องใช้กล้องหรือวิดีโอ ไม่รองรับ</string>
+</resources>

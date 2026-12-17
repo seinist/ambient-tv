@@ -11,7 +11,7 @@ ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 EXTERNAL = {"libprojectM-4.so", "libprojectM-4-playlist.so", "libambientprojectm.so",
             "libmpv.so", "libambientmpv.so", "libspotify_receiver_core.so", "libmonogram_mtproto.so", "libjnidispatch.so", "libj2v8.so", "libambientsvp.so", "liblibrashader_capi.so", "liblibretrodroid.so", "libmoonlight-core.so"}
 VLC_EXTERNAL = {"libvlc.so", "libvlcjni.so"}
-SHARED = {"libc++_shared.so", "libavcodec.so", "libavutil.so", "libswresample.so"}
+SHARED = {"libambientaudiotap.so", "libc++_shared.so", "libavcodec.so", "libavutil.so", "libswresample.so"}
 
 
 def verify_no_optional_classes(data, expect_libretro_dex=False):
@@ -75,7 +75,7 @@ def verify(apk, expect_vlc_external=False, expect_libretro_dex=False):
     libraries = {}
     for name in names:
         parts = name.split("/")
-        if name.startswith("assets/games/slang/"):
+        if name.startswith(("assets/games/slang/", "assets/visualizer/shadertoy/")):
             raise ValueError(f"{apk}: bundled shader preset: {name}")
         if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
             abi, library = parts[1:]
@@ -87,7 +87,7 @@ def verify(apk, expect_vlc_external=False, expect_libretro_dex=False):
     for abi, installed in libraries.items():
         missing = SHARED - installed
         if missing:
-            raise ValueError(f"{apk}: {abi}: missing shared decoder dependency: {sorted(missing)}")
+            raise ValueError(f"{apk}: {abi}: missing shared runtime library: {sorted(missing)}")
     return set(libraries)
 
 

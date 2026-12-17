@@ -18,6 +18,9 @@ app/build/
 /app/src/main/assets/games/*
 !/app/src/main/assets/games/slang/
 !/app/src/main/assets/branding/
+!/app/src/main/assets/visualizer/
+/app/src/main/assets/visualizer/*
+!/app/src/main/assets/visualizer/shadertoy/
 /smarttube_wrappers/youtubeapi/build
 /smarttube_wrappers/sharedutils/build
 /smarttube_wrappers/j2v8/build

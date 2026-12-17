@@ -748,6 +748,7 @@ private fun TvheadendPlaybackSurface(
     )
 
     val projectMBrowser = rememberProjectMBrowser(projectmPresetCategoryKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(audioVisualizerModeKey)
     // One remote handling for the engine and, while the focus is in the OSD or panel above it, the host.
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
@@ -791,7 +792,11 @@ private fun TvheadendPlaybackSurface(
         )
     }
     com.ambient.tv.ui.player.PublishPlayerPanelKeys(osdKeys)
-    CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
+    CompositionLocalProvider(
+        LocalProjectMBrowser provides projectMBrowser,
+        com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser provides shadertoyBrowser,
+        LocalPlayerPanelNavigation provides panelNavigation,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -809,6 +814,12 @@ private fun TvheadendPlaybackSurface(
         val hasVideoTrack = currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO }
         if (hasAudioTrack && !hasVideoTrack) {
             when {
+                shadertoyBrowser != null -> com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                    analyzer = PlaybackEngineFactory.audioSpectrum(player),
+                    showControls = controlsVisible,
+                    browser = shadertoyBrowser,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
                     analyzer = PlaybackEngineFactory.audioSpectrum(player),
                     intervalSeconds = projectmPresetIntervalSeconds,
@@ -954,6 +965,7 @@ private fun TvheadendPlaybackSurface(
             com.ambient.tv.ui.player.PublishPlayerPanel(com.ambient.tv.ui.player.PlayerPanelModel(
                 scrimAlpha = 0.30f,
                 projectMBrowser = LocalProjectMBrowser.current,
+                shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
                 audioSession = com.ambient.tv.ui.player.Media3AudioProcessing.session(player),
                 // A channel still opening has no tracks yet: keep the video panel unless it is radio.
                 hasVideo = com.ambient.tv.ui.player.playbackPanelHasVideo(

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Реагирующие на звук программы Shadertoy: коллекция из дополнения Shadertoy для Kodi и шейдеры, скачанные с Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Действует для всех плееров, показывающих Shadertoy. В плеере панель визуализации также выбирает шейдеры и ищет на Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Поиск и загрузка используют API Shadertoy.com. Каждый шейдер распространяется по лицензии автора.</string>
+    <string name="shadertoy_api_key">API-ключ Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">В эту версию уже встроен API-ключ Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Для поиска и загрузки нужен ключ приложения с shadertoy.com/myapps (бесплатно, с учётной записью Shadertoy). Находятся только шейдеры, опубликованные как «Public + API».</string>
+    <string name="shadertoy_api_key_remove">Удалить ключ</string>
+    <string name="shadertoy_api_key_set">API-ключ Shadertoy (сохранён; введите новый, чтобы заменить)</string>
+    <string name="shadertoy_compile_failed">«%1$s» не работает на этом устройстве.</string>
+    <string name="shadertoy_delete">Удалить загрузку</string>
+    <string name="shadertoy_download">Скачать</string>
+    <string name="shadertoy_downloaded">Скачано</string>
+    <string name="shadertoy_filter_downloaded">Скачанные</string>
+    <string name="shadertoy_fps">Частота кадров</string>
+    <string name="shadertoy_fps_hint">30 к/с вдвое снижают нагрузку на GPU у тяжёлых шейдеров.</string>
+    <string name="shadertoy_fps_value">%1$d к/с</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com отклонил API-ключ. Проверьте его в Настройки › Визуализация.</string>
+    <string name="shadertoy_load_more">Загрузить ещё</string>
+    <string name="shadertoy_network_error">Shadertoy.com сейчас недоступен.</string>
+    <string name="shadertoy_no_builtin_presets">Коллекция Shadertoy — отдельная системная библиотека. Установите её или скачайте шейдеры с Shadertoy.com в панели визуализации плеера.</string>
+    <string name="shadertoy_no_key">Для поиска на Shadertoy.com нужен API-ключ: введите его в Настройки › Визуализация.</string>
+    <string name="shadertoy_no_presets">В этой подборке нет шейдеров.</string>
+    <string name="shadertoy_no_results">Шейдеры не найдены.</string>
+    <string name="shadertoy_presets">Шейдеры</string>
+    <string name="shadertoy_resolution_auto_current">Авто · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Программы Shadertoy вычисляют каждый пиксель отдельно. Авто выбирает размер, при котором шейдер идёт плавно; изображение масштабируется на экран.</string>
+    <string name="shadertoy_results">Результаты</string>
+    <string name="shadertoy_search">Поиск на Shadertoy.com</string>
+    <string name="shadertoy_search_action">Искать</string>
+    <string name="shadertoy_search_query">Запрос (пусто: все шейдеры)</string>
+    <string name="shadertoy_search_summary">Найти, скачать и запустить новые шейдеры</string>
+    <string name="shadertoy_sort">Сортировка</string>
+    <string name="shadertoy_sort_hot">В тренде</string>
+    <string name="shadertoy_sort_love">Самые любимые</string>
+    <string name="shadertoy_sort_newest">Новые</string>
+    <string name="shadertoy_sort_popular">Популярные</string>
+    <string name="shadertoy_source">Аудиовход</string>
+    <string name="shadertoy_source_hint">Для визуализации подходят только шейдеры, реагирующие на музыку; звук берётся из того, что играет.</string>
+    <string name="shadertoy_source_microphone">Микрофон</string>
+    <string name="shadertoy_source_music">Музыка</string>
+    <string name="shadertoy_unsupported">Здесь не читается</string>
+    <string name="shadertoy_unsupported_3d">Нужны кубические или 3D-текстуры, не поддерживается</string>
+    <string name="shadertoy_unsupported_camera">Нужна камера или видео, не поддерживается</string>
+</resources>

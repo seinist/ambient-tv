@@ -12,6 +12,7 @@ object BuiltInKeys {
     val fanartApiKey: String? get() = BuildConfig.BUILTIN_FANART_API_KEY.trim().takeIf(String::isNotEmpty)
     val openSubtitlesApiKey: String? get() = BuildConfig.BUILTIN_OPENSUBTITLES_API_KEY.trim().takeIf(String::isNotEmpty)
     val theGamesDbApiKey: String? get() = BuildConfig.BUILTIN_THEGAMESDB_API_KEY.trim().takeIf(String::isNotEmpty)
+    val shadertoyApiKey: String? get() = BuildConfig.BUILTIN_SHADERTOY_API_KEY.trim().takeIf(String::isNotEmpty)
     val screenScraper: Pair<String, String>? get() {
         val id = BuildConfig.BUILTIN_SCREENSCRAPER_DEV_ID.trim().takeIf(String::isNotEmpty) ?: return null
         val password = BuildConfig.BUILTIN_SCREENSCRAPER_DEV_PASSWORD.trim().takeIf(String::isNotEmpty) ?: return null

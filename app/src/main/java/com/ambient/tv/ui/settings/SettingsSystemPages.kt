@@ -909,14 +909,19 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                 }
             }
             item {
+                val shadertoyContext = androidx.compose.ui.platform.LocalContext.current
+                val shadertoySupported = androidx.compose.runtime.remember { com.ambient.tv.ui.common.shadertoy.ShadertoyAvailability.isSupported(shadertoyContext) }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsSelect(
                         label = stringResource(R.string.settings_spotify_visualization),
                         description = stringResource(R.string.settings_spotify_visualization_subtitle),
-                        options = listOf("cover", "spectrum", "projectm", "off").filter { it != "projectm" || projectmAvailable }.map { mode ->
+                        options = listOf("cover", "spectrum", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE, "off").filter {
+                            (it != "projectm" || projectmAvailable) && (it != com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE || shadertoySupported)
+                        }.map { mode ->
                             val label = when (mode) {
                                 "spectrum" -> stringResource(R.string.spotify_visual_spectrum)
                                 "projectm" -> "projectM"
+                                com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> stringResource(R.string.settings_audio_visualizer_shadertoy)
                                 "off" -> stringResource(R.string.settings_spotify_visual_off)
                                 else -> stringResource(R.string.settings_spotify_visual_cover)
                             }

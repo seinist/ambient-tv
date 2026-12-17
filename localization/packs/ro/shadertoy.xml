@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Programe Shadertoy care reacționează la sunet: colecția din add-on-ul Shadertoy al Kodi și shaderele pe care le descarci de pe Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Se aplică tuturor playerelor care afișează Shadertoy. În player, panoul vizualizatorului alege și shadere și caută pe Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Căutarea și descărcările folosesc API-ul Shadertoy.com. Fiecare shader rămâne sub licența autorului.</string>
+    <string name="shadertoy_api_key">Cheie API Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Această versiune conține deja o cheie API Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Căutarea și descărcarea necesită o cheie de aplicație de la shadertoy.com/myapps (gratuită, cu cont Shadertoy). Se găsesc doar shaderele partajate ca „Public + API”.</string>
+    <string name="shadertoy_api_key_remove">Elimină cheia</string>
+    <string name="shadertoy_api_key_set">Cheie API Shadertoy (salvată; introdu una nouă pentru a o înlocui)</string>
+    <string name="shadertoy_compile_failed">„%1$s” nu poate rula pe acest dispozitiv.</string>
+    <string name="shadertoy_delete">Șterge descărcarea</string>
+    <string name="shadertoy_download">Descarcă</string>
+    <string name="shadertoy_downloaded">Descărcat</string>
+    <string name="shadertoy_filter_downloaded">Descărcate</string>
+    <string name="shadertoy_fps">Rată de cadre</string>
+    <string name="shadertoy_fps_hint">30 fps înjumătățesc încărcarea GPU la shaderele solicitante.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com a respins cheia API. Verific-o în Setări › Vizualizator.</string>
+    <string name="shadertoy_load_more">Încarcă mai multe</string>
+    <string name="shadertoy_network_error">Shadertoy.com nu poate fi accesat acum.</string>
+    <string name="shadertoy_no_builtin_presets">Colecția Shadertoy este o bibliotecă de sistem separată. Instaleaz-o sau descarcă shadere de pe Shadertoy.com din panoul vizualizatorului din player.</string>
+    <string name="shadertoy_no_key">Căutarea pe Shadertoy.com necesită o cheie API: introdu-o în Setări › Vizualizator.</string>
+    <string name="shadertoy_no_presets">Niciun shader în această selecție.</string>
+    <string name="shadertoy_no_results">Nu s-a găsit niciun shader.</string>
+    <string name="shadertoy_presets">Shadere</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Programele Shadertoy calculează fiecare pixel separat. Auto alege dimensiunea la care shaderul rulează fluid; imaginea este scalată pe ecran.</string>
+    <string name="shadertoy_results">Rezultate</string>
+    <string name="shadertoy_search">Caută pe Shadertoy.com</string>
+    <string name="shadertoy_search_action">Caută</string>
+    <string name="shadertoy_search_query">Termen de căutare (gol: toate shaderele)</string>
+    <string name="shadertoy_search_summary">Găsește, descarcă și redă shadere noi</string>
+    <string name="shadertoy_sort">Sortare</string>
+    <string name="shadertoy_sort_hot">În tendințe</string>
+    <string name="shadertoy_sort_love">Cele mai apreciate</string>
+    <string name="shadertoy_sort_newest">Cele mai noi</string>
+    <string name="shadertoy_sort_popular">Populare</string>
+    <string name="shadertoy_source">Intrare audio</string>
+    <string name="shadertoy_source_hint">Pentru un vizualizator se potrivesc doar shaderele care reacționează la muzică; sunetul vine din ce se redă.</string>
+    <string name="shadertoy_source_microphone">Microfon</string>
+    <string name="shadertoy_source_music">Muzică</string>
+    <string name="shadertoy_unsupported">Nu poate fi citit aici</string>
+    <string name="shadertoy_unsupported_3d">Necesită texturi cubemap sau 3D, neacceptat</string>
+    <string name="shadertoy_unsupported_camera">Necesită cameră sau video, neacceptat</string>
+</resources>

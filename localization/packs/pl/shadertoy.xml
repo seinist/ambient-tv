@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Programy Shadertoy reagujące na dźwięk: kolekcja z dodatku Shadertoy dla Kodi oraz shadery pobrane z Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Dotyczy każdego odtwarzacza, który pokazuje Shadertoy. W odtwarzaczu panel wizualizacji wybiera też shadery i przeszukuje Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Wyszukiwanie i pobieranie korzystają z API Shadertoy.com. Każdy shader pozostaje na licencji autora.</string>
+    <string name="shadertoy_api_key">Klucz API Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Ta wersja zawiera już klucz API Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Wyszukiwanie i pobieranie wymagają klucza aplikacji z shadertoy.com/myapps (bezpłatny, z kontem Shadertoy). Znajdowane są tylko shadery udostępnione jako „Public + API”.</string>
+    <string name="shadertoy_api_key_remove">Usuń klucz</string>
+    <string name="shadertoy_api_key_set">Klucz API Shadertoy (zapisany; wpisz nowy, aby go zastąpić)</string>
+    <string name="shadertoy_compile_failed">„%1$s” nie działa na tym urządzeniu.</string>
+    <string name="shadertoy_delete">Usuń pobrany</string>
+    <string name="shadertoy_download">Pobierz</string>
+    <string name="shadertoy_downloaded">Pobrano</string>
+    <string name="shadertoy_filter_downloaded">Pobrane</string>
+    <string name="shadertoy_fps">Liczba klatek</string>
+    <string name="shadertoy_fps_hint">30 kl./s zmniejsza o połowę obciążenie GPU przy wymagających shaderach.</string>
+    <string name="shadertoy_fps_value">%1$d kl./s</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com odrzucił klucz API. Sprawdź go w Ustawienia › Wizualizacja.</string>
+    <string name="shadertoy_load_more">Wczytaj więcej</string>
+    <string name="shadertoy_network_error">Shadertoy.com jest teraz niedostępny.</string>
+    <string name="shadertoy_no_builtin_presets">Kolekcja Shadertoy to osobna biblioteka systemowa. Zainstaluj ją albo pobierz shadery z Shadertoy.com w panelu wizualizacji odtwarzacza.</string>
+    <string name="shadertoy_no_key">Wyszukiwanie w Shadertoy.com wymaga klucza API: wpisz go w Ustawienia › Wizualizacja.</string>
+    <string name="shadertoy_no_presets">Brak shaderów w tym wyborze.</string>
+    <string name="shadertoy_no_results">Nie znaleziono shaderów.</string>
+    <string name="shadertoy_presets">Shadery</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Programy Shadertoy liczą każdy piksel osobno. Auto wybiera rozmiar, w którym shader działa płynnie; obraz jest skalowany do ekranu.</string>
+    <string name="shadertoy_results">Wyniki</string>
+    <string name="shadertoy_search">Szukaj w Shadertoy.com</string>
+    <string name="shadertoy_search_action">Szukaj</string>
+    <string name="shadertoy_search_query">Szukana fraza (puste: wszystkie shadery)</string>
+    <string name="shadertoy_search_summary">Znajdź, pobierz i odtwórz nowe shadery</string>
+    <string name="shadertoy_sort">Sortowanie</string>
+    <string name="shadertoy_sort_hot">Na czasie</string>
+    <string name="shadertoy_sort_love">Najbardziej lubiane</string>
+    <string name="shadertoy_sort_newest">Najnowsze</string>
+    <string name="shadertoy_sort_popular">Popularne</string>
+    <string name="shadertoy_source">Wejście audio</string>
+    <string name="shadertoy_source_hint">Do wizualizacji nadają się tylko shadery reagujące na muzykę; dźwięk pochodzi z tego, co jest odtwarzane.</string>
+    <string name="shadertoy_source_microphone">Mikrofon</string>
+    <string name="shadertoy_source_music">Muzyka</string>
+    <string name="shadertoy_unsupported">Nie da się tu odczytać</string>
+    <string name="shadertoy_unsupported_3d">Wymaga tekstur cubemap lub 3D, nieobsługiwane</string>
+    <string name="shadertoy_unsupported_camera">Wymaga kamery lub wideo, nieobsługiwane</string>
+</resources>

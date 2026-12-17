@@ -41,7 +41,7 @@ MAX_SIGNATURE_BYTES = 1024
 MAX_NOTICE_FILE = 4 * 1024**2
 MAX_NOTICES_BYTES = 32 * 1024**2
 # Module order: dependencies first, then alphabetical (the catalog order is irrelevant to the app).
-MODULE_ORDER = ("shaders", "svp", "mpv", "vlc", "projectm", "libretrodroid", "moonlight", "spotify", "monogram", "smarttube")
+MODULE_ORDER = ("shaders", "shadertoy", "svp", "mpv", "vlc", "projectm", "libretrodroid", "moonlight", "spotify", "monogram", "smarttube")
 
 
 def is_debug_certificate(certificate: Path) -> bool:
@@ -77,6 +77,8 @@ def available_modules(apks: list[Path], abis: list[str], dex_dirs: dict[str, Pat
     primary.update({"monogram": "libmonogram_mtproto.so", "smarttube": "libj2v8.so"})
     selected = []
     for module in MODULE_ORDER:
+        if module in packages.ASSET_ONLY_MODULES:
+            continue
         present = [abi for abi in abis if primary[module] in libraries[abi]]
         if not present:
             continue
@@ -94,6 +96,10 @@ def available_modules(apks: list[Path], abis: list[str], dex_dirs: dict[str, Pat
             print("Skipping vlc: the patched LibVLC AAR is missing", file=sys.stderr)
             continue
         selected.append(module)
+    # Asset-only modules (the Shadertoy presets) come from the checkout, the same for every ABI;
+    # they travel with every build that produced an engine.
+    if selected:
+        selected += [module for module in MODULE_ORDER if module in packages.ASSET_ONLY_MODULES]
     return selected
 
 
@@ -188,7 +194,9 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
             # Package ABI by ABI: a library the app would refuse (below 16 KiB alignment)
             # leaves out that ABI's bundle only, with a warning, never the whole build.
             entries = []
-            for abi in abis:
+            if module in packages.ASSET_ONLY_MODULES:
+                entries = packages.build_entries(module, staging, args.version, [], [])
+            for abi in ([] if module in packages.ASSET_ONLY_MODULES else abis):
                 try:
                     entries += packages.build_entries(
                         module, staging, args.version, [apk_for[abi]], licenses,

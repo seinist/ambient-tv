@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Hangra reagáló Shadertoy-programok: a Kodi Shadertoy-bővítményének gyűjteménye és a Shadertoy.com-ról letöltött shaderek.</string>
+    <string name="settings_shadertoy_hint">Minden lejátszóra érvényes, amely Shadertoyt mutat. A lejátszóban a vizualizáló panel shadert is választ, és keres a Shadertoy.com-on.</string>
+    <string name="shadertoy_api_credit">A keresés és a letöltés a Shadertoy.com API-t használja. Minden shader a szerzője licence alatt marad.</string>
+    <string name="shadertoy_api_key">Shadertoy API-kulcs</string>
+    <string name="shadertoy_api_key_builtin">Ez a verzió már tartalmaz Shadertoy API-kulcsot.</string>
+    <string name="shadertoy_api_key_hint">A kereséshez és letöltéshez alkalmazáskulcs kell a shadertoy.com/myapps oldalról (ingyenes, Shadertoy-fiókkal). Csak a „Public + API” módon megosztott shaderek találhatók meg.</string>
+    <string name="shadertoy_api_key_remove">Kulcs eltávolítása</string>
+    <string name="shadertoy_api_key_set">Shadertoy API-kulcs (mentve; a cseréhez adj meg újat)</string>
+    <string name="shadertoy_compile_failed">„%1$s” nem fut ezen az eszközön.</string>
+    <string name="shadertoy_delete">Letöltés törlése</string>
+    <string name="shadertoy_download">Letöltés</string>
+    <string name="shadertoy_downloaded">Letöltve</string>
+    <string name="shadertoy_filter_downloaded">Letöltöttek</string>
+    <string name="shadertoy_fps">Képkockasebesség</string>
+    <string name="shadertoy_fps_hint">A 30 fps megfelezi a GPU terhelését igényes shadereknél.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">A Shadertoy.com elutasította az API-kulcsot. Ellenőrizd: Beállítások › Vizualizáció.</string>
+    <string name="shadertoy_load_more">Továbbiak betöltése</string>
+    <string name="shadertoy_network_error">A Shadertoy.com most nem érhető el.</string>
+    <string name="shadertoy_no_builtin_presets">A Shadertoy-gyűjtemény önálló rendszerkönyvtár. Telepítsd, vagy tölts le shadereket a Shadertoy.com-ról a lejátszó vizualizáló paneljén.</string>
+    <string name="shadertoy_no_key">A Shadertoy.com-on való kereséshez API-kulcs kell: add meg itt: Beállítások › Vizualizáció.</string>
+    <string name="shadertoy_no_presets">Ebben a válogatásban nincs shader.</string>
+    <string name="shadertoy_no_results">Nem található shader.</string>
+    <string name="shadertoy_presets">Shaderek</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">A Shadertoy-programok minden képpontot külön számolnak. Az Auto azt a méretet választja, amelyben a shader folyamatosan fut; a kép a képernyőre méreteződik.</string>
+    <string name="shadertoy_results">Találatok</string>
+    <string name="shadertoy_search">Keresés a Shadertoy.com-on</string>
+    <string name="shadertoy_search_action">Keresés</string>
+    <string name="shadertoy_search_query">Keresőkifejezés (üres: minden shader)</string>
+    <string name="shadertoy_search_summary">Új shaderek keresése, letöltése és lejátszása</string>
+    <string name="shadertoy_sort">Rendezés</string>
+    <string name="shadertoy_sort_hot">Felkapott</string>
+    <string name="shadertoy_sort_love">Legkedveltebb</string>
+    <string name="shadertoy_sort_newest">Legújabb</string>
+    <string name="shadertoy_sort_popular">Népszerű</string>
+    <string name="shadertoy_source">Hangbemenet</string>
+    <string name="shadertoy_source_hint">Vizualizációhoz csak a zenére reagáló shaderek valók; a hang abból jön, ami éppen szól.</string>
+    <string name="shadertoy_source_microphone">Mikrofon</string>
+    <string name="shadertoy_source_music">Zene</string>
+    <string name="shadertoy_unsupported">Itt nem olvasható</string>
+    <string name="shadertoy_unsupported_3d">Cubemap- vagy 3D-textúrát igényel, nem támogatott</string>
+    <string name="shadertoy_unsupported_camera">Kamerát vagy videót igényel, nem támogatott</string>
+</resources>

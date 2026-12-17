@@ -63,9 +63,20 @@ class BuildLocalModulesTest(unittest.TestCase):
         bundles = self.build(self.args(apks))
         self.assertEqual([bundle.name for bundle in bundles], [
             "ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
-            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"])
+            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip",
+            "ambient-tv-modules-shadertoy-any-1.2.3.45-local.zip"])
+        # The Shadertoy presets: one ABI-independent asset package with its own catalog.
+        with zipfile.ZipFile(bundles[2]) as archive:
+            self.assertEqual(archive.namelist(), ["manifest.json", "manifest.json.sig", "shadertoy--any--baseline.zip"])
+            catalog = json.loads(archive.read("manifest.json"))
+            self.assertEqual(catalog["tag"], "modules-local-shadertoy-v7")
+            (self.root / "assets.zip").write_bytes(archive.read("shadertoy--any--baseline.zip"))
+        with zipfile.ZipFile(self.root / "assets.zip") as inner:
+            names = inner.namelist()
+        self.assertIn("assets/visualizer/shadertoy/presets.json", names)
+        self.assertTrue(all(name.startswith("assets/visualizer/shadertoy/") for name in names))
         manifests = set()
-        for bundle, abi in zip(bundles, ("arm64-v8a", "armeabi-v7a")):
+        for bundle, abi in zip(bundles[:2], ("arm64-v8a", "armeabi-v7a")):
             with zipfile.ZipFile(bundle) as archive:
                 names = archive.namelist()
                 self.assertEqual(names[:2], ["manifest.json", "manifest.json.sig"])
@@ -95,7 +106,9 @@ class BuildLocalModulesTest(unittest.TestCase):
         summary = json.loads((self.root / "out/ambient-tv-modules-1.2.3.45-local.json").read_text())
         self.assertEqual(summary["modules"], [{"module": "shaders", "tag": "modules-local-shaders-v7", "bundles": [
             "ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
-            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"]}])
+            "ambient-tv-modules-shaders-armeabi-v7a-1.2.3.45-local.zip"]},
+            {"module": "shadertoy", "tag": "modules-local-shadertoy-v7", "bundles": [
+                "ambient-tv-modules-shadertoy-any-1.2.3.45-local.zip"]}])
 
     def test_unaligned_abi_is_left_out(self):
         apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
@@ -103,7 +116,8 @@ class BuildLocalModulesTest(unittest.TestCase):
             archive.writestr("lib/armeabi-v7a/liblibrashader_capi.so",
                              shared_library(self.root, "liblibrashader_capi.so", page_size=4096))
         bundles = self.build(self.args(apks))
-        self.assertEqual([bundle.name for bundle in bundles], ["ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip"])
+        self.assertEqual([bundle.name for bundle in bundles], ["ambient-tv-modules-shaders-arm64-v8a-1.2.3.45-local.zip",
+                                                               "ambient-tv-modules-shadertoy-any-1.2.3.45-local.zip"])
         with zipfile.ZipFile(bundles[0]) as archive:
             catalog = json.loads(archive.read("manifest.json"))
         self.assertEqual([entry["abi"] for entry in catalog["modules"]], ["arm64-v8a"])

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Programas Shadertoy que reagem ao áudio: a coleção do complemento Shadertoy do Kodi e os shaders que você baixa do Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Vale para todos os players que mostram Shadertoy. No player, o painel do visualizador também escolhe shaders e pesquisa no Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">A pesquisa e os downloads usam a API do Shadertoy.com. Cada shader continua sob a licença do autor.</string>
+    <string name="shadertoy_api_key">Chave de API do Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Esta versão já contém uma chave de API do Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Pesquisar e baixar exigem uma chave de app em shadertoy.com/myapps (grátis, com conta Shadertoy). Só aparecem shaders que os autores compartilham como “Public + API”.</string>
+    <string name="shadertoy_api_key_remove">Remover chave</string>
+    <string name="shadertoy_api_key_set">Chave de API do Shadertoy (salva; digite outra para substituir)</string>
+    <string name="shadertoy_compile_failed">“%1$s” não roda neste dispositivo.</string>
+    <string name="shadertoy_delete">Excluir download</string>
+    <string name="shadertoy_download">Baixar</string>
+    <string name="shadertoy_downloaded">Baixado</string>
+    <string name="shadertoy_filter_downloaded">Baixados</string>
+    <string name="shadertoy_fps">Taxa de quadros</string>
+    <string name="shadertoy_fps_hint">30 fps reduzem pela metade a carga da GPU em shaders pesados.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">O Shadertoy.com recusou a chave de API. Confira em Configurações › Visualizador.</string>
+    <string name="shadertoy_load_more">Carregar mais</string>
+    <string name="shadertoy_network_error">O Shadertoy.com está inacessível no momento.</string>
+    <string name="shadertoy_no_builtin_presets">A coleção Shadertoy é uma biblioteca do sistema própria. Instale-a ou baixe shaders do Shadertoy.com no painel do visualizador do player.</string>
+    <string name="shadertoy_no_key">Pesquisar no Shadertoy.com exige uma chave de API: informe a sua em Configurações › Visualizador.</string>
+    <string name="shadertoy_no_presets">Nenhum shader nesta seleção.</string>
+    <string name="shadertoy_no_results">Nenhum shader encontrado.</string>
+    <string name="shadertoy_presets">Shaders</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Programas Shadertoy calculam cada pixel separadamente. Auto escolhe o tamanho em que o shader roda liso; a imagem é ajustada à tela.</string>
+    <string name="shadertoy_results">Resultados</string>
+    <string name="shadertoy_search">Pesquisar no Shadertoy.com</string>
+    <string name="shadertoy_search_action">Pesquisar</string>
+    <string name="shadertoy_search_query">Termo de pesquisa (vazio: todos os shaders)</string>
+    <string name="shadertoy_search_summary">Encontrar, baixar e reproduzir novos shaders</string>
+    <string name="shadertoy_sort">Ordem</string>
+    <string name="shadertoy_sort_hot">Em alta</string>
+    <string name="shadertoy_sort_love">Mais curtidos</string>
+    <string name="shadertoy_sort_newest">Mais recentes</string>
+    <string name="shadertoy_sort_popular">Populares</string>
+    <string name="shadertoy_source">Entrada de áudio</string>
+    <string name="shadertoy_source_hint">Para um visualizador servem só shaders que reagem à música; o áudio vem do que está tocando.</string>
+    <string name="shadertoy_source_microphone">Microfone</string>
+    <string name="shadertoy_source_music">Música</string>
+    <string name="shadertoy_unsupported">Não pode ser lido aqui</string>
+    <string name="shadertoy_unsupported_3d">Precisa de texturas cubemap ou 3D, sem suporte</string>
+    <string name="shadertoy_unsupported_camera">Precisa de câmera ou vídeo, sem suporte</string>
+</resources>
