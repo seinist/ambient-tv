@@ -272,7 +272,8 @@ class HomeViewModel @Inject constructor(
     /** My Media's own overview: rows from the local library like a media server's page. */
     private var myMediaOnly = false
     /** A system's own overview (Plex, Jellyfin, Emby or My Media) instead of the app home. */
-    private val systemOnly: Boolean get() = systemOnly || myMediaOnly
+    private val overviewProvider: String? get() = homeOverviewProvider(plexOnly, jellyfinOnly, embyOnly, myMediaOnly)
+    private val systemOnly: Boolean get() = overviewProvider != null
     private var hasEntered = false
     private val _overviewViewMode = MutableStateFlow(HomeRowDefinition.DISPLAY_POSTER)
     /** Poster, landscape or list for the open system overview. Unused on the app home screen. */
@@ -984,6 +985,10 @@ class HomeViewModel @Inject constructor(
         jellyfinCollectionJob = null
         embyCollectionJob?.cancel()
         embyCollectionJob = null
+        if (!sameContext) {
+            myMediaRowsJob?.cancel()
+            myMediaRowsJob = null
+        }
         this.plexOnly = plexOnly
         this.jellyfinOnly = jellyfinOnly
         this.embyOnly = embyOnly
@@ -2988,30 +2993,15 @@ class HomeViewModel @Inject constructor(
     }
 
     fun setOverviewViewMode(mode: String) {
-        if (systemOverviewPageMode() == null || mode !in com.ambient.tv.data.local.OVERVIEW_VIEW_MODES) return
-        val system = when {
-            plexOnly -> HomeRowDefinition.SYSTEM_PLEX
-            jellyfinOnly -> HomeRowDefinition.SYSTEM_JELLYFIN
-            myMediaOnly -> HomeRowDefinition.SYSTEM_MY_MEDIA
-            else -> HomeRowDefinition.SYSTEM_EMBY
-        }
-        if (mode == appPreferences.overviewViewMode(system)) return
+        val system = overviewProvider ?: return
+        if (mode !in com.ambient.tv.data.local.OVERVIEW_VIEW_MODES || mode == appPreferences.overviewViewMode(system)) return
         appPreferences.setOverviewViewMode(system, mode)
         _overviewViewMode.value = mode
         (_uiState.value as? HomeUiState.Loaded)?.let { publishRows(it.retainedRows) }
     }
 
     /** Null away from a system overview, so the app home keeps each row's own display mode. */
-    private fun systemOverviewPageMode(): String? {
-        val system = when {
-            plexOnly -> HomeRowDefinition.SYSTEM_PLEX
-            jellyfinOnly -> HomeRowDefinition.SYSTEM_JELLYFIN
-            embyOnly -> HomeRowDefinition.SYSTEM_EMBY
-            myMediaOnly -> HomeRowDefinition.SYSTEM_MY_MEDIA
-            else -> return null
-        }
-        return appPreferences.overviewViewMode(system)
-    }
+    private fun systemOverviewPageMode(): String? = overviewProvider?.let(appPreferences::overviewViewMode)
 
     /** The Home editor's "Continue watching · all systems" row, when enabled (not on a system's own page). */
     private fun allContinueRow(): HomeRowDefinition? =
@@ -3505,10 +3495,7 @@ class HomeViewModel @Inject constructor(
 
     private fun configuredRow(system: String, contentKey: String): HomeRowDefinition? {
         if (!homeSystemActive(system)) return null
-        val ownPage = (plexOnly && system == HomeRowDefinition.SYSTEM_PLEX) ||
-            (jellyfinOnly && system == HomeRowDefinition.SYSTEM_JELLYFIN) ||
-            (embyOnly && system == HomeRowDefinition.SYSTEM_EMBY) ||
-            (myMediaOnly && system == HomeRowDefinition.SYSTEM_MY_MEDIA)
+        val ownPage = system == overviewProvider
         // A system's own page shows every kind of row unless it was switched off for that system.
         if (ownPage && "$system.${homeRowType(contentKey)}" in appPreferences.systemHomeHiddenRows) return null
         val configured = appPreferences.homeRows.firstOrNull {
