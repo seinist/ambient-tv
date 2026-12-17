@@ -108,6 +108,9 @@ fun XScreen(
     val shownItems = if (stale) emptyList() else state.items
     com.ambient.tv.ui.common.BrowseFocusHoldEntry(pending)
     com.ambient.tv.ui.common.BrowseFocusInitialTarget(shownItems.firstOrNull()?.ratingKey)
+    // Back from a post, the player or an account page: the opened card again (scrolled into view), not the chips.
+    val focusKeys = remember(shownItems) { shownItems.map { it.ratingKey } }
+    com.ambient.tv.ui.common.RegisterBrowseFocusGrid(gridState, if (pending) emptyList() else focusKeys)
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(),
