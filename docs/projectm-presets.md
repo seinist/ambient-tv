@@ -8,9 +8,11 @@ load or compile on OpenGL ES, a few draw nothing, and some cost many times the t
 
 `native/ambientprojectm/preset-policy/<pack>.tsv` lists, per preset of the pinned pack revision:
 
-- `exclude`: left out of the APK. It failed to load or compile on GLES (`failed`, `glerror`),
-  crashed or hung the renderer (`crash<signal>`, `hang`), or still drew nothing after six seconds
-  of music (`blank`).
+- `exclude`: left out of the APK because it cannot load on any device: its equations do not
+  compile in projectm-eval (`failed`), or it crashed or hung the renderer (`crash<signal>`,
+  `hang`). Driver-specific results exclude nothing: a shader Mesa rejects (`shadererror`) or a
+  preset that stays dark on llvmpipe may well work on a TV's GPU (a dark llvmpipe preset showed
+  an image on Mesa's softpipe).
 - `heavy`: frame time at least twice the pack's median. The preset stays in the APK and in
   the browser; the automatic rotation skips it while the visualizer runs constrained (24 fps
   saver, economy quality, or the adaptive resolution has stepped down; `ProjectMBrowser.constrained`).
@@ -36,14 +38,9 @@ deterministic beat. llvmpipe runs the GPU work on the CPU, so the times rank pre
 not a TV's frame times.
 
 ```bash
-# Build projectM with the patches (see scripts/test_projectm_classic_composite.sh), then:
-g++ -O2 -std=c++17 -I <src>/src/api/include -I <build>/src/api/include \
-    native/ambientprojectm/tests/preset_audit.cpp -o preset_audit <build>/**/*.a -lEGL -lGLESv2
-python3 scripts/projectm_preset_audit.py ./preset_audit <pack-checkout> <texture-pack>/textures audit.tsv
-# Presets still dark after the short render, again for six seconds:
-python3 scripts/projectm_preset_audit.py ./preset_audit <pack-checkout> <texture-pack>/textures long.tsv \
-    --size 160x90 --frames 360 --only <dark-list>
-python3 scripts/projectm_preset_policy.py classify --audit audit.tsv --long-audit long.tsv \
+bash scripts/build_projectm_audit.sh /tmp/pm          # preset_audit and preset_render_hash
+python3 scripts/projectm_preset_audit.py /tmp/pm/preset_audit <pack-checkout> <texture-pack>/textures audit.tsv
+python3 scripts/projectm_preset_policy.py classify --audit audit.tsv \
     --pack cream --commit <PROJECTM_PRESETS_CREAM_COMMIT> --out native/ambientprojectm/preset-policy/cream.tsv
 ```
 

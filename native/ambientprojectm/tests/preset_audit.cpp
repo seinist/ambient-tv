@@ -5,6 +5,7 @@
 //
 // usage: projectm_preset_audit <preset-root> <texture-dir> <list> <out.tsv> [width height frames]
 // Output (one line per preset, flushed): path, status, load_ms, frame_ms, p90_ms, luma, spread, max luma
+// (needs the failure names of scripts/build_projectm_audit.sh to tell "failed" from "shadererror")
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <projectM-4/projectM.h>
@@ -21,8 +22,15 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 
-bool g_failed = false;
-void onFailed(const char*, const char*, void*) { g_failed = true; }
+// "failed": preset code (equations) does not compile in projectm-eval, the same on every device.
+// "shadererror": a shader failed on this driver only (Mesa); a TV's driver may accept it.
+std::string g_failure;
+void onFailed(const char*, const char* message, void*) {
+    std::string text = message ? message : "";
+    g_failure = text.rfind("shader:", 0) == 0 ? "shadererror" : "failed";
+    for (char& c : text) if (c == '\n' || c == '\t') c = ' ';
+    std::cerr << "FAILED " << text.substr(0, 400) << std::endl;
+}
 
 double ms(Clock::time_point a, Clock::time_point b) {
     return std::chrono::duration<double, std::milli>(b - a).count();
@@ -94,7 +102,7 @@ int main(int argc, char** argv) {
         const char* paths[] = {textures.c_str()};
         projectm_set_texture_search_paths(pm, paths, 1);
         projectm_set_preset_switch_failed_event_callback(pm, onFailed, nullptr);
-        g_failed = false;
+        g_failure.clear();
         const std::string data = readFile(root + "/" + name);
         // Announce the preset first: if it crashes the process, the driver knows which one.
         std::cerr << "AUDIT " << name << std::endl;
@@ -132,7 +140,7 @@ int main(int argc, char** argv) {
         avg = times.empty() ? 0 : avg / times.size();
         const double p90 = times.empty() ? 0 : times[std::min(times.size() - 1, times.size() * 9 / 10)];
         const GLenum error = glGetError();
-        const char* status = g_failed ? "failed" : error != GL_NO_ERROR ? "glerror" : "ok";
+        const char* status = !g_failure.empty() ? g_failure.c_str() : error != GL_NO_ERROR ? "glerror" : "ok";
         char line[192];
         std::snprintf(line, sizeof line, "\t%s\t%.1f\t%.2f\t%.2f\t%.1f\t%.1f\t%.0f\n", status, loadMs, avg, p90, mean, spread, brightest);
         out << name << line << std::flush;

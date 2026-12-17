@@ -15,23 +15,15 @@ def row(status="ok", frame=10.0, luma=40.0, spread=20.0, brightest=255.0):
 
 
 class ClassifyTests(unittest.TestCase):
-    def test_failures_crashes_hangs_and_blank_presets_are_left_out(self):
+    def test_only_failures_that_happen_on_every_device_are_left_out(self):
         audit = {"a.milk": row(), "b.milk": row(), "c.milk": row(),
-                 "failed.milk": row("failed"), "gl.milk": row("glerror"), "crash.milk": row("crash11"),
-                 "hang.milk": row("hang"), "dark.milk": row(luma=0.0, spread=0.0),
-                 "slow-start.milk": row(luma=0.0, spread=0.0), "heavy.milk": row(frame=40.0)}
-        long = {"dark.milk": row(luma=0.5, spread=0.4, brightest=3.0), "slow-start.milk": row(luma=30.0, spread=12.0),
-                "lasers.milk": row(luma=0.8, spread=1.5, brightest=240.0)}
-        audit["lasers.milk"] = row(luma=0.1, spread=0.5)
-        result, median = policy.classify(audit, long)
+                 "failed.milk": row("failed"), "mesa-shader.milk": row("shadererror"), "gl.milk": row("glerror"),
+                 "crash.milk": row("crash11"), "hang.milk": row("hang"), "dark.milk": row(luma=0.0, spread=0.0, brightest=0.0),
+                 "heavy.milk": row(frame=40.0), "slow.milk": row(frame=19.9)}
+        result, median = policy.classify(audit)
         self.assertEqual(10.0, median)
-        self.assertEqual({"failed.milk": ("exclude", "failed"), "gl.milk": ("exclude", "glerror"),
-                          "crash.milk": ("exclude", "crash11"), "hang.milk": ("exclude", "hang"),
-                          "dark.milk": ("exclude", "blank"), "heavy.milk": ("heavy", "4.0x")}, result)
-
-    def test_a_short_dark_render_alone_never_excludes(self):
-        result, _ = policy.classify({"a.milk": row(), "dark.milk": row(luma=0.0, spread=0.0)})
-        self.assertEqual({}, result)
+        self.assertEqual({"failed.milk": ("exclude", "failed"), "crash.milk": ("exclude", "crash11"),
+                          "hang.milk": ("exclude", "hang"), "heavy.milk": ("heavy", "4.0x")}, result)
 
 
 class ApplyTests(unittest.TestCase):

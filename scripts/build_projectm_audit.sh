@@ -36,6 +36,14 @@ edit("TimeKeeper.cpp", "    auto currentTime = std::chrono::high_resolution_cloc
      "    double currentFrameTime = ++m_ambientFrames / 60.0;")
 edit("MilkdropPreset/PresetState.cpp", "std::mt19937 randomGenerator(randomDevice());", "std::mt19937 randomGenerator(12345u);")
 edit("Renderer/TextureManager.cpp", "std::default_random_engine rndEngine(rndDevice());", "std::default_random_engine rndEngine(12345u);")
+# Name the failure: projectM's exceptions keep their message outside what().
+edit("ProjectM.cpp", "        PresetSwitchFailedEvent(\"\", ex.what());",
+     "        std::string reason = ex.what();\n"
+     "        if (auto* e = dynamic_cast<const Renderer::ShaderException*>(&ex)) reason = \"shader: \" + e->message();\n"
+     "        else if (auto* e = dynamic_cast<const MilkdropPreset::MilkdropCompileException*>(&ex)) reason = \"code: \" + e->message();\n"
+     "        else if (auto* e = dynamic_cast<const MilkdropPreset::MilkdropPresetLoadException*>(&ex)) reason = \"load: \" + e->message();\n"
+     "        PresetSwitchFailedEvent(\"\", reason);")
+edit("ProjectM.cpp", "namespace libprojectM {", "#include \"MilkdropPreset/MilkdropPresetExceptions.hpp\"\n#include \"Renderer/Shader.hpp\"\n\nnamespace libprojectM {")
 edit("Renderer/MilkdropNoise.cpp", "static_cast<uint32_t>(std::chrono::system_clock::now().time_since_epoch().count())", "12345u", count=2)
 PY
 cmake -S "$src" -B "$work/projectm-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \

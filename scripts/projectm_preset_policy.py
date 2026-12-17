@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Android preset policy for the bundled MilkDrop pack, from the measured audit.
 
-classify  audit TSVs (scripts/projectm_preset_audit.py) -> policy TSV (committed under
+classify  audit TSV (scripts/projectm_preset_audit.py) -> policy TSV (committed under
           native/ambientprojectm/preset-policy/<pack>.tsv): presets to leave out of the APK
-          (fail to load or compile on GLES, crash or hang the renderer, draw nothing) and presets
-          far above the pack's typical frame cost ("heavy": the rotation skips them while the
-          visualizer runs constrained, see ProjectMBrowser.constrained).
+          because they can never load anywhere (their equations do not compile in projectm-eval,
+          or they crash or hang the renderer) and presets far above the pack's typical frame cost
+          ("heavy": the rotation skips them while the visualizer runs constrained, see
+          ProjectMBrowser.constrained). Driver-specific results (a shader Mesa rejects, a preset
+          that stays dark on llvmpipe) exclude nothing: a TV's driver may show them.
 apply     policy + preset checkout -> app assets: presets/<pack>/..., index.txt, heavy.txt
           (used by scripts/build_projectm_android.sh). Presets listed in <pack>-optimized.txt are
           bundled in the form scripts/projectm_preset_optimizer.py gives them: that list holds only
@@ -41,10 +43,8 @@ def read_optimized(path):
 
 # A preset is heavy from this multiple of the pack's median frame time on the audit renderer.
 HEAVY_FACTOR = 2.0
-# Brightest luma (0-255) under which a long render counts as drawing nothing: thin lines on
-# black (lasers) keep a low mean but bright pixels.
-BLANK_MAX_LUMA = 8.0
-EXCLUDE_STATUSES = {"failed", "glerror", "hang"}
+# Device-independent failures only ("failed" = preset code that projectm-eval cannot compile).
+EXCLUDE_STATUSES = {"failed", "hang"}
 
 
 def read_audit(path):
@@ -59,9 +59,8 @@ def read_audit(path):
     return rows
 
 
-def classify(audit, long_audit=None):
+def classify(audit):
     """{preset: (verdict, reason)} for every preset that is not plain "keep"."""
-    long_audit = long_audit or {}
     ok = [row["frame"] for row in audit.values() if row["status"] == "ok"]
     if not ok:
         raise ValueError("No successful audit rows")
@@ -71,12 +70,7 @@ def classify(audit, long_audit=None):
         status = row["status"]
         if status in EXCLUDE_STATUSES or status.startswith("crash"):
             policy[name] = ("exclude", status)
-            continue
-        # A short render is often still dark: only a long one decides "draws nothing".
-        long = long_audit.get(name)
-        if long is not None and long["status"] == "ok" and long["max"] < BLANK_MAX_LUMA:
-            policy[name] = ("exclude", "blank")
-        elif row["frame"] >= HEAVY_FACTOR * median:
+        elif status == "ok" and row["frame"] >= HEAVY_FACTOR * median:
             policy[name] = ("heavy", f"{row['frame'] / median:.1f}x")
     return policy, median
 
@@ -163,7 +157,6 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     make = sub.add_parser("classify")
     make.add_argument("--audit", required=True)
-    make.add_argument("--long-audit")
     make.add_argument("--pack", required=True)
     make.add_argument("--commit", required=True)
     make.add_argument("--out", required=True)
@@ -191,7 +184,7 @@ def main():
         return
     if args.action == "classify":
         audit = read_audit(args.audit)
-        policy, median = classify(audit, read_audit(args.long_audit) if args.long_audit else None)
+        policy, median = classify(audit)
         excluded = sum(verdict == "exclude" for verdict, _ in policy.values())
         heavy = sum(verdict == "heavy" for verdict, _ in policy.values())
         write_policy(args.out, policy, [
