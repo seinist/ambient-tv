@@ -86,7 +86,20 @@ class KodiImportViewModel @Inject constructor(
     val state: StateFlow<KodiImportState> = mutable.asStateFlow()
     private var job: Job? = null
     private var backup: KodiBackup? = null
-    private var pickedSource: FileSource? = null
+    private var stageDir: java.io.File? = null
+
+    private fun releaseBackup() {
+        val opened = backup
+        val stage = stageDir
+        backup = null
+        stageDir = null
+        if (opened != null || stage != null) {
+            Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable {
+                runCatching { opened?.close() }
+                stage?.deleteRecursively()
+            })
+        }
+    }
 
     fun start() = mutable.update { it.copy(step = KodiStep.PICK, sources = files.sources(), error = null) }
 
@@ -97,7 +110,10 @@ class KodiImportViewModel @Inject constructor(
                 if (state.pickPath.size > 1) { val path = state.pickPath.dropLast(1); mutable.update { it.copy(pickPath = path) }; browse(state.pickSource, path.last().first) }
                 else mutable.update { it.copy(pickSource = null, pickPath = emptyList(), pickFolders = emptyList(), candidates = emptyList()) }
             } else mutable.update { it.copy(step = KodiStep.INFO) }
-            KodiStep.SUMMARY -> mutable.update { it.copy(step = KodiStep.PICK, analysis = null) }
+            KodiStep.SUMMARY -> {
+                releaseBackup()
+                mutable.update { it.copy(step = KodiStep.PICK, analysis = null, roots = emptyList(), useCredentials = false) }
+            }
             KodiStep.MAPPING -> mutable.update { it.copy(step = KodiStep.SUMMARY) }
             KodiStep.OPTIONS -> mutable.update { it.copy(step = KodiStep.MAPPING) }
             KodiStep.ANALYZING, KodiStep.IMPORTING -> return true
@@ -152,21 +168,27 @@ class KodiImportViewModel @Inject constructor(
 
     fun choose(candidate: KodiBackupAnalyzer.Candidate) {
         val source = mutable.value.pickSource ?: return
-        pickedSource = source
         job?.cancel()
         job = viewModelScope.launch {
             mutable.update { it.copy(step = KodiStep.ANALYZING, error = null) }
+            releaseBackup()
+            var opened: KodiBackup? = null
+            var staged: java.io.File? = null
             try {
-                backup?.close()
-                // Copying, opening and reading Kodi's databases happens off the main thread.
-                val opened = withContext(Dispatchers.IO) { analyzer.open(source, candidate) }
-                backup = opened
-                val analysis = withContext(Dispatchers.IO) { analyzer.analyse(opened) }
+                val analysis = withContext(Dispatchers.IO) {
+                    val archive = analyzer.open(source, candidate)
+                    opened = archive
+                    analyzer.analyse(archive).also { staged = it.stageDir }
+                }
                 showAnalysis(analysis)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                timber.log.Timber.tag("mymedia").w(error, "Kodi backup not readable")
+                backup = opened
+                stageDir = staged
+            } catch (error: Throwable) {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                    runCatching { opened?.close() }
+                    staged?.deleteRecursively()
+                }
+                if (error is CancellationException || error !is Exception) throw error
                 mutable.update { it.copy(step = KodiStep.PICK, error = context.getString(R.string.kodi_error_unreadable)) }
             }
         }
@@ -174,10 +196,11 @@ class KodiImportViewModel @Inject constructor(
 
     fun chooseProfile(profileId: Int) {
         val opened = backup ?: return
+        val stage = stageDir ?: return
         job?.cancel()
         job = viewModelScope.launch {
             mutable.update { it.copy(step = KodiStep.ANALYZING) }
-            runCatching { withContext(Dispatchers.IO) { analyzer.analyse(opened, profileId) } }
+            runCatching { withContext(Dispatchers.IO) { analyzer.analyseStaged(opened, stage, profileId) } }
                 .onSuccess { showAnalysis(it) }
                 .onFailure { error -> if (error is CancellationException) throw error; mutable.update { it.copy(step = KodiStep.SUMMARY, error = context.getString(R.string.kodi_error_unreadable)) } }
         }
@@ -187,6 +210,7 @@ class KodiImportViewModel @Inject constructor(
         val rows = withContext(Dispatchers.IO) { rootRows(analysis) }
         val libraryExists = libraries.libraries().isNotEmpty()
         mutable.update { it.copy(step = KodiStep.SUMMARY, analysis = analysis, roots = rows, libraryExists = libraryExists,
+            options = KodiVideoImporter.Options(), useCredentials = false, error = null,
             importMusic = analysis.musicDb != null && !analysis.problems.contains(KodiBackupAnalyzer.Problem.MYSQL_MUSIC),
             importGames = analysis.hasSaveFiles || analysis.hasSavestates || analysis.sources.any { s -> s.section == "games" }) }
     }
@@ -358,15 +382,12 @@ class KodiImportViewModel @Inject constructor(
     /** Back to the info page; the opened backup and its staged copies are released. */
     fun reset() {
         job?.cancel()
-        backup?.close()
-        backup = null
-        mutable.value.analysis?.stageDir?.deleteRecursively()
+        releaseBackup()
         mutable.value = KodiImportState(sources = files.sources())
     }
 
     override fun onCleared() {
-        backup?.close()
-        mutable.value.analysis?.stageDir?.deleteRecursively()
+        releaseBackup()
         super.onCleared()
     }
 }

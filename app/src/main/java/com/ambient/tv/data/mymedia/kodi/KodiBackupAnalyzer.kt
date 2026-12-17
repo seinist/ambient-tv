@@ -89,10 +89,18 @@ class KodiBackupAnalyzer @Inject constructor(
         KodiBackup.Form.ADDON_ZIP -> {
             access.prepare(source)
             val zip = runInterruptible(Dispatchers.IO) { SeekableZip.open(access.open(source, candidate.path)) }
-            val manifestEntry = zip.entries.firstOrNull { it.name.substringAfter('/').equals("xbmcbackup.val", ignoreCase = true) }
-            val manifest = manifestEntry?.let { entry -> runInterruptible(Dispatchers.IO) { zip.open(entry).use { String(it.readBytes(), Charsets.UTF_8) } } }
-            val (mappings, build) = manifest?.let(KodiBackup::manifestMappings) ?: (KodiBackup.ADDON_DEFAULT to null)
-            KodiBackup.Zip(zip, candidate.label, build, mappings)
+            try {
+                val manifestEntry = zip.entries.firstOrNull { it.name.substringAfter('/').equals("xbmcbackup.val", ignoreCase = true) }
+                val manifest = manifestEntry?.let { entry ->
+                    require(entry.size in 0..1_048_576L) { "Kodi manifest too large" }
+                    runInterruptible(Dispatchers.IO) { zip.open(entry).use { String(it.readBytes(), Charsets.UTF_8) } }
+                }
+                val (mappings, build) = manifest?.let(KodiBackup::manifestMappings) ?: (KodiBackup.ADDON_DEFAULT to null)
+                KodiBackup.Zip(zip, candidate.label, build, mappings)
+            } catch (error: Throwable) {
+                zip.close()
+                throw error
+            }
         }
         KodiBackup.Form.RAW -> KodiBackup.Folder(access, source, candidate.path, KodiBackup.Form.RAW, candidate.label, null,
             KodiBackup.rawMappings(candidate.rootIsUserdata))
@@ -108,18 +116,28 @@ class KodiBackupAnalyzer @Inject constructor(
      * (master when null). Never writes to the backup.
      */
     suspend fun analyse(backup: KodiBackup, profileId: Int? = null): Analysis {
-        val stage = File(context.cacheDir, "kodi-import").apply { deleteRecursively(); mkdirs() }
-        backup.extract(stage, ::isStaged, maxBytes = MAX_DB_BYTES)
-        return withContext(Dispatchers.IO) { analyseStaged(backup, stage, profileId) }
+        val stage = File(context.cacheDir, "kodi-import-${java.util.UUID.randomUUID()}")
+        check(stage.mkdirs())
+        try {
+            backup.extract(stage, ::isStaged, maxBytes = MAX_DB_BYTES)
+            return withContext(Dispatchers.IO) { analyseStaged(backup, stage, profileId) }
+        } catch (error: Throwable) {
+            stage.deleteRecursively()
+            throw error
+        }
     }
 
     internal fun analyseStaged(backup: KodiBackup, stage: File, profileId: Int?): Analysis {
         fun file(home: String) = File(stage, home).takeIf(File::isFile) ?: findIgnoringCase(stage, home)
-        fun text(home: String) = file(home)?.readText()
+        fun text(home: String) = file(home)?.let {
+            require(it.length() <= 4L * 1024 * 1024) { "Kodi XML too large" }
+            it.readText()
+        }
         val masterAdvanced = text("userdata/advancedsettings.xml")?.let { KodiConfigReader.advanced(it) } ?: KodiConfigReader.AdvancedSettings()
         val profiles = text("userdata/profiles.xml")?.let { KodiConfigReader.profiles(it) }.orEmpty()
             .ifEmpty { listOf(KodiConfigReader.Profile(0, "Master user", "special://masterprofile/", hasDatabases = true, hasSources = true)) }
         val profile = profiles.firstOrNull { it.id == profileId } ?: profiles.firstOrNull { it.master } ?: profiles.first()
+        require(profile.master || KodiPaths.safeRelative(profile.userdataFolder)) { "Invalid profile folder" }
         val profileHome = if (profile.master) "userdata" else "userdata/${profile.userdataFolder}"
         val advanced = (if (!profile.master) text("$profileHome/advancedsettings.xml")?.let { KodiConfigReader.advanced(it) } else null) ?: masterAdvanced
         val sources = text(if (!profile.master && profile.hasSources) "$profileHome/sources.xml" else "userdata/sources.xml")

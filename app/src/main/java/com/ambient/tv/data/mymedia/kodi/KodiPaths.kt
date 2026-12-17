@@ -37,6 +37,9 @@ object KodiPaths {
     val UNSUPPORTED_SCHEMES = setOf("plugin", "upnp", "rar", "zip", "archive", "apk", "xbt", "udf", "iso9660", "bluray",
         "videodb", "musicdb", "library", "sources", "pvr", "http", "https", "ftp", "ftps", "addons", "image")
 
+    fun safeRelative(path: String): Boolean = path.isNotBlank() && !path.startsWith('/') &&
+        '\\' !in path && path.none { it.code < 32 } && path.split('/').none { it == "." || it == ".." }
+
     /** Removes Kodi's protocol options (`|user-agent=…`). */
     fun stripOptions(path: String): String = path.substringBefore('|')
 

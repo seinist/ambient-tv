@@ -39,9 +39,7 @@ sealed class KodiBackup {
     internal abstract val mappings: List<Pair<String, String>>
 
     /** Whether anything of [homePrefix] ("userdata/Thumbnails/") is in the backup. */
-    fun contains(homePrefix: String): Boolean = mappings.any { (home, _) ->
-        home.lowercase(Locale.ROOT).startsWith(homePrefix.lowercase(Locale.ROOT)) || homePrefix.lowercase(Locale.ROOT).startsWith(home.lowercase(Locale.ROOT))
-    }
+    abstract fun contains(homePrefix: String): Boolean
 
     /** Copies the files [wanted] picks (by home-relative path) into [target], keeping that path. */
     abstract suspend fun extract(target: File, wanted: (String) -> Boolean, maxBytes: Long = Long.MAX_VALUE): List<String>
@@ -81,13 +79,16 @@ sealed class KodiBackup {
         override val kodiBuild: String?,
         override val mappings: List<Pair<String, String>>,
     ) : KodiBackup() {
+        private val folders = mutableSetOf<String>()
+        override fun contains(homePrefix: String) = homePrefix.trimEnd('/').lowercase(Locale.ROOT) in folders
+
         override suspend fun extract(target: File, wanted: (String) -> Boolean, maxBytes: Long): List<String> {
             val out = mutableListOf<String>()
             walk { home, entry ->
                 if (!wanted(home)) return@walk
                 require(entry.size <= maxBytes) { "File too large: ${entry.name}" }
                 val file = inside(target, home).apply { parentFile?.mkdirs() }
-                copy(entry.path, file)
+                copy(entry.path, file, maxBytes)
                 out += home
             }
             return out
@@ -103,6 +104,7 @@ sealed class KodiBackup {
 
         /** Reads one file by its home-relative path without listing its folder; null when absent. */
         override suspend fun readOne(homePath: String, maxBytes: Int): ByteArray? {
+            if (!KodiPaths.safeRelative(homePath)) return null
             val (home, folder) = mappings.filter { (home, _) -> homePath.lowercase(Locale.ROOT).startsWith(home.lowercase(Locale.ROOT)) }
                 .maxByOrNull { it.first.length } ?: return null
             val relative = homePath.substring(home.length).trimStart('/')
@@ -122,6 +124,7 @@ sealed class KodiBackup {
                 while (queue.isNotEmpty()) {
                     currentCoroutineContext().ensureActive()
                     val (path, homePath) = queue.removeFirst()
+                    folders += homePath.lowercase(Locale.ROOT)
                     val listing = try { access.list(source, path, 50_000) { true } } catch (error: CancellationException) { throw error } catch (_: Exception) { continue }
                     for (entry in listing.entries) {
                         val childHome = if (homePath.isEmpty()) entry.name else "$homePath/${entry.name}"
@@ -154,8 +157,22 @@ sealed class KodiBackup {
             current
         }
 
-        private suspend fun copy(path: String, target: File) = runInterruptible(Dispatchers.IO) {
-            access.open(source, path).use { media -> media.asStream().use { input -> target.outputStream().use { input.copyTo(it, 256 * 1024) } } }
+        private suspend fun copy(path: String, target: File, maxBytes: Long) = runInterruptible(Dispatchers.IO) {
+            access.open(source, path).use { media ->
+                val input = media.asStream()
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= maxBytes) { "Kodi file too large" }
+                        output.write(buffer, 0, count)
+                    }
+                    require(media.size < 0 || total == media.size) { "Incomplete Kodi file" }
+                }
+            }
         }
     }
 
@@ -170,6 +187,7 @@ sealed class KodiBackup {
         override val mappings: List<Pair<String, String>>,
     ) : KodiBackup() {
         override val form = Form.ADDON_ZIP
+        override fun contains(homePrefix: String) = entries.keys.any { it.startsWith(homePrefix, ignoreCase = true) }
 
         /** Home-relative path → entry. */
         private val entries: Map<String, SeekableZip.Entry> by lazy {
@@ -243,6 +261,7 @@ sealed class KodiBackup {
                 val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
                 val special = o["path"]?.jsonPrimitive?.content ?: return@mapNotNull null
                 val home = KodiPaths.specialRelative(special.trimEnd('/') + "/") ?: return@mapNotNull null
+                if (!KodiPaths.safeRelative(name.trim('/')) || (home.isNotEmpty() && !KodiPaths.safeRelative(home))) return@mapNotNull null
                 home to name.trim('/') + "/"
             }
             (dirs.ifEmpty { ADDON_DEFAULT }) to build
@@ -276,4 +295,3 @@ internal fun SeekableMedia.asStream(): InputStream = object : InputStream() {
     }
     override fun close() = Unit
 }
-

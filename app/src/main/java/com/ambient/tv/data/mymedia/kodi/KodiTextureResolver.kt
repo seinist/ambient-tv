@@ -23,7 +23,7 @@ class KodiTextureResolver(texturesDb: File?) : java.io.Closeable {
             }.getOrNull()
         }
         val computed = KodiCrc.cacheName(artUrl)
-        return listOfNotNull(cached?.replace('\\', '/')) + listOf("$computed.jpg", "$computed.png")
+        return listOfNotNull(cached?.replace('\\', '/')?.takeIf(KodiPaths::safeRelative)) + listOf("$computed.jpg", "$computed.png")
     }
 
     override fun close() { db?.close() }

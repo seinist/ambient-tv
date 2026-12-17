@@ -61,6 +61,23 @@ class KodiImportParsingTest {
         assertTrue(zip.open(zip.entries.first { it.name.endsWith("big.bin") }).readBytes().contentEquals(big))
     }
 
+    @Test fun rejectsIncompleteOrCorruptZipData() {
+        val bytes = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("data")); zip.write("payload".toByteArray()); zip.closeEntry()
+            }
+        }.toByteArray()
+        SeekableZip.open(ByteMedia(bytes)).use { zip ->
+            val entry = zip.entries.single()
+            for (bad in listOf(entry.copy(size = 6), entry.copy(size = 8), entry.copy(crc = 1))) {
+                val failure = runCatching { zip.open(bad).use { it.readBytes() } }.exceptionOrNull()
+                assertTrue(failure is java.io.IOException)
+            }
+        }
+        assertTrue(!KodiPaths.safeRelative("profiles/../other"))
+        assertTrue(KodiPaths.safeRelative("profiles/Family/"))
+    }
+
     @Test fun readsSavestatesAndSkipsEverythingElse() {
         val memory = ByteArray(1000) { (it % 251).toByte() }
         val bytes = savestate(memory, "Mario.sfc", "game.libretro.snes9x", type = 2)
