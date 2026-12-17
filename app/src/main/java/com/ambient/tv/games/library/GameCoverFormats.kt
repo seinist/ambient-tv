@@ -28,7 +28,7 @@ object GameCoverFormats {
         "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
         "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
         "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
-        "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd",
+        "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
     )
 
     private val neutralComputers = setOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")
@@ -74,6 +74,8 @@ object GameCoverFormats {
             "doom", "quake", "quake2", "intellivision", "jaguar", "vectrex", "odyssey2", "colecovision" -> PORTRAIT
             // Arcade thumbnails are flyers; DOS and Amiga releases are big boxes.
             "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd" -> PORTRAIT
+            // Fantasy-console carts are screenshots and labels, not boxes.
+            "tic80", "pico8", "wasm4" -> 1f
             "pokemini" -> HANDHELD_BOX
             "psx", "dreamcast", "3do", "jaguarcd" -> DISC_CASE
             "saturn" -> if (location == Region.JAPAN) DISC_CASE else PORTRAIT

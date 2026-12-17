@@ -80,6 +80,9 @@ internal object GameNameDatabases {
         "pcfx" to listOf(REDUMP + "NEC - PC-FX"),
         "neogeo" to listOf("dat/SNK - Neo Geo"),
         "neogeocd" to listOf(REDUMP + "SNK - Neo Geo CD"),
+        "tic80" to listOf("dat/TIC-80"),
+        "pico8" to listOf("dat/PICO-8"),
+        "wasm4" to listOf("dat/WASM-4"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

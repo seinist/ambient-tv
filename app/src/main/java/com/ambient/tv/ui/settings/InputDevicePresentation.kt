@@ -76,7 +76,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
-    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd",
+    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
 )
 
 /**
@@ -226,6 +226,9 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "pcfx" -> "PC-FX"
         "neogeo" -> "Neo Geo"
         "neogeocd" -> "Neo Geo CD"
+        "tic80" -> "TIC-80"
+        "pico8" -> "PICO-8"
+        "wasm4" -> "WASM-4"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
     return when (systemId) {
@@ -511,6 +514,10 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         // Geolith and NeoCD: the Neo Geo A/B/C/D layout on the RetroPad face buttons.
         "neogeo", "neogeocd" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
             fourFace(a = "B", b = "A", x = "D", y = "C") + startSelect("Start", "Select"))
+        // Fantasy consoles name their own buttons; these are the cores' RetroPad bindings.
+        "tic80" -> InputArtwork(title, InputArtworkShape.PAD, direction() + fourFace(a = "B", b = "A", x = "Y", y = "X"))
+        "pico8" -> InputArtwork(title, InputArtworkShape.HANDHELD, direction() + retroPair(left = "X", right = "O"))
+        "wasm4" -> InputArtwork(title, InputArtworkShape.HANDHELD, direction() + retroPair(left = "Z", right = "X"))
         // Beetle PC-FX: six buttons I-VI, Run and Select.
         "pcfx" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
             fourFace(a = "I", b = "II", x = "III", y = "IV") + shoulderPair("V", "VI") + startSelect("Run", "Select"))

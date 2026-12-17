@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/WASM-4.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M38.65 3c0 4.6-3.4 7-6.65 7-3.41 0-6.65-2.22-6.65-7H3v58h58V3ZM28 43h-6.5v6.75h-5.25v-6.75h-7v-5.5h6.75v-6.5h5.46v6.5h6.5zm13.13-2.22c6.5 0 6.5 9.75 0 9.75s-6.5-9.75 0-9.75m8.75-10.5c6.5 0 6.5 9.75 0 9.75s-6.5-9.75 0-9.75" />
+    </group>
+</vector>

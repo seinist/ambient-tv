@@ -23,7 +23,7 @@ https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7
 https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7aff34d7585/xmb/systematic/README.md
 https://github.com/baxysquare/baxy-retroarch-themes/blob/3798875e3a592b2b5d737212be3a2d4bc9454629/README.md
 
-Imported artwork (44 SVG files at the source revision above)
+Imported artwork (47 SVG files at the source revision above)
 src/xmb/monochrome/Amstrad - CPC.svg
 src/xmb/monochrome/Atari - 2600.svg
 src/xmb/monochrome/Atari - 5200.svg
@@ -56,6 +56,7 @@ src/xmb/monochrome/Nintendo - Super Nintendo Entertainment System.svg
 src/xmb/monochrome/Nintendo - Virtual Boy.svg
 src/xmb/monochrome/Nintendo - Wii U.svg
 src/xmb/monochrome/Nintendo - Wii.svg
+src/xmb/monochrome/PICO-8.svg
 src/xmb/monochrome/SNK - Neo Geo CD.svg
 src/xmb/monochrome/SNK - Neo Geo Pocket.svg
 src/xmb/monochrome/SNK - Neo Geo.svg
@@ -68,3 +69,5 @@ src/xmb/monochrome/Sinclair - ZX Spectrum.svg
 src/xmb/monochrome/Sony - PlayStation 2.svg
 src/xmb/monochrome/Sony - PlayStation Portable.svg
 src/xmb/monochrome/Sony - PlayStation.svg
+src/xmb/monochrome/TIC-80.svg
+src/xmb/monochrome/WASM-4.svg

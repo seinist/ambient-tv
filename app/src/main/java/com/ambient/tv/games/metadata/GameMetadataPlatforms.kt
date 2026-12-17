@@ -80,6 +80,10 @@ internal object GameMetadataPlatforms {
         "pcfx" to platform("NEC - PC-FX", 72, "PC-FX", "NEC PC-FX"),
         "neogeo" to platform("SNK - Neo Geo", 142, "Neo Geo", "SNK Neo Geo AES", "SNK Neo Geo MVS"),
         "neogeocd" to platform("SNK - Neo Geo CD", 70, "Neo Geo CD", "SNK Neo Geo CD"),
+        // Fantasy consoles: libretro thumbnails only, no confirmed provider platform IDs.
+        "tic80" to platform("TIC-80", null, "TIC-80"),
+        "pico8" to platform(null, null, "PICO-8"),
+        "wasm4" to platform("WASM-4", null, "WASM-4"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */

@@ -656,6 +656,31 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "wasm4",
+      "repo": "https://github.com/aduros/wasm4",
+      "commit": "a79314df03c7c859239f81a3958152c09c3aeaf9",
+      "build": "cmake",
+      "jni": "runtimes/native",
+      "args": "-DLIBRETRO=ON",
+      "extended": true
+    },
+    {
+      "core": "retro8",
+      "repo": "https://github.com/libretro/retro8",
+      "commit": "ddc06a142398ee9755894b3f0bb17c8dc428151d",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "tic80",
+      "repo": "https://github.com/nesbox/TIC-80",
+      "commit": "ae1195a9d0fbda243bf0ebd861d6876d072a979e",
+      "build": "cmake",
+      "args": "-DBUILD_LIBRETRO=ON -D__LIBRETRO__=ON -DBUILD_PLAYER=OFF -DBUILD_PRO=OFF -DBUILD_SDL=OFF -DBUILD_TOOLS=OFF -DBUILD_TOUCH_INPUT=OFF -DBUILD_STATIC=ON -DBUILD_WITH_ALL=OFF -DBUILD_WITH_LUA=ON -DBUILD_WITH_MOON=ON -DBUILD_WITH_FENNEL=ON -DBUILD_WITH_WREN=ON -DBUILD_WITH_WASM=ON -DBUILD_WITH_SQUIRREL=ON -DBUILD_WITH_PYTHON=ON -DBUILD_WITH_JS=ON -DBUILD_WITH_RUBY=OFF -DBUILD_WITH_YUE=OFF -DBUILD_WITH_SCHEME=OFF -DBUILD_WITH_JANET=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON -DBUILD_EDITORS=OFF",
+      "extended": true
     }
   ]
 }

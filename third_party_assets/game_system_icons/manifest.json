@@ -220,6 +220,13 @@
       "output": "app/src/main/res/drawable/game_system_pet.xml"
     },
     {
+      "system_id": "pico8",
+      "upstream_path": "src/xmb/monochrome/PICO-8.svg",
+      "source_file": "monochrome/pico8.svg",
+      "source_sha256": "c6f4fdad7b8421e24b459204ca5bfd494de96e4fa0eb50d65c18fbe17bf5dbc1",
+      "output": "app/src/main/res/drawable/game_system_pico8.xml"
+    },
+    {
       "system_id": "plus4",
       "upstream_path": "src/xmb/monochrome/Commodore - Plus-4.svg",
       "source_file": "monochrome/plus4.svg",
@@ -269,6 +276,13 @@
       "output": "app/src/main/res/drawable/game_system_snes.xml"
     },
     {
+      "system_id": "tic80",
+      "upstream_path": "src/xmb/monochrome/TIC-80.svg",
+      "source_file": "monochrome/tic80.svg",
+      "source_sha256": "bfede4d9996c26878d553b5a3708c34982d278140627f648b949d8934221943b",
+      "output": "app/src/main/res/drawable/game_system_tic80.xml"
+    },
+    {
       "system_id": "vb",
       "upstream_path": "src/xmb/monochrome/Nintendo - Virtual Boy.svg",
       "source_file": "monochrome/vb.svg",
@@ -281,6 +295,13 @@
       "source_file": "monochrome/vic20.svg",
       "source_sha256": "bf5fb2b6254884bd5ca1e931d993dd7aab0372f2dc51ca7023265241a81e8020",
       "output": "app/src/main/res/drawable/game_system_vic20.xml"
+    },
+    {
+      "system_id": "wasm4",
+      "upstream_path": "src/xmb/monochrome/WASM-4.svg",
+      "source_file": "monochrome/wasm4.svg",
+      "source_sha256": "00f6ad28fead0e2dd43ea89cff77d8e434c9ce7d48f30bd754cbe3e645e3f271",
+      "output": "app/src/main/res/drawable/game_system_wasm4.xml"
     },
     {
       "system_id": "wii",

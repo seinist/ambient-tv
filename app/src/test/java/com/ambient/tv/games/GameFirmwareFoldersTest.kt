@@ -65,3 +65,14 @@ class GameNeoGeoSystemsTest {
         assertTrue(GameSystems.isBios("neocd_f.rom"))
     }
 }
+
+class GameFantasyConsolesTest {
+    @Test fun cartridgesAreSingleFilesAndPngNeedsAPicoFolder() {
+        assertEquals("tic80", GameSystems.forFile("game.tic")?.id)
+        assertEquals("pico8", GameSystems.forFile("celeste.p8")?.id)
+        assertEquals("wasm4", GameSystems.forFile("2048.wasm")?.id)
+        assertNull(GameSystems.forSourceFile("celeste.p8.png", "/Pictures/celeste.p8.png"))
+        assertFalse(GameSystems.isGame("holiday.png", "/Pictures/holiday.png"))
+        assertEquals("pico8", GameSystems.forSourceFile("celeste.p8.png", "/PICO-8/celeste.p8.png")?.id)
+    }
+}

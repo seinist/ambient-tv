@@ -526,6 +526,17 @@ object GameSystems {
             ),
             alternatives = listOf(GEOLITH),
             shortName = "Neo Geo CD"),
+        // Fantasy consoles: cartridges are single files.
+        GameSystem("tic80", "TIC-80", setOf("tic"),
+            GameCore("tic80", "TIC-80", "MIT", netplay = false, achievements = false),
+            shortName = "TIC-80"),
+        // PICO-8 carts come as .p8 or as .p8.png images; a PNG is only a cart in a PICO-8 folder.
+        GameSystem("pico8", "PICO-8 (Retro8)", setOf("p8"),
+            GameCore("retro8", "Retro8", "GPL-3.0", netplay = false, achievements = false),
+            shortName = "PICO-8"),
+        GameSystem("wasm4", "WASM-4", setOf("wasm"),
+            GameCore("wasm4", "WASM-4", "ISC", netplay = false, achievements = false),
+            shortName = "WASM-4"),
         GameSystem("pcfx", "NEC PC-FX", setOf("toc"),
             GameCore("mednafen_pcfx", "Beetle PC-FX", "GPL-2.0-or-later", needsBios = true, netplay = false),
             bios = listOf(GameBios("pcfx.rom", "08e36edbea28a017f79f8d4f7ff9b6d7", "PC-FX BIOS", emptySet())),
@@ -592,6 +603,7 @@ object GameSystems {
         // Floppy and hard-disk images of a DOS installation (Hatari also mounts VHD hard disks).
         "img" to setOf("dos", "x68000"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),
         "com" to setOf("a800"),
+        "png" to setOf("pico8"),
         "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "a800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
@@ -763,6 +775,8 @@ object GameSystems {
         "pcfx" to "pcfx", "pc-fx" to "pcfx", "nec pc-fx" to "pcfx", "nec - pc-fx" to "pcfx",
         "neogeocd" to "neogeocd", "neocd" to "neogeocd", "neo geo cd" to "neogeocd", "neogeo cd" to "neogeocd",
         "snk - neo geo cd" to "neogeocd", "neo-geo cd" to "neogeocd", "neo geo cdz" to "neogeocd",
+        "tic80" to "tic80", "tic-80" to "tic80", "pico8" to "pico8", "pico-8" to "pico8",
+        "wasm4" to "wasm4", "wasm-4" to "wasm4",
     )
 
     // Static catalog indices are constructed once. ROM browsing and NAS scans should

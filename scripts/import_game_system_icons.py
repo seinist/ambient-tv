@@ -144,7 +144,7 @@ def convert(source: Path, asset: dict, manifest: dict) -> bytes:
         raise ValueError("Expected an SVG document")
     ids = {node.attrib["id"]: node for node in svg.iter() if "id" in node.attrib}
     classes: dict[str, dict[str, str]] = {}
-    for style in svg.findall(f"{{{SVG}}}style"):
+    for style in svg.iter(f"{{{SVG}}}style"):  # also inside <defs>
         css = "".join(style.itertext())
         consumed = ""
         for match in re.finditer(r"\.([\w-]+)\s*\{([^}]+)\}", css):
