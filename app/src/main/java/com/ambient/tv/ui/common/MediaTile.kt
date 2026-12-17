@@ -464,7 +464,9 @@ private fun MediaMetadataOverlay(
 private fun monogramPublishedLabel(item: MediaItem): String? =
     item.addedAt?.takeIf { it > 0L && (
         item.ratingKey.startsWith("telegram:") ||
-        item.ratingKey.startsWith("telegram-youtube:")
+        item.ratingKey.startsWith("telegram-youtube:") ||
+        // X posts carry their posting time (like SmartTube's "2 hours ago" under the channel).
+        item.ratingKey.startsWith(com.ambient.tv.x.XKeys.PREFIX)
     ) }?.let { relativePublishedLabel(it) }
 
 /** The same four slots for every provider and type: year, length, age rating, score. */
