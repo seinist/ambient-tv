@@ -12,15 +12,33 @@ Core erst an, wenn Rezept, App-Registrierung (`GameSystems`), Audit-Vertrag und 
 geprüfter Hotpath-Patch vorliegen. Deshalb erfolgt der Ausbau **in Etappen**; jede Etappe bringt
 ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build in allen Profilen).
 
-## Etappen
+## Etappen und Stand
 
-1. Arcade + DOS + Amiga + Atari 2600: `fbneo`, `mame2003_plus`, `dosbox_pure`, `puae`, `stella`
-2. Heimcomputer: `hatari`, `atari800`, `fmsx`, `fuse`, `cap32`
-3. Japanische Rechner + PC-FX: `np2kai`, `px68k`, `quasi88`, `mednafen_pcfx`
-4. Neo Geo + Model 3 + 3DS: `geolith`, `neocd`, `supermodel`, `citra`
-5. Adventures/Engines/Fantasy: `scummvm`, `ecwolf`, `nxengine`, `vitaquake2_rogue|xatrix|zaero`,
-   `tic80`, `retro8`, `wasm4`
-6. Breitbild-Varianten: `bsnes_hd_beta`, `genesis_plus_gx_wide`
+| Etappe | Cores | Stand |
+|---|---|---|
+| 1 Arcade, DOS, Amiga, Atari 2600 | `fbneo`, `mame2003_plus`, `dosbox_pure`, `puae`, `stella` | umgesetzt |
+| 2 Heimcomputer | `hatari`, `atari800`, `fmsx`, `fuse`, `cap32` | umgesetzt |
+| 3 Japanische Rechner, PC-FX | `np2kai`, `px68k`, `quasi88`, `mednafen_pcfx` | umgesetzt |
+| 4 Neo Geo, 3DS | `geolith`, `neocd`, `citra` | umgesetzt; `supermodel` entfällt (s. u.) |
+| 5a Fantasy-Konsolen | `tic80`, `retro8`, `wasm4` | umgesetzt |
+| 5b Engines | `ecwolf`, `nxengine`, `vitaquake2_rogue`, `vitaquake2_xatrix`, `vitaquake2_zaero` | umgesetzt; `scummvm` zurückgestellt (s. u.) |
+| 6 Breitbild-Varianten | `bsnes_hd_beta`, `genesis_plus_gx_wide` | umgesetzt |
+
+Jeder umgesetzte Core hat: Katalogrezept, `AUDITED` + `requirements()`, mindestens einen
+Ambient-Hotpath in `PATCHES` mit bitgenauem Host-Test (`scripts/test_core_*`), App-Registrierung
+und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.yml`-Läufe).
+
+### Nicht aufgenommen
+
+- **Supermodel (Model 3)**: `jni/Android.mk` bindet ein im gepinnten Stand fehlendes
+  `Makefile.common` ein; ein Android-Build ist ohne eigenes Rezept nicht möglich.
+- **ScummVM**: Das Upstream-Android-Rezept kompiliert bewusst mit `-O1` (Kommentar: `-O2` und höher
+  führen mit einigen Engines zu Abstürzen, Fortify bricht andere ab); auch die Apple-Clang-Ziele
+  bleiben bei `-O1`. Die optimierten Ambient-Profile verlangen `-O3` und ThinLTO (dessen
+  Link-Codegenerierung ohnehin auf `-O2` läuft). Ohne Laufzeittest der Engines auf Geräten wäre das
+  ein Absturzrisiko statt einer Optimierung; dazu kommen Build-Größe und -Dauer (alle Engines,
+  vier ABIs, drei Profile). Wiederaufnahme nur mit Engine-Laufzeittests oder einer bewusst
+  dokumentierten Ausnahme vom `-O3`-Vertrag.
 
 ## Entscheidungen
 
@@ -28,48 +46,53 @@ ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build i
   `Machines`/`Databases`-Ordner (enthält urheberrechtlich geschützte ROMs, nicht verteilbar),
   den die Firmware-Verwaltung nicht abbilden kann; fMSX braucht einzelne BIOS-Dateien.
 - Core-IDs bleiben `[a-z0-9_]`: die Quake-II-Missionspakete heißen `vitaquake2_rogue` usw.;
-  der Buildbot-Name (`vitaquake2-rogue`) wird in der App separat geführt.
+  der Buildbot-Name (`vitaquake2-rogue`) steht in `GameCore.buildbotId`. Welcher vitaQuake-II-Core
+  startet, entscheidet das Spielverzeichnis (`GameCore.contentRoots`: baseq2, rogue, xatrix,
+  zaero); Missionspakete brauchen `baseq2` daneben. Ein Ordner `rogue` gilt nur innerhalb eines
+  Quake-II-Ordners als Quake II (sonst Quake-Missionspaket 2).
+- Wolfenstein 3D (ECWolf): Spieleintrag ist `GAMEMAPS.*`, die übrigen Datendateien werden
+  gruppiert; `ecwolf.pk3` ist im Core eingebaut. Cave Story (NXEngine): `Doukutsu.exe` wird am
+  Namen erkannt (andere `.exe` nie), `data/` wird mitkopiert, Spielstände im Save-Verzeichnis.
+- TIC-80 kommt aus `nesbox/TIC-80` am Stand des libretro-Submoduls (das libretro-Repo enthält
+  nur den Submodul-Verweis); in ThinLTO-Profilen ersetzt ThinLTO das upstream erzwungene Voll-LTO.
 - CMake-Rezepte dürfen ein Quellunterverzeichnis (`jni`) haben (WASM-4: `runtimes/native`).
 - Firmware in Unterordnern des System-Verzeichnisses (NeoCD `neocd/`, FBNeo `fbneo/`,
   NP2kai `np2kai/`, PX68k `keropi/`, QUASI88 `quasi88/`) braucht Ordner-Unterstützung in `GameBios`.
-- Arcade-ROMs (FBNeo, MAME 2003-Plus, Supermodel) und DOSBox-Pure-Zips sind der Inhalt selbst:
+- Arcade-ROMs (FBNeo, MAME 2003-Plus) und DOSBox-Pure-Zips sind der Inhalt selbst:
   nicht entpacken; Zuordnung über Ordner/Systemzuweisung (`zip` ist sonst ein Archiv).
 - Empfohlen werden non-merged Arcade-Sets; Eltern-/BIOS-Zips (z. B. `neogeo.zip`) als Firmware.
 
-## Recherchierte Rezepte (Upstream-HEAD am 2026-12-17)
+## Gepinnte Rezepte (Katalog `cores/cores.json`)
 
-| Core | Repo | Commit | Build | jni/Quelle | Extras |
+| Core | Repo | Commit | Build | Quelle | Extras |
 |---|---|---|---|---|---|
-| `stella` | stella-emu/stella | `6c074b814c5f` | ndk | `src/os/libretro` |    |
-| `citra` | libretro/citra | `ffd1281b76c0` | cmake | `` | args  arm64-v8a |
-| `bsnes_hd_beta` | DerKoun/bsnes-hd | `fc26b25ea236` | ndk | `bsnes/target-libretro` |    |
-| `genesis_plus_gx_wide` | libretro/Genesis-Plus-GX-Wide | `b7ad005431f5` | ndk | `libretro` |    |
-| `fbneo` | libretro/FBNeo | `7db9116deaf3` | ndk | `src/burner/libretro` |    |
-| `mame2003_plus` | libretro/mame2003-plus-libretro | `a5b964d727f9` | ndk | `.` |    |
-| `geolith` | libretro/geolith-libretro | `b165a0dfbfcb` | ndk | `libretro` |    |
-| `neocd` | libretro/neocd_libretro | `b1e04c738cb4` | ndk | `.` |    |
-| `supermodel` | libretro/supermodel | `5227eaf498ab` | ndk | `.` |    |
-| `mednafen_pcfx` | libretro/beetle-pcfx-libretro | `c1650bad5fbd` | ndk | `.` |    |
-| `dosbox_pure` | libretro/dosbox-pure | `e39497e7c2a3` | ndk | `.` |    |
-| `puae` | libretro/libretro-uae | `cf9ae8b26fdb` | ndk | `.` |    |
-| `hatari` | libretro/hatari | `97182f749090` | cmake | `` | args   |
-| `atari800` | libretro/libretro-atari800 | `05debffb99f6` | ndk | `.` |    |
-| `bluemsx` | libretro/blueMSX-libretro | `75de53a3c851` | ndk | `.` |    |
-| `fuse` | libretro/fuse-libretro | `17dc5532aa29` | ndk | `build` |    |
-| `cap32` | libretro/libretro-cap32 | `53ad3c3757fb` | ndk | `.` |    |
-| `np2kai` | AZO234/NP2kai | `5939e0c6d598` | ndk | `.` |    |
-| `px68k` | libretro/px68k-libretro | `d61c37ba7d74` | ndk | `libretro` |    |
-| `quasi88` | libretro/quasi88-libretro | `f1a4c794db12` | ndk | `src/LIBRETRO` |    |
-| `scummvm` | libretro/scummvm | `9ca99835452e` | ndk | `backends/platform/libretro` |    |
-| `tic80` | libretro/TIC-80 | `14fd99edc299` | cmake | `` | args   |
-| `retro8` | libretro/retro8 | `ddc06a142398` | ndk | `.` |    |
-| `wasm4` | aduros/wasm4 | `a79314df03c7` | cmake | `runtimes/native` | args   |
-| `ecwolf` | libretro/ecwolf | `0cccd9a85d7f` | ndk | `src/libretro` |    |
-| `nxengine` | libretro/nxengine-libretro | `fd1c0686f8b4` | ndk | `.` |    |
-| `vitaquake2_rogue` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` |  basegame=rogue  |
-| `vitaquake2_xatrix` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` |  basegame=xatrix  |
-| `vitaquake2_zaero` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` |  basegame=zaero  |
-`fmsx`: `libretro/fmsx-libretro` (Commit bei Etappe 2 pinnen), ndk.
+| `stella` | stella-emu/stella | `6c074b814c5f` | ndk | `src/os/libretro` |  |
+| `fbneo` | libretro/FBNeo | `7db9116deaf3` | ndk | `src/burner/libretro` |  |
+| `mame2003_plus` | libretro/mame2003-plus-libretro | `a5b964d727f9` | ndk | `.` |  |
+| `dosbox_pure` | libretro/dosbox-pure | `e39497e7c2a3` | ndk | `.` |  |
+| `puae` | libretro/libretro-uae | `cf9ae8b26fdb` | ndk | `.` |  |
+| `hatari` | libretro/hatari | `97182f749090` | cmake | `.` | args |
+| `atari800` | libretro/libretro-atari800 | `05debffb99f6` | ndk | `.` |  |
+| `fmsx` | libretro/fmsx-libretro | `4de11755ce4f` | ndk | `.` |  |
+| `fuse` | libretro/fuse-libretro | `17dc5532aa29` | ndk | `build` |  |
+| `cap32` | libretro/libretro-cap32 | `53ad3c3757fb` | ndk | `.` |  |
+| `np2kai` | AZO234/NP2kai | `5939e0c6d598` | ndk | `.` | update_ref refs/heads/wx_alpha |
+| `px68k` | libretro/px68k-libretro | `d61c37ba7d74` | ndk | `libretro` |  |
+| `quasi88` | libretro/quasi88-libretro | `f1a4c794db12` | ndk | `src/LIBRETRO` |  |
+| `mednafen_pcfx` | libretro/beetle-pcfx-libretro | `c1650bad5fbd` | ndk | `.` |  |
+| `geolith` | libretro/geolith-libretro | `b165a0dfbfcb` | ndk | `libretro` |  |
+| `neocd` | libretro/neocd_libretro | `b1e04c738cb4` | ndk | `.` |  |
+| `citra` | libretro/citra | `ffd1281b76c0` | cmake | `.` | args; arm64-v8a |
+| `tic80` | nesbox/TIC-80 | `ae1195a9d0fb` | cmake | `.` | args |
+| `retro8` | libretro/retro8 | `ddc06a142398` | ndk | `.` |  |
+| `wasm4` | aduros/wasm4 | `a79314df03c7` | cmake | `runtimes/native` | args |
+| `ecwolf` | libretro/ecwolf | `0cccd9a85d7f` | ndk | `src/libretro` |  |
+| `nxengine` | libretro/nxengine-libretro | `fd1c0686f8b4` | ndk | `.` |  |
+| `vitaquake2_rogue` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=rogue |
+| `vitaquake2_xatrix` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=xatrix |
+| `vitaquake2_zaero` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=zaero |
+| `bsnes_hd_beta` | DerKoun/bsnes-hd | `fc26b25ea236` | ndk | `bsnes/target-libretro` |  |
+| `genesis_plus_gx_wide` | libretro/Genesis-Plus-GX-Wide | `b7ad005431f5` | ndk | `libretro` |  |
 
 ## Firmware (libretro core-info / System.dat)
 
@@ -84,5 +107,14 @@ ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build i
 - NP2kai: `np2kai/bios.rom`, `FONT.ROM`, `itf.rom`, `sound.rom`
 - PX68k: `keropi/iplrom.dat`, `keropi/cgrom.dat` (Pflicht)
 - QUASI88: `quasi88/n88.rom`, `n88_0.rom` … (Pflicht)
-- ScummVM: Systemdaten `scummvm/theme`, `scummvm/extra` (optional)
-- ECWolf: `ecwolf.pk3`
+- ECWolf: keine (`ecwolf.pk3` eingebaut)
+
+## Bekannte Grenzen
+
+- Arcade: empfohlen sind non-merged Sets; Klone mit getrenntem Eltern-Zip werden nicht
+  zusammengeführt.
+- Firmware in Unterordnern (NeoCD, NP2kai, PX68k, QUASI88, FBNeo) wird nicht mit RomM
+  synchronisiert, nur lokal importiert.
+- Geolith/MAME `neogeo.zip`: geprüft wird die md5 des FBNeo-Sets aus System.dat.
+- Laufzeitverhalten auf Geräten (Bild, Ton, Eingabe) ist nicht automatisiert geprüft; geprüft
+  sind Builds, Linkbelege, Audit-Verträge und die bitgenaue Gleichheit jedes Ambient-Patches.
