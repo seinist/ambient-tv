@@ -183,10 +183,13 @@ data class XSessionBackup(
     val avatarUrl: String? = null,
 ) {
     fun validated(): XSessionBackup = also {
-        listOf(authToken, csrfToken).forEach { require(it.isNotBlank() && it.length <= 512 && it.all { ch -> ch.isLetterOrDigit() || ch in "-_%" }) }
-        require(userId == null || userId.length <= 32 && userId.all(Char::isDigit))
+        // Cookie values: nothing that could end the cookie or start another header.
+        listOf(authToken, csrfToken).forEach {
+            require(it.isNotBlank() && it.length <= 4096 && it.none { ch -> ch.isWhitespace() || ch.isISOControl() || ch in ";,\"" })
+        }
+        require(userId == null || userId.length <= 64 && userId.none { it.isWhitespace() || it.isISOControl() || it in ";," })
         require(screenName == null || screenName.length <= 64 && screenName.none { it.isISOControl() })
         require(name == null || name.length <= 256 && name.none { it.isISOControl() })
-        require(avatarUrl == null || avatarUrl.length <= 2048 && avatarUrl.startsWith("https://"))
+        require(avatarUrl == null || avatarUrl.length <= 2048 && avatarUrl.none { it.isWhitespace() || it.isISOControl() })
     }
 }
