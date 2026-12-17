@@ -38,10 +38,10 @@ import com.ambient.tv.ui.common.projectm.VisualizerPresetNameOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
 import com.ambient.tv.ui.player.backend.AudioPcmSink
 import com.ambient.tv.ui.player.backend.AudioSpectrumAnalyzer
+import com.ambient.tv.ui.player.backend.NativePcmTap
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
-import com.ambient.tv.ui.player.backend.NativePcmTap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
@@ -94,47 +94,46 @@ fun ShadertoyVisualizer(
     val maxLines = ShadertoyResolution.maxLines(browser.resolutionKey, displayLines, throttled)
     val currentMaxLines = rememberUpdatedState(maxLines)
 
-    // Effects started earlier call this too: read live values, never captured ones.
-    suspend fun load(key: String) {
-        val browser = currentBrowser.value
-        val id = generation.incrementAndGet()
-        val spec = browser.spec(key)
-        if (generation.get() != id) return
-        browser.currentKey = key
-        if (spec == null) {
-            browser.markFailed(key)
-            return
+    val choices = browser.presets()
+    // A changed filter or deletion can remove the current preset even when the list size stays
+    // the same. A manual lock survives filtering, but never deletion.
+    LaunchedEffect(browser, browser.loaded, choices, browser.locked, browser.pendingRevision) {
+        if (!browser.loaded) return@LaunchedEffect
+        val selected = browser.initialPreset()?.key
+        if (selected != browser.currentKey) {
+            browser.failedKey = null
+            browser.currentKey = selected
         }
-        if (browser.failedKey == key) browser.failedKey = null
-        prepared.set(PreparedShader(key, spec, id))
-        if (currentBrowser.value.resolutionKey == ShadertoyResolution.AUTO)
-            renderLines = adaptive.start(key, currentMaxLines.value, browser.preset(key)?.load ?: 2)
+    }
+
+    // Only this effect publishes programs. A new selection cancels any in-flight disk read.
+    LaunchedEffect(browser, browser.currentKey, browser.pendingRevision) {
+        val key = browser.currentKey
+        val id = generation.incrementAndGet()
+        val spec = key?.let { browser.spec(it) }
+        if (browser.currentKey != key || generation.get() != id) return@LaunchedEffect
+        if (key == null || spec == null) {
+            prepared.set(null)
+            if (key != null) browser.markFailed(key)
+        } else {
+            if (browser.resolutionKey == ShadertoyResolution.AUTO)
+                renderLines = adaptive.start(key, currentMaxLines.value, browser.preset(key)?.load ?: 2)
+            prepared.set(PreparedShader(key, spec, id))
+        }
         glView?.requestRender()
     }
 
-    LaunchedEffect(browser, browser.pendingRevision, browser.loaded) {
-        if (!browser.loaded) return@LaunchedEffect
-        val pending = browser.consumePending()
-        when {
-            pending != null -> load(pending)
-            prepared.get()?.key != browser.currentKey || browser.currentKey == null ->
-                browser.initialPreset()?.let { load(it.key) }
-        }
-    }
-
-    // A shader that did not compile: the rotation moves on, a chosen one stays and says so.
-    LaunchedEffect(browser.failedKey, browser.locked) {
-        val failed = browser.failedKey ?: return@LaunchedEffect
-        if (failed != browser.currentKey || browser.locked) return@LaunchedEffect
-        delay(1_500)
-        browser.nextPreset()?.takeIf { it.key != failed }?.let { load(it.key) }
-    }
-
-    LaunchedEffect(browser, browser.presets().size, browser.intervalSeconds, browser.locked, resumed) {
-        if (browser.presets().isEmpty() || !resumed || browser.locked) return@LaunchedEffect
-        while (true) {
-            delay(browser.intervalSeconds.coerceIn(10, 600) * 1000L)
-            if (!browser.locked) browser.nextPreset()?.let { load(it.key) }
+    // The rotation and failure recovery share one cancellable timer. A single preset need not
+    // be compiled again at every interval, and a user selection always takes precedence.
+    LaunchedEffect(browser, choices, browser.currentKey, browser.failedKey, browser.intervalSeconds, browser.locked, resumed) {
+        val key = browser.currentKey ?: return@LaunchedEffect
+        if (choices.isEmpty() || !resumed || browser.locked) return@LaunchedEffect
+        delay(if (browser.failedKey == key) 1_500L else browser.intervalSeconds.coerceIn(10, 600) * 1000L)
+        if (!browser.locked && browser.currentKey == key) {
+            browser.nextPreset()?.takeIf { it.key != key }?.let {
+                browser.failedKey = null
+                browser.currentKey = it.key
+            }
         }
     }
 
@@ -225,23 +224,30 @@ fun ShadertoyVisualizer(
 
                         override fun onDrawFrame(gl: GL10?) {
                             if (released.get()) return
-                            prepared.get()?.let { next ->
-                                if (next.generation != state.generation) {
-                                    val error = state.load(next.key, next.generation, next.spec) { input ->
-                                        currentBrowser.value.image(next.key, input)
-                                    }
-                                    adaptive.hold(System.nanoTime() + 1_500_000_000L)
-                                    if (error != null) {
-                                        timber.log.Timber.w("Shadertoy %s does not compile: %s", next.key, error)
-                                        view.post { if (!released.get()) currentBrowser.value.markFailed(next.key) }
+                            val next = prepared.get()
+                            if (next == null) {
+                                state.clearProgram()
+                            } else if (next.generation != state.generation) {
+                                val error = state.load(next.key, next.generation, next.spec) { input ->
+                                    currentBrowser.value.image(next.key, input)
+                                }
+                                adaptive.hold(System.nanoTime() + 1_500_000_000L)
+                                if (error != null) {
+                                    timber.log.Timber.w("Shadertoy %s failed: %s", next.key, error)
+                                    view.post {
+                                        if (!released.get() && next.generation == generation.get() &&
+                                            currentBrowser.value.currentKey == next.key
+                                        ) currentBrowser.value.markFailed(next.key)
                                     }
                                 }
                             }
                             state.draw(currentFps.value)
-                            if (currentAuto.value) {
+                            if (currentAuto.value && next != null && state.hasProgram) {
                                 adaptive.observe(System.nanoTime(), currentFps.value)?.let { lines ->
-                                    val capped = lines.coerceAtMost(currentMaxLines.value)
-                                    view.post { if (!released.get()) renderLines = capped }
+                                    view.post {
+                                        if (!released.get() && currentAuto.value && next.generation == generation.get())
+                                            renderLines = lines.coerceAtMost(currentMaxLines.value)
+                                    }
                                 }
                             }
                         }
@@ -270,7 +276,7 @@ fun ShadertoyVisualizer(
 
         val current = browser.preset(browser.currentKey)
         when {
-            browser.loaded && browser.presets().isEmpty() -> Text(
+            browser.loaded && current == null && choices.isEmpty() -> Text(
                 stringResource(if (browser.hasBuiltIns || browser.filter != ShadertoySettings.FILTER_ALL) R.string.shadertoy_no_presets
                     else R.string.shadertoy_no_builtin_presets),
                 modifier = Modifier.align(Alignment.Center).widthIn(max = 560.dp).padding(24.dp),
@@ -312,6 +318,7 @@ private class ShadertoyGlState(
     private var height = 0
     private var started = 0L
     private var lastFrame = 0L
+    private var audioUploaded = false
     private val bytes = ByteArray(ShadertoyAudioTexture.SIZE)
     private val upload = ByteBuffer.allocateDirect(ShadertoyAudioTexture.SIZE).order(ByteOrder.nativeOrder())
     private val pcm = FloatArray(4096)
@@ -321,6 +328,10 @@ private class ShadertoyGlState(
         program = null
         generation = -1L
         audioTexture = ShadertoyProgram.createDataTexture(ShadertoyAudioTexture.BANDS, 2)
+        if (!audioUploaded) bytes.fill(128.toByte(), ShadertoyAudioTexture.BANDS)
+        upload.clear()
+        upload.put(bytes)
+        ShadertoyProgram.uploadAudio(audioTexture, upload)
         keyboardTexture = ShadertoyProgram.createDataTexture(256, 3)
         halfFloat = ShadertoyProgram.halfFloatBuffers()
     }
@@ -328,7 +339,18 @@ private class ShadertoyGlState(
     fun resize(newWidth: Int, newHeight: Int) {
         width = newWidth
         height = newHeight
-        program?.resize(width, height, halfFloat)
+        if (program?.resize(width, height, halfFloat) == false) {
+            // Retry once through load(), which reports the failure to the active browser.
+            clearProgram()
+        }
+    }
+
+    val hasProgram: Boolean get() = program != null
+
+    fun clearProgram() {
+        program?.release()
+        program = null
+        generation = -1L
     }
 
     /** Builds [spec]; returns the compile error, or null when it runs. */
@@ -339,11 +361,16 @@ private class ShadertoyGlState(
         started = System.nanoTime()
         lastFrame = 0L
         return try {
-            program = ShadertoyProgram.create(spec, image).also { it.resize(width, height, halfFloat) }
+            program = ShadertoyProgram.create(spec, image).also {
+                if (!it.resize(width, height, halfFloat)) {
+                    it.release()
+                    return "Cannot allocate shader buffers"
+                }
+            }
             null
         } catch (error: ShadertoyCompileException) {
             error.message
-        } catch (error: RuntimeException) {
+        } catch (error: Exception) {
             timber.log.Timber.w(error, "Shadertoy %s failed to load", key)
             error.message ?: error.javaClass.simpleName
         }
@@ -363,6 +390,7 @@ private class ShadertoyGlState(
             return
         }
         if (current.usesAudio && audio.render(bytes)) {
+            audioUploaded = true
             upload.clear()
             upload.put(bytes)
             ShadertoyProgram.uploadAudio(audioTexture, upload)

@@ -47,4 +47,23 @@ class ShadertoyResolutionTest {
         assertEquals(720, ShadertoyAdaptiveResolution(memory).start("light", 1080, load = 1))
         assertEquals(360, ShadertoyAdaptiveResolution(memory).start("heavy", 1080, load = 4))
     }
+
+    @Test
+    fun `auto ignores a single pause but recovers from sustained sub four fps`() {
+        val auto = ShadertoyAdaptiveResolution(mutableMapOf())
+        assertEquals(540, auto.start("slow", 1080))
+        var now = 1L
+        assertNull(auto.observe(now, 60))
+        fun frame(period: Long): Int? {
+            now += period
+            return auto.observe(now, 60)
+        }
+        assertNull(frame(5_000_000_000))
+        repeat(30) { assertNull(frame(16_666_667)) }
+        assertNull(frame(350_000_000))
+        assertNull(frame(350_000_000))
+        assertEquals(450, frame(350_000_000))
+        repeat(3) { frame(350_000_000) }
+        assertEquals(360, auto.lines)
+    }
 }

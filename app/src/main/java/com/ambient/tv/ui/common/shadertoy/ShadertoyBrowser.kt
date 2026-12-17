@@ -113,7 +113,6 @@ class ShadertoyBrowser internal constructor(
     var failedKey by mutableStateOf<String?>(null)
     /** Lines the picture currently renders at (shown beside Auto). */
     var renderLines by mutableIntStateOf(0)
-    internal var pendingKey by mutableStateOf<String?>(null)
     var pendingRevision by mutableIntStateOf(0)
         private set
     private val recent = ArrayDeque<String>()
@@ -162,16 +161,15 @@ class ShadertoyBrowser internal constructor(
 
     fun select(preset: ShadertoyPreset) {
         currentKey = preset.key
-        pendingKey = preset.key
+        failed.remove(preset.key)
+        failedKey = null
         pendingRevision++
         locked = true
     }
 
-    internal fun consumePending(): String? = pendingKey.also { pendingKey = null }
-
     /** First preset when the visualizer starts; keeps a retained current one. */
     fun initialPreset(): ShadertoyPreset? {
-        preset(currentKey)?.let { return it }
+        preset(currentKey)?.takeIf { locked || it in presets() }?.let { return it }
         val list = presets().filter { it.key !in failed }.ifEmpty { return null }
         return list[if (shuffle) Random.nextInt(list.size) else 0]
     }
@@ -305,7 +303,6 @@ class ShadertoyBrowser internal constructor(
             if (currentKey == preset.key) {
                 locked = false
                 currentKey = null
-                pendingKey = null
                 pendingRevision++
             }
         }

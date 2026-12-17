@@ -41,7 +41,9 @@ class ShadertoyAudioTexture {
         try {
             val start = (frames - RING).coerceAtLeast(0)
             for (frame in start until frames) {
-                ring[end] = (samples[frame * 2] + samples[frame * 2 + 1]) * 0.5f
+                val sample = (samples[frame * 2] + samples[frame * 2 + 1]) * 0.5f
+                // One non-finite float would otherwise poison all smoothed FFT bins indefinitely.
+                ring[end] = if (sample.isFinite()) sample.coerceIn(-1f, 1f) else 0f
                 end = (end + 1) % RING
             }
             written += frames - start

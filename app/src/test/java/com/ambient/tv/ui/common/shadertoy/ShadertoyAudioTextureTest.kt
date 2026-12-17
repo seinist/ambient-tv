@@ -48,4 +48,15 @@ class ShadertoyAudioTextureTest {
         assertTrue((bytes[32].toInt() and 255) < loud)
         assertEquals(128, bytes[ShadertoyAudioTexture.BANDS + 10].toInt() and 255)
     }
+
+    @Test
+    fun `invalid decoder samples do not permanently silence the FFT`() {
+        val audio = ShadertoyAudioTexture()
+        val pixels = ByteArray(ShadertoyAudioTexture.SIZE)
+        audio.pushStereo(floatArrayOf(Float.NaN, 0f, Float.POSITIVE_INFINITY, 0f))
+        audio.render(pixels)
+        audio.pushStereo(tone(32))
+        assertTrue(audio.render(pixels))
+        assertTrue((pixels[32].toInt() and 255) > 100)
+    }
 }

@@ -18,7 +18,11 @@ internal class ShadertoyProgram private constructor(
     private val images: Map<ShadertoyInput.Image, Int>,
     private val samplers: MutableMap<ShadertoySampler, Int>,
 ) {
-    private class CompiledPass(val pass: ShadertoyPass, val program: Int, val uniforms: Uniforms)
+    private class CompiledPass(val pass: ShadertoyPass, val program: Int, val uniforms: Uniforms) {
+        val samplerIds = IntArray(4)
+        val sizes = FloatArray(12)
+        val textures = IntArray(4)
+    }
 
     private class Uniforms(program: Int) {
         val resolution = GLES30.glGetUniformLocation(program, "iResolution")
@@ -43,7 +47,11 @@ internal class ShadertoyProgram private constructor(
     private var height = 0
     private var frame = 0
     private val channelTimes = FloatArray(4)
-    private val channelResolutions = FloatArray(12)
+    private val mipmapped = BooleanArray(4) { index ->
+        passes.any { pass -> pass.pass.inputs.any {
+            it is ShadertoyInput.Buffer && it.index == index && it.sampler.filter == ShadertoySampler.Filter.MIPMAP
+        } }
+    }
     private val imageSizes = mutableMapOf<Int, Pair<Int, Int>>()
     // One calendar for iDate, never one per frame.
     private val date = Calendar.getInstance()
@@ -52,15 +60,57 @@ internal class ShadertoyProgram private constructor(
     val usesAudio: Boolean get() = spec.usesAudio
 
     /** Reallocates the buffers for a new surface size; Shadertoy starts the buffers over then too. */
-    fun resize(newWidth: Int, newHeight: Int, halfFloat: Boolean) {
-        if (newWidth == width && newHeight == height) return
+    fun resize(newWidth: Int, newHeight: Int, halfFloat: Boolean): Boolean {
+        if (newWidth == width && newHeight == height) return true
         releaseBuffers()
         width = newWidth
         height = newHeight
         frame = 0
-        passes.forEach { compiled ->
+        if (width <= 0 || height <= 0) return true
+        // Some drivers advertise half-float but cannot complete the framebuffer at this size.
+        // Rebuild the entire set in RGBA8 before reporting a failure.
+        if (halfFloat && allocateBuffers(true)) return true
+        return allocateBuffers(false)
+    }
+
+    private fun allocateBuffers(halfFloat: Boolean): Boolean {
+        for (compiled in passes) {
             val index = compiled.pass.buffer
-            if (index >= 0) buffers[index] = createBuffer(width, height, halfFloat)
+            if (index >= 0) {
+                buffers[index] = createBuffer(width, height, halfFloat, mipmapped[index])
+                if (buffers[index] == null) {
+                    releaseBuffers()
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /** Resolve immutable input metadata once, outside the draw loop. */
+    private fun prepareInputs() {
+        for (compiled in passes) {
+            compiled.pass.inputs.forEachIndexed { channel, input ->
+                compiled.samplerIds[channel] = sampler(when (input) {
+                    is ShadertoyInput.Image -> input.sampler
+                    is ShadertoyInput.Buffer -> input.sampler
+                    ShadertoyInput.Keyboard -> ShadertoySampler(ShadertoySampler.Filter.NEAREST)
+                    else -> ShadertoySampler()
+                })
+                val size = when (input) {
+                    is ShadertoyInput.Image -> {
+                        val id = images.getValue(input)
+                        compiled.textures[channel] = id
+                        imageSizes.getValue(id)
+                    }
+                    ShadertoyInput.Audio -> ShadertoyAudioTexture.BANDS to 2
+                    ShadertoyInput.Keyboard -> 256 to 3
+                    else -> 0 to 0
+                }
+                compiled.sizes[channel * 3] = size.first.toFloat()
+                compiled.sizes[channel * 3 + 1] = size.second.toFloat()
+                compiled.sizes[channel * 3 + 2] = 1f
+            }
         }
     }
 
@@ -87,36 +137,22 @@ internal class ShadertoyProgram private constructor(
             GLES30.glViewport(0, 0, width, height)
             GLES30.glUseProgram(compiled.program)
             val u = compiled.uniforms
-            pass.inputs.forEachIndexed { channel, input ->
+            for (channel in 0 until 4) {
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + channel)
-                val (texture, w, h) = when (input) {
-                    null -> Triple(0, 0, 0)
-                    ShadertoyInput.Audio -> Triple(audio, ShadertoyAudioTexture.BANDS, 2)
-                    ShadertoyInput.Keyboard -> Triple(keyboard, 256, 3)
-                    is ShadertoyInput.Image -> {
-                        val id = images[input] ?: 0
-                        val size = imageSizes[id] ?: (0 to 0)
-                        Triple(id, size.first, size.second)
-                    }
+                val texture = when (val input = pass.inputs[channel]) {
                     is ShadertoyInput.Buffer -> {
-                        val buffer = buffers[input.index]
-                        Triple(buffer?.textures?.get(buffer.front) ?: 0, width, height)
+                        val buffer = checkNotNull(buffers[input.index])
+                        compiled.sizes[channel * 3] = width.toFloat()
+                        compiled.sizes[channel * 3 + 1] = height.toFloat()
+                        buffer.textures[buffer.front]
                     }
+                    ShadertoyInput.Audio -> audio
+                    ShadertoyInput.Keyboard -> keyboard
+                    else -> compiled.textures[channel]
                 }
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-                GLES30.glBindSampler(channel, when (input) {
-                    is ShadertoyInput.Image -> sampler(input.sampler)
-                    is ShadertoyInput.Buffer -> sampler(input.sampler.copy(
-                        // Buffers keep one level; Shadertoy's mipmapped buffers read like linear ones here.
-                        filter = if (input.sampler.filter == ShadertoySampler.Filter.MIPMAP) ShadertoySampler.Filter.LINEAR else input.sampler.filter,
-                    ))
-                    ShadertoyInput.Keyboard -> sampler(ShadertoySampler(ShadertoySampler.Filter.NEAREST))
-                    else -> sampler(ShadertoySampler(ShadertoySampler.Filter.LINEAR))
-                })
+                GLES30.glBindSampler(channel, compiled.samplerIds[channel])
                 if (u.channels[channel] >= 0) GLES30.glUniform1i(u.channels[channel], channel)
-                channelResolutions[channel * 3] = w.toFloat()
-                channelResolutions[channel * 3 + 1] = h.toFloat()
-                channelResolutions[channel * 3 + 2] = 1f
                 channelTimes[channel] = time
             }
             if (u.resolution >= 0) GLES30.glUniform3f(u.resolution, width.toFloat(), height.toFloat(), 1f)
@@ -125,13 +161,19 @@ internal class ShadertoyProgram private constructor(
             if (u.frameRate >= 0) GLES30.glUniform1f(u.frameRate, fps)
             if (u.frame >= 0) GLES30.glUniform1i(u.frame, frame)
             if (u.channelTime >= 0) GLES30.glUniform1fv(u.channelTime, 4, channelTimes, 0)
-            if (u.channelResolution >= 0) GLES30.glUniform3fv(u.channelResolution, 4, channelResolutions, 0)
+            if (u.channelResolution >= 0) GLES30.glUniform3fv(u.channelResolution, 4, compiled.sizes, 0)
             if (u.mouse >= 0) GLES30.glUniform4f(u.mouse, 0f, 0f, 0f, 0f)
             if (u.date >= 0) GLES30.glUniform4f(u.date, date.get(Calendar.YEAR).toFloat(),
                 date.get(Calendar.MONTH).toFloat(), date.get(Calendar.DAY_OF_MONTH).toFloat(), seconds)
             if (u.sampleRate >= 0) GLES30.glUniform1f(u.sampleRate, SAMPLE_RATE)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
-            if (target != null) target.front = 1 - target.front
+            if (target != null) {
+                target.front = 1 - target.front
+                if (mipmapped[pass.buffer]) {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, target.textures[target.front])
+                    GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+                }
+            }
         }
         for (channel in 0 until 4) GLES30.glBindSampler(channel, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -160,7 +202,7 @@ internal class ShadertoyProgram private constructor(
         id
     }
 
-    private fun createBuffer(w: Int, h: Int, halfFloat: Boolean): Buffer {
+    private fun createBuffer(w: Int, h: Int, halfFloat: Boolean, mipmap: Boolean): Buffer? {
         val textures = IntArray(2).also { GLES30.glGenTextures(2, it, 0) }
         textures.forEach { texture ->
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
@@ -177,8 +219,20 @@ internal class ShadertoyProgram private constructor(
         // Shadertoy's buffers start black and transparent.
         textures.forEach { texture ->
             GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, texture, 0)
+            if (texture == 0 || framebuffer == 0 ||
+                GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) != GLES30.GL_FRAMEBUFFER_COMPLETE
+            ) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                GLES30.glDeleteFramebuffers(1, intArrayOf(framebuffer), 0)
+                GLES30.glDeleteTextures(2, textures, 0)
+                return null
+            }
             GLES30.glClearColor(0f, 0f, 0f, 0f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            if (mipmap) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
+                GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+            }
         }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
@@ -277,7 +331,7 @@ void main(void) {
         }
 
         /**
-         * Compiles every pass. [loadImage] decodes one image input (null leaves the channel black).
+         * Compiles every pass. [loadImage] decodes one image input (missing images fail the load).
          * Throws [ShadertoyCompileException] with the driver's log when a pass does not compile.
          */
         fun create(spec: ShadertoyProgramSpec, loadImage: (ShadertoyInput.Image) -> Bitmap?): ShadertoyProgram {
@@ -292,14 +346,14 @@ void main(void) {
                 }
                 spec.passes.flatMap { it.inputs }.filterIsInstance<ShadertoyInput.Image>().distinct().forEach { input ->
                     // Inputs sharing an image file but not its flip get their own texture.
-                    val bitmap = loadImage(input) ?: return@forEach
+                    val bitmap = loadImage(input) ?: throw ShadertoyCompileException("Missing input texture")
                     try {
                         val texture = IntArray(1).also { GLES30.glGenTextures(1, it, 0) }[0]
+                        images[input] = texture
                         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
                         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
                         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
                         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
-                        images[input] = texture
                         sizes[texture] = bitmap.width to bitmap.height
                     } finally {
                         bitmap.recycle()
@@ -310,7 +364,10 @@ void main(void) {
                 if (images.isNotEmpty()) GLES30.glDeleteTextures(images.size, images.values.toIntArray(), 0)
                 throw error
             }
-            return ShadertoyProgram(spec, programs, images, mutableMapOf()).also { it.imageSizes += sizes }
+            return ShadertoyProgram(spec, programs, images, mutableMapOf()).also {
+                it.imageSizes += sizes
+                it.prepareInputs()
+            }
         }
 
         private fun link(fragmentSource: String): Int {

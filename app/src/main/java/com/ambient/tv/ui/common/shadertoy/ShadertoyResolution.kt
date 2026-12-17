@@ -72,6 +72,7 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
     private var windowStart = 0L
     private var frames = 0
     private var slow = 0
+    private var stalls = 0
     private var stable = 0
     private var raisedAt = 0L
     @Volatile private var holdUntil = 0L
@@ -99,6 +100,7 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
     @Synchronized
     fun resetTiming() {
         last = 0
+        stalls = 0
         windowStart = 0
         frames = 0
         slow = 0
@@ -109,7 +111,11 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
     @Synchronized
     fun observe(now: Long, fps: Int): Int? {
         val period = 1_000_000_000L / fps.coerceAtLeast(1)
-        if (now < holdUntil || last == 0L || now <= last || now - last > 250_000_000L) {
+        // Ignore an isolated pause. Repeated very slow frames must still lower Auto, even
+        // below four fps where a normal sampling window would otherwise never finish.
+        val stalled = now - last > 250_000_000L
+        if (now < holdUntil || last == 0L || now <= last) {
+            stalls = 0
             last = now
             windowStart = now
             frames = 0
@@ -118,9 +124,18 @@ internal class ShadertoyAdaptiveResolution(private val memory: MutableMap<String
         }
         val elapsed = now - last
         last = now
+        stalls = if (stalled) stalls + 1 else 0
+        if (stalls == 1) {
+            windowStart = now
+            frames = 0
+            slow = 0
+            stable = 0
+            return null
+        }
         frames++
         if (elapsed > period * 14 / 10) slow++
-        if (now - windowStart < 1_000_000_000L || frames < 8) return null
+        if (stalls < 3 && (now - windowStart < 1_000_000_000L || frames < 8)) return null
+        stalls = 0
         val overloaded = slow * 4 > frames
         val smooth = slow * 20 <= frames
         windowStart = now
