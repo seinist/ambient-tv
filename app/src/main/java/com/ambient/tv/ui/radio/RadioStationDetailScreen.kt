@@ -49,29 +49,33 @@ fun RadioStationDetailScreen(
     LaunchedEffect(stationId) {
         loading = true
         error = null
-        try {
-            val loaded = repository.station(stationId)
-            station = loaded
-            if (loaded == null) {
-                error = null
-            } else {
-                val tag = loaded.tags.firstOrNull()
-                related = if (tag != null) repository.search(tag = tag, limit = 16).items
-                    .filterNot { it.id == loaded.id }.take(12) else emptyList()
-            }
+        val loaded = try {
+            repository.station(stationId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message.orEmpty()
-        } finally {
-            loading = false
+            null
+        }
+        station = loaded
+        // The station shows (with Play focused) at once; similar stations follow below. They used
+        // to hold the whole page in the skeleton, and the focus request gave up before Play existed.
+        loading = false
+        val tag = loaded?.tags?.firstOrNull() ?: return@LaunchedEffect
+        related = try {
+            repository.search(tag = tag, limit = 16).items.filterNot { it.id == loaded.id }.take(12)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
     // Read the composition local outside the coroutine effect.
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
-    LaunchedEffect(station?.id, handheld) {
-        if (station == null || handheld) return@LaunchedEffect
+    // TV: Play once the station is shown (Back on the "unavailable" panel).
+    LaunchedEffect(stationId, loading, handheld) {
+        if (loading || handheld) return@LaunchedEffect
         repeat(4) {
             androidx.compose.runtime.withFrameNanos { }
             if (runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
