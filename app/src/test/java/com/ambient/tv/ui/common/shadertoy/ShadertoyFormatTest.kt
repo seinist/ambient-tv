@@ -16,8 +16,13 @@ class ShadertoyFormatTest {
         val presets = ShadertoyFormat.builtIns(asset("presets.json").readText())
         assertEquals(29, presets.size)
         val prepared = presets.filter { ShadertoyFormat.builtInSpec(it, asset(it.shader).readText()).prepareAudio }
-        assertEquals(setOf("kodi:electricpulse", "kodi:circlewave", "kodi:wavesremix", "kodi:soundsinuswave"),
-            prepared.map { it.preset.key }.toSet())
+        assertEquals(
+            setOf(
+                "kodi:audioreaktive", "kodi:circlewave", "kodi:cubescape", "kodi:electricpulse",
+                "kodi:simplicitygalaxy", "kodi:soundsinuswave", "kodi:wavesremix",
+            ),
+            prepared.map { it.preset.key }.toSet(),
+        )
         val downloaded = ShadertoyFormat.apiShader(
             """{"info":{"id":"Xy1234"},"renderpass":[{"type":"image","code":"// #ifdef AMBIENT_VERTEX"}]}""",
         )
