@@ -104,7 +104,9 @@ object XParser {
         val author = result.obj("core")?.obj("user_results")?.obj("result")?.let(::user) ?: return null
         // A repost lists the original post, credited to the account that reposted it.
         legacy.obj("retweeted_status_result")?.obj("result")?.let(::unwrap)?.let { original ->
-            tweet(original)?.let { return it.copy(repostedBy = author) }
+            tweet(original)?.let {
+                return it.copy(repostedBy = author, repostedAtMs = legacy.string("created_at")?.let(::parseDate))
+            }
         }
         val text = result.obj("note_tweet")?.obj("note_tweet_results")?.obj("result")?.string("text")
             ?: legacy.string("full_text") ?: ""
