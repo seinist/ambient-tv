@@ -621,9 +621,10 @@ internal fun SettingsHub(
             }
     }
     val recentPages by viewModel.recentPages.collectAsState()
-    // Accounts & keys for the overview tile; the stored keys are read again with each settings state
-    // and whenever a page closes (the subtitle, trailer and games dialogs write their keys directly).
-    val accountServices = remember(state, moduleStates, page) {
+    // Accounts & keys for the overview tile. The keys are written on the pages that keep them (their
+    // dialogs store them directly), so they are read again when the open page changes; the fanart.tv
+    // key is a settings draft until saved. Not on every settings state: each read decrypts the store.
+    val accountServices = remember(moduleStates, page, state.fanartApiKey) {
         val inputs = viewModel.accountKeyInputs()
         offeredAccountServices(handheld).map { accountServiceStatus(it, inputs) }
     }

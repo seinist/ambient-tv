@@ -413,9 +413,9 @@ fun SettingsScreen(
                 return@Column
             }
             val handheldAccounts = com.ambient.tv.ui.mobile.LocalHandheldUi.current
-            // Accounts & keys: the stored keys are read again whenever the settings state changes.
+            // Accounts & keys: the stored keys are read when the page opens (they are changed on other pages).
             val accountModules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
-            val accountServices = remember(uiState, selectedCategory, accountModules) {
+            val accountServices = remember(selectedCategory, accountModules, uiState.fanartApiKey) {
                 if (selectedCategory != SettingsCategory.ACCOUNTS) emptyList() else {
                     val inputs = viewModel.accountKeyInputs()
                     offeredAccountServices(handheldAccounts).map { accountServiceStatus(it, inputs) }
