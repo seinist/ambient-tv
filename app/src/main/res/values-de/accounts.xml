@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Konten &amp; Schlüssel</string>
+    <string name="accounts_hint">Alle Anmeldungen und Zugangsschlüssel – wofür und in welchem Zustand</string>
+    <string name="accounts_intro">Alle Konten und Zugangsschlüssel, die die App nutzen kann. Sie bleiben dort, wo sie hingehören – jede Zeile öffnet diese Stelle.</string>
+    <string name="accounts_section_sources">Anmeldungen bei Quellen</string>
+    <string name="accounts_section_services">Dienste mit Schlüssel</string>
+    <string name="accounts_without_account">Ohne Konto: Wetter (Open-Meteo), Radio Browser, Liedtexte (LRCLIB) und Musik-Infos (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Untertitel im Player online suchen</string>
+    <string name="accounts_use_tmdb">Trailer, Bilder für Live-TV-Aufnahmen</string>
+    <string name="accounts_use_fanart">Künstlerbilder bei Spotify</string>
+    <string name="accounts_use_game_metadata">Spiele-Metadaten und Cover</string>
+    <string name="accounts_use_retroachievements">Erfolge in Spielen</string>
+    <string name="accounts_state_built_in">In dieser Version enthalten</string>
+    <string name="accounts_state_account_missing">Eigenes Konto fehlt</string>
+    <string name="accounts_state_sign_in_again">Neu anmelden</string>
+    <string name="accounts_summary_in_use">%1$d genutzt</string>
+    <string name="accounts_summary_sign_in">Neu anmelden: %1$s</string>
+</resources>

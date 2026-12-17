@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Conturi și chei</string>
+    <string name="accounts_hint">Toate autentificările și cheile de acces, la ce folosesc și starea lor</string>
+    <string name="accounts_intro">Toate conturile și cheile de acces pe care aplicația le poate folosi. Fiecare rămâne la locul lui; un rând deschide acel loc.</string>
+    <string name="accounts_section_sources">Autentificări la surse</string>
+    <string name="accounts_section_services">Servicii cu cheie</string>
+    <string name="accounts_without_account">Fără cont: vreme (Open-Meteo), Radio Browser, versuri (LRCLIB) și informații muzicale (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Căutare online de subtitrări în player</string>
+    <string name="accounts_use_tmdb">Trailere, imagini pentru înregistrări TV live</string>
+    <string name="accounts_use_fanart">Fundaluri de artiști în Spotify</string>
+    <string name="accounts_use_game_metadata">Metadate și coperți de jocuri</string>
+    <string name="accounts_use_retroachievements">Realizări în jocuri</string>
+    <string name="accounts_state_built_in">Inclusă în această versiune</string>
+    <string name="accounts_state_account_missing">Lipsește contul propriu</string>
+    <string name="accounts_state_sign_in_again">Autentifică-te din nou</string>
+    <string name="accounts_summary_in_use">În uz: %1$d</string>
+    <string name="accounts_summary_sign_in">Autentifică-te din nou: %1$s</string>
+</resources>

@@ -8,6 +8,7 @@ import com.ambient.tv.livetv.LiveTvProgramme
 import com.ambient.tv.livetv.LiveTvRecording
 import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.ui.common.formatDuration
+import com.ambient.tv.x.detailText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -164,6 +165,47 @@ internal fun playerDetailForMedia(
         system = mediaSystemForDetail(sourceRatingKey),
         contentKey = (normalizePlayerDetailText(sourceRatingKey) ?: normalizePlayerDetailText(item?.ratingKey))
             ?.let { "media:$it" },
+    )
+}
+
+/**
+ * An X clip, like its post page: the account as title (posts have none), the handle above it,
+ * date (and who reposted it) and duration, the post text with the quoted post, links to YouTube.
+ */
+internal fun playerDetailForX(
+    post: com.ambient.tv.x.XPost,
+    mediaIndex: Int,
+    item: MediaItem?,
+    selectedVersionIndex: Int = 0,
+    formatDate: (Long) -> String = { com.ambient.tv.ui.common.relativePublishedLabel(it, withTime = true) },
+): PlayerDetailInfo {
+    val media = post.media.getOrNull(mediaIndex)
+    val cover = media?.thumbnailUrl?.let { com.ambient.tv.x.xPhotoUrl(it, 1200) }
+    val text = normalizePlayerDetailText(post.detailText())
+    val playing = item?.let {
+        val version = it.mediaVersions.getOrNull(selectedVersionIndex) ?: it.mediaVersions.firstOrNull()
+        it.copy(mediaVersions = listOfNotNull(version))
+    }
+    return PlayerDetailInfo(
+        osdPlayer = OsdPlayer.MEDIA,
+        title = post.author.name,
+        artworkUrl = cover ?: post.author.avatarUrl,
+        artShape = when {
+            cover == null -> PlayerDetailArtShape.SQUARE
+            media != null && media.height > media.width -> PlayerDetailArtShape.POSTER
+            else -> PlayerDetailArtShape.WIDE
+        },
+        eyebrow = post.author.handle,
+        meta = listOfNotNull(
+            post.repostedBy?.let { "↻ ${it.name}" },
+            post.createdAtMs.takeIf { it > 0L }?.let(formatDate),
+            formatDuration(media?.durationMs?.takeIf { it > 0L } ?: item?.durationMs),
+        ),
+        overview = text,
+        youtubeLinks = playerDetailYouTubeLinks(text),
+        item = playing,
+        system = MediaSystem.X,
+        contentKey = "media:" + com.ambient.tv.x.xClipKey(post.id, mediaIndex),
     )
 }
 

@@ -142,7 +142,15 @@ class ProjectMBrowser(
     /** Pick only when starting without an active preset; a filter change keeps the current one. */
     fun initialPreset(): ProjectMPreset? = initialProjectMPreset(presets(), currentPath, shuffle)
 
-    private data class QueuedNext(val preset: ProjectMPreset, val after: String?, val filter: String, val shuffle: Boolean)
+    /**
+     * The visualizer runs at its limit (24 fps saver, economy quality, or the adaptive resolution
+     * stepped down): the automatic rotation then skips the heaviest presets of the pack.
+     */
+    var constrained by mutableStateOf(false)
+
+    private data class QueuedNext(
+        val preset: ProjectMPreset, val after: String?, val filter: String, val shuffle: Boolean, val constrained: Boolean,
+    )
     private var queuedNext: QueuedNext? = null
 
     /**
@@ -153,10 +161,11 @@ class ProjectMBrowser(
         val list = presets()
         queuedNext?.takeIf { queued ->
             queued.after == currentPath && queued.filter == filter && queued.shuffle == shuffle &&
-                list.any { it.assetPath == queued.preset.assetPath }
+                queued.constrained == constrained && list.any { it.assetPath == queued.preset.assetPath }
         }?.let { return it.preset }
-        val next = nextProjectMPreset(list, currentPath, shuffle, recent) ?: return null
-        queuedNext = QueuedNext(next, currentPath, filter, shuffle)
+        val next = nextProjectMPreset(list, currentPath, shuffle, recent,
+            avoid = if (constrained) repository.heavy else emptySet()) ?: return null
+        queuedNext = QueuedNext(next, currentPath, filter, shuffle, constrained)
         return next
     }
 

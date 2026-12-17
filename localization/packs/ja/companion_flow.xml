@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">受信端末で追加または更新するアカウントとネットワークソースを選択してください。</string>
     <string name="sync_confirmation_hint">両方の端末で Ambient TV を開いたままにしてください。テレビでインポートを確認します。</string>
     <string name="sync_wireguard_hint">WireGuard が選択されています。同じ VPN キーを両方の端末で同時に使用しないでください。</string>
-    <string name="sync_credentials_on">パスワードとキーを含みます（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、Monogram API）。受信端末で確認が求められます。</string>
+    <string name="sync_credentials_on">パスワードとキーを含みます（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、RomM、Monogram API）。受信端末で確認が求められます。</string>
     <string name="sync_credentials_off">パスワードやキーは含みません。IPTV へのアクセスにはこのオプションの有効化が必要です。</string>
-    <string name="sync_sessions_on">受信端末で Plex、Jellyfin、Emby、SmartTube、Spotify にログインします。Telegram（Monogram）は受信端末で個別にログインする必要があります。</string>
+    <string name="sync_sessions_on">受信端末で Plex、Jellyfin、Emby、SmartTube、Spotify、X、RetroAchievements にログインします。Telegram（Monogram）は受信端末で個別にログインする必要があります。</string>
     <string name="sync_sessions_off">ログインセッションなし：受信端末で再度ログインしてください。</string>
     <string name="companion_include_sessions">ログインセッションを含める</string>
     <string name="sync_more_options">その他のオプション</string>

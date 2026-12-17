@@ -65,7 +65,26 @@ data class XPost(
     /** The account whose repost brought this post into the timeline. */
     val repostedBy: XUser? = null,
     val sensitive: Boolean = false,
-)
+    /** When [repostedBy] reposted it: the post's place in a chronological timeline. */
+    val repostedAtMs: Long? = null,
+    /** The post this one quotes (its media may be what this post plays). */
+    val quoted: XPost? = null,
+) {
+    /** When the post entered the timeline (the repost, else the post itself); chronological grids sort by it. */
+    val timelineAtMs: Long get() = repostedAtMs?.takeIf { it > 0L } ?: createdAtMs
+}
+
+/** "Name · @handle", the account line of cards, the player and the quoted post. */
+val XUser.label: String get() = "$name · $handle"
+
+/**
+ * The post as the detail page and the player's details show it: its text, then the quoted post
+ * (account line, then its text). Paragraphs are separated by a blank line.
+ */
+fun XPost.detailText(): String? = listOfNotNull(
+    text.trim().takeIf(String::isNotEmpty),
+    quoted?.let { quote -> listOfNotNull("❝ ${quote.author.label}", quote.text.trim().takeIf(String::isNotEmpty)).joinToString("\n") },
+).joinToString("\n\n").takeIf(String::isNotEmpty)
 
 data class XPage<T>(val items: List<T>, val cursor: String?)
 
@@ -117,7 +136,7 @@ fun XClip.toMediaItem(): MediaItem = MediaItem(
     thumbUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 680) },
     artUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 1200) },
     year = null,
-    summary = post.text.takeIf { it.isNotBlank() },
+    summary = post.detailText(),
     // The player's header shows it under the title: the account, like SmartTube's channel line.
     tagline = listOfNotNull("${post.author.name} · ${post.author.handle}", post.repostedBy?.let { "↻ ${it.name}" })
         .joinToString("  ·  "),
@@ -130,7 +149,8 @@ fun XClip.toMediaItem(): MediaItem = MediaItem(
     contentRating = null,
     rating = null,
     studio = null,
-    addedAt = post.createdAtMs.takeIf { it > 0 },
+    // The date the grid is ordered by: a repost shows when it was reposted (its "↻" line says by whom).
+    addedAt = post.timelineAtMs.takeIf { it > 0 },
     parentThumbUrl = post.author.avatarUrl,
     mediaVersions = listOfNotNull(media.streamUrl?.let { url ->
         MediaVersion(

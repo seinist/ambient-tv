@@ -1,0 +1,168 @@
+diff --git a/src/libprojectM/MilkdropPreset/MilkdropShader.cpp b/src/libprojectM/MilkdropPreset/MilkdropShader.cpp
+index fa769d5..1a6b7aa 100644
+--- a/src/libprojectM/MilkdropPreset/MilkdropShader.cpp
++++ b/src/libprojectM/MilkdropPreset/MilkdropShader.cpp
+@@ -13,12 +13,68 @@
+ #include <glm/mat4x4.hpp>
+ 
+ #include <algorithm>
++#include <list>
++#include <mutex>
+ #include <regex>
+ #include <set>
++#include <utility>
+ 
+ namespace libprojectM {
+ namespace MilkdropPreset {
+ 
++namespace {
++// Ambient TV: HLSL to GLSL translation runs on the CPU at every preset load (several ms on a TV
++// per shader). Its output depends only on the preprocessed source and the GLSL version, so the
++// latest translations are kept: the visible load of a preset the background prewarmer already
++// loaded (or a preset shown again) skips the parser and generator. Shared by all instances.
++class GlslTranslationCache
++{
++public:
++    static auto Find(const std::string& key, std::string& glsl) -> bool
++    {
++        std::lock_guard<std::mutex> guard(Mutex());
++        auto& entries = Entries();
++        for (auto it = entries.begin(); it != entries.end(); ++it)
++        {
++            if (it->first == key)
++            {
++                entries.splice(entries.begin(), entries, it);
++                glsl = entries.front().second;
++                return true;
++            }
++        }
++        return false;
++    }
++
++    static void Store(const std::string& key, const std::string& glsl)
++    {
++        std::lock_guard<std::mutex> guard(Mutex());
++        auto& entries = Entries();
++        entries.remove_if([&key](const std::pair<std::string, std::string>& entry) { return entry.first == key; });
++        entries.emplace_front(key, glsl);
++        while (entries.size() > MaxEntries)
++        {
++            entries.pop_back();
++        }
++    }
++
++private:
++    static constexpr size_t MaxEntries = 24;
++
++    static auto Mutex() -> std::mutex&
++    {
++        static std::mutex mutex;
++        return mutex;
++    }
++
++    static auto Entries() -> std::list<std::pair<std::string, std::string>>&
++    {
++        static std::list<std::pair<std::string, std::string>> entries;
++        return entries;
++    }
++};
++} // namespace
++
+ using libprojectM::MilkdropPreset::MilkdropStaticShaders;
+ 
+ static auto floatRand = []() { return static_cast<float>(rand() % 7381) / 7380.0f; };
+@@ -601,6 +657,40 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
+         shaderTypeString = "warp";
+     }
+ 
++    // Collect unique samplers and texsize uniforms
++    std::set<std::string> samplerDeclarations;
++    std::set<std::string> texSizeDeclarations;
++    for (const auto& desc : m_mainTextureDescriptors)
++    {
++        samplerDeclarations.insert(desc.SamplerDeclaration());
++        texSizeDeclarations.insert(desc.TexSizeDeclaration());
++    }
++    for (const auto& desc : presetState.blurTexture.GetDescriptorsForBlurLevel(m_maxBlurLevelRequired))
++    {
++        samplerDeclarations.insert(desc.SamplerDeclaration());
++        // No texsize_blur1 etc.
++    }
++    for (const auto& desc : m_textureSamplerDescriptors)
++    {
++        samplerDeclarations.insert(desc.SamplerDeclaration());
++        texSizeDeclarations.insert(desc.TexSizeDeclaration());
++    }
++
++    // The translation reads only these inputs: they are the cache key.
++    const auto glslVersion = MilkdropStaticShaders::Get()->GetGlslGeneratorVersion();
++    std::string cacheKey = std::to_string(static_cast<int>(glslVersion)) + '\n';
++    for (const auto& declaration : samplerDeclarations)
++    {
++        cacheKey += declaration + '\n';
++    }
++    for (const auto& declaration : texSizeDeclarations)
++    {
++        cacheKey += declaration + '\n';
++    }
++    cacheKey += program;
++    std::string glsl;
++    if (!GlslTranslationCache::Find(cacheKey, glsl))
++    {
+     M4::GLSLGenerator generator;
+     M4::Allocator allocator;
+ 
+@@ -631,25 +721,6 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
+         sourcePreprocessed.replace(matches.position(), matches.length(), "");
+     }
+ 
+-    // Collect unique samplers and texsize uniforms
+-    std::set<std::string> samplerDeclarations;
+-    std::set<std::string> texSizeDeclarations;
+-    for (const auto& desc : m_mainTextureDescriptors)
+-    {
+-        samplerDeclarations.insert(desc.SamplerDeclaration());
+-        texSizeDeclarations.insert(desc.TexSizeDeclaration());
+-    }
+-    for (const auto& desc : presetState.blurTexture.GetDescriptorsForBlurLevel(m_maxBlurLevelRequired))
+-    {
+-        samplerDeclarations.insert(desc.SamplerDeclaration());
+-        // No texsize_blur1 etc.
+-    }
+-    for (const auto& desc : m_textureSamplerDescriptors)
+-    {
+-        samplerDeclarations.insert(desc.SamplerDeclaration());
+-        texSizeDeclarations.insert(desc.TexSizeDeclaration());
+-    }
+-
+     // Now insert them on top.
+     for (const auto& texSizeDeclaration : texSizeDeclarations)
+     {
+@@ -669,21 +740,24 @@ void MilkdropShader::TranspileHLSLShader(const PresetState& presetState, std::st
+ 
+     // Then generate GLSL from the resulting parser tree
+     if (!generator.Generate(&tree, M4::GLSLGenerator::Target_FragmentShader,
+-                            MilkdropStaticShaders::Get()->GetGlslGeneratorVersion(),
++                            glslVersion,
+                             "PS", M4::GLSLGenerator::Options(M4::GLSLGenerator::Flag_AlternateNanPropagation)))
+     {
+         throw Renderer::ShaderException("Error translating HLSL " + shaderTypeString + " shader: GLSL generating failed.\nSource:\n" + sourcePreprocessed);
+     }
++    glsl = generator.GetResult();
++    GlslTranslationCache::Store(cacheKey, glsl);
++    }
+ 
+     // Now we have GLSL source for the preset shader program (hopefully it's valid!)
+     // Compile the preset shader fragment shader with the standard vertex shader and cross our fingers.
+     if (m_type == ShaderType::WarpShader)
+     {
+-        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetWarpVertexShader(), generator.GetResult());
++        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetWarpVertexShader(), glsl);
+     }
+     else
+     {
+-        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetCompVertexShader(), generator.GetResult());
++        m_shader.CompileProgram(MilkdropStaticShaders::Get()->GetPresetCompVertexShader(), glsl);
+     }
+ }
+ 

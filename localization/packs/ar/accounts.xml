@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">الحسابات والمفاتيح</string>
+    <string name="accounts_hint">كل تسجيلات الدخول ومفاتيح الوصول: الغرض منها وحالتها</string>
+    <string name="accounts_intro">كل الحسابات ومفاتيح الوصول التي يمكن للتطبيق استخدامها. يبقى كل منها في مكانه؛ ويفتح الصف ذلك المكان.</string>
+    <string name="accounts_section_sources">تسجيلات دخول المصادر</string>
+    <string name="accounts_section_services">خدمات تتطلب مفتاحًا</string>
+    <string name="accounts_without_account">بدون حساب: الطقس (Open-Meteo) وRadio Browser وكلمات الأغاني (LRCLIB) ومعلومات الموسيقى (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">البحث عن الترجمات عبر الإنترنت في المشغل</string>
+    <string name="accounts_use_tmdb">مقاطع دعائية وصور لتسجيلات البث المباشر</string>
+    <string name="accounts_use_fanart">خلفيات الفنانين في Spotify</string>
+    <string name="accounts_use_game_metadata">بيانات الألعاب الوصفية وأغلفتها</string>
+    <string name="accounts_use_retroachievements">الإنجازات في الألعاب</string>
+    <string name="accounts_state_built_in">مضمّن في هذا الإصدار</string>
+    <string name="accounts_state_account_missing">الحساب الخاص مفقود</string>
+    <string name="accounts_state_sign_in_again">سجّل الدخول مجددًا</string>
+    <string name="accounts_summary_in_use">قيد الاستخدام: %1$d</string>
+    <string name="accounts_summary_sign_in">سجّل الدخول مجددًا: %1$s</string>
+</resources>

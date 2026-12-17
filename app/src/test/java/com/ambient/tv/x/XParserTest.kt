@@ -35,7 +35,7 @@ class XParserTest {
             ${videoTweet("2", user("20", "brand", "Brand"), "Ad")}}}}},
           {"entryId":"tweet-3","content":{"itemContent":{"tweet_results":{"result":
             {"__typename":"Tweet","rest_id":"3","core":{"user_results":{"result":${user("30", "bob", "Bob")}}},
-             "legacy":{"created_at":"Wed Oct 10 20:19:24 +0000 2018","full_text":"RT","retweeted_status_result":{"result":
+             "legacy":{"created_at":"Thu Oct 11 20:19:24 +0000 2018","full_text":"RT","retweeted_status_result":{"result":
                {"__typename":"TweetWithVisibilityResults","tweet":${videoTweet("4", user("40", "carol", "Carol"), "Original")}}}}}}}}},
           {"entryId":"tweet-5","content":{"itemContent":{"tweet_results":{"result":
             {"__typename":"Tweet","rest_id":"5","core":{"user_results":{"result":${user("50", "dave", "Dave")}}},
@@ -57,6 +57,11 @@ class XParserTest {
         val repost = page.items[1]
         assertEquals("carol", repost.author.screenName)
         assertEquals("bob", repost.repostedBy?.screenName)
+        // Dated by the original, placed by the repost: a chronological grid sorts and shows the repost time.
+        assertEquals(1_539_202_764_000L, repost.createdAtMs)
+        assertEquals(1_539_289_164_000L, repost.timelineAtMs)
+        assertEquals(1_539_289_164_000L, listOf(repost).clips().first().toMediaItem().addedAt)
+        assertEquals(first.createdAtMs, first.timelineAtMs)
     }
 
     @Test fun clipsKeepOnlyPlayableMediaAndPreferTheBestMp4() {

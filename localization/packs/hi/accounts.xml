@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">खाते और कुंजियाँ</string>
+    <string name="accounts_hint">सभी साइन-इन और एक्सेस कुंजियाँ: किसलिए और उनकी स्थिति</string>
+    <string name="accounts_intro">ऐप जिन खातों और एक्सेस कुंजियों का उपयोग कर सकता है, वे सभी। हर एक अपनी जगह पर रहता है; एक पंक्ति वह जगह खोलती है।</string>
+    <string name="accounts_section_sources">स्रोतों के साइन-इन</string>
+    <string name="accounts_section_services">कुंजी वाली सेवाएँ</string>
+    <string name="accounts_without_account">खाता ज़रूरी नहीं: मौसम (Open-Meteo), Radio Browser, गीत के बोल (LRCLIB) और संगीत जानकारी (MusicBrainz)।</string>
+    <string name="accounts_use_opensubtitles">प्लेयर में सबटाइटल ऑनलाइन खोजें</string>
+    <string name="accounts_use_tmdb">ट्रेलर, लाइव टीवी रिकॉर्डिंग की तस्वीरें</string>
+    <string name="accounts_use_fanart">Spotify पर कलाकार पृष्ठभूमि</string>
+    <string name="accounts_use_game_metadata">गेम मेटाडेटा और कवर</string>
+    <string name="accounts_use_retroachievements">गेम में उपलब्धियाँ</string>
+    <string name="accounts_state_built_in">इस संस्करण में शामिल</string>
+    <string name="accounts_state_account_missing">अपना खाता मौजूद नहीं</string>
+    <string name="accounts_state_sign_in_again">फिर से साइन इन करें</string>
+    <string name="accounts_summary_in_use">उपयोग में: %1$d</string>
+    <string name="accounts_summary_sign_in">फिर से साइन इन करें: %1$s</string>
+</resources>

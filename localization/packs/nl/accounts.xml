@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Accounts en sleutels</string>
+    <string name="accounts_hint">Alle aanmeldingen en toegangssleutels, waarvoor ze dienen en hun status</string>
+    <string name="accounts_intro">Alle accounts en toegangssleutels die de app kan gebruiken. Elk blijft waar het hoort; een rij opent die plek.</string>
+    <string name="accounts_section_sources">Aanmeldingen bij bronnen</string>
+    <string name="accounts_section_services">Diensten met sleutel</string>
+    <string name="accounts_without_account">Geen account nodig: weer (Open-Meteo), Radio Browser, songteksten (LRCLIB) en muziekinfo (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Ondertitels online zoeken in de speler</string>
+    <string name="accounts_use_tmdb">Trailers, afbeeldingen voor live-tv-opnames</string>
+    <string name="accounts_use_fanart">Artiestachtergronden bij Spotify</string>
+    <string name="accounts_use_game_metadata">Gamemetadata en covers</string>
+    <string name="accounts_use_retroachievements">Prestaties in games</string>
+    <string name="accounts_state_built_in">In deze versie inbegrepen</string>
+    <string name="accounts_state_account_missing">Eigen account ontbreekt</string>
+    <string name="accounts_state_sign_in_again">Opnieuw aanmelden</string>
+    <string name="accounts_summary_in_use">%1$d in gebruik</string>
+    <string name="accounts_summary_sign_in">Opnieuw aanmelden: %1$s</string>
+</resources>

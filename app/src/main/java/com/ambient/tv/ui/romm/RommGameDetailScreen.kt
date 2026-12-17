@@ -83,8 +83,9 @@ fun RommGameDetailScreen(
     val handheld = LocalHandheldUi.current
     val listState = rememberLazyListState()
     BackHandler(enabled = !confirmFresh, onBack = onBack)
-    LaunchedEffect(state.game?.fileId, handheld) {
-        if (handheld || state.game == null) return@LaunchedEffect
+    // TV: the main action once loaded; without a game the error panel's action.
+    LaunchedEffect(state.game?.fileId, state.loading, handheld) {
+        if (handheld || state.loading) return@LaunchedEffect
         repeat(4) {
             withFrameNanos { }
             if (runCatching { primaryFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect

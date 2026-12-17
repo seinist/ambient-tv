@@ -79,4 +79,29 @@ class ProjectMPresetSelectionTest {
             0
         })
     }
+
+    @Test fun constrainedRotationSkipsHeavyPresetsWhileOthersRemain() {
+        val heavy = setOf(presets[1].assetPath, presets[2].assetPath)
+        assertEquals(presets[3], nextProjectMPreset(presets, presets[0].assetPath, false, emptyList(), avoid = heavy))
+        assertEquals(presets[0], nextProjectMPreset(presets, presets[3].assetPath, false, emptyList(), avoid = heavy))
+        assertEquals(presets[3], nextProjectMPreset(presets, presets[0].assetPath, true, emptyList(), avoid = heavy) { size ->
+            assertEquals(1, size)
+            0
+        })
+    }
+
+    @Test fun orderedRotationNeverRepeatsTheCurrentPresetToAvoidHeavyOnes() {
+        val heavy = setOf(presets[1].assetPath, presets[2].assetPath, presets[3].assetPath)
+        assertEquals(presets[1], nextProjectMPreset(presets, presets[0].assetPath, false, emptyList(), avoid = heavy))
+        assertEquals(presets[0], nextProjectMPreset(presets, "outside/pool.milk", false, emptyList(), avoid = heavy))
+    }
+
+    @Test fun anAllHeavyPoolStillRotates() {
+        val all = presets.map { it.assetPath }.toSet()
+        assertEquals(presets[1], nextProjectMPreset(presets, presets[0].assetPath, false, emptyList(), avoid = all))
+        assertEquals(presets[2], nextProjectMPreset(presets, presets[0].assetPath, true, listOf(presets[1].assetPath), avoid = all) { size ->
+            assertEquals(2, size)
+            0
+        })
+    }
 }

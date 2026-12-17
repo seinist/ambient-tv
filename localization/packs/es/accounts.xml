@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Cuentas y claves</string>
+    <string name="accounts_hint">Todos los inicios de sesión y claves de acceso, para qué sirven y su estado</string>
+    <string name="accounts_intro">Todas las cuentas y claves de acceso que puede usar la app. Cada una sigue en su lugar; una fila abre ese lugar.</string>
+    <string name="accounts_section_sources">Inicios de sesión de fuentes</string>
+    <string name="accounts_section_services">Servicios con clave</string>
+    <string name="accounts_without_account">Sin cuenta: tiempo (Open-Meteo), Radio Browser, letras (LRCLIB) e información musical (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Buscar subtítulos en línea en el reproductor</string>
+    <string name="accounts_use_tmdb">Tráileres, imágenes para grabaciones de TV en directo</string>
+    <string name="accounts_use_fanart">Fondos de artistas en Spotify</string>
+    <string name="accounts_use_game_metadata">Metadatos y portadas de juegos</string>
+    <string name="accounts_use_retroachievements">Logros en juegos</string>
+    <string name="accounts_state_built_in">Incluida en esta versión</string>
+    <string name="accounts_state_account_missing">Falta la cuenta propia</string>
+    <string name="accounts_state_sign_in_again">Volver a iniciar sesión</string>
+    <string name="accounts_summary_in_use">%1$d en uso</string>
+    <string name="accounts_summary_sign_in">Volver a iniciar sesión: %1$s</string>
+</resources>

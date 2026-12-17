@@ -102,11 +102,16 @@ object VideoImageCatalog {
         Nnedi3QualityCatalog.presets.forEach { preset -> put(preset.key, preset.displayName) }
     }
     /** Explicit downsampling is opt-in; "display" preserves the existing direct display scaling.
-     * Lanczos uses Media3's own effect; the other options use band-limited separable kernels.
+     * Lanczos uses Media3's own effect; the other options use band-limited separable kernels, in
+     * MPV's order. MPV's polar (EWA) kernels are not offered: polar downscaling grows quadratically.
      */
     val media3Downscalers = linkedMapOf(
-        "display" to "Display", "lanczos" to "Lanczos",
-        "mitchell" to "Mitchell", "spline36" to "Spline36", "spline64" to "Spline64",
+        "display" to "Display",
+        "bilinear" to "Bilinear", "bicubic" to "Bicubic", "catmull_rom" to "Catmull-Rom",
+        "mitchell" to "Mitchell", "hermite" to "Hermite", "robidoux" to "Robidoux",
+        "robidouxsharp" to "RobidouxSharp", "spline16" to "Spline16", "spline36" to "Spline36",
+        "spline64" to "Spline64", "lanczos" to "Lanczos", "sinc" to "Sinc",
+        "ginseng" to "Ginseng", "gaussian" to "Gaussian", "nearest" to "Nearest",
         "ssim_down" to "SSimDownscaler",
     )
     /** light/medium/strong: unsharp mask; cas: AMD Contrast Adaptive Sharpening; adaptive: bacondither's Adaptive Sharpen. */
@@ -406,6 +411,8 @@ data class Media3ImageOptions(
     val deblock: String = "off",
     /** SSimSuperRes retains both original and upscaled RGB for the reconstruction. */
     val superResolution: Boolean = false,
+    /** Colour cast correction as in MPV ([VideoImageCatalog.colorMatrix]); older profiles read as off. */
+    val colorMatrix: String = "auto",
 ) {
     /**
      * A setting that runs a GPU stage is chosen. Anti-ringing, sigmoid and SSimSuperRes only
@@ -413,7 +420,7 @@ data class Media3ImageOptions(
      */
     fun hasProcessing(): Boolean = scaler != "bilinear" || downscaler != "display" ||
         sharpening != "off" || deband != "off" || filmGrain != "off" || denoise != "off" || deblock != "off" ||
-        brightness != 0 || contrast != 0 || saturation != 0 || gamma != 0
+        brightness != 0 || contrast != 0 || saturation != 0 || gamma != 0 || colorMatrix != "auto"
 
     /**
      * What the controls show. [enabled] is no user switch any more (as in MPV, a chosen setting
@@ -438,6 +445,7 @@ data class Media3ImageOptions(
         downscaler = downscaler.takeIf { it in VideoImageCatalog.media3Downscalers } ?: "display",
         antiring = antiring.coerceIn(0, 100),
         deblock = deblock.takeIf { it in VideoImageCatalog.strengths } ?: "off",
+        colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
         brightness = brightness.coerceIn(-20, 20), contrast = contrast.coerceIn(-20, 20),
         saturation = saturation.coerceIn(-20, 20),
         sharpening = sharpening.takeIf { it in VideoImageCatalog.media3Sharpening } ?: "off",

@@ -158,6 +158,17 @@ internal val MEDIA3_KERNELS: Map<String, Media3Kernel> = linkedMapOf(
     "ssim_lanczos3" to Media3Kernel(3.0, false, ::media3Sinc, ::media3Sinc),
 )
 
+/**
+ * MPV's remaining separable kernels as downscalers. As upscalers Media3 runs these keys through
+ * its own effects (cubic shader, display bilinear), so they are looked up only for downscaling.
+ */
+internal val MEDIA3_DOWNSCALE_ONLY_KERNELS: Map<String, Media3Kernel> = linkedMapOf(
+    // MPV's bilinear is the triangle filter.
+    "bilinear" to Media3Kernel(1.0, false, { x -> (1.0 - abs(x)).coerceAtLeast(0.0) }),
+    "bicubic" to Media3Kernel(2.0, false, media3CubicBc(1.0, 0.0)),
+    "catmull_rom" to Media3Kernel(2.0, false, media3CubicBc(0.0, 0.5)),
+)
+
 /** Media3 keys handled here: the kernels plus MPV's "oversample". */
 internal val MEDIA3_KERNEL_SCALERS: Set<String> = MEDIA3_KERNELS.keys + "oversample"
 
@@ -187,7 +198,8 @@ internal class Media3KernelEffect(
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram {
         media3RequireFragmentHighp("MPV scaler $key")
         if (key == "oversample" && !downscaling) return Media3OversampleShaderProgram(useHdr, outputWidth, outputHeight)
-        val kernel = MEDIA3_KERNELS[key] ?: throw VideoFrameProcessingException("Unknown scaler $key")
+        val kernel = MEDIA3_KERNELS[key] ?: MEDIA3_DOWNSCALE_ONLY_KERNELS[key]?.takeIf { downscaling }
+            ?: throw VideoFrameProcessingException("Unknown scaler $key")
         // Polar downscaling grows quadratically in taps; offer only separable kernels.
         if (downscaling && kernel.polar) throw VideoFrameProcessingException("Polar downscaling requires a dedicated shader")
         return Media3KernelShaderProgram(useHdr, kernel, outputWidth, outputHeight, antiring, sigmoid, downscaling)

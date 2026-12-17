@@ -93,16 +93,15 @@ internal object CompanionBackupPolicy {
             "projectmHdrVivid", "svpProfiles"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
             "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
-        "credentials" to setOf("gameMetadata", "fanartApiKey"),
+        "credentials" to setOf("gameMetadata", "fanartApiKey", "rommPassword"),
+        "sessions" to setOf("retroAchievements", "x"),
     )
     /**
-     * Classified extras the companion does not transfer: RomM pairs every device on its own (QR
-     * or code), so its address travels only in a file backup.
+     * Classified extras the companion does not transfer. RomM and Moonlight travel only as chosen
+     * accounts (see [merge]: a Moonlight computer is added, never replacing the receiver's paired
+     * ones; a RomM device token never travels).
      */
-    private val companionLocalExtraFields = setOf("rommEnabled", "rommServerUrl", "rommUsername",
-        // Server addresses can be transferred by explicit file backup, but a phone's local
-        // network host inventory must not silently replace the TV's paired identities.
-        "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles",
+    private val companionLocalExtraFields = setOf(
         // Server names follow each device's own machine inventory, and a phone's header icon
         // choice is not the TV's: both travel only in a file backup, like the wake settings.
         "serverNames", "networkIconMode", "wolRetryCounts")
@@ -139,12 +138,14 @@ internal object CompanionBackupPolicy {
     /** Preserve wire presence across decoding: an omitted profile is not an explicitly empty one. */
     internal fun presentFields(raw: String): Set<String> = json.parseToJsonElement(raw).jsonObject.keys
 
-    private fun preparedExtras(source: JsonObject, mode: String, credentials: Boolean = false): JsonElement {
+    private fun preparedExtras(source: JsonObject, mode: String, credentials: Boolean = false, sessions: Boolean = false): JsonElement {
         val extras = source["extras"] as? JsonObject ?: return JsonNull
         val groups = buildSet {
             if (mode in setOf("settings", "preferences")) addAll(listOf("portable", "device"))
-            if (mode in setOf("settings", "accounts") && source.text("tvheadendHost").isNotBlank()) add("connections")
+            // The account selection already left out what was not chosen (TVHeadend, RomM, Moonlight).
+            if (mode in setOf("settings", "accounts")) add("connections")
             if (credentials && mode in setOf("settings", "accounts")) add("credentials")
+            if (sessions && mode in setOf("settings", "accounts")) add("sessions")
         }
         return JsonObject(extras.filterKeys { it in groups }.mapValues { (group, value) ->
             if (value is JsonObject) JsonObject(value.filterKeys {
@@ -180,6 +181,80 @@ internal object CompanionBackupPolicy {
         }
         if (extras.isNotEmpty()) result["extras"] = JsonObject(extras)
     }
+    private fun putExtra(result: MutableMap<String, JsonElement>, group: String, key: String, value: JsonElement) {
+        val extras = (result["extras"] as? JsonObject).orEmpty()
+        val values = (extras[group] as? JsonObject).orEmpty()
+        result["extras"] = JsonObject(extras + (group to JsonObject(values + (key to value))))
+    }
+
+    /**
+     * RomM address and account: adopted by a receiver without one, or with overwrite. A password
+     * sign-in comes along only with its own address and account; a receiver that changes to
+     * another account never keeps its old password for it (the importer signs in only a device
+     * that is not signed in, so a paired device token stays).
+     */
+    private fun mergeRomm(source: SettingsBackup, target: SettingsBackup, result: MutableMap<String, JsonElement>, overwrite: Boolean) {
+        val incoming = source.extras?.connections ?: return
+        val url = incoming.rommServerUrl?.takeIf(String::isNotBlank) ?: return
+        val user = incoming.rommUsername?.trim()?.takeIf(String::isNotBlank) ?: return
+        val current = target.extras?.connections
+        val currentUrl = current?.rommServerUrl.orEmpty()
+        val same = currentUrl.isNotBlank() && com.ambient.tv.romm.RommKeys.sameAddress(url, currentUrl) &&
+            user == current?.rommUsername?.trim()
+        val adopt = !same && (overwrite || currentUrl.isBlank())
+        if (!same && !adopt) return
+        if (adopt) {
+            putExtra(result, "connections", "rommServerUrl", JsonPrimitive(url))
+            putExtra(result, "connections", "rommUsername", JsonPrimitive(user))
+        }
+        // Switched on when the sender uses it, never switched off.
+        if (incoming.rommEnabled == true) putExtra(result, "connections", "rommEnabled", JsonPrimitive(true))
+        val password = source.extras?.credentials?.rommPassword?.takeIf(String::isNotEmpty)
+        if (password != null) putExtra(result, "credentials", "rommPassword", JsonPrimitive(password))
+        else if (adopt) putExtra(result, "credentials", "rommPassword", JsonNull)
+    }
+
+    /**
+     * Moonlight computers are added by address; the receiver's computers and their pairing stay.
+     * With overwrite a computer at the same address takes the sender's name, wake address and
+     * stream profile. Pairing is always done again on the receiving device.
+     */
+    private fun mergeMoonlight(source: SettingsBackup, target: SettingsBackup, result: MutableMap<String, JsonElement>, overwrite: Boolean) {
+        val incoming = source.extras?.connections ?: return
+        val incomingHosts = incoming.moonlightHosts.orEmpty().mapNotNull { runCatching { it.validated() }.getOrNull() }
+        if (incomingHosts.isEmpty()) return
+        val current = target.extras?.connections
+        val hosts = current?.moonlightHosts.orEmpty().toMutableList()
+        val profiles = current?.moonlightHostProfiles.orEmpty().toMutableMap()
+        val incomingProfiles = incoming.moonlightHostProfiles.orEmpty()
+        var matched = false
+        for (host in incomingHosts) {
+            val index = hosts.indexOfFirst { it.host == host.host && it.port == host.port }
+            if (index >= 0) {
+                matched = true
+                if (overwrite) {
+                    val id = hosts[index].id
+                    hosts[index] = host.copy(id = id)
+                    incomingProfiles[host.id]?.let { profiles[id] = it }
+                }
+                continue
+            }
+            if (hosts.size >= MOONLIGHT_HOST_LIMIT) continue
+            // A free ID is kept; a taken one (another computer here) gets a new one.
+            val id = host.id.takeIf { candidate -> hosts.none { it.id == candidate } && candidate !in profiles }
+                ?: java.util.UUID.randomUUID().toString()
+            hosts += host.copy(id = id)
+            incomingProfiles[host.id]?.let { profiles[id] = it }
+            matched = true
+        }
+        if (!matched) return
+        putExtra(result, "connections", "moonlightHosts", json.encodeToJsonElement(hosts.toList()))
+        putExtra(result, "connections", "moonlightHostProfiles", json.encodeToJsonElement(profiles.toMap()))
+        if (incoming.moonlightEnabled == true) putExtra(result, "connections", "moonlightEnabled", JsonPrimitive(true))
+    }
+
+    private const val MOONLIGHT_HOST_LIMIT = 16
+
     private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.list(key: String) = this[key]?.jsonArray.orEmpty().map { it.jsonObject }
     private fun JsonObject.optional(key: String) = this[key]?.takeUnless { it == JsonNull }
@@ -216,9 +291,9 @@ internal object CompanionBackupPolicy {
     }
 
     /**
-     * [sessions]: login sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify tokens),
-     * so the receiver is signed in. [credentials]: passwords and keys. Both are off by default
-     * and chosen separately; a Telegram user session is never part of either.
+     * [sessions]: login sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify tokens,
+     * the RetroAchievements token and the X session), so the receiver is signed in.
+     * [credentials]: passwords and keys. Both are off by default and chosen separately; a Telegram user session is never part of either.
      */
     fun prepareWithInfo(source: SettingsBackup, credentials: Boolean, mode: String = "settings",
         sessions: Boolean = credentials, presentFields: Set<String>? = null): Prepared {
@@ -237,7 +312,7 @@ internal object CompanionBackupPolicy {
         }.toMutableMap().apply { put("extras", preparedExtras(incoming, mode)) }, presentFields)
         val allowed = accounts + if (mode == "settings") portable + hardware else emptySet()
         val s = incoming.filterKeys { it in allowed }.toMutableMap()
-        s["extras"] = preparedExtras(incoming, mode, credentials)
+        s["extras"] = preparedExtras(incoming, mode, credentials, sessions)
         if (!sessions) {
             for (field in listOf("servers", "jellyfinServers", "embyServers")) s[field] = JsonArray(s.getValue(field).jsonArray.map {
                 JsonObject(it.jsonObject.toMutableMap().apply { put("token", JsonNull) })
@@ -516,7 +591,23 @@ internal object CompanionBackupPolicy {
             for (key in listOf("tvheadendEnabled", "tvheadendHost", "tvheadendPort", "tvheadendUseHttps", "tvheadendUsername", "tvheadendStreamProfile", "tvheadendMacAddress", "tvheadendAutoWakeEnabled")) result[key] = incoming.getValue(key)
             result["tvheadendPassword"] = incoming["tvheadendPassword"]?.takeUnless { it == JsonNull }
                 ?: if (same) current.getValue("tvheadendPassword") else JsonNull
-            if (source.schemaVersion >= 80) mergeExtras(incoming, result, setOf("connections"))
+            if (source.schemaVersion >= 80) source.extras?.connections?.tvheadendHtspPort?.let {
+                putExtra(result, "connections", "tvheadendHtspPort", JsonPrimitive(it))
+            }
+        }
+        mergeRomm(source, target, result, overwrite)
+        mergeMoonlight(source, target, result, overwrite)
+        // Sessions without a server profile: an existing sign-in is replaced only with overwrite.
+        source.extras?.sessions?.retroAchievements?.let { session ->
+            if (overwrite || target.extras?.sessions?.retroAchievements == null)
+                putExtra(result, "sessions", "retroAchievements", json.encodeToJsonElement(session))
+        }
+        source.extras?.sessions?.x?.let { session ->
+            if (overwrite || target.extras?.sessions?.x == null) {
+                putExtra(result, "sessions", "x", json.encodeToJsonElement(session))
+                // A system the sender uses with a transferred account is switched on here too.
+                putExtra(result, "portable", "xEnabled", JsonPrimitive(true))
+            }
         }
         if (incoming["tmdbApiKey"] != JsonNull && (overwrite || current["tmdbApiKey"] == JsonNull)) result["tmdbApiKey"] = incoming.getValue("tmdbApiKey")
         // Adopt a Monogram API application identity only on a fresh receiver. Never change

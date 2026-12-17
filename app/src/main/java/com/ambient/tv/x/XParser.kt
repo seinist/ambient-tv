@@ -104,31 +104,61 @@ object XParser {
         val author = result.obj("core")?.obj("user_results")?.obj("result")?.let(::user) ?: return null
         // A repost lists the original post, credited to the account that reposted it.
         legacy.obj("retweeted_status_result")?.obj("result")?.let(::unwrap)?.let { original ->
-            tweet(original)?.let { return it.copy(repostedBy = author) }
+            tweet(original)?.let {
+                return it.copy(repostedBy = author, repostedAtMs = legacy.string("created_at")?.let(::parseDate))
+            }
         }
-        val text = result.obj("note_tweet")?.obj("note_tweet_results")?.obj("result")?.string("text")
-            ?: legacy.string("full_text") ?: ""
         var media = media(legacy)
         var sensitive = legacy.boolean("possibly_sensitive") == true
+        val quotedPost = result.obj("quoted_status_result")?.obj("result")?.let(::unwrap)?.let(::tweet)
         // A quote without a video of its own plays the quoted post's video; one without any media
         // shows the quoted post's photos (and takes the quoted post's sensitivity either way).
         if (media.none { it.playable }) {
-            result.obj("quoted_status_result")?.obj("result")?.let(::unwrap)?.let(::tweet)
-                ?.takeIf { quoted -> quoted.media.any { it.playable } || (media.none { it.shown } && quoted.media.any { it.shown }) }
+            quotedPost?.takeIf { quoted -> quoted.media.any { it.playable } || (media.none { it.shown } && quoted.media.any { it.shown }) }
                 ?.let { quoted -> media = quoted.media; sensitive = sensitive || quoted.sensitive }
         }
-        val mediaLinks = (legacy.obj("extended_entities")?.array("media") ?: JsonArray(emptyList()))
-            .mapNotNull { (it as? JsonObject)?.string("url") }
-        val cleanText = mediaLinks.fold(text) { acc, link -> acc.replace(link, "") }.trim()
         return XPost(
             id = id,
             author = author,
-            text = cleanText,
+            text = postText(result, legacy),
             createdAtMs = legacy.string("created_at")?.let(::parseDate) ?: 0L,
             media = media,
             sensitive = sensitive,
+            // One level: a quote inside the quote is not shown.
+            quoted = quotedPost?.copy(quoted = null),
         )
     }
+
+    /**
+     * The post's text as x.com shows it: the long form of a long post, short links (t.co) replaced
+     * by their targets, without the links to its own media and to the quoted post (both shown as
+     * such), without the leading @names of a reply (x.com shows them as "Replying to"), and with
+     * HTML entities (&amp; …) decoded.
+     */
+    private fun postText(result: JsonObject, legacy: JsonObject): String {
+        val note = result.obj("note_tweet")?.obj("note_tweet_results")?.obj("result")
+        val raw = note?.string("text") ?: legacy.string("full_text") ?: ""
+        val hidden = buildSet {
+            (legacy.obj("extended_entities")?.array("media") ?: legacy.obj("entities")?.array("media")).orEmpty()
+                .mapNotNullTo(this) { (it as? JsonObject)?.string("url") }
+            legacy.obj("quoted_status_permalink")?.string("url")?.let(::add)
+        }
+        val links = (note?.obj("entity_set")?.array("urls").orEmpty() + legacy.obj("entities")?.array("urls").orEmpty())
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { link -> link.string("url")?.let { it to (link.string("expanded_url") ?: it) } }
+            .toMap()
+        var text = hidden.fold(raw) { acc, link -> acc.replace(link, "") }
+        text = T_CO.replace(text) { match -> links[match.value] ?: match.value }
+        if (legacy.string("in_reply_to_status_id_str") != null) text = text.replaceFirst(REPLY_MENTIONS, "")
+        return decodeEntities(text).lines().joinToString("\n") { it.trimEnd() }.trim()
+    }
+
+    private val T_CO = Regex("""https://t\.co/[A-Za-z0-9]+""")
+    private val REPLY_MENTIONS = Regex("""^(?:@\w{1,15}\s+)+""")
+
+    /** x.com escapes &, < and > in post text (and quotes in some answers). */
+    internal fun decodeEntities(text: String): String =
+        text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 
     private fun unwrap(node: JsonObject): JsonObject =
         if (node.string("__typename") == "TweetWithVisibilityResults") node.obj("tweet") ?: node else node

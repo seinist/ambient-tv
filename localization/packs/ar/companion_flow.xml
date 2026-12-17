@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">اختر الحسابات ومصادر الشبكة التي تريد إضافتها أو تحديثها على الجهاز المستقبِل.</string>
     <string name="sync_confirmation_hint">أبقِ Ambient TV مفتوحًا على الجهازين. أكّد الاستيراد على التلفزيون.</string>
     <string name="sync_wireguard_hint">تم تحديد WireGuard. لا تستخدم مفتاح VPN نفسه على الجهازين في الوقت ذاته.</string>
-    <string name="sync_credentials_on">يتضمن كلمات المرور والمفاتيح (Jellyfin/Emby وTVHeadend وSMB/SFTP وWireGuard وIPTV وTMDB وOpenSubtitles وMonogram API). يطلب الجهاز المستقبِل التأكيد.</string>
+    <string name="sync_credentials_on">يتضمن كلمات المرور والمفاتيح (Jellyfin/Emby وTVHeadend وSMB/SFTP وWireGuard وIPTV وTMDB وOpenSubtitles وRomM وMonogram API). يطلب الجهاز المستقبِل التأكيد.</string>
     <string name="sync_credentials_off">دون كلمات مرور أو مفاتيح. يتطلب الوصول إلى IPTV تفعيل هذا الخيار.</string>
-    <string name="sync_sessions_on">يُسجّل الدخول على الجهاز المستقبِل إلى Plex وJellyfin وEmby وSmartTube وSpotify. يلزم تسجيل الدخول إلى Telegram (Monogram) هناك بشكل منفصل.</string>
+    <string name="sync_sessions_on">يُسجّل الدخول على الجهاز المستقبِل إلى Plex وJellyfin وEmby وSmartTube وSpotify وX وRetroAchievements. يلزم تسجيل الدخول إلى Telegram (Monogram) هناك بشكل منفصل.</string>
     <string name="sync_sessions_off">دون جلسات دخول: سجّل الدخول مجددًا على الجهاز المستقبِل.</string>
     <string name="companion_include_sessions">تضمين جلسات تسجيل الدخول</string>
     <string name="sync_more_options">خيارات إضافية</string>
