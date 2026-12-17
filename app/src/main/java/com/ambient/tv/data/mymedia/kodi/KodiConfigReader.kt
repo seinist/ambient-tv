@@ -54,7 +54,7 @@ object KodiConfigReader {
                         "source", "bookmark" -> if (inSource) {
                             inSource = false
                             val s = section
-                            if (s != null && paths.isNotEmpty()) out += Source(s, name ?: paths.first(), paths.filterNot { it.startsWith("stack://", true) })
+                            if (s != null && paths.isNotEmpty()) out += Source(s, name ?: KodiPaths.parse(paths.first())?.display ?: KodiPaths.stripOptions(paths.first()), paths.filterNot { it.startsWith("stack://", true) })
                         }
                         "video", "videos", "music", "pictures", "files", "programs", "myprograms", "games" -> if (parser.depth == 2) section = null
                     }

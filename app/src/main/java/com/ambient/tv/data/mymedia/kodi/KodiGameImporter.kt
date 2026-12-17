@@ -105,17 +105,13 @@ class KodiGameImporter @Inject constructor(
         }
 
         // 4. Savestates: games/<rom>_<crc>/<ts>.sav (Kodi 22), saves/<rom>/<ts>.sav (Kodi 20/21, outside userdata).
-        // Previews first (small), then one state at a time, so only one state is held in memory.
+        // A large archive may contain thousands of screenshots. Fetch only the matching one.
         fun stateFolder(lower: String) = lower.startsWith(games) || lower.startsWith("saves/")
-        val screenshots = HashMap<String, ByteArray>()
-        analysis.backup.read({ home -> home.lowercase(Locale.ROOT).let { stateFolder(it) && it.endsWith(".jpg") } }, MAX_SCREENSHOT) { home, bytes ->
-            screenshots[home.substringBeforeLast('.').lowercase(Locale.ROOT)] = bytes
-        }
         suspend fun take(name: String, state: KodiSavestate, rom: Rom?) {
             if (rom == null) { summary = summary.copy(unmatched = summary.unmatched + 1); return }
             val core = state.emulatorAddonId?.let { KodiGameClientMap.ambientCore(it, available) }
             if (core == null) { summary = summary.copy(unsupportedCore = summary.unsupportedCore + 1); return }
-            val screenshot = screenshots[name.substringBeforeLast('.').lowercase(Locale.ROOT)]
+            val screenshot = if ('/' in name) analysis.backup.readOne(name.substringBeforeLast('.') + ".jpg", MAX_SCREENSHOT) else null
             if (runCatching { importState(rom, state, name.substringAfterLast('/'), core, screenshot) }
                     .onFailure { if (it is CancellationException) throw it; Timber.tag("mymedia").i(it, "Kodi savestate not imported") }
                     .getOrDefault(false)) summary = summary.copy(states = summary.states + 1)
@@ -137,7 +133,6 @@ class KodiGameImporter @Inject constructor(
             val state = KodiSavestateReader.read(bytes) ?: continue
             take(file.name, state, rom)
         }
-        screenshots.clear()
 
         // 5. Core-managed files: addon_data/game.libretro.<core>/save/ → the shared save folder.
         val addonData = "$profileHome/addon_data/game.libretro."
@@ -221,7 +216,16 @@ class KodiGameImporter @Inject constructor(
         val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(java.util.Date(created))
         val text = state.label?.takeIf { state.version >= 3 } ?: date
         val label = context.getString(if (state.auto) R.string.kodi_state_label_auto else R.string.kodi_state_label, text).take(GameStateStore.MAX_LABEL)
-        val bitmap = screenshot?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+        val bitmap = screenshot?.let { bytes ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth !in 1..8192 || bounds.outHeight !in 1..8192) null else {
+                bounds.inJustDecodeBounds = false
+                bounds.inSampleSize = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / bounds.inSampleSize > 1024) bounds.inSampleSize *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            }
+        }
         try {
             val entry = states.save(game, GameStateKind.MANUAL, state.memory, bitmap, "kodi:" + state.emulatorVersion.orEmpty(), now = created, coreId = coreId)
             states.rename(game, entry, label)

@@ -121,6 +121,7 @@ class KodiVideoImporter @Inject constructor(
                     "fingerprint" to "${analysis.backup.label}|${analysis.profile.id}|$version"))
                 val usable = roots.filter { it.unsupported == null && decisions[it.kodiPath] != null && it.content != "musicvideos" }
                 skipped[Skip.MUSIC_VIDEO] = roots.filter { it.content == "musicvideos" }.sumOf { it.items }
+                val replaced = mutableSetOf<Long>()
                 val libraryFor = HashMap<String, Long>()
                 val rootIdFor = HashMap<String, Long>()
                 for (type in listOf(LibraryType.MOVIES, LibraryType.SHOWS)) {
@@ -131,7 +132,6 @@ class KodiVideoImporter @Inject constructor(
                     val libraryId = existing ?: database.insert("library", null, values("name" to defaultName(type, typed),
                         "type" to type.key, "prefer_local" to true, "auto_update" to typed.none { it.noUpdate },
                         "sort" to ((database.longValue("SELECT MAX(sort) FROM library") ?: 0L) + 1), "created_at" to now))
-                    if (existing != null && options.replace) replaceLibrary(database, libraryId, settings.rememberWatched)
                     val excluded = k.strings("SELECT strPath FROM path WHERE exclude=1")
                     typed.forEach { root ->
                         val target = decisions.getValue(root.kodiPath)!!
@@ -143,6 +143,10 @@ class KodiVideoImporter @Inject constructor(
                         rootIdFor[root.kodiPath] = database.longValue("SELECT id FROM library_root WHERE library_id=? AND source_id=? AND path=?",
                             args(libraryId, target.sourceId, target.path))!!
                         libraryFor[root.kodiPath] = libraryId
+                        if (options.replace) {
+                            val rootId = rootIdFor.getValue(root.kodiPath)
+                            if (database.replaceKodiRoot(libraryId, rootId, settings.rememberWatched)) replaced += rootId
+                        }
                     }
                 }
                 var result = Summary(libraryIds = libraryFor.values.toSet())
@@ -150,6 +154,7 @@ class KodiVideoImporter @Inject constructor(
                     libraryFor, options, version, now, pending, ::skip, onProgress, result)
                 if (options.shows) result = importShows(k, database, usable.filter { it.content == "tvshows" }, decisions, mapper, rootIdFor,
                     libraryFor, options, now, pending, ::skip, onProgress, result)
+                database.checkReplacement(replaced)
                 database.update("import_run", values("finished_at" to System.currentTimeMillis(), "summary_json" to
                     "{\"movies\":${result.movies},\"shows\":${result.shows},\"episodes\":${result.episodes}}"), "id=?", args(run))
                 result
@@ -180,13 +185,6 @@ class KodiVideoImporter @Inject constructor(
     private fun defaultName(type: LibraryType, roots: List<Root>): String =
         roots.map { it.name }.distinct().singleOrNull() ?: if (type == LibraryType.MOVIES) "Movies" else "TV shows"
 
-    /** "Replace": the library's entries go (their watched state is remembered when wanted), its folders stay. */
-    private fun replaceLibrary(database: SQLiteDatabase, libraryId: Long, remember: Boolean) {
-        val fileIds = database.listLongs("SELECT f.id FROM media_file f JOIN library_root r ON r.id=f.root_id WHERE r.library_id=?", libraryId)
-        MyMediaRemoval.removeFiles(database, libraryId, fileIds, rememberWatched = remember)
-        MyMediaRemoval.removeEmptyContainers(database)
-    }
-
     // ---- movies -------------------------------------------------------------------------------------
 
     private fun importMovies(
@@ -209,7 +207,7 @@ class KodiVideoImporter @Inject constructor(
                 val idMovie = c.getLong(0)
                 val full = KodiPaths.construct(c.str("strPath").orEmpty(), c.str("strFilename").orEmpty())
                 val parts = KodiPaths.stackParts(full)
-                if (parts.any { mapper.unsupported(it) != null && KodiPaths.androidVolume(it) == null }) { skip(Skip.UNSUPPORTED); continue }
+                if (parts.isEmpty() || parts.any { mapper.unsupported(it) != null && KodiPaths.androidVolume(it) == null }) { skip(Skip.UNSUPPORTED); continue }
                 if (parts.any { isDisc(it) }) { skip(Skip.DISC); continue }
                 val root = roots.filter { underRoot(it.kodiPath, parts.first()) }.maxByOrNull { it.kodiPath.length }
                     ?: run { skip(Skip.OUTSIDE_LIBRARY); continue }
@@ -360,7 +358,7 @@ class KodiVideoImporter @Inject constructor(
                     while (e.moveToNext()) {
                         val full = KodiPaths.construct(e.str("strPath").orEmpty(), e.str("strFilename").orEmpty())
                         val parts = KodiPaths.stackParts(full)
-                        if (isDisc(parts.first())) { skip(Skip.DISC); continue }
+                        if (parts.isEmpty() || isDisc(parts.first())) { skip(Skip.DISC); continue }
                         val root = roots.filter { underRoot(it.kodiPath, parts.first()) }.maxByOrNull { it.kodiPath.length } ?: run { skip(Skip.OUTSIDE_LIBRARY); continue }
                         val target = decisions[root.kodiPath]?.let { mapper.mapBelow(root.kodiPath, it, parts.first()) } ?: run { skip(Skip.UNMAPPED); continue }
                         val fileId = fileRow(database, rootIdFor.getValue(root.kodiPath), target, parts.first(), streamFacts(k, e.getLong(1)), now)
@@ -546,7 +544,7 @@ class KodiVideoImporter @Inject constructor(
         }
         if (plays <= 0 && resume == null) return false
         val current = database.first("SELECT last_played FROM play_state WHERE owner_type=? AND owner_id=?", args(ownerType, ownerId)) { it.lng("last_played") }
-        if (current != null && lastPlayed != null && current >= lastPlayed) return plays > 0
+        if (current != null && (lastPlayed == null || current >= lastPlayed)) return plays > 0
         database.insertWithOnConflict("play_state", null, values("owner_type" to ownerType, "owner_id" to ownerId,
             "position_ms" to ((resume?.first ?: 0.0) * 1000).toLong(), "duration_ms" to ((resume?.second ?: 0.0) * 1000).toLong(),
             "play_count" to plays, "last_played" to (lastPlayed ?: System.currentTimeMillis())), SQLiteDatabase.CONFLICT_REPLACE)
@@ -652,6 +650,22 @@ class KodiVideoImporter @Inject constructor(
 }
 
 // ---- small Kodi-database helpers ------------------------------------------------------------------
+
+/** Replacement is confined to the actual mapped folder. An empty or unusable backup
+ * must roll back instead of silently clearing a populated folder. */
+internal fun SQLiteDatabase.replaceKodiRoot(libraryId: Long, rootId: Long, remember: Boolean): Boolean {
+    val files = listLongs("SELECT id FROM media_file WHERE root_id=?", rootId)
+    if (files.isEmpty()) return false
+    MyMediaRemoval.removeFiles(this, libraryId, files, rememberWatched = remember)
+    MyMediaRemoval.removeEmptyContainers(this)
+    return true
+}
+
+internal fun SQLiteDatabase.checkReplacement(roots: Set<Long>) {
+    for (id in roots) check(longValue("SELECT id FROM media_file WHERE root_id=? LIMIT 1", args(id)) != null) {
+        "No usable replacement for Kodi folder"
+    }
+}
 
 internal fun SQLiteDatabase.columns(table: String): Set<String> = runCatching {
     rawQuery("PRAGMA table_info($table)", null).use { c -> val out = mutableSetOf<String>(); while (c.moveToNext()) out += c.getString(1); out }

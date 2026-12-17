@@ -43,6 +43,7 @@ data class KodiRootRow(
     val suggestion: KodiPathMapper.SourceSuggestion?,
     /** passwords.xml has credentials for this server; they are only used after the user agrees. */
     val hasCredentials: Boolean,
+    val skipped: Boolean = false,
     /** Sample check of the mapped folder: null not checked yet, false offline (imported all the same). */
     val reachable: Boolean? = null,
 )
@@ -227,10 +228,10 @@ class KodiImportViewModel @Inject constructor(
             .map { (path, name) -> KodiVideoImporter.Root(path, content, name, 0, singleShow = false, noUpdate = false, unsupported = mapper.unsupported(path)) }
         val musicRoots = if (analysis.musicDb != null && KodiBackupAnalyzer.Problem.MYSQL_MUSIC !in analysis.problems) extra("music", "music") else emptyList()
         return (videoRoots + musicRoots + extra("games", "games")).map { root ->
-            val url = KodiPaths.parse(root.kodiPath)
+            val url = KodiPaths.parse(KodiPaths.substitute(KodiPaths.stripOptions(root.kodiPath), analysis.advanced.substitutions))
             val credentials = url?.let { KodiConfigReader.credentialsFor(it, analysis.passwords) }
             KodiRootRow(root, if (root.unsupported == null) mapper.map(root.kodiPath) else null,
-                mapper.suggest(root.kodiPath, root.name, credentials), hasCredentials = credentials?.password != null)
+                mapper.suggest(root.kodiPath, root.name, credentials), hasCredentials = credentials != null)
         }
     }
 
@@ -268,9 +269,9 @@ class KodiImportViewModel @Inject constructor(
                         ?: if (row.root.unsupported == null) mapper.map(row.root.kodiPath) else null
                 }
             }
-            mutable.update { state -> state.copy(sources = sources, roots = state.roots.map { row ->
-                val index = rows.indexOfFirst { it.root.kodiPath == row.root.kodiPath }
-                val target = if (index >= 0) targets[index] else row.target
+            mutable.update { state -> if (state.analysis !== analysis) state else state.copy(sources = files.sources(), roots = state.roots.map { row ->
+                val index = rows.indexOfFirst { it.root == row.root }
+                val target = if (index >= 0 && !row.skipped && rows[index].target == row.target) targets[index] else row.target
                 if (target == row.target) row else row.copy(target = target, reachable = null)
             }) }
             sample()
@@ -284,13 +285,16 @@ class KodiImportViewModel @Inject constructor(
         val analysis = mutable.value.analysis ?: return
         val suggestion = row.suggestion ?: return
         runCatching {
-            val url = KodiPaths.parse(row.root.kodiPath)
+            val url = KodiPaths.parse(KodiPaths.substitute(KodiPaths.stripOptions(row.root.kodiPath), analysis.advanced.substitutions))
             val credentials = url?.let { KodiConfigReader.credentialsFor(it, analysis.passwords) }
             val useCredentials = mutable.value.useCredentials
             val source = FileSource(name = suggestion.name.take(160), kind = suggestion.kind, host = suggestion.host, port = suggestion.port,
                 share = suggestion.share, username = if (useCredentials) suggestion.username else "", domain = if (useCredentials) suggestion.domain else "",
                 guest = suggestion.kind == "smb" && (!useCredentials || suggestion.username.isBlank()), secure = suggestion.secure)
             files.saveSource(source, if (useCredentials) credentials?.password else null)
+            mutable.update { state -> state.copy(roots = state.roots.map {
+                if (it.root.kodiPath == row.root.kodiPath) it.copy(skipped = false) else it
+            }) }
             remap()
         }.onFailure { error -> mutable.update { it.copy(error = error.message ?: context.getString(R.string.my_media_error_generic)) } }
     }
@@ -311,7 +315,7 @@ class KodiImportViewModel @Inject constructor(
             null -> KodiPaths.androidVolume(kodiPath)?.second.orEmpty().trim('/')
             else -> below(url?.path.orEmpty().trim('/'), source.share.trim('/'))
         }
-        mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = KodiPathMapper.Target(source.id, path), reachable = null) else it }) }
+        mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = KodiPathMapper.Target(source.id, path), reachable = null, skipped = false) else it }) }
         sample()
     }
 
@@ -323,7 +327,7 @@ class KodiImportViewModel @Inject constructor(
         else -> path
     }
 
-    fun skip(row: KodiRootRow) = mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = null, reachable = null) else it }) }
+    fun skip(row: KodiRootRow) = mutable.update { state -> state.copy(roots = state.roots.map { if (it.root.kodiPath == row.root.kodiPath) it.copy(target = null, reachable = null, skipped = true) else it }) }
 
     fun toOptions() = mutable.update { it.copy(step = KodiStep.OPTIONS) }
 
@@ -352,19 +356,34 @@ class KodiImportViewModel @Inject constructor(
                         }
                     }
                 }
+                val failures = mutableListOf<String>()
                 val musicResult = if (state.importMusic && analysis.musicDb != null) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_music)) }
-                    runCatching { withContext(Dispatchers.IO) { music.import(analysis, mapper, state.options.replace, decisions) } }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatching { withContext(Dispatchers.IO) { music.import(analysis, mapper, state.options.replace, decisions,
+                        watched = state.options.watched, images = state.options.images) } }.onFailure {
+                        if (it is CancellationException) throw it
+                        failures += context.getString(R.string.my_media_type_music)
+                    }.getOrNull()
                 } else null
                 val gamesResult = if (state.importGames) {
                     mutable.update { it.copy(progress = context.getString(R.string.kodi_progress_games)) }
-                    runCatching { games.import(analysis, mapper, decisions) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                    runCatching { games.import(analysis, mapper, decisions) }.onFailure {
+                        if (it is CancellationException) throw it
+                        failures += context.getString(R.string.kodi_option_games)
+                    }.getOrNull()
                 } else null
                 repository.invalidateCaches()
                 if (libraries.libraries().isNotEmpty()) libraries.addDefaultHomeRows()
-                work.start()
-                work.updateNow(null)
-                mutable.update { it.copy(step = KodiStep.RESULT, result = result, musicResult = musicResult, gamesResult = gamesResult, progress = null) }
+                val imported = result?.libraryIds.orEmpty() + listOfNotNull(musicResult?.libraryId)
+                if (imported.isNotEmpty()) {
+                    work.start()
+                    imported.forEach { work.updateNow(it) }
+                }
+                val warning = failures.takeIf { it.isNotEmpty() }?.let {
+                    it.joinToString(" · ") + " — " + context.getString(R.string.my_media_error_generic)
+                }
+                mutable.update { it.copy(step = KodiStep.RESULT, result = result, musicResult = musicResult,
+                    gamesResult = gamesResult, progress = null, error = warning) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -376,7 +395,8 @@ class KodiImportViewModel @Inject constructor(
 
     /** Turns on automatic updates for the imported libraries (result page option). */
     fun enableAutoUpdate() = viewModelScope.launch {
-        mutable.value.result?.libraryIds?.forEach { libraries.update(it, autoUpdate = true) }
+        val state = mutable.value
+        (state.result?.libraryIds.orEmpty() + listOfNotNull(state.musicResult?.libraryId)).forEach { libraries.update(it, autoUpdate = true) }
     }
 
     /** Back to the info page; the opened backup and its staged copies are released. */

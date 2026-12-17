@@ -6,7 +6,6 @@ import com.ambient.tv.data.mymedia.ArtRef
 import com.ambient.tv.data.mymedia.LibraryType
 import com.ambient.tv.data.mymedia.MyMediaDatabase
 import com.ambient.tv.data.mymedia.MyMediaDates
-import com.ambient.tv.data.mymedia.MyMediaRemoval
 import com.ambient.tv.data.mymedia.MyMediaSettings
 import com.ambient.tv.data.mymedia.MyMediaWriter
 import com.ambient.tv.data.mymedia.args
@@ -41,7 +40,8 @@ class KodiMusicImporter @Inject constructor(
     private data class PendingArt(val ownerType: String, val ownerId: Long, val url: String)
 
     suspend fun import(analysis: KodiBackupAnalyzer.Analysis, mapper: KodiPathMapper, replace: Boolean,
-                       decisions: Map<String, KodiPathMapper.Target?> = emptyMap()): Summary {
+                       decisions: Map<String, KodiPathMapper.Target?> = emptyMap(),
+                       watched: Boolean = true, images: Boolean = true): Summary {
         val file = analysis.musicDb ?: return Summary()
         val now = System.currentTimeMillis()
         val roots = analysis.sources.filter { it.section == "music" }.flatMap { source -> source.paths.flatMap(KodiPaths::multipathMembers).map { it to source.name } }
@@ -55,16 +55,14 @@ class KodiMusicImporter @Inject constructor(
                 val libraryId = existing ?: database.insert("library", null, values("name" to (roots.map { it.second }.distinct().singleOrNull() ?: "Music"),
                     "type" to LibraryType.MUSIC.key, "prefer_local" to true, "auto_update" to true,
                     "sort" to ((database.longValue("SELECT MAX(sort) FROM library") ?: 0L) + 1), "created_at" to now))
-                if (existing != null && replace) {
-                    val ids = database.listLongs("SELECT f.id FROM media_file f JOIN library_root r ON r.id=f.root_id WHERE r.library_id=?", libraryId)
-                    MyMediaRemoval.removeFiles(database, libraryId, ids, rememberWatched = settings.rememberWatched)
-                    MyMediaRemoval.removeEmptyContainers(database)
-                }
                 val rootIds = roots.associate { (kodiPath, _, target) ->
                     database.insertWithOnConflict("library_root", null, values("library_id" to libraryId, "source_id" to target.sourceId, "path" to target.path),
                         SQLiteDatabase.CONFLICT_IGNORE)
                     kodiPath to database.longValue("SELECT id FROM library_root WHERE library_id=? AND source_id=? AND path=?", args(libraryId, target.sourceId, target.path))!!
                 }
+                val replaced = if (replace) rootIds.values.toSet().filterTo(mutableSetOf()) {
+                    database.replaceKodiRoot(libraryId, it, settings.rememberWatched)
+                } else emptySet()
                 var result = Summary(libraryId = libraryId)
                 val artistIds = HashMap<String, Long>()
                 val albumIds = HashMap<Long, Long>()
@@ -114,7 +112,7 @@ class KodiMusicImporter @Inject constructor(
                             "duration_ms" to c.number("iDuration")?.let { it * 1000 }, "mbid" to c.text("mbid"),
                             "added_at" to (MyMediaDates.parseLocal(c.text("dateAdded")) ?: now)))
                         val plays = c.number("iTimesPlayed")?.toInt() ?: 0
-                        if (plays > 0) {
+                        if (watched && plays > 0) {
                             database.insertWithOnConflict("play_state", null, values("owner_type" to MyMediaDatabase.TRACK, "owner_id" to trackId,
                                 "play_count" to plays, "last_played" to (MyMediaDates.parseLocal(c.text("lastplayed")) ?: now)), SQLiteDatabase.CONFLICT_REPLACE)
                             result = result.copy(played = result.played + 1)
@@ -122,6 +120,7 @@ class KodiMusicImporter @Inject constructor(
                         result = result.copy(tracks = result.tracks + 1)
                     }
                 }
+                database.checkReplacement(replaced)
                 database.insert("import_run", null, values("kind" to "kodi_music", "started_at" to now, "finished_at" to System.currentTimeMillis(),
                     "fingerprint" to "${analysis.backup.label}|${analysis.profile.id}|${analysis.musicVersion}",
                     "summary_json" to "{\"albums\":${result.albums},\"tracks\":${result.tracks}}"))
@@ -129,8 +128,8 @@ class KodiMusicImporter @Inject constructor(
             }
         }
         // Pictures: Kodi's thumbnail cache, else the original (album art embedded in files stays with the folder cover).
-        var images = 0
-        if (settings.storeArtwork) KodiTextureResolver(analysis.texturesDb).use { textures ->
+        var storedImages = 0
+        if (images && settings.storeArtwork) KodiTextureResolver(analysis.texturesDb).use { textures ->
             for (art in pending) {
                 currentCoroutineContext().ensureActive()
                 try {
@@ -146,7 +145,7 @@ class KodiMusicImporter @Inject constructor(
                                 args(art.ownerType, art.ownerId)) { it.getString(0) }
                             ?: name
                         MyMediaWriter.setArtwork(database, art.ownerType, art.ownerId, ArtRef("poster", "stored", name, origin = origin, provider = "kodi"), overwrite = true)
-                        images++
+                        storedImages++
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -155,7 +154,7 @@ class KodiMusicImporter @Inject constructor(
                 }
             }
         }
-        return summary.copy(images = images)
+        return summary.copy(images = storedImages)
     }
 
     private fun artistDetails(k: SQLiteDatabase, database: SQLiteDatabase, name: String, artistId: Long, pending: MutableList<PendingArt>) {

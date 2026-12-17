@@ -31,7 +31,8 @@ class KodiPathMapper(
 
     private val resolved = HashMap<String, Set<String>>()
 
-    fun unsupported(path: String): Unsupported? {
+    fun unsupported(raw: String): Unsupported? {
+        val path = KodiPaths.substitute(KodiPaths.stripOptions(raw), substitutions)
         val scheme = KodiPaths.scheme(KodiPaths.stripOptions(path)) ?: return if (KodiPaths.isLocal(path) && KodiPaths.androidVolume(path) != null) null
             else if (KodiPaths.isLocal(path)) Unsupported.UNKNOWN else Unsupported.UNKNOWN
         return when (scheme) {
@@ -62,15 +63,17 @@ class KodiPathMapper(
                 Target(source.id, "$rootVolume:$restTrimmed")
             }
         }
+        if (url.path.isNotEmpty() && !KodiPaths.safeRelative(url.path)) return null
+        val endpoints = sources.filter { it.port == (url.port ?: url.defaultPort) }
         return when (url.scheme) {
-            "smb" -> sources.filter { it.kind == FileKinds.SMB && sameHost(it.host, url.host) && it.share.equals(url.share, ignoreCase = true) }
+            "smb" -> endpoints.filter { it.kind == FileKinds.SMB && sameHost(it.host, url.host) && it.share.equals(url.share, ignoreCase = true) }
                 .firstNotNullOfOrNull { source -> below(source.rootPath, url.afterShare)?.let { Target(source.id, it) } }
-            "nfs" -> sources.filter { it.kind == FileKinds.NFS && sameHost(it.host, url.host) }.sortedByDescending { it.share.length }
+            "nfs" -> endpoints.filter { it.kind == FileKinds.NFS && sameHost(it.host, url.host) }.sortedByDescending { it.share.length }
                 .firstNotNullOfOrNull { source -> below(source.share.trim('/'), url.path)?.let { Target(source.id, it) } }
-            "dav", "davs" -> sources.filter { it.kind == FileKinds.WEBDAV && sameHost(it.host, url.host) && it.secure == (url.scheme == "davs") }
+            "dav", "davs" -> endpoints.filter { it.kind == FileKinds.WEBDAV && sameHost(it.host, url.host) && it.secure == (url.scheme == "davs") }
                 .sortedByDescending { it.share.length }
                 .firstNotNullOfOrNull { source -> below(source.share.trim('/'), url.path)?.let { Target(source.id, it) } }
-            "sftp" -> sources.filter { it.kind == FileKinds.SFTP && sameHost(it.host, url.host) }.sortedByDescending { it.share.length }
+            "sftp" -> endpoints.filter { it.kind == FileKinds.SFTP && sameHost(it.host, url.host) }.sortedByDescending { it.share.length }
                 .firstNotNullOfOrNull { source -> below(source.share.trim('/'), url.path)?.let { Target(source.id, it) } }
             else -> null
         }
@@ -82,6 +85,7 @@ class KodiPathMapper(
         val file = normalize(fileKodiPath)
         if (!file.startsWith(root)) return null
         val rest = file.substring(root.length).trim('/')
+        if (rest.isNotEmpty() && !KodiPaths.safeRelative(rest)) return null
         return Target(rootTarget.sourceId, MyMediaScanner.join(rootTarget.path, rest))
     }
 
@@ -113,7 +117,7 @@ class KodiPathMapper(
     private fun normalize(path: String): String =
         KodiPaths.substitute(KodiPaths.stripOptions(path), substitutions).replace('\\', '/').let { p ->
             // Credentials are not part of the path identity.
-            KodiPaths.parse(p)?.let { "${it.scheme}://${it.host.lowercase(Locale.ROOT)}/${it.path}" } ?: p
+            KodiPaths.parse(p)?.let { it.serverKey + it.path } ?: p
         }.trimEnd('/') + "/"
 
     private fun sameHost(a: String, b: String): Boolean {

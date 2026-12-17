@@ -160,7 +160,7 @@ private fun SummaryStep(state: KodiImportState, model: KodiImportViewModel) {
     }
     if (!analysis.hasThumbnails) StatusLine(stringResource(R.string.kodi_missing_thumbnails), StatusTone.INFO)
     if (!analysis.hasSavestates) StatusLine(stringResource(R.string.kodi_missing_savestates), StatusTone.INFO)
-    val canContinue = !analysis.blocking || analysis.musicDb != null || state.importGames
+    val canContinue = !analysis.blocking || state.importMusic || state.importGames
     SettingsActionRow {
         TvActionButton(stringResource(R.string.kodi_next), model::toMapping, enabled = canContinue, icon = Icons.AutoMirrored.Filled.ArrowForward, prominent = true)
     }
@@ -299,9 +299,17 @@ private fun ResultStep(state: KodiImportState, model: KodiImportViewModel, onDon
         if (games.unmatched > 0) StatusLine(pluralStringResource(R.plurals.kodi_result_games_unmatched, games.unmatched, games.unmatched), StatusTone.INFO)
         if (games.unsupportedCore > 0) StatusLine(pluralStringResource(R.plurals.kodi_result_games_core, games.unsupportedCore, games.unsupportedCore), StatusTone.INFO)
     }
-    StatusLine(stringResource(R.string.kodi_result_backup_done), StatusTone.OK)
+    val complete = state.error == null && state.result?.skipped.isNullOrEmpty() &&
+        (state.musicResult?.unmapped ?: 0) == 0 && state.gamesResult?.let {
+            it.unmatched == 0 && it.unsupportedCore == 0 && it.unmappedFolders == 0
+        } != false && state.roots.none { it.target == null } &&
+        (state.result?.libraryIds?.isNotEmpty() == true || state.musicResult?.libraryId != null)
+    if (complete && state.options.movies && state.options.shows && state.options.images &&
+        state.options.watched && state.options.setsAndTags &&
+        (state.analysis?.musicDb == null || state.importMusic) && state.importGames)
+        StatusLine(stringResource(R.string.kodi_result_backup_done), StatusTone.OK)
     SettingsActionRow {
-        if (state.result?.libraryIds?.isNotEmpty() == true)
+        if (state.result?.libraryIds?.isNotEmpty() == true || state.musicResult?.libraryId != null)
             TvActionButton(stringResource(R.string.kodi_result_auto_update), { model.enableAutoUpdate() }, icon = Icons.Filled.Check)
         TvActionButton(stringResource(R.string.kodi_done), onDone, prominent = true)
     }

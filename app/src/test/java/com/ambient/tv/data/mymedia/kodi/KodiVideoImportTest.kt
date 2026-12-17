@@ -100,6 +100,39 @@ class KodiVideoImportTest {
         db.readBlocking { d -> assertEquals("2", single(d, "SELECT play_count FROM play_state WHERE owner_type='movie'")) }
     }
 
+    @Test fun replacementKeepsOtherRootsAndMergeKeepsNewerLocalResume() = runBlocking {
+        val importer = KodiVideoImporter(db, dagger.Lazy { error("no pictures") }, MyMediaSettings(context))
+        val mapper = KodiPathMapper(listOf(movies, tv), emptyList()) { emptySet() }
+        val analysis = analysis()
+        val roots = importer.roots(analysis, mapper)
+        val decisions = roots.associate { it.kodiPath to mapper.map(it.kodiPath) }
+        val options = KodiVideoImporter.Options(images = false)
+        importer.import(analysis, roots, decisions, mapper, options)
+        db.write { d ->
+            d.execSQL("UPDATE play_state SET position_ms=800000 WHERE owner_type='episode' AND position_ms>0")
+            d.execSQL("INSERT INTO library_root(library_id,source_id,path) SELECT library_id,'other','' FROM movie")
+            d.execSQL("INSERT INTO media_file(root_id,source_id,path,name,first_seen_at) SELECT id,'other','A.mkv','A.mkv',1 FROM library_root WHERE source_id='other'")
+        }
+        importer.import(analysis, roots, decisions, mapper, options)
+        db.read { assertEquals("800000", single(it, "SELECT MAX(position_ms) FROM play_state WHERE owner_type='episode'")) }
+        importer.import(analysis, roots, decisions, mapper, options.copy(replace = true))
+        db.read { assertEquals("1", single(it, "SELECT COUNT(*) FROM media_file WHERE source_id='other'")) }
+        SQLiteDatabase.openDatabase(kodiFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DELETE FROM movie") }
+        assertTrue(runCatching { importer.import(analysis, roots, decisions, mapper, options.copy(replace = true)) }.isFailure)
+        db.read { assertEquals("Film", single(it, "SELECT title FROM movie")) }
+    }
+
+    @Test fun mappingRespectsPortsSubstitutionAndFolderBoundaries() {
+        val mapper = KodiPathMapper(listOf(movies, movies.copy(id = "alt", port = 1445)),
+            listOf("D:/Films" to "smb://nas:1445/Movies")) { emptySet() }
+        assertEquals("alt", mapper.map("D:/Films/")?.sourceId)
+        assertEquals(null, mapper.unsupported("D:/Films/"))
+        assertEquals(null, mapper.map("smb://nas:444/Movies/"))
+        val root = mapper.map("smb://nas/Movies/")!!
+        assertEquals(null, mapper.mapBelow("smb://nas/Movies/", root, "smb://nas:1445/Movies/A.mkv"))
+        assertEquals(null, mapper.mapBelow("smb://nas/Movies/", root, "smb://nas/Movies/../A.mkv"))
+    }
+
     private fun single(d: SQLiteDatabase, sql: String): String? = d.rawQuery(sql, null).use { if (it.moveToFirst()) it.getString(0) else null }
 
     private fun analysis(): KodiBackupAnalyzer.Analysis {

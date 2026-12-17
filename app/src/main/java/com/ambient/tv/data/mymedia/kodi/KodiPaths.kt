@@ -24,8 +24,16 @@ object KodiPaths {
         val share: String get() = path.substringBefore('/')
         val afterShare: String get() = path.substringAfter('/', "")
         /** Lookup key of passwords.xml: `protocol://lowercase-host/share` (sftp: server only). */
-        val passwordKey: String get() = if (scheme == "sftp") "$scheme://${host.lowercase(Locale.ROOT)}/" else "$scheme://${host.lowercase(Locale.ROOT)}/$share"
-        val serverKey: String get() = "$scheme://${host.lowercase(Locale.ROOT)}/"
+        val passwordKey: String get() = if (scheme == "sftp") serverKey else serverKey + share
+        val defaultPort: Int? get() = when (scheme) {
+            "smb" -> 445
+            "nfs" -> 2049
+            "dav" -> 80
+            "davs" -> 443
+            "sftp" -> 22
+            else -> null
+        }
+        val serverKey: String get() = "$scheme://${host.lowercase(Locale.ROOT)}${port?.takeIf { it != defaultPort }?.let { ":$it" }.orEmpty()}/"
         /** The URL without credentials and options, for display and logs. */
         val display: String get() = "$scheme://$host${port?.let { ":$it" }.orEmpty()}/$path"
     }
