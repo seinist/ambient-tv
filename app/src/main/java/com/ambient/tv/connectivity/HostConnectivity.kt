@@ -192,6 +192,7 @@ class HostConnectivity internal constructor(
 
     fun mediaSystem(source: String, id: String): String? = when {
         FileKeys.owns(id) -> runCatching { "files:" + FileKeys.parse(id).first }.getOrNull()
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(id) -> com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.sourceOf(id)?.let { "files:$it" }
         DlnaKeys.owns(id) -> runCatching { "dlna:" + DlnaKeys.parse(id).first }.getOrNull()
         source.lowercase() in setOf("plex", "jellyfin", "emby", "tvheadend") -> source.lowercase()
         else -> null

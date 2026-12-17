@@ -88,6 +88,8 @@ interface MediaRepository {
     suspend fun search(sectionKeys: List<String>, query: String): Result<List<MediaItem>>
     suspend fun getItemsByActor(actorId: String): Result<List<MediaItem>>
     suspend fun getItemsByCollection(collectionId: String): Result<List<MediaItem>>
+    /** Providers with multiple physical files may defer the access check until selection. */
+    suspend fun checkPlaybackVersion(ratingKey: String, sourceId: String?): Result<Unit> = Result.success(Unit)
     /** Selects the physical source that subsequent playback progress belongs to. */
     fun preparePlayback(ratingKey: String, mediaIndex: Int) = Unit
     suspend fun reportProgress(ratingKey: String, positionMs: Long, state: String): Result<Unit>

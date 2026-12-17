@@ -174,6 +174,8 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
     ROMM(SettingsArea.SYSTEMS, R.string.romm_title, R.string.romm_settings_hint),
     MOONLIGHT(SettingsArea.SYSTEMS, R.string.moonlight_title, R.string.moonlight_settings_hint),
     FILES(SettingsArea.SYSTEMS, R.string.files_title, R.string.settings_page_files_hint),
+    /** Own library of films, shows and music from the Files sources; Kodi takeover. */
+    MY_MEDIA(SettingsArea.SYSTEMS, R.string.my_media_title, R.string.settings_page_my_media_hint),
     YOUTUBE(SettingsArea.SYSTEMS, R.string.settings_youtube_group, R.string.settings_page_youtube_hint),
     TELEGRAM(SettingsArea.SYSTEMS, R.string.telegram_title, R.string.settings_page_telegram_hint),
     /** Read-only X media library (unofficial web client). */
@@ -234,6 +236,7 @@ internal enum class SettingsCategory(val area: SettingsArea, val titleRes: Int, 
             "iptv", "m3u" -> IPTV
             "monogram", "telegram", "mtproto" -> TELEGRAM.takeIf { com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
             "x", "twitter" -> X
+            "mymedia", "my_media", "meine_medien", "kodi", "library_local" -> MY_MEDIA
             "accounts", "konten", "schluessel", "schlüssel" -> ACCOUNTS
             "live_tv", "livetv", "timeshift", "reminders" -> LIVE_TV
             "locale", "language" -> LANGUAGE

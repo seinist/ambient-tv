@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">I miei media</string>
+    <string name="settings_page_my_media_hint">La tua libreria di film, serie e musica da cartelle USB e di rete</string>
+    <string name="setup_desc_my_media">Film, serie e musica dalle tue cartelle, con locandine e descrizioni</string>
+    <string name="my_media_intro">I miei media crea una libreria dalle tue cartelle su unità USB e condivisioni di rete: film, serie e musica con locandine, descrizioni e stato di visione. I tuoi file vengono solo letti, mai modificati.</string>
+    <string name="my_media_episode_title">Episodio %1$d</string>
+    <string name="my_media_specials">Speciali</string>
+    <string name="my_media_season_title">Stagione %1$d</string>
+    <string name="my_media_libraries">Librerie</string>
+    <string name="my_media_add_library">Aggiungi libreria</string>
+    <string name="my_media_add_folder">Aggiungi cartella</string>
+    <string name="my_media_add_usb">Scegli unità USB o cartella del dispositivo</string>
+    <string name="my_media_network_sources_hint">Le condivisioni di rete (SMB, NFS, WebDAV, SFTP) si configurano in File e poi si possono scegliere qui.</string>
+    <string name="my_media_choose_source">Dove sono i tuoi media?</string>
+    <string name="my_media_choose_source_for">Un’altra cartella per %1$s</string>
+    <string name="my_media_use_folder">Usa questa cartella</string>
+    <string name="my_media_library_type">Tipo</string>
+    <string name="my_media_library_name">Nome</string>
+    <string name="my_media_type_movies">Film</string>
+    <string name="my_media_type_shows">Serie TV</string>
+    <string name="my_media_type_music">Musica</string>
+    <string name="my_media_naming_hint">Ambient riconosce i titoli dai file NFO e dai nomi dei file. Cartelle ben nominate danno i risultati migliori.</string>
+    <string name="my_media_naming_movies">Ideale: una cartella per film, ad es. «Titolo film (2010)/Titolo film (2010).mkv».</string>
+    <string name="my_media_naming_shows">Ideale: una cartella per serie con cartelle delle stagioni, ad es. «Serie/Stagione 01/Serie S01E01.mkv».</string>
+    <string name="my_media_naming_music">La musica viene ordinata in base ai tag audio; cartelle per artista e album aiutano se mancano i tag.</string>
+    <string name="my_media_single_show">Questa cartella è una sola serie</string>
+    <string name="my_media_single_show_hint">Per una cartella che contiene gli episodi di una sola serie</string>
+    <string name="my_media_prefer_local">Preferisci informazioni locali</string>
+    <string name="my_media_prefer_local_hint">I file NFO e le immagini nella cartella hanno la precedenza sui dati da internet</string>
+    <string name="my_media_language">Lingua dei metadati</string>
+    <string name="my_media_language_app">Come l’app</string>
+    <string name="my_media_library_created">Libreria creata. La cartella viene letta.</string>
+    <string name="my_media_folders">Cartelle</string>
+    <string name="my_media_folder_remove">Rimuovi cartella</string>
+    <string name="my_media_library_remove">Rimuovi libreria</string>
+    <string name="my_media_library_remove_confirm">Rimuovere «%1$s» da I miei media? I tuoi file restano dove sono.</string>
+    <string name="my_media_update">Aggiornamento</string>
+    <string name="my_media_update_now">Aggiorna ora</string>
+    <string name="my_media_cancel">Interrompi</string>
+    <string name="my_media_auto_update">Aggiorna automaticamente</string>
+    <string name="my_media_auto_update_hint">I file nuovi e modificati vengono aggiunti da soli</string>
+    <string name="my_media_update_on_start">All’avvio dell’app</string>
+    <string name="my_media_update_on_start_hint">Cerca nuovi file poco dopo l’avvio</string>
+    <string name="my_media_update_on_connect">Quando una sorgente torna disponibile</string>
+    <string name="my_media_update_on_connect_hint">Aggiorna un NAS o un’unità USB non appena è di nuovo raggiungibile</string>
+    <string name="my_media_update_interval">Periodicamente</string>
+    <string name="my_media_interval_off">Disattivato</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Ogni %1$d ora</item>
+        <item quantity="other">Ogni %1$d ore</item>
+    </plurals>
+    <string name="my_media_update_notification">Aggiornamento di I miei media</string>
+    <string name="my_media_progress_idle">Aggiornato</string>
+    <string name="my_media_progress_scanning">Lettura di %1$s</string>
+    <string name="my_media_progress_scanning_count">Lettura di %1$s (%2$d di %3$d)</string>
+    <string name="my_media_progress_scraping">Recupero informazioni (%1$d di %2$d)</string>
+    <string name="my_media_progress_artwork">Salvataggio immagini (%1$d di %2$d)</string>
+    <string name="my_media_progress_checking">Ricerca di nuovi episodi</string>
+    <string name="my_media_last_update">Ultimo aggiornamento: %1$d nuovi, %2$d mancanti, %3$d spostati</string>
+    <string name="my_media_scan_ok">Letta</string>
+    <string name="my_media_scan_empty">La cartella è vuota – non è stato rimosso nulla</string>
+    <string name="my_media_scan_too_many_missing">Mancano molti file – non è stato rimosso nulla</string>
+    <string name="my_media_scan_cancelled">Interrotta</string>
+    <string name="my_media_source_offline">Sorgente offline</string>
+    <string name="my_media_source_missing">Sorgente non più configurata</string>
+    <string name="my_media_metadata">Informazioni e immagini</string>
+    <string name="my_media_auto_scrape">Recupera informazioni da TMDB</string>
+    <string name="my_media_auto_scrape_hint">Descrizioni, cast e locandine per i titoli riconosciuti</string>
+    <string name="my_media_check_running">Controlla serie in corso</string>
+    <string name="my_media_check_running_hint">Cerca informazioni sui nuovi episodi una volta al giorno</string>
+    <string name="my_media_fetch_missing">Completa informazioni mancanti</string>
+    <string name="my_media_fetch_missing_hint">Colma in seguito lacune come descrizioni o locandine</string>
+    <string name="my_media_show_unrecognized">Mostra titoli non riconosciuti</string>
+    <string name="my_media_show_unrecognized_hint">Elenca anche i file che non è stato possibile abbinare</string>
+    <string name="my_media_musicbrainz">MusicBrainz per la musica</string>
+    <string name="my_media_musicbrainz_hint">Copertine degli album e informazioni sugli artisti da MusicBrainz e Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Questo prodotto usa l’API di TMDB ma non è approvato né certificato da TMDB.</string>
+    <string name="my_media_tmdb_missing">Nessun accesso a TMDB configurato. I titoli riconosciuti mantengono le informazioni dei loro file.</string>
+    <string name="my_media_artwork">Immagini</string>
+    <string name="my_media_store_artwork">Salva le immagini su questo dispositivo</string>
+    <string name="my_media_store_artwork_hint">Le locandine restano visibili quando internet o una sorgente non sono raggiungibili</string>
+    <string name="my_media_store_episode_thumbs">Salva le immagini degli episodi</string>
+    <string name="my_media_store_fanart">Salva gli sfondi</string>
+    <string name="my_media_store_fanart_hint">Le immagini grandi richiedono più spazio</string>
+    <string name="my_media_artwork_clear">Elimina immagini salvate</string>
+    <string name="my_media_artwork_cleared">%1$s liberati</string>
+    <string name="my_media_maintenance">Manutenzione</string>
+    <string name="my_media_remember_watched">Ricorda lo stato di visione</string>
+    <string name="my_media_remember_watched_hint">Un titolo rimosso che ritorna mantiene il suo stato di visione</string>
+    <string name="my_media_reload_metadata">Ricarica tutte le informazioni</string>
+    <string name="my_media_reload_metadata_hint">Recupera di nuovo le informazioni; i titoli che hai modificato restano invariati</string>
+    <string name="my_media_cleanup">Pulisci libreria</string>
+    <string name="my_media_cleanup_hint">Rimuove i titoli i cui file non ci sono più. Prima vedi un’anteprima.</string>
+    <string name="my_media_cleanup_checking">Controllo delle cartelle…</string>
+    <string name="my_media_cleanup_preview_hint">Vengono controllate solo le cartelle raggiungibili. Queste voci verranno rimosse:</string>
+    <string name="my_media_cleanup_nothing">Niente da pulire</string>
+    <string name="my_media_cleanup_confirm">Rimuovi</string>
+    <string name="my_media_cleanup_freed">Verranno liberati %1$s di immagini</string>
+    <string name="my_media_cleanup_skipped">%1$s non è raggiungibile e resta invariato</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d episodio</item>
+        <item quantity="other">%1$d episodi</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d brano</item>
+        <item quantity="other">%1$d brani</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d file è tornato e resta</item>
+        <item quantity="other">%1$d file sono tornati e restano</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d voce rimossa</item>
+        <item quantity="other">%1$d voci rimosse</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Non riconosciuti</string>
+    <string name="my_media_unrecognized_hint">Scegli il titolo giusto, cerca con un altro nome o ignora il file.</string>
+    <string name="my_media_unrecognized_empty">È stato riconosciuto tutto.</string>
+    <string name="my_media_state_uncertain">Abbinamento incerto</string>
+    <string name="my_media_state_unmatched">Non riconosciuto</string>
+    <string name="my_media_search">Cerca</string>
+    <string name="my_media_search_title">Titolo</string>
+    <string name="my_media_search_again">Cerca di nuovo automaticamente</string>
+    <string name="my_media_ignore">Ignora</string>
+    <string name="my_media_no_matches">Nessun risultato</string>
+    <string name="my_media_error_generic">Non ha funzionato.</string>
+    <string name="my_media_error_network">Nessuna connessione. Riprova più tardi.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d libreria</item>
+        <item quantity="other">%1$d librerie</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d serie</item>
+        <item quantity="other">%1$d serie</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d episodio</item>
+        <item quantity="other">%1$d episodi</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d album</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d non riconosciuto</item>
+        <item quantity="other">%1$d non riconosciuti</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d mancante</item>
+        <item quantity="other">%1$d mancanti</item>
+    </plurals>
+    <string name="my_media_kodi_import">Importa da Kodi…</string>
+    <string name="my_media_kodi_import_hint">Libreria, stato di visione, immagini e salvataggi di gioco da un backup di Kodi</string>
+    <string name="kodi_info_title">Importa la tua libreria di Kodi</string>
+    <string name="kodi_info_backup">Crea un backup in Kodi con il componente aggiuntivo «Backup» su un’unità USB o una condivisione di rete. Va bene anche una copia dell’intera cartella di Kodi («userdata»).</string>
+    <string name="kodi_info_options">Per altri profili attiva «Profiles» nel componente aggiuntivo, per i giochi retrò «Game Saves». Chiudi Kodi prima di copiare a mano.</string>
+    <string name="kodi_info_same_device">Android non consente alle app di leggere direttamente la cartella di Kodi su questo dispositivo, quindi serve un backup.</string>
+    <string name="kodi_info_mysql">Una libreria condivisa tramite MySQL o MariaDB non può essere importata.</string>
+    <string name="kodi_info_start">Scegli backup</string>
+    <string name="kodi_info_qr">Istruzioni sul telefono</string>
+    <string name="kodi_info_qr_hint">Scansiona il codice per aprire le istruzioni del componente aggiuntivo Backup.</string>
+    <string name="kodi_pick_title">Dov’è il backup?</string>
+    <string name="kodi_pick_found">Backup in questa cartella</string>
+    <string name="kodi_pick_newest">il più recente</string>
+    <string name="kodi_pick_hint">Qui non c’è ancora nessun backup. Apri la cartella che contiene il backup.</string>
+    <string name="kodi_form_folder">Componente Backup, cartella</string>
+    <string name="kodi_form_zip">Componente Backup, ZIP</string>
+    <string name="kodi_form_raw">Cartella di Kodi</string>
+    <string name="kodi_analyzing">Lettura del backup…</string>
+    <string name="kodi_error_unreadable">Impossibile leggere il backup.</string>
+    <string name="kodi_error_import">L’importazione non è riuscita. Non è stato modificato nulla.</string>
+    <string name="kodi_summary_title">Contenuto</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profilo</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d visto</item>
+        <item quantity="other">%1$d visti</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi tiene questa videoteca in MySQL/MariaDB. La copia nel backup non è aggiornata e non può essere importata.</string>
+    <string name="kodi_problem_mysql_music">La libreria musicale è in MySQL/MariaDB e viene tralasciata.</string>
+    <string name="kodi_problem_no_video">Il backup non contiene una videoteca.</string>
+    <string name="kodi_problem_old">Questa versione di Kodi è troppo vecchia (serve Kodi 19 o successivo).</string>
+    <string name="kodi_problem_newer">Questa versione di Kodi è più recente di quelle note. L’importazione viene tentata comunque.</string>
+    <string name="kodi_problem_damaged">Il database è danneggiato. Rifai il backup con Kodi chiuso.</string>
+    <string name="kodi_problem_interrupted">La copia è stata fatta mentre Kodi scriveva. È stata riparata; se manca qualcosa, rifai il backup con Kodi chiuso.</string>
+    <string name="kodi_missing_thumbnails">Le immagini di Kodi non sono nel backup; verranno recuperate di nuovo.</string>
+    <string name="kodi_missing_savestates">I savestate non sono nel backup. Per averli copia anche la cartella «saves» di Kodi.</string>
+    <string name="kodi_next">Continua</string>
+    <string name="kodi_mapping_title">Cartelle</string>
+    <string name="kodi_mapping_hint">Ogni cartella di Kodi ha bisogno di una sorgente in Ambient. Seleziona una cartella per assegnare o creare la sua sorgente.</string>
+    <string name="kodi_mapping_none">La libreria non ha cartelle.</string>
+    <string name="kodi_type_music_videos">Video musicali</string>
+    <string name="kodi_root_music_videos">Non ancora importati</string>
+    <string name="kodi_root_unmapped">Nessuna sorgente – seleziona per assegnare</string>
+    <string name="kodi_root_offline">offline, importata comunque</string>
+    <string name="kodi_root_skip">Tralascia</string>
+    <string name="kodi_root_create">Crea la sorgente «%1$s»</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d voce</item>
+        <item quantity="other">%1$d voci</item>
+    </plurals>
+    <string name="kodi_use_credentials">Usa le password di Kodi</string>
+    <string name="kodi_use_credentials_hint">Le nuove sorgenti ricevono il nome utente e la password che Kodi ha salvato per quel server</string>
+    <string name="kodi_unsupported_plugin">Cartella di un componente aggiuntivo – non supportata</string>
+    <string name="kodi_unsupported_upnp">UPnP – non supportato</string>
+    <string name="kodi_unsupported_archive">In un archivio – non supportato</string>
+    <string name="kodi_unsupported_disc">Cartella disco – non supportata</string>
+    <string name="kodi_unsupported_other">Non supportato</string>
+    <string name="kodi_options_title">Cosa vuoi importare?</string>
+    <string name="kodi_option_watched">Stato di visione e avanzamento</string>
+    <string name="kodi_option_sets">Raccolte e tag</string>
+    <string name="kodi_option_images">Immagini</string>
+    <string name="kodi_option_images_size">Circa %1$s</string>
+    <string name="kodi_option_games">Giochi retrò</string>
+    <string name="kodi_option_games_hint">Cartelle dei giochi, salvataggi e savestate per la libreria giochi</string>
+    <string name="kodi_option_existing">I miei media ha già dei contenuti</string>
+    <string name="kodi_option_merge">Unisci</string>
+    <string name="kodi_option_replace">Sostituisci</string>
+    <string name="kodi_start_import">Importa</string>
+    <string name="kodi_importing">Importazione in corso…</string>
+    <string name="kodi_importing_hint">Attendi. Non cambia nulla finché le informazioni non sono complete.</string>
+    <string name="kodi_progress_metadata">Informazioni: %1$d di %2$d</string>
+    <string name="kodi_progress_images">Immagini: %1$d di %2$d</string>
+    <string name="kodi_progress_music">Musica…</string>
+    <string name="kodi_progress_games">Giochi…</string>
+    <string name="kodi_result_title">Importato</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d immagine</item>
+        <item quantity="other">%1$d immagini</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d brano</item>
+        <item quantity="other">%1$d brani</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d voce fuori dalle cartelle scelte</item>
+        <item quantity="other">%1$d voci fuori dalle cartelle scelte</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d voce senza sorgente</item>
+        <item quantity="other">%1$d voci senza sorgente</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d voce in una posizione non supportata</item>
+        <item quantity="other">%1$d voci in posizioni non supportate</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d video musicale tralasciato</item>
+        <item quantity="other">%1$d video musicali tralasciati</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d disco tralasciato</item>
+        <item quantity="other">%1$d dischi tralasciati</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d cartella di giochi</item>
+        <item quantity="other">%1$d cartelle di giochi</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d salvataggio di gioco</item>
+        <item quantity="other">%1$d salvataggi di gioco</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d stato salvato</item>
+        <item quantity="other">%1$d stati salvati</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d gioco aveva già un proprio salvataggio, che è stato mantenuto</item>
+        <item quantity="other">%1$d giochi avevano già un proprio salvataggio, che è stato mantenuto</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d salvataggio senza gioco corrispondente</item>
+        <item quantity="other">%1$d salvataggi senza gioco corrispondente</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d stato salvato di un emulatore che Ambient non ha</item>
+        <item quantity="other">%1$d stati salvati di emulatori che Ambient non ha</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Il backup di Kodi non serve più.</string>
+    <string name="kodi_result_auto_update">Attiva gli aggiornamenti automatici</string>
+    <string name="kodi_done">Fatto</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automatico): %1$s</string>
+    <string name="my_media_storage_usage">I miei media: libreria %1$s, immagini %2$s. Resta nella memoria interna perché contiene l\'avanzamento della visione.</string>
+</resources>

@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Τα πολυμέσα μου</string>
+    <string name="settings_page_my_media_hint">Η δική σας βιβλιοθήκη ταινιών, σειρών και μουσικής από φακέλους USB και δικτύου</string>
+    <string name="setup_desc_my_media">Ταινίες, σειρές και μουσική από τους δικούς σας φακέλους, με αφίσες και περιγραφές</string>
+    <string name="my_media_intro">Τα πολυμέσα μου δημιουργούν μια βιβλιοθήκη από τους φακέλους σας σε μονάδες USB και κοινόχρηστους πόρους δικτύου: ταινίες, σειρές και μουσική με αφίσες, περιγραφές και κατάσταση προβολής. Τα αρχεία σας μόνο διαβάζονται, δεν αλλάζουν ποτέ.</string>
+    <string name="my_media_episode_title">Επεισόδιο %1$d</string>
+    <string name="my_media_specials">Ειδικά επεισόδια</string>
+    <string name="my_media_season_title">Σεζόν %1$d</string>
+    <string name="my_media_libraries">Βιβλιοθήκες</string>
+    <string name="my_media_add_library">Προσθήκη βιβλιοθήκης</string>
+    <string name="my_media_add_folder">Προσθήκη φακέλου</string>
+    <string name="my_media_add_usb">Επιλογή μονάδας USB ή φακέλου συσκευής</string>
+    <string name="my_media_network_sources_hint">Οι κοινόχρηστοι πόροι δικτύου (SMB, NFS, WebDAV, SFTP) ρυθμίζονται στα Αρχεία και μετά μπορούν να επιλεγούν εδώ.</string>
+    <string name="my_media_choose_source">Πού βρίσκονται τα πολυμέσα σας;</string>
+    <string name="my_media_choose_source_for">Άλλος φάκελος για %1$s</string>
+    <string name="my_media_use_folder">Χρήση αυτού του φακέλου</string>
+    <string name="my_media_library_type">Είδος</string>
+    <string name="my_media_library_name">Όνομα</string>
+    <string name="my_media_type_movies">Ταινίες</string>
+    <string name="my_media_type_shows">Σειρές</string>
+    <string name="my_media_type_music">Μουσική</string>
+    <string name="my_media_naming_hint">Το Ambient αναγνωρίζει τίτλους από αρχεία NFO και ονόματα αρχείων. Οι καλά ονομασμένοι φάκελοι δίνουν τα καλύτερα αποτελέσματα.</string>
+    <string name="my_media_naming_movies">Καλύτερα: ένας φάκελος ανά ταινία, π.χ. «Τίτλος (2010)/Τίτλος (2010).mkv».</string>
+    <string name="my_media_naming_shows">Καλύτερα: ένας φάκελος ανά σειρά με φακέλους σεζόν, π.χ. «Σειρά/Season 01/Σειρά S01E01.mkv».</string>
+    <string name="my_media_naming_music">Η μουσική ταξινομείται με βάση τις ετικέτες ήχου· φάκελοι ανά καλλιτέχνη και άλμπουμ βοηθούν όταν λείπουν ετικέτες.</string>
+    <string name="my_media_single_show">Αυτός ο φάκελος είναι μία σειρά</string>
+    <string name="my_media_single_show_hint">Για φάκελο με τα επεισόδια μίας μόνο σειράς</string>
+    <string name="my_media_prefer_local">Προτίμηση τοπικών πληροφοριών</string>
+    <string name="my_media_prefer_local_hint">Τα αρχεία NFO και οι εικόνες του φακέλου προηγούνται των δεδομένων από το διαδίκτυο</string>
+    <string name="my_media_language">Γλώσσα μεταδεδομένων</string>
+    <string name="my_media_language_app">Όπως η εφαρμογή</string>
+    <string name="my_media_library_created">Η βιβλιοθήκη δημιουργήθηκε. Ο φάκελος διαβάζεται.</string>
+    <string name="my_media_folders">Φάκελοι</string>
+    <string name="my_media_folder_remove">Αφαίρεση φακέλου</string>
+    <string name="my_media_library_remove">Αφαίρεση βιβλιοθήκης</string>
+    <string name="my_media_library_remove_confirm">Αφαίρεση του «%1$s» από τα Πολυμέσα μου; Τα αρχεία σας μένουν στη θέση τους.</string>
+    <string name="my_media_update">Ενημέρωση</string>
+    <string name="my_media_update_now">Ενημέρωση τώρα</string>
+    <string name="my_media_cancel">Διακοπή</string>
+    <string name="my_media_auto_update">Αυτόματη ενημέρωση</string>
+    <string name="my_media_auto_update_hint">Τα νέα και τα τροποποιημένα αρχεία προστίθενται μόνα τους</string>
+    <string name="my_media_update_on_start">Κατά την εκκίνηση της εφαρμογής</string>
+    <string name="my_media_update_on_start_hint">Αναζητά νέα αρχεία λίγο μετά την εκκίνηση</string>
+    <string name="my_media_update_on_connect">Όταν επιστρέφει μια πηγή</string>
+    <string name="my_media_update_on_connect_hint">Ενημερώνει ένα NAS ή μια μονάδα USB μόλις γίνει ξανά προσβάσιμο</string>
+    <string name="my_media_update_interval">Τακτικά</string>
+    <string name="my_media_interval_off">Ανενεργό</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Κάθε %1$d ώρα</item>
+        <item quantity="other">Κάθε %1$d ώρες</item>
+    </plurals>
+    <string name="my_media_update_notification">Ενημέρωση των Πολυμέσων μου</string>
+    <string name="my_media_progress_idle">Ενημερωμένο</string>
+    <string name="my_media_progress_scanning">Ανάγνωση: %1$s</string>
+    <string name="my_media_progress_scanning_count">Ανάγνωση: %1$s (%2$d από %3$d)</string>
+    <string name="my_media_progress_scraping">Λήψη πληροφοριών (%1$d από %2$d)</string>
+    <string name="my_media_progress_artwork">Αποθήκευση εικόνων (%1$d από %2$d)</string>
+    <string name="my_media_progress_checking">Αναζήτηση νέων επεισοδίων</string>
+    <string name="my_media_last_update">Τελευταία ενημέρωση: %1$d νέα, %2$d λείπουν, %3$d μετακινήθηκαν</string>
+    <string name="my_media_scan_ok">Διαβάστηκε</string>
+    <string name="my_media_scan_empty">Ο φάκελος είναι κενός – δεν αφαιρέθηκε τίποτα</string>
+    <string name="my_media_scan_too_many_missing">Λείπουν πολλά αρχεία – δεν αφαιρέθηκε τίποτα</string>
+    <string name="my_media_scan_cancelled">Διακόπηκε</string>
+    <string name="my_media_source_offline">Η πηγή είναι εκτός σύνδεσης</string>
+    <string name="my_media_source_missing">Η πηγή δεν είναι πλέον ρυθμισμένη</string>
+    <string name="my_media_metadata">Πληροφορίες και εικόνες</string>
+    <string name="my_media_auto_scrape">Λήψη πληροφοριών από το TMDB</string>
+    <string name="my_media_auto_scrape_hint">Περιγραφές, ηθοποιοί και αφίσες για τους αναγνωρισμένους τίτλους</string>
+    <string name="my_media_check_running">Έλεγχος σειρών σε προβολή</string>
+    <string name="my_media_check_running_hint">Αναζητά μία φορά την ημέρα πληροφορίες για νέα επεισόδια</string>
+    <string name="my_media_fetch_missing">Συμπλήρωση πληροφοριών που λείπουν</string>
+    <string name="my_media_fetch_missing_hint">Συμπληρώνει αργότερα κενά, όπως περιγραφές ή αφίσες</string>
+    <string name="my_media_show_unrecognized">Εμφάνιση μη αναγνωρισμένων τίτλων</string>
+    <string name="my_media_show_unrecognized_hint">Εμφανίζει και αρχεία που δεν ήταν δυνατό να αντιστοιχιστούν</string>
+    <string name="my_media_musicbrainz">MusicBrainz για μουσική</string>
+    <string name="my_media_musicbrainz_hint">Εξώφυλλα άλμπουμ και πληροφορίες καλλιτεχνών από το MusicBrainz και το Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Αυτό το προϊόν χρησιμοποιεί το API του TMDB, αλλά δεν έχει εγκριθεί ή πιστοποιηθεί από το TMDB.</string>
+    <string name="my_media_tmdb_missing">Δεν έχει ρυθμιστεί πρόσβαση στο TMDB. Οι αναγνωρισμένοι τίτλοι διατηρούν τις πληροφορίες των αρχείων τους.</string>
+    <string name="my_media_artwork">Εικόνες</string>
+    <string name="my_media_store_artwork">Αποθήκευση εικόνων σε αυτή τη συσκευή</string>
+    <string name="my_media_store_artwork_hint">Οι αφίσες παραμένουν ορατές όταν το διαδίκτυο ή μια πηγή δεν είναι διαθέσιμα</string>
+    <string name="my_media_store_episode_thumbs">Αποθήκευση εικόνων επεισοδίων</string>
+    <string name="my_media_store_fanart">Αποθήκευση φόντων</string>
+    <string name="my_media_store_fanart_hint">Οι μεγάλες εικόνες χρειάζονται περισσότερο χώρο</string>
+    <string name="my_media_artwork_clear">Διαγραφή αποθηκευμένων εικόνων</string>
+    <string name="my_media_artwork_cleared">Ελευθερώθηκαν %1$s</string>
+    <string name="my_media_maintenance">Συντήρηση</string>
+    <string name="my_media_remember_watched">Απομνημόνευση κατάστασης προβολής</string>
+    <string name="my_media_remember_watched_hint">Ένας τίτλος που αφαιρέθηκε και επιστρέφει διατηρεί την κατάσταση προβολής του</string>
+    <string name="my_media_reload_metadata">Επαναφόρτωση όλων των πληροφοριών</string>
+    <string name="my_media_reload_metadata_hint">Λαμβάνει ξανά τις πληροφορίες· οι τίτλοι που επεξεργαστήκατε μένουν ως έχουν</string>
+    <string name="my_media_cleanup">Εκκαθάριση βιβλιοθήκης</string>
+    <string name="my_media_cleanup_hint">Αφαιρεί τίτλους των οποίων τα αρχεία χάθηκαν. Θα δείτε πρώτα μια προεπισκόπηση.</string>
+    <string name="my_media_cleanup_checking">Έλεγχος φακέλων…</string>
+    <string name="my_media_cleanup_preview_hint">Ελέγχονται μόνο οι προσβάσιμοι φάκελοι. Αυτές οι καταχωρίσεις θα αφαιρεθούν:</string>
+    <string name="my_media_cleanup_nothing">Δεν υπάρχει κάτι για εκκαθάριση</string>
+    <string name="my_media_cleanup_confirm">Αφαίρεση</string>
+    <string name="my_media_cleanup_freed">Θα ελευθερωθούν %1$s εικόνων</string>
+    <string name="my_media_cleanup_skipped">Το %1$s δεν είναι προσβάσιμο και μένει αμετάβλητο</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d ταινία</item>
+        <item quantity="other">%1$d ταινίες</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d επεισόδιο</item>
+        <item quantity="other">%1$d επεισόδια</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d κομμάτι</item>
+        <item quantity="other">%1$d κομμάτια</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d αρχείο επέστρεψε και μένει</item>
+        <item quantity="other">%1$d αρχεία επέστρεψαν και μένουν</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">Αφαιρέθηκε %1$d καταχώριση</item>
+        <item quantity="other">Αφαιρέθηκαν %1$d καταχωρίσεις</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Μη αναγνωρισμένα</string>
+    <string name="my_media_unrecognized_hint">Επιλέξτε τον σωστό τίτλο, αναζητήστε με άλλο όνομα ή αγνοήστε το αρχείο.</string>
+    <string name="my_media_unrecognized_empty">Όλα αναγνωρίστηκαν.</string>
+    <string name="my_media_state_uncertain">Αβέβαιη αντιστοίχιση</string>
+    <string name="my_media_state_unmatched">Δεν αναγνωρίστηκε</string>
+    <string name="my_media_search">Αναζήτηση</string>
+    <string name="my_media_search_title">Τίτλος</string>
+    <string name="my_media_search_again">Αυτόματη νέα αναζήτηση</string>
+    <string name="my_media_ignore">Παράβλεψη</string>
+    <string name="my_media_no_matches">Δεν βρέθηκαν αποτελέσματα</string>
+    <string name="my_media_error_generic">Δεν ήταν δυνατό.</string>
+    <string name="my_media_error_network">Δεν υπάρχει σύνδεση. Δοκιμάστε ξανά αργότερα.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d βιβλιοθήκη</item>
+        <item quantity="other">%1$d βιβλιοθήκες</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d ταινία</item>
+        <item quantity="other">%1$d ταινίες</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d σειρά</item>
+        <item quantity="other">%1$d σειρές</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d επεισόδιο</item>
+        <item quantity="other">%1$d επεισόδια</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d άλμπουμ</item>
+        <item quantity="other">%1$d άλμπουμ</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d μη αναγνωρισμένο</item>
+        <item quantity="other">%1$d μη αναγνωρισμένα</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">Λείπει %1$d</item>
+        <item quantity="other">Λείπουν %1$d</item>
+    </plurals>
+    <string name="my_media_kodi_import">Μεταφορά από το Kodi…</string>
+    <string name="my_media_kodi_import_hint">Βιβλιοθήκη, κατάσταση προβολής, εικόνες και αποθηκεύσεις παιχνιδιών από αντίγραφο ασφαλείας του Kodi</string>
+    <string name="kodi_info_title">Μεταφορά της βιβλιοθήκης Kodi</string>
+    <string name="kodi_info_backup">Δημιουργήστε στο Kodi αντίγραφο ασφαλείας με το πρόσθετο «Backup» σε μονάδα USB ή κοινόχρηστο πόρο δικτύου. Κάνει και ένα αντίγραφο ολόκληρου του φακέλου Kodi («userdata»).</string>
+    <string name="kodi_info_options">Για άλλα προφίλ ενεργοποιήστε στο πρόσθετο το «Profiles», για ρετρό παιχνίδια το «Game Saves». Κλείστε το Kodi πριν από τη χειροκίνητη αντιγραφή.</string>
+    <string name="kodi_info_same_device">Το Android δεν επιτρέπει σε εφαρμογές να διαβάζουν απευθείας τον φάκελο του Kodi σε αυτή τη συσκευή, οπότε χρειάζεται αντίγραφο ασφαλείας.</string>
+    <string name="kodi_info_mysql">Μια βιβλιοθήκη που μοιράζεται μέσω MySQL ή MariaDB δεν μπορεί να μεταφερθεί.</string>
+    <string name="kodi_info_start">Επιλογή αντιγράφου ασφαλείας</string>
+    <string name="kodi_info_qr">Οδηγίες στο κινητό</string>
+    <string name="kodi_info_qr_hint">Σαρώστε τον κωδικό για να ανοίξουν οι οδηγίες του πρόσθετου Backup.</string>
+    <string name="kodi_pick_title">Πού είναι το αντίγραφο ασφαλείας;</string>
+    <string name="kodi_pick_found">Αντίγραφα ασφαλείας σε αυτόν τον φάκελο</string>
+    <string name="kodi_pick_newest">το νεότερο</string>
+    <string name="kodi_pick_hint">Δεν υπάρχει ακόμη αντίγραφο ασφαλείας εδώ. Ανοίξτε τον φάκελο που το περιέχει.</string>
+    <string name="kodi_form_folder">Πρόσθετο Backup, φάκελος</string>
+    <string name="kodi_form_zip">Πρόσθετο Backup, ZIP</string>
+    <string name="kodi_form_raw">Φάκελος Kodi</string>
+    <string name="kodi_analyzing">Ανάγνωση αντιγράφου ασφαλείας…</string>
+    <string name="kodi_error_unreadable">Δεν ήταν δυνατή η ανάγνωση του αντιγράφου ασφαλείας.</string>
+    <string name="kodi_error_import">Η μεταφορά απέτυχε. Δεν άλλαξε τίποτα.</string>
+    <string name="kodi_summary_title">Περιεχόμενο</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Προφίλ</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d προβλήθηκε</item>
+        <item quantity="other">%1$d προβλήθηκαν</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Το Kodi κρατά αυτή τη βιβλιοθήκη βίντεο σε MySQL/MariaDB. Το αντίγραφο στο αντίγραφο ασφαλείας είναι παλιό και δεν μπορεί να μεταφερθεί.</string>
+    <string name="kodi_problem_mysql_music">Η μουσική βιβλιοθήκη βρίσκεται σε MySQL/MariaDB και παραλείπεται.</string>
+    <string name="kodi_problem_no_video">Το αντίγραφο ασφαλείας δεν περιέχει βιβλιοθήκη βίντεο.</string>
+    <string name="kodi_problem_old">Αυτή η έκδοση του Kodi είναι πολύ παλιά (απαιτείται Kodi 19 ή νεότερο).</string>
+    <string name="kodi_problem_newer">Αυτή η έκδοση του Kodi είναι νεότερη από τις γνωστές. Η μεταφορά θα επιχειρηθεί παρ’ όλα αυτά.</string>
+    <string name="kodi_problem_damaged">Η βάση δεδομένων είναι κατεστραμμένη. Δημιουργήστε ξανά το αντίγραφο με κλειστό το Kodi.</string>
+    <string name="kodi_problem_interrupted">Το αντίγραφο έγινε ενώ το Kodi έγραφε. Επιδιορθώθηκε· αν λείπει κάτι, επαναλάβετε το αντίγραφο με κλειστό το Kodi.</string>
+    <string name="kodi_missing_thumbnails">Οι εικόνες του Kodi δεν υπάρχουν στο αντίγραφο ασφαλείας· θα ληφθούν ξανά.</string>
+    <string name="kodi_missing_savestates">Οι αποθηκευμένες καταστάσεις δεν υπάρχουν στο αντίγραφο ασφαλείας. Για αυτές αντιγράψτε και τον φάκελο «saves» του Kodi.</string>
+    <string name="kodi_next">Συνέχεια</string>
+    <string name="kodi_mapping_title">Φάκελοι</string>
+    <string name="kodi_mapping_hint">Κάθε φάκελος του Kodi χρειάζεται μια πηγή στο Ambient. Επιλέξτε έναν φάκελο για να αντιστοιχίσετε ή να δημιουργήσετε την πηγή του.</string>
+    <string name="kodi_mapping_none">Η βιβλιοθήκη δεν έχει φακέλους.</string>
+    <string name="kodi_type_music_videos">Μουσικά βίντεο</string>
+    <string name="kodi_root_music_videos">Δεν μεταφέρονται ακόμη</string>
+    <string name="kodi_root_unmapped">Χωρίς πηγή – επιλέξτε για αντιστοίχιση</string>
+    <string name="kodi_root_offline">εκτός σύνδεσης, μεταφέρεται παρ’ όλα αυτά</string>
+    <string name="kodi_root_skip">Παράλειψη</string>
+    <string name="kodi_root_create">Δημιουργία πηγής «%1$s»</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d καταχώριση</item>
+        <item quantity="other">%1$d καταχωρίσεις</item>
+    </plurals>
+    <string name="kodi_use_credentials">Χρήση κωδικών πρόσβασης του Kodi</string>
+    <string name="kodi_use_credentials_hint">Οι νέες πηγές λαμβάνουν το όνομα χρήστη και τον κωδικό που αποθήκευσε το Kodi για αυτόν τον διακομιστή</string>
+    <string name="kodi_unsupported_plugin">Φάκελος πρόσθετου – δεν υποστηρίζεται</string>
+    <string name="kodi_unsupported_upnp">UPnP – δεν υποστηρίζεται</string>
+    <string name="kodi_unsupported_archive">Μέσα σε αρχειοθήκη – δεν υποστηρίζεται</string>
+    <string name="kodi_unsupported_disc">Φάκελος δίσκου – δεν υποστηρίζεται</string>
+    <string name="kodi_unsupported_other">Δεν υποστηρίζεται</string>
+    <string name="kodi_options_title">Τι να μεταφερθεί;</string>
+    <string name="kodi_option_watched">Κατάσταση προβολής και πρόοδος</string>
+    <string name="kodi_option_sets">Συλλογές και ετικέτες</string>
+    <string name="kodi_option_images">Εικόνες</string>
+    <string name="kodi_option_images_size">Περίπου %1$s</string>
+    <string name="kodi_option_games">Ρετρό παιχνίδια</string>
+    <string name="kodi_option_games_hint">Φάκελοι παιχνιδιών, αποθηκεύσεις και αποθηκευμένες καταστάσεις για τη βιβλιοθήκη παιχνιδιών</string>
+    <string name="kodi_option_existing">Τα πολυμέσα μου έχουν ήδη περιεχόμενο</string>
+    <string name="kodi_option_merge">Συγχώνευση</string>
+    <string name="kodi_option_replace">Αντικατάσταση</string>
+    <string name="kodi_start_import">Μεταφορά</string>
+    <string name="kodi_importing">Μεταφορά…</string>
+    <string name="kodi_importing_hint">Περιμένετε. Δεν αλλάζει τίποτα μέχρι να ολοκληρωθούν οι πληροφορίες.</string>
+    <string name="kodi_progress_metadata">Πληροφορίες: %1$d από %2$d</string>
+    <string name="kodi_progress_images">Εικόνες: %1$d από %2$d</string>
+    <string name="kodi_progress_music">Μουσική…</string>
+    <string name="kodi_progress_games">Παιχνίδια…</string>
+    <string name="kodi_result_title">Μεταφέρθηκε</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d εικόνα</item>
+        <item quantity="other">%1$d εικόνες</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d κομμάτι</item>
+        <item quantity="other">%1$d κομμάτια</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d καταχώριση εκτός των επιλεγμένων φακέλων</item>
+        <item quantity="other">%1$d καταχωρίσεις εκτός των επιλεγμένων φακέλων</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d καταχώριση χωρίς πηγή</item>
+        <item quantity="other">%1$d καταχωρίσεις χωρίς πηγή</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d καταχώριση σε μη υποστηριζόμενη θέση</item>
+        <item quantity="other">%1$d καταχωρίσεις σε μη υποστηριζόμενες θέσεις</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">Παραλείφθηκε %1$d μουσικό βίντεο</item>
+        <item quantity="other">Παραλείφθηκαν %1$d μουσικά βίντεο</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">Παραλείφθηκε %1$d δίσκος</item>
+        <item quantity="other">Παραλείφθηκαν %1$d δίσκοι</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d φάκελος παιχνιδιών</item>
+        <item quantity="other">%1$d φάκελοι παιχνιδιών</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d αποθήκευση παιχνιδιού</item>
+        <item quantity="other">%1$d αποθηκεύσεις παιχνιδιών</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d αποθηκευμένη κατάσταση</item>
+        <item quantity="other">%1$d αποθηκευμένες καταστάσεις</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d παιχνίδι είχε ήδη δική του αποθήκευση, η οποία διατηρήθηκε</item>
+        <item quantity="other">%1$d παιχνίδια είχαν ήδη δική τους αποθήκευση, η οποία διατηρήθηκε</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d αποθήκευση χωρίς αντίστοιχο παιχνίδι</item>
+        <item quantity="other">%1$d αποθηκεύσεις χωρίς αντίστοιχο παιχνίδι</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d αποθηκευμένη κατάσταση εξομοιωτή που δεν έχει το Ambient</item>
+        <item quantity="other">%1$d αποθηκευμένες καταστάσεις εξομοιωτών που δεν έχει το Ambient</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Το αντίγραφο ασφαλείας του Kodi δεν χρειάζεται πλέον.</string>
+    <string name="kodi_result_auto_update">Ενεργοποίηση αυτόματης ενημέρωσης</string>
+    <string name="kodi_done">Τέλος</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (αυτόματο): %1$s</string>
+    <string name="my_media_storage_usage">Τα μέσα μου: βιβλιοθήκη %1$s, εικόνες %2$s. Μένει στον εσωτερικό χώρο αποθήκευσης, επειδή περιέχει την πρόοδο προβολής.</string>
+</resources>

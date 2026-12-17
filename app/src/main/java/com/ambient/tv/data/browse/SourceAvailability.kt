@@ -114,6 +114,11 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
             val source = runCatching { com.ambient.tv.data.files.FileKeys.parse(id).first }.getOrNull()
             if (preferences.fileSources.any { it.id == source && it.kind == "local" }) return SourceHealth.ONLINE
         }
+        if (mediaProvider(id) == "mymedia") {
+            val target = com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.target(id)
+            val kind = target?.let { file -> preferences.fileSources.firstOrNull { it.id == file.sourceId }?.kind }
+            return myMediaSourceHealth(target, kind) { hostState("files:$it", SourceHealth.UNKNOWN) }
+        }
         val system = hosts.mediaSystem(mediaProvider(id), id)
         if (system != null && system.contains(':')) return hostState(system, SourceHealth.UNKNOWN)
         return state(mediaProvider(id))
@@ -175,10 +180,23 @@ class SourceAvailability @Inject constructor(@ApplicationContext context: Contex
     ))
 }
 
+/** Database-only entries and present USB files do not depend on Android's network state. */
+internal fun myMediaSourceHealth(
+    target: com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.Target?,
+    sourceKind: String?,
+    remote: (String) -> SourceHealth,
+): SourceHealth = when {
+    target == null -> SourceHealth.ONLINE
+    target.missing || sourceKind == null -> SourceHealth.OFFLINE
+    sourceKind == com.ambient.tv.data.files.FileKinds.LOCAL -> SourceHealth.ONLINE
+    else -> remote(target.sourceId)
+}
+
 fun mediaProvider(id: String): String = when {
     com.ambient.tv.data.jellyfin.JellyfinBackend.owns(id) -> "jellyfin"
     com.ambient.tv.data.emby.EmbyBackend.owns(id) -> "emby"
     com.ambient.tv.data.files.FileKeys.owns(id) -> "files"
+    com.ambient.tv.data.mymedia.MyMediaKeys.owns(id) -> "mymedia"
     com.ambient.tv.data.dlna.DlnaKeys.owns(id) -> "dlna"
     // X clips are web streams like shared links: no server, no reachability check.
     com.ambient.tv.data.shared.SharedMediaRepository.owns(id) || com.ambient.tv.x.XKeys.owns(id) -> "shared"

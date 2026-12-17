@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Media Saya</string>
+    <string name="settings_page_my_media_hint">Pustaka film, acara TV, dan musik milik Anda dari folder USB dan jaringan</string>
+    <string name="setup_desc_my_media">Film, acara TV, dan musik dari folder Anda sendiri, lengkap dengan poster dan deskripsi</string>
+    <string name="my_media_intro">Media Saya membuat pustaka dari folder Anda di drive USB dan berbagi jaringan: film, acara TV, dan musik dengan poster, deskripsi, dan status ditonton. File Anda hanya dibaca, tidak pernah diubah.</string>
+    <string name="my_media_episode_title">Episode %1$d</string>
+    <string name="my_media_specials">Spesial</string>
+    <string name="my_media_season_title">Musim %1$d</string>
+    <string name="my_media_libraries">Pustaka</string>
+    <string name="my_media_add_library">Tambah pustaka</string>
+    <string name="my_media_add_folder">Tambah folder</string>
+    <string name="my_media_add_usb">Pilih drive USB atau folder perangkat</string>
+    <string name="my_media_network_sources_hint">Berbagi jaringan (SMB, NFS, WebDAV, SFTP) diatur di File, lalu dapat dipilih di sini.</string>
+    <string name="my_media_choose_source">Di mana media Anda?</string>
+    <string name="my_media_choose_source_for">Folder lain untuk %1$s</string>
+    <string name="my_media_use_folder">Gunakan folder ini</string>
+    <string name="my_media_library_type">Jenis</string>
+    <string name="my_media_library_name">Nama</string>
+    <string name="my_media_type_movies">Film</string>
+    <string name="my_media_type_shows">Acara TV</string>
+    <string name="my_media_type_music">Musik</string>
+    <string name="my_media_naming_hint">Ambient mengenali judul dari file NFO dan nama file. Folder dengan nama yang baik memberi hasil terbaik.</string>
+    <string name="my_media_naming_movies">Terbaik: satu folder per film, mis. “Judul Film (2010)/Judul Film (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Terbaik: satu folder per acara dengan folder musim, mis. “Acara/Season 01/Acara S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Musik diurutkan menurut tag audio; folder per artis dan album membantu jika tag tidak ada.</string>
+    <string name="my_media_single_show">Folder ini satu acara</string>
+    <string name="my_media_single_show_hint">Untuk folder yang berisi episode dari satu acara saja</string>
+    <string name="my_media_prefer_local">Utamakan informasi lokal</string>
+    <string name="my_media_prefer_local_hint">File NFO dan gambar di folder didahulukan daripada data dari internet</string>
+    <string name="my_media_language">Bahasa metadata</string>
+    <string name="my_media_language_app">Sama dengan aplikasi</string>
+    <string name="my_media_library_created">Pustaka dibuat. Folder sedang dibaca.</string>
+    <string name="my_media_folders">Folder</string>
+    <string name="my_media_folder_remove">Hapus folder</string>
+    <string name="my_media_library_remove">Hapus pustaka</string>
+    <string name="my_media_library_remove_confirm">Hapus “%1$s” dari Media Saya? File Anda tetap di tempatnya.</string>
+    <string name="my_media_update">Pembaruan</string>
+    <string name="my_media_update_now">Perbarui sekarang</string>
+    <string name="my_media_cancel">Hentikan</string>
+    <string name="my_media_auto_update">Perbarui otomatis</string>
+    <string name="my_media_auto_update_hint">File baru dan yang berubah ditambahkan dengan sendirinya</string>
+    <string name="my_media_update_on_start">Saat aplikasi dimulai</string>
+    <string name="my_media_update_on_start_hint">Mencari file baru tak lama setelah dimulai</string>
+    <string name="my_media_update_on_connect">Saat sumber kembali tersedia</string>
+    <string name="my_media_update_on_connect_hint">Memperbarui NAS atau drive USB segera setelah dapat dijangkau lagi</string>
+    <string name="my_media_update_interval">Secara berkala</string>
+    <string name="my_media_interval_off">Nonaktif</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">Setiap %1$d jam</item>
+    </plurals>
+    <string name="my_media_update_notification">Memperbarui Media Saya</string>
+    <string name="my_media_progress_idle">Terbaru</string>
+    <string name="my_media_progress_scanning">Membaca %1$s</string>
+    <string name="my_media_progress_scanning_count">Membaca %1$s (%2$d dari %3$d)</string>
+    <string name="my_media_progress_scraping">Mengambil informasi (%1$d dari %2$d)</string>
+    <string name="my_media_progress_artwork">Menyimpan gambar (%1$d dari %2$d)</string>
+    <string name="my_media_progress_checking">Mencari episode baru</string>
+    <string name="my_media_last_update">Pembaruan terakhir: %1$d baru, %2$d hilang, %3$d dipindah</string>
+    <string name="my_media_scan_ok">Dibaca</string>
+    <string name="my_media_scan_empty">Folder kosong – tidak ada yang dihapus</string>
+    <string name="my_media_scan_too_many_missing">Banyak file hilang – tidak ada yang dihapus</string>
+    <string name="my_media_scan_cancelled">Dihentikan</string>
+    <string name="my_media_source_offline">Sumber offline</string>
+    <string name="my_media_source_missing">Sumber tidak lagi diatur</string>
+    <string name="my_media_metadata">Informasi dan gambar</string>
+    <string name="my_media_auto_scrape">Ambil informasi dari TMDB</string>
+    <string name="my_media_auto_scrape_hint">Deskripsi, pemeran, dan poster untuk judul yang dikenali</string>
+    <string name="my_media_check_running">Periksa acara yang sedang tayang</string>
+    <string name="my_media_check_running_hint">Mencari informasi episode baru sekali sehari</string>
+    <string name="my_media_fetch_missing">Lengkapi informasi yang kurang</string>
+    <string name="my_media_fetch_missing_hint">Mengisi kekurangan seperti deskripsi atau poster di kemudian hari</string>
+    <string name="my_media_show_unrecognized">Tampilkan judul yang tidak dikenali</string>
+    <string name="my_media_show_unrecognized_hint">Juga menampilkan file yang tidak dapat dicocokkan</string>
+    <string name="my_media_musicbrainz">MusicBrainz untuk musik</string>
+    <string name="my_media_musicbrainz_hint">Sampul album dan informasi artis dari MusicBrainz dan Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Produk ini menggunakan API TMDB tetapi tidak didukung atau disertifikasi oleh TMDB.</string>
+    <string name="my_media_tmdb_missing">Akses TMDB belum diatur. Judul yang dikenali tetap memakai informasi dari filenya.</string>
+    <string name="my_media_artwork">Gambar</string>
+    <string name="my_media_store_artwork">Simpan gambar di perangkat ini</string>
+    <string name="my_media_store_artwork_hint">Poster tetap terlihat saat internet atau sumber tidak dapat dijangkau</string>
+    <string name="my_media_store_episode_thumbs">Simpan gambar episode</string>
+    <string name="my_media_store_fanart">Simpan latar belakang</string>
+    <string name="my_media_store_fanart_hint">Gambar besar membutuhkan lebih banyak ruang</string>
+    <string name="my_media_artwork_clear">Hapus gambar yang disimpan</string>
+    <string name="my_media_artwork_cleared">%1$s dikosongkan</string>
+    <string name="my_media_maintenance">Pemeliharaan</string>
+    <string name="my_media_remember_watched">Ingat status ditonton</string>
+    <string name="my_media_remember_watched_hint">Judul yang dihapus lalu kembali mempertahankan status ditontonnya</string>
+    <string name="my_media_reload_metadata">Muat ulang semua informasi</string>
+    <string name="my_media_reload_metadata_hint">Mengambil informasi lagi; judul yang Anda edit tetap seperti semula</string>
+    <string name="my_media_cleanup">Bersihkan pustaka</string>
+    <string name="my_media_cleanup_hint">Menghapus judul yang filenya sudah hilang. Anda melihat pratinjau lebih dulu.</string>
+    <string name="my_media_cleanup_checking">Memeriksa folder…</string>
+    <string name="my_media_cleanup_preview_hint">Hanya folder yang dapat dijangkau yang diperiksa. Entri ini akan dihapus:</string>
+    <string name="my_media_cleanup_nothing">Tidak ada yang perlu dibersihkan</string>
+    <string name="my_media_cleanup_confirm">Hapus</string>
+    <string name="my_media_cleanup_freed">%1$s gambar akan dikosongkan</string>
+    <string name="my_media_cleanup_skipped">%1$s tidak dapat dijangkau dan tetap tidak berubah</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">%1$d episode</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">%1$d file kembali dan tetap ada</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">%1$d entri dihapus</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Tidak dikenali</string>
+    <string name="my_media_unrecognized_hint">Pilih judul yang benar, cari dengan nama lain, atau abaikan file ini.</string>
+    <string name="my_media_unrecognized_empty">Semua sudah dikenali.</string>
+    <string name="my_media_state_uncertain">Kecocokan tidak pasti</string>
+    <string name="my_media_state_unmatched">Tidak dikenali</string>
+    <string name="my_media_search">Cari</string>
+    <string name="my_media_search_title">Judul</string>
+    <string name="my_media_search_again">Cari lagi otomatis</string>
+    <string name="my_media_ignore">Abaikan</string>
+    <string name="my_media_no_matches">Tidak ada hasil</string>
+    <string name="my_media_error_generic">Tidak berhasil.</string>
+    <string name="my_media_error_network">Tidak ada koneksi. Coba lagi nanti.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">%1$d pustaka</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">%1$d acara</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">%1$d episode</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">%1$d album</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">%1$d tidak dikenali</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">%1$d hilang</item>
+    </plurals>
+    <string name="my_media_kodi_import">Ambil alih dari Kodi…</string>
+    <string name="my_media_kodi_import_hint">Pustaka, status ditonton, gambar, dan simpanan game dari cadangan Kodi</string>
+    <string name="kodi_info_title">Ambil alih pustaka Kodi Anda</string>
+    <string name="kodi_info_backup">Buat cadangan di Kodi dengan add-on “Backup” ke drive USB atau berbagi jaringan. Salinan seluruh folder Kodi (“userdata”) juga bisa.</string>
+    <string name="kodi_info_options">Untuk profil lain aktifkan “Profiles” di add-on, untuk game retro “Game Saves”. Tutup Kodi sebelum menyalin secara manual.</string>
+    <string name="kodi_info_same_device">Android tidak mengizinkan aplikasi membaca folder Kodi di perangkat ini secara langsung, jadi diperlukan cadangan.</string>
+    <string name="kodi_info_mysql">Pustaka yang dibagikan lewat MySQL atau MariaDB tidak dapat diambil alih.</string>
+    <string name="kodi_info_start">Pilih cadangan</string>
+    <string name="kodi_info_qr">Petunjuk di ponsel Anda</string>
+    <string name="kodi_info_qr_hint">Pindai kode untuk membuka petunjuk add-on Backup.</string>
+    <string name="kodi_pick_title">Di mana cadangannya?</string>
+    <string name="kodi_pick_found">Cadangan di folder ini</string>
+    <string name="kodi_pick_newest">terbaru</string>
+    <string name="kodi_pick_hint">Belum ada cadangan di sini. Buka folder yang berisi cadangan.</string>
+    <string name="kodi_form_folder">Add-on Backup, folder</string>
+    <string name="kodi_form_zip">Add-on Backup, ZIP</string>
+    <string name="kodi_form_raw">Folder Kodi</string>
+    <string name="kodi_analyzing">Membaca cadangan…</string>
+    <string name="kodi_error_unreadable">Cadangan tidak dapat dibaca.</string>
+    <string name="kodi_error_import">Pengambilalihan gagal. Tidak ada yang diubah.</string>
+    <string name="kodi_summary_title">Isi</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profil</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">%1$d ditonton</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi menyimpan pustaka video ini di MySQL/MariaDB. Salinan di cadangan sudah usang dan tidak dapat diambil alih.</string>
+    <string name="kodi_problem_mysql_music">Pustaka musik ada di MySQL/MariaDB dan akan dilewati.</string>
+    <string name="kodi_problem_no_video">Cadangan tidak berisi pustaka video.</string>
+    <string name="kodi_problem_old">Versi Kodi ini terlalu lama (diperlukan Kodi 19 atau lebih baru).</string>
+    <string name="kodi_problem_newer">Versi Kodi ini lebih baru dari yang dikenal. Pengambilalihan tetap dicoba.</string>
+    <string name="kodi_problem_damaged">Database rusak. Buat cadangan lagi saat Kodi ditutup.</string>
+    <string name="kodi_problem_interrupted">Salinan dibuat saat Kodi sedang menulis. Sudah diperbaiki; jika ada yang kurang, ulangi pencadangan saat Kodi ditutup.</string>
+    <string name="kodi_missing_thumbnails">Gambar Kodi tidak ada di cadangan; gambar akan diambil lagi.</string>
+    <string name="kodi_missing_savestates">Savestate tidak ada di cadangan. Untuk itu salin juga folder “saves” milik Kodi.</string>
+    <string name="kodi_next">Lanjutkan</string>
+    <string name="kodi_mapping_title">Folder</string>
+    <string name="kodi_mapping_hint">Setiap folder Kodi memerlukan sumber di Ambient. Pilih folder untuk menetapkan atau membuat sumbernya.</string>
+    <string name="kodi_mapping_none">Pustaka tidak memiliki folder.</string>
+    <string name="kodi_type_music_videos">Video musik</string>
+    <string name="kodi_root_music_videos">Belum diambil alih</string>
+    <string name="kodi_root_unmapped">Tidak ada sumber – pilih untuk menetapkan</string>
+    <string name="kodi_root_offline">offline, tetap diambil alih</string>
+    <string name="kodi_root_skip">Lewati</string>
+    <string name="kodi_root_create">Buat sumber “%1$s”</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">%1$d entri</item>
+    </plurals>
+    <string name="kodi_use_credentials">Gunakan kata sandi Kodi</string>
+    <string name="kodi_use_credentials_hint">Sumber baru mendapat nama pengguna dan kata sandi yang disimpan Kodi untuk server tersebut</string>
+    <string name="kodi_unsupported_plugin">Folder add-on – tidak didukung</string>
+    <string name="kodi_unsupported_upnp">UPnP – tidak didukung</string>
+    <string name="kodi_unsupported_archive">Di dalam arsip – tidak didukung</string>
+    <string name="kodi_unsupported_disc">Folder disk – tidak didukung</string>
+    <string name="kodi_unsupported_other">Tidak didukung</string>
+    <string name="kodi_options_title">Apa yang akan diambil alih?</string>
+    <string name="kodi_option_watched">Status ditonton dan progres</string>
+    <string name="kodi_option_sets">Koleksi dan tag</string>
+    <string name="kodi_option_images">Gambar</string>
+    <string name="kodi_option_images_size">Sekitar %1$s</string>
+    <string name="kodi_option_games">Game retro</string>
+    <string name="kodi_option_games_hint">Folder game, simpanan game, dan savestate untuk pustaka game</string>
+    <string name="kodi_option_existing">Media Saya sudah berisi konten</string>
+    <string name="kodi_option_merge">Gabungkan</string>
+    <string name="kodi_option_replace">Ganti</string>
+    <string name="kodi_start_import">Ambil alih</string>
+    <string name="kodi_importing">Mengambil alih…</string>
+    <string name="kodi_importing_hint">Harap tunggu. Tidak ada yang berubah sampai informasinya lengkap.</string>
+    <string name="kodi_progress_metadata">Informasi: %1$d dari %2$d</string>
+    <string name="kodi_progress_images">Gambar: %1$d dari %2$d</string>
+    <string name="kodi_progress_music">Musik…</string>
+    <string name="kodi_progress_games">Game…</string>
+    <string name="kodi_result_title">Diambil alih</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">%1$d gambar</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">%1$d lagu</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">%1$d entri di luar folder yang dipilih</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">%1$d entri tanpa sumber</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">%1$d entri di lokasi yang tidak didukung</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">%1$d video musik dilewati</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">%1$d disk dilewati</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">%1$d folder game</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">%1$d simpanan game</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">%1$d savestate game</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">%1$d game sudah memiliki simpanan sendiri, yang dipertahankan</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">%1$d simpanan tanpa game yang cocok</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">%1$d savestate dari emulator yang tidak dimiliki Ambient</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Cadangan Kodi tidak diperlukan lagi.</string>
+    <string name="kodi_result_auto_update">Aktifkan pembaruan otomatis</string>
+    <string name="kodi_done">Selesai</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (otomatis): %1$s</string>
+    <string name="my_media_storage_usage">Media Saya: pustaka %1$s, gambar %2$s. Tetap di penyimpanan internal karena berisi progres tontonan.</string>
+</resources>

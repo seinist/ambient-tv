@@ -1445,7 +1445,7 @@ internal fun radioSectionTransitionIsInstant(fromRoute: String?, toRoute: String
     return isRadioBrowse(fromRoute) && isRadioBrowse(toRoute)
 }
 
-internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.X, Destinations.X_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
+internal val SIDEBAR_ROUTES = setOf(Destinations.TRAILERS, Destinations.TRAILER_FEED, Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION, Destinations.ROMM, Destinations.ROMM_SECTION, Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION, Destinations.FILES, Destinations.FILE_SOURCE, Destinations.FILE_FAVORITES, Destinations.FILE_RECENT, Destinations.FILE_CONTINUE, Destinations.DLNA, Destinations.DLNA_SERVER, Destinations.HOME, Destinations.WEATHER, Destinations.PLEX, Destinations.JELLYFIN, Destinations.EMBY, Destinations.MY_MEDIA, Destinations.SEARCH, Destinations.YOUTUBE, Destinations.YOUTUBE_FEED, Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION, Destinations.X, Destinations.X_SECTION, Destinations.SPOTIFY, Destinations.SPOTIFY_SECTION, Destinations.RADIO, Destinations.RADIO_SECTION, Destinations.LIVE_TV, Destinations.LIVE_TV_SECTION, Destinations.SETTINGS, Destinations.SECTION)
 internal val FULLSCREEN_ROUTES = setOf(Destinations.GAME_DETAIL, Destinations.ROMM_DETAIL, Destinations.MOONLIGHT_DETAIL, Destinations.ITEM_TRAILERS, Destinations.TMDB_TRAILERS, Destinations.PHOTO_VIEWER, Destinations.GAME_PLAYER, Destinations.SETUP_COMPLETE, Destinations.INITIAL_SETUP, Destinations.SETUP_SETTINGS, Destinations.WEATHER_PLAYER, Destinations.PLAYER, Destinations.TVH_PLAYER, Destinations.YOUTUBE_PLAYER, Destinations.TELEGRAM_PLAYER, Destinations.TELEGRAM_DETAIL, Destinations.X_DETAIL, Destinations.YOUTUBE_DETAIL, Destinations.YOUTUBE_CHANNEL, Destinations.SPOTIFY_PLAYER, Destinations.RADIO_PLAYER, Destinations.RADIO_DETAIL, Destinations.SPOTIFY_DETAIL, Destinations.SERVER_SELECT, Destinations.DETAIL, Destinations.DETAIL_FILTERED_BROWSE)
 // Details are ordinary page navigation (even though they hide the sidebar).
 // Exclude only player/video, setup and system-only destinations from page motion.
@@ -3464,6 +3464,7 @@ private fun AmbientTvApp(
                             },
                             onSetupTrailers = { setupSource("trailers") },
                             onSetupX = { setupSource("x") },
+                            onSetupMyMedia = { setupSource("mymedia") },
                             onSetupRomm = { setupSource("romm") },
                             onSetupMoonlight = { setupSource("moonlight") },
                             onOpenSettings = { setupSource("appearance") },
@@ -3651,6 +3652,19 @@ private fun AmbientTvApp(
                                 )
                             }
                           }
+                        }
+                    }
+                    composable(Destinations.MY_MEDIA) {
+                        RestorableSidebarContent {
+                            com.ambient.tv.ui.navigation.ProviderBrowseContent("mymedia", Destinations.MY_MEDIA, providerNavigationViewModel, ::navigateSidebar) {
+                                com.ambient.tv.ui.mymedia.MyMediaLibraryScreen(
+                                    onItemClick = { ratingKey -> handleMediaSelection(ratingKey) },
+                                    onOpenSettings = { openSystemSettings("mymedia") },
+                                    onOpenRelevantSettings = ::openSystemSettings,
+                                    onOpenAppHome = { navigateSidebar(Destinations.HOME) },
+                                    onBack = ::focusSidebar,
+                                )
+                            }
                         }
                     }
                     composable(Destinations.SEARCH) {
@@ -4394,6 +4408,7 @@ private fun AmbientTvApp(
                                             navigateSidebar(when (system) {
                                                 com.ambient.tv.ui.common.MediaSystem.JELLYFIN -> Destinations.JELLYFIN
                                                 com.ambient.tv.ui.common.MediaSystem.EMBY -> Destinations.EMBY
+                                                com.ambient.tv.ui.common.MediaSystem.MY_MEDIA -> Destinations.MY_MEDIA
                                                 else -> Destinations.PLEX
                                             })
                                         },

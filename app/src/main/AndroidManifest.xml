@@ -108,6 +108,8 @@
         </receiver>
         <service android:name=".ui.games.GameLibraryScanService" android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service android:name=".ui.mymedia.MyMediaScanService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service android:name=".companion.CompanionReceiverService" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
         <!-- Live TV reminders: the alarm itself, and re-arming after a reboot or an update. -->

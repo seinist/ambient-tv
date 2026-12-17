@@ -53,6 +53,18 @@ class GameStorage @Inject constructor(@ApplicationContext private val context: C
 
     fun sramFile(game: PreparedGame): File = File(savesDirectory(game), "${saveKey(game)}.srm")
 
+    /**
+     * A file below the shared save folder for core-managed data (memory cards and the like), taken
+     * over from another frontend; its folders are created with the same safety checks as saves.
+     */
+    fun sharedSaveFile(relative: String): File {
+        val parts = relative.replace('\\', '/').split('/').filter(String::isNotEmpty)
+        require(parts.isNotEmpty() && parts.size <= 8 && parts.none { it == "." || it == ".." || it.length > 200 ||
+            it.any { c -> c.isISOControl() || c == ':' } }) { "Invalid save path" }
+        val parent = parts.dropLast(1).fold(savesDirectory) { directory, name -> files.directory(File(directory, name)) }
+        return File(parent, parts.last())
+    }
+
     fun read(file: File, maxBytes: Long = GameSaveFileIO.MAX_BYTES): ByteArray? = files.read(file, maxBytes)
 
     internal fun stat(file: File) = files.stat(file)

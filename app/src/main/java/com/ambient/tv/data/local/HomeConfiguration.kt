@@ -35,6 +35,8 @@ data class HomeRowDefinition(
         /** RomM's games; the content keys are the same as for [SYSTEM_GAMES]. */
         const val SYSTEM_ROMM = "romm"
         const val SYSTEM_MOONLIGHT = "moonlight"
+        /** My Media (own library from the Files sources). */
+        const val SYSTEM_MY_MEDIA = "mymedia"
         const val RADIO_POPULAR = "popular"
         const val RADIO_FAVORITES = "favorites"
         const val RADIO_RECENT = "recent"
@@ -126,6 +128,7 @@ fun homeSystemReady(
     photosReady: Boolean = false,
     trailersReady: Boolean = false,
     xReady: Boolean = false,
+    myMediaReady: Boolean = false,
 ): Boolean = when (system) {
     HomeRowDefinition.SYSTEM_ALL -> plexReady || jellyfinReady || embyReady
     HomeRowDefinition.SYSTEM_PHOTOS -> photosReady
@@ -142,5 +145,6 @@ fun homeSystemReady(
     HomeRowDefinition.SYSTEM_GAMES -> gamesReady
     HomeRowDefinition.SYSTEM_ROMM -> rommReady
     HomeRowDefinition.SYSTEM_MOONLIGHT -> moonlightReady
+    HomeRowDefinition.SYSTEM_MY_MEDIA -> myMediaReady
     else -> false
 }

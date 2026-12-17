@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">マイメディア</string>
+    <string name="settings_page_my_media_hint">USB やネットワークのフォルダから作る、自分だけの映画・番組・音楽ライブラリ</string>
+    <string name="setup_desc_my_media">自分のフォルダにある映画、番組、音楽をポスターと説明付きで</string>
+    <string name="my_media_intro">マイメディアは、USB ドライブやネットワーク共有にあるフォルダからライブラリを作成します。映画、番組、音楽をポスター、説明、視聴状態付きで表示します。ファイルは読み取るだけで、変更することはありません。</string>
+    <string name="my_media_episode_title">第 %1$d 話</string>
+    <string name="my_media_specials">スペシャル</string>
+    <string name="my_media_season_title">シーズン %1$d</string>
+    <string name="my_media_libraries">ライブラリ</string>
+    <string name="my_media_add_library">ライブラリを追加</string>
+    <string name="my_media_add_folder">フォルダを追加</string>
+    <string name="my_media_add_usb">USB ドライブまたはデバイスのフォルダを選択</string>
+    <string name="my_media_network_sources_hint">ネットワーク共有（SMB、NFS、WebDAV、SFTP）は「ファイル」で設定すると、ここで選べるようになります。</string>
+    <string name="my_media_choose_source">メディアはどこにありますか？</string>
+    <string name="my_media_choose_source_for">%1$s に別のフォルダを追加</string>
+    <string name="my_media_use_folder">このフォルダを使用</string>
+    <string name="my_media_library_type">種類</string>
+    <string name="my_media_library_name">名前</string>
+    <string name="my_media_type_movies">映画</string>
+    <string name="my_media_type_shows">テレビ番組</string>
+    <string name="my_media_type_music">音楽</string>
+    <string name="my_media_naming_hint">Ambient は NFO ファイルとファイル名からタイトルを認識します。わかりやすい名前のフォルダほど精度が上がります。</string>
+    <string name="my_media_naming_movies">おすすめ: 映画ごとに 1 フォルダ。例:「作品名 (2010)/作品名 (2010).mkv」</string>
+    <string name="my_media_naming_shows">おすすめ: 番組ごとに 1 フォルダとシーズンフォルダ。例:「番組名/Season 01/番組名 S01E01.mkv」</string>
+    <string name="my_media_naming_music">音楽はオーディオタグで整理されます。タグがない場合はアーティストとアルバムごとのフォルダが役立ちます。</string>
+    <string name="my_media_single_show">このフォルダは 1 つの番組</string>
+    <string name="my_media_single_show_hint">1 つの番組のエピソードだけが入ったフォルダ用</string>
+    <string name="my_media_prefer_local">ローカルの情報を優先</string>
+    <string name="my_media_prefer_local_hint">フォルダ内の NFO ファイルと画像をインターネットのデータより優先します</string>
+    <string name="my_media_language">メタデータの言語</string>
+    <string name="my_media_language_app">アプリと同じ</string>
+    <string name="my_media_library_created">ライブラリを作成しました。フォルダを読み込んでいます。</string>
+    <string name="my_media_folders">フォルダ</string>
+    <string name="my_media_folder_remove">フォルダを削除</string>
+    <string name="my_media_library_remove">ライブラリを削除</string>
+    <string name="my_media_library_remove_confirm">「%1$s」をマイメディアから削除しますか？ファイルはそのまま残ります。</string>
+    <string name="my_media_update">更新</string>
+    <string name="my_media_update_now">今すぐ更新</string>
+    <string name="my_media_cancel">停止</string>
+    <string name="my_media_auto_update">自動的に更新</string>
+    <string name="my_media_auto_update_hint">新しいファイルや変更されたファイルが自動で追加されます</string>
+    <string name="my_media_update_on_start">アプリの起動時</string>
+    <string name="my_media_update_on_start_hint">起動後すぐに新しいファイルを探します</string>
+    <string name="my_media_update_on_connect">ソースが戻ったとき</string>
+    <string name="my_media_update_on_connect_hint">NAS や USB ドライブに再び接続できたらすぐに更新します</string>
+    <string name="my_media_update_interval">定期的に</string>
+    <string name="my_media_interval_off">オフ</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">%1$d 時間ごと</item>
+    </plurals>
+    <string name="my_media_update_notification">マイメディアを更新中</string>
+    <string name="my_media_progress_idle">最新です</string>
+    <string name="my_media_progress_scanning">%1$s を読み込み中</string>
+    <string name="my_media_progress_scanning_count">%1$s を読み込み中（%2$d / %3$d）</string>
+    <string name="my_media_progress_scraping">情報を取得中（%1$d / %2$d）</string>
+    <string name="my_media_progress_artwork">画像を保存中（%1$d / %2$d）</string>
+    <string name="my_media_progress_checking">新しいエピソードを確認中</string>
+    <string name="my_media_last_update">前回の更新: 新規 %1$d、不明 %2$d、移動 %3$d</string>
+    <string name="my_media_scan_ok">読み込み済み</string>
+    <string name="my_media_scan_empty">フォルダが空です – 何も削除していません</string>
+    <string name="my_media_scan_too_many_missing">多くのファイルが見つかりません – 何も削除していません</string>
+    <string name="my_media_scan_cancelled">停止しました</string>
+    <string name="my_media_source_offline">ソースはオフライン</string>
+    <string name="my_media_source_missing">ソースは設定されていません</string>
+    <string name="my_media_metadata">情報と画像</string>
+    <string name="my_media_auto_scrape">TMDB から情報を取得</string>
+    <string name="my_media_auto_scrape_hint">認識したタイトルの説明、キャスト、ポスター</string>
+    <string name="my_media_check_running">放送中の番組を確認</string>
+    <string name="my_media_check_running_hint">新しいエピソードの情報を 1 日 1 回確認します</string>
+    <string name="my_media_fetch_missing">足りない情報を補完</string>
+    <string name="my_media_fetch_missing_hint">説明やポスターなどの欠けた情報を後から補います</string>
+    <string name="my_media_show_unrecognized">認識できなかったタイトルを表示</string>
+    <string name="my_media_show_unrecognized_hint">照合できなかったファイルも一覧に表示します</string>
+    <string name="my_media_musicbrainz">音楽に MusicBrainz を使用</string>
+    <string name="my_media_musicbrainz_hint">MusicBrainz と Cover Art Archive のアルバムカバーとアーティスト情報</string>
+    <string name="my_media_tmdb_notice">この製品は TMDB API を使用していますが、TMDB による承認や認定を受けたものではありません。</string>
+    <string name="my_media_tmdb_missing">TMDB へのアクセスが設定されていません。認識したタイトルはファイル内の情報のままです。</string>
+    <string name="my_media_artwork">画像</string>
+    <string name="my_media_store_artwork">このデバイスに画像を保存</string>
+    <string name="my_media_store_artwork_hint">インターネットやソースに接続できなくてもポスターが表示されます</string>
+    <string name="my_media_store_episode_thumbs">エピソード画像を保存</string>
+    <string name="my_media_store_fanart">背景画像を保存</string>
+    <string name="my_media_store_fanart_hint">大きな画像は多くの容量を使います</string>
+    <string name="my_media_artwork_clear">保存した画像を削除</string>
+    <string name="my_media_artwork_cleared">%1$s を解放しました</string>
+    <string name="my_media_maintenance">メンテナンス</string>
+    <string name="my_media_remember_watched">視聴状態を記憶</string>
+    <string name="my_media_remember_watched_hint">削除されたタイトルが戻ってきたとき、視聴状態を引き継ぎます</string>
+    <string name="my_media_reload_metadata">すべての情報を再読み込み</string>
+    <string name="my_media_reload_metadata_hint">情報を再取得します。編集したタイトルはそのままです</string>
+    <string name="my_media_cleanup">ライブラリを整理</string>
+    <string name="my_media_cleanup_hint">ファイルがなくなったタイトルを削除します。先にプレビューが表示されます。</string>
+    <string name="my_media_cleanup_checking">フォルダを確認中…</string>
+    <string name="my_media_cleanup_preview_hint">接続できるフォルダのみ確認します。次の項目が削除されます:</string>
+    <string name="my_media_cleanup_nothing">整理するものはありません</string>
+    <string name="my_media_cleanup_confirm">削除</string>
+    <string name="my_media_cleanup_freed">画像の %1$s が解放されます</string>
+    <string name="my_media_cleanup_skipped">%1$s に接続できないため変更しません</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">映画 %1$d 本</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">エピソード %1$d 件</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">%1$d 曲</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">%1$d 個のファイルが戻ったため残します</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">%1$d 件を削除しました</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">未認識</string>
+    <string name="my_media_unrecognized_hint">正しいタイトルを選ぶか、別の名前で検索するか、ファイルを無視してください。</string>
+    <string name="my_media_unrecognized_empty">すべて認識しました。</string>
+    <string name="my_media_state_uncertain">一致が不確か</string>
+    <string name="my_media_state_unmatched">未認識</string>
+    <string name="my_media_search">検索</string>
+    <string name="my_media_search_title">タイトル</string>
+    <string name="my_media_search_again">自動で再検索</string>
+    <string name="my_media_ignore">無視</string>
+    <string name="my_media_no_matches">一致するものが見つかりません</string>
+    <string name="my_media_error_generic">うまくいきませんでした。</string>
+    <string name="my_media_error_network">接続できません。後でもう一度お試しください。</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">%1$d 個のライブラリ</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">映画 %1$d 本</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">番組 %1$d 件</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">エピソード %1$d 件</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">アルバム %1$d 枚</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">未認識 %1$d 件</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">見つからない %1$d 件</item>
+    </plurals>
+    <string name="my_media_kodi_import">Kodi から引き継ぐ…</string>
+    <string name="my_media_kodi_import_hint">Kodi のバックアップからライブラリ、視聴状態、画像、ゲームのセーブデータを取り込みます</string>
+    <string name="kodi_info_title">Kodi のライブラリを引き継ぐ</string>
+    <string name="kodi_info_backup">Kodi で「Backup」アドオンを使い、USB ドライブまたはネットワーク共有にバックアップを作成してください。Kodi フォルダ全体（「userdata」）のコピーでも構いません。</string>
+    <string name="kodi_info_options">他のプロファイルにはアドオンで「Profiles」を、レトロゲームには「Game Saves」をオンにします。手動でコピーする前に Kodi を終了してください。</string>
+    <string name="kodi_info_same_device">Android ではこのデバイス上の Kodi フォルダを他のアプリが直接読み取れないため、バックアップが必要です。</string>
+    <string name="kodi_info_mysql">MySQL または MariaDB で共有しているライブラリは引き継げません。</string>
+    <string name="kodi_info_start">バックアップを選択</string>
+    <string name="kodi_info_qr">スマートフォンで手順を見る</string>
+    <string name="kodi_info_qr_hint">コードをスキャンすると Backup アドオンの手順が開きます。</string>
+    <string name="kodi_pick_title">バックアップはどこにありますか？</string>
+    <string name="kodi_pick_found">このフォルダのバックアップ</string>
+    <string name="kodi_pick_newest">最新</string>
+    <string name="kodi_pick_hint">ここにはまだバックアップがありません。バックアップがあるフォルダを開いてください。</string>
+    <string name="kodi_form_folder">Backup アドオン、フォルダ</string>
+    <string name="kodi_form_zip">Backup アドオン、ZIP</string>
+    <string name="kodi_form_raw">Kodi フォルダ</string>
+    <string name="kodi_analyzing">バックアップを読み込み中…</string>
+    <string name="kodi_error_unreadable">バックアップを読み込めませんでした。</string>
+    <string name="kodi_error_import">引き継ぎに失敗しました。何も変更していません。</string>
+    <string name="kodi_summary_title">内容</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">プロファイル</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">視聴済み %1$d 件</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi はこのビデオライブラリを MySQL/MariaDB に保存しています。バックアップ内のコピーは古いため引き継げません。</string>
+    <string name="kodi_problem_mysql_music">音楽ライブラリは MySQL/MariaDB にあるためスキップします。</string>
+    <string name="kodi_problem_no_video">バックアップにビデオライブラリがありません。</string>
+    <string name="kodi_problem_old">この Kodi のバージョンは古すぎます（Kodi 19 以降が必要です）。</string>
+    <string name="kodi_problem_newer">この Kodi のバージョンは既知のものより新しいですが、引き継ぎを試みます。</string>
+    <string name="kodi_problem_damaged">データベースが破損しています。Kodi を終了した状態でバックアップをやり直してください。</string>
+    <string name="kodi_problem_interrupted">Kodi の書き込み中にコピーされました。修復しましたが、不足がある場合は Kodi を終了してからバックアップし直してください。</string>
+    <string name="kodi_missing_thumbnails">Kodi の画像はバックアップに含まれていないため、再取得します。</string>
+    <string name="kodi_missing_savestates">ステートセーブはバックアップに含まれていません。Kodi の「saves」フォルダもコピーしてください。</string>
+    <string name="kodi_next">次へ</string>
+    <string name="kodi_mapping_title">フォルダ</string>
+    <string name="kodi_mapping_hint">Kodi の各フォルダには Ambient のソースが必要です。フォルダを選んでソースを割り当てるか作成してください。</string>
+    <string name="kodi_mapping_none">ライブラリにフォルダがありません。</string>
+    <string name="kodi_type_music_videos">ミュージックビデオ</string>
+    <string name="kodi_root_music_videos">まだ引き継ぎ対象外です</string>
+    <string name="kodi_root_unmapped">ソースなし – 選択して割り当て</string>
+    <string name="kodi_root_offline">オフラインですが引き継ぎます</string>
+    <string name="kodi_root_skip">除外</string>
+    <string name="kodi_root_create">ソース「%1$s」を作成</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">%1$d 件</item>
+    </plurals>
+    <string name="kodi_use_credentials">Kodi のパスワードを使用</string>
+    <string name="kodi_use_credentials_hint">新しいソースには、Kodi がそのサーバー用に保存したユーザー名とパスワードを設定します</string>
+    <string name="kodi_unsupported_plugin">アドオンのフォルダ – 非対応</string>
+    <string name="kodi_unsupported_upnp">UPnP – 非対応</string>
+    <string name="kodi_unsupported_archive">アーカイブ内 – 非対応</string>
+    <string name="kodi_unsupported_disc">ディスクのフォルダ – 非対応</string>
+    <string name="kodi_unsupported_other">非対応</string>
+    <string name="kodi_options_title">何を引き継ぎますか？</string>
+    <string name="kodi_option_watched">視聴状態と進行状況</string>
+    <string name="kodi_option_sets">コレクションとタグ</string>
+    <string name="kodi_option_images">画像</string>
+    <string name="kodi_option_images_size">約 %1$s</string>
+    <string name="kodi_option_games">レトロゲーム</string>
+    <string name="kodi_option_games_hint">ゲームライブラリ用のゲームフォルダ、セーブデータ、ステートセーブ</string>
+    <string name="kodi_option_existing">マイメディアにはすでに内容があります</string>
+    <string name="kodi_option_merge">統合</string>
+    <string name="kodi_option_replace">置き換え</string>
+    <string name="kodi_start_import">引き継ぐ</string>
+    <string name="kodi_importing">引き継ぎ中…</string>
+    <string name="kodi_importing_hint">お待ちください。情報がそろうまで何も変更されません。</string>
+    <string name="kodi_progress_metadata">情報: %1$d / %2$d</string>
+    <string name="kodi_progress_images">画像: %1$d / %2$d</string>
+    <string name="kodi_progress_music">音楽…</string>
+    <string name="kodi_progress_games">ゲーム…</string>
+    <string name="kodi_result_title">引き継ぎ完了</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">画像 %1$d 枚</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">%1$d 曲</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">選択したフォルダ外の %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">ソースのない %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">非対応の場所にある %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">ミュージックビデオ %1$d 件を除外</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">ディスク %1$d 枚を除外</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">ゲームフォルダ %1$d 個</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">セーブデータ %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">ステートセーブ %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">%1$d 本のゲームには独自のセーブデータがあったため、それを残しました</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">対応するゲームがないセーブデータ %1$d 件</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">Ambient にないエミュレーターのステートセーブ %1$d 件</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Kodi のバックアップはもう必要ありません。</string>
+    <string name="kodi_result_auto_update">自動更新をオンにする</string>
+    <string name="kodi_done">完了</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi（自動）: %1$s</string>
+    <string name="my_media_storage_usage">マイメディア：ライブラリ %1$s、画像 %2$s。視聴状況を含むため内部ストレージに保存されます。</string>
+</resources>

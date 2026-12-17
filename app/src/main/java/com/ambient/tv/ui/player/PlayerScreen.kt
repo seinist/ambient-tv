@@ -221,6 +221,7 @@ fun PlayerScreen(
                 timelineLoader = { viewModel.loadTimeline(state.sourceRatingKey, state.sourceMediaIndex) },
                 onTimelineSeek = viewModel::seekTimeline,
                 onStopped = leave,
+                onNextPart = viewModel::playNextPart,
                 onPlayNext = { candidate -> viewModel.playNext(candidate.mediaId) },
                 onAutoplayChanged = { enabled -> viewModel.setNextUpAutoplay(state.mediaType, enabled) },
                 onIntroSkipModeChanged = viewModel::setIntroSkipMode.takeIf { state.mediaType.equals("episode", ignoreCase = true) },

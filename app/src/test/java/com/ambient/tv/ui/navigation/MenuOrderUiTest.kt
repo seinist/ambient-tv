@@ -68,6 +68,8 @@ class MenuOrderUiTest {
         rommEnabled = true,
         weatherEnabled = true,
         tvheadendEnabled = true,
+        myMediaAvailable = true,
+        myMediaSections = listOf(com.ambient.tv.domain.model.LibrarySection("mymedia:section:1", "Films", "movie", null, null)),
         liveTvSources = listOf(AvailableLiveTvSource(
             LiveTvSource("iptv:one", "iptv", "Playlist"),
             LiveTvCapabilities(available = true, guide = true),

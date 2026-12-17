@@ -126,6 +126,9 @@ class SettingsViewModel @Inject constructor(
     private val launcherPublisher: com.ambient.tv.launcher.LauncherPublisher,
     private val dlnaRenderer: com.ambient.tv.renderer.DlnaRenderer,
     private val networkDlnaStore: com.ambient.tv.data.dlna.DlnaStore,
+    private val myMediaLibraries: com.ambient.tv.data.mymedia.MyMediaLibraries,
+    private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
+    private val myMediaRepository: dagger.Lazy<com.ambient.tv.data.mymedia.MyMediaRepository>,
     private val iptvStore: com.ambient.tv.data.iptv.IptvStore,
     private val machineWake: com.ambient.tv.wol.MachineWake,
     private val youTubeTvLink: com.ambient.tv.youtube.YouTubeTvLink,
@@ -243,6 +246,8 @@ class SettingsViewModel @Inject constructor(
     }
 
 
+    /** My Media library count, kept by the database collector; stored state is rebuilt often. */
+    @Volatile private var myMediaLibraryCount = 0
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
@@ -411,10 +416,17 @@ class SettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            networkDlnaStore.serverRevision.collect { _uiState.update { it.copy(dlnaServerCount = networkDlnaStore.servers().size) } }
+            networkDlnaStore.serverRevision.collect { _uiState.update { it.copy(localSources = it.localSources.copy(dlnaServers = networkDlnaStore.servers().size)) } }
         }
         viewModelScope.launch {
-            iptvStore.revision.collect { _uiState.update { it.copy(iptvSourceCount = iptvStore.sources().size) } }
+            myMediaDatabase.revision.collect {
+                myMediaLibraryCount = myMediaLibraries.libraries().size
+                _uiState.update { it.copy(localSources = it.localSources.copy(myMediaLibraries = myMediaLibraryCount)) }
+                savedState.update { it.copy(localSources = it.localSources.copy(myMediaLibraries = myMediaLibraryCount)) }
+            }
+        }
+        viewModelScope.launch {
+            iptvStore.revision.collect { _uiState.update { it.copy(localSources = it.localSources.copy(iptvSources = iptvStore.sources().size)) } }
         }
         viewModelScope.launch {
             spotifyRepository.authState.collect { auth ->
@@ -501,8 +513,8 @@ class SettingsViewModel @Inject constructor(
         activeEmbyServerId = appPreferences.activeEmbyServerId,
         filesEnabled = appPreferences.filesEnabled,
         fileSourceCount = fileStore.fileBrowserSources().size,
-        dlnaServerCount = networkDlnaStore.servers().size,
-        iptvSourceCount = iptvStore.sources().size,
+        localSources = LocalSourceCounts(dlnaServers = networkDlnaStore.servers().size, iptvSources = iptvStore.sources().size,
+            myMediaLibraries = myMediaLibraryCount),
         systemNames = appPreferences.systemNames,
         youtubeEnabled = appPreferences.youtubeEnabled,
         youtubeAvailable = smartTubeEngine.available,
@@ -2460,6 +2472,7 @@ class SettingsViewModel @Inject constructor(
             when (system) {
                 HomeRowDefinition.SYSTEM_JELLYFIN -> { repository = jellyfinRepository; hidden = appPreferences.jellyfinHiddenSectionKeys }
                 HomeRowDefinition.SYSTEM_EMBY -> { repository = embyRepository; hidden = appPreferences.embyHiddenSectionKeys }
+                HomeRowDefinition.SYSTEM_MY_MEDIA -> { repository = myMediaRepository.get(); hidden = appPreferences.myMediaHiddenSectionKeys }
                 else -> { repository = mediaRepository; hidden = emptySet() }
             }
             val genres = coroutineScope {

@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- My Media: own library from the Files sources -->
+    <string name="my_media_title">My Media</string>
+    <string name="settings_page_my_media_hint">Your own film, TV and music library from USB and network folders</string>
+    <string name="setup_desc_my_media">Films, shows and music from your own folders, with posters and descriptions</string>
+    <string name="my_media_intro">My Media builds a library from your folders on USB drives and network shares: films, shows and music with posters, descriptions and watched state. Your files are only read, never changed.</string>
+    <string name="my_media_episode_title">Episode %1$d</string>
+    <string name="my_media_specials">Specials</string>
+    <string name="my_media_season_title">Season %1$d</string>
+    <string name="my_media_libraries">Libraries</string>
+    <string name="my_media_add_library">Add library</string>
+    <string name="my_media_add_folder">Add folder</string>
+    <string name="my_media_add_usb">Choose USB drive or device folder</string>
+    <string name="my_media_network_sources_hint">Network shares (SMB, NFS, WebDAV, SFTP) are set up under Files and can then be chosen here.</string>
+    <string name="my_media_choose_source">Where are your media?</string>
+    <string name="my_media_choose_source_for">Another folder for %1$s</string>
+    <string name="my_media_use_folder">Use this folder</string>
+    <string name="my_media_library_type">Type</string>
+    <string name="my_media_library_name">Name</string>
+    <string name="my_media_type_movies">Films</string>
+    <string name="my_media_type_shows">TV shows</string>
+    <string name="my_media_type_music">Music</string>
+    <string name="my_media_naming_hint">Ambient recognizes titles from NFO files and file names. Well-named folders give the best results.</string>
+    <string name="my_media_naming_movies">Best: one folder per film, e.g. “Film Name (2010)/Film Name (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Best: one folder per show with season folders, e.g. “Show/Season 01/Show S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Music is sorted by the audio tags; folders per artist and album help with missing tags.</string>
+    <string name="my_media_single_show">This folder is one show</string>
+    <string name="my_media_single_show_hint">For a folder that holds the episodes of a single show</string>
+    <string name="my_media_prefer_local">Prefer local information</string>
+    <string name="my_media_prefer_local_hint">NFO files and pictures in the folder come before data from the internet</string>
+    <string name="my_media_language">Metadata language</string>
+    <string name="my_media_language_app">Like the app</string>
+    <string name="my_media_library_created">Library created. The folder is being read.</string>
+    <string name="my_media_folders">Folders</string>
+    <string name="my_media_folder_remove">Remove folder</string>
+    <string name="my_media_library_remove">Remove library</string>
+    <string name="my_media_library_remove_confirm">Remove “%1$s” from My Media? Your files stay where they are.</string>
+    <string name="my_media_update">Updating</string>
+    <string name="my_media_update_now">Update now</string>
+    <string name="my_media_cancel">Stop</string>
+    <string name="my_media_auto_update">Update automatically</string>
+    <string name="my_media_auto_update_hint">New and changed files are added by themselves</string>
+    <string name="my_media_update_on_start">When the app starts</string>
+    <string name="my_media_update_on_start_hint">Looks for new files shortly after starting</string>
+    <string name="my_media_update_on_connect">When a source comes back</string>
+    <string name="my_media_update_on_connect_hint">Updates a NAS or USB drive as soon as it can be reached again</string>
+    <string name="my_media_update_interval">Regularly</string>
+    <string name="my_media_interval_off">Off</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Every %1$d hour</item>
+        <item quantity="other">Every %1$d hours</item>
+    </plurals>
+    <string name="my_media_update_notification">Updating My Media</string>
+    <string name="my_media_progress_idle">Up to date</string>
+    <string name="my_media_progress_scanning">Reading %1$s</string>
+    <string name="my_media_progress_scanning_count">Reading %1$s (%2$d of %3$d)</string>
+    <string name="my_media_progress_scraping">Fetching information (%1$d of %2$d)</string>
+    <string name="my_media_progress_artwork">Saving pictures (%1$d of %2$d)</string>
+    <string name="my_media_progress_checking">Checking for new episodes</string>
+    <string name="my_media_last_update">Last update: %1$d new, %2$d missing, %3$d moved</string>
+    <string name="my_media_scan_ok">Read</string>
+    <string name="my_media_scan_empty">Folder is empty – nothing was removed</string>
+    <string name="my_media_scan_too_many_missing">Many files are missing – nothing was removed</string>
+    <string name="my_media_scan_cancelled">Stopped</string>
+    <string name="my_media_source_offline">Source offline</string>
+    <string name="my_media_source_missing">Source no longer set up</string>
+    <string name="my_media_metadata">Information and pictures</string>
+    <string name="my_media_auto_scrape">Fetch information from TMDB</string>
+    <string name="my_media_auto_scrape_hint">Descriptions, cast and posters for recognized titles</string>
+    <string name="my_media_check_running">Check running shows</string>
+    <string name="my_media_check_running_hint">Looks for new episode information once a day</string>
+    <string name="my_media_fetch_missing">Complete missing information</string>
+    <string name="my_media_fetch_missing_hint">Fills gaps such as descriptions or posters later on</string>
+    <string name="my_media_show_unrecognized">Show unrecognized titles</string>
+    <string name="my_media_show_unrecognized_hint">Also lists files that could not be matched</string>
+    <string name="my_media_musicbrainz">MusicBrainz for music</string>
+    <string name="my_media_musicbrainz_hint">Album covers and artist information from MusicBrainz and the Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
+    <string name="my_media_tmdb_missing">No TMDB access is set up. Recognized titles keep the information from their files.</string>
+    <string name="my_media_artwork">Pictures</string>
+    <string name="my_media_store_artwork">Store pictures on this device</string>
+    <string name="my_media_store_artwork_hint">Posters stay visible when the internet or a source is not reachable</string>
+    <string name="my_media_store_episode_thumbs">Store episode pictures</string>
+    <string name="my_media_store_fanart">Store backgrounds</string>
+    <string name="my_media_store_fanart_hint">Large pictures need more storage space</string>
+    <string name="my_media_artwork_clear">Delete stored pictures</string>
+    <string name="my_media_artwork_cleared">%1$s freed</string>
+    <string name="my_media_maintenance">Maintenance</string>
+    <string name="my_media_remember_watched">Remember watched state</string>
+    <string name="my_media_remember_watched_hint">A title that is removed and comes back keeps its watched state</string>
+    <string name="my_media_reload_metadata">Reload all information</string>
+    <string name="my_media_reload_metadata_hint">Fetches information again; titles you edited stay as they are</string>
+    <string name="my_media_cleanup">Clean up library</string>
+    <string name="my_media_cleanup_hint">Removes titles whose files are gone. You see a preview first.</string>
+    <string name="my_media_cleanup_checking">Checking the folders …</string>
+    <string name="my_media_cleanup_preview_hint">Only reachable folders are checked. These entries will be removed:</string>
+    <string name="my_media_cleanup_nothing">Nothing to clean up</string>
+    <string name="my_media_cleanup_confirm">Remove</string>
+    <string name="my_media_cleanup_freed">%1$s of pictures will be freed</string>
+    <string name="my_media_cleanup_skipped">%1$s cannot be reached and stays unchanged</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d films</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d file is back and stays</item>
+        <item quantity="other">%1$d files are back and stay</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d entry removed</item>
+        <item quantity="other">%1$d entries removed</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Unrecognized</string>
+    <string name="my_media_unrecognized_hint">Choose the right title, search with another name or ignore the file.</string>
+    <string name="my_media_unrecognized_empty">Everything was recognized.</string>
+    <string name="my_media_state_uncertain">Uncertain match</string>
+    <string name="my_media_state_unmatched">Not recognized</string>
+    <string name="my_media_search">Search</string>
+    <string name="my_media_search_title">Title</string>
+    <string name="my_media_search_again">Search again automatically</string>
+    <string name="my_media_ignore">Ignore</string>
+    <string name="my_media_no_matches">No matches found</string>
+    <string name="my_media_error_generic">That did not work.</string>
+    <string name="my_media_error_network">No connection. Please try again later.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d library</item>
+        <item quantity="other">%1$d libraries</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d films</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d show</item>
+        <item quantity="other">%1$d shows</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d unrecognized</item>
+        <item quantity="other">%1$d unrecognized</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d missing</item>
+        <item quantity="other">%1$d missing</item>
+    </plurals>
+
+    <!-- Taking over a Kodi library -->
+    <string name="my_media_kodi_import">Take over from Kodi …</string>
+    <string name="my_media_kodi_import_hint">Library, watched state, pictures and game saves from a Kodi backup</string>
+    <string name="kodi_info_title">Take over your Kodi library</string>
+    <string name="kodi_info_backup">Make a backup in Kodi with the “Backup” add-on onto a USB drive or a network share. A copy of the whole Kodi folder (“userdata”) works as well.</string>
+    <string name="kodi_info_options">For other profiles turn on “Profiles” in the add-on, for retro games “Game Saves”. Close Kodi before copying by hand.</string>
+    <string name="kodi_info_same_device">Android does not let apps read Kodi’s folder on this device directly, so a backup is needed.</string>
+    <string name="kodi_info_mysql">A library shared through MySQL or MariaDB cannot be taken over.</string>
+    <string name="kodi_info_start">Choose backup</string>
+    <string name="kodi_info_qr">Instructions on your phone</string>
+    <string name="kodi_info_qr_hint">Scan the code to open the instructions for the Backup add-on.</string>
+    <string name="kodi_pick_title">Where is the backup?</string>
+    <string name="kodi_pick_found">Backups in this folder</string>
+    <string name="kodi_pick_newest">newest</string>
+    <string name="kodi_pick_hint">No backup here yet. Open the folder that holds the backup.</string>
+    <string name="kodi_form_folder">Backup add-on, folder</string>
+    <string name="kodi_form_zip">Backup add-on, ZIP</string>
+    <string name="kodi_form_raw">Kodi folder</string>
+    <string name="kodi_analyzing">Reading the backup …</string>
+    <string name="kodi_error_unreadable">The backup could not be read.</string>
+    <string name="kodi_error_import">The takeover failed. Nothing was changed.</string>
+    <string name="kodi_summary_title">Contents</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profile</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d watched</item>
+        <item quantity="other">%1$d watched</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi keeps this video library in MySQL/MariaDB. The copy in the backup is out of date and cannot be taken over.</string>
+    <string name="kodi_problem_mysql_music">The music library is kept in MySQL/MariaDB and is left out.</string>
+    <string name="kodi_problem_no_video">The backup has no video library.</string>
+    <string name="kodi_problem_old">This Kodi version is too old (Kodi 19 or newer is needed).</string>
+    <string name="kodi_problem_newer">This Kodi version is newer than known. The takeover is tried all the same.</string>
+    <string name="kodi_problem_damaged">The database is damaged. Make the backup again while Kodi is closed.</string>
+    <string name="kodi_problem_interrupted">The copy was made while Kodi was writing. It was repaired; make the backup again while Kodi is closed if something is missing.</string>
+    <string name="kodi_missing_thumbnails">Kodi’s pictures are not in the backup; they are fetched again.</string>
+    <string name="kodi_missing_savestates">Savestates are not in the backup. For them copy Kodi’s “saves” folder as well.</string>
+    <string name="kodi_next">Continue</string>
+    <string name="kodi_mapping_title">Folders</string>
+    <string name="kodi_mapping_hint">Each Kodi folder needs a source in Ambient. Select a folder to assign or create its source.</string>
+    <string name="kodi_mapping_none">The library has no folders.</string>
+    <string name="kodi_type_music_videos">Music videos</string>
+    <string name="kodi_root_music_videos">Not taken over yet</string>
+    <string name="kodi_root_unmapped">No source – select to assign</string>
+    <string name="kodi_root_offline">offline, taken over all the same</string>
+    <string name="kodi_root_skip">Leave out</string>
+    <string name="kodi_root_create">Create source “%1$s”</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <string name="kodi_use_credentials">Use Kodi’s passwords</string>
+    <string name="kodi_use_credentials_hint">New sources get the user name and password Kodi saved for that server</string>
+    <string name="kodi_unsupported_plugin">Add-on folder – not supported</string>
+    <string name="kodi_unsupported_upnp">UPnP – not supported</string>
+    <string name="kodi_unsupported_archive">Inside an archive – not supported</string>
+    <string name="kodi_unsupported_disc">Disc folder – not supported</string>
+    <string name="kodi_unsupported_other">Not supported</string>
+    <string name="kodi_options_title">What should be taken over?</string>
+    <string name="kodi_option_watched">Watched state and progress</string>
+    <string name="kodi_option_sets">Collections and tags</string>
+    <string name="kodi_option_images">Pictures</string>
+    <string name="kodi_option_images_size">About %1$s</string>
+    <string name="kodi_option_games">Retro games</string>
+    <string name="kodi_option_games_hint">Game folders, in-game saves and savestates for the game library</string>
+    <string name="kodi_option_existing">My Media already has content</string>
+    <string name="kodi_option_merge">Merge</string>
+    <string name="kodi_option_replace">Replace</string>
+    <string name="kodi_start_import">Take over</string>
+    <string name="kodi_importing">Taking over …</string>
+    <string name="kodi_importing_hint">Please wait. Nothing changes until the information is complete.</string>
+    <string name="kodi_progress_metadata">Information: %1$d of %2$d</string>
+    <string name="kodi_progress_images">Pictures: %1$d of %2$d</string>
+    <string name="kodi_progress_music">Music …</string>
+    <string name="kodi_progress_games">Games …</string>
+    <string name="kodi_result_title">Taken over</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d picture</item>
+        <item quantity="other">%1$d pictures</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d entry outside the chosen folders</item>
+        <item quantity="other">%1$d entries outside the chosen folders</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d entry without a source</item>
+        <item quantity="other">%1$d entries without a source</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d entry in an unsupported place</item>
+        <item quantity="other">%1$d entries in unsupported places</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d music video left out</item>
+        <item quantity="other">%1$d music videos left out</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d disc left out</item>
+        <item quantity="other">%1$d discs left out</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d game folder</item>
+        <item quantity="other">%1$d game folders</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d in-game save</item>
+        <item quantity="other">%1$d in-game saves</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d savestate</item>
+        <item quantity="other">%1$d savestates</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d game already had its own save, which was kept</item>
+        <item quantity="other">%1$d games already had their own save, which was kept</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d save without a matching game</item>
+        <item quantity="other">%1$d saves without a matching game</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d savestate of an emulator Ambient does not have</item>
+        <item quantity="other">%1$d savestates of emulators Ambient does not have</item>
+    </plurals>
+    <string name="kodi_result_backup_done">The Kodi backup is no longer needed.</string>
+    <string name="kodi_result_auto_update">Turn on automatic updates</string>
+    <string name="kodi_done">Done</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automatic): %1$s</string>
+    <string name="my_media_storage_usage">My Media: library %1$s, pictures %2$s. Stays on internal storage, because it holds watch progress.</string>
+</resources>

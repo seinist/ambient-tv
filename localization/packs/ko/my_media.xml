@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">내 미디어</string>
+    <string name="settings_page_my_media_hint">USB 및 네트워크 폴더로 만드는 나만의 영화, TV 프로그램, 음악 보관함</string>
+    <string name="setup_desc_my_media">내 폴더의 영화, TV 프로그램, 음악을 포스터와 설명과 함께</string>
+    <string name="my_media_intro">내 미디어는 USB 드라이브와 네트워크 공유의 폴더로 보관함을 만듭니다. 영화, TV 프로그램, 음악을 포스터, 설명, 시청 상태와 함께 보여 줍니다. 파일은 읽기만 하며 절대 변경하지 않습니다.</string>
+    <string name="my_media_episode_title">%1$d화</string>
+    <string name="my_media_specials">스페셜</string>
+    <string name="my_media_season_title">시즌 %1$d</string>
+    <string name="my_media_libraries">보관함</string>
+    <string name="my_media_add_library">보관함 추가</string>
+    <string name="my_media_add_folder">폴더 추가</string>
+    <string name="my_media_add_usb">USB 드라이브 또는 기기 폴더 선택</string>
+    <string name="my_media_network_sources_hint">네트워크 공유(SMB, NFS, WebDAV, SFTP)는 파일에서 설정한 후 여기서 선택할 수 있습니다.</string>
+    <string name="my_media_choose_source">미디어가 어디에 있나요?</string>
+    <string name="my_media_choose_source_for">%1$s에 폴더 추가</string>
+    <string name="my_media_use_folder">이 폴더 사용</string>
+    <string name="my_media_library_type">종류</string>
+    <string name="my_media_library_name">이름</string>
+    <string name="my_media_type_movies">영화</string>
+    <string name="my_media_type_shows">TV 프로그램</string>
+    <string name="my_media_type_music">음악</string>
+    <string name="my_media_naming_hint">Ambient는 NFO 파일과 파일 이름으로 제목을 인식합니다. 이름이 잘 정리된 폴더일수록 결과가 좋습니다.</string>
+    <string name="my_media_naming_movies">권장: 영화마다 폴더 하나, 예: “영화 제목 (2010)/영화 제목 (2010).mkv”.</string>
+    <string name="my_media_naming_shows">권장: 프로그램마다 폴더 하나와 시즌 폴더, 예: “프로그램/Season 01/프로그램 S01E01.mkv”.</string>
+    <string name="my_media_naming_music">음악은 오디오 태그로 정리됩니다. 태그가 없으면 아티스트와 앨범별 폴더가 도움이 됩니다.</string>
+    <string name="my_media_single_show">이 폴더는 프로그램 하나입니다</string>
+    <string name="my_media_single_show_hint">프로그램 하나의 에피소드만 들어 있는 폴더용</string>
+    <string name="my_media_prefer_local">로컬 정보 우선</string>
+    <string name="my_media_prefer_local_hint">폴더의 NFO 파일과 이미지가 인터넷 데이터보다 우선합니다</string>
+    <string name="my_media_language">메타데이터 언어</string>
+    <string name="my_media_language_app">앱과 동일</string>
+    <string name="my_media_library_created">보관함을 만들었습니다. 폴더를 읽는 중입니다.</string>
+    <string name="my_media_folders">폴더</string>
+    <string name="my_media_folder_remove">폴더 제거</string>
+    <string name="my_media_library_remove">보관함 제거</string>
+    <string name="my_media_library_remove_confirm">내 미디어에서 “%1$s”을(를) 제거할까요? 파일은 그대로 남습니다.</string>
+    <string name="my_media_update">업데이트</string>
+    <string name="my_media_update_now">지금 업데이트</string>
+    <string name="my_media_cancel">중지</string>
+    <string name="my_media_auto_update">자동 업데이트</string>
+    <string name="my_media_auto_update_hint">새 파일과 변경된 파일이 자동으로 추가됩니다</string>
+    <string name="my_media_update_on_start">앱 시작 시</string>
+    <string name="my_media_update_on_start_hint">시작 직후 새 파일을 찾습니다</string>
+    <string name="my_media_update_on_connect">소스가 다시 연결되면</string>
+    <string name="my_media_update_on_connect_hint">NAS나 USB 드라이브에 다시 연결되는 즉시 업데이트합니다</string>
+    <string name="my_media_update_interval">정기적으로</string>
+    <string name="my_media_interval_off">끄기</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="other">%1$d시간마다</item>
+    </plurals>
+    <string name="my_media_update_notification">내 미디어 업데이트 중</string>
+    <string name="my_media_progress_idle">최신 상태</string>
+    <string name="my_media_progress_scanning">%1$s 읽는 중</string>
+    <string name="my_media_progress_scanning_count">%1$s 읽는 중(%2$d/%3$d)</string>
+    <string name="my_media_progress_scraping">정보 가져오는 중(%1$d/%2$d)</string>
+    <string name="my_media_progress_artwork">이미지 저장 중(%1$d/%2$d)</string>
+    <string name="my_media_progress_checking">새 에피소드 확인 중</string>
+    <string name="my_media_last_update">마지막 업데이트: 새 항목 %1$d, 없음 %2$d, 이동 %3$d</string>
+    <string name="my_media_scan_ok">읽음</string>
+    <string name="my_media_scan_empty">폴더가 비어 있음 – 아무것도 제거하지 않음</string>
+    <string name="my_media_scan_too_many_missing">많은 파일이 없음 – 아무것도 제거하지 않음</string>
+    <string name="my_media_scan_cancelled">중지됨</string>
+    <string name="my_media_source_offline">소스 오프라인</string>
+    <string name="my_media_source_missing">소스가 더 이상 설정되어 있지 않음</string>
+    <string name="my_media_metadata">정보 및 이미지</string>
+    <string name="my_media_auto_scrape">TMDB에서 정보 가져오기</string>
+    <string name="my_media_auto_scrape_hint">인식된 제목의 설명, 출연진, 포스터</string>
+    <string name="my_media_check_running">방영 중인 프로그램 확인</string>
+    <string name="my_media_check_running_hint">하루에 한 번 새 에피소드 정보를 찾습니다</string>
+    <string name="my_media_fetch_missing">누락된 정보 보완</string>
+    <string name="my_media_fetch_missing_hint">설명이나 포스터 같은 빈 부분을 나중에 채웁니다</string>
+    <string name="my_media_show_unrecognized">인식되지 않은 제목 표시</string>
+    <string name="my_media_show_unrecognized_hint">일치시키지 못한 파일도 목록에 표시합니다</string>
+    <string name="my_media_musicbrainz">음악에 MusicBrainz 사용</string>
+    <string name="my_media_musicbrainz_hint">MusicBrainz와 Cover Art Archive의 앨범 커버와 아티스트 정보</string>
+    <string name="my_media_tmdb_notice">이 제품은 TMDB API를 사용하지만 TMDB의 보증이나 인증을 받지 않았습니다.</string>
+    <string name="my_media_tmdb_missing">TMDB 접근이 설정되지 않았습니다. 인식된 제목은 파일의 정보를 유지합니다.</string>
+    <string name="my_media_artwork">이미지</string>
+    <string name="my_media_store_artwork">이 기기에 이미지 저장</string>
+    <string name="my_media_store_artwork_hint">인터넷이나 소스에 연결할 수 없어도 포스터가 계속 표시됩니다</string>
+    <string name="my_media_store_episode_thumbs">에피소드 이미지 저장</string>
+    <string name="my_media_store_fanart">배경 이미지 저장</string>
+    <string name="my_media_store_fanart_hint">큰 이미지는 저장 공간을 더 많이 차지합니다</string>
+    <string name="my_media_artwork_clear">저장된 이미지 삭제</string>
+    <string name="my_media_artwork_cleared">%1$s 확보됨</string>
+    <string name="my_media_maintenance">관리</string>
+    <string name="my_media_remember_watched">시청 상태 기억</string>
+    <string name="my_media_remember_watched_hint">제거된 제목이 다시 돌아오면 시청 상태가 유지됩니다</string>
+    <string name="my_media_reload_metadata">모든 정보 다시 불러오기</string>
+    <string name="my_media_reload_metadata_hint">정보를 다시 가져옵니다. 직접 편집한 제목은 그대로 유지됩니다</string>
+    <string name="my_media_cleanup">보관함 정리</string>
+    <string name="my_media_cleanup_hint">파일이 사라진 제목을 제거합니다. 먼저 미리 보기가 표시됩니다.</string>
+    <string name="my_media_cleanup_checking">폴더 확인 중…</string>
+    <string name="my_media_cleanup_preview_hint">연결할 수 있는 폴더만 확인합니다. 다음 항목이 제거됩니다:</string>
+    <string name="my_media_cleanup_nothing">정리할 항목이 없습니다</string>
+    <string name="my_media_cleanup_confirm">제거</string>
+    <string name="my_media_cleanup_freed">이미지 %1$s가 확보됩니다</string>
+    <string name="my_media_cleanup_skipped">%1$s에 연결할 수 없어 변경하지 않습니다</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="other">영화 %1$d편</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="other">에피소드 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="other">트랙 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="other">파일 %1$d개가 돌아와서 유지됩니다</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="other">항목 %1$d개 제거됨</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">인식 안 됨</string>
+    <string name="my_media_unrecognized_hint">올바른 제목을 선택하거나, 다른 이름으로 검색하거나, 파일을 무시하세요.</string>
+    <string name="my_media_unrecognized_empty">모두 인식되었습니다.</string>
+    <string name="my_media_state_uncertain">불확실한 일치</string>
+    <string name="my_media_state_unmatched">인식 안 됨</string>
+    <string name="my_media_search">검색</string>
+    <string name="my_media_search_title">제목</string>
+    <string name="my_media_search_again">자동으로 다시 검색</string>
+    <string name="my_media_ignore">무시</string>
+    <string name="my_media_no_matches">검색 결과가 없습니다</string>
+    <string name="my_media_error_generic">작업에 실패했습니다.</string>
+    <string name="my_media_error_network">연결되지 않았습니다. 나중에 다시 시도하세요.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="other">보관함 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="other">영화 %1$d편</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="other">프로그램 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="other">에피소드 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="other">앨범 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="other">인식 안 됨 %1$d개</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="other">없음 %1$d개</item>
+    </plurals>
+    <string name="my_media_kodi_import">Kodi에서 가져오기…</string>
+    <string name="my_media_kodi_import_hint">Kodi 백업에서 보관함, 시청 상태, 이미지, 게임 저장 데이터를 가져옵니다</string>
+    <string name="kodi_info_title">Kodi 보관함 가져오기</string>
+    <string name="kodi_info_backup">Kodi에서 “Backup” 애드온으로 USB 드라이브나 네트워크 공유에 백업을 만드세요. Kodi 폴더 전체(“userdata”)를 복사해도 됩니다.</string>
+    <string name="kodi_info_options">다른 프로필은 애드온에서 “Profiles”를, 레트로 게임은 “Game Saves”를 켜세요. 직접 복사하기 전에 Kodi를 종료하세요.</string>
+    <string name="kodi_info_same_device">Android에서는 다른 앱이 이 기기의 Kodi 폴더를 직접 읽을 수 없으므로 백업이 필요합니다.</string>
+    <string name="kodi_info_mysql">MySQL 또는 MariaDB로 공유하는 보관함은 가져올 수 없습니다.</string>
+    <string name="kodi_info_start">백업 선택</string>
+    <string name="kodi_info_qr">휴대전화에서 안내 보기</string>
+    <string name="kodi_info_qr_hint">코드를 스캔하면 Backup 애드온 안내가 열립니다.</string>
+    <string name="kodi_pick_title">백업이 어디에 있나요?</string>
+    <string name="kodi_pick_found">이 폴더의 백업</string>
+    <string name="kodi_pick_newest">최신</string>
+    <string name="kodi_pick_hint">아직 여기에 백업이 없습니다. 백업이 들어 있는 폴더를 여세요.</string>
+    <string name="kodi_form_folder">Backup 애드온, 폴더</string>
+    <string name="kodi_form_zip">Backup 애드온, ZIP</string>
+    <string name="kodi_form_raw">Kodi 폴더</string>
+    <string name="kodi_analyzing">백업을 읽는 중…</string>
+    <string name="kodi_error_unreadable">백업을 읽을 수 없습니다.</string>
+    <string name="kodi_error_import">가져오기에 실패했습니다. 아무것도 변경되지 않았습니다.</string>
+    <string name="kodi_summary_title">내용</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">프로필</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="other">시청함 %1$d개</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi가 이 비디오 보관함을 MySQL/MariaDB에 보관합니다. 백업의 사본은 오래되어 가져올 수 없습니다.</string>
+    <string name="kodi_problem_mysql_music">음악 보관함은 MySQL/MariaDB에 있어 건너뜁니다.</string>
+    <string name="kodi_problem_no_video">백업에 비디오 보관함이 없습니다.</string>
+    <string name="kodi_problem_old">이 Kodi 버전은 너무 오래되었습니다(Kodi 19 이상 필요).</string>
+    <string name="kodi_problem_newer">이 Kodi 버전은 알려진 버전보다 최신입니다. 그래도 가져오기를 시도합니다.</string>
+    <string name="kodi_problem_damaged">데이터베이스가 손상되었습니다. Kodi를 종료한 상태에서 다시 백업하세요.</string>
+    <string name="kodi_problem_interrupted">Kodi가 쓰는 도중에 복사되었습니다. 복구했지만 빠진 것이 있으면 Kodi를 종료한 상태에서 다시 백업하세요.</string>
+    <string name="kodi_missing_thumbnails">Kodi의 이미지가 백업에 없으므로 다시 가져옵니다.</string>
+    <string name="kodi_missing_savestates">세이브 스테이트가 백업에 없습니다. 가져오려면 Kodi의 “saves” 폴더도 복사하세요.</string>
+    <string name="kodi_next">계속</string>
+    <string name="kodi_mapping_title">폴더</string>
+    <string name="kodi_mapping_hint">각 Kodi 폴더에는 Ambient의 소스가 필요합니다. 폴더를 선택해 소스를 지정하거나 만드세요.</string>
+    <string name="kodi_mapping_none">보관함에 폴더가 없습니다.</string>
+    <string name="kodi_type_music_videos">뮤직비디오</string>
+    <string name="kodi_root_music_videos">아직 가져오지 않음</string>
+    <string name="kodi_root_unmapped">소스 없음 – 선택해 지정</string>
+    <string name="kodi_root_offline">오프라인이지만 가져옴</string>
+    <string name="kodi_root_skip">제외</string>
+    <string name="kodi_root_create">소스 “%1$s” 만들기</string>
+    <plurals name="kodi_root_items">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <string name="kodi_use_credentials">Kodi 비밀번호 사용</string>
+    <string name="kodi_use_credentials_hint">새 소스에 Kodi가 해당 서버용으로 저장한 사용자 이름과 비밀번호를 사용합니다</string>
+    <string name="kodi_unsupported_plugin">애드온 폴더 – 지원 안 됨</string>
+    <string name="kodi_unsupported_upnp">UPnP – 지원 안 됨</string>
+    <string name="kodi_unsupported_archive">압축 파일 내부 – 지원 안 됨</string>
+    <string name="kodi_unsupported_disc">디스크 폴더 – 지원 안 됨</string>
+    <string name="kodi_unsupported_other">지원 안 됨</string>
+    <string name="kodi_options_title">무엇을 가져올까요?</string>
+    <string name="kodi_option_watched">시청 상태와 진행률</string>
+    <string name="kodi_option_sets">컬렉션과 태그</string>
+    <string name="kodi_option_images">이미지</string>
+    <string name="kodi_option_images_size">약 %1$s</string>
+    <string name="kodi_option_games">레트로 게임</string>
+    <string name="kodi_option_games_hint">게임 보관함용 게임 폴더, 게임 저장 데이터, 세이브 스테이트</string>
+    <string name="kodi_option_existing">내 미디어에 이미 콘텐츠가 있음</string>
+    <string name="kodi_option_merge">병합</string>
+    <string name="kodi_option_replace">교체</string>
+    <string name="kodi_start_import">가져오기</string>
+    <string name="kodi_importing">가져오는 중…</string>
+    <string name="kodi_importing_hint">잠시 기다려 주세요. 정보가 완성될 때까지 아무것도 바뀌지 않습니다.</string>
+    <string name="kodi_progress_metadata">정보: %1$d/%2$d</string>
+    <string name="kodi_progress_images">이미지: %1$d/%2$d</string>
+    <string name="kodi_progress_music">음악…</string>
+    <string name="kodi_progress_games">게임…</string>
+    <string name="kodi_result_title">가져오기 완료</string>
+    <plurals name="kodi_result_images">
+        <item quantity="other">이미지 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="other">트랙 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="other">선택한 폴더 밖의 항목 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="other">소스가 없는 항목 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="other">지원되지 않는 위치의 항목 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="other">뮤직비디오 %1$d개 제외됨</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="other">디스크 %1$d개 제외됨</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="other">게임 폴더 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="other">게임 저장 데이터 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="other">세이브 스테이트 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="other">게임 %1$d개는 이미 자체 저장 데이터가 있어 그대로 유지했습니다</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="other">맞는 게임이 없는 저장 데이터 %1$d개</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="other">Ambient에 없는 에뮬레이터의 세이브 스테이트 %1$d개</item>
+    </plurals>
+    <string name="kodi_result_backup_done">이제 Kodi 백업이 필요 없습니다.</string>
+    <string name="kodi_result_auto_update">자동 업데이트 켜기</string>
+    <string name="kodi_done">완료</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi(자동): %1$s</string>
+    <string name="my_media_storage_usage">내 미디어: 라이브러리 %1$s, 이미지 %2$s. 시청 진행 상황이 들어 있어 내부 저장소에 유지됩니다.</string>
+</resources>

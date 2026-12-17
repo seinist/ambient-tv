@@ -460,6 +460,11 @@ class AppPreferences @Inject constructor(
         get() = prefs.getString(KEY_EMBY_USERNAME, null)
         set(value) = prefs.edit { putString(KEY_EMBY_USERNAME, value?.trim()?.takeIf { it.isNotBlank() }) }
 
+    /** My Media libraries left out of the sidebar submenu, Home and search (like the servers'). */
+    var myMediaHiddenSectionKeys: Set<String>
+        get() = prefs.getString(KEY_MY_MEDIA_HIDDEN_SECTION_KEYS, null)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet().orEmpty()
+        set(value) = prefs.edit { putString(KEY_MY_MEDIA_HIDDEN_SECTION_KEYS, value.joinToString(",")) }
+
     var embyHiddenSectionKeys: Set<String>
         get() = prefs.getString(KEY_EMBY_HIDDEN_SECTION_KEYS, null)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet().orEmpty()
         set(value) = prefs.edit { putString(KEY_EMBY_HIDDEN_SECTION_KEYS, value.joinToString(",")) }
@@ -3056,6 +3061,7 @@ class AppPreferences @Inject constructor(
         const val KEY_EMBY_USER_ID = "emby_user_id"
         const val KEY_EMBY_USERNAME = "emby_username"
         const val KEY_EMBY_HIDDEN_SECTION_KEYS = "emby_hidden_section_keys"
+        const val KEY_MY_MEDIA_HIDDEN_SECTION_KEYS = "my_media_hidden_section_keys"
         const val DEFAULT_EMBY_PORT = 8096
         const val KEY_YOUTUBE_ENABLED = "youtube_enabled"
         const val KEY_SPOTIFY_ENABLED = "spotify_enabled"
@@ -3101,6 +3107,7 @@ class AppPreferences @Inject constructor(
             HomeRowDefinition.SYSTEM_GAMES,
             HomeRowDefinition.SYSTEM_ROMM,
             HomeRowDefinition.SYSTEM_MOONLIGHT,
+            HomeRowDefinition.SYSTEM_MY_MEDIA,
         )
         const val KEY_INITIAL_SETUP_COMPLETED = "initial_setup_completed"
         const val KEY_TELEGRAM_ENABLED = "telegram_enabled"

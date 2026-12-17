@@ -25,6 +25,8 @@ object PlaybackServerUnreachable {
     fun mediaSystemForRatingKey(ratingKey: String): MediaSystem? = when {
         com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) || com.ambient.tv.x.XKeys.owns(ratingKey) -> null
         FileKeys.owns(ratingKey) -> MediaSystem.FILES
+        // "My Media" plays files of Files sources: their reachability and wake apply.
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> MediaSystem.FILES
         DlnaKeys.owns(ratingKey) -> MediaSystem.DLNA
         EmbyBackend.owns(ratingKey) -> MediaSystem.EMBY
         JellyfinBackend.owns(ratingKey) -> MediaSystem.JELLYFIN

@@ -470,6 +470,8 @@ private fun HandheldSources(
                 SourceEntry("recent", stringResource(R.string.files_recent), Destinations.FILE_RECENT),
                 SourceEntry("continue", stringResource(R.string.files_continue), Destinations.FILE_CONTINUE),
             )))
+        if (sidebarState.myMediaAvailable) add(withSettings(MediaSystem.MY_MEDIA, listOf(SourceEntry("home", overview, Destinations.MY_MEDIA)) +
+            sidebarState.myMediaSections.map { SourceEntry(it.key, it.title, Destinations.section(it.key)) }))
         if (plex) add(withSettings(MediaSystem.PLEX, listOf(SourceEntry("home", overview, Destinations.PLEX)) + sections.map { SourceEntry(it.key, it.title, Destinations.section(it.key)) } + tvEntries("plex")))
         if (jellyfin) add(withSettings(MediaSystem.JELLYFIN, listOf(SourceEntry("home", overview, Destinations.JELLYFIN)) + jellyfinSections.map { SourceEntry(it.key, it.title, Destinations.section(it.key)) } + tvEntries("jellyfin")))
         if (emby) add(withSettings(MediaSystem.EMBY, listOf(SourceEntry("home", overview, Destinations.EMBY)) + embySections.map { SourceEntry(it.key, it.title, Destinations.section(it.key)) } + tvEntries("emby")))

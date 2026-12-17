@@ -36,15 +36,21 @@ class PlaybackServerRecovery @Inject constructor(
         MediaSystem.JELLYFIN -> preferences.jellyfinAutoWakeEnabled && !preferences.jellyfinMacAddress.isNullOrBlank()
         MediaSystem.EMBY -> preferences.embyAutoWakeEnabled && !preferences.embyMacAddress.isNullOrBlank()
         MediaSystem.TVHEADEND -> preferences.tvheadendAutoWakeEnabled && !preferences.tvheadendMacAddress.isNullOrBlank()
-        MediaSystem.FILES -> runCatching { FileKeys.parse(ratingKey).first }.getOrNull()
+        MediaSystem.FILES -> fileSourceId(ratingKey)
             ?.let { id -> preferences.fileSources.firstOrNull { it.id == id } }
             ?.let { it.wolAuto && it.wolMac.isNotBlank() } == true
         else -> false
     }
 
+    /** The Files source a Files or "My Media" id plays from. */
+    private fun fileSourceId(ratingKey: String): String? = when {
+        FileKeys.owns(ratingKey) -> runCatching { FileKeys.parse(ratingKey).first }.getOrNull()
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.sourceOf(ratingKey)
+        else -> null
+    }
+
     private suspend fun wakeFilesSource(ratingKey: String): Boolean {
-        if (!FileKeys.owns(ratingKey)) return false
-        val sourceId = runCatching { FileKeys.parse(ratingKey).first }.getOrNull() ?: return false
+        val sourceId = fileSourceId(ratingKey) ?: return false
         val source = preferences.fileSources.firstOrNull { it.id == sourceId } ?: return false
         if (source.kind == "local") return true
         return runCatching {
