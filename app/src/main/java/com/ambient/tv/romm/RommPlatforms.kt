@@ -48,6 +48,7 @@ object RommPlatforms {
         map("quake2", "quake2", "quake-2")
         map("wolf3d", "wolfenstein-3d", "wolf3d")
         map("cavestory", "cave-story", "cavestory")
+        map("scummvm", "scummvm")
         map("pokemini", "pokemon-mini", "pokemini")
         map("intellivision", "intellivision")
         map("jaguar", "atari-jaguar", "jaguar", "jaguar-cd", "atari-jaguar-cd")

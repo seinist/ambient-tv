@@ -32,6 +32,10 @@ PROFILES = {
     "pgo-use": (("-O3", "-fprofile-instr-use=ambient.profdata", "-Werror=profile-instr-out-of-date", "-flto=thin"), ("-fprofile-instr-use=ambient.profdata", "-flto=thin")),
 }
 PUBLIC_EXPERIMENTS = {"optimized", "optimized-a57"}
+# Documented exceptions to the -O3 contract of the optimized profiles: upstream pins this level
+# for runtime stability (ScummVM: some engines crash at -O2 and above under Clang). These cores
+# keep the level for compiles and, through the link driver, for ThinLTO code generation.
+UPSTREAM_STABILITY_LEVELS = {"scummvm": "-O1"}
 # These source corrections run even without an optimization profile.
 COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv", "handy", "vecx", "race", "gambatte", "gearcoleco"}
 PGO_PROFILES = {"pgo-generate", "pgo-use"}
@@ -466,6 +470,7 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
     compile_count = 0
     link_count = 0
     opt_levels = {}
+    link_levels = {}
     security_o0 = 0
     thin_compiles = 0
     native_offset_helpers = 0
@@ -517,6 +522,9 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
             tuning_count += bool(tune and tune[-1] == "-mtune=cortex-a57")
         elif "-shared" in args:
             link_count += 1
+            link_opt = [token for token in args if re.fullmatch(r"-O(?:[0-3szg]|fast)?", token)]
+            link_level = link_opt[-1] if link_opt else "(implicit)"
+            link_levels[link_level] = link_levels.get(link_level, 0) + 1
             pgo_links += bool(profile == "pgo-generate" and "-fprofile-instr-generate" in args or
                               profile == "pgo-use" and any(flag.startswith("-fprofile-instr-use=") for flag in args))
             lto = [token for token in args if token.startswith("-flto") or token == "-fno-lto"]
@@ -529,8 +537,11 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
         raise ValueError("Candidate lacks auditable C/C++ compile or shared link commands")
     if security_o0 > 1:
         raise ValueError("More than one security -O0 source in linked inputs")
-    if "-O3" in PROFILES[profile][0] and opt_levels != {"-O3": compile_count - security_o0}:
+    stability = UPSTREAM_STABILITY_LEVELS.get(core)
+    if "-O3" in PROFILES[profile][0] and opt_levels != {stability or "-O3": compile_count - security_o0}:
         raise ValueError(f"Core overrides requested -O3: {opt_levels}")
+    if stability and "-flto=thin" in PROFILES[profile][1] and link_levels != {stability: link_count}:
+        raise ValueError(f"ThinLTO code generation must keep {stability}: {link_levels}")
     if native_offset_helpers > 1:
         raise ValueError("More than one Mupen64Plus native offset helper in linked inputs")
     if len(native_simd_sources) != len(set(native_simd_sources)):
@@ -990,9 +1001,25 @@ def prepare_np2kai_android(root):
     path.write_text(source)
 
 
+def prepare_scummvm_android(root, profile):
+    """ThinLTO profiles: hand ScummVM's -O1 to the link driver, which passes it to LTO codegen."""
+    path = root / "jni" / "Android.mk"
+    source = path.read_text()
+    compile_marker = "COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE"
+    link_marker = "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T\n"
+    if source.count(compile_marker) != 1 or source.count(link_marker) != 1:
+        raise ValueError("ScummVM Android optimization anchors changed")
+    if UPSTREAM_STABILITY_LEVELS["scummvm"] != "-O1":
+        raise ValueError("ScummVM stability level and recipe disagree")
+    path.write_text(source.replace(link_marker,
+        "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T -O1\n"))
+
+
 def prepare_ndk(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
     prepare_ndk_optimization(root, core, profile)
+    if core == "scummvm" and "-flto=thin" in PROFILES[profile][1]:
+        prepare_scummvm_android(root, profile)
     if core == "np2kai":
         prepare_np2kai_android(root)
     if core == "bsnes_hd_beta" and "-flto=thin" in PROFILES[profile][0]:

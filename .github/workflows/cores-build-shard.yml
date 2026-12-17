@@ -53,7 +53,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.core == 'cemu' || matrix.core == 'armsx2' || matrix.core == 'dolphin' || matrix.core == 'citra') && 180 || 60 }}
+    timeout-minutes: ${{ (matrix.core == 'cemu' || matrix.core == 'armsx2' || matrix.core == 'dolphin' || matrix.core == 'citra' || matrix.core == 'scummvm') && 180 || 60 }}
     strategy:
       fail-fast: false
       max-parallel: 10

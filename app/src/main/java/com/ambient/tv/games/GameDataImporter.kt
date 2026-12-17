@@ -136,7 +136,9 @@ class GameDataImporter @Inject constructor(
             }
         }
 
-        walk(root, "", 0)
+        // ScummVM's own system folder (theme/, extra/) belongs below scummvm/ in the system folder.
+        val folderName = root.trimEnd('/').substringAfterLast('/').substringAfterLast(':')
+        walk(root, if (folderName.equals("scummvm", ignoreCase = true)) "scummvm" else "", 0)
         GameDataImportResult(biosCount, verified, installed.distinctBy { it.id }, extras, skipped)
     }
 

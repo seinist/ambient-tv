@@ -375,6 +375,21 @@ object GameSystems {
             GameCore("nxengine", "NXEngine", "GPL-3.0", saveStates = false, rewind = false, netplay = false,
                 cheats = false, achievements = false),
             shortName = "Cave Story", directoryContent = true),
+        // ScummVM: a .scummvm file in the game folder names the game ("monkey"); an empty one
+        // lets ScummVM detect it. The whole folder is staged. Software rendering (the GL path
+        // needs a context handed between threads); A/B click, the d-pad moves the cursor.
+        GameSystem("scummvm", "ScummVM", setOf("scummvm"),
+            GameCore("scummvm", "ScummVM", "GPL-3.0", saveStates = false, rewind = false, netplay = false,
+                cheats = false, achievements = false,
+                defaultOptions = mapOf(
+                    "scummvm_video_hw_acceleration" to "disabled",
+                    "scummvm_pointer_device" to "pointer",
+                    "scummvm_mapper_a" to "RETROKE_LEFT_BUTTON",
+                    "scummvm_mapper_b" to "RETROKE_RIGHT_BUTTON",
+                    "scummvm_mapper_l" to "RETROK_SPACE",
+                    "scummvm_mapper_r" to "RETROK_RETURN",
+                )),
+            shortName = "ScummVM", pointerInput = true, directoryContent = true),
         GameSystem("vectrex", "GCE Vectrex", setOf("vec"),
             GameCore("vecx", "VecX", "GPL-3.0", hardware = true, supportsVulkan = false,
                 cheats = false, netplay = false), shortName = "Vectrex"),
@@ -800,6 +815,7 @@ object GameSystems {
         "spear of destiny" to "wolf3d", "super 3-d noah's ark" to "wolf3d",
         "cave story" to "cavestory", "cavestory" to "cavestory", "doukutsu" to "cavestory",
         "doukutsu monogatari" to "cavestory", "nxengine" to "cavestory",
+        "scummvm" to "scummvm",
         "c64" to "c64", "commodore 64" to "c64",
         "c128" to "c128", "commodore 128" to "c128",
         "vic20" to "vic20", "vic-20" to "vic20",

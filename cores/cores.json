@@ -741,6 +741,14 @@
       "build": "ndk",
       "jni": "libretro",
       "extended": true
+    },
+    {
+      "core": "scummvm",
+      "repo": "https://github.com/libretro/scummvm",
+      "commit": "9ca99835452ed8a1c2ef22d6e30a4795e5417877",
+      "build": "ndk",
+      "jni": "backends/platform/libretro",
+      "extended": true
     }
   ]
 }

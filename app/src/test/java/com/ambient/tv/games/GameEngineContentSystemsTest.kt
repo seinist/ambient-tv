@@ -111,6 +111,47 @@ class GameEngineContentSystemsTest {
         assertFalse(engineContentFileAllowed("cavestory", "DoConfig.exe"))
     }
 
+    @Test fun scummvmStagesTheWholeGameFolder() {
+        assertEquals("scummvm", GameSystems.forFile("Monkey Island.scummvm")?.id)
+        assertTrue(GameSystems.isGame("monkey.scummvm"))
+        assertEquals("", engineContentRoot("scummvm", "Monkey Island"))
+        assertTrue(engineContentDirectoryAllowed("scummvm", "VIDEO"))
+        assertTrue(engineContentDirectoryAllowed("scummvm", "audio", depth = 3))
+        assertFalse(engineContentDirectoryAllowed("scummvm", ".git"))
+        for (name in listOf("MONKEY.000", "MONKEY.001", "MONKEY.EXE", "monster.sou", "readme.txt"))
+            assertTrue(name, engineContentFileAllowed("scummvm", name))
+        assertFalse(engineContentFileAllowed("scummvm", ".DS_Store"))
+        runBlocking {
+            val selected = file("Games/Monkey/monkey.scummvm", 6)
+            val pages = mapOf(
+                "Games/Monkey" to page(selected, file("Games/Monkey/MONKEY.000", 8), dir("Games/Monkey/CD"),
+                    file("Games/Monkey/.hidden")),
+                "Games/Monkey/CD" to page(file("Games/Monkey/CD/track1.ogg", 4)),
+            )
+            val result = collectEngineContent(selected, "scummvm", 100) { path, _ -> pages.getValue(path) }
+            assertEquals("monkey.scummvm", result.selected)
+            assertEquals(setOf("monkey.scummvm", "MONKEY.000", "CD/track1.ogg"), result.assets.keys)
+        }
+    }
+
+    @Test fun anEmptyScummvmFileLetsScummvmDetectTheGame() {
+        val folder = kotlin.io.path.createTempDirectory("scummvm").toFile()
+        try {
+            val named = java.io.File(folder, "monkey.scummvm").apply { writeText("monkey\n") }
+            assertEquals(named, scummvmLaunchFile("scummvm", named))
+            val empty = java.io.File(folder, "Monkey Island.scummvm").apply { writeText(" \n") }
+            val marker = scummvmLaunchFile("scummvm", empty)
+            assertEquals(java.io.File(folder, SCUMMVM_AUTODETECT), marker)
+            assertTrue(marker.isFile)
+            assertFalse(marker.name.endsWith(".scummvm"))
+            // A second launch reuses the marker; other systems and files are untouched.
+            assertEquals(marker, scummvmLaunchFile("scummvm", empty))
+            assertEquals(empty, scummvmLaunchFile("doom", empty))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun caveStoryStagesTheExecutableAndItsDataTree() {
         runBlocking {
             val selected = file("CaveStory/Doukutsu.exe", 9)

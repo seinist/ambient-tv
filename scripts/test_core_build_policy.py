@@ -1029,6 +1029,45 @@ class CoreBuildPolicyTest(unittest.TestCase):
                     self.assertLess(text.index("add_subdirectory(soundtouch"), text.index("get_target_property"))
                     self.assertIn("FATAL_ERROR", text)
 
+    def test_scummvm_keeps_its_upstream_o1_through_thinlto(self):
+        flags = ["-O3", "-flto=thin", "-O1"]
+        compile_ = [["clang++", *flags, "-c", "/w/src/backends/platform/libretro/src/libretro-graphics-surface.cpp"],
+                    ["clang", *flags, "-c", "/w/src/engines/scumm/scumm.cpp"]]
+        link = ["clang++", "-shared", "-flto=thin", "-Wl,-version-script=link.T", "-O1", "a.o"]
+        audit = lambda commands, core="scummvm", profile="optimized": audit_commands(
+            "", profile, core=core, abi="arm64-v8a", scoped_commands=commands)
+        self.assertEqual(audit(compile_ + [link])["compile_commands"], 2)
+        tuned = [command[:1] + ["-mtune=cortex-a57"] + command[1:] for command in compile_]
+        self.assertEqual(audit(tuned + [link], profile="optimized-a57")["compile_commands"], 2)
+        with self.assertRaisesRegex(ValueError, "must keep -O1"):
+            audit(compile_ + [link[:-2] + ["a.o"]])
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit([compile_[0], [arg if arg != "-O1" else "-O2" for arg in compile_[1]], link])
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit(compile_ + [link], core="stella")
+
+    def test_scummvm_android_link_level(self):
+        from core_build_policy import prepare_ndk
+        recipe = ("COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE -Wno-undefined-var-template\n"
+                  "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T\n")
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "jni").mkdir()
+                (root / "jni" / "Android.mk").write_text(recipe)
+                prepare_ndk(root, "scummvm", profile)
+                text = (root / "jni" / "Android.mk").read_text()
+                if profile == "baseline":
+                    self.assertEqual(recipe, text)
+                else:
+                    self.assertIn("link.T -O1\n", text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "jni").mkdir()
+            (root / "jni" / "Android.mk").write_text(recipe.replace("-O1 -U", "-O2 -U"))
+            with self.assertRaises(ValueError):
+                prepare_ndk(root, "scummvm", "optimized")
+
     def test_actual_flags(self):
         log = ("clang -O2 -O3 -flto=thin -c a.c -o a.o\n"
                "/ndk/bin/aarch64-linux-android29-clang++ -O3 -flto=thin -c b.cpp -o b.o\n"

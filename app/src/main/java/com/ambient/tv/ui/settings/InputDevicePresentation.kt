@@ -77,7 +77,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
     "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
-    "wolf3d", "cavestory",
+    "wolf3d", "cavestory", "scummvm",
 )
 
 /**
@@ -207,6 +207,7 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "quake2" -> "Quake II"
         "wolf3d" -> "Wolfenstein 3D"
         "cavestory" -> "Cave Story"
+        "scummvm" -> "ScummVM"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
         "vectrex" -> "Vectrex"
@@ -418,6 +419,10 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "cavestory" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
             fourFace(a = "Fire", b = "Jump", x = "Map", y = "").filter { it.label.isNotEmpty() } +
             shoulderPair("Prev", "Next") + startSelect("Items", "Options"))
+        // ScummVM with Ambient's defaults: the d-pad moves the cursor, A/B click.
+        "scummvm" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Click", b = "R-Click", x = "F5", y = "Esc") + shoulderPair("Space", "Enter") +
+            startSelect("Menu", "Keys"))
         "quake2" -> enginePad(title, fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() },
             "Run", "Crouch", "Jump", "Fire", "Menu", "Help", r3 = "Drop",
             directions = direction().map { it.copy(label = when (it.target) {

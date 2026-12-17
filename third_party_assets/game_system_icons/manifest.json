@@ -269,6 +269,13 @@
       "output": "app/src/main/res/drawable/game_system_saturn.xml"
     },
     {
+      "system_id": "scummvm",
+      "upstream_path": "src/xmb/monochrome/ScummVM.svg",
+      "source_file": "monochrome/scummvm.svg",
+      "source_sha256": "d205ca2855adeaa4ff51118ae60f82ee246c798876da0746d55e8b22074ad50e",
+      "output": "app/src/main/res/drawable/game_system_scummvm.xml"
+    },
+    {
       "system_id": "sega32x",
       "upstream_path": "src/xmb/monochrome/Sega - 32X.svg",
       "source_file": "monochrome/sega32x.svg",

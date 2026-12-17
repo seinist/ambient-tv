@@ -309,7 +309,7 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        return File(content, selected)
+        return scummvmLaunchFile(system.id, File(content, selected))
     }
 
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
@@ -562,7 +562,7 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             "rogue", "xatrix", "zaero" -> name
             else -> null
         }
-        "doom", "wolf3d", "cavestory" -> ""
+        "doom", "wolf3d", "cavestory", "scummvm" -> ""
         else -> null
     }
 }
@@ -579,6 +579,8 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
         // Cave Story keeps its stages, NPC sheets and scripts below data/.
         "cavestory" -> depth > 0 || lower == "data"
+        // A ScummVM game folder is the game: every subfolder belongs to it.
+        "scummvm" -> !lower.startsWith(".")
         else -> false
     }
 }
@@ -586,6 +588,8 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     val extension = GameSystems.extension(name)
     return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
         "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+    // ScummVM detects games by their files, whatever their names (executables included).
+    else if (systemId == "scummvm") !name.startsWith(".")
     // The data files of the Wolfenstein 3D engine games, and ECWolf add-on archives.
     else if (systemId == "wolf3d") extension in setOf("wl1", "wl6", "sod", "sdm", "n3d", "pk3")
     // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.
@@ -596,6 +600,25 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
         "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",
         "roq", "shader", "txt")
 }
+internal const val SCUMMVM_AUTODETECT = ".ambient-scummvm-autodetect"
+
+/**
+ * A .scummvm file names the game to start. An empty one (or only blanks) asks ScummVM to detect
+ * the game in its folder: the core does so when handed any other file of that folder, so the
+ * staged folder gets an empty marker for it (not part of the cache manifest, like core files).
+ */
+internal fun scummvmLaunchFile(systemId: String, staged: File): File {
+    if (systemId != "scummvm" || GameSystems.extension(staged.name) != "scummvm") return staged
+    val length = staged.length()
+    if (length > 512) return staged
+    val text = staged.readBytes().toString(Charsets.UTF_8)
+    if (text.isNotBlank()) return staged
+    val marker = File(staged.parentFile ?: throw IOException("Missing ScummVM folder"), SCUMMVM_AUTODETECT)
+    if (!marker.isFile && !marker.createNewFile() && !marker.isFile)
+        throw IOException("Cannot prepare ScummVM detection")
+    return marker
+}
+
 internal fun requireEngineContentSize(expected: Long, actual: Long) {
     if (expected < 0 || actual != expected) throw IOException("Engine content changed while copying; rescan the source")
 }

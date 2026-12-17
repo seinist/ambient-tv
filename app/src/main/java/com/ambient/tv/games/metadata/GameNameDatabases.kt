@@ -85,6 +85,8 @@ internal object GameNameDatabases {
         "wasm4" to listOf("dat/WASM-4"),
         "wolf3d" to listOf("dat/Wolfenstein 3D"),
         "cavestory" to listOf("dat/Cave Story"),
+        // Keyed by the CRC of the .scummvm file's game id ("monkey").
+        "scummvm" to listOf("dat/ScummVM"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

@@ -21,7 +21,7 @@ ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build i
 | 3 Japanische Rechner, PC-FX | `np2kai`, `px68k`, `quasi88`, `mednafen_pcfx` | umgesetzt |
 | 4 Neo Geo, 3DS | `geolith`, `neocd`, `citra` | umgesetzt; `supermodel` entfällt (s. u.) |
 | 5a Fantasy-Konsolen | `tic80`, `retro8`, `wasm4` | umgesetzt |
-| 5b Engines | `ecwolf`, `nxengine`, `vitaquake2_rogue`, `vitaquake2_xatrix`, `vitaquake2_zaero` | umgesetzt; `scummvm` zurückgestellt (s. u.) |
+| 5b Engines | `ecwolf`, `nxengine`, `vitaquake2_rogue`, `vitaquake2_xatrix`, `vitaquake2_zaero`, `scummvm` | umgesetzt; ScummVM mit dokumentierter `-O1`-Ausnahme (s. u.) |
 | 6 Breitbild-Varianten | `bsnes_hd_beta`, `genesis_plus_gx_wide` | umgesetzt |
 
 Jeder umgesetzte Core hat: Katalogrezept, `AUDITED` + `requirements()`, mindestens einen
@@ -32,13 +32,6 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 
 - **Supermodel (Model 3)**: `jni/Android.mk` bindet ein im gepinnten Stand fehlendes
   `Makefile.common` ein; ein Android-Build ist ohne eigenes Rezept nicht möglich.
-- **ScummVM**: Das Upstream-Android-Rezept kompiliert bewusst mit `-O1` (Kommentar: `-O2` und höher
-  führen mit einigen Engines zu Abstürzen, Fortify bricht andere ab); auch die Apple-Clang-Ziele
-  bleiben bei `-O1`. Die optimierten Ambient-Profile verlangen `-O3` und ThinLTO (dessen
-  Link-Codegenerierung ohnehin auf `-O2` läuft). Ohne Laufzeittest der Engines auf Geräten wäre das
-  ein Absturzrisiko statt einer Optimierung; dazu kommen Build-Größe und -Dauer (alle Engines,
-  vier ABIs, drei Profile). Wiederaufnahme nur mit Engine-Laufzeittests oder einer bewusst
-  dokumentierten Ausnahme vom `-O3`-Vertrag.
 
 ## Entscheidungen
 
@@ -61,6 +54,26 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 - Arcade-ROMs (FBNeo, MAME 2003-Plus) und DOSBox-Pure-Zips sind der Inhalt selbst:
   nicht entpacken; Zuordnung über Ordner/Systemzuweisung (`zip` ist sonst ein Archiv).
 - Empfohlen werden non-merged Arcade-Sets; Eltern-/BIOS-Zips (z. B. `neogeo.zip`) als Firmware.
+
+## ScummVM
+
+- **Optimierung mit Ausnahme**: Upstream kompiliert unter Android (und Apple-Clang) bewusst mit
+  `-O1`, weil einige Engines ab `-O2` abstürzen. Diese Stufe bleibt in allen Profilen
+  (`UPSTREAM_STABILITY_LEVELS` in `scripts/core_build_policy.py`); optimized/optimized-a57 bringen
+  ThinLTO mit derselben Stufe für die Link-Codegenerierung (die Policy prüft Compile- und
+  Link-Stufe), Cortex-A57-Tuning und den Ambient-Hotpath: 8-Bit-Spielbild per Farbtabelle je Frame
+  statt der generischen Pixelkonvertierung von `ManagedSurface::blitFrom` (bitgenau,
+  `scripts/test_core_scummvm_blit.py`).
+- **Spiele**: Eine `.scummvm`-Datei im Spielordner nennt das Spiel (`monkey`, wie RetroArch;
+  Titel per `dat/ScummVM`). Eine leere `.scummvm`-Datei lässt ScummVM das Spiel im Ordner selbst
+  erkennen. Der ganze Spielordner wird bereitgestellt (bis 4 GiB, 4096 Einträge, 8 Ebenen).
+- **Darstellung/Eingabe**: Software-Rendering (die GL-Variante braucht einen Kontextwechsel
+  zwischen Threads); Steuerkreuz bewegt den Cursor, A/B klicken, L/R Leertaste/Enter,
+  Start ScummVM-Menü, Select Bildschirmtastatur; Touch als Pointer.
+- **Systemdateien** (Themes, Engine-Daten wie `kyra.dat`, `sky.cpt`): optional; den Ordner
+  `scummvm` (mit `theme/`, `extra/`, z. B. aus dem ScummVM-Systempaket derselben Version) über
+  „Ordner importieren“ übernehmen – er landet unter `scummvm/` im Systemordner. Ohne sie laufen
+  die meisten Engines (SCUMM, AGI, SCI …); Spiele, die eine Datendatei brauchen, melden das.
 
 ## Gepinnte Rezepte (Katalog `cores/cores.json`)
 
@@ -91,6 +104,7 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 | `vitaquake2_rogue` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=rogue |
 | `vitaquake2_xatrix` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=xatrix |
 | `vitaquake2_zaero` | libretro/vitaquake2 | `058bbf257d0e` | ndk | `.` | basegame=zaero |
+| `scummvm` | libretro/scummvm | `9ca99835452e` | ndk | `backends/platform/libretro` | -O1 (Stabilität) |
 | `bsnes_hd_beta` | DerKoun/bsnes-hd | `fc26b25ea236` | ndk | `bsnes/target-libretro` |  |
 | `genesis_plus_gx_wide` | libretro/Genesis-Plus-GX-Wide | `b7ad005431f5` | ndk | `libretro` |  |
 

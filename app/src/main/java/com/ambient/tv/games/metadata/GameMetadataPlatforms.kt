@@ -88,6 +88,8 @@ internal object GameMetadataPlatforms {
         // (Wolfenstein 3D is a DOS release, ScreenScraper's PC Dos as for DOS).
         "wolf3d" to platform("Wolfenstein 3D", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
         "cavestory" to platform("Cave Story", null, "PC", "PC (Microsoft Windows)"),
+        // ScummVM games come from many computers; the thumbnails have their own namespace.
+        "scummvm" to platform("ScummVM", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */
