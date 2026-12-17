@@ -34,7 +34,8 @@ egl.eglCreateContext.restype = c.c_void_p
 egl.eglCreateContext.argtypes = [c.c_void_p] * 4
 ctx = egl.eglCreateContext(dpy, cfg, None, (c.c_int * 3)(0x3098, 3, 0x3038))
 egl.eglMakeCurrent.argtypes = [c.c_void_p] * 4
-egl.eglMakeCurrent(dpy, None, None, ctx)
+if not ctx or not egl.eglMakeCurrent(dpy, None, None, ctx):
+    raise RuntimeError("Cannot create the offscreen GLES 3 context")
 GL_FRAGMENT_SHADER, GL_VERTEX_SHADER = 0x8B30, 0x8B31
 gl.glCreateShader.restype = c.c_uint; gl.glCreateProgram.restype = c.c_uint
 gl.glGetUniformLocation.restype = c.c_int
@@ -127,6 +128,9 @@ class Preset:
         self.draw(t, w, h)
         buf = np.empty((h, w, 4), np.uint8)
         gl.glReadPixels(0, 0, w, h, 0x1908, 0x1401, buf.ctypes.data_as(c.c_void_p))
+        error = gl.glGetError()
+        if error:
+            raise RuntimeError(f"{self.entry['id']}: GLES error 0x{error:04x}")
         return buf[::-1, :, :3].copy()
     def cost(self, w=320, h=180, frames=6):
         self.draw(0.5, w, h); gl.glFinish()
@@ -172,6 +176,7 @@ def main():
             fallback = Preset(entry, optimized=False)
             baseline = np.stack([fallback.pixels(t) for t in TIMES])
             error = np.abs(frames.astype(np.int32) - baseline).max()
+            print(f"{entry['id']}: vertex vs fragment max difference {error}/255")
             if error > 1:
                 raise RuntimeError(f"{entry['id']}: vertex vs fragment deviation {error}/255")
         cost = preset.cost()
