@@ -60,7 +60,7 @@ class XParserTest {
         // Dated by the original, placed by the repost: a chronological grid sorts and shows the repost time.
         assertEquals(1_539_202_764_000L, repost.createdAtMs)
         assertEquals(1_539_289_164_000L, repost.timelineAtMs)
-        assertEquals(1_539_289_164_000L, repost.clips().first().toMediaItem().addedAt)
+        assertEquals(1_539_289_164_000L, listOf(repost).clips().first().toMediaItem().addedAt)
         assertEquals(first.createdAtMs, first.timelineAtMs)
     }
 
