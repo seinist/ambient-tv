@@ -237,6 +237,8 @@ private class SceneRenderer(
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, target.texture)
                 GLES20.glUniform1i(blitTexture, 0)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+                // Never leave the scene texture bound while the next frame renders into it.
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
             if (!EGL14.eglSwapBuffers(display, surface)) {
                 check(!running) { "eglSwapBuffers 0x${Integer.toHexString(EGL14.eglGetError())}" }
