@@ -215,6 +215,11 @@ internal fun Media3Overview(stored: Media3ImageOptions) {
     })
     OverviewLine(stringResource(R.string.image_film_grain), strength(o.filmGrain))
     OverviewLine(stringResource(R.string.settings_playback_overview_picture), "${o.brightness} / ${o.contrast} / ${o.saturation} / ${o.gamma}")
+    OverviewLine(stringResource(R.string.image_color_matrix), when (o.colorMatrix) {
+        "601_to_709" -> stringResource(R.string.image_color_matrix_601_to_709)
+        "709_to_601" -> stringResource(R.string.image_color_matrix_709_to_601)
+        else -> stringResource(R.string.player_off)
+    })
 }
 
 /** Everything a saved width profile sets; "—" where it inherits the general value. */

@@ -223,6 +223,7 @@ internal fun media3AppliedProcessing(
 
 /** English Stats-for-Nerds wording for one Media3 stage. */
 internal fun media3StageSummary(stage: Media3Stage): String = when (stage) {
+    is Media3Stage.ColorMatrix -> "matrix ${stage.kind.replace("_to_", " -> ").replace("601", "BT.601").replace("709", "BT.709")}"
     is Media3Stage.Deblock -> "deblock ${stage.strength}"
     is Media3Stage.Denoise -> "denoise ${stage.strength}"
     is Media3Stage.Deband -> "deband ${stage.strength}"

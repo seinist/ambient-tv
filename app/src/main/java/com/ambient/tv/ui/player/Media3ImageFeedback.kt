@@ -92,6 +92,10 @@ internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, sh
 private fun media3DownscalerLabel(key: String): String = VideoImageCatalog.media3Downscalers[key] ?: key
 
 @Composable
+private fun media3ColorMatrixLabel(kind: String): String = stringResource(
+    if (kind == "709_to_601") R.string.image_color_matrix_709_to_601 else R.string.image_color_matrix_601_to_709)
+
+@Composable
 private fun media3FilterKindLabel(kind: String): String = when (kind) {
     "off" -> stringResource(R.string.player_off)
     "light" -> stringResource(R.string.image_light)
@@ -105,6 +109,7 @@ private fun media3FilterKindLabel(kind: String): String = when (kind) {
 
 /** The filter's name alone, without its strength. */
 private fun media3StageName(stage: Media3Stage): Int = when (stage) {
+    is Media3Stage.ColorMatrix -> R.string.image_color_matrix
     is Media3Stage.Deblock -> R.string.image_deblock
     is Media3Stage.Denoise -> R.string.image_media3_denoise
     is Media3Stage.Deband -> R.string.player_deband
@@ -130,6 +135,7 @@ private fun media3StageLabel(stage: Media3Stage): String {
         is Media3Stage.Grain -> media3FilterKindLabel(stage.strength)
         is Media3Stage.Scale -> media3ScalerLabel(stage.scaler)
         is Media3Stage.Downscale -> media3DownscalerLabel(stage.scaler)
+        is Media3Stage.ColorMatrix -> media3ColorMatrixLabel(stage.kind)
         else -> null
     }
     return if (detail == null) stringResource(label)
