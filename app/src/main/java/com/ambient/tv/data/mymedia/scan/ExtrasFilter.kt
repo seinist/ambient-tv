@@ -28,7 +28,6 @@ object ExtrasFilter {
     // "sample" only with a separator on both sides, so "Sampler" stays.
     private val sample = Regex("""[!\-._ \\/]sample[\-._ \\/]""", CI)
     private val movieOnly = listOf(
-        Regex("""-trailer""", CI),
         Regex("""[\\/](proof|subs)[\\/]""", CI),
     )
 
@@ -48,6 +47,7 @@ object ExtrasFilter {
         if (all.any { it.containsMatchIn(full) }) return true
         if (kind == Kind.MUSIC) return false
         if (sample.containsMatchIn(full)) return true
+        if (isTrailer(full.substringAfterLast('/'))) return true
         val folders = full.split('/').drop(1).dropLast(1)
         if (folders.any { extrasFolder.matches(it.trim()) }) return true
         if (kind == Kind.MOVIE) {
@@ -55,6 +55,24 @@ object ExtrasFilter {
             if (extrasSuffix.containsMatchIn(full)) return true
         }
         return false
+    }
+
+    private fun isTrailer(name: String): Boolean {
+        val stem = name.substringBeforeLast('.')
+        return stem.equals("trailer", ignoreCase = true) || stem.endsWith("-trailer", ignoreCase = true)
+    }
+
+    /** In a shared folder only an exact file stem (or stack stem) identifies a trailer. */
+    internal fun trailerFor(name: String, mainFiles: Collection<String>, dedicated: Boolean): Boolean {
+        if (!isTrailer(name)) return false
+        if (dedicated) return true
+        val stem = name.substringBeforeLast('.').lowercase(Locale.ROOT)
+        if (stem == "trailer") return false
+        val base = stem.removeSuffix("-trailer")
+        return base.isNotBlank() && mainFiles.any { file ->
+            file.substringBeforeLast('.').equals(base, ignoreCase = true) ||
+                FileNameParser.stack(file)?.title?.trimEnd(' ', '.', '_', '-')?.equals(base, ignoreCase = true) == true
+        }
     }
 
     /** True when the scan should not descend into the folder [name] at all. */

@@ -4,6 +4,8 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.ambient.tv.R
+import com.ambient.tv.data.browse.PlaybackAccessProbe
+import com.ambient.tv.data.files.FileListing
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileEntry
 import com.ambient.tv.domain.model.ThemeMusic
@@ -13,6 +15,7 @@ import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.files.MediaFileServer
 import com.ambient.tv.data.files.SidecarSubtitles
 import com.ambient.tv.data.files.SubtitleText
+import com.ambient.tv.data.mymedia.scan.ExtrasFilter
 import com.ambient.tv.data.mymedia.scan.FileNameParser
 import com.ambient.tv.data.mymedia.scan.MyMediaScanner
 import com.ambient.tv.domain.model.ArtworkChoice
@@ -580,7 +583,9 @@ class MyMediaRepository @Inject constructor(
         val first = rows.first()
         val source = files.sources().firstOrNull { it.id == first.sourceId } ?: return rows
         val found = try {
-            kotlinx.coroutines.withTimeoutOrNull(REVIVE_TIMEOUT_MS) { access.stat(source, first.path) } != null
+            kotlinx.coroutines.withTimeoutOrNull(REVIVE_TIMEOUT_MS) {
+                kotlinx.coroutines.withContext(PlaybackAccessProbe) { access.stat(source, first.path) }
+            } != null
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -728,19 +733,36 @@ class MyMediaRepository @Inject constructor(
 
     // ---- local extras: trailers and theme music, found next to the files as Plex/Jellyfin/Kodi do ----
 
-    /** The folders of a title in its sources: a film's own folder(s), a show's folder(s). */
-    private suspend fun titleFolders(ratingKey: String): List<Pair<String, String>> {
+    internal data class TitleFolder(
+        val sourceId: String,
+        val path: String,
+        val root: Boolean = false,
+        // A show owns its folder. Movies may share one, even below the library root.
+        val movieFiles: Map<String, String>? = null,
+    ) {
+        fun dedicated(listing: FileListing): Boolean {
+            val files = movieFiles ?: return true
+            if (root || listing.more || listing.entries.none { it.path in files }) return false
+            return listing.entries.none {
+                it.path !in files && MyMediaScanner.isVideo(it) && !ExtrasFilter.excluded(it.name, ExtrasFilter.Kind.MOVIE)
+            }
+        }
+    }
+
+    private suspend fun titleFolders(ratingKey: String): List<TitleFolder> {
         val parsed = MyMediaKeys.parse(ratingKey) ?: return emptyList()
         return db.read { database ->
             fun showFolders(showId: Long) = database.list("SELECT source_id, path FROM show_folder WHERE show_id=?", args(showId)) {
-                it.getString(0) to it.getString(1)
+                TitleFolder(it.getString(0), it.getString(1))
             }
             when (parsed.kind) {
-                MyMediaKeys.Kind.MOVIE -> database.list("""SELECT f.source_id, f.path, r.path FROM movie_file mf JOIN media_file f ON f.id=mf.file_id
+                MyMediaKeys.Kind.MOVIE -> database.list("""SELECT f.source_id, f.path, r.path, f.name FROM movie_file mf JOIN media_file f ON f.id=mf.file_id
                     JOIN library_root r ON r.id=f.root_id WHERE mf.movie_id=? AND mf.role<>'extra'""", args(parsed.id)) {
-                    // A film directly in the library folder shares that folder: only its own name's extras count there.
-                    it.getString(0) to MyMediaScanner.parentOf(it.getString(1), it.getString(2))
-                }.distinct()
+                    val root = it.getString(2)
+                    val path = it.getString(1)
+                    val parent = MyMediaScanner.parentOf(path, root)
+                    TitleFolder(it.getString(0), parent, root = parent == root) to (path to it.getString(3))
+                }.groupBy({ it.first }, { it.second }).map { (folder, files) -> folder.copy(movieFiles = files.toMap()) }
                 MyMediaKeys.Kind.SHOW -> showFolders(parsed.id)
                 MyMediaKeys.Kind.SEASON -> database.longValue("SELECT show_id FROM season WHERE id=?", args(parsed.id))?.let(::showFolders).orEmpty()
                 MyMediaKeys.Kind.EPISODE -> database.longValue("SELECT show_id FROM episode WHERE id=?", args(parsed.id))?.let(::showFolders).orEmpty()
@@ -750,14 +772,20 @@ class MyMediaRepository @Inject constructor(
     }
 
     /** Lists [folder]; an unreachable source or a slow share answers with nothing rather than holding the page. */
-    private suspend fun listQuietly(sourceId: String, folder: String): List<FileEntry> {
-        val source = files.sources().firstOrNull { it.id == sourceId } ?: return emptyList()
+    private suspend fun listQuietly(sourceId: String, folder: String): FileListing? {
+        val source = files.sources().firstOrNull { it.id == sourceId } ?: return null
         return try {
-            kotlinx.coroutines.withTimeoutOrNull(EXTRAS_TIMEOUT_MS) { access.list(source, folder) { true }.entries }.orEmpty()
+            kotlinx.coroutines.withTimeoutOrNull(EXTRAS_TIMEOUT_MS) {
+                kotlinx.coroutines.withContext(PlaybackAccessProbe) {
+                    access.list(source, folder) {
+                        it.directory || MyMediaScanner.isVideo(it) || it.name.equals("theme.mp3", ignoreCase = true)
+                    }
+                }
+            }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (_: Exception) {
-            emptyList()
+            null
         }
     }
 
@@ -769,23 +797,22 @@ class MyMediaRepository @Inject constructor(
         val parsed = MyMediaKeys.parse(ratingKey) ?: return@suspendResult emptyList()
         if (parsed.kind != MyMediaKeys.Kind.MOVIE && parsed.kind != MyMediaKeys.Kind.SHOW) return@suspendResult emptyList()
         val owner = cachedMediaItem(ratingKey)
-        val mainNames = if (parsed.kind == MyMediaKeys.Kind.MOVIE) db.read { database ->
-            database.list("SELECT f.name FROM movie_file mf JOIN media_file f ON f.id=mf.file_id WHERE mf.movie_id=? AND mf.role<>'extra'", args(parsed.id)) {
-                it.getString(0).substringBeforeLast('.').lowercase()
-            }
-        } else emptyList()
         val found = LinkedHashMap<String, FileEntry>()
         if (parsed.kind == MyMediaKeys.Kind.MOVIE) db.read { database ->
             database.list("""SELECT f.source_id, f.path, f.name FROM movie_file mf JOIN media_file f ON f.id=mf.file_id
                 WHERE mf.movie_id=? AND mf.role='extra' AND (LOWER(f.name) LIKE '%trailer%' OR LOWER(COALESCE(mf.label, '')) LIKE '%trailer%')""",
                 args(parsed.id)) { FileEntry(it.getString(0), it.getString(1), it.getString(2), false) }
         }.forEach { found[it.sourceId + "\u0000" + it.path] = it }
-        for ((sourceId, folder) in titleFolders(ratingKey).take(MAX_EXTRA_FOLDERS)) {
-            val entries = listQuietly(sourceId, folder)
-            entries.filter { MyMediaScanner.isVideo(it) && isTrailerName(it.name, mainNames) }.forEach { found[sourceId + "\u0000" + it.path] = it }
-            entries.filter { it.directory && it.name.equals("trailers", ignoreCase = true) }.take(1).forEach { dir ->
-                listQuietly(sourceId, dir.path).filter(MyMediaScanner::isVideo).forEach { found[sourceId + "\u0000" + it.path] = it }
-            }
+        for (folder in titleFolders(ratingKey).take(MAX_EXTRA_FOLDERS)) {
+            val listing = listQuietly(folder.sourceId, folder.path) ?: continue
+            val dedicated = folder.dedicated(listing)
+            val names = folder.movieFiles?.values.orEmpty()
+            fun add(entry: FileEntry) { found[entry.sourceId + "\u0000" + entry.path] = entry }
+            listing.entries.filter { MyMediaScanner.isVideo(it) && ExtrasFilter.trailerFor(it.name, names, dedicated) }.forEach(::add)
+            val dir = listing.entries.firstOrNull { it.directory && it.name.equals("trailers", ignoreCase = true) } ?: continue
+            listQuietly(folder.sourceId, dir.path)?.entries?.filter {
+                MyMediaScanner.isVideo(it) && (dedicated || ExtrasFilter.trailerFor(it.name, names, false))
+            }?.forEach(::add)
         }
         found.values.take(MAX_TRAILERS).map { entry ->
             MediaItem(ratingKey = com.ambient.tv.data.files.FileKeys.key(entry.sourceId, entry.path),
@@ -796,23 +823,18 @@ class MyMediaRepository @Inject constructor(
         }
     }
 
-    /** `Film-trailer.mkv` for a film named `Film`, or a plain `trailer.mkv`; in a shared folder only the film's own. */
-    private fun isTrailerName(name: String, mainNames: List<String>): Boolean {
-        val stem = name.substringBeforeLast('.').lowercase()
-        if (stem == "trailer") return true
-        if (!stem.endsWith("-trailer")) return false
-        val title = stem.removeSuffix("-trailer")
-        return mainNames.isEmpty() || mainNames.any { it == title || it.startsWith("$title ") || it.startsWith("$title.") || title.startsWith(it) }
-    }
-
     /**
      * Theme music like Plex, Jellyfin and Kodi: `theme.mp3` in the film's or show's folder; one id per
      * title so it keeps playing between a show, its seasons and episodes. Off unless switched on.
      */
     override suspend fun getThemeMusic(ratingKey: String): Result<ThemeMusic?> = suspendResult {
         if (!settings.themeMusic) return@suspendResult null
-        for ((sourceId, folder) in titleFolders(ratingKey).take(MAX_EXTRA_FOLDERS)) {
-            val theme = listQuietly(sourceId, folder).firstOrNull { !it.directory && it.name.equals("theme.mp3", ignoreCase = true) } ?: continue
+        for (folder in titleFolders(ratingKey).take(MAX_EXTRA_FOLDERS)) {
+            if (folder.root) continue
+            val sourceId = folder.sourceId
+            val listing = listQuietly(sourceId, folder.path) ?: continue
+            if (!folder.dedicated(listing)) continue
+            val theme = listing.entries.firstOrNull { !it.directory && it.name.equals("theme.mp3", ignoreCase = true) } ?: continue
             val source = files.sources().firstOrNull { it.id == sourceId } ?: continue
             val url = server.register(source.id, "audio/mpeg") { access.open(source, theme.path) }
             return@suspendResult ThemeMusic("mymedia-theme:" + com.ambient.tv.data.files.FileKeys.key(sourceId, theme.path), url)

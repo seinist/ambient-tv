@@ -59,6 +59,17 @@ class MyMediaParsingTest {
         assertEquals(1, parser.stack("Movie a.avi")?.part)
     }
 
+    @Test fun trailersBelongOnlyToTheirTitleInSharedDirectories() {
+        val files = listOf("Up.mkv")
+        assertTrue(ExtrasFilter.trailerFor("UP-Trailer.mp4", files, dedicated = false))
+        assertFalse(ExtrasFilter.trailerFor("Upgrade-trailer.mp4", files, dedicated = false))
+        assertFalse(ExtrasFilter.trailerFor("trailer.mkv", files, dedicated = false))
+        assertTrue(ExtrasFilter.trailerFor("trailer.mkv", files, dedicated = true))
+        assertTrue(ExtrasFilter.excluded("Movie/trailer.mkv", ExtrasFilter.Kind.MOVIE))
+        assertTrue(ExtrasFilter.excluded("Show/Show-trailer.mp4", ExtrasFilter.Kind.SHOW))
+        assertFalse(ExtrasFilter.excluded("Movie/Truck-Trailers.mkv", ExtrasFilter.Kind.MOVIE))
+    }
+
     @Test fun leavesOutExtrasButNotLookalikes() {
         assertTrue(ExtrasFilter.excluded("Movie/Sample/x.mkv", ExtrasFilter.Kind.MOVIE))
         assertFalse(ExtrasFilter.excluded("Sampler (2010)/Sampler.mkv", ExtrasFilter.Kind.MOVIE))
