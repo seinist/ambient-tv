@@ -223,11 +223,16 @@ if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
         fi
     done
 fi
-# Use the same reviewed n9.0.2 commit as MPV. The patch selects VLC's native
+# Use the same pinned FFmpeg commit as MPV (FFMPEG_REF/FFMPEG_COMMIT). The patch selects VLC's native
 # Git archive + githash verification path so the source is commit-verified.
 ffmpeg_commit="$(sed -n 's/^FFMPEG_COMMIT=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_commit" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid FFmpeg commit' >&2; exit 1; }
 sed -i "s/^FFMPEG_HASH=.*/FFMPEG_HASH=$ffmpeg_commit/" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
+# Fetch from the official GitHub mirror like MPV (code.ffmpeg.org has outages); check_githash
+# still verifies the pinned commit, so the source is identical.
+ffmpeg_giturl="${AMBIENT_FFMPEG_GITURL:-https://github.com/FFmpeg/FFmpeg.git}"
+grep -q '^FFMPEG_GITURL := ' "$JNI/vlc/contrib/src/ffmpeg/rules.mak" || { echo 'FFMPEG_GITURL not found in VLC ffmpeg rules' >&2; exit 1; }
+sed -i "s|^FFMPEG_GITURL := .*|FFMPEG_GITURL := $ffmpeg_giturl|" "$JNI/vlc/contrib/src/ffmpeg/rules.mak"
 # download_git fetches release/<major.minor>; derive it from the pinned tag (n9.1 -> 9.1, rev 0).
 ffmpeg_ref="$(sed -n 's/^FFMPEG_REF=//p' "$ROOT/gradle/external-versions.properties")"
 [[ "$ffmpeg_ref" =~ ^n([0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || { echo "Invalid FFmpeg ref: $ffmpeg_ref" >&2; exit 1; }
