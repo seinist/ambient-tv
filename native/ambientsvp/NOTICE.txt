@@ -1,7 +1,7 @@
 Open-SVPFlow Android integration (experimental)
 
 Open-SVPFlow: https://github.com/Z1xus/open-svpflow
-Revision: badc0de7988e6f46fdb99d52c3214c757a8854c6
+Revision: badc0de981cc7353b36f0f46f5deda9f86e145d2
 License: Apache-2.0; see OPEN-SVPFLOW-LICENSE.
 The original smooth.wgsl is included unmodified. src/smoother.rs adapts the
 Apache-2.0 licensed upstream crates/svpflow-wasm/src/smoother.rs at the

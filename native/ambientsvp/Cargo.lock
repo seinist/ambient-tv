@@ -782,24 +782,25 @@ dependencies = [
 
 [[package]]
 name = "svpflow-core"
-version = "0.1.5"
-source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de7988e6f46fdb99d52c3214c757a8854c6#badc0de7988e6f46fdb99d52c3214c757a8854c6"
+version = "0.1.6"
+source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de981cc7353b36f0f46f5deda9f86e145d2#badc0de981cc7353b36f0f46f5deda9f86e145d2"
 dependencies = [
  "rayon",
 ]
 
 [[package]]
 name = "svpflow-host"
-version = "0.1.5"
-source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de7988e6f46fdb99d52c3214c757a8854c6#badc0de7988e6f46fdb99d52c3214c757a8854c6"
+version = "0.1.6"
+source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de981cc7353b36f0f46f5deda9f86e145d2#badc0de981cc7353b36f0f46f5deda9f86e145d2"
 dependencies = [
  "libloading 0.9.1",
+ "svpflow-core",
 ]
 
 [[package]]
 name = "svpflow-wasm"
-version = "0.1.5"
-source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de7988e6f46fdb99d52c3214c757a8854c6#badc0de7988e6f46fdb99d52c3214c757a8854c6"
+version = "0.1.6"
+source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de981cc7353b36f0f46f5deda9f86e145d2#badc0de981cc7353b36f0f46f5deda9f86e145d2"
 dependencies = [
  "rayon",
  "svpflow-core",
@@ -810,8 +811,8 @@ dependencies = [
 
 [[package]]
 name = "svpflow1"
-version = "0.1.5"
-source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de7988e6f46fdb99d52c3214c757a8854c6#badc0de7988e6f46fdb99d52c3214c757a8854c6"
+version = "0.1.6"
+source = "git+https://github.com/Z1xus/open-svpflow?rev=badc0de981cc7353b36f0f46f5deda9f86e145d2#badc0de981cc7353b36f0f46f5deda9f86e145d2"
 dependencies = [
  "rayon",
  "svpflow-core",

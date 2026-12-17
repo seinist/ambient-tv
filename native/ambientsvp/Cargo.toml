@@ -12,8 +12,8 @@ default = ["vulkan"]
 vulkan = ["dep:wgpu", "dep:pollster", "dep:ash", "dep:naga"]
 
 [dependencies]
-svpflow1 = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de7988e6f46fdb99d52c3214c757a8854c6" }
-svpflow-core = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de7988e6f46fdb99d52c3214c757a8854c6" }
+svpflow1 = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de981cc7353b36f0f46f5deda9f86e145d2" }
+svpflow-core = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de981cc7353b36f0f46f5deda9f86e145d2" }
 rayon = "1.12"
 wgpu = { version = "=24.0.5", default-features = false, features = ["wgsl", "vulkan-portability"], optional = true }
 pollster = { version = "0.4", optional = true }
@@ -26,7 +26,7 @@ jni-sys = "=0.3.1"
 
 # The original wrapper is retained as a bit-exact reference for tests only.
 [dev-dependencies]
-svpflow-wasm = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de7988e6f46fdb99d52c3214c757a8854c6" }
+svpflow-wasm = { git = "https://github.com/Z1xus/open-svpflow", rev = "badc0de981cc7353b36f0f46f5deda9f86e145d2" }
 
 [target.'cfg(unix)'.dev-dependencies]
 libc = "=0.2.189"
