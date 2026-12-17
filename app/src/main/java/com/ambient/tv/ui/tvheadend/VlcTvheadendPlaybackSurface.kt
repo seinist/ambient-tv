@@ -392,7 +392,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 NativeProjectMVisualizer(projectMBrowser, 1, controlsVisible, Modifier.fillMaxSize())
             }
         }
-        if (showShadertoy && shadertoyBrowser != null) {
+        if (showShadertoy) {
             androidx.compose.runtime.key(controller) {
                 com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
                     analyzer = null,
