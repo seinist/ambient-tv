@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Учётные записи и ключи</string>
+    <string name="accounts_hint">Все входы и ключи доступа: для чего они и в каком состоянии</string>
+    <string name="accounts_intro">Все учётные записи и ключи доступа, которые может использовать приложение. Каждый остаётся на своём месте; строка открывает это место.</string>
+    <string name="accounts_section_sources">Входы в источники</string>
+    <string name="accounts_section_services">Сервисы с ключом</string>
+    <string name="accounts_without_account">Без учётной записи: погода (Open-Meteo), Radio Browser, тексты песен (LRCLIB) и сведения о музыке (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Поиск субтитров онлайн в плеере</string>
+    <string name="accounts_use_tmdb">Трейлеры, изображения для записей ТВ</string>
+    <string name="accounts_use_fanart">Фоны исполнителей в Spotify</string>
+    <string name="accounts_use_game_metadata">Метаданные и обложки игр</string>
+    <string name="accounts_use_retroachievements">Достижения в играх</string>
+    <string name="accounts_state_built_in">Встроен в эту версию</string>
+    <string name="accounts_state_account_missing">Нет собственной учётной записи</string>
+    <string name="accounts_state_sign_in_again">Войти снова</string>
+    <string name="accounts_summary_in_use">Используется: %1$d</string>
+    <string name="accounts_summary_sign_in">Войти снова: %1$s</string>
+</resources>

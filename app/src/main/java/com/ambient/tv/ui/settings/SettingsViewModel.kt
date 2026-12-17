@@ -2057,6 +2057,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onSpotifyClientIdChanged(value: String) = _uiState.update { it.copy(spotifyClientId = value.trim()) }
+    /** Stored keys and accounts for "Accounts & keys" (read on demand; the pages that keep them write them). */
+    internal fun accountKeyInputs(): AccountKeyInputs = AccountKeyInputs.from(tokenStore).let { stored ->
+        // The fanart.tv key is part of the settings draft until the settings are saved.
+        stored.copy(fanartKey = _uiState.value.fanartApiKey.isNotBlank())
+    }
     fun onFanartApiKeyChanged(value: String) = _uiState.update { it.copy(fanartApiKey = value.trim()) }
     fun loginSpotify() {
         // Authorizing Spotify is also an explicit request to use the system. Persist the opt-in

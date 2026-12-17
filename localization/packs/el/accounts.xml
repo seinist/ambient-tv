@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Λογαριασμοί και κλειδιά</string>
+    <string name="accounts_hint">Όλες οι συνδέσεις και τα κλειδιά πρόσβασης, σε τι χρησιμεύουν και η κατάστασή τους</string>
+    <string name="accounts_intro">Όλοι οι λογαριασμοί και τα κλειδιά πρόσβασης που μπορεί να χρησιμοποιήσει η εφαρμογή. Το καθένα μένει στη θέση του· μια γραμμή ανοίγει αυτό το σημείο.</string>
+    <string name="accounts_section_sources">Συνδέσεις πηγών</string>
+    <string name="accounts_section_services">Υπηρεσίες με κλειδί</string>
+    <string name="accounts_without_account">Χωρίς λογαριασμό: καιρός (Open-Meteo), Radio Browser, στίχοι (LRCLIB) και πληροφορίες μουσικής (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Αναζήτηση υποτίτλων online στο πρόγραμμα αναπαραγωγής</string>
+    <string name="accounts_use_tmdb">Τρέιλερ, εικόνες για εγγραφές ζωντανής TV</string>
+    <string name="accounts_use_fanart">Φόντα καλλιτεχνών στο Spotify</string>
+    <string name="accounts_use_game_metadata">Μεταδεδομένα και εξώφυλλα παιχνιδιών</string>
+    <string name="accounts_use_retroachievements">Επιτεύγματα σε παιχνίδια</string>
+    <string name="accounts_state_built_in">Ενσωματωμένο σε αυτή την έκδοση</string>
+    <string name="accounts_state_account_missing">Λείπει ο δικός σας λογαριασμός</string>
+    <string name="accounts_state_sign_in_again">Συνδεθείτε ξανά</string>
+    <string name="accounts_summary_in_use">Σε χρήση: %1$d</string>
+    <string name="accounts_summary_sign_in">Συνδεθείτε ξανά: %1$s</string>
+</resources>

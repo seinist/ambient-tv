@@ -412,6 +412,15 @@ fun SettingsScreen(
                 )
                 return@Column
             }
+            val handheldAccounts = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+            // Accounts & keys: the stored keys are read when the page opens (they are changed on other pages).
+            val accountModules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+            val accountServices = remember(selectedCategory, accountModules, uiState.fanartApiKey) {
+                if (selectedCategory != SettingsCategory.ACCOUNTS) emptyList() else {
+                    val inputs = viewModel.accountKeyInputs()
+                    offeredAccountServices(handheldAccounts).map { accountServiceStatus(it, inputs) }
+                }
+            }
             val wakeRevision by viewModel.wakeSourcesRevision.collectAsState(initial = 0L to 0L)
             val wakeGroups = remember(uiState, wakeRevision, selectedCategory) {
                 if (selectedCategory == SettingsCategory.WAKE) viewModel.wakeGroups(uiState) else emptyList()
@@ -1290,7 +1299,7 @@ fun SettingsScreen(
                             }
                             subtitleAppearanceItems(uiState.subtitleAppearance, viewModel::onSubtitleAppearanceChanged)
                             item(key = "fold:" + R.string.settings_section_general_subtitle_online) { SettingsSubheader(stringResource(R.string.settings_section_general_subtitle_online)) }
-                            item {
+                            item(key = OPEN_SUBTITLES_ITEM_KEY) {
                                 com.ambient.tv.ui.player.OpenSubtitlesSettingsGroup { title, subtitle, body ->
                                     SettingsGroup(title = title, subtitle = subtitle, card = true) { body() }
                                 }
@@ -1868,6 +1877,7 @@ fun SettingsScreen(
                             }
                         }
 
+                        SettingsCategory.ACCOUNTS -> accountsItems(uiState, accountServices, offeredAccountSources(handheldAccounts))
                         SettingsCategory.MODULES -> {
                             item(key = "modules:intro") { com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.module_settings_description)) }
                             // Closing the app is no restart while background playback keeps the process alive.

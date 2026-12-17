@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">계정 및 키</string>
+    <string name="accounts_hint">모든 로그인과 액세스 키: 용도와 상태</string>
+    <string name="accounts_intro">앱에서 사용할 수 있는 모든 계정과 액세스 키입니다. 각각 원래 위치에 그대로 있으며, 행을 선택하면 해당 위치가 열립니다.</string>
+    <string name="accounts_section_sources">소스 로그인</string>
+    <string name="accounts_section_services">키가 필요한 서비스</string>
+    <string name="accounts_without_account">계정 불필요: 날씨(Open-Meteo), Radio Browser, 가사(LRCLIB), 음악 정보(MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">플레이어에서 자막 온라인 검색</string>
+    <string name="accounts_use_tmdb">예고편, 실시간 TV 녹화 이미지</string>
+    <string name="accounts_use_fanart">Spotify 아티스트 배경</string>
+    <string name="accounts_use_game_metadata">게임 메타데이터 및 표지</string>
+    <string name="accounts_use_retroachievements">게임 업적</string>
+    <string name="accounts_state_built_in">이 버전에 기본 포함</string>
+    <string name="accounts_state_account_missing">내 계정 없음</string>
+    <string name="accounts_state_sign_in_again">다시 로그인</string>
+    <string name="accounts_summary_in_use">사용 중: %1$d</string>
+    <string name="accounts_summary_sign_in">다시 로그인: %1$s</string>
+</resources>

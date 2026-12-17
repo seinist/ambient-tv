@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Účty a klíče</string>
+    <string name="accounts_hint">Všechna přihlášení a přístupové klíče, k čemu slouží a jejich stav</string>
+    <string name="accounts_intro">Všechny účty a přístupové klíče, které aplikace může používat. Každý zůstává na svém místě; řádek otevře toto místo.</string>
+    <string name="accounts_section_sources">Přihlášení zdrojů</string>
+    <string name="accounts_section_services">Služby s klíčem</string>
+    <string name="accounts_without_account">Bez účtu: počasí (Open-Meteo), Radio Browser, texty písní (LRCLIB) a informace o hudbě (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Hledání titulků online v přehrávači</string>
+    <string name="accounts_use_tmdb">Upoutávky, obrázky pro nahrávky živé TV</string>
+    <string name="accounts_use_fanart">Pozadí interpretů ve Spotify</string>
+    <string name="accounts_use_game_metadata">Metadata a obaly her</string>
+    <string name="accounts_use_retroachievements">Úspěchy ve hrách</string>
+    <string name="accounts_state_built_in">Součást této verze</string>
+    <string name="accounts_state_account_missing">Chybí vlastní účet</string>
+    <string name="accounts_state_sign_in_again">Znovu přihlásit</string>
+    <string name="accounts_summary_in_use">Používáno: %1$d</string>
+    <string name="accounts_summary_sign_in">Znovu přihlásit: %1$s</string>
+</resources>

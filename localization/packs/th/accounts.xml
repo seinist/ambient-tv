@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">บัญชีและคีย์</string>
+    <string name="accounts_hint">การลงชื่อเข้าใช้และคีย์เข้าถึงทั้งหมด ใช้ทำอะไรและสถานะ</string>
+    <string name="accounts_intro">บัญชีและคีย์เข้าถึงทั้งหมดที่แอปใช้ได้ แต่ละรายการยังอยู่ที่เดิม แถวหนึ่งจะเปิดตำแหน่งนั้น</string>
+    <string name="accounts_section_sources">การลงชื่อเข้าใช้แหล่งที่มา</string>
+    <string name="accounts_section_services">บริการที่ต้องใช้คีย์</string>
+    <string name="accounts_without_account">ไม่ต้องมีบัญชี: สภาพอากาศ (Open-Meteo), Radio Browser, เนื้อเพลง (LRCLIB) และข้อมูลเพลง (MusicBrainz)</string>
+    <string name="accounts_use_opensubtitles">ค้นหาคำบรรยายออนไลน์ในเครื่องเล่น</string>
+    <string name="accounts_use_tmdb">ตัวอย่างภาพยนตร์ ภาพสำหรับการบันทึกทีวีสด</string>
+    <string name="accounts_use_fanart">พื้นหลังศิลปินใน Spotify</string>
+    <string name="accounts_use_game_metadata">ข้อมูลเมตาและปกเกม</string>
+    <string name="accounts_use_retroachievements">ความสำเร็จในเกม</string>
+    <string name="accounts_state_built_in">มีในเวอร์ชันนี้</string>
+    <string name="accounts_state_account_missing">ไม่มีบัญชีของตัวเอง</string>
+    <string name="accounts_state_sign_in_again">ลงชื่อเข้าใช้อีกครั้ง</string>
+    <string name="accounts_summary_in_use">ใช้งานอยู่: %1$d</string>
+    <string name="accounts_summary_sign_in">ลงชื่อเข้าใช้อีกครั้ง: %1$s</string>
+</resources>
