@@ -32,6 +32,8 @@ object Destinations {
     const val PLEX = "plex"
     const val JELLYFIN = "jellyfin"
     const val EMBY = "emby"
+    /** My Media overview; its libraries open as [SECTION] like the servers' libraries. */
+    const val MY_MEDIA = "my_media"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val LIVE_TV = "live_tv"

@@ -271,6 +271,8 @@
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
@@ -590,6 +592,12 @@
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_summary_backup",
+        "plurals/my_media_album_count",
+        "plurals/my_media_cleanup_movies",
+        "plurals/my_media_movie_count",
+        "string/my_media_library_type",
+        "string/my_media_type_movies",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_presets",
         "string/shadertoy_resolution_auto_current",
@@ -872,6 +880,8 @@
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
@@ -1189,6 +1199,8 @@
         "string/youtube_account",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_resolution_auto_current"
@@ -1436,6 +1448,8 @@
         "string/wg_detail_seconds",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_resolution_auto_current"
       ]
@@ -1799,6 +1813,13 @@
         "string/youtube_live_badge",
         "string/x_section_accounts",
         "string/x_title",
+        "plurals/my_media_album_count",
+        "plurals/my_media_cleanup_movies",
+        "plurals/my_media_movie_count",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
+        "string/my_media_specials",
+        "string/my_media_type_movies",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
@@ -1971,6 +1992,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy"
       ]
     },
@@ -2175,6 +2198,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -2336,6 +2361,7 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -2497,6 +2523,7 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -2650,6 +2677,8 @@
         "string/wg_detail_dns",
         "string/wg_detail_mtu",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -2818,6 +2847,8 @@
         "string/youtube_filter_shorts",
         "string/youtube_live_badge",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -2979,6 +3010,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy"
       ]
     },
@@ -3149,6 +3182,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -3470,6 +3505,9 @@
         "string/youtube_channel_open",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
+        "string/my_media_episode_title",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -3745,6 +3783,8 @@
         "string/youtube_audio_original",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
@@ -3998,6 +4038,8 @@
         "string/wg_detail_seconds",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_resolution_auto_current"
@@ -4324,6 +4366,8 @@
         "string/youtube_filter_shorts",
         "string/youtube_live_badge",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_resolution_auto_current"
@@ -4536,6 +4580,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_resolution_auto_current"
@@ -4724,6 +4770,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets"
@@ -4945,6 +4993,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]
@@ -5130,6 +5180,8 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
+        "string/kodi_state_label",
+        "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value"
       ]

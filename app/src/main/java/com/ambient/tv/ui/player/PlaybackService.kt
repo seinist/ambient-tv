@@ -91,6 +91,7 @@ class PlaybackService : MediaLibraryService() {
 
     @Inject lateinit var files: com.ambient.tv.data.files.FilesRepository
     @Inject lateinit var dlna: com.ambient.tv.data.dlna.DlnaRepository
+    @Inject lateinit var myMedia: javax.inject.Provider<com.ambient.tv.data.mymedia.MyMediaRepository>
     @Inject lateinit var repository: MediaRepository
     @Inject lateinit var youtube: SmartTubeEngine
     @Inject lateinit var preferences: AppPreferences
@@ -372,7 +373,7 @@ class PlaybackService : MediaLibraryService() {
     private fun enqueueReport(state: BackgroundPlaybackSession.Snapshot, stopped: Boolean) {
         if (state.replacingSource) return
         if (state.metadata?.isTrailer == true) return
-        if (state.metadata?.liveTvSession == null && state.metadata?.source !in setOf("plex", "jellyfin", "emby", "dlna", "youtube", "files", "telegram")) return
+        if (state.metadata?.liveTvSession == null && state.metadata?.source !in setOf("plex", "jellyfin", "emby", "dlna", "youtube", "files", "mymedia", "telegram")) return
         reportQueue.put(state.generation, state, stopped)
         reports.trySend(Unit)
     }
@@ -493,6 +494,28 @@ class PlaybackService : MediaLibraryService() {
                     scope = metadata.localProgressScope ?: (metadata.resumeState as? PlayerUiState.Ready)?.item?.localProgressScope,
                     completed = completed || (!metadata.hasVideo && duration > 0 && position.toDouble() / duration >= .9),
                     terminal = stopped || !state.playing).getOrThrow()
+                // "My Media" keeps its progress in its own library, like Files on the device.
+                "mymedia" -> {
+                    val ready = metadata.resumeState as? PlayerUiState.Ready
+                    val playedDuration = state.status.durationMs.takeIf { it > 0 } ?: duration
+                    val finished = (if (metadata.hasVideo) completed else state.status.ended && state.status.error == null) ||
+                        (playedDuration > 0 && position >= playedDuration * com.ambient.tv.data.mymedia.MyMediaRepository.WATCHED_FRACTION)
+                    myMedia.get().updateProgress(metadata.mediaId, position, playedDuration, ended = finished,
+                        streamUrl = metadata.fileProgressStreamUrl ?: ready?.streamUrl,
+                        countPlay = state.generation !in markedWatched,
+                        playingPart = ready?.item?.mediaVersions?.getOrNull(ready.selectedVersionIndex)?.let { it.stackPart ?: 0 }).getOrThrow()
+                    if (finished) markedWatched.add(state.generation)
+                    val movieFinished = finished && ready?.nextStackPart == null
+                    if (stopped && metadata.hasVideo) launcher.onPlaybackStopped(
+                        com.ambient.tv.launcher.LauncherTitle(
+                            key = metadata.mediaId, title = metadata.title, subtitle = metadata.subtitle.takeIf { it.isNotBlank() },
+                            artworkUrl = metadata.artworkUrl, artworkHeaders = metadata.artworkHeaders,
+                            episode = metadata.subtitle.isNotBlank(), landscapeArtwork = metadata.artworkAspectRatio > 1f,
+                            durationMs = duration, positionMs = if (finished || clearResume) 0L else position,
+                        ),
+                        finished = movieFinished,
+                    )
+                }
                 "files" -> files.updateProgress(metadata.mediaId, position, state.status.durationMs.takeIf { it > 0 } ?: metadata.durationMs,
                     ended = if (metadata.hasVideo) completed else state.status.ended && state.status.error == null,
                     streamUrl = metadata.fileProgressStreamUrl ?: (metadata.resumeState as? PlayerUiState.Ready)?.streamUrl,
@@ -603,7 +626,7 @@ class PlaybackService : MediaLibraryService() {
             "radio" -> CarAudioIds.stationId(id) == metadata.mediaId
             "telegram" -> CarAudioIds.telegramItemId(id) == com.ambient.tv.data.telegram.telegramMediaIds(metadata.mediaId)
             "iptv", "tvheadend" -> id == carLiveMediaId(metadata)
-            "plex", "jellyfin", "emby", "dlna", "files" -> CarAudioIds.musicItemId(id) == metadata.mediaId
+            "plex", "jellyfin", "emby", "dlna", "files", "mymedia" -> CarAudioIds.musicItemId(id) == metadata.mediaId
             else -> false
         }
     }
@@ -971,7 +994,7 @@ class PlaybackService : MediaLibraryService() {
                         resumeState = ServiceAudioResumeState(startPositionMs),
                         artworkUrl = item.thumbUrl,
                         durationMs = item.durationMs ?: 0L,
-                        fileProgressStreamUrl = url.takeIf { source == "files" },
+                        fileProgressStreamUrl = url.takeIf { source == "files" || source == "mymedia" },
                         localProgressScope = item.localProgressScope,
                     ),
                     audioOnly = true,

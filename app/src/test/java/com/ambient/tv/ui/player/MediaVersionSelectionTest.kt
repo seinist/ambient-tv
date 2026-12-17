@@ -54,6 +54,18 @@ class MediaVersionSelectionTest {
         assertEquals(-1, MediaVersionSelection.explicitIndex(listOf(second), 0, "movie", "movie", 0, "a"))
     }
 
+    @Test fun stackOrderIsIndependentOfDisplayResolutionAndAlternateVersions() {
+        val first = version("720p", 1280, 720, null).copy(stackPart = 1)
+        val third = first.copy(stackPart = 3, resumePart = true)
+        val full = version("4k", 3840, 2160, null)
+        val versions = listOf(first, full, third)
+        assertEquals(2, MediaVersionSelection.stackIndex(versions, restart = false))
+        assertEquals(0, MediaVersionSelection.stackIndex(versions, restart = true))
+        assertEquals(3, MediaVersionSelection.nextPart(versions, 0))
+        assertEquals(null, MediaVersionSelection.nextPart(versions, 1))
+        assertEquals(null, MediaVersionSelection.nextPart(versions, 2))
+    }
+
     private fun version(resolution: String?, width: Int?, height: Int?, bitrate: Int?) = MediaVersion(
         streamUrl = null,
         resolution = resolution,

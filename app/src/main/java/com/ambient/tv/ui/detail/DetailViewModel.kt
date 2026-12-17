@@ -97,6 +97,8 @@ class DetailViewModel @Inject constructor(
     val focusScope: String get() = playbackAvailability.mediaIdentity(ratingKey)
     val reconnectSources: Set<String> = setOf(when {
         FileKeys.owns(ratingKey) -> runCatching { "files:${FileKeys.parse(ratingKey).first}" }.getOrDefault("files")
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) ->
+            com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.sourceOf(ratingKey)?.let { "files:$it" } ?: "mymedia"
         com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> runCatching {
             "dlna:${com.ambient.tv.data.dlna.DlnaKeys.parse(ratingKey).first}"
         }.getOrDefault("dlna")
@@ -386,7 +388,7 @@ class DetailViewModel @Inject constructor(
                             themeMusic = previous?.themeMusic,
                             connectionVerified = true,
                             connectionChecking = false,
-                            offline = false,
+                            offline = mediaProvider(ratingKey) == "mymedia" && sourceOffline(),
                         )
                         refreshThemeMusic()
                         loadSecondaryContent(item, generation)
@@ -471,7 +473,9 @@ class DetailViewModel @Inject constructor(
             }
         }
 
-        if (item.type == "movie" && !sourceOffline()) {
+        // The local fast read already includes all versions. A playback read here
+        // would register streams and wake the NAS just for opening the detail page.
+        if (item.type == "movie" && mediaProvider(ratingKey) != "mymedia" && !sourceOffline()) {
             launch {
                 mediaRepository.getMetadata(ratingKey).onSuccess { enriched ->
                     if (enriched != null) updateCurrent { it.copy(item = enriched, offline = sourceOffline()) }
@@ -536,6 +540,8 @@ class DetailViewModel @Inject constructor(
 
     private fun themeMusicEnabled(): Boolean = when {
         FileKeys.owns(ratingKey) -> false
+        // The repository plays a title's theme.mp3 only when My Media's own switch is on.
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> true
         EmbyBackend.owns(ratingKey) -> appPreferences.embyThemeMusicEnabled
         JellyfinBackend.owns(ratingKey) -> appPreferences.jellyfinThemeMusicEnabled
         else -> appPreferences.plexThemeMusicEnabled
@@ -657,6 +663,7 @@ class DetailViewModel @Inject constructor(
 
     private fun detailSystem(): String = when {
         com.ambient.tv.data.files.FileKeys.owns(ratingKey) -> "files"
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> "mymedia"
         com.ambient.tv.data.jellyfin.JellyfinBackend.owns(ratingKey) -> "jellyfin"
         com.ambient.tv.data.emby.EmbyBackend.owns(ratingKey) -> "emby"
         com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> "dlna"

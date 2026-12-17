@@ -331,6 +331,7 @@ class SettingsBackupManager @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context? = null,
     private val moonlightTrust: com.ambient.tv.moonlight.MoonlightHostTrust? = null,
     private val moonlightStore: com.ambient.tv.moonlight.MoonlightLibraryStore? = null,
+    private val myMedia: com.ambient.tv.data.mymedia.MyMediaBackup? = null,
     /** The X session travels only with sign-in sessions. */
     private val xAccounts: com.ambient.tv.x.XAccountStore? = null,
 ) {
@@ -754,6 +755,7 @@ class SettingsBackupManager @Inject constructor(
                     }
                     if (achievements != null || x != null) SessionSettingsExtras(achievements, x) else null
                 } else null,
+                myMedia = runCatching { myMedia?.export() }.getOrNull(),
             ),
         )
         return json.encodeToString(backup)
@@ -1310,6 +1312,11 @@ class SettingsBackupManager @Inject constructor(
     }
 
     private fun applyExtras(extras: SettingsBackupExtras?) {
+        // After the file sources: library folders refer to them by id.
+        extras?.myMedia?.let { data ->
+            runCatching { myMedia?.import(data, preferences.fileSources.map { it.id }.toSet()) }
+                .onFailure { timber.log.Timber.w(it, "My Media backup not restored") }
+        }
         extras?.portable?.let { settings ->
             settings.allContinueSystems?.let { preferences.allContinueSystems = it }
             settings.filterBarShown?.let { preferences.filterBarShown = it }

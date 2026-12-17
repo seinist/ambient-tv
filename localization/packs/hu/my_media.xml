@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Saját médiák</string>
+    <string name="settings_page_my_media_hint">Saját film-, sorozat- és zenetár USB- és hálózati mappákból</string>
+    <string name="setup_desc_my_media">Filmek, sorozatok és zenék a saját mappáidból, plakátokkal és leírásokkal</string>
+    <string name="my_media_intro">A Saját médiák tárat készít az USB-meghajtókon és hálózati megosztásokon lévő mappáidból: filmek, sorozatok és zenék plakátokkal, leírásokkal és megtekintési állapottal. A fájlokat csak olvassa, soha nem módosítja.</string>
+    <string name="my_media_episode_title">%1$d. epizód</string>
+    <string name="my_media_specials">Különkiadások</string>
+    <string name="my_media_season_title">%1$d. évad</string>
+    <string name="my_media_libraries">Tárak</string>
+    <string name="my_media_add_library">Tár hozzáadása</string>
+    <string name="my_media_add_folder">Mappa hozzáadása</string>
+    <string name="my_media_add_usb">USB-meghajtó vagy eszközmappa kiválasztása</string>
+    <string name="my_media_network_sources_hint">A hálózati megosztások (SMB, NFS, WebDAV, SFTP) a Fájlok menüben állíthatók be, utána itt választhatók.</string>
+    <string name="my_media_choose_source">Hol vannak a médiáid?</string>
+    <string name="my_media_choose_source_for">Újabb mappa ehhez: %1$s</string>
+    <string name="my_media_use_folder">Ennek a mappának a használata</string>
+    <string name="my_media_library_type">Típus</string>
+    <string name="my_media_library_name">Név</string>
+    <string name="my_media_type_movies">Filmek</string>
+    <string name="my_media_type_shows">Sorozatok</string>
+    <string name="my_media_type_music">Zene</string>
+    <string name="my_media_naming_hint">Az Ambient az NFO-fájlokból és a fájlnevekből ismeri fel a címeket. A jól elnevezett mappák adják a legjobb eredményt.</string>
+    <string name="my_media_naming_movies">Legjobb: filmenként egy mappa, pl. „Filmcím (2010)/Filmcím (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Legjobb: sorozatonként egy mappa évadmappákkal, pl. „Sorozat/Season 01/Sorozat S01E01.mkv”.</string>
+    <string name="my_media_naming_music">A zenék a hangcímkék szerint rendeződnek; hiányzó címkéknél az előadónkénti és albumonkénti mappák segítenek.</string>
+    <string name="my_media_single_show">Ez a mappa egyetlen sorozat</string>
+    <string name="my_media_single_show_hint">Egyetlen sorozat epizódjait tartalmazó mappához</string>
+    <string name="my_media_prefer_local">Helyi adatok előnyben</string>
+    <string name="my_media_prefer_local_hint">A mappában lévő NFO-fájlok és képek megelőzik az internetes adatokat</string>
+    <string name="my_media_language">Metaadatok nyelve</string>
+    <string name="my_media_language_app">Mint az alkalmazás</string>
+    <string name="my_media_library_created">A tár elkészült. A mappa beolvasása folyamatban.</string>
+    <string name="my_media_folders">Mappák</string>
+    <string name="my_media_folder_remove">Mappa eltávolítása</string>
+    <string name="my_media_library_remove">Tár eltávolítása</string>
+    <string name="my_media_library_remove_confirm">Eltávolítod a(z) „%1$s” tárat a Saját médiákból? A fájljaid a helyükön maradnak.</string>
+    <string name="my_media_update">Frissítés</string>
+    <string name="my_media_update_now">Frissítés most</string>
+    <string name="my_media_cancel">Leállítás</string>
+    <string name="my_media_auto_update">Automatikus frissítés</string>
+    <string name="my_media_auto_update_hint">Az új és módosult fájlok maguktól bekerülnek</string>
+    <string name="my_media_update_on_start">Az alkalmazás indításakor</string>
+    <string name="my_media_update_on_start_hint">Röviddel indítás után új fájlokat keres</string>
+    <string name="my_media_update_on_connect">Amikor egy forrás újra elérhető</string>
+    <string name="my_media_update_on_connect_hint">Frissíti a NAS-t vagy az USB-meghajtót, amint újra elérhető</string>
+    <string name="my_media_update_interval">Rendszeresen</string>
+    <string name="my_media_interval_off">Ki</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">%1$d óránként</item>
+        <item quantity="other">%1$d óránként</item>
+    </plurals>
+    <string name="my_media_update_notification">Saját médiák frissítése</string>
+    <string name="my_media_progress_idle">Naprakész</string>
+    <string name="my_media_progress_scanning">Beolvasás: %1$s</string>
+    <string name="my_media_progress_scanning_count">Beolvasás: %1$s (%2$d/%3$d)</string>
+    <string name="my_media_progress_scraping">Adatok lekérése (%1$d/%2$d)</string>
+    <string name="my_media_progress_artwork">Képek mentése (%1$d/%2$d)</string>
+    <string name="my_media_progress_checking">Új epizódok keresése</string>
+    <string name="my_media_last_update">Utolsó frissítés: %1$d új, %2$d hiányzik, %3$d áthelyezve</string>
+    <string name="my_media_scan_ok">Beolvasva</string>
+    <string name="my_media_scan_empty">A mappa üres – semmi sem lett eltávolítva</string>
+    <string name="my_media_scan_too_many_missing">Sok fájl hiányzik – semmi sem lett eltávolítva</string>
+    <string name="my_media_scan_cancelled">Leállítva</string>
+    <string name="my_media_source_offline">A forrás offline</string>
+    <string name="my_media_source_missing">A forrás már nincs beállítva</string>
+    <string name="my_media_metadata">Adatok és képek</string>
+    <string name="my_media_auto_scrape">Adatok lekérése a TMDB-ről</string>
+    <string name="my_media_auto_scrape_hint">Leírások, szereplők és plakátok a felismert címekhez</string>
+    <string name="my_media_check_running">Futó sorozatok ellenőrzése</string>
+    <string name="my_media_check_running_hint">Naponta egyszer keres adatokat az új epizódokról</string>
+    <string name="my_media_fetch_missing">Hiányzó adatok kiegészítése</string>
+    <string name="my_media_fetch_missing_hint">Később pótolja a hiányokat, például a leírásokat vagy plakátokat</string>
+    <string name="my_media_show_unrecognized">Fel nem ismert címek megjelenítése</string>
+    <string name="my_media_show_unrecognized_hint">Azokat a fájlokat is listázza, amelyeket nem sikerült párosítani</string>
+    <string name="my_media_musicbrainz">MusicBrainz a zenékhez</string>
+    <string name="my_media_musicbrainz_hint">Albumborítók és előadói adatok a MusicBrainzről és a Cover Art Archive-ból</string>
+    <string name="my_media_tmdb_notice">Ez a termék a TMDB API-t használja, de a TMDB nem támogatja és nem tanúsította.</string>
+    <string name="my_media_tmdb_missing">Nincs beállítva TMDB-hozzáférés. A felismert címek megtartják a fájljaikban lévő adatokat.</string>
+    <string name="my_media_artwork">Képek</string>
+    <string name="my_media_store_artwork">Képek mentése erre az eszközre</string>
+    <string name="my_media_store_artwork_hint">A plakátok akkor is látszanak, ha az internet vagy egy forrás nem érhető el</string>
+    <string name="my_media_store_episode_thumbs">Epizódképek mentése</string>
+    <string name="my_media_store_fanart">Háttérképek mentése</string>
+    <string name="my_media_store_fanart_hint">A nagy képek több tárhelyet igényelnek</string>
+    <string name="my_media_artwork_clear">Mentett képek törlése</string>
+    <string name="my_media_artwork_cleared">%1$s felszabadítva</string>
+    <string name="my_media_maintenance">Karbantartás</string>
+    <string name="my_media_remember_watched">Megtekintési állapot megjegyzése</string>
+    <string name="my_media_remember_watched_hint">Egy eltávolított, majd visszatérő cím megtartja a megtekintési állapotát</string>
+    <string name="my_media_reload_metadata">Minden adat újratöltése</string>
+    <string name="my_media_reload_metadata_hint">Újra lekéri az adatokat; az általad szerkesztett címek változatlanok maradnak</string>
+    <string name="my_media_cleanup">Tár tisztítása</string>
+    <string name="my_media_cleanup_hint">Eltávolítja azokat a címeket, amelyek fájljai eltűntek. Előbb előnézetet látsz.</string>
+    <string name="my_media_cleanup_checking">Mappák ellenőrzése…</string>
+    <string name="my_media_cleanup_preview_hint">Csak az elérhető mappák ellenőrzése történik meg. Ezek a tételek lesznek eltávolítva:</string>
+    <string name="my_media_cleanup_nothing">Nincs mit tisztítani</string>
+    <string name="my_media_cleanup_confirm">Eltávolítás</string>
+    <string name="my_media_cleanup_freed">%1$s képterület szabadul fel</string>
+    <string name="my_media_cleanup_skipped">%1$s nem érhető el, és változatlan marad</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d szám</item>
+        <item quantity="other">%1$d szám</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d fájl visszatért és megmarad</item>
+        <item quantity="other">%1$d fájl visszatért és megmarad</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d tétel eltávolítva</item>
+        <item quantity="other">%1$d tétel eltávolítva</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Fel nem ismert</string>
+    <string name="my_media_unrecognized_hint">Válaszd ki a helyes címet, keress más néven, vagy hagyd figyelmen kívül a fájlt.</string>
+    <string name="my_media_unrecognized_empty">Minden fel lett ismerve.</string>
+    <string name="my_media_state_uncertain">Bizonytalan párosítás</string>
+    <string name="my_media_state_unmatched">Nem ismerhető fel</string>
+    <string name="my_media_search">Keresés</string>
+    <string name="my_media_search_title">Cím</string>
+    <string name="my_media_search_again">Automatikus újrakeresés</string>
+    <string name="my_media_ignore">Figyelmen kívül hagyás</string>
+    <string name="my_media_no_matches">Nincs találat</string>
+    <string name="my_media_error_generic">Ez nem sikerült.</string>
+    <string name="my_media_error_network">Nincs kapcsolat. Próbáld újra később.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d tár</item>
+        <item quantity="other">%1$d tár</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d sorozat</item>
+        <item quantity="other">%1$d sorozat</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d album</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d fel nem ismert</item>
+        <item quantity="other">%1$d fel nem ismert</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d hiányzik</item>
+        <item quantity="other">%1$d hiányzik</item>
+    </plurals>
+    <string name="my_media_kodi_import">Átvétel a Kodiból…</string>
+    <string name="my_media_kodi_import_hint">Tár, megtekintési állapot, képek és játékmentések egy Kodi-biztonsági mentésből</string>
+    <string name="kodi_info_title">A Kodi-tár átvétele</string>
+    <string name="kodi_info_backup">Készíts a Kodiban a „Backup” kiegészítővel biztonsági mentést egy USB-meghajtóra vagy hálózati megosztásra. A teljes Kodi-mappa („userdata”) másolata is megfelel.</string>
+    <string name="kodi_info_options">Más profilokhoz kapcsold be a kiegészítőben a „Profiles”, retró játékokhoz a „Game Saves” opciót. Kézi másolás előtt zárd be a Kodit.</string>
+    <string name="kodi_info_same_device">Az Android nem engedi, hogy az alkalmazások közvetlenül olvassák a Kodi mappáját ezen az eszközön, ezért biztonsági mentés kell.</string>
+    <string name="kodi_info_mysql">A MySQL-en vagy MariaDB-n keresztül megosztott tár nem vehető át.</string>
+    <string name="kodi_info_start">Biztonsági mentés kiválasztása</string>
+    <string name="kodi_info_qr">Útmutató a telefonon</string>
+    <string name="kodi_info_qr_hint">Olvasd be a kódot a Backup kiegészítő útmutatójának megnyitásához.</string>
+    <string name="kodi_pick_title">Hol van a biztonsági mentés?</string>
+    <string name="kodi_pick_found">Biztonsági mentések ebben a mappában</string>
+    <string name="kodi_pick_newest">legújabb</string>
+    <string name="kodi_pick_hint">Itt még nincs biztonsági mentés. Nyisd meg azt a mappát, amely tartalmazza.</string>
+    <string name="kodi_form_folder">Backup kiegészítő, mappa</string>
+    <string name="kodi_form_zip">Backup kiegészítő, ZIP</string>
+    <string name="kodi_form_raw">Kodi-mappa</string>
+    <string name="kodi_analyzing">A biztonsági mentés beolvasása…</string>
+    <string name="kodi_error_unreadable">A biztonsági mentést nem sikerült beolvasni.</string>
+    <string name="kodi_error_import">Az átvétel sikertelen. Semmi sem változott.</string>
+    <string name="kodi_summary_title">Tartalom</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profil</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d megtekintve</item>
+        <item quantity="other">%1$d megtekintve</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">A Kodi ezt a videótárat MySQL/MariaDB-ben tárolja. A biztonsági mentésben lévő másolat elavult, és nem vehető át.</string>
+    <string name="kodi_problem_mysql_music">A zenetár MySQL/MariaDB-ben van, és kimarad.</string>
+    <string name="kodi_problem_no_video">A biztonsági mentés nem tartalmaz videótárat.</string>
+    <string name="kodi_problem_old">Ez a Kodi-verzió túl régi (Kodi 19 vagy újabb szükséges).</string>
+    <string name="kodi_problem_newer">Ez a Kodi-verzió újabb az ismerteknél. Az átvétel ennek ellenére megtörténik.</string>
+    <string name="kodi_problem_damaged">Az adatbázis sérült. Készítsd el újra a mentést, amíg a Kodi be van zárva.</string>
+    <string name="kodi_problem_interrupted">A másolat akkor készült, amikor a Kodi írt. Javítva lett; ha valami hiányzik, ismételd meg a mentést bezárt Kodival.</string>
+    <string name="kodi_missing_thumbnails">A Kodi képei nincsenek a mentésben; újra le lesznek kérve.</string>
+    <string name="kodi_missing_savestates">A mentett állapotok nincsenek a biztonsági mentésben. Ezekhez másold át a Kodi „saves” mappáját is.</string>
+    <string name="kodi_next">Tovább</string>
+    <string name="kodi_mapping_title">Mappák</string>
+    <string name="kodi_mapping_hint">Minden Kodi-mappához forrás kell az Ambientben. Válassz egy mappát a forrás hozzárendeléséhez vagy létrehozásához.</string>
+    <string name="kodi_mapping_none">A tárnak nincsenek mappái.</string>
+    <string name="kodi_type_music_videos">Zenei videók</string>
+    <string name="kodi_root_music_videos">Még nem kerül átvételre</string>
+    <string name="kodi_root_unmapped">Nincs forrás – válaszd ki a hozzárendeléshez</string>
+    <string name="kodi_root_offline">offline, mégis átvételre kerül</string>
+    <string name="kodi_root_skip">Kihagyás</string>
+    <string name="kodi_root_create">„%1$s” forrás létrehozása</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d tétel</item>
+        <item quantity="other">%1$d tétel</item>
+    </plurals>
+    <string name="kodi_use_credentials">A Kodi jelszavainak használata</string>
+    <string name="kodi_use_credentials_hint">Az új források megkapják a felhasználónevet és jelszót, amelyet a Kodi az adott szerverhez mentett</string>
+    <string name="kodi_unsupported_plugin">Kiegészítő mappája – nem támogatott</string>
+    <string name="kodi_unsupported_upnp">UPnP – nem támogatott</string>
+    <string name="kodi_unsupported_archive">Archívumban – nem támogatott</string>
+    <string name="kodi_unsupported_disc">Lemezmappa – nem támogatott</string>
+    <string name="kodi_unsupported_other">Nem támogatott</string>
+    <string name="kodi_options_title">Mit vegyünk át?</string>
+    <string name="kodi_option_watched">Megtekintési állapot és előrehaladás</string>
+    <string name="kodi_option_sets">Gyűjtemények és címkék</string>
+    <string name="kodi_option_images">Képek</string>
+    <string name="kodi_option_images_size">Kb. %1$s</string>
+    <string name="kodi_option_games">Retró játékok</string>
+    <string name="kodi_option_games_hint">Játékmappák, játékmentések és mentett állapotok a játéktárhoz</string>
+    <string name="kodi_option_existing">A Saját médiákban már van tartalom</string>
+    <string name="kodi_option_merge">Egyesítés</string>
+    <string name="kodi_option_replace">Csere</string>
+    <string name="kodi_start_import">Átvétel</string>
+    <string name="kodi_importing">Átvétel folyamatban…</string>
+    <string name="kodi_importing_hint">Kérjük, várj. Amíg az adatok nem teljesek, semmi sem változik.</string>
+    <string name="kodi_progress_metadata">Adatok: %1$d/%2$d</string>
+    <string name="kodi_progress_images">Képek: %1$d/%2$d</string>
+    <string name="kodi_progress_music">Zene…</string>
+    <string name="kodi_progress_games">Játékok…</string>
+    <string name="kodi_result_title">Átvéve</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d kép</item>
+        <item quantity="other">%1$d kép</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d szám</item>
+        <item quantity="other">%1$d szám</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d tétel a kiválasztott mappákon kívül</item>
+        <item quantity="other">%1$d tétel a kiválasztott mappákon kívül</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d tétel forrás nélkül</item>
+        <item quantity="other">%1$d tétel forrás nélkül</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d tétel nem támogatott helyen</item>
+        <item quantity="other">%1$d tétel nem támogatott helyeken</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d zenei videó kihagyva</item>
+        <item quantity="other">%1$d zenei videó kihagyva</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d lemez kihagyva</item>
+        <item quantity="other">%1$d lemez kihagyva</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d játékmappa</item>
+        <item quantity="other">%1$d játékmappa</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d játékmentés</item>
+        <item quantity="other">%1$d játékmentés</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d mentett állapot</item>
+        <item quantity="other">%1$d mentett állapot</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d játéknak már volt saját mentése, ez megmaradt</item>
+        <item quantity="other">%1$d játéknak már volt saját mentése, ez megmaradt</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d mentés megfelelő játék nélkül</item>
+        <item quantity="other">%1$d mentés megfelelő játék nélkül</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d mentett állapot olyan emulátorból, amely nincs az Ambientben</item>
+        <item quantity="other">%1$d mentett állapot olyan emulátorokból, amelyek nincsenek az Ambientben</item>
+    </plurals>
+    <string name="kodi_result_backup_done">A Kodi-biztonsági mentésre már nincs szükség.</string>
+    <string name="kodi_result_auto_update">Automatikus frissítés bekapcsolása</string>
+    <string name="kodi_done">Kész</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automatikus): %1$s</string>
+    <string name="my_media_storage_usage">Saját médiák: könyvtár %1$s, képek %2$s. A belső tárhelyen marad, mert a megtekintési előrehaladást tartalmazza.</string>
+</resources>

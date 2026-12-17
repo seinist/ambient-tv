@@ -94,6 +94,11 @@ data class SidebarUiState(
     val sections: List<LibrarySection> = emptyList(),
     val jellyfinSections: List<LibrarySection> = emptyList(),
     val embySections: List<LibrarySection> = emptyList(),
+    /** Libraries of My Media (own library from the Files sources); empty until one is set up. */
+    /** My Media's libraries shown in its submenu (hidden ones left out). */
+    val myMediaSections: List<LibrarySection> = emptyList(),
+    /** At least one My Media library exists: the system is listed even when all are hidden. */
+    val myMediaAvailable: Boolean = false,
     /** Confirmed host outages and unavailable public services; entries and focus IDs stay stable. */
     val offlineSystems: Set<String> = emptySet(),
 )
@@ -124,6 +129,8 @@ class SidebarViewModel @Inject constructor(
     private val rommLibrary: com.ambient.tv.romm.RommLibrary,
     private val rommAccounts: com.ambient.tv.romm.RommAccountStore,
     private val xAccounts: com.ambient.tv.x.XAccountStore,
+    private val myMedia: com.ambient.tv.data.mymedia.MyMediaRepository,
+    private val myMediaDatabase: com.ambient.tv.data.mymedia.MyMediaDatabase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -245,6 +252,22 @@ class SidebarViewModel @Inject constructor(
         }
 
     init {
+        viewModelScope.launch {
+            // Library changes (and the first library) arrive with the database revision.
+            // A scan bumps the revision for every entry: read the libraries once things settle.
+            combine(myMediaDatabase.revision, appPreferences.changes().onStart { emit(Unit) }) { revision, _ ->
+                revision to appPreferences.myMediaHiddenSectionKeys
+            }.distinctUntilChanged().collectLatest { (revision, hidden) ->
+                if (revision > 0) delay(500)
+                val all = if (!myMediaDatabase.exists()) emptyList()
+                    else myMedia.getLibrarySections().getOrDefault(myMedia.cachedLibrarySections().orEmpty())
+                val sections = all.filterNot { it.key in hidden }
+                _uiState.update {
+                    if (it.myMediaSections == sections && it.myMediaAvailable == all.isNotEmpty()) it
+                    else it.copy(myMediaSections = sections, myMediaAvailable = all.isNotEmpty())
+                }
+            }
+        }
         viewModelScope.launch {
             tvheadendRepository.hbbtvChanges.collect {
                 _uiState.update { it.copy(tvheadendHbbtvAvailable = tvheadendRepository.hasCachedHbbtvApps()) }

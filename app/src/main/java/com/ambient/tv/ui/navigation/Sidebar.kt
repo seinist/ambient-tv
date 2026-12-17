@@ -272,6 +272,8 @@ internal fun SidebarContent(
             dlnaMenuDestinations(sidebarState)))
         if (filesEnabled) add(MenuSystem("files", menuSystemName(MediaSystem.FILES), Icons.Filled.Folder, system = MediaSystem.FILES, entries =
             filesMenuDestinations(sidebarState)))
+        if (sidebarState.myMediaAvailable) add(MenuSystem("mymedia", menuSystemName(MediaSystem.MY_MEDIA), Icons.Filled.VideoLibrary,
+            system = MediaSystem.MY_MEDIA, entries = providerMenuDestinations(sidebarState, "mymedia")))
         if (sidebarState.gamesAvailable) add(MenuSystem(
             GAMES_MENU_ID, gamesMenuName(), Icons.Filled.SportsEsports,
             entries = gameEntries,
@@ -1309,11 +1311,13 @@ internal fun providerMenuDestinations(state: SidebarUiState, system: String): Li
         "plex" -> state.sections
         "jellyfin" -> state.jellyfinSections
         "emby" -> state.embySections
+        "mymedia" -> state.myMediaSections
         else -> return emptyList()
     }
     val home = when (system) {
         "plex" -> Destinations.PLEX
         "jellyfin" -> Destinations.JELLYFIN
+        "mymedia" -> Destinations.MY_MEDIA
         else -> Destinations.EMBY
     }
     val liveTvLabels = listOf(

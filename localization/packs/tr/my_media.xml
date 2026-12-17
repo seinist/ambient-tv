@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Medyalarım</string>
+    <string name="settings_page_my_media_hint">USB ve ağ klasörlerinden kendi film, dizi ve müzik kütüphaneniz</string>
+    <string name="setup_desc_my_media">Kendi klasörlerinizdeki filmler, diziler ve müzik; afişler ve açıklamalarla</string>
+    <string name="my_media_intro">Medyalarım, USB sürücülerdeki ve ağ paylaşımlarındaki klasörlerinizden bir kütüphane oluşturur: afişler, açıklamalar ve izlenme durumuyla filmler, diziler ve müzik. Dosyalarınız yalnızca okunur, asla değiştirilmez.</string>
+    <string name="my_media_episode_title">Bölüm %1$d</string>
+    <string name="my_media_specials">Özel bölümler</string>
+    <string name="my_media_season_title">Sezon %1$d</string>
+    <string name="my_media_libraries">Kütüphaneler</string>
+    <string name="my_media_add_library">Kütüphane ekle</string>
+    <string name="my_media_add_folder">Klasör ekle</string>
+    <string name="my_media_add_usb">USB sürücü veya cihaz klasörü seç</string>
+    <string name="my_media_network_sources_hint">Ağ paylaşımları (SMB, NFS, WebDAV, SFTP) Dosyalar bölümünde ayarlanır ve sonra burada seçilebilir.</string>
+    <string name="my_media_choose_source">Medyalarınız nerede?</string>
+    <string name="my_media_choose_source_for">%1$s için başka bir klasör</string>
+    <string name="my_media_use_folder">Bu klasörü kullan</string>
+    <string name="my_media_library_type">Tür</string>
+    <string name="my_media_library_name">Ad</string>
+    <string name="my_media_type_movies">Filmler</string>
+    <string name="my_media_type_shows">Diziler</string>
+    <string name="my_media_type_music">Müzik</string>
+    <string name="my_media_naming_hint">Ambient başlıkları NFO dosyalarından ve dosya adlarından tanır. İyi adlandırılmış klasörler en iyi sonucu verir.</string>
+    <string name="my_media_naming_movies">En iyisi: her film için bir klasör, ör. “Film Adı (2010)/Film Adı (2010).mkv”.</string>
+    <string name="my_media_naming_shows">En iyisi: her dizi için sezon klasörleri olan bir klasör, ör. “Dizi/Sezon 01/Dizi S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Müzik ses etiketlerine göre sıralanır; etiket eksikse sanatçı ve albüm klasörleri yardımcı olur.</string>
+    <string name="my_media_single_show">Bu klasör tek bir dizi</string>
+    <string name="my_media_single_show_hint">Tek bir dizinin bölümlerini içeren klasör için</string>
+    <string name="my_media_prefer_local">Yerel bilgileri tercih et</string>
+    <string name="my_media_prefer_local_hint">Klasördeki NFO dosyaları ve resimler internetteki verilerden önce gelir</string>
+    <string name="my_media_language">Meta veri dili</string>
+    <string name="my_media_language_app">Uygulamayla aynı</string>
+    <string name="my_media_library_created">Kütüphane oluşturuldu. Klasör okunuyor.</string>
+    <string name="my_media_folders">Klasörler</string>
+    <string name="my_media_folder_remove">Klasörü kaldır</string>
+    <string name="my_media_library_remove">Kütüphaneyi kaldır</string>
+    <string name="my_media_library_remove_confirm">“%1$s” Medyalarım’dan kaldırılsın mı? Dosyalarınız yerinde kalır.</string>
+    <string name="my_media_update">Güncelleme</string>
+    <string name="my_media_update_now">Şimdi güncelle</string>
+    <string name="my_media_cancel">Durdur</string>
+    <string name="my_media_auto_update">Otomatik güncelle</string>
+    <string name="my_media_auto_update_hint">Yeni ve değişen dosyalar kendiliğinden eklenir</string>
+    <string name="my_media_update_on_start">Uygulama başladığında</string>
+    <string name="my_media_update_on_start_hint">Başlattıktan kısa süre sonra yeni dosyaları arar</string>
+    <string name="my_media_update_on_connect">Bir kaynak geri geldiğinde</string>
+    <string name="my_media_update_on_connect_hint">Bir NAS’ı veya USB sürücüyü yeniden erişilebilir olduğunda günceller</string>
+    <string name="my_media_update_interval">Düzenli olarak</string>
+    <string name="my_media_interval_off">Kapalı</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">Her %1$d saatte</item>
+        <item quantity="other">Her %1$d saatte</item>
+    </plurals>
+    <string name="my_media_update_notification">Medyalarım güncelleniyor</string>
+    <string name="my_media_progress_idle">Güncel</string>
+    <string name="my_media_progress_scanning">%1$s okunuyor</string>
+    <string name="my_media_progress_scanning_count">%1$s okunuyor (%2$d / %3$d)</string>
+    <string name="my_media_progress_scraping">Bilgiler alınıyor (%1$d / %2$d)</string>
+    <string name="my_media_progress_artwork">Resimler kaydediliyor (%1$d / %2$d)</string>
+    <string name="my_media_progress_checking">Yeni bölümler aranıyor</string>
+    <string name="my_media_last_update">Son güncelleme: %1$d yeni, %2$d eksik, %3$d taşındı</string>
+    <string name="my_media_scan_ok">Okundu</string>
+    <string name="my_media_scan_empty">Klasör boş – hiçbir şey kaldırılmadı</string>
+    <string name="my_media_scan_too_many_missing">Çok sayıda dosya eksik – hiçbir şey kaldırılmadı</string>
+    <string name="my_media_scan_cancelled">Durduruldu</string>
+    <string name="my_media_source_offline">Kaynak çevrimdışı</string>
+    <string name="my_media_source_missing">Kaynak artık ayarlı değil</string>
+    <string name="my_media_metadata">Bilgiler ve resimler</string>
+    <string name="my_media_auto_scrape">Bilgileri TMDB’den al</string>
+    <string name="my_media_auto_scrape_hint">Tanınan başlıklar için açıklamalar, oyuncular ve afişler</string>
+    <string name="my_media_check_running">Devam eden dizileri kontrol et</string>
+    <string name="my_media_check_running_hint">Günde bir kez yeni bölüm bilgilerini arar</string>
+    <string name="my_media_fetch_missing">Eksik bilgileri tamamla</string>
+    <string name="my_media_fetch_missing_hint">Açıklama veya afiş gibi eksikleri sonradan doldurur</string>
+    <string name="my_media_show_unrecognized">Tanınmayan başlıkları göster</string>
+    <string name="my_media_show_unrecognized_hint">Eşleştirilemeyen dosyaları da listeler</string>
+    <string name="my_media_musicbrainz">Müzik için MusicBrainz</string>
+    <string name="my_media_musicbrainz_hint">MusicBrainz ve Cover Art Archive’dan albüm kapakları ve sanatçı bilgileri</string>
+    <string name="my_media_tmdb_notice">Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.</string>
+    <string name="my_media_tmdb_missing">TMDB erişimi ayarlanmamış. Tanınan başlıklar kendi dosyalarındaki bilgileri korur.</string>
+    <string name="my_media_artwork">Resimler</string>
+    <string name="my_media_store_artwork">Resimleri bu cihaza kaydet</string>
+    <string name="my_media_store_artwork_hint">İnternet veya bir kaynak erişilemezken de afişler görünür kalır</string>
+    <string name="my_media_store_episode_thumbs">Bölüm resimlerini kaydet</string>
+    <string name="my_media_store_fanart">Arka planları kaydet</string>
+    <string name="my_media_store_fanart_hint">Büyük resimler daha fazla depolama alanı gerektirir</string>
+    <string name="my_media_artwork_clear">Kaydedilen resimleri sil</string>
+    <string name="my_media_artwork_cleared">%1$s boşaltıldı</string>
+    <string name="my_media_maintenance">Bakım</string>
+    <string name="my_media_remember_watched">İzlenme durumunu hatırla</string>
+    <string name="my_media_remember_watched_hint">Kaldırılıp geri gelen bir başlık izlenme durumunu korur</string>
+    <string name="my_media_reload_metadata">Tüm bilgileri yeniden yükle</string>
+    <string name="my_media_reload_metadata_hint">Bilgileri yeniden alır; düzenlediğiniz başlıklar olduğu gibi kalır</string>
+    <string name="my_media_cleanup">Kütüphaneyi temizle</string>
+    <string name="my_media_cleanup_hint">Dosyaları kaybolan başlıkları kaldırır. Önce bir ön izleme görürsünüz.</string>
+    <string name="my_media_cleanup_checking">Klasörler kontrol ediliyor…</string>
+    <string name="my_media_cleanup_preview_hint">Yalnızca erişilebilen klasörler kontrol edilir. Şu girişler kaldırılacak:</string>
+    <string name="my_media_cleanup_nothing">Temizlenecek bir şey yok</string>
+    <string name="my_media_cleanup_confirm">Kaldır</string>
+    <string name="my_media_cleanup_freed">%1$s resim alanı boşalacak</string>
+    <string name="my_media_cleanup_skipped">%1$s erişilemiyor ve değişmeden kalıyor</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d bölüm</item>
+        <item quantity="other">%1$d bölüm</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d parça</item>
+        <item quantity="other">%1$d parça</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d dosya geri geldi ve kalıyor</item>
+        <item quantity="other">%1$d dosya geri geldi ve kalıyor</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d giriş kaldırıldı</item>
+        <item quantity="other">%1$d giriş kaldırıldı</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Tanınmayanlar</string>
+    <string name="my_media_unrecognized_hint">Doğru başlığı seçin, başka bir adla arayın veya dosyayı yok sayın.</string>
+    <string name="my_media_unrecognized_empty">Her şey tanındı.</string>
+    <string name="my_media_state_uncertain">Belirsiz eşleşme</string>
+    <string name="my_media_state_unmatched">Tanınmadı</string>
+    <string name="my_media_search">Ara</string>
+    <string name="my_media_search_title">Başlık</string>
+    <string name="my_media_search_again">Otomatik olarak yeniden ara</string>
+    <string name="my_media_ignore">Yok say</string>
+    <string name="my_media_no_matches">Sonuç bulunamadı</string>
+    <string name="my_media_error_generic">Bu işe yaramadı.</string>
+    <string name="my_media_error_network">Bağlantı yok. Lütfen daha sonra tekrar deneyin.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d kütüphane</item>
+        <item quantity="other">%1$d kütüphane</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="other">%1$d film</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d dizi</item>
+        <item quantity="other">%1$d dizi</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d bölüm</item>
+        <item quantity="other">%1$d bölüm</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d albüm</item>
+        <item quantity="other">%1$d albüm</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d tanınmadı</item>
+        <item quantity="other">%1$d tanınmadı</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d eksik</item>
+        <item quantity="other">%1$d eksik</item>
+    </plurals>
+    <string name="my_media_kodi_import">Kodi’den aktar…</string>
+    <string name="my_media_kodi_import_hint">Kodi yedeğinden kütüphane, izlenme durumu, resimler ve oyun kayıtları</string>
+    <string name="kodi_info_title">Kodi kütüphanenizi aktarın</string>
+    <string name="kodi_info_backup">Kodi’de “Backup” eklentisiyle bir USB sürücüye veya ağ paylaşımına yedek alın. Tüm Kodi klasörünün (“userdata”) bir kopyası da olur.</string>
+    <string name="kodi_info_options">Diğer profiller için eklentide “Profiles”ı, retro oyunlar için “Game Saves”i açın. Elle kopyalamadan önce Kodi’yi kapatın.</string>
+    <string name="kodi_info_same_device">Android, uygulamaların bu cihazdaki Kodi klasörünü doğrudan okumasına izin vermez; bu yüzden bir yedek gerekir.</string>
+    <string name="kodi_info_mysql">MySQL veya MariaDB üzerinden paylaşılan bir kütüphane aktarılamaz.</string>
+    <string name="kodi_info_start">Yedek seç</string>
+    <string name="kodi_info_qr">Telefonda talimatlar</string>
+    <string name="kodi_info_qr_hint">Backup eklentisinin talimatlarını açmak için kodu tarayın.</string>
+    <string name="kodi_pick_title">Yedek nerede?</string>
+    <string name="kodi_pick_found">Bu klasördeki yedekler</string>
+    <string name="kodi_pick_newest">en yeni</string>
+    <string name="kodi_pick_hint">Burada henüz yedek yok. Yedeği içeren klasörü açın.</string>
+    <string name="kodi_form_folder">Backup eklentisi, klasör</string>
+    <string name="kodi_form_zip">Backup eklentisi, ZIP</string>
+    <string name="kodi_form_raw">Kodi klasörü</string>
+    <string name="kodi_analyzing">Yedek okunuyor…</string>
+    <string name="kodi_error_unreadable">Yedek okunamadı.</string>
+    <string name="kodi_error_import">Aktarım başarısız oldu. Hiçbir şey değiştirilmedi.</string>
+    <string name="kodi_summary_title">İçerik</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profil</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d izlendi</item>
+        <item quantity="other">%1$d izlendi</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi bu video kütüphanesini MySQL/MariaDB’de tutuyor. Yedekteki kopya güncel değil ve aktarılamaz.</string>
+    <string name="kodi_problem_mysql_music">Müzik kütüphanesi MySQL/MariaDB’de ve atlanıyor.</string>
+    <string name="kodi_problem_no_video">Yedekte video kütüphanesi yok.</string>
+    <string name="kodi_problem_old">Bu Kodi sürümü çok eski (Kodi 19 veya daha yenisi gerekir).</string>
+    <string name="kodi_problem_newer">Bu Kodi sürümü bilinenlerden daha yeni. Aktarım yine de denenecek.</string>
+    <string name="kodi_problem_damaged">Veritabanı bozuk. Kodi kapalıyken yedeği yeniden alın.</string>
+    <string name="kodi_problem_interrupted">Kopya, Kodi yazarken alınmış. Onarıldı; bir şey eksikse Kodi kapalıyken yedeği yeniden alın.</string>
+    <string name="kodi_missing_thumbnails">Kodi’nin resimleri yedekte yok; yeniden alınacaklar.</string>
+    <string name="kodi_missing_savestates">Kayıt durumları yedekte yok. Bunlar için Kodi’nin “saves” klasörünü de kopyalayın.</string>
+    <string name="kodi_next">Devam</string>
+    <string name="kodi_mapping_title">Klasörler</string>
+    <string name="kodi_mapping_hint">Her Kodi klasörü için Ambient’te bir kaynak gerekir. Kaynağını atamak veya oluşturmak için bir klasör seçin.</string>
+    <string name="kodi_mapping_none">Kütüphanede klasör yok.</string>
+    <string name="kodi_type_music_videos">Müzik videoları</string>
+    <string name="kodi_root_music_videos">Henüz aktarılmıyor</string>
+    <string name="kodi_root_unmapped">Kaynak yok – atamak için seçin</string>
+    <string name="kodi_root_offline">çevrimdışı, yine de aktarılıyor</string>
+    <string name="kodi_root_skip">Atla</string>
+    <string name="kodi_root_create">“%1$s” kaynağını oluştur</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d giriş</item>
+        <item quantity="other">%1$d giriş</item>
+    </plurals>
+    <string name="kodi_use_credentials">Kodi’nin parolalarını kullan</string>
+    <string name="kodi_use_credentials_hint">Yeni kaynaklar, Kodi’nin bu sunucu için kaydettiği kullanıcı adını ve parolayı alır</string>
+    <string name="kodi_unsupported_plugin">Eklenti klasörü – desteklenmiyor</string>
+    <string name="kodi_unsupported_upnp">UPnP – desteklenmiyor</string>
+    <string name="kodi_unsupported_archive">Arşiv içinde – desteklenmiyor</string>
+    <string name="kodi_unsupported_disc">Disk klasörü – desteklenmiyor</string>
+    <string name="kodi_unsupported_other">Desteklenmiyor</string>
+    <string name="kodi_options_title">Neler aktarılsın?</string>
+    <string name="kodi_option_watched">İzlenme durumu ve ilerleme</string>
+    <string name="kodi_option_sets">Koleksiyonlar ve etiketler</string>
+    <string name="kodi_option_images">Resimler</string>
+    <string name="kodi_option_images_size">Yaklaşık %1$s</string>
+    <string name="kodi_option_games">Retro oyunlar</string>
+    <string name="kodi_option_games_hint">Oyun kütüphanesi için oyun klasörleri, oyun kayıtları ve kayıt durumları</string>
+    <string name="kodi_option_existing">Medyalarım’da zaten içerik var</string>
+    <string name="kodi_option_merge">Birleştir</string>
+    <string name="kodi_option_replace">Değiştir</string>
+    <string name="kodi_start_import">Aktar</string>
+    <string name="kodi_importing">Aktarılıyor…</string>
+    <string name="kodi_importing_hint">Lütfen bekleyin. Bilgiler tamamlanana kadar hiçbir şey değişmez.</string>
+    <string name="kodi_progress_metadata">Bilgiler: %1$d / %2$d</string>
+    <string name="kodi_progress_images">Resimler: %1$d / %2$d</string>
+    <string name="kodi_progress_music">Müzik…</string>
+    <string name="kodi_progress_games">Oyunlar…</string>
+    <string name="kodi_result_title">Aktarıldı</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d resim</item>
+        <item quantity="other">%1$d resim</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d parça</item>
+        <item quantity="other">%1$d parça</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">Seçilen klasörlerin dışında %1$d giriş</item>
+        <item quantity="other">Seçilen klasörlerin dışında %1$d giriş</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">Kaynağı olmayan %1$d giriş</item>
+        <item quantity="other">Kaynağı olmayan %1$d giriş</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">Desteklenmeyen bir konumda %1$d giriş</item>
+        <item quantity="other">Desteklenmeyen konumlarda %1$d giriş</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d müzik videosu atlandı</item>
+        <item quantity="other">%1$d müzik videosu atlandı</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d disk atlandı</item>
+        <item quantity="other">%1$d disk atlandı</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d oyun klasörü</item>
+        <item quantity="other">%1$d oyun klasörü</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d oyun kaydı</item>
+        <item quantity="other">%1$d oyun kaydı</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d kayıt durumu</item>
+        <item quantity="other">%1$d kayıt durumu</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d oyunun zaten kendi kaydı vardı, korundu</item>
+        <item quantity="other">%1$d oyunun zaten kendi kaydı vardı, korundu</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">Eşleşen oyunu olmayan %1$d kayıt</item>
+        <item quantity="other">Eşleşen oyunu olmayan %1$d kayıt</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">Ambient’te olmayan bir emülatöre ait %1$d kayıt durumu</item>
+        <item quantity="other">Ambient’te olmayan emülatörlere ait %1$d kayıt durumu</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Kodi yedeğine artık gerek yok.</string>
+    <string name="kodi_result_auto_update">Otomatik güncellemeyi aç</string>
+    <string name="kodi_done">Bitti</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (otomatik): %1$s</string>
+    <string name="my_media_storage_usage">Medyam: kitaplık %1$s, görseller %2$s. İzleme ilerlemesini içerdiği için dahili depolamada kalır.</string>
+</resources>

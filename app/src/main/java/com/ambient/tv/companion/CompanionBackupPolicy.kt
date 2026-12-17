@@ -95,6 +95,9 @@ internal object CompanionBackupPolicy {
             "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles", "serverNames", "networkIconMode", "wolRetryCounts"),
         "credentials" to setOf("gameMetadata", "fanartApiKey", "rommPassword"),
         "sessions" to setOf("retroAchievements", "x"),
+        // Device-local like game folders: its library folders name this device's file sources.
+        // Not part of any companion transfer group, so it stays on the device.
+        "myMedia" to setOf("libraries", "settings", "watched"),
     )
     /**
      * Classified extras the companion does not transfer. RomM and Moonlight travel only as chosen

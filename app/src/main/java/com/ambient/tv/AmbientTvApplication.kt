@@ -75,6 +75,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     @Inject lateinit var mediaArtworkNetworkInterceptor: Provider<com.ambient.tv.network.MediaArtworkNetworkInterceptor>
     @Inject lateinit var performanceProfileResolver: PerformanceProfileResolver
     @Inject lateinit var gameLibraryWork: Provider<com.ambient.tv.ui.games.GameLibraryWork>
+    @Inject lateinit var myMediaWork: Provider<com.ambient.tv.data.mymedia.MyMediaWork>
     @Inject lateinit var packageUpdates: Provider<com.ambient.tv.updates.PackageUpdateCenter>
     @Inject @SharedOkHttp lateinit var sharedConnectionPool: ConnectionPool
     @Inject @SharedOkHttp lateinit var sharedDispatcher: Dispatcher
@@ -313,6 +314,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
                 val system = when (metadata.source) {
                     "files" -> runCatching { "files:" + com.ambient.tv.data.files.FileKeys.parse(metadata.mediaId).first }.getOrNull()
                     "dlna" -> runCatching { "dlna:" + com.ambient.tv.data.dlna.DlnaKeys.parse(metadata.mediaId).first }.getOrNull()
+                    "mymedia" -> com.ambient.tv.data.mymedia.MyMediaPlaybackIndex.sourceOf(metadata.mediaId)?.let { "files:$it" }
                     else -> null
                 } ?: metadata.source
                 hostConnectivity.siblingSystems(system) + system.substringBefore(':')
@@ -345,6 +347,10 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         val processStartWallMs = System.currentTimeMillis()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.ambient.tv.livetv.LiveTimeshift.deleteLeftovers(this@AmbientTvApplication, processStartWallMs)
+        }
+        // "My Media" updates (start, source online, interval); nothing is built while no library exists.
+        if (getDatabasePath(com.ambient.tv.data.mymedia.MyMediaDatabase.NAME).exists()) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { myMediaWork.get().start() }
         }
         // Off unless enabled in Settings; follows the app's foreground state.
         dlnaRenderer.attach()

@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_media_title">Media mea</string>
+    <string name="settings_page_my_media_hint">Propria bibliotecă de filme, seriale și muzică din foldere USB și de rețea</string>
+    <string name="setup_desc_my_media">Filme, seriale și muzică din folderele tale, cu postere și descrieri</string>
+    <string name="my_media_intro">Media mea creează o bibliotecă din folderele tale de pe unități USB și partajări de rețea: filme, seriale și muzică cu postere, descrieri și stare de vizionare. Fișierele tale sunt doar citite, niciodată modificate.</string>
+    <string name="my_media_episode_title">Episodul %1$d</string>
+    <string name="my_media_specials">Episoade speciale</string>
+    <string name="my_media_season_title">Sezonul %1$d</string>
+    <string name="my_media_libraries">Biblioteci</string>
+    <string name="my_media_add_library">Adaugă bibliotecă</string>
+    <string name="my_media_add_folder">Adaugă folder</string>
+    <string name="my_media_add_usb">Alege unitate USB sau folder de pe dispozitiv</string>
+    <string name="my_media_network_sources_hint">Partajările de rețea (SMB, NFS, WebDAV, SFTP) se configurează în Fișiere și apoi pot fi alese aici.</string>
+    <string name="my_media_choose_source">Unde sunt fișierele tale media?</string>
+    <string name="my_media_choose_source_for">Alt folder pentru %1$s</string>
+    <string name="my_media_use_folder">Folosește acest folder</string>
+    <string name="my_media_library_type">Tip</string>
+    <string name="my_media_library_name">Nume</string>
+    <string name="my_media_type_movies">Filme</string>
+    <string name="my_media_type_shows">Seriale</string>
+    <string name="my_media_type_music">Muzică</string>
+    <string name="my_media_naming_hint">Ambient recunoaște titlurile după fișierele NFO și numele fișierelor. Folderele bine denumite dau cele mai bune rezultate.</string>
+    <string name="my_media_naming_movies">Ideal: un folder pentru fiecare film, de ex. „Nume film (2010)/Nume film (2010).mkv”.</string>
+    <string name="my_media_naming_shows">Ideal: un folder pentru fiecare serial, cu foldere de sezon, de ex. „Serial/Sezonul 01/Serial S01E01.mkv”.</string>
+    <string name="my_media_naming_music">Muzica este ordonată după etichetele audio; folderele pe artist și album ajută când lipsesc etichete.</string>
+    <string name="my_media_single_show">Acest folder este un singur serial</string>
+    <string name="my_media_single_show_hint">Pentru un folder cu episoadele unui singur serial</string>
+    <string name="my_media_prefer_local">Preferă informațiile locale</string>
+    <string name="my_media_prefer_local_hint">Fișierele NFO și imaginile din folder au prioritate față de datele de pe internet</string>
+    <string name="my_media_language">Limba metadatelor</string>
+    <string name="my_media_language_app">Ca aplicația</string>
+    <string name="my_media_library_created">Biblioteca a fost creată. Folderul este citit.</string>
+    <string name="my_media_folders">Foldere</string>
+    <string name="my_media_folder_remove">Elimină folderul</string>
+    <string name="my_media_library_remove">Elimină biblioteca</string>
+    <string name="my_media_library_remove_confirm">Elimini „%1$s” din Media mea? Fișierele tale rămân unde sunt.</string>
+    <string name="my_media_update">Actualizare</string>
+    <string name="my_media_update_now">Actualizează acum</string>
+    <string name="my_media_cancel">Oprește</string>
+    <string name="my_media_auto_update">Actualizează automat</string>
+    <string name="my_media_auto_update_hint">Fișierele noi și modificate se adaugă singure</string>
+    <string name="my_media_update_on_start">La pornirea aplicației</string>
+    <string name="my_media_update_on_start_hint">Caută fișiere noi la scurt timp după pornire</string>
+    <string name="my_media_update_on_connect">Când o sursă revine</string>
+    <string name="my_media_update_on_connect_hint">Actualizează un NAS sau o unitate USB imediat ce redevine accesibilă</string>
+    <string name="my_media_update_interval">Regulat</string>
+    <string name="my_media_interval_off">Dezactivat</string>
+    <plurals name="my_media_interval_hours">
+        <item quantity="one">La fiecare %1$d oră</item>
+        <item quantity="few">La fiecare %1$d ore</item>
+        <item quantity="other">La fiecare %1$d de ore</item>
+    </plurals>
+    <string name="my_media_update_notification">Se actualizează Media mea</string>
+    <string name="my_media_progress_idle">Actualizat</string>
+    <string name="my_media_progress_scanning">Se citește %1$s</string>
+    <string name="my_media_progress_scanning_count">Se citește %1$s (%2$d din %3$d)</string>
+    <string name="my_media_progress_scraping">Se obțin informații (%1$d din %2$d)</string>
+    <string name="my_media_progress_artwork">Se salvează imagini (%1$d din %2$d)</string>
+    <string name="my_media_progress_checking">Se caută episoade noi</string>
+    <string name="my_media_last_update">Ultima actualizare: %1$d noi, %2$d lipsă, %3$d mutate</string>
+    <string name="my_media_scan_ok">Citit</string>
+    <string name="my_media_scan_empty">Folderul este gol – nu s-a eliminat nimic</string>
+    <string name="my_media_scan_too_many_missing">Lipsesc multe fișiere – nu s-a eliminat nimic</string>
+    <string name="my_media_scan_cancelled">Oprit</string>
+    <string name="my_media_source_offline">Sursă offline</string>
+    <string name="my_media_source_missing">Sursa nu mai este configurată</string>
+    <string name="my_media_metadata">Informații și imagini</string>
+    <string name="my_media_auto_scrape">Obține informații de la TMDB</string>
+    <string name="my_media_auto_scrape_hint">Descrieri, distribuție și postere pentru titlurile recunoscute</string>
+    <string name="my_media_check_running">Verifică serialele în desfășurare</string>
+    <string name="my_media_check_running_hint">Caută o dată pe zi informații despre episoade noi</string>
+    <string name="my_media_fetch_missing">Completează informațiile lipsă</string>
+    <string name="my_media_fetch_missing_hint">Completează ulterior golurile, cum ar fi descrieri sau postere</string>
+    <string name="my_media_show_unrecognized">Arată titlurile nerecunoscute</string>
+    <string name="my_media_show_unrecognized_hint">Afișează și fișierele care nu au putut fi asociate</string>
+    <string name="my_media_musicbrainz">MusicBrainz pentru muzică</string>
+    <string name="my_media_musicbrainz_hint">Coperți de album și informații despre artiști de la MusicBrainz și Cover Art Archive</string>
+    <string name="my_media_tmdb_notice">Acest produs folosește API-ul TMDB, dar nu este aprobat sau certificat de TMDB.</string>
+    <string name="my_media_tmdb_missing">Accesul la TMDB nu este configurat. Titlurile recunoscute păstrează informațiile din fișierele lor.</string>
+    <string name="my_media_artwork">Imagini</string>
+    <string name="my_media_store_artwork">Salvează imaginile pe acest dispozitiv</string>
+    <string name="my_media_store_artwork_hint">Posterele rămân vizibile când internetul sau o sursă nu sunt accesibile</string>
+    <string name="my_media_store_episode_thumbs">Salvează imaginile episoadelor</string>
+    <string name="my_media_store_fanart">Salvează fundalurile</string>
+    <string name="my_media_store_fanart_hint">Imaginile mari ocupă mai mult spațiu</string>
+    <string name="my_media_artwork_clear">Șterge imaginile salvate</string>
+    <string name="my_media_artwork_cleared">S-au eliberat %1$s</string>
+    <string name="my_media_maintenance">Întreținere</string>
+    <string name="my_media_remember_watched">Reține starea de vizionare</string>
+    <string name="my_media_remember_watched_hint">Un titlu eliminat care revine își păstrează starea de vizionare</string>
+    <string name="my_media_reload_metadata">Reîncarcă toate informațiile</string>
+    <string name="my_media_reload_metadata_hint">Obține din nou informațiile; titlurile pe care le-ai editat rămân neschimbate</string>
+    <string name="my_media_cleanup">Curăță biblioteca</string>
+    <string name="my_media_cleanup_hint">Elimină titlurile ale căror fișiere au dispărut. Mai întâi vezi o previzualizare.</string>
+    <string name="my_media_cleanup_checking">Se verifică folderele…</string>
+    <string name="my_media_cleanup_preview_hint">Sunt verificate doar folderele accesibile. Aceste intrări vor fi eliminate:</string>
+    <string name="my_media_cleanup_nothing">Nimic de curățat</string>
+    <string name="my_media_cleanup_confirm">Elimină</string>
+    <string name="my_media_cleanup_freed">Se vor elibera %1$s de imagini</string>
+    <string name="my_media_cleanup_skipped">%1$s nu este accesibil și rămâne neschimbat</string>
+    <plurals name="my_media_cleanup_movies">
+        <item quantity="one">%1$d film</item>
+        <item quantity="few">%1$d filme</item>
+        <item quantity="other">%1$d de filme</item>
+    </plurals>
+    <plurals name="my_media_cleanup_episodes">
+        <item quantity="one">%1$d episod</item>
+        <item quantity="few">%1$d episoade</item>
+        <item quantity="other">%1$d de episoade</item>
+    </plurals>
+    <plurals name="my_media_cleanup_tracks">
+        <item quantity="one">%1$d piesă</item>
+        <item quantity="few">%1$d piese</item>
+        <item quantity="other">%1$d de piese</item>
+    </plurals>
+    <plurals name="my_media_cleanup_returned">
+        <item quantity="one">%1$d fișier a revenit și rămâne</item>
+        <item quantity="few">%1$d fișiere au revenit și rămân</item>
+        <item quantity="other">%1$d de fișiere au revenit și rămân</item>
+    </plurals>
+    <plurals name="my_media_cleanup_done">
+        <item quantity="one">%1$d intrare eliminată</item>
+        <item quantity="few">%1$d intrări eliminate</item>
+        <item quantity="other">%1$d de intrări eliminate</item>
+    </plurals>
+    <string name="my_media_unrecognized_title">Nerecunoscute</string>
+    <string name="my_media_unrecognized_hint">Alege titlul corect, caută cu alt nume sau ignoră fișierul.</string>
+    <string name="my_media_unrecognized_empty">Totul a fost recunoscut.</string>
+    <string name="my_media_state_uncertain">Asociere nesigură</string>
+    <string name="my_media_state_unmatched">Nerecunoscut</string>
+    <string name="my_media_search">Caută</string>
+    <string name="my_media_search_title">Titlu</string>
+    <string name="my_media_search_again">Caută din nou automat</string>
+    <string name="my_media_ignore">Ignoră</string>
+    <string name="my_media_no_matches">Niciun rezultat</string>
+    <string name="my_media_error_generic">Nu a funcționat.</string>
+    <string name="my_media_error_network">Nicio conexiune. Încearcă mai târziu.</string>
+    <plurals name="my_media_library_count">
+        <item quantity="one">%1$d bibliotecă</item>
+        <item quantity="few">%1$d biblioteci</item>
+        <item quantity="other">%1$d de biblioteci</item>
+    </plurals>
+    <plurals name="my_media_movie_count">
+        <item quantity="one">%1$d film</item>
+        <item quantity="few">%1$d filme</item>
+        <item quantity="other">%1$d de filme</item>
+    </plurals>
+    <plurals name="my_media_show_count">
+        <item quantity="one">%1$d serial</item>
+        <item quantity="few">%1$d seriale</item>
+        <item quantity="other">%1$d de seriale</item>
+    </plurals>
+    <plurals name="my_media_episode_count">
+        <item quantity="one">%1$d episod</item>
+        <item quantity="few">%1$d episoade</item>
+        <item quantity="other">%1$d de episoade</item>
+    </plurals>
+    <plurals name="my_media_album_count">
+        <item quantity="one">%1$d album</item>
+        <item quantity="few">%1$d albume</item>
+        <item quantity="other">%1$d de albume</item>
+    </plurals>
+    <plurals name="my_media_unrecognized_count">
+        <item quantity="one">%1$d nerecunoscut</item>
+        <item quantity="few">%1$d nerecunoscute</item>
+        <item quantity="other">%1$d de nerecunoscute</item>
+    </plurals>
+    <plurals name="my_media_missing_count">
+        <item quantity="one">%1$d lipsă</item>
+        <item quantity="few">%1$d lipsă</item>
+        <item quantity="other">%1$d lipsă</item>
+    </plurals>
+    <string name="my_media_kodi_import">Preia din Kodi…</string>
+    <string name="my_media_kodi_import_hint">Bibliotecă, stare de vizionare, imagini și salvări de jocuri dintr-o copie de rezervă Kodi</string>
+    <string name="kodi_info_title">Preia biblioteca Kodi</string>
+    <string name="kodi_info_backup">Creează în Kodi o copie de rezervă cu suplimentul „Backup” pe o unitate USB sau o partajare de rețea. Merge și o copie a întregului folder Kodi („userdata”).</string>
+    <string name="kodi_info_options">Pentru alte profiluri activează „Profiles” în supliment, pentru jocuri retro „Game Saves”. Închide Kodi înainte de a copia manual.</string>
+    <string name="kodi_info_same_device">Android nu permite aplicațiilor să citească direct folderul Kodi de pe acest dispozitiv, așa că este nevoie de o copie de rezervă.</string>
+    <string name="kodi_info_mysql">O bibliotecă partajată prin MySQL sau MariaDB nu poate fi preluată.</string>
+    <string name="kodi_info_start">Alege copia de rezervă</string>
+    <string name="kodi_info_qr">Instrucțiuni pe telefon</string>
+    <string name="kodi_info_qr_hint">Scanează codul pentru a deschide instrucțiunile suplimentului Backup.</string>
+    <string name="kodi_pick_title">Unde este copia de rezervă?</string>
+    <string name="kodi_pick_found">Copii de rezervă din acest folder</string>
+    <string name="kodi_pick_newest">cea mai nouă</string>
+    <string name="kodi_pick_hint">Nu există încă o copie de rezervă aici. Deschide folderul care o conține.</string>
+    <string name="kodi_form_folder">Supliment Backup, folder</string>
+    <string name="kodi_form_zip">Supliment Backup, ZIP</string>
+    <string name="kodi_form_raw">Folder Kodi</string>
+    <string name="kodi_analyzing">Se citește copia de rezervă…</string>
+    <string name="kodi_error_unreadable">Copia de rezervă nu a putut fi citită.</string>
+    <string name="kodi_error_import">Preluarea a eșuat. Nu s-a modificat nimic.</string>
+    <string name="kodi_summary_title">Conținut</string>
+    <string name="kodi_summary_backup">%1$s · Kodi %2$s</string>
+    <string name="kodi_summary_profile">Profil</string>
+    <plurals name="kodi_summary_watched">
+        <item quantity="one">%1$d vizionat</item>
+        <item quantity="few">%1$d vizionate</item>
+        <item quantity="other">%1$d de vizionate</item>
+    </plurals>
+    <string name="kodi_problem_mysql_video">Kodi păstrează această videotecă în MySQL/MariaDB. Copia din copia de rezervă este depășită și nu poate fi preluată.</string>
+    <string name="kodi_problem_mysql_music">Biblioteca muzicală este în MySQL/MariaDB și va fi omisă.</string>
+    <string name="kodi_problem_no_video">Copia de rezervă nu conține o videotecă.</string>
+    <string name="kodi_problem_old">Această versiune Kodi este prea veche (este necesar Kodi 19 sau mai nou).</string>
+    <string name="kodi_problem_newer">Această versiune Kodi este mai nouă decât cele cunoscute. Preluarea va fi încercată totuși.</string>
+    <string name="kodi_problem_damaged">Baza de date este deteriorată. Refă copia de rezervă cu Kodi închis.</string>
+    <string name="kodi_problem_interrupted">Copia a fost făcută în timp ce Kodi scria. A fost reparată; dacă lipsește ceva, refă copia cu Kodi închis.</string>
+    <string name="kodi_missing_thumbnails">Imaginile Kodi nu sunt în copia de rezervă; vor fi obținute din nou.</string>
+    <string name="kodi_missing_savestates">Stările salvate nu sunt în copia de rezervă. Pentru ele copiază și folderul „saves” din Kodi.</string>
+    <string name="kodi_next">Continuă</string>
+    <string name="kodi_mapping_title">Foldere</string>
+    <string name="kodi_mapping_hint">Fiecare folder Kodi are nevoie de o sursă în Ambient. Alege un folder pentru a-i atribui sau crea sursa.</string>
+    <string name="kodi_mapping_none">Biblioteca nu are foldere.</string>
+    <string name="kodi_type_music_videos">Videoclipuri muzicale</string>
+    <string name="kodi_root_music_videos">Încă nu se preiau</string>
+    <string name="kodi_root_unmapped">Fără sursă – alege pentru a atribui</string>
+    <string name="kodi_root_offline">offline, preluat totuși</string>
+    <string name="kodi_root_skip">Omite</string>
+    <string name="kodi_root_create">Creează sursa „%1$s”</string>
+    <plurals name="kodi_root_items">
+        <item quantity="one">%1$d intrare</item>
+        <item quantity="few">%1$d intrări</item>
+        <item quantity="other">%1$d de intrări</item>
+    </plurals>
+    <string name="kodi_use_credentials">Folosește parolele din Kodi</string>
+    <string name="kodi_use_credentials_hint">Sursele noi primesc numele de utilizator și parola salvate de Kodi pentru acel server</string>
+    <string name="kodi_unsupported_plugin">Folder de supliment – neacceptat</string>
+    <string name="kodi_unsupported_upnp">UPnP – neacceptat</string>
+    <string name="kodi_unsupported_archive">Într-o arhivă – neacceptat</string>
+    <string name="kodi_unsupported_disc">Folder de disc – neacceptat</string>
+    <string name="kodi_unsupported_other">Neacceptat</string>
+    <string name="kodi_options_title">Ce să fie preluat?</string>
+    <string name="kodi_option_watched">Starea de vizionare și progresul</string>
+    <string name="kodi_option_sets">Colecții și etichete</string>
+    <string name="kodi_option_images">Imagini</string>
+    <string name="kodi_option_images_size">Aproximativ %1$s</string>
+    <string name="kodi_option_games">Jocuri retro</string>
+    <string name="kodi_option_games_hint">Foldere de jocuri, salvări și stări salvate pentru biblioteca de jocuri</string>
+    <string name="kodi_option_existing">Media mea are deja conținut</string>
+    <string name="kodi_option_merge">Îmbină</string>
+    <string name="kodi_option_replace">Înlocuiește</string>
+    <string name="kodi_start_import">Preia</string>
+    <string name="kodi_importing">Se preia…</string>
+    <string name="kodi_importing_hint">Așteaptă. Nu se schimbă nimic până când informațiile nu sunt complete.</string>
+    <string name="kodi_progress_metadata">Informații: %1$d din %2$d</string>
+    <string name="kodi_progress_images">Imagini: %1$d din %2$d</string>
+    <string name="kodi_progress_music">Muzică…</string>
+    <string name="kodi_progress_games">Jocuri…</string>
+    <string name="kodi_result_title">Preluat</string>
+    <plurals name="kodi_result_images">
+        <item quantity="one">%1$d imagine</item>
+        <item quantity="few">%1$d imagini</item>
+        <item quantity="other">%1$d de imagini</item>
+    </plurals>
+    <plurals name="kodi_result_tracks">
+        <item quantity="one">%1$d piesă</item>
+        <item quantity="few">%1$d piese</item>
+        <item quantity="other">%1$d de piese</item>
+    </plurals>
+    <plurals name="kodi_skip_outside">
+        <item quantity="one">%1$d intrare în afara folderelor alese</item>
+        <item quantity="few">%1$d intrări în afara folderelor alese</item>
+        <item quantity="other">%1$d de intrări în afara folderelor alese</item>
+    </plurals>
+    <plurals name="kodi_skip_unmapped">
+        <item quantity="one">%1$d intrare fără sursă</item>
+        <item quantity="few">%1$d intrări fără sursă</item>
+        <item quantity="other">%1$d de intrări fără sursă</item>
+    </plurals>
+    <plurals name="kodi_skip_unsupported">
+        <item quantity="one">%1$d intrare într-un loc neacceptat</item>
+        <item quantity="few">%1$d intrări în locuri neacceptate</item>
+        <item quantity="other">%1$d de intrări în locuri neacceptate</item>
+    </plurals>
+    <plurals name="kodi_skip_music_videos">
+        <item quantity="one">%1$d videoclip muzical omis</item>
+        <item quantity="few">%1$d videoclipuri muzicale omise</item>
+        <item quantity="other">%1$d de videoclipuri muzicale omise</item>
+    </plurals>
+    <plurals name="kodi_skip_disc">
+        <item quantity="one">%1$d disc omis</item>
+        <item quantity="few">%1$d discuri omise</item>
+        <item quantity="other">%1$d de discuri omise</item>
+    </plurals>
+    <plurals name="kodi_result_game_folders">
+        <item quantity="one">%1$d folder de jocuri</item>
+        <item quantity="few">%1$d foldere de jocuri</item>
+        <item quantity="other">%1$d de foldere de jocuri</item>
+    </plurals>
+    <plurals name="kodi_result_game_saves">
+        <item quantity="one">%1$d salvare de joc</item>
+        <item quantity="few">%1$d salvări de joc</item>
+        <item quantity="other">%1$d de salvări de joc</item>
+    </plurals>
+    <plurals name="kodi_result_game_states">
+        <item quantity="one">%1$d stare salvată</item>
+        <item quantity="few">%1$d stări salvate</item>
+        <item quantity="other">%1$d de stări salvate</item>
+    </plurals>
+    <plurals name="kodi_result_saves_kept">
+        <item quantity="one">%1$d joc avea deja propria salvare, care a fost păstrată</item>
+        <item quantity="few">%1$d jocuri aveau deja propria salvare, care a fost păstrată</item>
+        <item quantity="other">%1$d de jocuri aveau deja propria salvare, care a fost păstrată</item>
+    </plurals>
+    <plurals name="kodi_result_games_unmatched">
+        <item quantity="one">%1$d salvare fără joc corespunzător</item>
+        <item quantity="few">%1$d salvări fără joc corespunzător</item>
+        <item quantity="other">%1$d de salvări fără joc corespunzător</item>
+    </plurals>
+    <plurals name="kodi_result_games_core">
+        <item quantity="one">%1$d stare salvată a unui emulator pe care Ambient nu îl are</item>
+        <item quantity="few">%1$d stări salvate ale unor emulatoare pe care Ambient nu le are</item>
+        <item quantity="other">%1$d de stări salvate ale unor emulatoare pe care Ambient nu le are</item>
+    </plurals>
+    <string name="kodi_result_backup_done">Copia de rezervă Kodi nu mai este necesară.</string>
+    <string name="kodi_result_auto_update">Activează actualizarea automată</string>
+    <string name="kodi_done">Gata</string>
+    <string name="kodi_state_label">Kodi: %1$s</string>
+    <string name="kodi_state_label_auto">Kodi (automat): %1$s</string>
+    <string name="my_media_storage_usage">Media mea: bibliotecă %1$s, imagini %2$s. Rămâne în memoria internă, deoarece conține progresul vizionării.</string>
+</resources>

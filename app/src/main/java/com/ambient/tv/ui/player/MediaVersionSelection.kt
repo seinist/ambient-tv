@@ -25,6 +25,17 @@ object MediaVersionSelection {
         }
     }
 
+    /** A stack is a sequence, not a choice between different resolutions. */
+    fun stackIndex(versions: List<MediaVersion>, restart: Boolean): Int {
+        if (!restart) versions.indexOfFirst { it.resumePart }.takeIf { it >= 0 }?.let { return it }
+        return versions.indices.filter { versions[it].stackPart != null }.minByOrNull { versions[it].stackPart!! } ?: 0
+    }
+
+    fun nextPart(versions: List<MediaVersion>, index: Int): Int? {
+        val current = versions.getOrNull(index)?.stackPart ?: return null
+        return versions.mapNotNull { it.stackPart }.filter { it > current }.minOrNull()
+    }
+
     fun selectIndex(
         versions: List<MediaVersion>,
         requestedIndex: Int,

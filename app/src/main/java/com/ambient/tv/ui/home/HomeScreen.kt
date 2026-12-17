@@ -189,6 +189,7 @@ fun HomeScreen(
     plexOnly: Boolean = false,
     jellyfinOnly: Boolean = false,
     embyOnly: Boolean = false,
+    myMediaOnly: Boolean = false,
     viewModel: HomeViewModel = hiltViewModel(),
     /** Contextual navigation for Library, Wake-on-LAN and the affected media provider. */
     onOpenRelevantSettings: (String) -> Unit = { onOpenSettings() },
@@ -283,13 +284,8 @@ fun HomeScreen(
     // Only the handheld cancel button belongs to this content subtree. TV uses the global
     // wake action, which the shell can focus without treating Home's loading rows as ready.
     ReportSidebarContentReady(!parkInitialFocus || (LocalHandheldUi.current && canCancelStartupWake))
-    val systemOverview = plexOnly || jellyfinOnly || embyOnly
-    val overviewProvider = when {
-        plexOnly -> "plex"
-        jellyfinOnly -> "jellyfin"
-        embyOnly -> "emby"
-        else -> null
-    }
+    val overviewProvider = homeOverviewProvider(plexOnly, jellyfinOnly, embyOnly, myMediaOnly)
+    val systemOverview = overviewProvider != null
     // View mode, Home row order and hidden system rows may change while this screen survives.
     // Do not freeze their loading formats in remember(viewModel, provider).
     val loadingRowStyles = viewModel.loadingRowStyles(overviewProvider)
@@ -319,7 +315,7 @@ fun HomeScreen(
         }
     }
     com.ambient.tv.ui.common.RefreshOnEnterAndReconnect(
-        viewModel.reconnectSources(plexOnly, jellyfinOnly, embyOnly),
+        viewModel.reconnectSources(plexOnly, jellyfinOnly, embyOnly, myMediaOnly),
         // A server that wakes up reloads its own rows; the rest of Home stays as it is.
         onReconnect = viewModel::reconnected,
     ) {
@@ -327,6 +323,7 @@ fun HomeScreen(
             plexOnly = plexOnly,
             jellyfinOnly = jellyfinOnly,
             embyOnly = embyOnly,
+            myMediaOnly = myMediaOnly,
             focusStateKey = focusStateKey,
             playbackReturn = entryReturn,
         )
@@ -406,6 +403,7 @@ fun HomeScreen(
                 system = when {
                     jellyfinOnly -> com.ambient.tv.ui.common.MediaSystem.JELLYFIN
                     embyOnly -> com.ambient.tv.ui.common.MediaSystem.EMBY
+                    myMediaOnly -> com.ambient.tv.ui.common.MediaSystem.MY_MEDIA
                     else -> com.ambient.tv.ui.common.MediaSystem.PLEX
                 },
                 onOpenHome = {

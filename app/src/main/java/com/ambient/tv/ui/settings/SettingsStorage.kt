@@ -125,6 +125,21 @@ private fun StorageSettingsBody() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // My Media keeps its database (watch progress) and pictures internal; shown once a library exists.
+        val myMedia by androidx.compose.runtime.produceState<Pair<Long, Long>?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val database = context.getDatabasePath(com.ambient.tv.data.mymedia.MyMediaDatabase.NAME)
+                if (!database.isFile) null
+                else database.length() to (java.io.File(context.filesDir, com.ambient.tv.data.mymedia.artwork.ArtworkStore.FOLDER).listFiles()?.sumOf { it.length() } ?: 0L)
+            }
+        }
+        myMedia?.let { (library, pictures) ->
+            Text(
+                stringResource(R.string.my_media_storage_usage, bytes(library), bytes(pictures)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (AppStorage.externalMissing) Text(
             stringResource(R.string.settings_storage_missing),
             style = MaterialTheme.typography.bodyMedium,
