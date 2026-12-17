@@ -49,6 +49,7 @@ GROUPS = {
     ],
     "inputs": [
       "native/ambientprojectm/**",
+      "native/ambientaudiotap/pcm_ring.h",
       "native/ambientaudiotap/ambient_audio_tap.h",
       "scripts/*projectm*",
       "scripts/patches/projectm/**",
