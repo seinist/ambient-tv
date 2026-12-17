@@ -7,15 +7,14 @@ import android.graphics.Matrix
 import java.io.File
 
 /**
- * Presets of the Shadertoy visualizer: the shipped collection (from the shaders module, or the
+ * Presets of the Shadertoy visualizer: the shipped collection (from the Shadertoy module, or the
  * APK's own assets in builds that bundle it) and shaders downloaded from Shadertoy.com into the
  * app's storage. All functions block: call them from an IO worker.
  */
 internal class ShadertoyRepository(context: Context) {
     private val appContext = context.applicationContext
     private val downloads = File(appContext.filesDir, "shadertoy")
-    @Volatile private var builtInCache: List<ShadertoyBuiltIn>? = null
-    @Volatile private var downloadedCache: List<ShadertoyApiShader>? = null
+    @Volatile private var downloadedCache: List<ShadertoyPreset>? = null
 
     private sealed interface Root {
         fun read(path: String): ByteArray?
@@ -38,54 +37,51 @@ internal class ShadertoyRepository(context: Context) {
         }.getOrNull()
     }
 
-    // The "shadertoy" system module (assets only), else the Full APK's own copy.
-    private val root: Root? by lazy {
-        val module = runCatching {
-            com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.SHADERTOY)
+    private fun collection(root: Root): Pair<Root, List<ShadertoyBuiltIn>>? = runCatching {
+        val entries = ShadertoyFormat.builtIns(root.read(PRESETS)?.decodeToString() ?: return null)
+        require(entries.isNotEmpty() && entries.distinctBy { it.preset.key }.size == entries.size)
+        root to entries
+    }.onFailure { timber.log.Timber.w(it, "Shadertoy presets unreadable") }.getOrNull()
+
+    // Probe the parsed index, not just its existence. A bad external index must not hide Full's copy.
+    private val shipped by lazy {
+        val module = com.ambient.tv.modules.SystemModule.SHADERTOY
+        val external = runCatching {
+            com.ambient.tv.modules.SystemModuleHost.loadSelected(module)?.assets
+                ?.let { collection(ModuleRoot(File(it, ASSET_ROOT))) }
         }.getOrNull()
-        val external = module?.assets?.let { File(it, ASSET_ROOT) }?.takeIf { File(it, PRESETS).isFile }?.let(::ModuleRoot)
-        val found = external ?: AssetRoot().takeIf {
-            com.ambient.tv.modules.SystemModuleAvailability.bundled(com.ambient.tv.modules.SystemModule.SHADERTOY) &&
-                it.read(PRESETS) != null
-        }
+        val found = external ?: if (com.ambient.tv.modules.SystemModuleAvailability.bundled(module))
+            collection(AssetRoot()) else null
         com.ambient.tv.modules.SystemModuleAvailability.reportProbe(
-            com.ambient.tv.modules.SystemModule.SHADERTOY, external = external != null, success = found != null)
+            module, external = external != null, success = found != null)
         found
     }
 
-    /** The shipped presets; empty when neither the module nor the APK carries them. */
-    fun builtIns(): List<ShadertoyBuiltIn> = builtInCache ?: run {
-        val list = root?.read(PRESETS)?.let { bytes ->
-            runCatching { ShadertoyFormat.builtIns(bytes.decodeToString()) }
-                .onFailure { timber.log.Timber.w(it, "Shadertoy presets unreadable") }
-                .getOrNull()
-        }.orEmpty()
-        builtInCache = list
-        list
-    }
+    private val root: Root? get() = shipped?.first
+    fun builtIns(): List<ShadertoyBuiltIn> = shipped?.second.orEmpty()
 
-    fun downloaded(): List<ShadertoyApiShader> = downloadedCache ?: synchronized(this) {
+    fun downloaded(): List<ShadertoyPreset> = downloadedCache ?: synchronized(this) {
         downloadedCache ?: (downloads.listFiles()?.filter { it.isDirectory && ShadertoyFormat.isShadertoyId(it.name) }
             ?.mapNotNull { directory ->
                 runCatching { ShadertoyFormat.apiShader(File(directory, SHADER).readText()) }
                     .onFailure { timber.log.Timber.w(it, "Downloaded shader %s unreadable", directory.name) }
                     .getOrNull()
-                    ?.takeIf { it.preset.shadertoyId == directory.name }
+                    ?.preset?.takeIf { it.shadertoyId == directory.name }
             }
-            ?.sortedBy { it.preset.name.lowercase() }
+            ?.sortedBy { it.name.lowercase() }
             .orEmpty()).also { downloadedCache = it }
     }
-
-    fun isDownloaded(shadertoyId: String): Boolean = File(File(downloads, shadertoyId), SHADER).isFile
 
     /** The program of [key], or null when the preset is gone or unreadable. */
     fun spec(key: String): ShadertoyProgramSpec? {
         if (key.startsWith(ShadertoyPreset.BUILT_IN_PREFIX)) {
             val entry = builtIns().firstOrNull { it.preset.key == key } ?: return null
-            val code = root?.read(entry.shader)?.decodeToString() ?: return null
+            val code = runCatching { root?.read(entry.shader)?.decodeToString() }.getOrNull() ?: return null
             return ShadertoyFormat.builtInSpec(entry, code)
         }
-        return downloaded().firstOrNull { it.preset.key == key }?.spec
+        val id = downloaded().firstOrNull { it.key == key }?.shadertoyId ?: return null
+        return runCatching { ShadertoyFormat.apiShader(File(File(downloads, id), SHADER).readText()) }
+            .getOrNull()?.takeIf { it.preset.key == key }?.spec
     }
 
     /** Decodes one image input of [key]; Shadertoy's vertical flip is applied here. */
@@ -112,28 +108,28 @@ internal class ShadertoyRepository(context: Context) {
     }
 
     /** Stores a downloaded shader with its images; replaces an older copy atomically. */
-    fun save(shader: ShadertoyApiShader, json: String, media: Map<String, ByteArray>) {
+    fun save(shader: ShadertoyApiShader, json: String, readMedia: (String) -> ByteArray) {
         val id = checkNotNull(shader.preset.shadertoyId)
         check(ShadertoyFormat.isShadertoyId(id))
         downloads.mkdirs()
-        val partial = File(downloads, ".$id.partial")
-        partial.deleteRecursively()
-        check(partial.mkdirs()) { "Cannot prepare shader storage" }
+        val partial = java.nio.file.Files.createTempDirectory(downloads.toPath(), ".$id-").toFile()
         try {
-            media.forEach { (path, bytes) ->
+            shader.media.forEach { path ->
                 val name = checkNotNull(ShadertoyFormat.mediaFileName(path))
-                File(partial, name).writeBytes(bytes)
+                File(partial, name).writeBytes(readMedia(path))
             }
             File(partial, SHADER).writeText(json)
-            val target = File(downloads, id)
-            val old = File(downloads, ".$id.old")
-            old.deleteRecursively()
-            if (target.exists() && !target.renameTo(old)) error("Cannot replace $id")
-            if (!partial.renameTo(target)) {
-                old.renameTo(target)
-                error("Cannot store $id")
+            synchronized(storageLock) {
+                val target = File(downloads, id)
+                val old = File(downloads, ".$id.old")
+                old.deleteRecursively()
+                if (target.exists() && !target.renameTo(old)) error("Cannot replace $id")
+                if (!partial.renameTo(target)) {
+                    old.renameTo(target)
+                    error("Cannot store $id")
+                }
+                old.deleteRecursively()
             }
-            old.deleteRecursively()
         } finally {
             partial.deleteRecursively()
             invalidate()
@@ -142,7 +138,7 @@ internal class ShadertoyRepository(context: Context) {
 
     fun delete(shadertoyId: String) {
         if (!ShadertoyFormat.isShadertoyId(shadertoyId)) return
-        File(downloads, shadertoyId).deleteRecursively()
+        synchronized(storageLock) { File(downloads, shadertoyId).deleteRecursively() }
         invalidate()
     }
 
@@ -151,6 +147,7 @@ internal class ShadertoyRepository(context: Context) {
     }
 
     companion object {
+        private val storageLock = Any()
         const val ASSET_ROOT = "visualizer/shadertoy"
         private const val PRESETS = "presets.json"
         private const val SHADER = "shader.json"

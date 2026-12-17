@@ -320,7 +320,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchView(browser: S
                         ShadertoyApi.Sort.NEWEST -> R.string.shadertoy_sort_newest
                     }),
                     selected = browser.sort == sort,
-                    onClick = { browser.sort = sort; if (browser.searched) browser.search() },
+                    onClick = { browser.sort = sort; if (browser.searched || browser.searching) browser.search() },
                 )
             }
         }
@@ -335,7 +335,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchView(browser: S
                         ShadertoyApi.Filter.ALL -> R.string.settings_projectm_all_presets
                     }),
                     selected = browser.searchFilter == filter,
-                    onClick = { browser.searchFilter = filter; if (browser.searched) browser.search() },
+                    onClick = { browser.searchFilter = filter; if (browser.searched || browser.searching) browser.search() },
                 )
             }
         }
@@ -377,7 +377,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchView(browser: S
         }
     }
     items(browser.hits, key = { "hit:" + it.id }) { hit ->
-        val shader = hit.shader
+        val preset = hit.preset
         val downloaded = browser.isDownloaded(hit)
         val busy = hit.id in browser.downloading
         val key = ShadertoyPreset.DOWNLOADED_PREFIX + hit.id
@@ -387,17 +387,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchView(browser: S
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RightPanelChoice(
-                text = shader?.preset?.name ?: hit.id,
+                text = preset?.name ?: hit.id,
                 icon = if (key == browser.currentKey) Icons.Filled.GraphicEq else null,
-                subtitle = shader?.preset?.let { presetCredit(it) } ?: unsupportedText(hit.unsupported),
+                subtitle = preset?.let { presetCredit(it, downloaded) } ?: unsupportedText(hit.unsupported),
                 selected = key == browser.currentKey,
-                enabled = shader != null,
+                enabled = preset != null,
                 onClick = {
                     if (downloaded) browser.preset(key)?.let(browser::select) else browser.download(hit)
                 },
                 modifier = Modifier.weight(1f).playerPanelFocusKey("shadertoy:hit:${hit.id}"),
             )
-            if (shader != null) {
+            if (preset != null) {
                 PlayerIconButton(
                     icon = if (downloaded) Icons.Filled.DownloadDone else Icons.Filled.CloudDownload,
                     label = stringResource(if (downloaded) R.string.shadertoy_downloaded else R.string.shadertoy_download),
@@ -431,10 +431,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchView(browser: S
 }
 
 @Composable
-private fun presetCredit(preset: ShadertoyPreset): String = listOfNotNull(
+private fun presetCredit(preset: ShadertoyPreset, downloaded: Boolean = preset.downloaded): String = listOfNotNull(
     preset.author.takeIf(String::isNotBlank),
     preset.license,
-    stringResource(R.string.shadertoy_filter_downloaded).takeIf { preset.downloaded },
+    stringResource(R.string.shadertoy_filter_downloaded).takeIf { downloaded },
 ).joinToString(" · ")
 
 @Composable

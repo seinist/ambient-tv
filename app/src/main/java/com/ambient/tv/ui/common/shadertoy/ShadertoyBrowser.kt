@@ -17,7 +17,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -125,7 +127,7 @@ class ShadertoyBrowser internal constructor(
     fun refresh() {
         scope.launch {
             val (shipped, own) = withContext(Dispatchers.IO) {
-                repository.builtIns().map { it.preset } to repository.downloaded().map { it.preset }
+                repository.builtIns().map { it.preset } to repository.downloaded()
             }
             builtIn = shipped
             downloaded = own
@@ -215,34 +217,47 @@ class ShadertoyBrowser internal constructor(
         private set
     val downloading = mutableStateListOf<String>()
     private var searchJob: Job? = null
+    private var searchRevision = 0L
+    private var nextOffset = 0
+    private var lastRequest: Triple<String, ShadertoyApi.Sort, ShadertoyApi.Filter>? = null
 
     enum class SearchError { NO_KEY, KEY_REJECTED, NETWORK }
 
     /** Starts a new search ([more] = false) or loads the next page. */
     fun search(more: Boolean = false) {
-        if (more && (searching || hits.size >= total)) return
+        val request = Triple(query.trim(), sort, searchFilter)
+        val append = more && request == lastRequest
+        if (append && (searching || nextOffset >= total)) return
+        val revision = ++searchRevision
         searchJob?.cancel()
-        if (!more) {
+        if (!append) {
             hits.clear()
             total = 0
+            nextOffset = 0
+            searched = false
         }
-        searchError = if (api.configured) null else SearchError.NO_KEY
-        if (!api.configured) return
-        searching = true
+        lastRequest = request
+        searching = api.configured
+        searchError = if (searching) null else SearchError.NO_KEY
+        if (!searching) return
         searchJob = scope.launch {
             try {
-                val page = api.search(query, sort, searchFilter, from = hits.size)
-                total = page.total
-                hits.addAll(page.hits.filter { hit -> hits.none { it.id == hit.id } })
-                // A short last page or an empty answer ends paging.
-                if (page.hits.isEmpty()) total = hits.size
+                val (term, order, filter) = request
+                val page = api.search(term, order, filter, from = nextOffset)
+                ensureActive()
+                if (revision != searchRevision) return@launch
+                val seen = hits.mapTo(hashSetOf()) { it.id }
+                val fresh = page.hits.filter { seen.add(it.id) }
+                hits.addAll(fresh)
+                nextOffset = page.nextOffset
+                total = if (fresh.isEmpty() || nextOffset >= page.total) hits.size else page.total
                 searched = true
             } catch (error: ShadertoyKeyException) {
-                searchError = if (api.configured) SearchError.KEY_REJECTED else SearchError.NO_KEY
+                if (revision == searchRevision) searchError = if (api.configured) SearchError.KEY_REJECTED else SearchError.NO_KEY
             } catch (error: java.io.IOException) {
-                searchError = SearchError.NETWORK
+                if (revision == searchRevision) searchError = SearchError.NETWORK
             } finally {
-                searching = false
+                if (revision == searchRevision) searching = false
             }
         }
     }
@@ -252,16 +267,19 @@ class ShadertoyBrowser internal constructor(
 
     /** Downloads [hit] and starts it, like choosing a preset. */
     fun download(hit: ShadertoySearchHit, play: Boolean = true) {
-        val shader = hit.shader ?: return
-        val json = hit.json ?: return
-        if (hit.id in downloading) return
+        val preset = hit.preset ?: return
+        if (hit.id in downloading || isDownloaded(hit)) return
+        searchError = null
         downloading += hit.id
         scope.launch {
             try {
-                val media = api.media(hit)
-                withContext(Dispatchers.IO) { repository.save(shader, json, media) }
-                downloaded = withContext(Dispatchers.IO) { repository.downloaded().map { it.preset } }
-                if (play) preset(shader.preset.key)?.let(::select)
+                api.download(hit.id, repository)
+                downloaded = withContext(Dispatchers.IO) { repository.downloaded() }
+                if (play) this@ShadertoyBrowser.preset(preset.key)?.let(::select)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: ShadertoyKeyException) {
+                searchError = if (api.configured) SearchError.KEY_REJECTED else SearchError.NO_KEY
             } catch (error: java.io.IOException) {
                 searchError = SearchError.NETWORK
             } catch (error: IllegalStateException) {
@@ -278,16 +296,17 @@ class ShadertoyBrowser internal constructor(
         scope.launch {
             downloaded = withContext(Dispatchers.IO) {
                 repository.delete(id)
-                repository.downloaded().map { it.preset }
+                repository.downloaded()
             }
+            if (downloaded.any { it.key == preset.key }) return@launch
             if (preset.key in favorites) toggleFavorite(preset.key)
+            failed.remove(preset.key)
+            if (failedKey == preset.key) failedKey = null
             if (currentKey == preset.key) {
                 locked = false
-                nextPreset()?.let { next ->
-                    currentKey = next.key
-                    pendingKey = next.key
-                    pendingRevision++
-                }
+                currentKey = null
+                pendingKey = null
+                pendingRevision++
             }
         }
     }

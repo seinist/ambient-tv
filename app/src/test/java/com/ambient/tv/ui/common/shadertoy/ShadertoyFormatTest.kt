@@ -109,4 +109,38 @@ class ShadertoyFormatTest {
         assertEquals("CC0", ShadertoyFormat.licenseIn("// CC0 1.0"))
         assertEquals(ShadertoyFormat.DEFAULT_LICENSE, ShadertoyFormat.licenseIn("// Creative Commons Attribution-NonCommercial-ShareAlike 3.0"))
     }
+
+    @Test
+    fun `unnamed buffers follow buffer order even when image and common are first`() {
+        val spec = ShadertoyFormat.apiShader(
+            """{"info":{"id":"Xy1234"},"renderpass":[
+                {"type":"common","code":"c"},
+                {"type":"image","code":"i","inputs":[{"type":"buffer","id":"custom","channel":2}]},
+                {"type":"buffer","code":"a","outputs":[{"id":"custom"}]}]}""",
+        ).spec
+        assertEquals(0, spec.passes.first().buffer)
+        assertEquals(0, (spec.passes.last().inputs[2] as ShadertoyInput.Buffer).index)
+    }
+
+    @Test
+    fun `missing buffer and conflicting input definitions are unsupported`() {
+        listOf(
+            """{"type":"buffer","id":257,"channel":0}""",
+            """{"type":"music","channel":0},{"type":"mic","channel":0}""",
+            """{"type":"music","channel":4}""",
+        ).forEach { inputs ->
+            val error = runCatching {
+                ShadertoyFormat.apiShader("""{"info":{"id":"Xy1234"},"renderpass":[{"type":"image","code":"i","inputs":[$inputs]}]}""")
+            }.exceptionOrNull()
+            assertTrue(error is ShadertoyUnsupportedException)
+        }
+    }
+
+    @Test
+    fun `query accepts alternate result counts but refuses malformed payloads`() {
+        assertEquals(40 to listOf("Ab12Cd"), ShadertoyFormat.queryResults("""{"ShadersCount":40,"Results":["Ab12Cd"]}"""))
+        listOf("{}", "[]", "not json", """{"Results":true}""").forEach {
+            assertTrue(runCatching { ShadertoyFormat.queryResults(it) }.isFailure)
+        }
+    }
 }

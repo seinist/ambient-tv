@@ -48,7 +48,11 @@ data class ShadertoyProgramSpec(
     init {
         require(passes.isNotEmpty() && passes.last().buffer == ShadertoyPass.IMAGE) { "The image pass comes last" }
         require(passes.count { it.buffer == ShadertoyPass.IMAGE } == 1) { "One image pass" }
-        require(passes.map { it.buffer }.distinct().size == passes.size) { "Each buffer once" }
+        val outputs = passes.map { it.buffer }.toSet()
+        require(outputs.size == passes.size) { "Each buffer once" }
+        require(passes.all { pass -> pass.inputs.all { it !is ShadertoyInput.Buffer || it.index in 0..3 && it.index in outputs } }) {
+            "Missing buffer output"
+        }
     }
 
     val usesAudio: Boolean get() = passes.any { pass -> pass.inputs.any { it == ShadertoyInput.Audio } }

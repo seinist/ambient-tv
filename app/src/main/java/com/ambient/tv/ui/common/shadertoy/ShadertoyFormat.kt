@@ -89,8 +89,9 @@ object ShadertoyFormat {
     fun queryResults(text: String): Pair<Int, List<String>> {
         val root = json.parseToJsonElement(text).jsonObject
         root.string("Error")?.let { throw IllegalStateException(it) }
-        val ids = root["Results"]?.jsonArray.orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(::isShadertoyId) }
-        return (root.int("Shaders") ?: ids.size) to ids
+        val results = root["Results"] ?: error("No results array")
+        val ids = results.jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(::isShadertoyId) }
+        return (root.int("Shaders") ?: root.int("ShadersCount") ?: ids.size).coerceAtLeast(ids.size) to ids
     }
 
     /** Reads `{"Shader":{...}}` or the inner object. */
@@ -108,7 +109,9 @@ object ShadertoyFormat {
         val media = linkedSetOf<String>()
         data class Raw(val buffer: Int, val code: String, val inputs: List<JsonObject>)
         val raws = mutableListOf<Raw>()
-        passes.forEachIndexed { index, pass ->
+        val bufferIds = mutableMapOf<String, Int>()
+        var bufferPosition = 0
+        passes.forEach { pass ->
             val type = pass.string("type").orEmpty()
             val code = pass.string("code").orEmpty()
             if (code.length > MAX_CODE_CHARS) unsupported(ShadertoyUnsupportedException.Reason.FORMAT, "code too long")
@@ -116,21 +119,27 @@ object ShadertoyFormat {
             when (type) {
                 "common" -> common = code
                 "image" -> raws += Raw(ShadertoyPass.IMAGE, code, inputs)
-                "buffer" -> raws += Raw(bufferIndex(pass, index), code, inputs)
+                "buffer" -> {
+                    val index = bufferIndex(pass, bufferPosition++)
+                    outputId(pass)?.let { id ->
+                        if (bufferIds.put(id, index) != null)
+                            unsupported(ShadertoyUnsupportedException.Reason.FORMAT, "duplicate buffer id")
+                    }
+                    raws += Raw(index, code, inputs)
+                }
                 "sound" -> Unit // Its own audio output is never played here.
                 "cubemap" -> unsupported(ShadertoyUnsupportedException.Reason.CUBEMAP, "cube map pass")
                 else -> unsupported(ShadertoyUnsupportedException.Reason.FORMAT, "pass $type")
             }
         }
-        val bufferIds = passes.filter { it.string("type") == "buffer" }
-            .mapIndexed { index, pass -> outputId(pass) to bufferIndex(pass, index) }.toMap()
         val ordered = raws.filter { it.buffer != ShadertoyPass.IMAGE }.sortedBy { it.buffer } +
             raws.filter { it.buffer == ShadertoyPass.IMAGE }
         val spec = runCatching {
             ShadertoyProgramSpec(common, ordered.map { raw ->
                 val channels = arrayOfNulls<ShadertoyInput>(4)
                 raw.inputs.forEach { entry ->
-                    val channel = entry.int("channel")?.takeIf { it in 0..3 } ?: return@forEach
+                    val channel = requireNotNull(entry.int("channel")?.takeIf { it in 0..3 })
+                    require(channels[channel] == null) { "Duplicate input channel" }
                     channels[channel] = channelInput(entry, bufferIds, media)
                 }
                 ShadertoyPass(raw.buffer, raw.code, channels.toList())
@@ -167,7 +176,7 @@ object ShadertoyFormat {
         else -> DEFAULT_LICENSE
     }
 
-    private fun channelInput(input: JsonObject, bufferIds: Map<String?, Int>, media: MutableSet<String>): ShadertoyInput? {
+    private fun channelInput(input: JsonObject, bufferIds: Map<String, Int>, media: MutableSet<String>): ShadertoyInput? {
         val type = input.string("type") ?: input.string("ctype")
         val path = input.string("filepath") ?: input.string("src")
         val sampler = input["sampler"] as? JsonObject
