@@ -87,7 +87,7 @@ internal object CompanionBackupPolicy {
             "youtubeReminderAutoSwitch", "youtubeReminderLeadMinutes", "liveTvRemindersOnHome", "playbackBookmarks",
             "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
             "moonlightGridColumns", "moonlightListRows", "moonlightSortKey", "moonlightSortDescending",
-            "xEnabled", "xMediaSelectionBehaviorKey",
+            "xEnabled", "xMediaSelectionBehaviorKey", "xSubscriptionsJson",
         ),
         "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled", "mpvFragmentFbos",
             "projectmHdrVivid", "svpProfiles"),

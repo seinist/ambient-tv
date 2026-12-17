@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">正在跟隨</string>
     <string name="x_section_for_you">為你推薦</string>
-    <string name="x_section_bookmarks">書籤</string>
-    <string name="x_section_likes">喜歡</string>
+    <string name="x_section_videos">影片</string>
     <string name="x_section_accounts">帳號</string>
     <string name="x_unofficial_notice">非官方用戶端。Ambient TV 像 x.com 網站一樣，使用你帳號的工作階段讀取 X。X 不允許這樣做；所用帳號可能遭限制或停權。建議使用第二個帳號。Ambient TV 只讀取：從不發文、按讚或跟隨。</string>
     <string name="settings_x_enable">顯示 X</string>
-    <string name="settings_x_enable_hint">你跟隨的帳號、書籤和喜歡中的影片與 GIF</string>
+    <string name="settings_x_enable_hint">來自「為你推薦」和你跟隨的帳號的影片與 GIF</string>
     <string name="settings_page_x_hint">將 X 影片作為媒體庫</string>
     <string name="x_account">X 帳號</string>
     <string name="x_signed_in_as">已登入為 %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">X 目前不在此處提供此清單。</string>
     <string name="x_empty">這裡還沒有影片</string>
     <string name="x_load_more">載入更多</string>
-    <string name="setup_desc_x">來自 X 的影片和 GIF：正在跟隨、書籤、喜歡和帳號。非官方，唯讀。</string>
-    <string name="x_post_text">貼文</string>
+    <string name="setup_desc_x">來自 X 的影片和 GIF：為你推薦、正在跟隨、影片和帳號。非官方，唯讀。</string>
     <string name="x_qr_sign_in">用手機登入</string>
     <string name="x_sign_in_on_device">在電視上登入</string>
     <string name="x_qr_title">用手機登入 X</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">已在電視上登入</string>
     <string name="x_media_selection_hint">僅適用於 X。</string>
     <string name="x_search_videos">X 貼文中的影片和相片</string>
+    <string name="x_subscriptions_empty">在貼文頁、帳號頁或播放器中訂閱帳號。訂閱只會保存在本應用程式中，不會變更 X 上的任何內容。</string>
 </resources>

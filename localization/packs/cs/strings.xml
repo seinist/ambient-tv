@@ -468,13 +468,13 @@
     <string name="image_sharpen_builtin">Standardní doostření</string>
     <string name="image_sharpen_shader">Doostření shaderem</string>
     <string name="image_sigmoid">Sigmoidní zvětšení</string>
-    <string name="image_sparsam_auto_low_end">Je aktivní nízký výkon (Automaticky: zařízení bylo rozpoznáno jako slabé). Nezměněné výchozí hodnoty běží úsporně (bilineární škálování, bez deband); co zvolíte, se použije. Interpolace pohybu zůstává vypnutá.</string>
+    <string name="image_sparsam_auto_low_end">Úsporný režim je zapnutý (slabé zařízení): zjednodušené výchozí hodnoty, bez mezisnímků. Vlastní volby platí.</string>
     <string name="image_sparsam_locked_row">%1$s zůstává na %2$s. Jiná hodnota platí ihned.</string>
-    <string name="image_sparsam_override">Je aktivní režim nízkého výkonu. Nezměněné výchozí hodnoty běží úsporně (bilineární škálování, bez deband); co zvolíte, se použije. Interpolace pohybu zůstává vypnutá.</string>
+    <string name="image_sparsam_override">Úsporný režim je zapnutý: zjednodušené výchozí hodnoty, bez mezisnímků. Vlastní volby platí.</string>
     <string name="image_sparsam_switch_balanced">Nastavit výkon přehrávání na Vyvážený</string>
     <string name="image_sparsam_switch_maximum">Nastavit výkon přehrávání na Maximum</string>
     <string name="image_strong">Silné</string>
-    <string name="image_svp_needs_maximum">Interpolace pohybu (SVP) vyžaduje výkon přehrávání Maximum, nebo Automaticky na zařízení, které není slabé.</string>
+    <string name="image_svp_needs_maximum">SVP potřebuje „Maximální výkon“.</string>
     <string name="image_tonemap">Přizpůsobení HDR</string>
     <string name="image_tonemap_auto">Automaticky</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standardní, vyvážené)</string>
@@ -482,10 +482,10 @@
     <string name="image_tonemap_hable">Hable (filmový kontrast)</string>
     <string name="image_tonemap_mobius">Möbius (zachovává střední tóny)</string>
     <string name="image_tonemap_reinhard">Reinhard (měkký, světlejší)</string>
-    <string name="image_upscaler_not_needed_downscale">Zvětšovač: není potřeba – video je větší než výstup a zmenšuje se.</string>
+    <string name="image_upscaler_not_needed_downscale">Zvětšení není potřeba – video se zmenšuje.</string>
     <string name="image_upscaler_not_needed_native">Zvětšovač: není potřeba – video se při tomto výstupním rozlišení zobrazuje 1:1.</string>
     <string name="image_vlc_cpu_hint">Restartuje přehrávání. Může se zasekávat.</string>
-    <string name="image_vlc_fallback">Softwarové filtry nelze zapnout. Přehrávání pokračuje bez nich.</string>
+    <string name="image_vlc_fallback">Softwarové filtry se nespustí – přehrávání bez nich.</string>
     <string name="image_vlc_hardware">Hardware · standardní</string>
     <string name="image_vlc_scaler_hint">Nefunguje u každého videa.</string>
     <string name="image_vlc_software">Softwarové filtry · SDR</string>
@@ -789,6 +789,7 @@
     <string name="notice_playback_performance">Přehrávání: %1$s</string>
     <string name="notice_ui_performance">Rozhraní: %1$s</string>
     <string name="notice_unreachable_reason">Nedostupné: %1$s</string>
+    <string name="notice_service_not_ready_reason">Běží, ale ještě není připraveno: %1$s</string>
     <string name="notification_display_changed">Displej: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s není dostupný</string>

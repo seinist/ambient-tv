@@ -103,6 +103,9 @@ private fun buildStatisticsMetrics(kind: StatisticsCardKind): List<StatisticsMet
         StatisticsMetric("droppedRate", R.string.statistics_dropped_rate, 2),
         StatisticsMetric("dropped", R.string.player_nerd_dropped_frames, 3),
         StatisticsMetric("rendered", R.string.player_nerd_rendered_frames, 3),
+        // Optional (full detail or custom): the processing chain and its changes in the graph.
+        StatisticsMetric("processing", R.string.statistics_active_processing, 3),
+        StatisticsMetric("markers", R.string.statistics_graph_markers, 3),
     )
     StatisticsCardKind.GAME -> listOf(
         StatisticsMetric("fps", R.string.statistics_core_fps, 0),

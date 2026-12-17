@@ -112,4 +112,33 @@ class HostHealthStoreTest {
         assertTrue(store.offline(request))
         assertEquals(HostHealth.ONLINE, store.current("other").health)
     }
+
+    @Test fun `a machine seen offline that answers again counts as recently recovered for a while`() {
+        var now = 1_000_000L
+        val timed = HostHealthStore { now }
+        timed.offline(timed.begin("nas"))
+        assertFalse(timed.recentlyRecovered("nas"))
+        now += 5_000
+        timed.online("nas")
+        assertEquals(1_005_000L, timed.current("nas").recoveredAtMs)
+        now += 20_000
+        // Further successes keep the moment it came back.
+        timed.online("nas")
+        assertTrue(timed.recentlyRecovered("nas"))
+        now += HOST_RECOVERY_START_MS
+        assertFalse(timed.recentlyRecovered("nas"))
+    }
+
+    @Test fun `a first answer without an observed outage is no recovery`() {
+        val timed = HostHealthStore { 1_000_000L }
+        timed.online("nas")
+        assertFalse(timed.recentlyRecovered("nas"))
+        assertEquals(0L, timed.current("nas").recoveredAtMs)
+        // An outage after it ends the recovery window at once.
+        timed.offline(timed.begin("nas"))
+        timed.online("nas")
+        assertTrue(timed.recentlyRecovered("nas"))
+        timed.offline(timed.begin("nas"))
+        assertFalse(timed.recentlyRecovered("nas"))
+    }
 }

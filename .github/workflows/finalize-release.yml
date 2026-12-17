@@ -1,0 +1,116 @@
+name: Finalize full release
+# Second half of ./build.sh full-release (docs/github-releases.md). The local build uploaded
+# the app release, the language packs and one release of the changed engines as drafts. This
+# run verifies them, signs the engines' catalog with CORES_SIGNING_KEY (it exists only here) and
+# then publishes all drafts together. Until the last step nothing new is public; a failed or
+# repeated run leaves drafts only and can simply be started again.
+on:
+  workflow_dispatch:
+    inputs:
+      app_tag:
+        description: 'App release draft, e.g. v1.0.640'
+        required: true
+        type: string
+      commit:
+        description: 'Commit of the local release build (must be main)'
+        required: true
+        type: string
+      engines:
+        description: 'Engine release draft to sign and publish (modules-<YYYYMMDD>-<run ID>), empty if none changed'
+        type: string
+        default: ''
+      lang_release:
+        description: 'Language pack draft (lang-packs-<catalog>), empty if already public'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finalize-release
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      APP_TAG: ${{ inputs.app_tag }}
+      COMMIT: ${{ inputs.commit }}
+      ENGINES: ${{ inputs.engines }}
+      LANG_RELEASE: ${{ inputs.lang_release }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+
+      - name: Check the release commit
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          # Never publish a build of an older main.
+          test "$(git ls-remote "https://github.com/$GH_REPO" refs/heads/main | cut -f1)" = "$COMMIT"
+
+      - name: Check the drafts
+        id: pending
+        run: |
+          python3 scripts/full_release.py check --repo "$GH_REPO" --app-tag "$APP_TAG" --commit "$COMMIT" \
+            --engines "$ENGINES" --lang-release "$LANG_RELEASE" --github-output "$GITHUB_OUTPUT"
+
+      - name: Verify and sign the engines
+        if: steps.pending.outputs.engines != ''
+        env:
+          SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+          ENGINES: ${{ steps.pending.outputs.engines }}
+        run: |
+          set -euo pipefail
+          retry() { local n=1; until "$@"; do (( n < 6 )) || return 1; sleep $((n * 10)); n=$((n + 1)); done; }
+          test -n "$SIGNING_KEY"
+          umask 077
+          key="$(mktemp)"
+          pub="$(mktemp)"
+          trap 'rm -f "$key" "$pub"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          openssl pkey -in "$key" -pubout -out "$pub"
+          cmp "$pub" cores/signing-public.pem
+          dir="engine-release"
+          rm -rf "$dir"
+          retry gh release download "$ENGINES" --dir "$dir"
+          # A repeated run signs again: the verified file set excludes an earlier signature.
+          rm -f "$dir/manifest.json.sig"
+          # Every engine is checked exactly as its own candidate (scripts/module_bundle.py).
+          python3 scripts/module_bundle.py verify --dir "$dir" --sha "$COMMIT" --tag "$ENGINES"
+          openssl dgst -sha256 -sign "$key" -out "$dir/manifest.json.sig" "$dir/manifest.json"
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature "$dir/manifest.json.sig" "$dir/manifest.json"
+          retry gh release upload "$ENGINES" "$dir/manifest.json.sig" --clobber
+          retry python3 scripts/verify_release_draft.py --repo "$GH_REPO" --tag "$ENGINES" --target "$COMMIT" "$dir"/*
+          echo "Signed $ENGINES" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish everything together
+        env:
+          ENGINES: ${{ steps.pending.outputs.engines }}
+          LANG_RELEASE: ${{ steps.pending.outputs.lang_release }}
+          APP_STATE: ${{ steps.pending.outputs.app }}
+        run: |
+          set -euo pipefail
+          retry() { local n=1; until "$@"; do (( n < 6 )) || return 1; sleep $((n * 10)); n=$((n + 1)); done; }
+          test "$(git ls-remote "https://github.com/$GH_REPO" refs/heads/main | cut -f1)" = "$COMMIT"
+          # Engines and language packs first: once the app is public, everything it loads is there.
+          if [[ -n "$ENGINES" ]]; then
+            retry gh release edit "$ENGINES" --draft=false --latest=false
+            echo "Published $ENGINES" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -n "$LANG_RELEASE" ]]; then
+            retry gh release edit "$LANG_RELEASE" --draft=false --latest=false
+            echo "Published $LANG_RELEASE" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ "$APP_STATE" == draft ]]; then retry gh release edit "$APP_TAG" --draft=false; fi
+          echo "Published $APP_TAG" >> "$GITHUB_STEP_SUMMARY"

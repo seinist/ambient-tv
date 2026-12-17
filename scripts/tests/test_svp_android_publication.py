@@ -15,20 +15,30 @@ ELF_ABIS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40), "x86": (1, 3), "x86_6
 
 
 def elf_fixture(abi, alignment):
-    """Minimal ET_DYN with one LOAD, parsed by real readelf; not an Android binary."""
+    """Minimal ET_DYN with one LOAD and a DYNAMIC naming its SONAME, parsed by real
+    readelf; not an Android binary. build_svp_android.sh requires the exact SONAME."""
     elf_class, machine = ELF_ABIS[abi]
     ident = b"\x7fELF" + bytes((elf_class, 1, 1)) + bytes(9)
+    strings = b"\0libambientsvp.so\0"
     if elf_class == 2:
-        size = 64 + 56
+        dynamic_offset = 64 + 2 * 56
+        strtab = dynamic_offset + 4 * 16
+        size = strtab + len(strings)
         header = struct.pack("<16sHHIQQQIHHHHHH", ident, 3, machine, 1, 0, 64, 0,
-                             0, 64, 56, 1, 0, 0, 0)
-        segment = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, size, size, alignment)
+                             0, 64, 56, 2, 0, 0, 0)
+        load = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, size, size, alignment)
+        dynamic = struct.pack("<IIQQQQQQ", 2, 6, dynamic_offset, dynamic_offset, dynamic_offset, 64, 64, 8)
+        entries = struct.pack("<qQqQqQqQ", 14, 1, 5, strtab, 10, len(strings), 0, 0)
     else:
-        size = 52 + 32
+        dynamic_offset = 52 + 2 * 32
+        strtab = dynamic_offset + 4 * 8
+        size = strtab + len(strings)
         header = struct.pack("<16sHHIIIIIHHHHHH", ident, 3, machine, 1, 0, 52, 0,
-                             0, 52, 32, 1, 0, 0, 0)
-        segment = struct.pack("<IIIIIIII", 1, 0, 0, 0, size, size, 5, alignment)
-    return header + segment
+                             0, 52, 32, 2, 0, 0, 0)
+        load = struct.pack("<IIIIIIII", 1, 0, 0, 0, size, size, 5, alignment)
+        dynamic = struct.pack("<IIIIIIII", 2, dynamic_offset, dynamic_offset, dynamic_offset, 32, 32, 6, 4)
+        entries = struct.pack("<iIiIiIiI", 14, 1, 5, strtab, 10, len(strings), 0, 0)
+    return header + load + dynamic + entries + strings
 
 
 class SvpAndroidPublicationTest(unittest.TestCase):

@@ -100,11 +100,26 @@ enum class MediaSystem(
          * Logo catalog on first launch and on Settings › Add system. Monogram (Telegram) is only
          * offered by builds that contain its optional native MTProto core.
          */
-        val addOrder: List<MediaSystem> = listOf(
+        private val catalogOrder = listOf(
             PLEX, JELLYFIN, EMBY, MY_MEDIA, DLNA, ROMM, MOONLIGHT, TVHEADEND, IPTV, YOUTUBE, TELEGRAM, X, SPOTIFY, RADIO, TRAILERS, FILES,
-        ).filter { it != TELEGRAM || com.ambient.tv.BuildConfig.MONOGRAM_NATIVE }
-            .filter { it != SPOTIFY || com.ambient.tv.BuildConfig.SPOTIFY_ENABLED }
+        )
+
+        /** Systems this process can set up and run now: an optional engine must be usable. */
+        val addOrder: List<MediaSystem> get() = catalogOrder
+            .filter { it != TELEGRAM || com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
+            .filter { it != SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered }
+            .filter { it != YOUTUBE || com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered }
             .filter { it != MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
+            .filter { it != ROMM || com.ambient.tv.modules.SystemModuleAvailability.libretroOffered }
+
+        /**
+         * The "Add system" catalog: [addOrder] plus systems whose engine this APK can install as a
+         * system library. Choosing one of those opens the library install, not its setup.
+         */
+        val addCatalog: List<MediaSystem> get() {
+            val ready = addOrder.toSet()
+            return catalogOrder.filter { it in ready || com.ambient.tv.modules.SystemModuleRequirements.missingFor(it) != null }
+        }
 
         fun fromKey(key: String?): MediaSystem? = when (key?.lowercase()) {
             "tv", "tvh", "live_tv" -> TVHEADEND

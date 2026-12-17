@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">正在关注</string>
     <string name="x_section_for_you">为你推荐</string>
-    <string name="x_section_bookmarks">书签</string>
-    <string name="x_section_likes">喜欢</string>
+    <string name="x_section_videos">视频</string>
     <string name="x_section_accounts">账号</string>
     <string name="x_unofficial_notice">非官方客户端。Ambient TV 像 x.com 网站一样，使用你账号的会话读取 X。X 不允许这样做；所用账号可能被限制或封禁。建议使用第二个账号。Ambient TV 只读取：从不发帖、点赞或关注。</string>
     <string name="settings_x_enable">显示 X</string>
-    <string name="settings_x_enable_hint">你关注的账号、书签和喜欢中的视频和 GIF</string>
+    <string name="settings_x_enable_hint">来自“为你推荐”和你关注的账号的视频和 GIF</string>
     <string name="settings_page_x_hint">将 X 视频作为媒体库</string>
     <string name="x_account">X 账号</string>
     <string name="x_signed_in_as">已登录为 %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">X 目前不在此处提供此列表。</string>
     <string name="x_empty">这里还没有视频</string>
     <string name="x_load_more">加载更多</string>
-    <string name="setup_desc_x">来自 X 的视频和 GIF：正在关注、书签、喜欢和账号。非官方，只读。</string>
-    <string name="x_post_text">帖子</string>
+    <string name="setup_desc_x">来自 X 的视频和 GIF：为你推荐、正在关注、视频和账号。非官方，只读。</string>
     <string name="x_qr_sign_in">用手机登录</string>
     <string name="x_sign_in_on_device">在电视上登录</string>
     <string name="x_qr_title">用手机登录 X</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">已在电视上登录</string>
     <string name="x_media_selection_hint">仅适用于 X。</string>
     <string name="x_search_videos">X 帖子中的视频和照片</string>
+    <string name="x_subscriptions_empty">在帖子页、账号页或播放器中订阅账号。订阅只保存在本应用中，不会改变 X 上的任何内容。</string>
 </resources>

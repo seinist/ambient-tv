@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Volgend</string>
     <string name="x_section_for_you">Voor jou</string>
-    <string name="x_section_bookmarks">Bladwijzers</string>
-    <string name="x_section_likes">Vind-ik-leuks</string>
+    <string name="x_section_videos">Video’s</string>
     <string name="x_section_accounts">Accounts</string>
     <string name="x_unofficial_notice">Onofficiële client. Ambient TV leest X zoals de website x.com, met de sessie van je account. X staat dit niet toe; het gebruikte account kan worden beperkt of geschorst. Een tweede account wordt aanbevolen. Ambient TV leest alleen: het plaatst, liket en volgt nooit.</string>
     <string name="settings_x_enable">X tonen</string>
-    <string name="settings_x_enable_hint">Video’s en GIF’s van accounts die je volgt, je bladwijzers en vind-ik-leuks</string>
+    <string name="settings_x_enable_hint">Video’s en GIF’s uit Voor jou en van accounts die je volgt</string>
     <string name="settings_page_x_hint">Video’s van X als mediabibliotheek</string>
     <string name="x_account">X-account</string>
     <string name="x_signed_in_as">Ingelogd als %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">X biedt deze lijst hier momenteel niet aan.</string>
     <string name="x_empty">Hier zijn nog geen video’s</string>
     <string name="x_load_more">Meer laden</string>
-    <string name="setup_desc_x">Video’s en GIF’s van X: volgend, bladwijzers, vind-ik-leuks en accounts. Onofficieel, alleen lezen.</string>
-    <string name="x_post_text">Post</string>
+    <string name="setup_desc_x">Video’s en GIF’s van X: voor jou, volgend, video’s en accounts. Onofficieel, alleen lezen.</string>
     <string name="x_qr_sign_in">Inloggen met telefoon</string>
     <string name="x_sign_in_on_device">Inloggen op de tv</string>
     <string name="x_qr_title">Met je telefoon inloggen bij X</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Ingelogd op de tv</string>
     <string name="x_media_selection_hint">Geldt alleen voor X.</string>
     <string name="x_search_videos">Video\'s en foto\'s uit posts op X</string>
+    <string name="x_subscriptions_empty">Abonneer je op accounts via een postpagina, een accountpagina of de speler. De abonnementen blijven in deze app; op X verandert niets.</string>
 </resources>

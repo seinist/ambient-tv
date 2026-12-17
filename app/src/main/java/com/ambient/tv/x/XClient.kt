@@ -1,6 +1,7 @@
 package com.ambient.tv.x
 
 import com.ambient.tv.util.boundedString
+import com.ambient.tv.util.runBestEffort
 import com.ambient.tv.util.suspendResult
 import java.io.IOException
 import java.net.URI
@@ -21,6 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -57,10 +60,17 @@ class XClient @Inject constructor(
     @Volatile private var sources: Sources? = null
     private val extraFeatures = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
-    private class Sources(val signer: XTransactionId?, val operations: Map<String, String>, val atMs: Long)
+    private class Sources(
+        val signer: XTransactionId?,
+        /** Ids read from x.com's own page and modules (newest). */
+        val operations: Map<String, String>,
+        val atMs: Long,
+        /** The community mapping, read only when x.com's own modules did not name an operation. */
+        val community: Map<String, XOperation> = emptyMap(),
+    )
 
     /** Operations found on x.com, by name; known ids from current web builds when discovery finds none. */
-    suspend fun hasOperation(name: String): Boolean = queryId(name) != null
+    suspend fun hasOperation(name: String): Boolean = resolve(name) != null
 
     suspend fun graphql(
         operation: String,
@@ -69,20 +79,33 @@ class XClient @Inject constructor(
         retried: Boolean = false,
         /** A session being verified before it is stored; the stored one otherwise. */
         candidate: XSession? = null,
+        /** An id X just rejected (404): the next source's id is tried instead, if there is another. */
+        avoidId: String? = null,
     ): JsonElement = withContext(Dispatchers.IO) {
         val session = candidate ?: accounts.current() ?: throw XSignedOut("Not signed in to X")
-        val id = queryId(operation) ?: throw XClientChanged("X operation $operation not found")
-        val path = "/i/api/graphql/$id/$operation"
+        val resolved = resolve(operation, avoidId) ?: throw XClientChanged("X operation $operation not found")
+        val path = "/i/api/graphql/${resolved.id}/$operation"
         val features = buildJsonObject {
             DEFAULT_FEATURES.forEach { (key, value) -> put(key, value) }
+            // The flags the web client currently sends with this call, when the mapping names them.
+            resolved.features.forEach { (key, value) -> put(key, value) }
             extraFeatures.forEach { (key, value) -> put(key, value) }
         }
-        val url = "https://x.com$path".toHttpUrl().newBuilder()
+        val request = if (resolved.post) {
+            // Some timelines (Following) are POST calls on x.com: the same fields as a JSON body.
+            val body = buildJsonObject {
+                put("variables", variables)
+                put("features", features)
+                fieldToggles?.let { put("fieldToggles", it) }
+                put("queryId", resolved.id)
+            }.toString()
+            apiRequest("https://x.com$path".toHttpUrl(), path, session, method = "POST", body = body)
+        } else apiRequest("https://x.com$path".toHttpUrl().newBuilder()
             .addQueryParameter("variables", variables.toString())
             .addQueryParameter("features", features.toString())
             .apply { fieldToggles?.let { addQueryParameter("fieldToggles", it.toString()) } }
-            .build()
-        val response = execute(apiRequest(url, path, session))
+            .build(), path, session)
+        val response = execute(request)
         response.use { reply ->
             val body = reply.body.boundedString(16L * 1024 * 1024, "X response")
             val parsed = runCatching { json.parseToJsonElement(body) }.getOrNull()
@@ -92,7 +115,7 @@ class XClient @Inject constructor(
                 reply.code == 400 && !retried && parsed != null &&
                     XParser.missingFeatures(XParser.error(parsed)).isNotEmpty() -> {
                     XParser.missingFeatures(XParser.error(parsed)).forEach { extraFeatures[it] = false }
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate, avoidId = avoidId)
                 }
                 // 403 is both "session invalid" and "request not accepted" (signing, client changes).
                 reply.code == 403 && parsed != null && XParser.errorCodes(parsed).any { it in AUTH_ERROR_CODES } ->
@@ -101,7 +124,9 @@ class XClient @Inject constructor(
                     // A stale operation id or sign key: read x.com again once, then retry.
                     Timber.tag(TAG).i("X %s answered %d; refreshing web sources", operation, reply.code)
                     refreshSources(force = true)
-                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate)
+                    // A stale id from one source (x.com, community list, built in) must not block another's.
+                    return@withContext graphql(operation, variables, fieldToggles, retried = true, candidate = candidate,
+                        avoidId = resolved.id.takeIf { reply.code == 404 })
                 }
                 reply.code == 403 -> throw IOException("X refused the request (403)")
                 !reply.isSuccessful -> throw IOException("X answered HTTP ${reply.code}")
@@ -109,9 +134,9 @@ class XClient @Inject constructor(
             }
             val data = (parsed as? JsonObject)?.get("data")
             if (data == null || data is kotlinx.serialization.json.JsonNull) {
-                throw IOException(XParser.error(parsed!!) ?: "X sent no data")
+                throw IOException(XParser.error(parsed) ?: "X sent no data")
             }
-            parsed!!
+            parsed
         }
     }
 
@@ -182,9 +207,10 @@ class XClient @Inject constructor(
         }
     }
 
-    private fun apiRequest(url: HttpUrl, path: String, session: XSession): Request {
-        val transaction = sources?.signer?.let { signer -> runCatching { signer.generate("GET", path) }.getOrNull() }
+    private fun apiRequest(url: HttpUrl, path: String, session: XSession, method: String = "GET", body: String? = null): Request {
+        val transaction = sources?.signer?.let { signer -> runCatching { signer.generate(method, path) }.getOrNull() }
         return Request.Builder().url(url)
+            .apply { if (body != null) post(body.toRequestBody(JSON_MEDIA)) }
             .header("Authorization", WEB_BEARER)
             .header("Cookie", session.cookieHeader)
             .header("x-csrf-token", session.csrfToken)
@@ -201,9 +227,17 @@ class XClient @Inject constructor(
 
     private fun execute(request: Request): Response = http.newCall(request).execute()
 
-    private suspend fun queryId(operation: String): String? {
+    /**
+     * The id (and method) of [operation]: x.com's own modules first, then the community mapping,
+     * then the ids built into this app. Method and flags come from the mapping when it knows the call.
+     */
+    private suspend fun resolve(operation: String, avoidId: String? = null): XOperation? {
         val current = refreshSources(force = false)
-        return current?.operations?.get(operation) ?: KNOWN_OPERATIONS[operation]
+        val mapped = current?.community?.get(operation)
+        val candidates = listOfNotNull(current?.operations?.get(operation), mapped?.id, KNOWN_OPERATIONS[operation]).distinct()
+        val id = candidates.firstOrNull { it != avoidId } ?: candidates.firstOrNull() ?: return null
+        return XOperation(id, post = mapped?.post ?: (operation in KNOWN_POST_OPERATIONS),
+            features = mapped?.features.orEmpty())
     }
 
     /** Reads x.com's page and modules (at most every [SOURCES_MAX_AGE_MS], or when forced). */
@@ -213,7 +247,8 @@ class XClient @Inject constructor(
         // A failed read is remembered briefly too, so a broken page does not cost a fetch per call.
         val fresh = withContext(Dispatchers.IO) { runCatching { readSources() }.onFailure {
             Timber.tag(TAG).w("Reading x.com web sources failed: %s", it.message)
-        }.getOrNull() } ?: Sources(sources?.signer, sources?.operations.orEmpty(), now - SOURCES_MAX_AGE_MS + SOURCES_RETRY_MS)
+        }.getOrNull() } ?: Sources(sources?.signer, sources?.operations.orEmpty(), now - SOURCES_MAX_AGE_MS + SOURCES_RETRY_MS,
+            sources?.community.orEmpty())
         sources = fresh
         fresh
     }
@@ -221,14 +256,20 @@ class XClient @Inject constructor(
     private suspend fun readSources(): Sources {
         val home = fetchText("https://x.com/home")
         val operations = HashMap<String, String>()
-        fun collect(text: String) = OPERATION_REGEX.findAll(text).forEach { operations[it.groupValues[2]] = it.groupValues[1] }
+        fun collect(text: String) = collectOperations(text, operations)
         collect(home)
         var signText: String? = null
+        var modules = 0
+        val entryScript = ENTRY_SCRIPT_REGEX.find(home)?.groupValues?.get(1)
         // Current web builds: one entry module; the sign module is imported lazily by one of its imports.
-        ENTRY_SCRIPT_REGEX.find(home)?.groupValues?.get(1)?.let { entry ->
+        entryScript?.let { entry ->
             val entryText = fetchText(entry)
             collect(entryText)
-            val imports = STATIC_IMPORT_REGEX.findAll(entryText).map { resolve(entry, it.groupValues[1]) }.distinct().take(MAX_MODULES).toList()
+            // Static imports first, then the lazily loaded chunks: the home timelines live in those.
+            val imports = (STATIC_IMPORT_REGEX.findAll(entryText).map { resolveUrl(entry, it.groupValues[1]) }.distinct().take(MAX_MODULES) +
+                DYNAMIC_IMPORT_REGEX.findAll(entryText).map { resolveUrl(entry, it.groupValues[1]) }.distinct().take(MAX_LAZY_MODULES))
+                .distinct().toList()
+            modules = imports.size
             // Modules in small parallel batches; stop once the sign module and the wanted operations are known.
             for (batch in imports.chunked(moduleBatch)) {
                 if (signText != null && WANTED_OPERATIONS.all { it in operations }) break
@@ -240,7 +281,7 @@ class XClient @Inject constructor(
                     if (text == null) continue
                     collect(text)
                     if (signText == null) SIGN_IMPORT_REGEX.find(text)?.groupValues?.get(1)?.let { sign ->
-                        signText = runCatching { fetchText(resolve(module, sign)) }.getOrNull()
+                        signText = runCatching { fetchText(resolveUrl(module, sign)) }.getOrNull()
                     }
                 }
             }
@@ -252,12 +293,31 @@ class XClient @Inject constructor(
             }
         }
         MAIN_BUNDLE_REGEX.findAll(home).map { it.groupValues[1] }.distinct().forEach { bundle ->
-            runCatching { collect(fetchText(bundle)) }
+            runBestEffort { collect(fetchText(bundle)) }
         }
         val signer = signText?.let { text -> runCatching { XTransactionId.fromSources(home, text) }
             .onFailure { Timber.tag(TAG).w("X sign module unreadable: %s", it.message) }.getOrNull() }
-        Timber.tag(TAG).i("X web sources: %d operations, signer=%s", operations.size, signer != null)
-        return Sources(signer, operations, System.currentTimeMillis())
+        // x.com's own modules did not name every timeline (they moved to lazily loaded chunks
+        // before): the community mapping fills the gaps, before the ids built into the app.
+        val community = if (WANTED_OPERATIONS.all { it in operations }) emptyMap()
+            else runCatching { readCommunityOperations() }.onFailure {
+                Timber.tag(TAG).w("X community operation list unreadable: %s", it.message)
+            }.getOrDefault(emptyMap())
+        val missing = WANTED_OPERATIONS.filter { it !in operations && it !in community && it !in KNOWN_OPERATIONS }
+        Timber.tag(TAG).i("X web sources: %d operations (page %d KB, entry=%s, modules=%d), community=%d, signer=%s, missing=%s",
+            operations.size, home.length / 1024, entryScript != null, modules, community.size, signer != null,
+            missing.ifEmpty { listOf("none") }.joinToString(","))
+        return Sources(signer, operations, System.currentTimeMillis(), community)
+    }
+
+    /** The public, community-maintained list of x.com's GraphQL calls (ids, method, flags); no account data is sent. */
+    private fun readCommunityOperations(): Map<String, XOperation> {
+        val request = Request.Builder().url(COMMUNITY_OPERATIONS_URL).header("User-Agent", USER_AGENT).build()
+        val text = execute(request).use { reply ->
+            if (!reply.isSuccessful) throw IOException("HTTP ${reply.code} for the community operation list")
+            reply.body.boundedString(8L * 1024 * 1024, "X operation list")
+        }
+        return parseCommunityOperations(json.parseToJsonElement(text))
     }
 
     private fun fetchText(url: String): String {
@@ -272,7 +332,7 @@ class XClient @Inject constructor(
         }
     }
 
-    private fun resolve(base: String, relative: String): String = URI(base).resolve(relative).toString()
+    private fun resolveUrl(base: String, relative: String): String = URI(base).resolve(relative).toString()
 
     private fun randomHex(length: Int): String {
         val random = java.security.SecureRandom()
@@ -285,8 +345,14 @@ class XClient @Inject constructor(
         private const val SOURCES_RETRY_MS = 5 * 60 * 1000L
         /** A rejected request reads x.com again, but not more than once a minute. */
         private const val SOURCES_FORCE_MIN_AGE_MS = 60 * 1000L
-        private val WANTED_OPERATIONS = listOf("HomeLatestTimeline", "HomeTimeline", "Bookmarks", "Likes")
+        private val WANTED_OPERATIONS = listOf("HomeLatestTimeline", "HomeTimeline")
         private const val MAX_MODULES = 60
+        private const val MAX_LAZY_MODULES = 40
+        private val JSON_MEDIA = "application/json".toMediaTypeOrNull()
+        private const val COMMUNITY_OPERATIONS_URL =
+            "https://raw.githubusercontent.com/fa0311/twitter-openapi/refs/heads/main/src/config/placeholder.json"
+        /** Calls x.com's web client sends as POST (used when the community mapping is unavailable). */
+        private val KNOWN_POST_OPERATIONS = setOf("HomeLatestTimeline")
         /** Modules are up to a few MB of text each; small heaps (32-bit TVs) read fewer at once. */
         private val moduleBatch = if (Runtime.getRuntime().maxMemory() <= 256L * 1024 * 1024) 2 else 6
         /** X error codes that mean the session itself is not accepted (bad token, CSRF, locked, suspended). */
@@ -297,9 +363,9 @@ class XClient @Inject constructor(
         private const val WEB_BEARER =
             "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
 
-        private val OPERATION_REGEX = Regex("""queryId:\s*["']([\w-]+)["']\s*,\s*operationName:\s*["'](\w+)["']""")
         private val ENTRY_SCRIPT_REGEX = Regex("""["'](https://abs\.twimg\.com/[^"']+/entry-client[\w-]*\.js)["']""")
         private val STATIC_IMPORT_REGEX = Regex("""from\s*["'`]([./\w-]+\.js)["'`]""")
+        private val DYNAMIC_IMPORT_REGEX = Regex("""import\(\s*["'`]([./\w-]+\.js)["'`]\s*\)""")
         private val SIGN_IMPORT_REGEX =
             Regex("""import\(\s*["'`]([./\w-]+\.js)["'`]\s*\)\.then\(\s*\(?(\w+)\)?\s*=>\s*\2\.default\(\)\s*\)""")
         private val ONDEMAND_INDEX_REGEX = Regex(""",(\d+):["']ondemand\.s["']""")
@@ -314,6 +380,9 @@ class XClient @Inject constructor(
             "Following" to "XRzHZz4sLnhSgz55WGMCbg",
             "SearchTimeline" to "nK1dw4oV3k4w5TdtcAdSww",
             "TweetResultByRestId" to "pq4JqttrkAz73WE6s2yUqg",
+            // Dec 2026 (community mapping): the home timelines are no longer in the modules read first.
+            "HomeTimeline" to "KmJCeZ__ef1fNos7tKN_fg",
+            "HomeLatestTimeline" to "IVA5BUbeYPTrpYekQH7jiA",
         )
 
         /** Feature flags the web client sends; X names any newly required one and the call is retried with it. */
@@ -367,3 +436,40 @@ class XClient @Inject constructor(
     }
 }
 
+
+/** One GraphQL call of x.com's web client: its id, whether it is a POST, and the flags it sends. */
+internal data class XOperation(val id: String, val post: Boolean = false, val features: Map<String, Boolean> = emptyMap())
+
+private val OPERATION_PATTERNS = listOf(
+    // queryId:"…",operationName:"…" (also with quoted keys and other properties in between).
+    Regex("""["']?queryId["']?\s*:\s*["']([\w-]+)["'][^{}]{0,200}?["']?operationName["']?\s*:\s*["'](\w+)["']""") to false,
+    // operationName first.
+    Regex("""["']?operationName["']?\s*:\s*["'](\w+)["'][^{}]{0,200}?["']?queryId["']?\s*:\s*["']([\w-]+)["']""") to true,
+    // A literal request path.
+    Regex("""/i/api/graphql/([\w-]{10,})/(\w+)""") to false,
+)
+
+/** Operation ids named in a page or module of x.com's web client, added to [into] by name. */
+internal fun collectOperations(text: String, into: MutableMap<String, String>) {
+    OPERATION_PATTERNS.forEach { (pattern, nameFirst) ->
+        pattern.findAll(text).forEach { match ->
+            val (id, name) = if (nameFirst) match.groupValues[2] to match.groupValues[1] else match.groupValues[1] to match.groupValues[2]
+            into.putIfAbsent(name, id)
+        }
+    }
+}
+
+/** The community mapping (operation name -> queryId, @method, features); malformed entries are skipped. */
+internal fun parseCommunityOperations(root: JsonElement): Map<String, XOperation> {
+    val entries = root as? JsonObject ?: return emptyMap()
+    return entries.mapNotNull { (name, value) ->
+        val entry = value as? JsonObject ?: return@mapNotNull null
+        val id = (entry["queryId"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            ?.takeIf { it.isNotBlank() && it.all { c -> c.isLetterOrDigit() || c == '_' || c == '-' } } ?: return@mapNotNull null
+        val method = (entry["@method"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val features = (entry["features"] as? JsonObject)?.mapNotNull { (key, flag) ->
+            (flag as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()?.let { key to it }
+        }?.toMap().orEmpty()
+        name to XOperation(id, post = method.equals("POST", ignoreCase = true), features = features)
+    }.toMap()
+}

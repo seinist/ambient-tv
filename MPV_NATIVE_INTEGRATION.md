@@ -64,6 +64,18 @@ deliberately updating native playback:
 MPV_ANDROID_REF=<git-tag-or-commit> ./scripts/build_mpv_android.sh --clean
 ```
 
+libmpv is built without Lua (`-Dlua=disabled`; both the GLES and the Vulkan pass,
+which fails if `mpv.sh` was not prepared that way). Ambient TV drives mpv through its own
+player and OSD and never uses mpv's scripts, but with Lua every player instance started
+stats, console, select, positioning, commands, context menu and the ytdl hook, each with
+its own Lua state and thread; for YouTube and Twitch URLs the hook also tried to spawn
+`yt-dlp`. Lua was linked statically, so `libmpv.so` loses the interpreter and the
+scripts. `native/ambientmpv/patches/mpv-libmpv-profile-without-lua.patch` removes the
+built-in profile lines that only configure those scripts (`osc=no`, `script-opt=...`),
+so creating a player logs no unknown-option errors. libcurl stays enabled: it is mpv's
+HTTP stream backend. `scripts/tests/test_mpv_without_lua.py` fails if app or JNI code
+starts using script commands or options.
+
 The app's `minSdk` is 29, so the JNI shim is compiled for API 29 by default. Override with
 `ANDROID_API` only if the application minimum changes.
 

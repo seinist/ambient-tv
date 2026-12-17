@@ -9,12 +9,13 @@ import subprocess
 import sys
 import urllib.error
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
 from maven_dependency import version_key as maven_version_key
+from library_download import GitHubRateLimitError, download
 import svp_dependency as svp
 import update_monogram_pin as monogram
 
@@ -25,21 +26,14 @@ UA = "ambient-tv-library-updater/1.0"
 
 
 def get_bytes(url: str) -> bytes:
-    headers = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
-    # Unauthenticated GitHub API calls share a 60/h limit per IP; a token (GITHUB_TOKEN or
-    # GH_TOKEN) lifts it. Only sent to api.github.com, never to download hosts.
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token and url.startswith("https://api.github.com/"):
-        headers["Authorization"] = f"Bearer {token}"
-    req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read()
+    return download(url, user_agent=UA, timeout=30)
 
 
 def get_json(url: str):
     return json.loads(get_bytes(url).decode("utf-8"))
 
 
+@cache
 def github(path: str):
     return get_json("https://api.github.com" + path)
 
@@ -242,6 +236,8 @@ def rusty_latest() -> dict[str, str]:
     try:
         rel = latest_release("SerafiniJose/rusty")
         tag = rel["tag_name"]
+    except GitHubRateLimitError:
+        raise
     except (RuntimeError, urllib.error.HTTPError):
         tags = github("/repos/SerafiniJose/rusty/tags?per_page=30")
         if not tags:

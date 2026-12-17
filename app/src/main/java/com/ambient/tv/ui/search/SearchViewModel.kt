@@ -184,12 +184,12 @@ class SearchViewModel @Inject constructor(
             if (preferences.isEmbyConfigured) add("emby")
             addAll(liveTvRegistry.configured().map { it.source.system })
             if (preferences.trailersEnabled && trailerRepository.configured) add("trailers")
-            if (preferences.isRommConfigured) add("romm")
+            if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
             if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences)) add("moonlight")
             if (preferences.youtubeEnabled) add("youtube")
             if (preferences.spotifyEnabled) add("spotify")
             if (preferences.radioEnabled) add("radio")
-            if (com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && preferences.telegramEnabled) add("telegram")
+            if (com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && preferences.telegramEnabled) add("telegram")
         }
 
     private fun availableSearchSources(): Set<SearchSource> {
@@ -199,11 +199,11 @@ class SearchViewModel @Inject constructor(
             if (preferences.isEmbyConfigured) add(SearchSource.EMBY)
             if (myMediaRepository.hasLibraries()) add(SearchSource.MY_MEDIA)
             if (liveTvRegistry.configured().any { liveTvSearchSource(it.source.system) == SearchSource.LIVE_TV }) add(SearchSource.LIVE_TV)
-            if (preferences.isRommConfigured) add(SearchSource.ROMM)
+            if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add(SearchSource.ROMM)
             if (com.ambient.tv.moonlight.MoonlightFeature.configured(preferences))
                 add(SearchSource.MOONLIGHT)
             if (preferences.trailersEnabled && trailerRepository.configured) add(SearchSource.TRAILERS)
-            if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE,
+            if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered,
                     preferences.telegramEnabled, telegramRepository.available)) add(SearchSource.TELEGRAM)
             if (preferences.xEnabled && xRepository.signedIn) add(SearchSource.X)
             if (preferences.youtubeEnabled && smartTubeEngine.available && youtubeSignedIn) add(SearchSource.YOUTUBE)

@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">Доступно обновление шейдеров</string>
     <string name="games_vulkan_shader_pending">Выбран шейдер Vulkan Slang, но отфильтрованный кадр SDR ещё не подтверждён. GLES остаётся доступен.</string>
     <string name="games_vulkan_shader_presenting">Шейдер Vulkan Slang: отфильтрованный кадр SDR выведен на реальную выходную поверхность (экспериментально).</string>
-    <string name="notice_game_updates_both">Доступны обновления ретро-ядер (%1$s) и набора шейдеров</string>
-    <string name="notice_game_updates_cores">Доступны обновления ретро-ядер: %1$s</string>
-    <string name="notice_game_updates_shaders">Доступно обновление набора шейдеров</string>
     <string name="game_settings_low_latency_display">Игровой режим телевизора</string>
     <string name="game_settings_low_latency_display_hint">Переключает телевизор в игровой режим с низкой задержкой (ALLM), пока вы играете. Обычно телевизор отключает сглаживание движения и улучшение изображения; при переключении экран может ненадолго погаснуть.</string>
     <string name="games_cores_loading">Проверка загруженных ядер …</string>

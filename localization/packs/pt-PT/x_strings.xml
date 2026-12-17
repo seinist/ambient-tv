@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">A seguir</string>
     <string name="x_section_for_you">Para si</string>
-    <string name="x_section_bookmarks">Itens guardados</string>
-    <string name="x_section_likes">Gostos</string>
+    <string name="x_section_videos">Vídeos</string>
     <string name="x_section_accounts">Contas</string>
     <string name="x_unofficial_notice">Cliente não oficial. O Ambient TV lê o X como o site x.com, com a sessão da sua conta. O X não o permite; a conta utilizada pode ser restringida ou suspensa. Recomenda-se uma segunda conta. O Ambient TV apenas lê: nunca publica, gosta ou segue.</string>
     <string name="settings_x_enable">Mostrar X</string>
-    <string name="settings_x_enable_hint">Vídeos e GIF das contas que segue, dos seus itens guardados e gostos</string>
+    <string name="settings_x_enable_hint">Vídeos e GIF de Para si e das contas que segue</string>
     <string name="settings_page_x_hint">Vídeos do X como biblioteca multimédia</string>
     <string name="x_account">Conta do X</string>
     <string name="x_signed_in_as">Sessão iniciada como %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">O X não disponibiliza esta lista aqui de momento.</string>
     <string name="x_empty">Ainda não há vídeos aqui</string>
     <string name="x_load_more">Carregar mais</string>
-    <string name="setup_desc_x">Vídeos e GIF do X: a seguir, itens guardados, gostos e contas. Não oficial, só de leitura.</string>
-    <string name="x_post_text">Publicação</string>
+    <string name="setup_desc_x">Vídeos e GIF do X: para si, a seguir, vídeos e contas. Não oficial, só de leitura.</string>
     <string name="x_qr_sign_in">Iniciar sessão com o telemóvel</string>
     <string name="x_sign_in_on_device">Iniciar sessão na TV</string>
     <string name="x_qr_title">Iniciar sessão no X com o telemóvel</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Sessão iniciada na TV</string>
     <string name="x_media_selection_hint">Aplica-se apenas ao X.</string>
     <string name="x_search_videos">Vídeos e fotos de publicações no X</string>
+    <string name="x_subscriptions_empty">Subscreva contas a partir da página de uma publicação, de uma conta ou no leitor. As subscrições ficam nesta app; nada muda no X.</string>
 </resources>

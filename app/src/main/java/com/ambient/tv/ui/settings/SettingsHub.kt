@@ -133,10 +133,28 @@ internal fun SettingsHub(
     onRequestAppExit: (() -> Unit)? = null,
     content: @Composable (SettingsCategory, LazyListState, Modifier, () -> Unit, ((() -> Unit) -> Unit)) -> Unit,
 ) {
+    val moduleStates by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+    val spotifyRuntime = moduleStates.getValue(com.ambient.tv.modules.SystemModule.SPOTIFY)
+    val spotifyOffered = spotifyRuntime.usable
+    val monogramOffered = com.ambient.tv.modules.SystemModuleAvailability.monogramOffered
+    val smartTubeOffered = moduleStates.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
+    val libretroOffered = moduleStates.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable
+    fun pageAvailable(category: SettingsCategory?) = when (category) {
+        SettingsCategory.YOUTUBE -> smartTubeOffered
+        SettingsCategory.ROMM -> libretroOffered
+        // Without LibretroDroid the games page offers its install (where games are set up).
+        SettingsCategory.GAMES -> libretroOffered ||
+            com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID)
+        SettingsCategory.SPOTIFY, SettingsCategory.ADVANCED -> spotifyOffered
+        SettingsCategory.TELEGRAM -> monogramOffered
+        // Reads the same module snapshot; moduleStates above recomposes on changes.
+        SettingsCategory.MOONLIGHT -> com.ambient.tv.moonlight.MoonlightFeature.setupAvailable
+        else -> true
+    }
     val handheld = LocalHandheldUi.current
     val sideIndex = settingsUsesSideIndex(isTabletUi(), LocalConfiguration.current.screenWidthDp)
     val initialPage = remember(initialCategoryKey, handheld) {
-        settingsShortcutCategory(initialCategoryKey)?.let {
+        settingsShortcutCategory(initialCategoryKey)?.takeIf(::pageAvailable)?.let {
             if (!handheld && it == SettingsCategory.TRANSFER) SettingsCategory.COMPANION else settingsPageHost(it)
         }
     }
@@ -155,6 +173,9 @@ internal fun SettingsHub(
     var addOriginAreaName by rememberSaveable { mutableStateOf<String?>(null) }
     var returningFromAdd by remember { mutableStateOf(false) }
     var pendingExit by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // The views shown before the current one, oldest first: Back walks them in reverse before it
+    // reaches the settings menu (see settingsHistoryPush).
+    var historyCode by rememberSaveable(initialCategoryKey) { mutableStateOf("") }
     OperationFeedbackScope(viewModel.feedback, "settings")
     OperationFeedbackScope(viewModel.feedback, viewModel.feedbackScope(page), pendingExit == null)
     val operationFeedback = state.operationFeedback?.takeIf {
@@ -180,6 +201,8 @@ internal fun SettingsHub(
     }
     val pageFocus = remember { SettingsCategory.entries.associateWith { FocusRequester() } }
     val addRowFocus = remember { FocusRequester() }
+    // A set-up source's head action (reconnect), between the header and the page's rows.
+    val sourceHeadFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     val searchButtonFocus = remember { FocusRequester() }
     val focusedRect = remember { FocusedRectProbe() }
@@ -290,6 +313,20 @@ internal fun SettingsHub(
             applyNav(next)
         }
     }
+    fun currentView() = SettingsViewEntry(
+        area = area,
+        page = page,
+        search = search && page == null,
+        query = query.takeIf { search && page == null }.orEmpty(),
+        addingSystems = addingSystems && page == null,
+        directEntry = directEntry,
+        areaOpen = !handheld || handheldAreaOpen,
+    )
+    /** Called before every change of view; Back returns along these steps. */
+    fun recordView(next: SettingsViewEntry) {
+        val current = currentView()
+        historyCode = encodeSettingsHistory(settingsHistoryPush(decodeSettingsHistory(historyCode), current, next))
+    }
     fun dismissExitDialog() {
         pendingExit = null
         // Keep editing returns to the control that triggered the exit, not to the Back chip.
@@ -317,6 +354,8 @@ internal fun SettingsHub(
             !handheld && target == SettingsCategory.TRANSFER -> SettingsCategory.COMPANION
             else -> settingsPageHost(target)
         }
+        if (!pageAvailable(resolved)) return
+        recordView(SettingsViewEntry(resolved.area, resolved))
         mergedLanding = target.mergedInto()?.let { host -> host.name + "|" + settingsMergedSectionKey(target) }
         searchLandingQuery = query.takeIf { !fromLink && search && it.isNotBlank() }
         returnToSearch = !fromLink && search
@@ -341,6 +380,7 @@ internal fun SettingsHub(
         railArea = area.takeIf { !handheld && it.listsPagesInMenu() }
     }
     fun openAddCatalog() {
+        recordView(SettingsViewEntry(area, addingSystems = true))
         directEntry = false
         addOriginAreaName = area.name
         page = null
@@ -353,6 +393,7 @@ internal fun SettingsHub(
         settlingPageFocus = false
     }
     fun selectArea(target: SettingsArea) {
+        recordView(SettingsViewEntry(target))
         directEntry = false
         if (target != railArea) railArea = null
         area = target
@@ -415,7 +456,13 @@ internal fun SettingsHub(
         exitGuardCallback { action -> requestExit(action) }
         onDispose { exitGuardCallback(null) }
     }
-    LaunchedEffect(page) { viewModel.onPageOpened(page) }
+    LaunchedEffect(page, spotifyOffered, monogramOffered, smartTubeOffered, libretroOffered) {
+        if (!pageAvailable(page)) {
+            page = null
+            directEntry = false
+            settlingPageFocus = false
+        } else viewModel.onPageOpened(page)
+    }
     DisposableEffect(viewModel) { onDispose { viewModel.onPageOpened(null) } }
     LaunchedEffect(navigationKey) {
         // One page only. Sparsam cuts; otherwise the incoming view eases in. A second page
@@ -483,6 +530,7 @@ internal fun SettingsHub(
             if (part == SettingsCategory.RECEIVER) append(" upnp dlna receiver empfänger handy cast zuspielen")
             if (part == SettingsCategory.SPOTIFY) append(" advanced developer client id entwickler")
             if (part == SettingsCategory.ROMM) append(" romm retro spiele games rom roms server bios firmware spielstände savestates saves")
+            if (part == SettingsCategory.MODULES) append(" module modul systembibliothek systembibliotheken bibliothek engine engines player mpv vlc svp projectm libretro libretrodroid smarttube monogram spotify moonlight shader installieren install update entfernen neustart restart")
             if (part == SettingsCategory.GAMES) append(" spiele games libretro emulator bios firmware core cores retro konsole console cache speicher shader bildfilter filterpaket metadaten metadata artwork cover rom spieleordner controller vibration zurueckspulen zurückspulen retroachievements hardcore")
             if (part == SettingsCategory.GAME_CONTROLS) append(" gaming spiele emulator retro libretro core konsolen system spiel controller tastatur keyboard fernbedienung remote input mapping")
             if (part == SettingsCategory.CONTROLLER) append(" player playback video audio osd gamepad controller remote tastatur keyboard belegung media buttons")
@@ -536,6 +584,22 @@ internal fun SettingsHub(
     // LazyColumn index of a category row, or of its card row on the logo catalog.
     val cardColumns = if (handheld) 1 else 3
     var focusedAddSystem by rememberSaveable { mutableStateOf<String?>(null) }
+    // "Add system" on a system whose engine is missing: install that system library first.
+    var moduleInstall by remember { mutableStateOf<Pair<com.ambient.tv.modules.SystemModule, com.ambient.tv.ui.common.MediaSystem>?>(null) }
+    var moduleInstallReturn by remember { mutableStateOf<SettingsCategory?>(null) }
+    moduleInstall?.let { (module, system) ->
+        com.ambient.tv.modules.SystemModuleDialog(only = module, forSystem = system) {
+            moduleInstall = null
+            moduleInstallReturn = SettingsCategory.entries.firstOrNull { settingsSystem(it) == system }
+        }
+    }
+    // Back on the card that opened the install, once the dialog has left the composition.
+    LaunchedEffect(moduleInstallReturn) {
+        val card = moduleInstallReturn ?: return@LaunchedEffect
+        withFrameNanos { }
+        runBestEffort { pageFocus.getValue(card).requestFocus() }
+        moduleInstallReturn = null
+    }
     // The overview (not a search) shows tiles, then recently changed pages and shortcuts.
     val overviewTiles = area == SettingsArea.OVERVIEW && !search && !addingSystems
     // An area lists its pages as cards (sources three to a row); a search and phones list rows.
@@ -591,7 +655,83 @@ internal fun SettingsHub(
         return false
     }
 
-    // Back always moves to a parent level, or exits a direct shortcut to its caller.
+    /** Shows [entry] again as it was left; its own state (scroll, tabs) comes back with it. */
+    fun restoreView(entry: SettingsViewEntry) {
+        val leaving = page
+        val leavingCatalog = addingSystems && leaving == null
+        nestedBack.onBack = null
+        // A view shown again does not repeat a landing (search hit, link or merged section).
+        mergedLanding = null
+        searchLandingQuery = null
+        focusHold = null
+        area = entry.area
+        returnToSearch = false
+        returnToAdd = false
+        areaMenu = false
+        directEntry = entry.directEntry
+        if (handheld) handheldAreaOpen = entry.areaOpen || entry.page != null
+        if (entry.page != null) {
+            search = false
+            query = ""
+            addingSystems = false
+            addOriginAreaName = null
+            settlingPageFocus = true
+            page = entry.page
+            lastPage = entry.page
+            // The menu shows the page among its siblings, as when it was opened.
+            railArea = area.takeIf { !handheld && it.listsPagesInMenu() }
+        } else {
+            if (leaving != null) {
+                // Back on the card, row or hit that opened the page.
+                lastPage = leaving
+                returningFromPage = true
+            }
+            settlingPageFocus = false
+            if (leavingCatalog && !entry.addingSystems && !entry.search) returningFromAdd = true
+            page = null
+            search = entry.search
+            query = if (entry.search) entry.query else ""
+            addingSystems = entry.addingSystems
+            addOriginAreaName = if (entry.addingSystems) entry.area.name else null
+            if (railArea != area) railArea = null
+        }
+    }
+    /** Back inside a view: the previous view. False when the path is walked to its start. */
+    fun popHistory(): Boolean {
+        val history = decodeSettingsHistory(historyCode)
+        val entry = history.lastOrNull() ?: return false
+        historyCode = encodeSettingsHistory(history.dropLast(1))
+        if (handheld) {
+            restoreView(entry)
+            return true
+        }
+        // Keep focus inside Settings while the focused view is removed. Otherwise automatic
+        // focus repair selects the settings menu and cancels the row restoration.
+        parking = true
+        scope.launch {
+            try {
+                withFrameNanos { }
+                runBestEffort { parkFocus.requestFocus() }
+                val fromCatalog = addingSystems && page == null && !entry.addingSystems && !entry.search
+                restoreView(entry)
+                withFrameNanos { }
+                val restored = when {
+                    // A page settles on its rows (its own effect does the same, as after a card or link).
+                    page != null -> false
+                    // The head's add button opened the catalog.
+                    fromCatalog && runCatching { addRowFocus.requestFocus() }.getOrDefault(false) -> true
+                    focusLastPage() -> true
+                    search -> runCatching { searchFocus.requestFocus() }.getOrDefault(false)
+                    else -> false
+                }
+                if (!restored) requestPanelContentFocus()
+            } finally { parking = false }
+        }
+        return true
+    }
+
+    // Back walks the views opened in Settings in reverse; at the start of that path it moves to
+    // a parent level (the settings menu), or exits a direct shortcut to its caller.
     fun goBack() {
         nestedBack.onBack?.let { it(); return }
         // Television: Back in the menu's top level (the list of areas) leaves Settings for the
@@ -600,6 +740,8 @@ internal fun SettingsHub(
             requestExit(onBack)
             return
         }
+        // Inside a view (not in the settings menu): the previous view first.
+        if (!parking && (handheld || !areaMenu) && popHistory()) return
         if (!parking) {
             if (page == null) {
                 // Phone: Back from an area's pages returns to the list of areas.
@@ -744,6 +886,7 @@ internal fun SettingsHub(
             runBestEffort { searchFocus.requestFocus() }
             return
         }
+        recordView(SettingsViewEntry(area, search = true))
         directEntry = false
         page = null
         search = true
@@ -817,9 +960,11 @@ internal fun SettingsHub(
                         true
                     } else false
                 }
-                // Head actions are compact icon buttons; the title keeps the room.
+                // Head actions carry icon and label, as the head of every other view on the television
+                // (only the phone's narrow head keeps icons alone).
                 @Composable fun headIcon(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) =
-                    TvActionButton("", onClick, modifier.semantics { contentDescription = label }, icon = icon)
+                    if (handheld) TvActionButton("", onClick, modifier.semantics { contentDescription = label }, icon = icon)
+                    else TvActionButton(label, onClick, modifier, icon = icon)
                 if (showBack) headIcon(stringResource(R.string.back), Icons.AutoMirrored.Filled.ArrowBack, toRail) { goBack() }
                 // The overview carries the search as a field of its own; everywhere else it is a head action.
                 if (!overviewTiles) headIcon(stringResource(R.string.action_search), Icons.Filled.Search,
@@ -1093,23 +1238,30 @@ internal fun SettingsHub(
                     Spacer(Modifier.height(12.dp))
                 }
                 // A set-up source opens with its live state and the connection action, above its tabs.
-                page?.takeIf { it.isMediaSource() && sourceConfigured(it, state) }?.let { source ->
-                    val livePhase = sourceServiceKey(source)?.let(connectivity::servicePhase)
-                    val status = listOfNotNull(livePhase?.let { stringResource(it.labelRes()) }, settingsPageSummary(source, state))
+                val headSource = page?.takeIf { it.isMediaSource() && sourceConfigured(it, state) }
+                val headPhase = headSource?.let(::sourceServiceKey)?.let(connectivity::servicePhase)
+                val headStatus = headSource?.let { source ->
+                    listOfNotNull(headPhase?.let { stringResource(it.labelRes()) }, settingsPageSummary(source, state))
                         .distinct().joinToString(" · ")
+                }.orEmpty()
+                // Up from the page's first row stops at the reconnect action where the head shows one.
+                val sourceHeadAction = headStatus.isNotBlank() && headSource in SOURCE_HEAD_RECONNECT
+                headSource?.let { source ->
+                    val livePhase = headPhase
+                    val status = headStatus
                     if (status.isNotBlank()) {
                         SettingsSourceHead(status, livePhase?.let(::overviewPhaseTone)) {
                             val reconnect = stringResource(R.string.settings_reconnect_server)
                             val busy = stringResource(R.string.settings_test_connection_progress)
                             when (source) {
                                 SettingsCategory.PLEX -> TvActionButton(if (state.isTestingConnection) busy else reconnect,
-                                    viewModel::testConnection, loading = state.isTestingConnection)
+                                    viewModel::testConnection, Modifier.focusRequester(sourceHeadFocus), loading = state.isTestingConnection)
                                 SettingsCategory.JELLYFIN -> TvActionButton(if (state.jellyfinAuth.testing) busy else reconnect,
-                                    viewModel::testJellyfinConnection, loading = state.jellyfinAuth.testing)
+                                    viewModel::testJellyfinConnection, Modifier.focusRequester(sourceHeadFocus), loading = state.jellyfinAuth.testing)
                                 SettingsCategory.EMBY -> TvActionButton(if (state.embyAuth.testing) busy else reconnect,
-                                    viewModel::testEmbyConnection, loading = state.embyAuth.testing)
+                                    viewModel::testEmbyConnection, Modifier.focusRequester(sourceHeadFocus), loading = state.embyAuth.testing)
                                 SettingsCategory.TVHEADEND -> TvActionButton(if (state.isTestingTvheadend) busy else reconnect,
-                                    viewModel::testTvheadendConnection, loading = state.isTestingTvheadend)
+                                    viewModel::testTvheadendConnection, Modifier.focusRequester(sourceHeadFocus), loading = state.isTestingTvheadend)
                                 else -> Unit
                             }
                         }
@@ -1211,7 +1363,8 @@ internal fun SettingsHub(
                             }
                         }
                         items(settingsAreasFor(settingsLevel).filter { it != SettingsArea.OVERVIEW }, key = { "area-card-" + it.name }) { target ->
-                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth()) {
+                            SettingsPageCard(stringResource(target.titleRes), settingsAreaSummary(target, state, connectivity), Modifier.fillMaxWidth(),
+                                icon = areaIcon(target)) {
                                 selectArea(target)
                                 handheldAreaOpen = true
                             }
@@ -1226,7 +1379,9 @@ internal fun SettingsHub(
                     } else null
                     Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LazyColumn(state = indexState, contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier.wrapFocusDownToTop(indexState).padding(end = if (indexOverflow) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Up on the first row reaches the search field above a search, otherwise the header.
+                        LazyColumn(state = indexState, contentPadding = PaddingValues(0.dp).withTvFocusInsets(), modifier = panelModifier.wrapFocusDownToTop(indexState,
+                            upExitFocus = if (search) searchFocus else searchButtonFocus).padding(end = if (indexOverflow) 16.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (addingSystems) {
                                 if (addableSystems.isEmpty()) {
                                     item(key = "add-systems-empty") { Text(stringResource(R.string.settings_add_system_empty)) }
@@ -1237,15 +1392,17 @@ internal fun SettingsHub(
                                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         row.forEach { category ->
                                             val system = settingsSystem(category)!!
+                                            // A missing engine is installed first; the system's page follows after a restart.
+                                            val missingModule = moduleStates.let { com.ambient.tv.modules.SystemModuleRequirements.missingFor(system) }
                                             // What the system is stands once, below the list, for the focused card (phone: on the card).
                                             SettingsSourceCard(system, com.ambient.tv.ui.setup.setupSystemMarkName(system),
                                                 detail = if (handheld) stringResource(com.ambient.tv.ui.setup.setupSystemDescriptionRes(system)) else null,
-                                                status = null, tone = null,
+                                                status = missingModule?.let { stringResource(com.ambient.tv.modules.SystemModuleRequirements.catalogNote(it)) }, tone = null,
                                                 modifier = Modifier.weight(1f).fillMaxHeight()
                                                     .onFocusChanged { if (it.isFocused) focusedAddSystem = category.name }
                                                     .focusRequester(pageFocus.getValue(category)),
                                                 selected = category == lastPage && !panelHasFocus,
-                                            ) { openPage(category) }
+                                            ) { if (missingModule != null) moduleInstall = missingModule to system else openPage(category) }
                                         }
                                         repeat(cardColumns - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
@@ -1343,7 +1500,7 @@ internal fun SettingsHub(
                                         cards.forEach { (category, title, hint) ->
                                             val cardModifier = Modifier.weight(1f).fillMaxHeight().focusRequester(pageFocus.getValue(category))
                                             val chosen = category == lastPage && !panelHasFocus
-                                            if (area.groupsMediaSources()) {
+                                            if (area.groupsMediaSources() && settingsSystem(category) != null) {
                                                 // A source names its kind, its sign-in state and, where the connection is tracked, its live state.
                                                 val livePhase = sourceServiceKey(category)?.let(connectivity::servicePhase)
                                                 val kind = sourceGroups.firstOrNull { group -> group.second.any { it.first == category } }?.first
@@ -1366,7 +1523,9 @@ internal fun SettingsHub(
                                     item(key = "app-exit") {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             SettingsPageCard(stringResource(R.string.settings_exit_app_action),
-                                                stringResource(R.string.settings_exit_app_hint), Modifier.weight(1f), onClick = onRequestAppExit)
+                                                stringResource(R.string.settings_exit_app_hint), Modifier.weight(1f),
+                                                // Same mark as the menu entry and the dialog's button.
+                                                icon = Icons.Filled.PowerSettingsNew, onClick = onRequestAppExit)
                                             repeat(indexColumns - 1) { Spacer(Modifier.weight(1f)) }
                                         }
                                     }
@@ -1425,10 +1584,13 @@ internal fun SettingsHub(
                                 LocalSettingsWakeFieldFocus provides wakeFieldFocus,
                                 // Right from the page scrollbar reaches the header, like the index list.
                                 com.ambient.tv.ui.common.LocalScrollListActionFocus provides searchButtonFocus,
-                                // Up on the page's first row reaches its chip; the head is one more Up.
-                                LocalSettingsPageChipFocus provides chipFocus.getValue(current).takeIf { showsPageChips },
+                                // Up on the page's first row reaches its chip, otherwise the source's
+                                // reconnect action or the header (never a wrap to the page's end).
+                                LocalSettingsPageChipFocus provides (chipFocus.getValue(current).takeIf { showsPageChips }
+                                    ?: sourceHeadFocus.takeIf { sourceHeadAction } ?: searchButtonFocus),
                                 LocalOpenSettingsPage provides { target, link ->
-                                    // Link targets are peer settings pages, never Back destinations.
+                                    // A link is a step of the Back path like any other view change;
+                                    // it is not a child of this page in the menu.
                                     openPage(target, fromLink = true)
                                     if (target == SettingsCategory.WAKE) searchLandingQuery = link.substringBefore('-')
                                 },
@@ -1654,6 +1816,7 @@ internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = whe
     SettingsCategory.GAME_CONTROLS -> Icons.Filled.Gamepad
     SettingsCategory.ADVANCED -> Icons.Filled.Build
     SettingsCategory.ABOUT -> Icons.Filled.Info
+    SettingsCategory.MODULES -> Icons.Filled.Extension
     // Sources carry their own logo where one is shown; this is the mark of the kind.
     else -> Icons.Filled.Dns
 }
@@ -1669,10 +1832,19 @@ internal fun settingsPageAvailable(category: SettingsCategory, handheld: Boolean
     category.mergedInto() != null -> false
     // The UPnP receiver only runs on TVs; phones are senders.
     category == SettingsCategory.RECEIVER && handheld -> false
-    // Monogram needs the optional native core; normal builds show no Telegram page at all.
-    category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE -> false
-    category == SettingsCategory.MOONLIGHT && !com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL -> false
-    category == SettingsCategory.SPOTIFY && !com.ambient.tv.BuildConfig.SPOTIFY_ENABLED -> false
+    // Optional engines (bundled or installed as modules): without a usable engine no page at all.
+    category == SettingsCategory.TELEGRAM && !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered -> false
+    category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable -> false
+    category == SettingsCategory.SPOTIFY && !com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered -> false
+    category == SettingsCategory.YOUTUBE && !com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered -> false
+    // A build without any module contract has no system libraries to manage.
+    category == SettingsCategory.MODULES && com.ambient.tv.modules.SystemModuleHost.supported.isEmpty() -> false
+    // RomM plays through LibretroDroid; "Add system" offers its install instead.
+    category == SettingsCategory.ROMM && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered -> false
+    // Local games: without LibretroDroid the page only offers its install, and not at all when
+    // this build cannot take it.
+    category == SettingsCategory.GAMES && !com.ambient.tv.modules.SystemModuleAvailability.libretroOffered &&
+        !com.ambient.tv.modules.SystemModuleRequirements.installable(com.ambient.tv.modules.SystemModule.LIBRETRODROID) -> false
     else -> true
 }
 
@@ -1746,16 +1918,16 @@ internal fun sourceConfigured(category: SettingsCategory, state: SettingsUiState
     SettingsCategory.JELLYFIN -> state.jellyfinEnabled && state.jellyfinConfigured
     SettingsCategory.EMBY -> state.embyEnabled && state.embyConfigured
     SettingsCategory.TVHEADEND -> state.tvheadendEnabled && state.tvheadendHost.isNotBlank()
-    SettingsCategory.YOUTUBE -> state.youtubeEnabled
-    SettingsCategory.TELEGRAM -> com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && state.telegramEnabled
+    SettingsCategory.YOUTUBE -> state.youtubeEnabled && state.youtubeAvailable
+    SettingsCategory.TELEGRAM -> com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && state.telegramEnabled
     SettingsCategory.TRAILERS -> state.trailersConfigured
-    SettingsCategory.SPOTIFY -> state.spotifyEnabled && state.spotifyWebAuthorized
+    SettingsCategory.SPOTIFY -> com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered && state.spotifyEnabled && state.spotifyWebAuthorized
     SettingsCategory.RADIO -> state.radioEnabled
     SettingsCategory.X -> state.xEnabled
     SettingsCategory.FILES -> state.filesEnabled && state.fileSourceCount > 0
     SettingsCategory.DLNA -> state.localSources.dlnaServers > 0
     SettingsCategory.MY_MEDIA -> state.localSources.myMediaLibraries > 0
-    SettingsCategory.ROMM -> state.rommEnabled && state.rommConfigured
+    SettingsCategory.ROMM -> com.ambient.tv.modules.SystemModuleAvailability.libretroOffered && state.rommEnabled && state.rommConfigured
     // Saved native sources remain listed even while a PC is offline or needs pairing.
     SettingsCategory.MOONLIGHT -> state.moonlightConfigured
     SettingsCategory.IPTV -> state.localSources.iptvSources > 0
@@ -1822,7 +1994,7 @@ private fun settingsPageSummary(category: SettingsCategory, state: SettingsUiSta
             SettingsCategory.JELLYFIN -> state.jellyfinEnabled
             SettingsCategory.EMBY -> state.embyEnabled
             SettingsCategory.TVHEADEND -> state.tvheadendEnabled
-            SettingsCategory.YOUTUBE -> state.youtubeEnabled
+            SettingsCategory.YOUTUBE -> state.youtubeEnabled && state.youtubeAvailable
             SettingsCategory.TELEGRAM -> state.telegramEnabled
             SettingsCategory.SPOTIFY -> state.spotifyEnabled
             SettingsCategory.RADIO -> state.radioEnabled
@@ -1918,7 +2090,7 @@ private class FocusedRectProbe {
 
 /** The catalog's groups in display order; a system missing in this build is skipped. */
 internal fun addSystemGroups(): List<Pair<Int, List<com.ambient.tv.ui.common.MediaSystem>>> {
-    val offered = com.ambient.tv.ui.common.MediaSystem.addOrder
+    val offered = com.ambient.tv.ui.common.MediaSystem.addCatalog
     fun of(vararg keys: com.ambient.tv.ui.common.MediaSystem) = keys.filter { it in offered }
     val groups = listOf(
         R.string.settings_add_group_media_servers to of(com.ambient.tv.ui.common.MediaSystem.PLEX,
@@ -2094,3 +2266,8 @@ private fun settingsAreaSummary(area: SettingsArea, state: SettingsUiState,
         .ifBlank { pages.filter { it != SettingsCategory.ADVANCED && it != SettingsCategory.TRANSFER }.take(3).map { stringResource(it.titleRes) }.joinToString(" · ") }
         .ifBlank { null }
 }
+
+/** Sources whose page head carries a reconnect action (see the source head in [SettingsHub]). */
+private val SOURCE_HEAD_RECONNECT = setOf(
+    SettingsCategory.PLEX, SettingsCategory.JELLYFIN, SettingsCategory.EMBY, SettingsCategory.TVHEADEND,
+)

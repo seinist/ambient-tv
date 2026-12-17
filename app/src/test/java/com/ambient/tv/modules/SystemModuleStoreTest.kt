@@ -299,6 +299,17 @@ class SystemModuleStoreTest {
         assertNull(manager.latestCatalog(module, sequenceOf(older, newer, incompatible)))
     }
 
+    @Test fun updateCheckReportsTheSelectedBuildWithoutInstalling() {
+        val manager = store()
+        val older = catalog(3)
+        val newer = catalog(7)
+        val found = manager.latestBuild(module, sequenceOf(older, newer, catalog(9, hostApi = 2)))
+        assertSame(newer, found?.first)
+        org.junit.Assert.assertEquals(7L, found?.second?.version)
+        // Discovery alone selects nothing.
+        assertNull(manager.selectedMetadata(module))
+    }
+
     @Test fun latestDiscoveryRejectsConflictingOrUnauthenticatedCatalogsEvenAfterMatch() {
         val manager = store()
         val newest = catalog(7)

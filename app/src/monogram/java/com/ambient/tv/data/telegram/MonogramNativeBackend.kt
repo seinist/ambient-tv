@@ -1,6 +1,5 @@
 package com.ambient.tv.data.telegram
 
-import com.ambient.tv.R
 import android.content.Context
 import android.util.Base64
 import com.ambient.tv.data.local.TokenStore
@@ -110,7 +109,9 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private val inlinePreviewIndex = PreviewFileIndex(cache, 500, 32L * 1024 * 1024) {
         it.name.startsWith("thumb-") || it.name.startsWith("channel-")
     }
-    private val sharpPreviewIndex = PreviewFileIndex(File(cache, "previews"), 500, 64L * 1024 * 1024) {
+    // A card image is downloaded once and kept: a few rows of 640-class previews already
+    // exceeded 500 files, and every evicted one was a new getFile (FLOOD_WAIT budget) later.
+    private val sharpPreviewIndex = PreviewFileIndex(File(cache, "previews"), 2_000, 192L * 1024 * 1024) {
         it.name.endsWith(".img") && !it.name.startsWith("pending-")
     }
     // Full photographs are much larger than thumbnails; independent storage budget.
@@ -123,7 +124,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private val displayAliases = LinkedHashMap<String, File>(128, .75f, true)
     private val measuredWindows = java.util.concurrent.atomic.AtomicInteger()
     private fun recordRead(path: String, data: List<ByteArray>, started: Long): List<ByteArray> {
-        if (com.ambient.tv.BuildConfig.MONOGRAM_PERF_COUNTERS) {
+        if (MonogramHostBindings.perfCounters) {
             val micros = (System.nanoTime() - started).coerceAtLeast(0L) / 1_000L
             // No chat/message/file identity or payload ever enters diagnostics.
             android.util.Log.i("MonogramPerf", "media-read path=$path bytes=${data.sumOf { it.size }} us=$micros")
@@ -132,17 +133,17 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     }
 
     private fun recordNativeWindow() {
-        if (!com.ambient.tv.BuildConfig.MONOGRAM_PGO_GENERATE && !com.ambient.tv.BuildConfig.MONOGRAM_PERF_COUNTERS) return
+        if (!MonogramHostBindings.pgoGenerate && !MonogramHostBindings.perfCounters) return
         if (measuredWindows.incrementAndGet() % 16 != 0) return
-        if (com.ambient.tv.BuildConfig.MONOGRAM_PGO_GENERATE) {
+        if (MonogramHostBindings.pgoGenerate) {
             val result = runCatching {
                 val status = AmbientMonogramJni.flushPgoProfile(File(app.filesDir, "monogram-pgo.profraw").absolutePath)
-                if (status == 0) File(app.filesDir, "monogram-pgo.stamp").writeText(com.ambient.tv.BuildConfig.MONOGRAM_PGO_STAMP)
+                if (status == 0) File(app.filesDir, "monogram-pgo.stamp").writeText(MonogramHostBindings.pgoStamp)
                 status
             }
             android.util.Log.i("MonogramPerf", "PGO profile flush: ${result.getOrNull() ?: "unavailable"}")
         }
-        if (com.ambient.tv.BuildConfig.MONOGRAM_PERF_COUNTERS) {
+        if (MonogramHostBindings.perfCounters) {
             runCatching { uniffi.monogram_mtproto.perfSnapshot(true) }.getOrNull()?.let {
                 android.util.Log.d("MonogramPerf", it)
             }
@@ -387,7 +388,8 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     private fun applyUpdates(events: List<UpdateEventDto>): ContentChanges? {
         if (events.isEmpty()) return null
         val touched = HashSet<Long>()
-        var everything = false
+        // Nothing a channel can report invalidates every post (see MessagesDeleted below).
+        val everything = false
         val changedMessages = HashSet<Pair<Long, Int>>()
         val latest = HashMap<Long, Pair<Long, Int>>()
         for (event in events) {
@@ -406,10 +408,15 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                     touched += event.chatId
                     changedMessages += event.chatId to event.messageId
                 }
+                // Without a chat id Telegram reports deletions in private chats and basic
+                // groups only; channels always name themselves. Monogram shows channel posts
+                // only, so such a deletion changes nothing here. Treating it as "everything"
+                // deleted every card image and chunk and reloaded every channel history
+                // whenever someone deleted a message in any private chat.
                 is UpdateEventDto.MessagesDeleted -> event.chatId?.let { chat ->
                     touched += chat
                     event.messageIds.forEach { changedMessages += chat to it }
-                } ?: run { everything = true }
+                }
                 else -> Unit
             }
         }
@@ -591,7 +598,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
             val current = mutex.withLock {
                 if (handle == 0L) {
                     val (id, hash) = checkNotNull(tokenStore.monogramCredentials()) {
-                        app.getString(R.string.monogram_api_required)
+                        MonogramHostBindings.error(app, "api_required")
                     }
                     // Telegram's session list names the app by the API ID's registered title;
                     // device and version are ours to report, so the session reads "Ambient TV".
@@ -601,13 +608,13 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                             deviceModel = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
                                 .filter(String::isNotBlank).distinct().joinToString(" ").ifBlank { "Android TV" },
                             systemVersion = "Android ${android.os.Build.VERSION.RELEASE}",
-                            appVersion = "Ambient TV ${com.ambient.tv.BuildConfig.VERSION_NAME}",
+                            appVersion = "Ambient TV ${MonogramHostBindings.versionName}",
                             systemLangCode = lang,
                             langPack = "android",
                             langCode = lang,
                         )
                     }
-                    handle = native.createClient(id, hash, session.absolutePath)
+                    handle = createClientRecoveringSession(id, hash)
                     native.setDownloadChunkKib(512)
                     // Measured on a phone: with upstream's pipelined parts (several getFile parts
                     // in flight) a ~15 KiB card preview took 6-17 s, in steps of the native 5 s
@@ -615,11 +622,11 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                     // Patched profiles keep thumbnails and individual ranges at one part.
                     // Only known large full-file downloads may use a wider native pipeline.
                     uniffi.monogram_mtproto.setAmbientMediaMode(true)
-                    if (com.ambient.tv.BuildConfig.MONOGRAM_PERF_COUNTERS) {
+                    if (MonogramHostBindings.perfCounters) {
                         uniffi.monogram_mtproto.perfSetEnabled(true)
                         android.util.Log.i("MonogramPerf", "CPU features: ${uniffi.monogram_mtproto.ambientCpuFeatures()}")
                     }
-                    uniffi.monogram_mtproto.setAmbientCdnRanges(com.ambient.tv.BuildConfig.MONOGRAM_CDN_RANGES)
+                    uniffi.monogram_mtproto.setAmbientCdnRanges(MonogramHostBindings.cdnRanges)
                     refreshNativePipelineLocked(force = true)
                     connected = false
                 }
@@ -636,11 +643,60 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
             try { action(current) } finally { handleUse.readLock().unlock() }
         }
 
+    /**
+     * Upstream refuses to open a session whose Keystore wrapping key is gone (for example after the
+     * Keystore was reset while the app data stayed): every call then failed with "session key
+     * unavailable" and sign-in could never start again. Without that key the stored session can
+     * never be decrypted, so only in exactly that case are its files removed for a fresh sign-in.
+     * Any other failure is logged with the session state and passed on unchanged.
+     */
+    private fun createClientRecoveringSession(id: Int, hash: String): Long {
+        try {
+            return native.createClient(id, hash, session.absolutePath)
+        } catch (failure: Exception) {
+            val state = sessionKeyState()
+            android.util.Log.w(LOG_TAG, "createClient failed: ${failure.javaClass.simpleName}: ${failure.message} ($state)")
+            if (!state.unrecoverable) throw failure
+            android.util.Log.w(LOG_TAG, "Stored session can no longer be decrypted; removed for a new sign-in")
+            listOf(session, File("${session.path}.key"), File("${session.path}.key.bak"),
+                File("${session.path}.key.new"), accountIdFile).forEach { it.delete() }
+            // A later sign-in is a different account as far as the caches are concerned.
+            accountId = null
+            return native.createClient(id, hash, session.absolutePath)
+        }
+    }
+
+    private class SessionKeyState(val sessionBytes: Long, val encryptedSession: Boolean,
+        val wrappedKey: Boolean, val keystoreKey: Boolean?) {
+        /** Exactly the states in which upstream's SessionKeyStore refuses to create a new key. */
+        val unrecoverable: Boolean get() = keystoreKey == false && (wrappedKey || encryptedSession)
+        override fun toString() = "session=${sessionBytes}B encrypted=$encryptedSession " +
+            "wrappedKey=$wrappedKey keystoreKey=${keystoreKey ?: "unknown"}"
+    }
+
+    /** Mirrors upstream SessionKeyStore: aliases are derived from the canonical session path. */
+    private fun sessionKeyState(): SessionKeyState {
+        val path = session.canonicalPath
+        val keystoreKey = runCatching {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(path.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            SESSION_KEY_ALIAS_PREFIXES.any { store.containsAlias(it + digest) }
+        }.getOrNull()
+        val head = runCatching {
+            if (!session.isFile) ByteArray(0)
+            else session.inputStream().use { input -> ByteArray(32).let { it.copyOf(maxOf(0, input.read(it))) } }
+        }.getOrDefault(ByteArray(0))
+        val encrypted = SESSION_MAGICS.any { magic -> head.size >= magic.size && magic.indices.all { head[it] == magic[it] } }
+        val wrapped = File("$path.key").exists() || File("$path.key.bak").exists()
+        return SessionKeyState(if (session.isFile) session.length() else 0L, encrypted, wrapped, keystoreKey)
+    }
+
     /** Application credentials changed while logged out: never reuse the old MTProto handle. */
     override suspend fun resetForCredentials() = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (handle != 0L) {
-                check(!native.isAuthorized(handle)) { app.getString(R.string.monogram_error_signout_first) }
+                check(!native.isAuthorized(handle)) { MonogramHostBindings.error(app, "signout_first") }
             }
             wipeLocalLocked()
         }
@@ -759,7 +815,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
 
     override suspend fun sendPhoneCode(phone: String): MonogramLoginState =
         nativeCall(connect = false) { h ->
-            require(phone.startsWith("+") && phone.length in 7..19) { app.getString(R.string.monogram_error_phone) }
+            require(phone.startsWith("+") && phone.length in 7..19) { MonogramHostBindings.error(app, "phone") }
             val sent = native.sendAuthCode(h, phone)
             this.phone = sent.phone
             codeHash = sent.phoneCodeHash
@@ -768,8 +824,8 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
 
     override suspend fun resendPhoneCode(): MonogramLoginState =
         nativeCall(connect = false) { h ->
-            val previous = checkNotNull(phone) { app.getString(R.string.monogram_error_code_first) }
-            val hash = checkNotNull(codeHash) { app.getString(R.string.monogram_error_code_first) }
+            val previous = checkNotNull(phone) { MonogramHostBindings.error(app, "code_first") }
+            val hash = checkNotNull(codeHash) { MonogramHostBindings.error(app, "code_first") }
             val sent = native.resendAuthCode(h, previous, hash)
             phone = sent.phone
             codeHash = sent.phoneCodeHash
@@ -819,7 +875,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
     }
 
     private fun requireAuthorized(h: Long) {
-        check(native.isAuthorized(h)) { app.getString(R.string.monogram_error_not_authorized) }
+        check(native.isAuthorized(h)) { MonogramHostBindings.error(app, "not_authorized") }
     }
 
     private fun knownChannels(h: Long, count: Int): List<ChatDto> =
@@ -1308,7 +1364,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
         cachedPhotoFile(chatId, messageId) ?: cancellableMediaRequest(TelegramTransferPriority(true)) { request ->
             nativeCall { h ->
                 requireAuthorized(h)
-                check(chatId !in leftChannels) { app.getString(R.string.monogram_error_channel_left) }
+                check(chatId !in leftChannels) { MonogramHostBindings.error(app, "channel_left") }
                 val dir = File(cache, "photos").apply { mkdirs() }.canonicalFile
                 val output = File(dir, "$chatId-$messageId.media")
                 val generation = cacheGeneration
@@ -1567,7 +1623,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
 
     private suspend fun loadMediaWindow(chatId: Long, messageId: Int, offset: Long, lengths: List<Int?>,
         nativeMediaKey: String?, priority: TelegramTransferPriority): List<ByteArray> {
-        val started = if (com.ambient.tv.BuildConfig.MONOGRAM_PERF_COUNTERS) System.nanoTime() else 0L
+        val started = if (MonogramHostBindings.perfCounters) System.nanoTime() else 0L
         noteInteractiveActivity()
         require(offset >= 0L && offset % TELEGRAM_MEDIA_PART_BYTES == 0L)
         require(lengths.size in 1..2 && lengths.all { it == null || it in 1..TELEGRAM_MEDIA_PART_BYTES })
@@ -1580,7 +1636,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
         fun verifyGeneration() {
             check(accountId == currentIdentity && cacheGeneration == generation && chatId !in leftChannels &&
                 revision == mediaRevision(chatId, messageId)) {
-                app.getString(R.string.monogram_error_account_changed)
+                MonogramHostBindings.error(app, "account_changed")
             }
         }
         // The parent was canonicalized at initialization; all children are private, fixed names.
@@ -1775,6 +1831,14 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
         const val GLOBAL_CATEGORY_PAGE = 50
         const val GLOBAL_CATEGORY_ROUNDS = 3
         /** Native dispatch classes (ffi.rs set_dispatch_class). */
+        const val LOG_TAG = "Monogram"
+        /** Upstream SessionKeyStore's Keystore aliases and encrypted-session headers. */
+        val SESSION_KEY_ALIAS_PREFIXES = listOf("monogram.session.", "monore.session.")
+        val SESSION_MAGICS = listOf(
+            byteArrayOf(0xC3.toByte(), 0xA7.toByte(), 0x5E, 0x01),
+            "MONOGRAM_SESSION\u0001".toByteArray(Charsets.US_ASCII),
+            "MONORE_SESSION\u0001".toByteArray(Charsets.US_ASCII),
+        )
         const val DISPATCH_READ = 0
         const val DISPATCH_BACKGROUND = 3
         const val DISPATCH_VISIBLE = 6

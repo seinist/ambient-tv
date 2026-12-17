@@ -60,7 +60,7 @@ class GameSession(
     val autoState: ByteArray?,
     /** Initial signed shader is verified during the existing IO preparation, not Compose. */
     val initialPackSelection: String? = null,
-    val initialPackConfig: com.swordfish.libretrodroid.ShaderConfig.Custom? = null,
+    val initialPackConfig: com.ambient.tv.games.RetroShaderConfig.Custom? = null,
     val coreSource: GameCoreSource = GameCoreSource.AUTO,
     val initialPackDigest: String? = null,
 )
@@ -224,6 +224,11 @@ class GamePlayerViewModel @Inject constructor(
             prepared?.close()
             prepared = null
             directFailed = false
+            if (!withContext(Dispatchers.IO) { LibretroFrontendAvailability.probe() }) {
+                progress.close()
+                publishLaunchState(GameUiState.Failed(GameFailure.START))
+                return@operation
+            }
             // A restart may re-stage the same ROM; wait for its native reader to close first.
             try {
                 kotlinx.coroutines.runInterruptible(Dispatchers.IO) { gameNativeSessions.awaitClosed() }

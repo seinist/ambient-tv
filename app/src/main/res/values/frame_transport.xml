@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU surface initialized; frame transport is managed by the player.</string>
     <string name="frame_transport_media3_auto">Media3: automatic surface transport; no manual copy-back switch.</string>
     <string name="frame_transport_gpu_denoise">Denoise · GPU / CPU fallback</string>
-    <string name="frame_transport_rgb_chroma_idle">The picture arrives as RGB on this route: chroma scaling and chroma filters have no effect, luma filters run directly on the GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Picture arrives as RGB: chroma scaling and chroma filters have no effect.</string>
 </resources>

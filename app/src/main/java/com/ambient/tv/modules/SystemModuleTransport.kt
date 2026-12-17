@@ -42,12 +42,31 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
         return catalog?.let { installCatalog(store, module, it, profile, validateCandidate, compatible) }
     }
 
+    /** Newest compatible signed build of [module] among [tags], without downloading a payload. */
+    fun latestBuild(
+        store: SystemModuleStore,
+        module: SystemModule,
+        tags: List<String>,
+        profile: String = "baseline",
+        compatible: (SystemModuleBuild) -> Boolean = { true },
+    ): SystemModuleBuild? = store.latestBuild(module,
+        tags.asSequence().filter { holds(it, module) }.map(::readCatalog), profile, compatible)?.second
+
+    /** Every module release tag, from one bounded listing shared by all modules of an update check. */
+    fun allReleaseTags(): List<String> = releaseTagsMatching { true }
+
+    // One engine release holds several engines: an update check over all of them reads its catalog once.
+    private val catalogs = HashMap<String, SystemModuleStore.SignedCatalog>()
+
     private fun readCatalog(tag: String): SystemModuleStore.SignedCatalog {
         require(Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}").matches(tag))
+        synchronized(catalogs) { catalogs[tag] }?.let { return it }
         transfer.check()
         val manifest = readMetadata(releaseUrl(tag, "manifest.json"), SystemModuleChannel.MAX_MANIFEST_BYTES)
         val signature = readMetadata(releaseUrl(tag, "manifest.json.sig"), 256)
-        return SystemModuleStore.SignedCatalog(tag, manifest, signature)
+        return SystemModuleStore.SignedCatalog(tag, manifest, signature).also { catalog ->
+            synchronized(catalogs) { if (catalogs.size < MAX_CACHED_CATALOGS) catalogs[tag] = catalog }
+        }
     }
 
     private fun installCatalog(
@@ -73,7 +92,11 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
     }
 
     /** Lazy, bounded discovery. Every candidate must still be authenticated by install(). */
-    fun releaseTags(module: SystemModule): Sequence<String> = sequence {
+    fun releaseTags(module: SystemModule): Sequence<String> = releaseTagSequence { holds(it, module) }
+
+    private fun releaseTagsMatching(accept: (String) -> Boolean): List<String> = releaseTagSequence(accept).toList()
+
+    private fun releaseTagSequence(accept: (String) -> Boolean): Sequence<String> = sequence {
         val seen = mutableSetOf<String>()
         for (page in 1..10) {
             val url = HttpUrl.Builder().scheme("https").host("api.github.com")
@@ -104,7 +127,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
                 val item = releases.getJSONObject(i)
                 val tag = item.optString("tag_name")
                 if (!item.optBoolean("draft") && !item.optBoolean("prerelease") &&
-                    tag.startsWith("modules-${module.id}-") &&
+                    tag.startsWith("modules-") && accept(tag) &&
                     Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}").matches(tag) && seen.add(tag)) yield(tag)
             }
             if (releases.length() < 100) return@sequence
@@ -193,5 +216,13 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
             url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
                 url.host in setOf("github.com", "release-assets.githubusercontent.com",
                     "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+
+        private const val MAX_CACHED_CATALOGS = 64
+        /** "Ambient TV Engines – <date>": modules-<YYYYMMDD>-<run ID>, one signed catalog for several engines. */
+        private val ENGINE_RELEASE = Regex("modules-[0-9]{8}-[1-9][0-9]{0,17}")
+
+        /** Releases that may carry [module]: its own (modules-<id>-v<run>) and every engine release. */
+        internal fun holds(tag: String, module: SystemModule): Boolean =
+            tag.startsWith("modules-${module.id}-") || ENGINE_RELEASE.matches(tag)
     }
 }

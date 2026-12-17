@@ -2,6 +2,7 @@ package com.ambient.tv.x
 
 import com.ambient.tv.util.suspendResult
 import javax.inject.Inject
+import kotlinx.coroutines.async
 import javax.inject.Singleton
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -10,11 +11,14 @@ import kotlinx.serialization.json.putJsonArray
 
 /** What the X page offers. [operation] is the web client's call; a section whose call is unknown is not shown. */
 enum class XSection(val key: String, val operation: String) {
-    /** Posts of the accounts the user follows, newest first; falls back to a search when the timeline call is unknown. */
-    FOLLOWING("following", "HomeLatestTimeline"),
+    /** X's own recommendations, also from accounts the user does not follow (like SmartTube's start page). */
     FOR_YOU("for_you", "HomeTimeline"),
-    BOOKMARKS("bookmarks", "Bookmarks"),
-    LIKES("likes", "Likes"),
+    /** Posts of the accounts the user follows, newest first; falls back to a search when the timeline fails. */
+    FOLLOWING("following", "HomeLatestTimeline"),
+    /** Only the videos of the followed accounts (no photos, no GIFs), like Monogram's "Videos". */
+    VIDEOS("videos", "HomeLatestTimeline"),
+    /** The media of the accounts subscribed in the app (local, X knows nothing of it), newest first. */
+    SUBSCRIPTIONS("subscriptions", "SearchTimeline"),
     ACCOUNTS("accounts", "Following");
 
     companion object {
@@ -24,13 +28,14 @@ enum class XSection(val key: String, val operation: String) {
 
 /**
  * The X media library: timelines reduced to their videos, GIFs and photos. Read-only; nothing here likes,
- * follows, posts or marks anything on X. Posts seen in this session are kept in memory so the
+ * follows, posts or marks anything on X (subscriptions are local, [XSubscriptionStore]). Posts seen in this session are kept in memory so the
  * player can open a card without another request.
  */
 @Singleton
 class XRepository @Inject constructor(
     private val client: XClient,
     private val accounts: XAccountStore,
+    private val subscriptions: XSubscriptionStore,
 ) {
     private val posts = object : LinkedHashMap<String, XPost>(256, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, XPost>?) = size > MAX_CACHED_POSTS
@@ -46,9 +51,8 @@ class XRepository @Inject constructor(
     /** Sections this session can load, in display order. */
     suspend fun sections(): List<XSection> = XSection.entries.filter { section ->
         when (section) {
-            XSection.FOLLOWING, XSection.ACCOUNTS -> true
-            XSection.LIKES -> accounts.current()?.userId != null && client.hasOperation(section.operation)
-            else -> client.hasOperation(section.operation)
+            XSection.FOLLOWING, XSection.VIDEOS, XSection.SUBSCRIPTIONS, XSection.ACCOUNTS -> true
+            XSection.FOR_YOU -> client.hasOperation(section.operation)
         }
     }
 
@@ -57,7 +61,9 @@ class XRepository @Inject constructor(
      * pages are read until at least [MIN_CLIPS_PER_LOAD] clips are found.
      */
     suspend fun clips(section: XSection, cursor: String?): Result<XPage<XClip>> = suspendResult {
-        collectClips(cursor) { next -> timeline(section, next) }
+        if (section == XSection.SUBSCRIPTIONS) collectClips(cursor, load = ::subscriptionPosts)
+        else if (section == XSection.VIDEOS) collectClips(cursor, maxPages = MAX_VIDEO_PAGES_PER_LOAD, keep = ::isVideoClip) { next -> timeline(section, next) }
+        else collectClips(cursor) { next -> timeline(section, next) }
     }
 
     suspend fun userClips(screenName: String, cursor: String?): Result<XPage<XClip>> = suspendResult {
@@ -106,28 +112,38 @@ class XRepository @Inject constructor(
     }
 
     private suspend fun timeline(section: XSection, cursor: String?): XPage<XPost> {
-        if (section == XSection.FOLLOWING && !client.hasOperation(section.operation)) {
-            return searchPosts("filter:follows filter:media", cursor, product = "Latest")
+        val followed = section == XSection.FOLLOWING || section == XSection.VIDEOS
+        // The followed accounts' media through search, when the timeline call is unknown or refused.
+        val search: suspend () -> XPage<XPost> = {
+            searchPosts(if (section == XSection.VIDEOS) "filter:follows filter:native_video" else "filter:follows filter:media",
+                cursor?.takeIf { it.startsWith(SEARCH_CURSOR) }?.removePrefix(SEARCH_CURSOR), product = "Latest")
+                .let { page -> XPage(page.items, page.cursor?.let { SEARCH_CURSOR + it }) }
         }
+        if (followed && (cursor?.startsWith(SEARCH_CURSOR) == true || !client.hasOperation(section.operation))) return search()
         val variables: JsonObject = buildJsonObject {
             put("count", PAGE_SIZE)
             cursor?.let { put("cursor", it) }
             put("includePromotedContent", false)
-            when (section) {
-                XSection.FOLLOWING, XSection.FOR_YOU -> {
-                    put("latestControlAvailable", true)
-                    put("requestContext", "launch")
-                    putJsonArray("seenTweetIds") {}
-                }
-                XSection.LIKES -> {
-                    put("userId", accounts.current()?.userId ?: throw XSignedOut("X account id unknown"))
-                    put("withClientEventToken", false); put("withBirdwatchNotes", false); put("withVoice", true)
-                }
-                XSection.BOOKMARKS, XSection.ACCOUNTS -> Unit
-            }
+            put("latestControlAvailable", true)
+            put("requestContext", "launch")
+            putJsonArray("seenTweetIds") {}
+            // Following: X's chronological list, not its ranked one.
+            if (followed) put("enableRanking", false)
         }
-        return XParser.posts(client.graphql(section.operation, variables))
+        return try {
+            XParser.posts(client.graphql(section.operation, variables))
+        } catch (failure: java.io.IOException) {
+            // Session and rate limit are reported as they are; a refused timeline call is not the end.
+            if (!followed || cursor != null || failure is XSignedOut || failure is XRateLimited) throw failure
+            search()
+        } catch (failure: XClientChanged) {
+            if (!followed || cursor != null) throw failure
+            search()
+        }
     }
+
+    /** Videos only (no photos, no GIF loops). */
+    private fun isVideoClip(clip: XClip): Boolean = clip.media.kind == XMediaKind.VIDEO
 
     private suspend fun searchPosts(rawQuery: String, cursor: String?, product: String): XPage<XPost> =
         XParser.posts(client.graphql("SearchTimeline", buildJsonObject {
@@ -135,6 +151,41 @@ class XRepository @Inject constructor(
             cursor?.let { put("cursor", it) }
             put("withGrokTranslatedBio", false)
         }))
+
+    /**
+     * One page of the subscribed accounts' posts with media, newest first: an X search
+     * `(from:a OR from:b …) filter:media` (Latest) per group of [SUBSCRIPTION_GROUP] accounts, so a
+     * page costs one request per group instead of one per account. The cursor holds each group's
+     * own cursor; a changed subscription list starts over.
+     */
+    private suspend fun subscriptionPosts(cursor: String?): XPage<XPost> {
+        val groups = subscriptions.subscriptions.value.map { it.screenName }.chunked(SUBSCRIPTION_GROUP)
+        if (groups.isEmpty()) return XPage(emptyList(), null)
+        val cursors: List<String?> = cursor?.let(::decodeGroupCursors)?.takeIf { it.size == groups.size }
+            ?: if (cursor == null) List(groups.size) { null } else return XPage(emptyList(), null)
+        val pages = kotlinx.coroutines.coroutineScope {
+            groups.indices.map { index ->
+                async {
+                    val own = cursors[index]
+                    if (own == GROUP_DONE) null
+                    else searchPosts(groups[index].joinToString(" OR ", "(", ")") { "from:$it" } + " filter:media", own, product = "Latest")
+                }
+            }.map { it.await() }
+        }
+        val posts = pages.filterNotNull().flatMap { it.items }.distinctBy { it.id }.sortedByDescending { it.createdAtMs }
+        val next = pages.mapIndexed { index, page ->
+            if (page == null) GROUP_DONE else page.cursor?.takeIf { it != cursors[index] && page.items.isNotEmpty() } ?: GROUP_DONE
+        }
+        return XPage(posts, next.takeIf { list -> list.any { it != GROUP_DONE } }?.let(::encodeGroupCursors))
+    }
+
+    private fun encodeGroupCursors(cursors: List<String?>): String =
+        SUBSCRIPTION_CURSOR + kotlinx.serialization.json.JsonArray(cursors.map { kotlinx.serialization.json.JsonPrimitive(it) }).toString()
+
+    private fun decodeGroupCursors(raw: String): List<String?>? = runCatching {
+        (kotlinx.serialization.json.Json.parseToJsonElement(raw.removePrefix(SUBSCRIPTION_CURSOR)) as kotlinx.serialization.json.JsonArray)
+            .map { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+    }.getOrNull()?.takeIf { raw.startsWith(SUBSCRIPTION_CURSOR) }
 
     /** Whether the account shows sensitive media on X; read lazily, false when unknown. */
     private suspend fun showsSensitiveMedia(): Boolean {
@@ -146,7 +197,12 @@ class XRepository @Inject constructor(
         return shows
     }
 
-    private suspend fun collectClips(cursor: String?, load: suspend (String?) -> XPage<XPost>): XPage<XClip> {
+    private suspend fun collectClips(
+        cursor: String?,
+        maxPages: Int = MAX_PAGES_PER_LOAD,
+        keep: (XClip) -> Boolean = { true },
+        load: suspend (String?) -> XPage<XPost>,
+    ): XPage<XClip> {
         // Like x.com: media marked sensitive only shows when the account allows it.
         val showSensitive = showsSensitiveMedia()
         val clips = ArrayList<XClip>()
@@ -155,25 +211,33 @@ class XRepository @Inject constructor(
         do {
             val page = load(next)
             page.items.forEach(::remember)
-            clips += page.items.filter { showSensitive || !it.sensitive }.clips()
+            clips += page.items.filter { showSensitive || !it.sensitive }.clips().filter(keep)
             // A cursor that does not move would loop on the same page.
             next = page.cursor?.takeIf { it != next && page.items.isNotEmpty() }
             pages++
-        } while (next != null && clips.size < MIN_CLIPS_PER_LOAD && pages < MAX_PAGES_PER_LOAD)
+        } while (next != null && clips.size < MIN_CLIPS_PER_LOAD && pages < maxPages)
         return XPage(clips.distinctBy { it.key }, next)
     }
 
     private suspend fun userId(screenName: String): String {
         val handle = screenName.removePrefix("@").lowercase()
         synchronized(userIds) { userIds[handle] }?.let { return it }
+        return lookUpUser(handle).id
+    }
+
+    /** One account by handle (with whether the signed-in account follows it), for its page. */
+    suspend fun user(screenName: String): Result<XUser> = suspendResult { lookUpUser(screenName.removePrefix("@").lowercase()) }
+
+    private suspend fun lookUpUser(handle: String): XUser {
         val user = XParser.singleUser(client.graphql("UserByScreenName", buildJsonObject {
             put("screen_name", handle); put("withSafetyModeUserFields", true)
         })) ?: throw java.io.IOException("@$handle not found")
         synchronized(userIds) { userIds[handle] = user.id }
-        return user.id
+        return user
     }
 
     private fun remember(post: XPost) = synchronized(posts) { posts[post.id] = post }
+
 
     fun signOut() {
         accounts.clear()
@@ -185,9 +249,17 @@ class XRepository @Inject constructor(
     companion object {
         const val USER_PREFIX = "user:"
         const val SEARCH_PREFIX = "search:"
+        /** Accounts per subscription search; keeps the query well under X's length limit. */
+        private const val SUBSCRIPTION_GROUP = 15
+        private const val SUBSCRIPTION_CURSOR = "subs:"
+        private const val GROUP_DONE = "~"
         private const val PAGE_SIZE = 40
         private const val MIN_CLIPS_PER_LOAD = 12
         private const val MAX_PAGES_PER_LOAD = 3
+        /** Timelines carry few videos among photos and text: more pages until a screenful is found. */
+        private const val MAX_VIDEO_PAGES_PER_LOAD = 6
+        /** Marks a cursor of the search fallback, so the next page continues the search, not the timeline. */
+        private const val SEARCH_CURSOR = "fallback:"
         private const val MAX_CACHED_POSTS = 2000
     }
 }

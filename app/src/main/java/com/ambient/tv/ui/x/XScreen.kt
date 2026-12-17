@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,7 +50,9 @@ import com.ambient.tv.ui.common.MediaTile
 import com.ambient.tv.ui.common.MediaTileStyle
 import com.ambient.tv.ui.common.PageChipRow
 import com.ambient.tv.ui.common.PageHeader
+import com.ambient.tv.ui.common.SkeletonTile
 import com.ambient.tv.ui.common.SystemPageTitle
+import com.ambient.tv.ui.common.skeletonReveal
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvChip
 import com.ambient.tv.ui.common.TvLazyVerticalGrid
@@ -93,14 +96,19 @@ fun XScreen(
     val gridState = com.ambient.tv.ui.common.rememberBrowseGridState()
     // Like Monogram: Back from the player or a post returns to the card it came from.
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(listOf(sectionKey), restoreInitialTarget = true)
-    com.ambient.tv.ui.common.BrowseFocusHoldEntry(state.loading && state.items.isEmpty())
-    com.ambient.tv.ui.common.BrowseFocusInitialTarget(state.items.firstOrNull()?.ratingKey)
     // Touch and wheel scrolling page on as well, not only remote focus near the end.
     LaunchedEffect(gridState, sectionKey) {
         androidx.compose.runtime.snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last -> if (last >= 0 && last >= viewModel.state.value.items.size - 10) viewModel.loadMore() }
     }
     val accountsSection = state.section == XSection.ACCOUNTS
+    // Initial load, and the first frame of another section before open() switched the state:
+    // placeholder tiles in the grid's own shape (like Monogram and DLNA), never the last section's posts.
+    val stale = state.sectionKey != sectionKey
+    val pending = xGridPending(state, sectionKey)
+    val shownItems = if (stale) emptyList() else state.items
+    com.ambient.tv.ui.common.BrowseFocusHoldEntry(pending)
+    com.ambient.tv.ui.common.BrowseFocusInitialTarget(shownItems.firstOrNull()?.ratingKey)
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(start = screenGutter(), end = screenGutter(), bottom = screenGutter(),
@@ -116,6 +124,17 @@ fun XScreen(
                     iconOnly = true,
                     onClick = { onSelectSection(XSection.ACCOUNTS.key) },
                 )
+                // An account page: Subscribe (local), like SmartTube's channel page.
+                state.accountUser?.let { user ->
+                    val (subscribed, toggle) = rememberXSubscription(user)
+                    TvChip(
+                        text = stringResource(if (subscribed) R.string.youtube_subscribed else R.string.youtube_subscribe),
+                        selected = subscribed,
+                        icon = Icons.Filled.Subscriptions,
+                        iconOnly = true,
+                        onClick = toggle,
+                    )
+                }
                 TvChip(
                     text = stringResource(R.string.action_reload),
                     icon = Icons.Filled.Refresh,
@@ -123,13 +142,14 @@ fun XScreen(
                     loading = state.loading || state.loadingMore,
                     onClick = { viewModel.open(sectionKey, refresh = true) },
                 )
-                ViewOptionsChip(0, onClick = { showViewOptions = true })
                 TvChip(
                     text = stringResource(R.string.nav_settings),
                     icon = Icons.Filled.Settings,
                     iconOnly = true,
                     onClick = onOpenSettings,
                 )
+                // Like SmartTube and Monogram: the view options are the rightmost action.
+                ViewOptionsChip(0, onClick = { showViewOptions = true })
             },
         ) {
             SystemPageTitle(MediaSystem.X)
@@ -157,7 +177,7 @@ fun XScreen(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                state.problem != null && state.items.isEmpty() -> BrowseStatusPanel(
+                !pending && state.problem != null && shownItems.isEmpty() -> BrowseStatusPanel(
                     title = stringResource(when (state.problem) {
                         XProblem.SIGNED_OUT -> R.string.x_signed_out
                         XProblem.UNAVAILABLE -> R.string.x_section_unavailable
@@ -174,8 +194,10 @@ fun XScreen(
                     onAction = if (state.signedOut) onOpenSettings else ({ viewModel.open(sectionKey, refresh = true) }),
                     modifier = Modifier.fillMaxSize(),
                 )
-                !state.loading && state.items.isEmpty() -> BrowseStatusPanel(
+                !pending && !state.loading && shownItems.isEmpty() -> BrowseStatusPanel(
                     title = stringResource(R.string.x_empty),
+                    // Subscriptions start empty: say where to subscribe.
+                    body = if (state.section == XSection.SUBSCRIPTIONS) stringResource(R.string.x_subscriptions_empty) else null,
                     kind = BrowseStatusKind.EMPTY,
                     actionLabel = stringResource(R.string.action_reload),
                     onAction = { viewModel.open(sectionKey, refresh = true) },
@@ -184,26 +206,30 @@ fun XScreen(
                 else -> TvLazyVerticalGrid(
                     columns = if (accountsSection) deviceDensityGridCells(gridColumns, 150.dp, 8)
                         else deviceDensityGridCells(landscapeGridColumns(gridColumns), 260.dp, 4),
-                    modifier = Modifier.fillMaxSize().pageContentUp(chain).focusGroup(),
+                    modifier = Modifier.fillMaxSize().skeletonReveal(loading = pending).pageContentUp(chain).focusGroup(),
                     state = gridState,
                     contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
+                    userScrollEnabled = !pending,
                 ) {
-                    itemsIndexed(state.items, key = { _, item -> item.ratingKey }) { index, item ->
+                    if (pending) items(if (accountsSection) X_ACCOUNT_SKELETONS else X_POST_SKELETONS, contentType = { "skeleton" }) {
+                        SkeletonTile(style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE, fillCell = true)
+                    }
+                    itemsIndexed(shownItems, key = { _, item -> item.ratingKey }) { index, item ->
                         MediaTile(
                             item = item,
                             style = if (accountsSection) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE,
                             fillCell = true,
                             modifier = Modifier.browseFocusTarget(item.ratingKey),
-                            onFocused = { if (index >= state.items.size - 10) viewModel.loadMore() },
+                            onFocused = { if (index >= shownItems.size - 10) viewModel.loadMore() },
                             onClick = {
                                 if (accountsSection) onOpenAccount(item.ratingKey.substringAfter("user:"))
                                 else onOpenClip(item.ratingKey, state.items, state.sectionKey, state.cursor)
                             },
                         )
                     }
-                    if (state.pageFailed) item(key = "x-page-retry", span = { GridItemSpan(maxLineSpan) }) {
+                    if (state.pageFailed && !stale) item(key = "x-page-retry", span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             TvActionButton(text = stringResource(R.string.x_load_more), onClick = viewModel::loadMore)
                         }
@@ -250,3 +276,11 @@ fun XScreen(
     }
     }
 }
+
+/** Enough placeholder tiles to fill the screen at the densest grid; more are never laid out. */
+private const val X_POST_SKELETONS = 24
+private const val X_ACCOUNT_SKELETONS = 40
+
+/** Placeholder tiles instead of content: the first page is still loading, or the state is still another section's. */
+internal fun xGridPending(state: XBrowseState, sectionKey: String): Boolean =
+    state.sectionKey != sectionKey || (state.items.isEmpty() && state.loading && state.problem == null)

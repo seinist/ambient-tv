@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">Az Automatikus most közvetlenül fut, mert itt semmihez sem kell GPU: nincs felskálázó, szűrő, SVP vagy simítás. Ezekhez válaszd az OpenGL-t vagy a Vulkant.</string>
+    <string name="mpv_auto_direct_no_gpu">Az Automatikus a Közvetlent használja: semmi sem igényel GPU-t. Szűrőkhöz, felskálázókhoz, SVP-hez vagy simításhoz: OpenGL vagy Vulkan.</string>
     <string name="mpv_direct_no_gpu">Közvetlen kimenet: nincs felskálázó, szűrő, SVP vagy simítás. Ezekhez válaszd az OpenGL-t vagy a Vulkant.</string>
-    <string name="mpv_direct_no_gpu_width">A közvetlen kimenet az összes %1$s videóhoz mentett beállításokból ered: nincs felskálázó, szűrő, SVP vagy simítás. Válaszd ott az OpenGL-t vagy a Vulkant és mentsd, vagy töröld a beállításokat.</string>
+    <string name="mpv_direct_no_gpu_width">A Közvetlen a „Minden %1$s videó” profilból jön – szűrők, felskálázók, SVP és simítás nélkül.</string>
     <string name="width_profiles_active">Ennek a felbontásnak saját mentett beállításai vannak; ezek elsőbbséget élveznek az általánosakkal szemben.</string>
     <string name="width_profiles_audio_inherits">Az általános hangbeállításokat használja, amíg itt nem módosítasz valamit.</string>
     <string name="width_profiles_hint">Saját alapértékek egy felbontás összes videójához (könyvtár és web). Elsőbbséget élveznek az általános beállításokkal szemben; a következő indításkor lépnek életbe.</string>

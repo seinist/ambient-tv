@@ -395,6 +395,16 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            com.ambient.tv.modules.SystemModuleAvailability.states.collect { states ->
+                val available = states.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
+                if (_uiState.value.youtubeAvailable != available) {
+                    youtubeSettingsLoaded = false
+                    _uiState.update { it.copy(youtubeAvailable = available, youtubeAuthKnown = false,
+                        youtubeSignedIn = false) }
+                }
+            }
+        }
+        viewModelScope.launch {
             xAccounts.session.collect { session -> _uiState.update { it.copy(xSignedIn = session != null) } }
         }
         viewModelScope.launch {
@@ -507,7 +517,7 @@ class SettingsViewModel @Inject constructor(
         systemNames = appPreferences.systemNames,
         youtubeEnabled = appPreferences.youtubeEnabled,
         youtubeAvailable = smartTubeEngine.available,
-        spotifyEnabled = appPreferences.spotifyEnabled,
+        spotifyEnabled = appPreferences.spotifyRequestedEnabled,
         radioEnabled = appPreferences.radioEnabled,
         xEnabled = appPreferences.xEnabled,
         rommEnabled = appPreferences.rommEnabled,
@@ -2544,7 +2554,7 @@ class SettingsViewModel @Inject constructor(
             _uiState.update { it.copy(uiLanguageKey = key, languagePackDownload = null) }
             if (!needsPack) return
         }
-        if (tag == null || _uiState.value.languagePackDownload == tag) return
+        if (_uiState.value.languagePackDownload == tag) return
         languagePackJob?.cancel()
         _uiState.update { it.copy(languagePackDownload = tag) }
         val ticket = beginFeedback("settings:language-pack")
@@ -3252,7 +3262,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.filesEnabled = state.filesEnabled
         if (state.systemNames != baseline.systemNames) appPreferences.systemNames = state.systemNames
         appPreferences.youtubeEnabled = state.youtubeEnabled
-        appPreferences.spotifyEnabled = state.spotifyEnabled
+        if (com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered)
+            appPreferences.spotifyEnabled = state.spotifyEnabled
         appPreferences.radioEnabled = state.radioEnabled
         appPreferences.xEnabled = state.xEnabled
         appPreferences.telegramEnabled = state.telegramEnabled

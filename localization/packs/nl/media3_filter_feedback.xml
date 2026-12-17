@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="image_media3_source_dolby_vision">Beeldfilters zijn uitgeschakeld voor Dolby Vision om de native verwerking en dynamische metadata te behouden.</string>
-    <string name="image_media3_source_hdr">De huidige Media3-beeldfilters ondersteunen SDR. Ze blijven uit voor HDR-video.</string>
-    <string name="image_media3_source_protected">Dit videospoor is beveiligd met DRM. Beeldeffecten zijn niet beschikbaar.</string>
-    <string name="image_media3_source_unknown_color">Het SDR-kleurformaat kon niet worden vastgesteld. Beeldeffecten blijven uit.</string>
-    <string name="image_media3_source_waiting">Wachten op videospoorgegevens om beschikbare beeldeffecten te bepalen.</string>
-    <string name="image_media3_effects_failed">Beeldeffecten zijn na een fout uitgeschakeld. Je filterkeuzes blijven bewaard.</string>
-    <string name="image_media3_filter_budget_detail">%1$s wordt overgeslagen: %2$d × %3$d bij circa %4$s fps is te zwaar voor dit filter.</string>
-    <string name="image_media3_scaler_fallback">%1$s: voor deze video wordt %3$s in plaats van %2$s gebruikt. Je gekozen instelling blijft bewaard.</string>
-    <string name="image_media3_reconstruction_reduced">SSimSuperRes is inactief bij deze videobelasting. Je gekozen instelling blijft bewaard.</string>
+    <string name="image_media3_source_dolby_vision">Geen beeldfilters bij Dolby Vision.</string>
+    <string name="image_media3_source_hdr">Geen beeldfilters voor HDR-video.</string>
+    <string name="image_media3_source_protected">Beveiligde video (DRM) – geen beeldeffecten.</string>
+    <string name="image_media3_source_unknown_color">Kleurformaat onbekend – beeldeffecten uit.</string>
+    <string name="image_media3_source_waiting">Videospoor wordt herkend…</string>
+    <string name="image_media3_effects_failed">Beeldeffecten uitgeschakeld na een fout.</string>
+    <string name="image_media3_filter_too_heavy">%1$s: uit bij %2$s – te veel belasting.</string>
+    <string name="image_media3_scaler_fallback">%1$s: hier %3$s in plaats van %2$s.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes: uit voor deze video.</string>
     <string name="image_media3_antiring_reduced">Ringing verminderen: %1$d%% gekozen, %2$d%% toegepast met %3$s.</string>
-    <string name="image_media3_sigmoid_reduced">Sigmoïdaal opschalen is niet beschikbaar bij de huidige beeldverwerking. Je keuze blijft bewaard.</string>
-    <string name="image_media3_stage_not_applied">%1$s is inactief voor deze video. Je gekozen instelling blijft bewaard.</string>
+    <string name="image_media3_sigmoid_reduced">Sigmoid: hier niet beschikbaar.</string>
+    <string name="image_media3_stage_not_applied">%1$s: uit voor deze video.</string>
     <string name="image_media3_filter_named">%1$s · %2$s</string>
     <string name="image_media3_denoise">Ruisonderdrukking</string>
 </resources>

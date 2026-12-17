@@ -9,5 +9,4 @@
     <string name="player_quick_audio">المسار الصوتي</string>
     <string name="player_quick_change">تغيير سريع</string>
     <string name="player_quick_format">تنسيق الصورة</string>
-    <string name="player_section_origin">قيم هذا القسم: %1$s</string>
 </resources>

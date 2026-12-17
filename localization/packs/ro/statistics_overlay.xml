@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI acceptat</string>
     <string name="statistics_wsi_acquire">Achiziție WSI indisponibilă</string>
     <string name="statistics_wsi_rejected">WSI respins</string>
+    <string name="statistics_active_processing">Procesare activă</string>
+    <string name="statistics_graph_markers">Marcaje de modificare</string>
+    <string name="statistics_marker_off">%1$s oprit</string>
 </resources>

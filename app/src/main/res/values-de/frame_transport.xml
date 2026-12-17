@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: GPU-Oberfläche initialisiert; der Player steuert den Bildtransport.</string>
     <string name="frame_transport_media3_auto">Media3: automatischer Bildtransport; keine manuelle Copy-back-Auswahl.</string>
     <string name="frame_transport_gpu_denoise">Entrauschen · GPU / CPU-Fallback</string>
-    <string name="frame_transport_rgb_chroma_idle">Das Bild kommt auf diesem Weg als RGB an: Farbskalierung und Chroma-Filter wirken nicht, Helligkeitsfilter laufen direkt auf der GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Bild kommt als RGB: Farbskalierung und Chroma-Filter wirken nicht.</string>
 </resources>

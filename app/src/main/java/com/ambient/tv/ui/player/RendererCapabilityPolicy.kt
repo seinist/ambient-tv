@@ -3,11 +3,18 @@ package com.ambient.tv.ui.player
 private val supportedRendererKeys = setOf("auto", "media3", "vlc", "mpv")
 
 /** The same restrictions govern playback routing and explicit choices in the player panel. */
-internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean, val nativeDolbyVisionAllowed: Boolean = false, val compatibleDvBase: Boolean = false) {
+internal data class RendererAvailability(
+    val dolbyVision: Boolean,
+    val mpvAvailable: Boolean,
+    val nativeDolbyVisionAllowed: Boolean = false,
+    val compatibleDvBase: Boolean = false,
+    val vlcAvailable: Boolean = true,
+) {
     val disabledKeys: Set<String> = buildSet {
         if (dolbyVision && !nativeDolbyVisionAllowed) add("mpv")
         if (dolbyVision && (!nativeDolbyVisionAllowed || !compatibleDvBase)) add("vlc")
         if (!mpvAvailable) add("mpv")
+        if (!vlcAvailable) add("vlc")
     }
 
     fun canSelect(key: String): Boolean = key in supportedRendererKeys && key !in disabledKeys

@@ -45,4 +45,24 @@ class StatisticsFrameTickerTest {
         yield()
         assertEquals(0, waiting)
     }
+
+    @Test fun minimumIntervalSkipsFramesAndSleepsInBetween() = runBlocking {
+        var clock = 0L
+        val frames = Channel<Unit>()
+        val published = mutableListOf<Long>()
+        val sleeps = mutableListOf<Long>()
+        val ticker = StatisticsFrameTicker(this, { clock }, { frames.receive() }, { published += it },
+            minIntervalMs = 33L, sleep = { sleeps += it; clock += it })
+        val lease = ticker.acquire()
+        yield()
+        assertEquals(listOf(0L), published)
+        // The ticker slept most of the interval (33 - 8 ms slack) before waiting for a frame.
+        assertEquals(listOf(25L), sleeps)
+        clock = 26L // a frame 1 ms after the sleep: still inside the slack window, published
+        frames.send(Unit)
+        yield()
+        assertEquals(26L, published.last())
+        lease.close()
+        yield()
+    }
 }

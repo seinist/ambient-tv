@@ -58,6 +58,7 @@ import com.ambient.tv.ui.common.transparentSurfaceColors
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.theme.LocalUiTokens
 import com.ambient.tv.ui.theme.animatedFocusSurface
+import com.ambient.tv.util.runBestEffort
 
 /*
  * The settings shell: one visual language for the area rail, the overview, the source list and the
@@ -236,7 +237,7 @@ internal fun SettingsSegmentedTabs(labels: List<String>, selectedIndex: Int, mod
                     // The request below enters the tabs again; that second entry keeps its own target.
                     if (!redirect.active) {
                         redirect.active = true
-                        try { requesters.getOrNull(selectedIndex)?.let { runCatching { it.requestFocus() } } }
+                        try { requesters.getOrNull(selectedIndex)?.let { runBestEffort { it.requestFocus() } } }
                         finally { redirect.active = false }
                     }
                 }

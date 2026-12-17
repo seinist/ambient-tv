@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Takip edilenler</string>
     <string name="x_section_for_you">Sana özel</string>
-    <string name="x_section_bookmarks">Yer işaretleri</string>
-    <string name="x_section_likes">Beğeniler</string>
+    <string name="x_section_videos">Videolar</string>
     <string name="x_section_accounts">Hesaplar</string>
     <string name="x_unofficial_notice">Resmî olmayan istemci. Ambient TV, X’i x.com web sitesi gibi hesabınızın oturumuyla okur. X buna izin vermez; kullanılan hesap kısıtlanabilir veya askıya alınabilir. İkinci bir hesap önerilir. Ambient TV yalnızca okur: asla paylaşım yapmaz, beğenmez veya takip etmez.</string>
     <string name="settings_x_enable">X’i göster</string>
-    <string name="settings_x_enable_hint">Takip ettiğin hesaplardan, yer işaretlerinden ve beğenilerinden videolar ve GIF’ler</string>
+    <string name="settings_x_enable_hint">Sana özel akışından ve takip ettiğin hesaplardan videolar ve GIF’ler</string>
     <string name="settings_page_x_hint">Medya kitaplığı olarak X videoları</string>
     <string name="x_account">X hesabı</string>
     <string name="x_signed_in_as">%1$s olarak oturum açıldı</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">X bu listeyi şu anda burada sunmuyor.</string>
     <string name="x_empty">Burada henüz video yok</string>
     <string name="x_load_more">Daha fazla yükle</string>
-    <string name="setup_desc_x">X’ten videolar ve GIF’ler: takip edilenler, yer işaretleri, beğeniler ve hesaplar. Resmî değil, salt okunur.</string>
-    <string name="x_post_text">Gönderi</string>
+    <string name="setup_desc_x">X’ten videolar ve GIF’ler: sana özel, takip edilenler, videolar ve hesaplar. Resmî değil, salt okunur.</string>
     <string name="x_qr_sign_in">Telefonla oturum aç</string>
     <string name="x_sign_in_on_device">TV’de oturum aç</string>
     <string name="x_qr_title">Telefonla X’te oturum aç</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">TV’de oturum açıldı</string>
     <string name="x_media_selection_hint">Yalnızca X için geçerlidir.</string>
     <string name="x_search_videos">X\'teki gönderilerden videolar ve fotoğraflar</string>
+    <string name="x_subscriptions_empty">Hesaplara bir gönderi sayfasından, hesap sayfasından veya oynatıcıdan abone olun. Abonelikler bu uygulamada kalır; X\'te hiçbir şey değişmez.</string>
 </resources>

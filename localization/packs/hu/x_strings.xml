@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Követések</string>
     <string name="x_section_for_you">Neked</string>
-    <string name="x_section_bookmarks">Könyvjelzők</string>
-    <string name="x_section_likes">Kedvelések</string>
+    <string name="x_section_videos">Videók</string>
     <string name="x_section_accounts">Fiókok</string>
     <string name="x_unofficial_notice">Nem hivatalos kliens. Az Ambient TV a fiókod munkamenetével úgy olvassa az X-et, mint az x.com webhely. Az X ezt nem engedi; a használt fiókot korlátozhatják vagy felfüggeszthetik. Második fiók használata ajánlott. Az Ambient TV csak olvas: soha nem posztol, kedvel vagy követ.</string>
     <string name="settings_x_enable">X megjelenítése</string>
-    <string name="settings_x_enable_hint">Videók és GIF-ek a követett fiókokból, könyvjelzőkből és kedvelésekből</string>
+    <string name="settings_x_enable_hint">Videók és GIF-ek a Neked hírfolyamból és a követett fiókokból</string>
     <string name="settings_page_x_hint">X-videók médiatárként</string>
     <string name="x_account">X-fiók</string>
     <string name="x_signed_in_as">Bejelentkezve mint %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">Az X jelenleg nem kínálja itt ezt a listát.</string>
     <string name="x_empty">Itt még nincsenek videók</string>
     <string name="x_load_more">Továbbiak betöltése</string>
-    <string name="setup_desc_x">Videók és GIF-ek az X-ről: követések, könyvjelzők, kedvelések és fiókok. Nem hivatalos, csak olvasható.</string>
-    <string name="x_post_text">Bejegyzés</string>
+    <string name="setup_desc_x">Videók és GIF-ek az X-ről: neked, követések, videók és fiókok. Nem hivatalos, csak olvasható.</string>
     <string name="x_qr_sign_in">Bejelentkezés telefonnal</string>
     <string name="x_sign_in_on_device">Bejelentkezés a TV-n</string>
     <string name="x_qr_title">Bejelentkezés az X-be telefonnal</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Bejelentkezve a TV-n</string>
     <string name="x_media_selection_hint">Csak az X-re vonatkozik.</string>
     <string name="x_search_videos">Videók és fotók X-bejegyzésekből</string>
+    <string name="x_subscriptions_empty">Iratkozz fel fiókokra egy bejegyzés vagy fiók oldalán, illetve a lejátszóban. A feliratkozások ebben az alkalmazásban maradnak, az X-en semmi sem változik.</string>
 </resources>

@@ -89,12 +89,19 @@ class SettingsNavigationTest {
         assertEquals(
             listOf(MediaSystem.PLEX, MediaSystem.JELLYFIN, MediaSystem.EMBY, MediaSystem.MY_MEDIA, MediaSystem.DLNA, MediaSystem.ROMM, MediaSystem.MOONLIGHT, MediaSystem.TVHEADEND, MediaSystem.IPTV, MediaSystem.YOUTUBE, MediaSystem.TELEGRAM, MediaSystem.X, MediaSystem.SPOTIFY, MediaSystem.RADIO, MediaSystem.TRAILERS, MediaSystem.FILES)
                 // Monogram is only offered by builds that contain its native core.
-                .filter { it != MediaSystem.TELEGRAM || com.ambient.tv.BuildConfig.MONOGRAM_NATIVE }
-                // Spotify only in builds with SPOTIFY_NATIVE.
-                .filter { it != MediaSystem.SPOTIFY || com.ambient.tv.BuildConfig.SPOTIFY_ENABLED }
-                .filter { it != MediaSystem.MOONLIGHT || com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL },
+                .filter { it != MediaSystem.TELEGRAM || com.ambient.tv.modules.SystemModuleAvailability.monogramOffered }
+                // Native Spotify must have passed its actual runtime probe.
+                .filter { it != MediaSystem.SPOTIFY || com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered }
+                .filter { it != MediaSystem.YOUTUBE || com.ambient.tv.modules.SystemModuleAvailability.smartTubeOffered }
+                .filter { it != MediaSystem.MOONLIGHT || com.ambient.tv.moonlight.MoonlightFeature.setupAvailable }
+                // RomM plays through the LibretroDroid frontend.
+                .filter { it != MediaSystem.ROMM || com.ambient.tv.modules.SystemModuleAvailability.libretroOffered },
             MediaSystem.addOrder,
         )
+        // The add catalog keeps that order and adds only systems whose engine can be installed.
+        val catalog = MediaSystem.addCatalog
+        assertTrue(catalog.containsAll(MediaSystem.addOrder))
+        assertTrue((catalog - MediaSystem.addOrder.toSet()).all { com.ambient.tv.modules.SystemModuleRequirements.missingFor(it) != null })
     }
 
     @Test fun backFromAnAddedSystemReturnsToTheLogoCatalogThenTheArea() {
@@ -157,8 +164,8 @@ class SettingsNavigationTest {
 
     @Test fun directSettingsEntryBackReturnsStraightToSource() {
         SettingsCategory.entries.forEach { category ->
-            if ((category == SettingsCategory.TELEGRAM && !com.ambient.tv.BuildConfig.MONOGRAM_NATIVE) ||
-                (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.BuildConfig.MOONLIGHT_EXPERIMENTAL)) {
+            if ((category == SettingsCategory.TELEGRAM && !com.ambient.tv.modules.SystemModuleAvailability.monogramOffered) ||
+                (category == SettingsCategory.MOONLIGHT && !com.ambient.tv.moonlight.MoonlightFeature.setupAvailable)) {
                 assertNull(SettingsCategory.fromKey(category.name))
                 return@forEach
             }
@@ -340,7 +347,17 @@ class SettingsNavigationTest {
             youtubeSupportedFeedKeys = setOf("home"),
         )))
         assertFalse(homeRowSourceAddable(HomeRowDefinition.SYSTEM_SPOTIFY, "liked", empty.copy(spotifyEnabled = true)))
-        assertTrue(homeRowSourceAddable(HomeRowDefinition.SYSTEM_SPOTIFY, "liked", empty.copy(spotifyEnabled = true, spotifyWebAuthorized = true)))
+        val spotify = empty.copy(spotifyEnabled = true, spotifyWebAuthorized = true)
+        val modules = com.ambient.tv.modules.SystemModuleAvailability
+        val spotifyModule = com.ambient.tv.modules.SystemModule.SPOTIFY
+        modules.reportFailure(spotifyModule)
+        assertFalse(homeRowSourceAddable(HomeRowDefinition.SYSTEM_SPOTIFY, "liked", spotify))
+        try {
+            modules.reportProbe(spotifyModule, external = true, success = true)
+            assertTrue(homeRowSourceAddable(HomeRowDefinition.SYSTEM_SPOTIFY, "liked", spotify))
+        } finally {
+            modules.reportFailure(spotifyModule)
+        }
     }
     @Test fun refreshKeepsDraftAndAcceptsUneditedPlayerDefaults() {
         val baseline = SettingsUiState()
@@ -438,7 +455,7 @@ class SettingsNavigationTest {
     @Test
     fun addCatalogGroupsOfferEverySystemExactlyOnce() {
         val grouped = addSystemGroups().flatMap { it.second }
-        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addOrder.toSet(), grouped.toSet())
+        org.junit.Assert.assertEquals(com.ambient.tv.ui.common.MediaSystem.addCatalog.toSet(), grouped.toSet())
         org.junit.Assert.assertEquals(grouped.size, grouped.toSet().size)
         org.junit.Assert.assertTrue(addSystemGroups().all { it.second.isNotEmpty() || it.first != 0 })
     }

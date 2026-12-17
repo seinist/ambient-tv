@@ -6,6 +6,10 @@
 #       their SHA-256 (MPV_DEP_SHA256_<file>). download-deps.sh skips directories that exist.
 #   pin_mpv_deps.sh verify <buildscripts>
 #       Verify all cached archive receipts without downloading (standalone/offline builds).
+#   pin_mpv_deps.sh retain <buildscripts>
+#       Make sure every original source archive is kept in source-archives/ (corresponding
+#       source of a module release): downloads and checks only the missing ones, without
+#       touching the already built dependency trees. Used before ./build.sh full-release.
 #   pin_mpv_deps.sh pin <buildscripts>
 #       After download-deps.sh: moves the git dependencies it cloned from their default branch
 #       (mpv, libplacebo, dav1d, libass) and the freetype2 tag to the pinned commits
@@ -24,7 +28,7 @@ external_version() {
 }
 fail() { echo "pin_mpv_deps: $*" >&2; exit 4; }
 
-usage="usage: pin_mpv_deps.sh prefetch|verify|pin <mpv-android buildscripts dir>"
+usage="usage: pin_mpv_deps.sh prefetch|verify|retain|pin <mpv-android buildscripts dir>"
 MODE="${1:?$usage}"
 BUILDSCRIPTS="${2:?$usage}"
 DEPS="$BUILDSCRIPTS/deps"
@@ -36,6 +40,19 @@ fetch_tarball() (
   expected="$(external_version "MPV_DEP_SHA256_$file")" || fail "missing or duplicate SHA-256 pin for $file"
   [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || fail "missing or invalid SHA-256 pin for $file"
   target="$DEPS/$dir"
+  if [[ "$MODE" == retain ]]; then
+    local retained="$BUILDSCRIPTS/source-archives/$file"
+    if [[ -f "$retained" && ! -L "$retained" && "$(sha256sum "$retained" | cut -d ' ' -f1)" == "$expected" ]]; then
+      return 0
+    fi
+    mkdir -p "$BUILDSCRIPTS/source-archives"
+    echo "Fetching original source archive $file"
+    curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 "$url" -o "$retained.tmp"
+    actual="$(sha256sum "$retained.tmp" | cut -d ' ' -f1)"
+    if [[ "$actual" != "$expected" ]]; then rm -f -- "$retained.tmp"; fail "checksum mismatch for $file: expected $expected, got $actual"; fi
+    mv -f -- "$retained.tmp" "$retained"
+    return 0
+  fi
   if [[ -L "$target" || ( -e "$target" && ! -d "$target" ) ]]; then
     fail "invalid dependency directory: $target"
   fi
@@ -44,6 +61,14 @@ fetch_tarball() (
   # be refreshed once; a changed pin must never reuse the previous sources.
   if [[ -f "$target/.ambient-archive-sha256" && ! -L "$target/.ambient-archive-sha256" &&
         "$(<"$target/.ambient-archive-sha256")" == "$expected" ]]; then
+    # System-module releases ship the exact original archives as corresponding source.
+    if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+      local retained="$BUILDSCRIPTS/source-archives/$file"
+      [[ -f "$retained" && ! -L "$retained" ]] ||
+        fail "missing original source archive for existing $dir; rebuild from a fresh dependency checkout"
+      [[ "$(sha256sum "$retained" | cut -d ' ' -f1)" == "$expected" ]] ||
+        fail "retained source archive checksum mismatch: $file"
+    fi
     return 0
   fi
   [[ "$MODE" != verify ]] || fail "unverified cached archive for $dir; run prefetch first"
@@ -57,9 +82,14 @@ fetch_tarball() (
   trap 'exit 130' INT
   trap 'exit 143' TERM
   echo "Fetching $file"
-  curl -fsSL --retry 3 --connect-timeout 20 "$url" -o "$stage/archive"
+  curl -fsSL --retry 6 --retry-delay 5 --retry-all-errors --connect-timeout 20 "$url" -o "$stage/archive"
   actual="$(sha256sum "$stage/archive" | cut -d ' ' -f1)"
   [[ "$actual" == "$expected" ]] || fail "checksum mismatch for $file: expected $expected, got $actual"
+  if [[ "${MPV_RETAIN_SOURCE_ARCHIVES:-0}" == 1 ]]; then
+    mkdir -p "$BUILDSCRIPTS/source-archives"
+    cp -- "$stage/archive" "$BUILDSCRIPTS/source-archives/.$file.tmp"
+    mv -f -- "$BUILDSCRIPTS/source-archives/.$file.tmp" "$BUILDSCRIPTS/source-archives/$file"
+  fi
   # Verify and extract before moving any previous sources. The receipt is
   # published together with the complete new tree, never before extraction.
   mkdir "$stage/source"
@@ -113,7 +143,7 @@ pin() {
 }
 
 case "$MODE" in
-  prefetch|verify) prefetch ;;
+  prefetch|verify|retain) prefetch ;;
   pin) pin ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac

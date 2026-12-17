@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">有可用的着色器更新</string>
     <string name="games_vulkan_shader_pending">已选择 Vulkan Slang 着色器，但尚未确认任何经过滤镜处理的 SDR 帧。GLES 仍可使用。</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang 着色器：已在实际输出表面上呈现经过滤镜处理的 SDR 帧（实验性）。</string>
-    <string name="notice_game_updates_both">复古游戏核心（%1$s）和着色器包有可用更新</string>
-    <string name="notice_game_updates_cores">有可用的复古游戏核心更新：%1$s</string>
-    <string name="notice_game_updates_shaders">有可用的着色器包更新</string>
     <string name="game_settings_low_latency_display">电视游戏模式</string>
     <string name="game_settings_low_latency_display_hint">游戏时将电视切换到低延迟游戏模式（ALLM）。电视通常会关闭运动平滑和画质增强；切换时画面可能短暂变黑。</string>
     <string name="games_cores_loading">正在检查已加载的核心 …</string>

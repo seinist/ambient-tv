@@ -1047,12 +1047,12 @@
     <string name="settings_sleep_minutes_minus">− 5 分鐘</string>
     <string name="settings_sleep_minutes_plus">+ 5 分鐘</string>
     <string name="settings_sleep_presets">快速選擇</string>
-    <string name="image_sparsam_override">省電效能模式已啟用。未變更的預設值會以低負載執行（雙線性縮放、無去色帶）；你自行選擇的設定仍會套用。補幀保持關閉。</string>
+    <string name="image_sparsam_override">省電已開啟：預設值已簡化，無中間影格。你自己的選擇仍有效。</string>
     <string name="image_sparsam_switch_balanced">將播放效能設為「平衡」</string>
     <string name="image_sparsam_switch_maximum">將播放效能設為「最高」</string>
     <string name="image_strong">強</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">補幀（SVP）需要將播放效能設為「最高」，或在非低階裝置上設為「自動」。</string>
+    <string name="image_svp_needs_maximum">SVP 需要「最大效能」。</string>
     <string name="image_tonemap">HDR 色調對應</string>
     <string name="image_tonemap_auto">自動</string>
     <string name="image_tonemap_bt_2390">BT.2390（標準、平衡）</string>
@@ -1060,10 +1060,10 @@
     <string name="image_tonemap_hable">Hable（電影感對比）</string>
     <string name="image_tonemap_mobius">Möbius（保留中間調）</string>
     <string name="image_tonemap_reinhard">Reinhard（柔和、較亮）</string>
-    <string name="image_upscaler_not_needed_downscale">放大器：不需要。影片大於輸出解析度，會縮小顯示。</string>
+    <string name="image_upscaler_not_needed_downscale">無需放大——影片會被縮小。</string>
     <string name="image_upscaler_not_needed_native">放大器：不需要。影片在此輸出解析度下以 1:1 顯示。</string>
     <string name="image_vlc_cpu_hint">播放將重新開始。可能會卡頓。</string>
-    <string name="image_vlc_fallback">無法啟用軟體濾鏡。將在不使用濾鏡的情況下繼續播放。</string>
+    <string name="image_vlc_fallback">軟體濾鏡無法啟動——不使用濾鏡播放。</string>
     <string name="image_vlc_hardware">硬體 · 標準</string>
     <string name="image_vlc_scaler_hint">並非對所有影片都有效。</string>
     <string name="image_vlc_software">軟體濾鏡 · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">標準銳利化</string>
     <string name="image_sharpen_shader">著色器銳利化</string>
     <string name="image_sigmoid">Sigmoid 放大</string>
-    <string name="image_sparsam_auto_low_end">低效能模式已啟用（自動：偵測到此裝置為低階裝置）。未變更的預設值會以低負載執行（雙線性縮放、不去色帶）；你自行選擇的設定仍會套用。動態插補保持關閉。</string>
+    <string name="image_sparsam_auto_low_end">省電已開啟（低效能裝置）：預設值已簡化，無中間影格。你自己的選擇仍有效。</string>
     <string name="image_sparsam_locked_row">%1$s 維持為 %2$s。其他值會立即套用。</string>
     <string name="detail_more_with">更多 %1$s 的作品</string>
     <string name="detail_release_date">上映日期：%1$s</string>
@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">播放：%1$s</string>
     <string name="notice_ui_performance">介面：%1$s</string>
     <string name="notice_unreachable_reason">無法連線：%1$s</string>
+    <string name="notice_service_not_ready_reason">正在執行，但尚未就緒：%1$s</string>
     <string name="notification_display_changed">螢幕：%1$s</string>
     <string name="offline_badge">離線</string>
     <string name="offline_library_title">無法連線至 %1$s</string>

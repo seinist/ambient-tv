@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">Aggiornamento shader disponibile</string>
     <string name="games_vulkan_shader_pending">Shader Vulkan Slang selezionato, ma nessun fotogramma SDR filtrato è stato ancora confermato. GLES resta disponibile.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: un fotogramma SDR filtrato è stato presentato sulla superficie di uscita reale (sperimentale).</string>
-    <string name="notice_game_updates_both">Aggiornamenti disponibili per i core retro (%1$s) e il pacchetto shader</string>
-    <string name="notice_game_updates_cores">Aggiornamenti dei core retro disponibili: %1$s</string>
-    <string name="notice_game_updates_shaders">Aggiornamento del pacchetto shader disponibile</string>
     <string name="game_settings_low_latency_display">Modalità gioco del TV</string>
     <string name="game_settings_low_latency_display_hint">Passa il TV alla modalità gioco a bassa latenza (ALLM) mentre giochi. Di solito il TV disattiva la fluidificazione del movimento e i miglioramenti dell’immagine; l’immagine può oscurarsi brevemente durante il passaggio.</string>
     <string name="games_cores_loading">Controllo dei core caricati …</string>

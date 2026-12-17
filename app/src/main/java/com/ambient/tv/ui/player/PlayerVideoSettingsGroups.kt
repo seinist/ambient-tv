@@ -108,9 +108,9 @@ internal fun PlayerVideoSettingsGroups(
         is MpvPlaybackController -> playerPanelVideoVisibility("mpv", handle.supportsGpuFilters,
             handle.sdrImageProcessing, false, scale = scale, hdrInput = handle.hdrImageTransfer,
             hdrOutput = handle.uiHdrStandard() != null, hdrGpuPassthrough = handle.hdrPassthroughRunning,
-            globalSvp = videoImagePreferences(context).svpAvailable)
+            globalSvp = svpGloballyOffered(context))
         is VlcPlaybackController -> playerPanelVideoVisibility("vlc", false, false, false,
-            globalSvp = videoImagePreferences(context).svpAvailable,
+            globalSvp = svpGloballyOffered(context),
             vlcSoftware = handle.imageOptions.softwareProcessing,
             vlcSvp = com.ambient.tv.BuildConfig.VLC_SVP, scale = scale,
             hdrInput = LocalPlaybackMetadata.current?.handheldHdrStandard != null,
@@ -125,7 +125,7 @@ internal fun PlayerVideoSettingsGroups(
         mpv = handle is MpvPlaybackController)
     // SVP shows only where the active output can run it at all (MPV with GPU output, VLC with SVP),
     // like mpv picture smoothing; other reasons (performance mode, HDR, live state) stay visible.
-    val svpEntryVisible = handle != null && videoImagePreferences(context).svpAvailable && svpOutputCapable(handle)
+    val svpEntryVisible = handle != null && svpGloballyOffered(context) && svpOutputCapable(handle)
     val hdrFacts = com.ambient.tv.ui.settings.rememberHdrControlFacts(videoImagePreferences(context).uiHdrModeKey)
     val hasSdrToHdrControl = com.ambient.tv.ui.display.sdrToHdrPlaybackControlVisible(hdrFacts)
     // Only areas with something to choose: HDR hints alone do not keep "Output" in the list.
@@ -183,12 +183,12 @@ internal fun PlayerVideoSettingsGroups(
             PlayerSdrToHdrControl()
             SettingsSectionHeader(stringResource(R.string.image_category))
         }
-        val origins = rememberVideoSettingOrigins()
+        // Which saved profile the shown values come from, once for the panel (nothing for the default).
+        ActivePlaybackProfileBadge()
         available.forEach { (key, title) ->
             com.ambient.tv.ui.common.PlayerPanelEntry(
                 icon = videoSectionIcon(key),
                 title = stringResource(title),
-                origin = origins?.let { videoSettingOriginLabel(videoSectionOrigin(key, it), isLive) },
                 value = videoSectionSummary(key, handle, rendererKey, media3Processing?.options,
                     upscalerApplies = visible?.upscaler == true ||
                         (handle is MpvPlaybackController && handle.supportsGpuFilters),
@@ -201,10 +201,8 @@ internal fun PlayerVideoSettingsGroups(
     }
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalVideoPanelState provides videoState) {
         if (sectionPending) ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_panel_switching_hint))
-        // Inside an area: where its values come from (this video, season, series, width), as on the area list.
-        rememberVideoSettingOrigins()?.let { videoSettingOriginLabel(videoSectionOrigin(activeSection, it), isLive) }?.let { origin ->
-            ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(R.string.player_section_origin, origin))
-        }
+        // Inside an area: the same badge, for this area's values only.
+        ActivePlaybackProfileBadge(activeSection)
         if (activeSection !in setOf("motion", "output")) PlaybackScopeHint(playbackProfileScopeSummary())
         if (activeSection == "renderer" && showRenderer && onRendererSelected != null && rendererKey != null) {
             PlayerRendererSelector(rendererKey, onRendererSelected)
@@ -322,7 +320,7 @@ internal fun rememberPlaybackScaleRelation(): VideoScaleRelation {
 private fun rendererOptions(): List<Pair<String, String>> = buildList {
     add("auto" to stringResource(R.string.player_automatic))
     add("media3" to "Media3")
-    add("vlc" to "VLC")
+    if (com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable) add("vlc" to "VLC")
     if (MpvBackendAvailability.isAvailable) add("mpv" to "MPV")
 }
 
@@ -352,7 +350,7 @@ private fun MpvVideoGroups(
         hdrInput = controller.hdrImageTransfer,
         hdrOutput = controller.uiHdrStandard() != null,
         hdrGpuPassthrough = controller.hdrPassthroughRunning,
-        globalSvp = videoImagePreferences(LocalContext.current).svpAvailable,
+        globalSvp = svpGloballyOffered(LocalContext.current),
     ).sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals, mpv = true)
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
@@ -571,7 +569,7 @@ private fun VlcVideoGroups(
         hdrInput = LocalPlaybackMetadata.current?.handheldHdrStandard != null,
         vlcScalerApplies = !com.ambient.tv.ui.player.backend.vlcSurfaceBypassesSwscale(
             controller.usesAndroidSurfaceOutput, options.softwareProcessing),
-        globalSvp = videoImagePreferences(LocalContext.current).svpAvailable,
+        globalSvp = svpGloballyOffered(LocalContext.current),
     ).sparsam(LocalPerformanceProfile.current.gateExpensiveVideoVisuals)
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
@@ -753,6 +751,10 @@ internal fun mpvSmoothingTargetLabel(target: String): Int = when (target) {
 }
 
 /** The active renderer and output can run SVP at all (direct MPV output and Media3 cannot). */
+/** The user's SVP switch, and only while the SVP engine is installed (bundled or module). */
+internal fun svpGloballyOffered(context: android.content.Context): Boolean =
+    videoImagePreferences(context).svpAvailable && com.ambient.tv.modules.SystemModuleAvailability.svpOffered
+
 internal fun svpOutputCapable(handle: Any?): Boolean = when (handle) {
     is MpvPlaybackController -> handle.supportsGpuFilters
     is VlcPlaybackController -> com.ambient.tv.BuildConfig.VLC_SVP

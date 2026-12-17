@@ -468,9 +468,6 @@
     <string name="games_updates_shaders">Shader güncellemesi mevcut</string>
     <string name="games_vulkan_shader_pending">Vulkan Slang shader’ı seçildi ancak henüz filtrelenmiş bir SDR karesi doğrulanmadı. GLES kullanılabilir kalır.</string>
     <string name="games_vulkan_shader_presenting">Vulkan Slang shader’ı: filtrelenmiş bir SDR karesi gerçek çıkış yüzeyinde gösterildi (deneysel).</string>
-    <string name="notice_game_updates_both">Retro çekirdekler (%1$s) ve shader paketi için güncellemeler mevcut</string>
-    <string name="notice_game_updates_cores">Retro çekirdek güncellemeleri mevcut: %1$s</string>
-    <string name="notice_game_updates_shaders">Shader paketi güncellemesi mevcut</string>
     <string name="game_settings_low_latency_display">TV oyun modu</string>
     <string name="game_settings_low_latency_display_hint">Oynarken TV’yi düşük gecikmeli oyun moduna (ALLM) geçirir. TV genellikle hareket yumuşatmayı ve görüntü iyileştirmelerini kapatır; geçiş sırasında görüntü kısa süre kararabilir.</string>
     <string name="games_cores_loading">Yüklü çekirdekler denetleniyor …</string>

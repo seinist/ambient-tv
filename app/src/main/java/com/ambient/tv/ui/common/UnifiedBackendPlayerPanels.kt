@@ -5,6 +5,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
@@ -644,6 +651,7 @@ fun UnifiedBackendPlayerPanel(
                 playbackControls = {
                     if (!isLive && onSpeedChanged != null) {
                         PlayerDropUpSelector(
+                            icon = Icons.Filled.Speed,
                             label = stringResource(R.string.player_speed),
                             value = if (kotlin.math.abs(speed - 1f) < .01f) "1×" else "${speed}×",
                             options = listOf("0.5" to "0.5×", "0.75" to "0.75×", "1.0" to "1×", "1.25" to "1.25×", "1.5" to "1.5×", "2.0" to "2×"),
@@ -671,6 +679,7 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             if (panel == UnifiedPlayerPanel.AUDIO) PlayerDropUpSelector(
+                icon = Icons.Filled.Audiotrack,
                 label = stringResource(R.string.player_audio_track_title),
                 value = displayedAudioOptions.firstOrNull { it.first == selectedAudio }?.second ?: stringResource(R.string.player_default_track),
                 options = displayedAudioOptions,
@@ -711,6 +720,7 @@ fun UnifiedBackendPlayerPanel(
             if (isLive) ProbeTeletextSubtitlePages()
             val selection = checkNotNull(subtitleSelection)
             PlayerDropUpSelector(
+                icon = Icons.Filled.Subtitles,
                 label = stringResource(R.string.player_subtitles),
                 value = subtitleSummary,
                 options = selection.options,
@@ -901,6 +911,7 @@ private fun NativeSubtitleDelaySelector(target: com.ambient.tv.ui.player.Subtitl
     // where it cannot invalidate the subtitle search or the entire settings panel.
     com.ambient.tv.ui.player.BackgroundPlaybackSession.snapshot.collectAsState().value
     PlayerDropUpSelector(
+        icon = Icons.Filled.AvTimer,
         modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.subtitle_delay_hint)),
         label = stringResource(R.string.subtitle_delay),
         value = "${target.subtitleDelayMs} ms",
@@ -966,6 +977,7 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             onSelected = { change(it == "on") }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_next_up_panel_autoplay)))
     }
     PlayerDropUpSelector(
+        icon = Icons.Filled.PictureInPictureAlt,
         label = stringResource(R.string.next_up_panel_dialog),
         value = if (settings.overlayEnabled) on else off,
         options = listOf("on" to on, "off" to off),
@@ -975,6 +987,7 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
         val classic = stringResource(R.string.next_up_panel_style_classic)
         val minimal = stringResource(R.string.next_up_panel_style_minimal)
         PlayerDropUpSelector(
+            icon = Icons.Filled.Style,
             label = stringResource(R.string.next_up_panel_style),
             value = if (settings.minimalEnabled) minimal else classic,
             options = listOf("classic" to classic, "minimal" to minimal),
@@ -982,6 +995,7 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             onSelected = { nextUp.onSettingsChanged(settings.copy(minimalEnabled = it == "minimal")) }, modifier = androidx.compose.ui.Modifier.describesSetting(stringResource(R.string.about_next_up_panel_style)))
         val leadOptions = listOf(10, 20, 30, 60).map { it.toString() to stringResource(R.string.settings_next_up_seconds, it) }
         PlayerDropUpSelector(
+            icon = Icons.Filled.Timer,
             label = stringResource(R.string.settings_next_up_lead_time),
             value = stringResource(R.string.settings_next_up_seconds, settings.leadSeconds),
             options = leadOptions,
@@ -994,6 +1008,7 @@ private fun NextUpPanelSelectors(nextUp: com.ambient.tv.ui.player.NextUpControls
             it.toString() to if (it == 0) creditsOff else stringResource(R.string.settings_next_up_seconds, it)
         }
         PlayerDropUpSelector(
+            icon = Icons.Filled.HourglassBottom,
             label = stringResource(R.string.settings_next_up_credits_delay),
             value = delayOptions.firstOrNull { it.first == creditsDelay.toString() }?.second ?: creditsOff,
             options = delayOptions,

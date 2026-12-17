@@ -83,7 +83,11 @@ internal fun WidthProfileDialog(
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VlcNightProcessing.deviceSupported }
     }
     LaunchedEffect(Unit) { VideoAccelerationRuntime.refresh(context) }
-    val renderers = listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV")
+    // Missing optional engines are not offered (a stored choice still falls back to Media3).
+    val renderers = listOf("media3" to "Media3", "vlc" to "VLC", "mpv" to "MPV").filter { (key, _) ->
+        (key != "vlc" || com.ambient.tv.ui.player.backend.VlcBackendAvailability.isAvailable) &&
+            (key != "mpv" || com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable)
+    }
     AppDialog(onDismiss = onDismiss, title = stringResource(if (live) R.string.live_profiles_title else R.string.width_profiles_title),
         hint = stringResource(if (live) R.string.live_profiles_hint else R.string.width_profiles_hint), fillHeight = true, maxWidth = 920.dp,
         footer = {

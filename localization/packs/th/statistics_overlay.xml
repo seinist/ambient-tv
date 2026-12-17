@@ -96,4 +96,7 @@
     <string name="statistics_wsi_accepted">WSI ยอมรับ</string>
     <string name="statistics_wsi_acquire">WSI acquire ไม่พร้อม</string>
     <string name="statistics_wsi_rejected">WSI ปฏิเสธ</string>
+    <string name="statistics_active_processing">การประมวลผลที่ใช้งาน</string>
+    <string name="statistics_graph_markers">เครื่องหมายการเปลี่ยนแปลง</string>
+    <string name="statistics_marker_off">%1$s ปิด</string>
 </resources>

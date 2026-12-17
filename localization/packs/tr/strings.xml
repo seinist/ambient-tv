@@ -909,12 +909,12 @@
     <string name="settings_refresh_off">Kapalı</string>
     <string name="settings_refresh_seconds">%1$d sn</string>
     <string name="settings_remove_server">Sunucuyu kaldır</string>
-    <string name="image_sparsam_override">Düşük performans modu etkin. Değiştirilmemiş varsayılanlar hafif çalışır (bilinear ölçekleme, bantlaşma giderme yok); sizin seçtiğiniz her şey uygulanır. Hareket enterpolasyonu kapalı kalır.</string>
+    <string name="image_sparsam_override">Tasarruf açık: varsayılanlar basitleştirildi, ara kare yok. Kendi seçimlerin geçerli.</string>
     <string name="image_sparsam_switch_balanced">Oynatma performansını Dengeli olarak ayarla</string>
     <string name="image_sparsam_switch_maximum">Oynatma performansını Maksimum olarak ayarla</string>
     <string name="image_strong">Güçlü</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">Hareket enterpolasyonu (SVP), Maksimum oynatma performansı veya düşük donanımlı olmayan bir cihazda Otomatik gerektirir.</string>
+    <string name="image_svp_needs_maximum">SVP için “Maksimum performans” gerekir.</string>
     <string name="image_tonemap">HDR ton eşleme</string>
     <string name="image_tonemap_auto">Otomatik</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standart, dengeli)</string>
@@ -922,10 +922,10 @@
     <string name="image_tonemap_hable">Hable (sinematik kontrast)</string>
     <string name="image_tonemap_mobius">Möbius (ara tonları korur)</string>
     <string name="image_tonemap_reinhard">Reinhard (yumuşak, daha parlak)</string>
-    <string name="image_upscaler_not_needed_downscale">Büyütücü: gerekmiyor – video çıkıştan büyük ve küçültülüyor.</string>
+    <string name="image_upscaler_not_needed_downscale">Büyütme gerekmiyor – video küçültülüyor.</string>
     <string name="image_upscaler_not_needed_native">Büyütücü: gerekmiyor – video bu çıkış çözünürlüğünde 1:1 gösteriliyor.</string>
     <string name="image_vlc_cpu_hint">Oynatmayı yeniden başlatır. Takılma olabilir.</string>
-    <string name="image_vlc_fallback">Yazılım filtreleri etkinleştirilemedi. Oynatma onlarsız devam ediyor.</string>
+    <string name="image_vlc_fallback">Yazılım filtreleri başlamıyor – onlarsız oynatılıyor.</string>
     <string name="image_vlc_hardware">Donanım · standart</string>
     <string name="image_vlc_scaler_hint">Her videoda etkili değildir.</string>
     <string name="image_vlc_software">Yazılım filtreleri · SDR</string>
@@ -1465,7 +1465,7 @@
     <string name="image_sharpen_builtin">Standart keskinleştirme</string>
     <string name="image_sharpen_shader">Shader keskinleştirme</string>
     <string name="image_sigmoid">Sigmoid yukarı ölçekleme</string>
-    <string name="image_sparsam_auto_low_end">Düşük performans modu etkin (Otomatik: bu cihaz düşük donanımlı olarak algılandı). Değiştirilmemiş varsayılanlar hafif çalışır (bilineer ölçekleme, bantlaşma giderme yok); sizin seçtiğiniz her şey uygulanır. Ara kare hesaplama kapalı kalır.</string>
+    <string name="image_sparsam_auto_low_end">Tasarruf açık (zayıf cihaz): varsayılanlar basitleştirildi, ara kare yok. Kendi seçimlerin geçerli.</string>
     <string name="image_sparsam_locked_row">%1$s, %2$s değerinde kalır. Başka bir değer hemen uygulanır.</string>
     <string name="player_tools_bookmark_delete_all">Bu içeriğin tüm yer imlerini sil</string>
     <string name="player_tools_bookmark_jump">Yer imine atla</string>
@@ -2074,6 +2074,7 @@
     <string name="notice_playback_performance">Oynatma: %1$s</string>
     <string name="notice_ui_performance">Arayüz: %1$s</string>
     <string name="notice_unreachable_reason">Erişilemiyor: %1$s</string>
+    <string name="notice_service_not_ready_reason">Çalışıyor ancak henüz hazır değil: %1$s</string>
     <string name="notification_display_changed">Ekran: %1$s</string>
     <string name="offline_badge">Çevrimdışı</string>
     <string name="offline_library_title">%1$s erişilebilir değil</string>

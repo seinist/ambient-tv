@@ -468,13 +468,13 @@
     <string name="image_sharpen_builtin">Accentuare standard</string>
     <string name="image_sharpen_shader">Accentuare prin shader</string>
     <string name="image_sigmoid">Mărire sigmoidă</string>
-    <string name="image_sparsam_auto_low_end">Performanța redusă este activă (Automat: dispozitivul a fost detectat ca slab). Valorile implicite neatinse rulează economic (scalare biliniară, fără deband); ce alegi se aplică. Interpolarea mișcării rămâne oprită.</string>
+    <string name="image_sparsam_auto_low_end">Modul economic e activ (dispozitiv slab): valori implicite simplificate, fără cadre intermediare. Alegerile tale se aplică.</string>
     <string name="image_sparsam_locked_row">%1$s rămâne la %2$s. O altă valoare se aplică imediat.</string>
-    <string name="image_sparsam_override">Modul de performanță redusă este activ. Valorile implicite neatinse rulează economic (scalare biliniară, fără deband); ce alegi se aplică. Interpolarea mișcării rămâne oprită.</string>
+    <string name="image_sparsam_override">Modul economic e activ: valori implicite simplificate, fără cadre intermediare. Alegerile tale se aplică.</string>
     <string name="image_sparsam_switch_balanced">Setează performanța de redare la Echilibrat</string>
     <string name="image_sparsam_switch_maximum">Setează performanța de redare la Maxim</string>
     <string name="image_strong">Puternic</string>
-    <string name="image_svp_needs_maximum">Interpolarea mișcării (SVP) necesită performanță de redare Maximă sau Automat pe un dispozitiv care nu este slab.</string>
+    <string name="image_svp_needs_maximum">SVP necesită „Performanță maximă”.</string>
     <string name="image_tonemap">Adaptare HDR</string>
     <string name="image_tonemap_auto">Automat</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, echilibrat)</string>
@@ -482,10 +482,10 @@
     <string name="image_tonemap_hable">Hable (contrast cinematografic)</string>
     <string name="image_tonemap_mobius">Möbius (păstrează tonurile medii)</string>
     <string name="image_tonemap_reinhard">Reinhard (moale, mai luminos)</string>
-    <string name="image_upscaler_not_needed_downscale">Upscaler: nu este necesar – videoclipul este mai mare decât ieșirea și este micșorat.</string>
+    <string name="image_upscaler_not_needed_downscale">Nu e nevoie de mărire – videoclipul este micșorat.</string>
     <string name="image_upscaler_not_needed_native">Upscaler: nu este necesar – videoclipul este afișat 1:1 la această rezoluție de ieșire.</string>
     <string name="image_vlc_cpu_hint">Repornește redarea. Poate sacada.</string>
-    <string name="image_vlc_fallback">Filtrele software nu au putut fi activate. Redarea continuă fără ele.</string>
+    <string name="image_vlc_fallback">Filtrele software nu pornesc – redare fără ele.</string>
     <string name="image_vlc_hardware">Hardware · standard</string>
     <string name="image_vlc_scaler_hint">Nu este eficient pentru orice videoclip.</string>
     <string name="image_vlc_software">Filtre software · SDR</string>
@@ -789,6 +789,7 @@
     <string name="notice_playback_performance">Redare: %1$s</string>
     <string name="notice_ui_performance">Interfață: %1$s</string>
     <string name="notice_unreachable_reason">Inaccesibil: %1$s</string>
+    <string name="notice_service_not_ready_reason">Rulează, dar nu este încă pregătit: %1$s</string>
     <string name="notification_display_changed">Ecran: %1$s</string>
     <string name="offline_badge">Offline</string>
     <string name="offline_library_title">%1$s nu este accesibil</string>

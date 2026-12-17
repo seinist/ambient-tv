@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">ここではGPUを必要とする処理がないため、自動は現在ダイレクトで動作しています（アップスケーラー、フィルター、SVP、スムージングなし）。使用するにはOpenGLまたはVulkanを選択してください。</string>
+    <string name="mpv_auto_direct_no_gpu">自動はダイレクトを使用中：GPUが必要なものがありません。フィルター、アップスケーラー、SVP、スムージングにはOpenGLかVulkanを選んでください。</string>
     <string name="mpv_direct_no_gpu">ダイレクト出力：アップスケーラー、フィルター、SVP、スムージングなし。使用するにはOpenGLまたはVulkanを選択してください。</string>
-    <string name="mpv_direct_no_gpu_width">ダイレクト出力はすべての%1$s動画用の保存済み設定によるものです（アップスケーラー、フィルター、SVP、スムージングなし）。そこでOpenGLまたはVulkanを選んで保存するか、設定を削除してください。</string>
+    <string name="mpv_direct_no_gpu_width">ダイレクトはプロファイル「すべての%1$s動画」の設定です（フィルター、アップスケーラー、SVP、スムージングなし）</string>
     <string name="width_profiles_active">この解像度には独自の保存済み設定があり、全体の設定より優先されます。</string>
     <string name="width_profiles_audio_inherits">ここで変更するまでは全体のオーディオ設定を使用します。</string>
     <string name="width_profiles_hint">ある解像度のすべての動画（ライブラリとWeb）に専用の既定値を設定します。全体の設定より優先され、次回の開始時に適用されます。</string>

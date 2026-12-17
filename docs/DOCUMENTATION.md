@@ -413,7 +413,7 @@ Settings › Systems & accounts › **IPTV**: any number of M3U playlists (http/
 
 ### 4.11 Monogram (Telegram media)
 
-**Availability:** Monogram is included in regular release APKs but needs your own Telegram API credentials and activation. Developer/debug builds may omit it. This is GPL-3.0-only; see the [setup guide](../README.md#monogram-setup-telegram-media) and [technical integration notes](monogram-integration.md). Playback compatibility depends on the selected renderer, media format and device.
+**Availability:** Full releases ship Monogram. On Modular, install the Monogram system library first. Monogram needs your own Telegram API credentials and activation. Developer/debug builds may omit it. This is GPL-3.0-only; see the [setup guide](../README.md#monogram-setup-telegram-media) and [technical integration notes](monogram-integration.md). Playback compatibility depends on the selected renderer, media format and device.
 
 | Setting | Options / values | Default | Devices | Description |
 | --- | --- | --- | --- | --- |
@@ -476,6 +476,10 @@ Stream games from a PC running Sunshine (or a compatible host) with the built-in
 
 Controllers, keyboard and mouse are passed to the host. Technical notes: [MOONLIGHT_INTEGRATION.md](MOONLIGHT_INTEGRATION.md).
 
+### 4.14 X
+
+X shows videos, GIFs and photos from your account in read-only mode. Media can appear in Home rows and search. Before sign-in the app explains the unofficial access and possible account restrictions. See [setup and supported features](x-integration.md).
+
 ## 5. Devices & network
 
 ### 5.1 Phone & devices
@@ -530,7 +534,7 @@ On supported Android Auto hosts, Ambient TV is an **audio media browser** using 
 | Setting | Options / values | Default | Shown when / Description |
 | --- | --- | --- | --- |
 | Keep playing in the background on Back | On / Off | Off | On: Back leaves fullscreen and playback continues (Media3, MPV and VLC, including SmartTube, Monogram and Live TV; on phones audio keeps playing). Off: Back stops the video, livestreams included. Open player menus close first. |
-| Default player | Media3 · VLC · MPV | Media3 | Default player for Plex, Jellyfin, Emby and SmartTube. A stored "Automatic" (always Media3) reads as Media3. MPV is disabled when unavailable on the device (Media3 is then used). TVHeadend has its own choice. While the default is unchanged (Media3), SmartTube and Monogram use MPV when it is available; a player saved for a title or width, or VLC/MPV as the default, still wins. Trailers keep the default. |
+| Default player | Media3 · VLC · MPV | Media3 | Default player for video sources including Plex, Jellyfin, Emby, SmartTube and Monogram. Automatic starts with Media3. Saved title and resolution choices take precedence where supported. TVHeadend can override the global setting. |
 | Saved playback settings | Overview | — | Shows saved per-title and per-width audio/video presets. |
 | Live TV · Audio and video by width | Editor | — | Live-only presets per source width. |
 | Automatic display switching | Off · Always · On start / stop · On start | On start / stop | Shown when the display reports more than one mode. Between two items (next episode, autoplay, playlist, channel change) the display does not return to the menu mode: an equal mode stays, as does one that already shows the next item without judder (same resolution, 1× or allowed 2× its frame rate, e.g. 25 fps on 50 Hz); otherwise one direct switch. |
@@ -1032,7 +1036,7 @@ Under **App & data › Backup**:
 - **Export without credentials** (default): no Plex tokens, no TVHeadend password; file-source passwords only when exporting with credentials. Before saving, an optional passphrase can be set (entered twice, show/hide toggle); leave it empty for a plain JSON file as before
 - **Export with credentials:** only when needed; the file is encrypted with a passphrase (at least 8 characters, AES-256-GCM, PBKDF2) that import asks for. Without the passphrase the backup cannot be restored. Companion transfers stay TLS-protected.
 - Encrypted files are a small JSON envelope (`"format":"ambient-tv-encrypted-backup"`, version 1, PBKDF2-HMAC-SHA256 with 310 000 iterations, random 16-byte salt and 12-byte IV, AES-256-GCM). Import detects plain vs. encrypted files automatically and asks for the passphrase; a wrong passphrase or a damaged file shows an error and the dialog stays open for another try.
-- Import restores settings and server profiles (schema up to current **80**), including weather places, display switches and the separately selected radar/satellite providers
+- Import restores settings and server profiles (schema up to current **87**), including weather places, display switches and the separately selected radar/satellite providers
 - Monogram system status, six menu/TV chips, Home rows and views are included in ordinary backups; Telegram API ID/hash only in passphrase-encrypted **credentials** exports. Telegram login/2FA, native session and downloaded private media are never portable; sign in again on a new device.
 - IPTV playlists and the OpenSubtitles key and account are only part of backups **with credentials** (playlist addresses often carry the provider account); a backup without credentials leaves the device's own unchanged. Timeshift size, timeshift/direct-recording switches (since schema 59), reminder lead time and reminder automatic switching are backed up; scheduled reminders stay on the device.
 - File sources and WOL are backed up; **local folder permissions (SAF) are not portable** and must be granted again on a new device
@@ -1112,7 +1116,7 @@ Under **App & data › Diagnostics** (error log for release builds):
 ```
 
 Native engines are built for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.  
-Typical output under `dist/` (e.g. `ambient-tv-arm64-<version>.apk`, `ambient-tv-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-arm64-1.0.270-beta.apk`).
+Typical output under `dist/` (e.g. `ambient-tv-full-arm64-<version>.apk`, `ambient-tv-full-x86_64-<version>.apk`). Pre-release suffixes such as `beta`, `alpha` or `rc` keep the suffix and insert the build number before it (`ambient-tv-full-arm64-1.0.270-beta.apk`).
 
 Environment variables include: `SKIP_MPV_NATIVE=1`, `REBUILD_MPV=1`, `MPV_ANDROID_REF`, `ADB_DEVICE` for `*-adb` modes.
 
@@ -1129,6 +1133,8 @@ Unit tests live under `app/src/test/`. See [engineering validation](ENGINEERING_
 ---
 
 ### 14.5 Releases and versioning
+
+Full and Modular have separate APK filenames and update manifests. Install Modular libraries under **Settings → Systems → System libraries** and restart to load them. The network panel's **Updates** page gathers available package updates. See [APK updates](app-updates.md) and [system libraries](system-modules.md#updates-all-downloadable-parts).
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: it builds MPV natively via `build.sh`, the four signed release APKs (`arm64`, `armv7`, `x86`, `x86_64`) and the debug APKs (`…-debug.apk`), and attaches all of them plus `SHA256SUMS.txt` to one GitHub Release. Tags containing `alpha`, `beta` or `rc` become prereleases.
 

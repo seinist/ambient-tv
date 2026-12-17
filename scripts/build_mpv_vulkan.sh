@@ -81,6 +81,9 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=enabled/'
 sed -i 's|-Dvulkan=enabled.*-Ddemos=false|-Dvulkan=enabled -Dglslang=enabled -Dvulkan-sdk="$prefix_dir" -Dc_args="-I$prefix_dir/include" -Dcpp_args="-I$prefix_dir/include" -Dc_link_args="-L$prefix_dir/lib" -Dcpp_link_args="-L$prefix_dir/lib" -Ddemos=false|' "$BUILD/scripts/libplacebo.sh"
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
     "$BUILD/scripts/libplacebo.sh" "$BUILD/scripts/mpv.sh"
+# build_mpv_android.sh builds libmpv without Lua; the Vulkan build must match it.
+grep -q -- '-Dlua=disabled' "$BUILD/scripts/mpv.sh" ||
+    { echo 'mpv.sh is not prepared without Lua; run build_mpv_android.sh first' >&2; exit 1; }
 # Meson find_library(static: true) does not search cpp_link_args. Add the explicit
 # SDK directory for glslang just as upstream already does for SPIRV.
 sed -i "s/find_library('glslang', required: required, static: static)/find_library('glslang', required: required, static: static, dirs: vulkan_lib_dirs)/" "$BUILD/deps/libplacebo/src/glsl/meson.build"

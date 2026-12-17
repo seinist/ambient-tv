@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: η επιφάνεια GPU αρχικοποιήθηκε· τη μεταφορά καρέ διαχειρίζεται το πρόγραμμα αναπαραγωγής.</string>
     <string name="frame_transport_media3_auto">Media3: αυτόματη μεταφορά μέσω επιφάνειας· χωρίς χειροκίνητο διακόπτη Copy-back.</string>
     <string name="frame_transport_gpu_denoise">Μείωση θορύβου · GPU / εναλλακτική CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Η εικόνα φτάνει ως RGB σε αυτή τη διαδρομή: η κλιμάκωση και τα φίλτρα χρωματικότητας δεν έχουν αποτέλεσμα· τα φίλτρα φωτεινότητας εκτελούνται απευθείας στη GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Η εικόνα φτάνει ως RGB: η κλιμάκωση χρώματος και τα φίλτρα χρώματος δεν έχουν επίδραση.</string>
 </resources>

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="setting_origin_channel">Csatorna</string>
-    <string name="setting_origin_collection">Gyűjtemény</string>
-    <string name="setting_origin_resolution">Szélesség</string>
-    <string name="setting_origin_season">Évad</string>
-    <string name="setting_origin_series">Sorozat</string>
-    <string name="setting_origin_title">Videó</string>
-</resources>

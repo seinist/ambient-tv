@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Ακολουθείτε</string>
     <string name="x_section_for_you">Για εσάς</string>
-    <string name="x_section_bookmarks">Σελιδοδείκτες</string>
-    <string name="x_section_likes">Μου αρέσει</string>
+    <string name="x_section_videos">Βίντεο</string>
     <string name="x_section_accounts">Λογαριασμοί</string>
     <string name="x_unofficial_notice">Ανεπίσημο πρόγραμμα. Το Ambient TV διαβάζει το X όπως ο ιστότοπος x.com, με τη σύνδεση του λογαριασμού σας. Το X δεν το επιτρέπει· ο λογαριασμός μπορεί να περιοριστεί ή να ανασταλεί. Συνιστάται δεύτερος λογαριασμός. Το Ambient TV μόνο διαβάζει: δεν δημοσιεύει, δεν κάνει «μου αρέσει» και δεν ακολουθεί ποτέ.</string>
     <string name="settings_x_enable">Εμφάνιση X</string>
-    <string name="settings_x_enable_hint">Βίντεο και GIF από λογαριασμούς που ακολουθείτε, σελιδοδείκτες και «μου αρέσει»</string>
+    <string name="settings_x_enable_hint">Βίντεο και GIF από το «Για εσάς» και από λογαριασμούς που ακολουθείτε</string>
     <string name="settings_page_x_hint">Βίντεο του X ως βιβλιοθήκη πολυμέσων</string>
     <string name="x_account">Λογαριασμός X</string>
     <string name="x_signed_in_as">Συνδεδεμένος ως %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">Το X δεν προσφέρει αυτή τη λίστα εδώ προς το παρόν.</string>
     <string name="x_empty">Δεν υπάρχουν ακόμη βίντεο εδώ</string>
     <string name="x_load_more">Φόρτωση περισσότερων</string>
-    <string name="setup_desc_x">Βίντεο και GIF από το X: ακολουθείτε, σελιδοδείκτες, «μου αρέσει» και λογαριασμοί. Ανεπίσημο, μόνο ανάγνωση.</string>
-    <string name="x_post_text">Ανάρτηση</string>
+    <string name="setup_desc_x">Βίντεο και GIF από το X: για εσάς, ακολουθείτε, βίντεο και λογαριασμοί. Ανεπίσημο, μόνο ανάγνωση.</string>
     <string name="x_qr_sign_in">Σύνδεση με κινητό</string>
     <string name="x_sign_in_on_device">Σύνδεση στην τηλεόραση</string>
     <string name="x_qr_title">Σύνδεση στο X με το κινητό</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Συνδέθηκε στην τηλεόραση</string>
     <string name="x_media_selection_hint">Ισχύει μόνο για το X.</string>
     <string name="x_search_videos">Βίντεο και φωτογραφίες από αναρτήσεις στο X</string>
+    <string name="x_subscriptions_empty">Εγγραφείτε σε λογαριασμούς από μια σελίδα ανάρτησης, μια σελίδα λογαριασμού ή στο πρόγραμμα αναπαραγωγής. Οι εγγραφές μένουν σε αυτή την εφαρμογή· στο X δεν αλλάζει τίποτα.</string>
 </resources>

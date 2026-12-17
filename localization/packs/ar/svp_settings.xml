@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">قيد التشغيل · %1$s → %2$s إطار/ث</string>
     <string name="smoothing_state_starting">بانتظار معدل المصدر والشاشة</string>
     <string name="smoothing_state_svp">متوقف أثناء اختيار SVP</string>
-    <string name="smoothing_svp_exclusive_hint">SVP مفعّل. لا يعمل التنعيم وSVP معًا: اختيار طريقة هنا يوقف SVP.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP مفعّل – التنعيم يوقف SVP.</string>
     <string name="svp_source_rate">حسب المصدر</string>
     <string name="svp_source_rate_hint">تنتقل الشاشة إلى أنظف مضاعف لمعدل المصدر بأقل عدد من الصور المحسوبة، مثل 25 إطارًا/ث ← 50 هرتز، و23.976 إطارًا/ث ← 59.94 هرتز (أو 47.95 هرتز إن توفر). لا يتجاوز أبدًا المعدل الحالي أو 60 هرتز. حمل رسومي أقل وإيقاع منتظم؛ قد يستغرق التبديل لحظة في البداية.</string>
     <string name="svp_source_rate_unavailable">يضبط MPV وحده الشاشة حسب المصدر؛ يستخدم هذا المشغل تردد الشاشة.</string>

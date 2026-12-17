@@ -85,7 +85,7 @@ class HostConnectivity internal constructor(
         if (preferences.jellyfinEnabled && preferences.jellyfinHost.isNotBlank()) addEndpoint("jellyfin", preferences.jellyfinHost, preferences.jellyfinPort, preferences.jellyfinMacAddress)
         if (preferences.embyEnabled && preferences.embyHost.isNotBlank()) addEndpoint("emby", preferences.embyHost, preferences.embyPort, preferences.embyMacAddress)
         if (preferences.hasTvheadendEndpoint) addEndpoint("tvheadend", preferences.tvheadendHost, preferences.tvheadendPort, preferences.tvheadendMacAddress)
-        if (com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && preferences.hasMoonlightHosts) {
+        if (com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && preferences.hasMoonlightHosts) {
             preferences.moonlightHosts.forEach { moonlight ->
                 addEndpoint("moonlight:" + moonlight.id, moonlight.host, moonlight.port,
                     moonlight.macAddress.ifBlank { null })
@@ -126,6 +126,8 @@ class HostConnectivity internal constructor(
         endpoints().filter { it.machine == machine }.mapTo(mutableSetOf(system)) { it.system }
     } ?: setOf(system)
     fun health(system: String): HostHealth = machine(system)?.let { store.current(it).health } ?: HostHealth.UNKNOWN
+    /** [system]'s machine came back a moment ago (see [HostHealthStore.recentlyRecovered]). */
+    fun recentlyRecovered(system: String): Boolean = machine(system)?.let { store.recentlyRecovered(it) } ?: false
     fun online(check: HostCheck?) {
         if (check != null) {
             store.online(check.machine)

@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="image_media3_source_dolby_vision">Yerel işleme ve dinamik meta verileri korumak için Dolby Vision’da görüntü filtreleri kapatılır.</string>
-    <string name="image_media3_source_hdr">Mevcut Media3 görüntü filtreleri SDR’yi destekler. HDR videoda kapalı kalır.</string>
-    <string name="image_media3_source_protected">Bu video parçası DRM korumalıdır. Görüntü efektleri kullanılamıyor.</string>
-    <string name="image_media3_source_unknown_color">SDR renk biçimi algılanamadı. Görüntü efektleri kapalı kalır.</string>
-    <string name="image_media3_source_waiting">Kullanılabilir görüntü efektlerini kontrol etmek için video parçası ayrıntıları bekleniyor.</string>
-    <string name="image_media3_effects_failed">Bir hatadan sonra görüntü efektleri kapatıldı. Filtre seçimleriniz korundu.</string>
-    <string name="image_media3_filter_budget_detail">%1$s atlanıyor: tahmini %4$s fps’de %2$d × %3$d bu filtre için fazla ağır.</string>
-    <string name="image_media3_scaler_fallback">%1$s: bu videoda %2$s yerine %3$s kullanılıyor. Seçili ayar korunur.</string>
-    <string name="image_media3_reconstruction_reduced">SSimSuperRes bu video yükünde etkin değil. Seçili ayar korunur.</string>
+    <string name="image_media3_source_dolby_vision">Dolby Vision ile görüntü filtresi yok.</string>
+    <string name="image_media3_source_hdr">HDR video için görüntü filtresi yok.</string>
+    <string name="image_media3_source_protected">Korumalı video (DRM) – görüntü efekti yok.</string>
+    <string name="image_media3_source_unknown_color">Renk biçimi bilinmiyor – görüntü efektleri kapalı.</string>
+    <string name="image_media3_source_waiting">Video izi algılanıyor…</string>
+    <string name="image_media3_effects_failed">Görüntü efektleri bir hatadan sonra kapatıldı.</string>
+    <string name="image_media3_filter_too_heavy">%1$s: %2$s’te kapalı – yük çok fazla.</string>
+    <string name="image_media3_scaler_fallback">%1$s: burada %2$s yerine %3$s.</string>
+    <string name="image_media3_reconstruction_reduced">SSimSuperRes: bu videoda kapalı.</string>
     <string name="image_media3_antiring_reduced">Halka artefaktlarını azaltma: seçilen %1$d%%, %3$s ile uygulanan %2$d%%.</string>
-    <string name="image_media3_sigmoid_reduced">Mevcut görüntü işlemeyle sigmoid yükseltme kullanılamıyor. Seçiminiz korunur.</string>
-    <string name="image_media3_stage_not_applied">%1$s bu video için etkin değil. Seçili ayar korunur.</string>
+    <string name="image_media3_sigmoid_reduced">Sigmoid: burada kullanılamıyor.</string>
+    <string name="image_media3_stage_not_applied">%1$s: bu videoda kapalı.</string>
     <string name="image_media3_filter_named">%1$s · %2$s</string>
     <string name="image_media3_denoise">Gürültü azaltma</string>
 </resources>

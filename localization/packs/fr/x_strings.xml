@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Abonnements</string>
     <string name="x_section_for_you">Pour vous</string>
-    <string name="x_section_bookmarks">Signets</string>
-    <string name="x_section_likes">J’aime</string>
+    <string name="x_section_videos">Vidéos</string>
     <string name="x_section_accounts">Comptes</string>
     <string name="x_unofficial_notice">Client non officiel. Ambient TV lit X comme le site x.com, avec la session de votre compte. X ne l’autorise pas ; le compte utilisé peut être restreint ou suspendu. Un second compte est recommandé. Ambient TV ne fait que lire : il ne publie, n’aime et ne suit jamais.</string>
     <string name="settings_x_enable">Afficher X</string>
-    <string name="settings_x_enable_hint">Vidéos et GIF des comptes suivis, de vos signets et de vos J’aime</string>
+    <string name="settings_x_enable_hint">Vidéos et GIF de Pour vous et des comptes suivis</string>
     <string name="settings_page_x_hint">Vidéos de X comme médiathèque</string>
     <string name="x_account">Compte X</string>
     <string name="x_signed_in_as">Connecté en tant que %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">X ne propose pas cette liste ici pour le moment.</string>
     <string name="x_empty">Pas encore de vidéos ici</string>
     <string name="x_load_more">Charger plus</string>
-    <string name="setup_desc_x">Vidéos et GIF de X : abonnements, signets, J’aime et comptes. Non officiel, lecture seule.</string>
-    <string name="x_post_text">Publication</string>
+    <string name="setup_desc_x">Vidéos et GIF de X : pour vous, abonnements, vidéos et comptes. Non officiel, lecture seule.</string>
     <string name="x_qr_sign_in">Se connecter avec le téléphone</string>
     <string name="x_sign_in_on_device">Se connecter sur la TV</string>
     <string name="x_qr_title">Se connecter à X avec le téléphone</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Connecté sur la TV</string>
     <string name="x_media_selection_hint">S’applique uniquement à X.</string>
     <string name="x_search_videos">Vidéos et photos des posts sur X</string>
+    <string name="x_subscriptions_empty">Abonnez-vous à des comptes depuis la page d\'un post, d\'un compte ou depuis le lecteur. Les abonnements restent dans cette app ; rien ne change sur X.</string>
 </resources>

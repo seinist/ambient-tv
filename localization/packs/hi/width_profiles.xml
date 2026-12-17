@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="mpv_auto_direct_no_gpu">ऑटोमैटिक अभी डायरेक्ट चल रहा है, क्योंकि यहाँ किसी चीज़ को GPU की ज़रूरत नहीं: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। इनके लिए OpenGL या Vulkan चुनें।</string>
+    <string name="mpv_auto_direct_no_gpu">स्वचालित, सीधा इस्तेमाल कर रहा है: किसी चीज़ को GPU नहीं चाहिए। फ़िल्टर, अपस्केलर, SVP या स्मूदिंग के लिए: OpenGL या Vulkan।</string>
     <string name="mpv_direct_no_gpu">डायरेक्ट आउटपुट: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। इनके लिए OpenGL या Vulkan चुनें।</string>
-    <string name="mpv_direct_no_gpu_width">डायरेक्ट आउटपुट सभी %1$s वीडियो की सहेजी गई सेटिंग्स से आता है: कोई अपस्केलर, फ़िल्टर, SVP या स्मूदिंग नहीं। वहाँ OpenGL या Vulkan चुनकर सहेजें, या सेटिंग्स हटाएँ।</string>
+    <string name="mpv_direct_no_gpu_width">सीधा, प्रोफ़ाइल “सभी %1$s वीडियो” से आता है – फ़िल्टर, अपस्केलर, SVP और स्मूदिंग के बिना।</string>
     <string name="width_profiles_active">इस रेज़ोल्यूशन की अपनी सहेजी गई सेटिंग्स हैं; ये सामान्य सेटिंग्स से ऊपर हैं।</string>
     <string name="width_profiles_audio_inherits">यहाँ कुछ बदलने तक सामान्य ऑडियो सेटिंग्स का उपयोग करता है।</string>
     <string name="width_profiles_hint">एक रेज़ोल्यूशन के सभी वीडियो (लाइब्रेरी और वेब) के लिए अपने डिफ़ॉल्ट। ये सामान्य सेटिंग्स से ऊपर हैं; अगली शुरुआत पर लागू होते हैं।</string>

@@ -196,7 +196,7 @@ class BrowseReconnects @Inject constructor(
         if (includes("jellyfin") && preferences.jellyfinEnabled) safely { jellyfin.get().let { it.restoreCache(); it.refreshCaches() } }
         if (includes("emby") && preferences.embyEnabled) safely { emby.get().let { it.restoreCache(); it.refreshCaches() } }
         if (includes("trailers")) safely { trailers.get().refreshCaches() }
-        if (includes("moonlight") && com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && preferences.hasMoonlightHosts)
+        if (includes("moonlight") && com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && preferences.hasMoonlightHosts)
             preferences.moonlightHosts.filter { host -> sources.any { browseSourceMatches(it, setOf("moonlight:" + host.id)) } }
                 .forEach { moonlightStore.get().markOffline(it.id) }
         if (listOf("plex", "jellyfin", "emby", "tvheadend", "iptv").any(::includes)) {

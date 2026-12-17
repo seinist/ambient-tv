@@ -105,6 +105,10 @@ internal fun xCardTitle(post: XPost): String {
     return text.ifEmpty { post.author.name }.take(140)
 }
 
+/** The post's author on a card ([XClip.toMediaItem] stores "Name · @handle" as parent title). */
+fun xCardAuthor(item: MediaItem): String? =
+    item.parentTitle?.substringBefore(" · ")?.takeIf { it.isNotBlank() && parseXClipKey(item.ratingKey) != null }
+
 fun XClip.toMediaItem(): MediaItem = MediaItem(
     ratingKey = key,
     title = xCardTitle(post),
@@ -114,7 +118,9 @@ fun XClip.toMediaItem(): MediaItem = MediaItem(
     artUrl = media.thumbnailUrl?.let { xPhotoUrl(it, 1200) },
     year = null,
     summary = post.text.takeIf { it.isNotBlank() },
-    tagline = post.repostedBy?.let { "↻ ${it.name}" },
+    // The player's header shows it under the title: the account, like SmartTube's channel line.
+    tagline = listOfNotNull("${post.author.name} · ${post.author.handle}", post.repostedBy?.let { "↻ ${it.name}" })
+        .joinToString("  ·  "),
     durationMs = media.durationMs.takeIf { it > 0 },
     viewOffsetMs = null,
     parentTitle = "${post.author.name} · ${post.author.handle}",

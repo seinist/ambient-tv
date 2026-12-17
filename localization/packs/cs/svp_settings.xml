@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">Běží · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">Čeká se na frekvenci zdroje a obrazovky</string>
     <string name="smoothing_state_svp">Vypnuto, dokud je zvoleno SVP</string>
-    <string name="smoothing_svp_exclusive_hint">SVP je zapnuté. Vyhlazování a SVP neběží současně: volba metody zde SVP vypne.</string>
+    <string name="smoothing_svp_exclusive_hint">SVP je zapnuté – vyhlazení SVP vypne.</string>
     <string name="svp_source_rate">Podle zdroje</string>
     <string name="svp_source_rate_hint">Obrazovka přepne na nejčistší násobek snímkové frekvence zdroje s nejmenším počtem počítaných snímků, např. 25 fps → 50 Hz, 23,976 fps → 59,94 Hz (nebo 47,95 Hz, pokud je k dispozici). Nikdy nad aktuální frekvenci nebo 60 Hz. Menší zátěž grafiky a rovnoměrný rytmus; přepnutí může na začátku chvíli trvat.</string>
     <string name="svp_source_rate_unavailable">Obrazovku podle zdroje nastavuje jen MPV; tento přehrávač používá frekvenci obrazovky.</string>

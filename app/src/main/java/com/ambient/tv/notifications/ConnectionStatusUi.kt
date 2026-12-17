@@ -56,14 +56,18 @@ class ConnectionStatusUiState {
     var isAvailable by mutableStateOf(false)
         private set
     private var onClosed: (() -> Unit)? = null
+    /** The page the panel opens on ("updates"), or null for its overview. */
+    var initialPage by mutableStateOf<String?>(null)
+        private set
 
     internal fun updateAvailability(available: Boolean) {
         isAvailable = available
     }
 
-    fun openDetails(onClosed: (() -> Unit)? = null) {
+    fun openDetails(page: String? = null, onClosed: (() -> Unit)? = null) {
         if (isDetailsOpen) return
         this.onClosed = onClosed
+        initialPage = page
         AppNotifications.store.restoreConnectivity()
         isDetailsOpen = true
     }

@@ -1,7 +1,6 @@
 package com.ambient.tv.ui.player
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.data.local.VideoImageCatalog
@@ -33,11 +32,11 @@ internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, sh
     if (showActive && processing.effectsActive) ImageStatus(com.ambient.tv.ui.common.StatusTone.OK, stringResource(R.string.image_media3_active))
 
     val exclusions = processing.filterBudgetExclusions
-    val locale = LocalConfiguration.current.locales[0]
     for (excluded in exclusions) {
-        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_media3_filter_budget_detail,
-            media3StageLabel(excluded.stage), excluded.width, excluded.height,
-            formatFrameTargetFps(excluded.frameRate.toDouble(), locale)))
+        // Short and plain: the filter, the video size by its common name (4K, 1080p) and why.
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_media3_filter_too_heavy,
+            stringResource(media3StageName(excluded.stage)),
+            com.ambient.tv.data.local.VideoResolutionClass.label("width:${excluded.width}")))
     }
     // A skipped filter occurs in both collections. Its workload message above is more precise.
     for (reduction in processing.effectReductions) {
@@ -104,22 +103,25 @@ private fun media3FilterKindLabel(kind: String): String = when (kind) {
     else -> kind
 }
 
+/** The filter's name alone, without its strength. */
+private fun media3StageName(stage: Media3Stage): Int = when (stage) {
+    is Media3Stage.Deblock -> R.string.image_deblock
+    is Media3Stage.Denoise -> R.string.image_media3_denoise
+    is Media3Stage.Deband -> R.string.player_deband
+    is Media3Stage.Sharpen -> R.string.image_sharpen
+    is Media3Stage.Grain -> R.string.image_film_grain
+    is Media3Stage.Scale -> R.string.player_upscaler
+    is Media3Stage.Downscale -> R.string.image_downscaler
+    is Media3Stage.Brightness -> R.string.image_brightness
+    is Media3Stage.Contrast -> R.string.image_contrast
+    is Media3Stage.Saturation -> R.string.image_saturation
+    is Media3Stage.Gamma -> R.string.image_gamma
+}
+
 /** Algorithm names are shared with the selectors; filter names and strengths are localized. */
 @Composable
 private fun media3StageLabel(stage: Media3Stage): String {
-    val label = when (stage) {
-        is Media3Stage.Deblock -> R.string.image_deblock
-        is Media3Stage.Denoise -> R.string.image_media3_denoise
-        is Media3Stage.Deband -> R.string.player_deband
-        is Media3Stage.Sharpen -> R.string.image_sharpen
-        is Media3Stage.Grain -> R.string.image_film_grain
-        is Media3Stage.Scale -> R.string.player_upscaler
-        is Media3Stage.Downscale -> R.string.image_downscaler
-        is Media3Stage.Brightness -> R.string.image_brightness
-        is Media3Stage.Contrast -> R.string.image_contrast
-        is Media3Stage.Saturation -> R.string.image_saturation
-        is Media3Stage.Gamma -> R.string.image_gamma
-    }
+    val label = media3StageName(stage)
     val detail = when (stage) {
         is Media3Stage.Deblock -> media3FilterKindLabel(stage.strength)
         is Media3Stage.Denoise -> media3FilterKindLabel(stage.strength)

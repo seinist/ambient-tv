@@ -153,4 +153,22 @@ class BundledWakeTest {
         )
         assertEquals(ServerConnectionState.Offline, result.failure)
     }
+
+    @Test
+    fun `a service that may not wake stops waiting for a sibling's wake once the machine answers`() = runBlocking {
+        // Log 2026-12-16: Plex reached the machine without a wake; TVHeadend still waited the whole
+        // grace for a wake that never came and then reported "no connection".
+        var probes = 0
+        val result = waitForService(
+            serviceReady = { false }, machineAwake = { false },
+            hostHealth = { if (++probes > 3) HostHealth.ONLINE else HostHealth.OFFLINE },
+            canWake = false, send = { error("no wake") },
+            retries = 1, windowMs = 5_000L, pollMs = 1L, setState = {}, lastWakeAtMs = { 0L }, nowMs = Clock()::read,
+            machine = "mac:aabbccddeeff", sessions = registry, siblingWakeGraceMs = 60_000L,
+            hostRecovered = { true },
+        )
+        assertNull(result.failure)
+        assertTrue(result.waited)
+        assertTrue(probes < 20)
+    }
 }

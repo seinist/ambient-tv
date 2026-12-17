@@ -9,5 +9,5 @@
     <string name="frame_transport_media3_gpu">Media3: suprafață GPU inițializată; playerul gestionează transportul cadrelor.</string>
     <string name="frame_transport_media3_auto">Media3: transport automat prin suprafață; fără comutator Copy-back manual.</string>
     <string name="frame_transport_gpu_denoise">Reducerea zgomotului · GPU / alternativă CPU</string>
-    <string name="frame_transport_rgb_chroma_idle">Imaginea sosește ca RGB pe această rută: scalarea și filtrele de crominanță nu au efect; filtrele de luminanță rulează direct pe GPU.</string>
+    <string name="frame_transport_rgb_chroma_idle">Imaginea sosește ca RGB: scalarea croma și filtrele croma nu au efect.</string>
 </resources>

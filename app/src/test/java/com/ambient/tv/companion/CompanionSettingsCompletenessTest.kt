@@ -279,7 +279,8 @@ class CompanionSettingsCompletenessTest {
                 moonlightStreamProfile = target.moonlightStreamProfile, moonlightLibraryView = target.moonlightLibraryView,
                 moonlightGridColumns = target.moonlightGridColumns, moonlightListRows = target.moonlightListRows,
                 moonlightSortKey = target.moonlightSortKey, moonlightSortDescending = target.moonlightSortDescending,
-                xEnabled = target.xEnabled, xMediaSelectionBehaviorKey = target.xMediaSelectionBehaviorKey), restored.extras?.portable)
+                xEnabled = target.xEnabled, xMediaSelectionBehaviorKey = target.xMediaSelectionBehaviorKey,
+                xSubscriptionsJson = target.xSubscriptionsJson), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)

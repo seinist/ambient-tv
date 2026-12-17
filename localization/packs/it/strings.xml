@@ -1117,12 +1117,12 @@
     <string name="settings_sleep_minutes_minus">− 5 min</string>
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Scelte rapide</string>
-    <string name="image_sparsam_override">La modalità a basse prestazioni è attiva. I valori predefiniti non modificati usano impostazioni leggere (scalatura bilineare, nessun debanding); ciò che scegli tu viene applicato. L’interpolazione del movimento resta disattivata.</string>
+    <string name="image_sparsam_override">Risparmio attivo: valori predefiniti semplificati, nessun fotogramma intermedio. Le tue scelte valgono.</string>
     <string name="image_sparsam_switch_balanced">Imposta le prestazioni di riproduzione su Bilanciato</string>
     <string name="image_sparsam_switch_maximum">Imposta le prestazioni di riproduzione su Prestazioni massime</string>
     <string name="image_strong">Forte</string>
     <string name="image_superres">SSimSuperRes</string>
-    <string name="image_svp_needs_maximum">L’interpolazione del movimento (SVP) richiede la modalità Prestazioni massime, oppure Automatico su un dispositivo non di fascia bassa.</string>
+    <string name="image_svp_needs_maximum">SVP richiede «Prestazioni massime».</string>
     <string name="image_tonemap">Tone mapping HDR</string>
     <string name="image_tonemap_auto">Automatico</string>
     <string name="image_tonemap_bt_2390">BT.2390 (standard, bilanciato)</string>
@@ -1130,10 +1130,10 @@
     <string name="image_tonemap_hable">Hable (contrasto cinematografico)</string>
     <string name="image_tonemap_mobius">Möbius (preserva i mezzitoni)</string>
     <string name="image_tonemap_reinhard">Reinhard (morbido, più luminoso)</string>
-    <string name="image_upscaler_not_needed_downscale">Upscaler: non necessario, il video è più grande dell’uscita e viene ridimensionato.</string>
+    <string name="image_upscaler_not_needed_downscale">Upscaling non necessario – il video viene ridotto.</string>
     <string name="image_upscaler_not_needed_native">Upscaler: non necessario, il video viene mostrato 1:1 a questa risoluzione di uscita.</string>
     <string name="image_vlc_cpu_hint">Riavvia la riproduzione. Possibili scatti.</string>
-    <string name="image_vlc_fallback">Impossibile attivare i filtri software. La riproduzione continua senza.</string>
+    <string name="image_vlc_fallback">I filtri software non si avviano – riproduzione senza di essi.</string>
     <string name="image_vlc_hardware">Hardware · standard</string>
     <string name="image_vlc_scaler_hint">Non ha effetto su tutti i video.</string>
     <string name="image_vlc_software">Filtri software · SDR</string>
@@ -1255,7 +1255,7 @@
     <string name="image_sharpen_builtin">Nitidezza standard</string>
     <string name="image_sharpen_shader">Nitidezza tramite shader</string>
     <string name="image_sigmoid">Upscaling sigmoide</string>
-    <string name="image_sparsam_auto_low_end">Basse prestazioni attive (Auto: questo dispositivo è stato rilevato come di fascia bassa). I valori predefiniti non modificati usano opzioni leggere (scalatura bilineare, nessuna riduzione del banding); ciò che scegli viene applicato. L’interpolazione del movimento resta disattivata.</string>
+    <string name="image_sparsam_auto_low_end">Risparmio attivo (dispositivo poco potente): valori predefiniti semplificati, nessun fotogramma intermedio. Le tue scelte valgono.</string>
     <string name="image_sparsam_locked_row">%1$s resta su %2$s. Un altro valore si applica subito.</string>
     <string name="detail_more_with">Altro con %1$s</string>
     <string name="detail_release_date">Data di uscita: %1$s</string>
@@ -2006,6 +2006,7 @@
     <string name="notice_playback_performance">Riproduzione: %1$s</string>
     <string name="notice_ui_performance">Interfaccia: %1$s</string>
     <string name="notice_unreachable_reason">Non raggiungibile: %1$s</string>
+    <string name="notice_service_not_ready_reason">In esecuzione, ma non ancora pronto: %1$s</string>
     <string name="notification_display_changed">Schermo: %1$s</string>
     <string name="offline_badge">Non in linea</string>
     <string name="offline_library_title">%1$s non è raggiungibile</string>

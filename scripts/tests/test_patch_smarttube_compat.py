@@ -75,6 +75,20 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
                     self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
                     self.assertEqual(patched, path.read_bytes())
 
+    def test_subtitle_refetch_preserves_upstream_attempt_limit(self) -> None:
+        condition = "mCachedTranslationLanguages == null && mTranslationLanguagesAttempts < 2"
+        source = self.subtitle_source("WEB_DUMMY").replace(
+            "mCachedTranslationLanguages == null || mCachedTranslationLanguages.size() < 100",
+            condition,
+        ).replace("                mUseAuth = false;", "                mTranslationLanguagesAttempts++;\n                mUseAuth = false;")
+        path = self.write("VideoInfoService.java", source)
+
+        self.assertTrue(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
+        self.assertIn(f"if (!hasPlayableFormats(result) && ({condition})) {{\n"
+                      "                mTranslationLanguagesAttempts++;", path.read_text())
+        self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=True))
+        self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
+
     def test_subtitle_refetch_rejects_unknown_upstream_client(self) -> None:
         path = self.write("VideoInfoService.java", self.subtitle_source("UNKNOWN"))
         original = path.read_bytes()
@@ -281,6 +295,28 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
                 self.assertEqual(expected.replace("\n", newline).encode("utf-8"), path.read_bytes())
                 self.assertFalse(patcher.patch_defer_device_user_agent(path, check=True))
                 self.assertFalse(patcher.patch_defer_device_user_agent(path, check=False))
+
+    def test_botguard_user_agent_tolerates_a_missing_context(self) -> None:
+        msc = Path(self.temporary.name) / "msc"
+        path = msc / "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/potokennp2/misc/BotGuardIdentity.kt"
+        path.parent.mkdir(parents=True)
+        path.write_text(
+            "internal object BotGuardIdentity {\n"
+            "    val userAgent: String by lazy {\n"
+            "        val packageVersion = WebViewCompat.getCurrentWebViewPackage(AppService.instance().context)?.versionName\n"
+            "\n"
+            "        String.format(TEMPLATE, chromeVersionOf(packageVersion) ?: FALLBACK_CHROME_VERSION)\n"
+            "    }\n"
+            "}\n")
+        with self.assertRaises(SystemExit):
+            patcher.patch_botguard_user_agent_without_context(msc, check=True)
+        self.assertEqual([path], patcher.patch_botguard_user_agent_without_context(msc, check=False))
+        patched = path.read_text()
+        self.assertNotIn("by lazy", patched)
+        self.assertIn("catch (e: IllegalStateException) { null }", patched)
+        self.assertIn("if (context != null) packageUserAgent = agent", patched)
+        self.assertEqual([], patcher.patch_botguard_user_agent_without_context(msc, check=True))
+        self.assertEqual([], patcher.patch_botguard_user_agent_without_context(msc, check=False))
 
     def test_auth_headers_publish_complete_snapshots(self) -> None:
         root = Path(self.temporary.name)

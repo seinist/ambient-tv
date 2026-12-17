@@ -3,12 +3,11 @@
     <string name="x_title">X</string>
     <string name="x_section_following">Seguiti</string>
     <string name="x_section_for_you">Per te</string>
-    <string name="x_section_bookmarks">Segnalibri</string>
-    <string name="x_section_likes">Mi piace</string>
+    <string name="x_section_videos">Video</string>
     <string name="x_section_accounts">Account</string>
     <string name="x_unofficial_notice">Client non ufficiale. Ambient TV legge X come il sito x.com, con la sessione del tuo account. X non lo consente; l’account usato può essere limitato o sospeso. Si consiglia un secondo account. Ambient TV legge soltanto: non pubblica, non mette Mi piace e non segue mai.</string>
     <string name="settings_x_enable">Mostra X</string>
-    <string name="settings_x_enable_hint">Video e GIF degli account che segui, dei tuoi segnalibri e dei Mi piace</string>
+    <string name="settings_x_enable_hint">Video e GIF da Per te e dagli account che segui</string>
     <string name="settings_page_x_hint">Video di X come mediateca</string>
     <string name="x_account">Account X</string>
     <string name="x_signed_in_as">Accesso eseguito come %1$s</string>
@@ -24,8 +23,7 @@
     <string name="x_section_unavailable">Al momento X non offre questo elenco qui.</string>
     <string name="x_empty">Ancora nessun video qui</string>
     <string name="x_load_more">Carica altro</string>
-    <string name="setup_desc_x">Video e GIF da X: seguiti, segnalibri, Mi piace e account. Non ufficiale, sola lettura.</string>
-    <string name="x_post_text">Post</string>
+    <string name="setup_desc_x">Video e GIF da X: per te, seguiti, video e account. Non ufficiale, sola lettura.</string>
     <string name="x_qr_sign_in">Accedi con il telefono</string>
     <string name="x_sign_in_on_device">Accedi sulla TV</string>
     <string name="x_qr_title">Accedi a X con il telefono</string>
@@ -38,4 +36,5 @@
     <string name="x_qr_sent">Accesso eseguito sulla TV</string>
     <string name="x_media_selection_hint">Vale solo per X.</string>
     <string name="x_search_videos">Video e foto dai post su X</string>
+    <string name="x_subscriptions_empty">Iscriviti agli account dalla pagina di un post, di un account o dal lettore. Le iscrizioni restano in questa app; su X non cambia nulla.</string>
 </resources>

@@ -245,6 +245,7 @@ class TvheadendConnectionManager @Inject constructor(
             unreachableFromHere = unreachableFromHere,
             machine = hosts.machine("tvheadend"),
             sessions = com.ambient.tv.wol.MachineWakeSessions.registry,
+            hostRecovered = { hosts.recentlyRecovered("tvheadend") },
         )
         wait.failure?.let {
             // Neither reachable nor wakeable from here: the whole machine is offline at once.
@@ -257,7 +258,8 @@ class TvheadendConnectionManager @Inject constructor(
             wait.identityDeadlineMs,
             transient = { isTransientConnectFailure(it) || (wait.waited && com.ambient.tv.notifications.failureHttpCode(it) == 401) },
         ) { repository.probeServerInfo() }.getOrElse {
-            _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${preferences.tvheadendHost}:${preferences.tvheadendPort}"))
+            _state.value = ServerConnectionState.Error(com.ambient.tv.notifications.failureReasonText(context, it, "${preferences.tvheadendHost}:${preferences.tvheadendPort}"),
+                connectFailureCause(it))
             return false
         }
         lastServerId = endpointKey

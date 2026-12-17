@@ -398,7 +398,7 @@ class SettingsBackupManager @Inject constructor(
                 expiresAtMs = tokenStore.spotifyWebAccessTokenExpiresAtMs,
                 scopes = tokenStore.spotifyWebScopes.orEmpty(),
             ),
-            spotifyEnabled = preferences.spotifyEnabled,
+            spotifyEnabled = preferences.spotifyRequestedEnabled,
             radioEnabled = preferences.radioEnabled,
             weather = preferences.weatherSettings,
             telegramEnabled = preferences.telegramEnabled,
@@ -654,6 +654,7 @@ class SettingsBackupManager @Inject constructor(
                     autoPictureInPicture = preferences.autoPictureInPicture,
                     xEnabled = preferences.xEnabled,
                     xMediaSelectionBehaviorKey = preferences.xMediaSelectionBehaviorKey,
+                    xSubscriptionsJson = preferences.xSubscriptionsJson,
                     projectmShowPresetName = preferences.projectmShowPresetName,
                     projectmPresetShuffle = preferences.projectmPresetShuffle,
                     gaplessMusicEnabled = preferences.gaplessMusicEnabled,
@@ -1277,6 +1278,9 @@ class SettingsBackupManager @Inject constructor(
             settings.autoPictureInPicture?.let { preferences.autoPictureInPicture = it }
             settings.xEnabled?.let { preferences.xEnabled = it }
             settings.xMediaSelectionBehaviorKey?.let { preferences.xMediaSelectionBehaviorKey = it }
+            settings.xSubscriptionsJson?.let {
+                preferences.xSubscriptionsJson = com.ambient.tv.x.XSubscriptionStore.encode(com.ambient.tv.x.XSubscriptionStore.decode(it))
+            }
             settings.projectmShowPresetName?.let { preferences.projectmShowPresetName = it }
             settings.projectmPresetShuffle?.let { preferences.projectmPresetShuffle = it }
             settings.gaplessMusicEnabled?.let { preferences.gaplessMusicEnabled = it }

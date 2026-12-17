@@ -160,6 +160,7 @@ class VlcPlaybackController(
     private val expectedLibraryVideo: Boolean = false,
     internal val startupTraceNs: Long = 0L,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
+    init { VlcBackendAvailability.requireReady(context) }
     // Snapshot device settings at controller creation; a settings change
     // applies on the next playback/reopen, not mid-native-player lifetime.
     private val experimentalFeaturesEnabled = videoImagePreferences(context).vlcExperimentalFeaturesEnabled
@@ -518,7 +519,8 @@ class VlcPlaybackController(
             "--audiotrack-session-id=${nightProcessing.sessionId}",
             if (doviRpuDecoderRequired) "--avcodec-hw=none" else "--avcodec-hw=any",
             "--clock-jitter=0",
-            if (com.ambient.tv.BuildConfig.DEBUG) "--verbose=2" else "--verbose=0",
+            // Release players stay quiet unless a hung native stop armed full logs (VlcStopTrace).
+            if (com.ambient.tv.BuildConfig.DEBUG || nativeTrace) "--verbose=2" else "--verbose=0",
         ).apply {
             // Text subtitle look from Settings › Subtitles (freetype renderer, instance level).
             if (subtitleLook) addAll(videoImagePreferences(context).subtitleAppearance.vlcOptions())
@@ -564,6 +566,8 @@ class VlcPlaybackController(
             if (doviRpuDecoderRequired) add("--no-mediacodec")
         },
     )
+    /** Decided once per player, before its first LibVLC instance (also used for any rebuild of it). */
+    private val nativeTrace = !com.ambient.tv.BuildConfig.DEBUG && VlcStopTrace.takeVerboseSession(context)
     private var libVlc = createLibVlc()
     /** A DV-surface swap retires a player asynchronously; its LibVLC must outlive it. */
     private val libVlcRelease = VlcLibraryReleaseGate<LibVLC> { it.release() }
@@ -2256,6 +2260,9 @@ class VlcPlaybackController(
     override fun canSeekNow(): Boolean = !nativeCommandsBlocked() && prepared && !openingOrRestarting && player.isSeekable
 
     internal fun hasPendingSeek(): Boolean = pendingRestorePositionMs != null
+    /** Read-only native diagnostics for instrumentation audits. */
+    internal fun nativePlaybackTimeMs(): Long = if (nativeCommandsBlocked()) -1L else player.time
+    internal fun nativePlaybackVolume(): Int = if (nativeCommandsBlocked()) -1 else player.volume
 
     internal fun frameDropSampleGeneration(): Int = frameDropSamples.generation
 

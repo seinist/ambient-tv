@@ -483,9 +483,12 @@ class AppPreferences @Inject constructor(
 
     var youtubeEnabled: Boolean by booleanPref(KEY_YOUTUBE_ENABLED, false)
 
+    /** Persist the user's choice independently of the current APK's installed engine. */
+    val spotifyRequestedEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
+
     var spotifyEnabled: Boolean
-        // Off in builds without Spotify (SPOTIFY_NATIVE): every menu, row and search checks this.
-        get() = com.ambient.tv.BuildConfig.SPOTIFY_ENABLED && prefs.getBoolean(KEY_SPOTIFY_ENABLED, false)
+        get() = com.ambient.tv.modules.SystemModuleAvailability.spotifyOffered && spotifyRequestedEnabled
         set(value) = prefs.edit { putBoolean(KEY_SPOTIFY_ENABLED, value) }
 
     var radioEnabled: Boolean by booleanPref(KEY_RADIO_ENABLED, false)
@@ -773,7 +776,7 @@ class AppPreferences @Inject constructor(
             val raw = prefs.getString(KEY_HOME_ROWS, null) ?: return legacyHomeRows()
             val rows = runCatching { decodeCached(KEY_HOME_ROWS, raw) { json.decodeFromString<List<HomeRowDefinition>>(it) } }
                 .getOrDefault(legacyHomeRows())
-                .filter { it.system in HOME_SYSTEMS && it.displayMode in HomeRowDefinition.DISPLAY_MODES }
+                .filter(::homeRowSupported)
                 .distinctBy { it.system to it.contentKey }
             if (prefs.getBoolean(KEY_HOME_ROWS_DEFAULT_POSTER, false)) return rows
             val migrated = rows.withDefaultPosterCards()
@@ -785,10 +788,13 @@ class AppPreferences @Inject constructor(
         }
         set(value) = prefs.edit {
             putBoolean(KEY_HOME_ROWS_DEFAULT_POSTER, true)
-            putString(KEY_HOME_ROWS, json.encodeToString(value.filter {
-                it.system in HOME_SYSTEMS && it.displayMode in HomeRowDefinition.DISPLAY_MODES
-            }.distinctBy { it.system to it.contentKey }))
+            putString(KEY_HOME_ROWS, json.encodeToString(value.filter(::homeRowSupported).distinctBy { it.system to it.contentKey }))
         }
+
+    /** A row this version can show; X's former bookmark and like rows are dropped. */
+    private fun homeRowSupported(row: HomeRowDefinition): Boolean =
+        row.system in HOME_SYSTEMS && row.displayMode in HomeRowDefinition.DISPLAY_MODES &&
+            (row.system != HomeRowDefinition.SYSTEM_X || row.contentKey in HomeRowDefinition.X_ROW_KEYS)
 
     fun resetHomeRowsToLegacy() = prefs.edit { remove(KEY_HOME_ROWS) }
 
@@ -822,8 +828,8 @@ class AppPreferences @Inject constructor(
     }
 
     val needsInitialSetup: Boolean
-        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !xEnabled && !(com.ambient.tv.BuildConfig.MONOGRAM_NATIVE && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
-            !(com.ambient.tv.BuildConfig.MOONLIGHT_NATIVE && hasMoonlightHosts)
+        get() = !initialSetupCompleted && !filesEnabled && fileSources.isEmpty() && !radioEnabled && !xEnabled && !(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered && telegramEnabled) && !isConfigured && !isJellyfinConfigured && !isEmbyConfigured && !isTvheadendConfigured && !isRommConfigured &&
+            !(com.ambient.tv.moonlight.MoonlightFeature.nativeAvailable && hasMoonlightHosts)
 
     var host: String
         get() = prefs.getString(KEY_HOST, "") ?: ""
@@ -1567,7 +1573,7 @@ class AppPreferences @Inject constructor(
                     number != null && when (option) {
                         "priority" -> number in 0..9
                         "offset" -> number in -120..120
-                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "avoid", "animate", "smooth", "calm", "scale", "joined" -> number in 0..1
                         "graphMode" -> number in 0..4
                         "graphHeight" -> number in setOf(48, 76, 104)
                         "interval" -> number in setOf(500, 1000, 2000, 5000)
@@ -1596,6 +1602,9 @@ class AppPreferences @Inject constructor(
         statisticsCardOption(card, "interval", fallback.toInt()).toLong()
     fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
     fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    /** Calmer graph line (light smoothing of the drawn values; the heading stays raw). On by default
+     * only for the frame-drop card: frame-time and load graphs keep their spikes unless asked. */
+    fun statisticsGraphCalm(card: String): Boolean = statisticsCardOption(card, "calm", if (card == "drops") 1 else 0) != 0
     fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
 
     /** Save slots only contain statistics configuration, never credentials or runtime measurements. */
@@ -2007,6 +2016,11 @@ class AppPreferences @Inject constructor(
                 MediaSelectionPreferences.normalize(value, MediaSelectionPreferences.DETAILS),
             )
         }
+
+    /** Locally subscribed X accounts (JSON, [com.ambient.tv.x.XSubscriptionStore]); never sent to X. */
+    var xSubscriptionsJson: String
+        get() = prefs.getString(KEY_X_SUBSCRIPTIONS, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_X_SUBSCRIPTIONS, value) }
 
     /** X's own choice, like Monogram's; the post page stays the default. */
     var xMediaSelectionBehaviorKey: String
@@ -3096,6 +3110,7 @@ class AppPreferences @Inject constructor(
         val DEFAULT_TELEGRAM_SUBMENU_KEYS = listOf("recent", "channels", "videos", "youtube", "audio")
         const val KEY_RADIO_ENABLED = "radio_enabled"
         const val KEY_X_ENABLED = "x_enabled"
+        const val KEY_X_SUBSCRIPTIONS = "x_subscriptions"
         const val KEY_X_MEDIA_SELECTION_BEHAVIOR = "x_media_selection_behavior"
         const val KEY_RADIO_SUBMENU_KEYS = "radio_submenu_keys"
         val RADIO_SUBMENU_KEYS = setOf("popular", "favorites", "recent", "genres", "countries", "languages")

@@ -211,6 +211,18 @@ sed -i 's/-Dvulkan=.*-Ddemos=false/-Dvulkan=disabled -Dglslang=disabled -Dshader
   "$BUILDSCRIPTS/scripts/libplacebo.sh"
 sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/' \
   "$BUILDSCRIPTS/scripts/mpv.sh"
+# Ambient TV drives libmpv through its own player and OSD and never uses mpv's Lua scripts.
+# With Lua, every player instance starts stats, console, select, positioning, commands,
+# context menu and the ytdl hook (which tries to spawn yt-dlp for YouTube/Twitch URLs),
+# each with its own Lua state and thread. Build without Lua (static liblua, so libmpv.so
+# shrinks too); mpv-libmpv-profile-without-lua.patch drops the built-in profile lines that
+# only configure those scripts. libcurl stays: it is mpv's HTTP stream backend.
+sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=enabled/' "$BUILDSCRIPTS/scripts/mpv.sh"
+if ! grep -q -- '-Dlua=disabled -Dlibcurl=enabled' "$BUILDSCRIPTS/scripts/mpv.sh" ||
+    grep -Eq -- '-D(\{[^}]*)?lua[,}=]*enabled|-Dlua=(enabled|auto|lua)' "$BUILDSCRIPTS/scripts/mpv.sh"; then
+  echo "Unexpected mpv-android Lua option in mpv.sh; review the Lua removal" >&2
+  exit 1
+fi
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"

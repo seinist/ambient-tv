@@ -149,7 +149,7 @@
     <string name="smoothing_state_running_rates">运行中 · %1$s → %2$s fps</string>
     <string name="smoothing_state_starting">正在等待片源和屏幕刷新率</string>
     <string name="smoothing_state_svp">选择 SVP 时关闭</string>
-    <string name="smoothing_svp_exclusive_hint">SVP 已开启。平滑与 SVP 不能同时运行：在此选择方法会关闭 SVP。</string>
+    <string name="smoothing_svp_exclusive_hint">SVP 已开启——平滑会关闭 SVP。</string>
     <string name="svp_source_rate">跟随片源</string>
     <string name="svp_source_rate_hint">屏幕切换到片源帧率最整齐的倍数，需要计算的画面最少，例如 25 fps → 50 Hz，23.976 fps → 59.94 Hz（如有则为 47.95 Hz）。不会高于当前刷新率或 60 Hz。图形负担更低，节奏均匀；开始时切换可能需要片刻。</string>
     <string name="svp_source_rate_unavailable">只有 MPV 会让屏幕跟随片源；此播放器使用屏幕刷新率。</string>

@@ -2,7 +2,6 @@ package com.ambient.tv.ui.games
 
 import com.ambient.tv.diagnostics.DiagnosticLevel
 import com.ambient.tv.diagnostics.DiagnosticLog
-import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.coroutines.coroutineContext
@@ -25,7 +24,7 @@ internal object GameNativeLogRelay {
     /** Called before the core is created, so its start-up messages are kept as well. */
     fun prepare(session: Any) {
         latestSession = session
-        val _ = runCatching { LibretroDroid.setDiagnosticLogCapture(DiagnosticLog.enabled) }
+        val _ = runCatching { RetroCoreRuntime.core.setDiagnosticLogCapture(DiagnosticLog.enabled) }
     }
 
     suspend fun run(session: Any, coreId: String) {
@@ -40,13 +39,13 @@ internal object GameNativeLogRelay {
             // A following game may already have started capturing: leave its queue alone.
             if (latestSession === session) {
                 drain(coreId, written)
-                val _ = runCatching { LibretroDroid.setDiagnosticLogCapture(false) }
+                val _ = runCatching { RetroCoreRuntime.core.setDiagnosticLogCapture(false) }
             }
         }
     }
 
     private fun drain(coreId: String, alreadyWritten: Int): Int {
-        val lines = runCatching { LibretroDroid.drainDiagnosticLog() }.getOrNull() ?: return alreadyWritten
+        val lines = runCatching { RetroCoreRuntime.core.drainDiagnosticLog() }.getOrNull() ?: return alreadyWritten
         var written = alreadyWritten
         for (raw in lines) {
             val entry = parseGameNativeLogLine(raw) ?: continue

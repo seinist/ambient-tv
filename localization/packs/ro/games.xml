@@ -471,7 +471,4 @@
     <string name="games_updates_shaders">Actualizare de shadere disponibilă</string>
     <string name="games_vulkan_shader_pending">Shader Vulkan Slang selectat, dar încă nu a fost confirmat niciun cadru SDR filtrat. GLES rămâne disponibil.</string>
     <string name="games_vulkan_shader_presenting">Shader Vulkan Slang: un cadru SDR filtrat a fost prezentat pe suprafața de ieșire reală (experimental).</string>
-    <string name="notice_game_updates_both">Actualizări disponibile pentru nucleele retro (%1$s) și pachetul de shadere</string>
-    <string name="notice_game_updates_cores">Actualizări de nuclee retro disponibile: %1$s</string>
-    <string name="notice_game_updates_shaders">Actualizare disponibilă pentru pachetul de shadere</string>
 </resources>
