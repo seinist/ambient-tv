@@ -70,6 +70,8 @@ object ProjectMAvailability {
     @Synchronized
     internal fun probe(): Boolean {
         status?.let { return it.available }
+        // projectM reads VLC/MPV audio from the APK's tap; it must be loaded before projectM asks.
+        com.ambient.tv.ui.player.backend.NativePcmTap.ensureLoaded()
         var external = false
         val result = runCatching {
             val loaded = com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.PROJECTM)

@@ -272,7 +272,11 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_presets",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -593,7 +597,11 @@
         "plurals/my_media_cleanup_movies",
         "plurals/my_media_movie_count",
         "string/my_media_library_type",
-        "string/my_media_type_movies"
+        "string/my_media_type_movies",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_presets",
+        "string/shadertoy_resolution_auto_current",
+        "string/shadertoy_source_microphone"
       ]
     },
     {
@@ -873,7 +881,11 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_presets",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -1188,7 +1200,10 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -1434,7 +1449,9 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -1802,7 +1819,12 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/my_media_specials",
-        "string/my_media_type_movies"
+        "string/my_media_type_movies",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_presets",
+        "string/shadertoy_resolution_auto_current",
+        "string/shadertoy_sort_hot"
       ]
     },
     {
@@ -1971,7 +1993,8 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy"
       ]
     },
     {
@@ -2176,7 +2199,9 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -2336,7 +2361,9 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -2496,7 +2523,9 @@
         "string/wg_detail_mtu",
         "string/youtube_filter_shorts",
         "string/x_title",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -2649,7 +2678,9 @@
         "string/wg_detail_mtu",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -2817,7 +2848,9 @@
         "string/youtube_live_badge",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -2978,7 +3011,8 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy"
       ]
     },
     {
@@ -3149,7 +3183,9 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -3471,7 +3507,9 @@
         "string/x_title",
         "string/kodi_state_label",
         "string/kodi_summary_backup",
-        "string/my_media_episode_title"
+        "string/my_media_episode_title",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -3746,7 +3784,11 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_presets",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -3997,7 +4039,10 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -4322,7 +4367,10 @@
         "string/youtube_live_badge",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -4533,7 +4581,10 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_resolution_auto_current"
       ]
     },
     {
@@ -4720,7 +4771,10 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value",
+        "string/shadertoy_presets"
       ]
     },
     {
@@ -4940,7 +4994,9 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     },
     {
@@ -5125,7 +5181,9 @@
         "string/youtube_filter_shorts",
         "string/x_title",
         "string/kodi_state_label",
-        "string/kodi_summary_backup"
+        "string/kodi_summary_backup",
+        "string/settings_audio_visualizer_shadertoy",
+        "string/shadertoy_fps_value"
       ]
     }
   ]

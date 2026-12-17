@@ -389,7 +389,8 @@ fun UnifiedBackendPlayerPanel(
                 PlayerPanelEntry(
                     icon = Icons.Filled.GraphicEq,
                     title = stringResource(R.string.player_visualizer),
-                    value = stringResource(R.string.settings_projectm_title),
+                    value = if (com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current != null) "Shadertoy"
+                        else stringResource(R.string.settings_projectm_title),
                     onClick = { onPanelChange(UnifiedPlayerPanel.VISUALIZER) },
                 )
             }
@@ -892,15 +893,37 @@ fun UnifiedBackendPlayerPanel(
             PlayerOsdButtonPanelControls(hasVideo = hasVideo && audioSession?.audioOnly != true)
         }
 
-        UnifiedPlayerPanel.VISUALIZER, UnifiedPlayerPanel.VISUALIZER_SETTINGS -> {
-            val browser = LocalProjectMBrowser.current ?: rememberProjectMBrowser("all")
-            ProjectMPresetPanel(
-                browser = browser,
-                settingsView = panel == UnifiedPlayerPanel.VISUALIZER_SETTINGS,
-                onOpenSettings = { onPanelChange(UnifiedPlayerPanel.VISUALIZER_SETTINGS) },
-                onBack = back,
-                modifier = modifier,
-            )
+        UnifiedPlayerPanel.VISUALIZER, UnifiedPlayerPanel.VISUALIZER_SETTINGS, UnifiedPlayerPanel.VISUALIZER_SEARCH -> {
+            // The player that shows Shadertoy provides its browser; otherwise the panel is projectM's.
+            val shadertoy = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current
+            if (shadertoy != null) {
+                com.ambient.tv.ui.common.shadertoy.ShadertoyPresetPanel(
+                    browser = shadertoy,
+                    view = when (panel) {
+                        UnifiedPlayerPanel.VISUALIZER_SETTINGS -> com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.SETTINGS
+                        UnifiedPlayerPanel.VISUALIZER_SEARCH -> com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.SEARCH
+                        else -> com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.PRESETS
+                    },
+                    onOpen = { view ->
+                        onPanelChange(when (view) {
+                            com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.SETTINGS -> UnifiedPlayerPanel.VISUALIZER_SETTINGS
+                            com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.SEARCH -> UnifiedPlayerPanel.VISUALIZER_SEARCH
+                            com.ambient.tv.ui.common.shadertoy.ShadertoyPanelView.PRESETS -> UnifiedPlayerPanel.VISUALIZER
+                        })
+                    },
+                    onBack = back,
+                    modifier = modifier,
+                )
+            } else {
+                val browser = LocalProjectMBrowser.current ?: rememberProjectMBrowser("all")
+                ProjectMPresetPanel(
+                    browser = browser,
+                    settingsView = panel == UnifiedPlayerPanel.VISUALIZER_SETTINGS,
+                    onOpenSettings = { onPanelChange(UnifiedPlayerPanel.VISUALIZER_SETTINGS) },
+                    onBack = back,
+                    modifier = modifier,
+                )
+            }
         }
     }
 }

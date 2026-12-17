@@ -77,6 +77,7 @@
 -keepclassmembers class org.videolan.libvlc.Media { public *; }
 -keepclassmembers class org.videolan.libvlc.interfaces.IMedia$* { public *; }
 -keep class com.ambient.tv.ui.common.projectm.ProjectMNativeBridge { *; }
+-keep class com.ambient.tv.ui.player.backend.NativePcmTap { native <methods>; }
 -keep class dev.rusty.app.NativeBridge { *; }
 # Rust calls these static methods by class/name; no Java call makes them reachable for R8.
 -keep class dev.rusty.app.SpotifyService { *; }

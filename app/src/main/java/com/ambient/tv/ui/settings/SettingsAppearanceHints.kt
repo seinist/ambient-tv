@@ -61,6 +61,7 @@ internal fun accentGestureHintRes(gesture: AccentGesture): Int = when (gesture) 
 @StringRes
 internal fun audioVisualizerHintRes(mode: String): Int = when (mode) {
     "projectm" -> R.string.settings_audio_visualizer_projectm_hint
+    com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> R.string.settings_audio_visualizer_shadertoy_hint
     "off" -> R.string.settings_audio_visualizer_off_hint
     else -> R.string.settings_audio_visualizer_spectrum_hint
 }

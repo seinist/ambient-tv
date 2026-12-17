@@ -28,11 +28,14 @@ class ModularPreviewTest(unittest.TestCase):
                     preview.verify(self.make_apk(root, ["lib/arm64-v8a/" + name]))
             with self.assertRaises(ValueError):
                 preview.verify(self.make_apk(root, ["assets/games/slang/a.slang"]))
+            with self.assertRaises(ValueError):
+                preview.verify(self.make_apk(root, ["assets/visualizer/shadertoy/presets.json"]))
 
     def test_missing_shared_library_fails(self):
         with tempfile.TemporaryDirectory() as root:
-            with self.assertRaises(ValueError):
-                preview.verify(self.make_apk(root, omit=["libavcodec.so"]))
+            for dependency in ("libavcodec.so", "libambientaudiotap.so"):
+                with self.subTest(dependency=dependency), self.assertRaises(ValueError):
+                    preview.verify(self.make_apk(root, omit=[dependency]))
 
     def test_definitions_not_references_control_monogram_exclusion(self):
         def dex(descriptor, defined):

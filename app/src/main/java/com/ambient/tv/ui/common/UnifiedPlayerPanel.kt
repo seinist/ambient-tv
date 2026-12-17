@@ -105,6 +105,8 @@ enum class UnifiedPlayerPanel {
     /** Global seek steps and rewind behaviour for pause and saved progress. */
     SEEK,
     SLEEP, VISUALIZER, VISUALIZER_SETTINGS,
+    /** Shadertoy.com search of the Shadertoy visualizer. */
+    VISUALIZER_SEARCH,
     /** YouTube-only current stream and persistent preferred quality pages. */
     YOUTUBE_QUALITY, YOUTUBE_DESIRED_QUALITY,
     /** Control-bar appearance and playback information overlays. */
@@ -120,7 +122,7 @@ enum class UnifiedPlayerPanel {
     DETAILS;
 
     val isAudio: Boolean get() = this == AUDIO || this == AUDIO_SECTION || this == AUDIO_CODECS
-    val isVisualizer: Boolean get() = this == VISUALIZER || this == VISUALIZER_SETTINGS
+    val isVisualizer: Boolean get() = this == VISUALIZER || this == VISUALIZER_SETTINGS || this == VISUALIZER_SEARCH
 
     /** The video list or one of its areas: the action bar's video button stays selected. */
     val isVideo: Boolean get() = this == VIDEO || this == VIDEO_SECTION || this == VIDEO_SVP || this == VIDEO_SVP_ADVANCED ||

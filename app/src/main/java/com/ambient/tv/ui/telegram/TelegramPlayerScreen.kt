@@ -627,6 +627,7 @@ private fun TelegramPlaybackContent(
      */
     var nativeVisualizerController by remember(media.mediaKey, renderer) { mutableStateOf<Any?>(null) }
     val projectMBrowser = com.ambient.tv.ui.common.projectm.rememberProjectMBrowser(audioConfig.categoryKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(audioConfig.mode)
     val snapshotState = BackgroundPlaybackSession.snapshot.collectAsState()
     val presentation by BackgroundPlaybackSession.videoPresentation.collectAsState()
     val controls = rememberPlayerControlsVisible()
@@ -818,9 +819,28 @@ private fun TelegramPlaybackContent(
                         projectMBrowser, nativeAudioSource, controlsVisible, Modifier.fillMaxSize())
                 }
             }
+            if (media.kind == TelegramMediaKind.AUDIO && audioPlayer == null && nativeController != null &&
+                nativeAudioSource != 0 && shadertoyBrowser != null
+            ) {
+                androidx.compose.runtime.key(nativeController) {
+                    com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                        analyzer = null,
+                        showControls = controlsVisible,
+                        modifier = Modifier.fillMaxSize(),
+                        browser = shadertoyBrowser,
+                        nativeAudioSource = nativeAudioSource,
+                    )
+                }
+            }
             if (media.kind == TelegramMediaKind.AUDIO && audioPlayer != null) {
                 val mode = audioConfig.mode
                 when {
+                    shadertoyBrowser != null -> com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                        analyzer = PlaybackEngineFactory.audioSpectrum(audioPlayer),
+                        showControls = controlsVisible,
+                        browser = shadertoyBrowser,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     mode == "projectm" && com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable ->
                         com.ambient.tv.ui.common.projectm.ProjectMVisualizer(
                             analyzer = PlaybackEngineFactory.audioSpectrum(audioPlayer),
@@ -950,6 +970,7 @@ private fun TelegramPlaybackContent(
                     PlayerPanelModel(
                     scrimAlpha = 0.32f,
                     projectMBrowser = if (media.kind == TelegramMediaKind.AUDIO) projectMBrowser else null,
+                    shadertoyBrowser = if (media.kind == TelegramMediaKind.AUDIO) shadertoyBrowser else null,
                     audioSession = BackgroundPlaybackSession.currentAudioSession(),
                     hasVideo = metadata.hasVideo,
                     isLive = false,

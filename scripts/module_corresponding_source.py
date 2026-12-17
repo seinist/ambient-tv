@@ -28,6 +28,7 @@ ROOTS = {
     "projectm": (".native/projectm/source", ".native/projectm/assets"),
     "svp": ("native/ambientsvp",),
     "shaders": ("third_party/.librashader-src", "app/src/main/assets/games/slang"),
+    "shadertoy": ("app/src/main/assets/visualizer/shadertoy",),
     "moonlight": ("third_party/moonlight-android",),
 }
 CARGO_MANIFESTS = {

@@ -59,7 +59,7 @@ class SpotifyPlayerViewModel @Inject constructor(
 
     fun setAudioReactiveVisualsEnabled(enabled: Boolean): Boolean = repo.setAudioReactiveVisualsEnabled(enabled)
     fun setVisualizerMode(mode: String) {
-        preferences.spotifyVisualizerModeKey = mode.takeIf { it in setOf("cover", "spectrum", "projectm", "off") } ?: "cover"
+        preferences.spotifyVisualizerModeKey = mode.takeIf { it in setOf("cover", "spectrum", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE, "off") } ?: "cover"
     }
     fun toggle() { if (state.value.playing) repo.pause() else repo.play() }
     fun play() = repo.play()

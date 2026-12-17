@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Chương trình Shadertoy phản ứng theo âm thanh: bộ sưu tập từ tiện ích Shadertoy của Kodi và các shader bạn tải về từ Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Áp dụng cho mọi trình phát hiển thị Shadertoy. Trong trình phát, bảng trình hiển thị âm thanh cũng chọn shader và tìm trên Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Tìm kiếm và tải về dùng API của Shadertoy.com. Mỗi shader vẫn theo giấy phép của tác giả.</string>
+    <string name="shadertoy_api_key">Khóa API Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Phiên bản này đã có sẵn khóa API Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Tìm kiếm và tải về cần khóa ứng dụng từ shadertoy.com/myapps (miễn phí, cần tài khoản Shadertoy). Chỉ tìm thấy shader được chia sẻ ở chế độ “Public + API”.</string>
+    <string name="shadertoy_api_key_remove">Xóa khóa</string>
+    <string name="shadertoy_api_key_set">Khóa API Shadertoy (đã lưu; nhập khóa mới để thay)</string>
+    <string name="shadertoy_compile_failed">“%1$s” không chạy được trên thiết bị này.</string>
+    <string name="shadertoy_delete">Xóa bản tải về</string>
+    <string name="shadertoy_download">Tải về</string>
+    <string name="shadertoy_downloaded">Đã tải về</string>
+    <string name="shadertoy_filter_downloaded">Đã tải về</string>
+    <string name="shadertoy_fps">Tốc độ khung hình</string>
+    <string name="shadertoy_fps_hint">30 fps giảm một nửa tải GPU với shader nặng.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com đã từ chối khóa API. Hãy kiểm tra trong Cài đặt › Trình hiển thị âm thanh.</string>
+    <string name="shadertoy_load_more">Tải thêm</string>
+    <string name="shadertoy_network_error">Hiện không truy cập được Shadertoy.com.</string>
+    <string name="shadertoy_no_builtin_presets">Bộ sưu tập Shadertoy là một thư viện hệ thống riêng. Hãy cài đặt, hoặc tải shader từ Shadertoy.com trong bảng trình hiển thị âm thanh của trình phát.</string>
+    <string name="shadertoy_no_key">Tìm trên Shadertoy.com cần khóa API: nhập khóa trong Cài đặt › Trình hiển thị âm thanh.</string>
+    <string name="shadertoy_no_presets">Không có shader nào trong lựa chọn này.</string>
+    <string name="shadertoy_no_results">Không tìm thấy shader.</string>
+    <string name="shadertoy_presets">Shader</string>
+    <string name="shadertoy_resolution_auto_current">Tự động · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Chương trình Shadertoy tính từng điểm ảnh riêng. Tự động chọn kích thước mà shader chạy mượt; hình được co giãn theo màn hình.</string>
+    <string name="shadertoy_results">Kết quả</string>
+    <string name="shadertoy_search">Tìm trên Shadertoy.com</string>
+    <string name="shadertoy_search_action">Tìm</string>
+    <string name="shadertoy_search_query">Từ khóa (trống: mọi shader)</string>
+    <string name="shadertoy_search_summary">Tìm, tải về và phát shader mới</string>
+    <string name="shadertoy_sort">Sắp xếp</string>
+    <string name="shadertoy_sort_hot">Đang thịnh hành</string>
+    <string name="shadertoy_sort_love">Được thích nhất</string>
+    <string name="shadertoy_sort_newest">Mới nhất</string>
+    <string name="shadertoy_sort_popular">Phổ biến</string>
+    <string name="shadertoy_source">Đầu vào âm thanh</string>
+    <string name="shadertoy_source_hint">Trình hiển thị âm thanh chỉ hợp với shader phản ứng theo nhạc; âm thanh lấy từ nội dung đang phát.</string>
+    <string name="shadertoy_source_microphone">Micrô</string>
+    <string name="shadertoy_source_music">Nhạc</string>
+    <string name="shadertoy_unsupported">Không đọc được ở đây</string>
+    <string name="shadertoy_unsupported_3d">Cần texture cubemap hoặc 3D, không hỗ trợ</string>
+    <string name="shadertoy_unsupported_camera">Cần camera hoặc video, không hỗ trợ</string>
+</resources>

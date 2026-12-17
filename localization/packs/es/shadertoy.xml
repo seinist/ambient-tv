@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Programas de Shadertoy que reaccionan al audio: la colección del complemento Shadertoy de Kodi y los shaders que descargues de Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Se aplica a todos los reproductores que muestran Shadertoy. En el reproductor, el panel del visualizador también elige shaders y busca en Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">La búsqueda y las descargas usan la API de Shadertoy.com. Cada shader conserva la licencia de su autor.</string>
+    <string name="shadertoy_api_key">Clave API de Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Esta versión ya incluye una clave API de Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Buscar y descargar requiere una clave de app de shadertoy.com/myapps (gratis, con cuenta de Shadertoy). Solo se encuentran shaders que sus autores comparten como «Public + API».</string>
+    <string name="shadertoy_api_key_remove">Quitar clave</string>
+    <string name="shadertoy_api_key_set">Clave API de Shadertoy (guardada; escribe otra para reemplazarla)</string>
+    <string name="shadertoy_compile_failed">«%1$s» no puede ejecutarse en este dispositivo.</string>
+    <string name="shadertoy_delete">Eliminar descarga</string>
+    <string name="shadertoy_download">Descargar</string>
+    <string name="shadertoy_downloaded">Descargado</string>
+    <string name="shadertoy_filter_downloaded">Descargados</string>
+    <string name="shadertoy_fps">Velocidad de fotogramas</string>
+    <string name="shadertoy_fps_hint">30 fps reducen a la mitad la carga de la GPU con shaders exigentes.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com rechazó la clave API. Revísala en Ajustes › Visualizador.</string>
+    <string name="shadertoy_load_more">Cargar más</string>
+    <string name="shadertoy_network_error">Shadertoy.com no está disponible ahora.</string>
+    <string name="shadertoy_no_builtin_presets">La colección de Shadertoy es una biblioteca del sistema propia. Instálala o descarga shaders de Shadertoy.com en el panel del visualizador del reproductor.</string>
+    <string name="shadertoy_no_key">Buscar en Shadertoy.com requiere una clave API: introdúcela en Ajustes › Visualizador.</string>
+    <string name="shadertoy_no_presets">No hay shaders en esta selección.</string>
+    <string name="shadertoy_no_results">No se encontraron shaders.</string>
+    <string name="shadertoy_presets">Shaders</string>
+    <string name="shadertoy_resolution_auto_current">Auto · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Los programas de Shadertoy calculan cada píxel por separado. Auto elige el tamaño en que el shader va fluido; la imagen se escala a la pantalla.</string>
+    <string name="shadertoy_results">Resultados</string>
+    <string name="shadertoy_search">Buscar en Shadertoy.com</string>
+    <string name="shadertoy_search_action">Buscar</string>
+    <string name="shadertoy_search_query">Término de búsqueda (vacío: todos los shaders)</string>
+    <string name="shadertoy_search_summary">Encontrar, descargar y reproducir shaders nuevos</string>
+    <string name="shadertoy_sort">Orden</string>
+    <string name="shadertoy_sort_hot">Tendencia</string>
+    <string name="shadertoy_sort_love">Más gustados</string>
+    <string name="shadertoy_sort_newest">Más recientes</string>
+    <string name="shadertoy_sort_popular">Populares</string>
+    <string name="shadertoy_source">Entrada de audio</string>
+    <string name="shadertoy_source_hint">Para un visualizador solo sirven shaders que reaccionan a la música; el audio viene de lo que se reproduce.</string>
+    <string name="shadertoy_source_microphone">Micrófono</string>
+    <string name="shadertoy_source_music">Música</string>
+    <string name="shadertoy_unsupported">No se puede leer aquí</string>
+    <string name="shadertoy_unsupported_3d">Necesita texturas cubemap o 3D, no compatible</string>
+    <string name="shadertoy_unsupported_camera">Necesita cámara o vídeo, no compatible</string>
+</resources>

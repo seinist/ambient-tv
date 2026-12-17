@@ -83,10 +83,16 @@ val privateKeyNames = listOf(
     "SPOTIFY_CLIENT_ID", "MONOGRAM_API_ID", "MONOGRAM_API_HASH",
     "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY",
     "SCREENSCRAPER_DEV_ID", "SCREENSCRAPER_DEV_PASSWORD", "THEGAMESDB_API_KEY",
+    "SHADERTOY_API_KEY",
 )
 privateKeys.keys.filterNot { it in privateKeyNames }.let { unknown ->
     require(unknown.isEmpty()) { "Unknown keys in privateKeysFile: ${unknown.joinToString()}" }
 }
+
+// Shadertoy app keys are made to ship inside apps: besides privateKeysFile, the environment
+// variable SHADERTOY_API_KEY (the release workflow passes the secret of that name) provides one.
+// Without either, Settings asks for the user's own key.
+val shadertoyEnvironmentKey: String = providers.environmentVariable("SHADERTOY_API_KEY").orNull?.trim().orEmpty()
 
 fun quotedBuildConfigString(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -586,7 +592,9 @@ android {
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", quotedBuildConfigString(spotifyRedirectUriForBuild))
         buildConfigField("String", "SPOTIFY_QR_REDIRECT_URI", quotedBuildConfigString(spotifyQrRedirectUriForBuild))
         privateKeyNames.forEach { name ->
-            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name].orEmpty()))
+            // Only the Shadertoy key may also come from the environment (see shadertoyEnvironmentKey).
+            buildConfigField("String", "BUILTIN_$name", quotedBuildConfigString(privateKeys[name].orEmpty()
+                .ifBlank { if (name == "SHADERTOY_API_KEY") shadertoyEnvironmentKey else "" }))
         }
         manifestPlaceholders["spotifyRedirectScheme"] = spotifyRedirectParsed.scheme
         manifestPlaceholders["spotifyRedirectHost"] = spotifyRedirectParsed.host
@@ -638,7 +646,7 @@ android {
             MessageDigest.getInstance("SHA-256").apply {
                 update(rootProject.file("app/src/main/java/com/ambient/tv/ui/player/backend/MpvNativeBridge.kt").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientmpv/ambientmpv.c").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientaudiotap/ambient_audio_tap.h").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientsvp/include/ambientsvp.h").readBytes()); update(0.toByte())
             }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         ))
@@ -646,7 +654,7 @@ android {
             MessageDigest.getInstance("SHA-256").apply {
                 update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt").readBytes()); update(0.toByte())
                 update(rootProject.file("native/ambientprojectm/ambientprojectm.cpp").readBytes()); update(0.toByte())
-                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientaudiotap/ambient_audio_tap.h").readBytes()); update(0.toByte())
             }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         ))
         buildConfigField("String", "SPOTIFY_MODULE_BINDING_SHA256", quotedBuildConfigString(
@@ -666,6 +674,8 @@ android {
         buildConfigField("String", "FFMPEG_VERSION", quotedBuildConfigString(externalVersion("FFMPEG_REF")))
         buildConfigField("String", "FFMPEG_REF", quotedBuildConfigString(externalVersion("FFMPEG_COMMIT")))
         buildConfigField("boolean", "LIBRETRODROID_BUNDLED", libretroBundled.toString())
+        // The Shadertoy presets are a module of their own; Full APKs carry them too.
+        buildConfigField("boolean", "SHADERTOY_BUNDLED", (!modularPreview).toString())
         buildConfigField("String", "LIBRETRODROID_MODULE_BINDING_SHA256", quotedBuildConfigString(libretroModuleBinding))
         buildConfigField("String", "LIBRETRODROID_DEX_BINDING_SHA256", quotedBuildConfigString(libretroDexBinding))
         buildConfigField("boolean", "LIBRETRODROID_DEX_ENABLED", libretroDexEnabled.toString())
@@ -700,6 +710,7 @@ android {
             assets.directories.add(languageIndexAssetRoot.get().asFile.path)
             if (languagesBuiltIn) res.directories.add(builtinLanguageResRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
+            jniLibs.directories.add(layout.buildDirectory.dir("generated/audioTap/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }
     }
@@ -828,7 +839,8 @@ if (modularPreview) {
     val filteredAssets = layout.buildDirectory.dir("generated/modularPreview/assets")
     val prepareModularAssets = tasks.register<Sync>("prepareModularPreviewAssets") {
         from("src/main/assets")
-        exclude("games/slang/**")
+        // Both arrive with the shaders module in the modular APK.
+        exclude("games/slang/**", "visualizer/shadertoy/**")
         into(filteredAssets)
     }
     android.sourceSets {
@@ -1032,6 +1044,22 @@ val buildVulkanProbe = tasks.register<Exec>("buildVulkanProbe") {
         ndk.path, layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path) + selectedAbis)
 }
 tasks.named("preBuild").configure { dependsOn(buildVulkanProbe) }
+
+// The native players' PCM tap (native/ambientaudiotap): an APK library of its own, so the
+// VLC/MPV modules and the projectM and Shadertoy visualizers never depend on one another.
+val buildAudioTap = tasks.register<Exec>("buildAudioTap") {
+    val sdk = loadProjectProperties("local.properties").getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: error("Android SDK not configured")
+    val ndk = File(sdk).resolve("ndk/30.0.16248370")
+    inputs.files(fileTree(rootProject.file("native/ambientaudiotap")) { include("*.cpp", "*.h") })
+    inputs.file(rootProject.file("scripts/build_audio_tap.sh"))
+    inputs.property("abis", selectedAbis)
+    outputs.dir(layout.buildDirectory.dir("generated/audioTap/jniLibs"))
+    commandLine(listOf("bash", rootProject.file("scripts/build_audio_tap.sh").path,
+        ndk.path, layout.buildDirectory.dir("generated/audioTap/jniLibs").get().asFile.path) + selectedAbis)
+}
+tasks.named("preBuild").configure { dependsOn(buildAudioTap) }
 
 // Run before Gradle snapshots the decoder inputs, including on a fresh checkout.
 val prepareLocalAudio = tasks.register<Exec>("prepareLocalAudio") {

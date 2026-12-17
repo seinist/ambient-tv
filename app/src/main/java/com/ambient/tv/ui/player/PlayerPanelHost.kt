@@ -64,6 +64,8 @@ internal data class PlayerPanelModel(
     /** Engine-specific extra work on a panel change (Media3 also keeps its OSD up); default: just open. */
     val onPanelChange: ((UnifiedPlayerPanel) -> Unit)? = null,
     val projectMBrowser: ProjectMBrowser?,
+    /** Set while the player shows the Shadertoy visualizer: its panel replaces projectM's. */
+    val shadertoyBrowser: com.ambient.tv.ui.common.shadertoy.ShadertoyBrowser? = null,
     val audioSession: AudioSession?,
     val hasVideo: Boolean,
     val isLive: Boolean,
@@ -200,7 +202,10 @@ private fun PlayerPanelContent(model: PlayerPanelModel, navigation: com.ambient.
         activeDiagnosticsSession = session
         onDispose { if (activeDiagnosticsSession === session) activeDiagnosticsSession = null }
     }
-    CompositionLocalProvider(LocalProjectMBrowser provides model.projectMBrowser) {
+    CompositionLocalProvider(
+        LocalProjectMBrowser provides model.projectMBrowser,
+        com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser provides model.shadertoyBrowser,
+    ) {
         PlayerPanelVisibility(panel) { displayedPanel ->
             val motion = LocalPlayerPanelMotion.current
             val outerInteractive = LocalPlayerPanelInteractive.current

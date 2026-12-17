@@ -193,6 +193,8 @@ internal fun MpvPlayerContent(
     val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
         (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.confirmedAudioOnly)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(state.audioVisualizerModeKey)
+    val showShadertoy = audioOnlyContent && shadertoyBrowser != null
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
     }
@@ -303,7 +305,11 @@ internal fun MpvPlayerContent(
         )
     }
     PublishPlayerPanelKeys(osdKeys)
-    CompositionLocalProvider(LocalProjectMBrowser provides projectMBrowser, LocalPlayerPanelNavigation provides panelNavigation) {
+    CompositionLocalProvider(
+        LocalProjectMBrowser provides projectMBrowser,
+        com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser provides shadertoyBrowser.takeIf { showShadertoy },
+        LocalPlayerPanelNavigation provides panelNavigation,
+    ) {
     Box(
         Modifier.fillMaxSize().background(if (persistentVideoHost) Color.Transparent else Color.Black).onPreviewKeyEvent(osdKeys).focusRequester(rememberPlayerEngineFocus()).focusable(),
     ) {
@@ -311,6 +317,17 @@ internal fun MpvPlayerContent(
         if (showProjectM) {
             androidx.compose.runtime.key(controller) {
                 NativeProjectMVisualizer(projectMBrowser, 2, controlsVisible, Modifier.fillMaxSize())
+            }
+        }
+        if (showShadertoy && shadertoyBrowser != null) {
+            androidx.compose.runtime.key(controller) {
+                com.ambient.tv.ui.common.shadertoy.ShadertoyVisualizer(
+                    analyzer = null,
+                    showControls = controlsVisible,
+                    modifier = Modifier.fillMaxSize(),
+                    browser = shadertoyBrowser,
+                    nativeAudioSource = 2,
+                )
             }
         }
         if (audioOnlyContent) PlayerLyricsOverlay(state.lyricsRequest())
@@ -415,8 +432,9 @@ internal fun MpvPlayerContent(
             PublishPlayerPanel(PlayerPanelModel(
                 scrimAlpha = 0.32f,
                 projectMBrowser = LocalProjectMBrowser.current,
+                shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
                 audioSession = controller.audioSession,
-                showVisualizer = showProjectM,
+                showVisualizer = showProjectM || showShadertoy,
                 hasVideo = com.ambient.tv.ui.player.mpvPanelHasVideo(snapshot.videoCodec, audioOnlyContent),
                 isLive = false,
                 scalingKey = resizeKey,

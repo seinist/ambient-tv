@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">소리에 반응하는 Shadertoy 프로그램: Kodi Shadertoy 애드온의 모음과 Shadertoy.com에서 다운로드한 셰이더.</string>
+    <string name="settings_shadertoy_hint">Shadertoy를 표시하는 모든 플레이어에 적용됩니다. 플레이어의 비주얼라이저 패널에서 셰이더를 고르고 Shadertoy.com을 검색할 수도 있습니다.</string>
+    <string name="shadertoy_api_credit">검색과 다운로드는 Shadertoy.com API를 사용합니다. 각 셰이더는 작성자의 라이선스를 따릅니다.</string>
+    <string name="shadertoy_api_key">Shadertoy API 키</string>
+    <string name="shadertoy_api_key_builtin">이 빌드에는 이미 Shadertoy API 키가 들어 있습니다.</string>
+    <string name="shadertoy_api_key_hint">검색과 다운로드에는 shadertoy.com/myapps의 앱 키가 필요합니다(무료, Shadertoy 계정 필요). 작성자가 “Public + API”로 공유한 셰이더만 찾을 수 있습니다.</string>
+    <string name="shadertoy_api_key_remove">키 삭제</string>
+    <string name="shadertoy_api_key_set">Shadertoy API 키(저장됨, 바꾸려면 새 키 입력)</string>
+    <string name="shadertoy_compile_failed">“%1$s”은(는) 이 기기에서 실행할 수 없습니다.</string>
+    <string name="shadertoy_delete">다운로드 삭제</string>
+    <string name="shadertoy_download">다운로드</string>
+    <string name="shadertoy_downloaded">다운로드됨</string>
+    <string name="shadertoy_filter_downloaded">다운로드됨</string>
+    <string name="shadertoy_fps">프레임 속도</string>
+    <string name="shadertoy_fps_hint">30fps는 무거운 셰이더의 GPU 부하를 절반으로 줄입니다.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com이 API 키를 거부했습니다. 설정 › 비주얼라이저에서 확인하세요.</string>
+    <string name="shadertoy_load_more">더 불러오기</string>
+    <string name="shadertoy_network_error">지금은 Shadertoy.com에 연결할 수 없습니다.</string>
+    <string name="shadertoy_no_builtin_presets">Shadertoy 모음은 별도의 시스템 라이브러리입니다. 설치하거나 플레이어의 비주얼라이저 패널에서 Shadertoy.com 셰이더를 다운로드하세요.</string>
+    <string name="shadertoy_no_key">Shadertoy.com 검색에는 API 키가 필요합니다. 설정 › 비주얼라이저에 입력하세요.</string>
+    <string name="shadertoy_no_presets">이 선택에 셰이더가 없습니다.</string>
+    <string name="shadertoy_no_results">셰이더를 찾을 수 없습니다.</string>
+    <string name="shadertoy_presets">셰이더</string>
+    <string name="shadertoy_resolution_auto_current">자동 · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Shadertoy 프로그램은 픽셀마다 따로 계산합니다. 자동은 셰이더가 부드럽게 도는 크기를 고르고 화면에 맞춰 확대합니다.</string>
+    <string name="shadertoy_results">결과</string>
+    <string name="shadertoy_search">Shadertoy.com 검색</string>
+    <string name="shadertoy_search_action">검색</string>
+    <string name="shadertoy_search_query">검색어(비우면 모든 셰이더)</string>
+    <string name="shadertoy_search_summary">새 셰이더를 찾아 다운로드하고 재생</string>
+    <string name="shadertoy_sort">정렬</string>
+    <string name="shadertoy_sort_hot">인기 급상승</string>
+    <string name="shadertoy_sort_love">좋아요 순</string>
+    <string name="shadertoy_sort_newest">최신</string>
+    <string name="shadertoy_sort_popular">인기</string>
+    <string name="shadertoy_source">오디오 입력</string>
+    <string name="shadertoy_source_hint">비주얼라이저에는 음악에 반응하는 셰이더만 맞습니다. 소리는 재생 중인 것에서 가져옵니다.</string>
+    <string name="shadertoy_source_microphone">마이크</string>
+    <string name="shadertoy_source_music">음악</string>
+    <string name="shadertoy_unsupported">여기서는 읽을 수 없음</string>
+    <string name="shadertoy_unsupported_3d">큐브맵 또는 3D 텍스처 필요, 지원 안 됨</string>
+    <string name="shadertoy_unsupported_camera">카메라 또는 동영상 필요, 지원 안 됨</string>
+</resources>

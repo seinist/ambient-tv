@@ -148,6 +148,11 @@ class TokenStore @Inject constructor(
         get() = prefs.getString("opensubtitles_password", null)
         set(value) = prefs.edit { if (value.isNullOrEmpty()) remove("opensubtitles_password") else putString("opensubtitles_password", value) }
 
+    /** Shadertoy.com: a built-in key of a private build, else the user's own app key. */
+    var shadertoyApiKey: String?
+        get() = BuiltInKeys.shadertoyApiKey ?: prefs.getString("shadertoy_api_key", null)
+        set(value) = prefs.edit { if (value.isNullOrBlank()) remove("shadertoy_api_key") else putString("shadertoy_api_key", value.trim()) }
+
     /** SFTP private key (OpenSSH/PEM/PuTTY text); its passphrase lives in the source's password slot. */
     fun sshKeyForSource(id: String): String? = prefs.getString("ssh_key_$id", null)
     fun setSshKey(id: String, key: String?) {

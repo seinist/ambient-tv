@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'native/ambientprojectm/**'
+      - 'native/ambientaudiotap/**'
+      - 'scripts/build_audio_tap.sh'
       - 'scripts/build_projectm_android.sh'
       - 'scripts/test_projectm_classic_composite.sh'
       - 'scripts/test_projectm_target_fbo.sh'
@@ -16,6 +18,8 @@ on:
     branches: [main]
     paths:
       - 'native/ambientprojectm/**'
+      - 'native/ambientaudiotap/**'
+      - 'scripts/build_audio_tap.sh'
       - 'scripts/build_projectm_android.sh'
       - 'scripts/test_projectm_classic_composite.sh'
       - 'scripts/test_projectm_target_fbo.sh'
@@ -38,7 +42,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Native PCM ring and tap contracts
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie native/ambientprojectm/tests/pcm_tap_test.cpp -o /tmp/projectm-pcm-test
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie native/ambientaudiotap/tests/pcm_tap_test.cpp -o /tmp/projectm-pcm-test
           /tmp/projectm-pcm-test
       - name: Validate script and build fingerprint
         run: |

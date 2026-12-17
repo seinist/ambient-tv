@@ -1466,11 +1466,15 @@ fun SettingsScreen(
                             item {
                                 SettingsGroup {
                                     SettingsSelect(label = stringResource(R.string.settings_audio_visualizer), description = stringResource(audioVisualizerHintRes(uiState.audioVisualizerModeKey)), options = buildList {
-                                        listOf("projectm", "spectrum", "off").forEach { mode ->
+                                        val shadertoyContext = androidx.compose.ui.platform.LocalContext.current
+                                        val shadertoySupported = remember { com.ambient.tv.ui.common.shadertoy.ShadertoyAvailability.isSupported(shadertoyContext) }
+                                        listOf("projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE, "spectrum", "off").forEach { mode ->
+                                            if (mode == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE && !shadertoySupported) return@forEach
                                             val engine = com.ambient.tv.modules.SystemModule.PROJECTM.takeIf { mode == "projectm" && !projectmAvailable }
                                             if (engine != null && !installable(engine)) return@forEach
                                             val name = when (mode) {
                                                 "projectm" -> stringResource(R.string.settings_audio_visualizer_projectm)
+                                                com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE -> stringResource(R.string.settings_audio_visualizer_shadertoy)
                                                 "spectrum" -> stringResource(R.string.settings_audio_visualizer_spectrum)
                                                 else -> stringResource(R.string.settings_audio_visualizer_off)
                                             }
@@ -1485,6 +1489,10 @@ fun SettingsScreen(
                                         Text(stringResource(R.string.settings_projectm_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
+                            }
+                            if (uiState.audioVisualizerModeKey == com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE) {
+                                item(key = "fold:shadertoy") { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }
+                                item(key = "shadertoy") { ShadertoySettingsSection(::installable, installModule) }
                             }
                             if (uiState.audioVisualizerModeKey == "projectm" && projectmAvailable) {
                                 item(key = "fold:" + R.string.settings_section_general_presets) { SettingsSubheader(stringResource(R.string.settings_section_general_presets)) }

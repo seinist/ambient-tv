@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">Προγράμματα Shadertoy που αντιδρούν στον ήχο: η συλλογή του πρόσθετου Shadertoy του Kodi και shaders που κατεβάζετε από το Shadertoy.com.</string>
+    <string name="settings_shadertoy_hint">Ισχύει για κάθε πρόγραμμα αναπαραγωγής που δείχνει Shadertoy. Στην αναπαραγωγή, ο πίνακας οπτικοποίησης επιλέγει επίσης shaders και ψάχνει στο Shadertoy.com.</string>
+    <string name="shadertoy_api_credit">Η αναζήτηση και οι λήψεις χρησιμοποιούν το API του Shadertoy.com. Κάθε shader παραμένει υπό την άδεια του δημιουργού του.</string>
+    <string name="shadertoy_api_key">Κλειδί API Shadertoy</string>
+    <string name="shadertoy_api_key_builtin">Αυτή η έκδοση περιέχει ήδη κλειδί API Shadertoy.</string>
+    <string name="shadertoy_api_key_hint">Η αναζήτηση και η λήψη χρειάζονται κλειδί εφαρμογής από το shadertoy.com/myapps (δωρεάν, με λογαριασμό Shadertoy). Βρίσκονται μόνο shaders που κοινοποιούνται ως «Public + API».</string>
+    <string name="shadertoy_api_key_remove">Αφαίρεση κλειδιού</string>
+    <string name="shadertoy_api_key_set">Κλειδί API Shadertoy (αποθηκευμένο· εισαγάγετε νέο για αντικατάσταση)</string>
+    <string name="shadertoy_compile_failed">Το «%1$s» δεν μπορεί να εκτελεστεί σε αυτή τη συσκευή.</string>
+    <string name="shadertoy_delete">Διαγραφή λήψης</string>
+    <string name="shadertoy_download">Λήψη</string>
+    <string name="shadertoy_downloaded">Ελήφθη</string>
+    <string name="shadertoy_filter_downloaded">Ληφθέντα</string>
+    <string name="shadertoy_fps">Ρυθμός καρέ</string>
+    <string name="shadertoy_fps_hint">Τα 30 fps μειώνουν στο μισό το φορτίο της GPU σε απαιτητικά shaders.</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Το Shadertoy.com απέρριψε το κλειδί API. Ελέγξτε το στις Ρυθμίσεις › Οπτικοποίηση.</string>
+    <string name="shadertoy_load_more">Φόρτωση περισσότερων</string>
+    <string name="shadertoy_network_error">Το Shadertoy.com δεν είναι διαθέσιμο αυτή τη στιγμή.</string>
+    <string name="shadertoy_no_builtin_presets">Η συλλογή Shadertoy είναι ξεχωριστή βιβλιοθήκη συστήματος. Εγκαταστήστε την ή κατεβάστε shaders από το Shadertoy.com στον πίνακα οπτικοποίησης της αναπαραγωγής.</string>
+    <string name="shadertoy_no_key">Η αναζήτηση στο Shadertoy.com χρειάζεται κλειδί API: εισαγάγετέ το στις Ρυθμίσεις › Οπτικοποίηση.</string>
+    <string name="shadertoy_no_presets">Δεν υπάρχουν shaders σε αυτή την επιλογή.</string>
+    <string name="shadertoy_no_results">Δεν βρέθηκαν shaders.</string>
+    <string name="shadertoy_presets">Shaders</string>
+    <string name="shadertoy_resolution_auto_current">Αυτόματο · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Τα προγράμματα Shadertoy υπολογίζουν κάθε pixel ξεχωριστά. Το Αυτόματο επιλέγει το μέγεθος όπου το shader τρέχει ομαλά· η εικόνα κλιμακώνεται στην οθόνη.</string>
+    <string name="shadertoy_results">Αποτελέσματα</string>
+    <string name="shadertoy_search">Αναζήτηση στο Shadertoy.com</string>
+    <string name="shadertoy_search_action">Αναζήτηση</string>
+    <string name="shadertoy_search_query">Όρος αναζήτησης (κενό: όλα τα shaders)</string>
+    <string name="shadertoy_search_summary">Βρείτε, κατεβάστε και παίξτε νέα shaders</string>
+    <string name="shadertoy_sort">Ταξινόμηση</string>
+    <string name="shadertoy_sort_hot">Σε άνοδο</string>
+    <string name="shadertoy_sort_love">Πιο αγαπημένα</string>
+    <string name="shadertoy_sort_newest">Νεότερα</string>
+    <string name="shadertoy_sort_popular">Δημοφιλή</string>
+    <string name="shadertoy_source">Είσοδος ήχου</string>
+    <string name="shadertoy_source_hint">Για οπτικοποίηση ταιριάζουν μόνο shaders που αντιδρούν στη μουσική· ο ήχος έρχεται από ό,τι παίζει.</string>
+    <string name="shadertoy_source_microphone">Μικρόφωνο</string>
+    <string name="shadertoy_source_music">Μουσική</string>
+    <string name="shadertoy_unsupported">Δεν διαβάζεται εδώ</string>
+    <string name="shadertoy_unsupported_3d">Χρειάζεται υφές cubemap ή 3D, δεν υποστηρίζεται</string>
+    <string name="shadertoy_unsupported_camera">Χρειάζεται κάμερα ή βίντεο, δεν υποστηρίζεται</string>
+</resources>

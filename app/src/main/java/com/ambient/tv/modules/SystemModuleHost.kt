@@ -40,6 +40,7 @@ internal object SystemModuleHost {
             dexAlternative = if (BuildConfig.SHADER_RUNTIME_BUNDLED)
                 SystemModuleRuntime.Contract(assetOnly = true) else null,
         ),
+        SystemModule.SHADERTOY to SystemModuleRuntime.Contract(assetOnly = true),
         SystemModule.SPOTIFY to SystemModuleRuntime.Contract(
             nativeRoots = setOf("libspotify_receiver_core.so"),
             hostLibraries = setOf("libc++_shared.so"),

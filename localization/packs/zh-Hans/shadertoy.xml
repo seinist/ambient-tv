@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_audio_visualizer_shadertoy">Shadertoy</string>
+    <string name="settings_audio_visualizer_shadertoy_hint">随音频变化的 Shadertoy 程序：来自 Kodi Shadertoy 插件的合集，以及你从 Shadertoy.com 下载的着色器。</string>
+    <string name="settings_shadertoy_hint">适用于所有显示 Shadertoy 的播放器。在播放器中，可视化面板还能选择着色器并搜索 Shadertoy.com。</string>
+    <string name="shadertoy_api_credit">搜索和下载使用 Shadertoy.com API。每个着色器都沿用作者的许可证。</string>
+    <string name="shadertoy_api_key">Shadertoy API 密钥</string>
+    <string name="shadertoy_api_key_builtin">此版本已内置 Shadertoy API 密钥。</string>
+    <string name="shadertoy_api_key_hint">搜索和下载需要来自 shadertoy.com/myapps 的应用密钥（免费，需要 Shadertoy 账号）。只能找到作者以“Public + API”公开的着色器。</string>
+    <string name="shadertoy_api_key_remove">移除密钥</string>
+    <string name="shadertoy_api_key_set">Shadertoy API 密钥（已保存；输入新密钥可替换）</string>
+    <string name="shadertoy_compile_failed">“%1$s”无法在此设备上运行。</string>
+    <string name="shadertoy_delete">删除下载</string>
+    <string name="shadertoy_download">下载</string>
+    <string name="shadertoy_downloaded">已下载</string>
+    <string name="shadertoy_filter_downloaded">已下载</string>
+    <string name="shadertoy_fps">帧率</string>
+    <string name="shadertoy_fps_hint">30 fps 可将复杂着色器的 GPU 负载减半。</string>
+    <string name="shadertoy_fps_value">%1$d fps</string>
+    <string name="shadertoy_key_rejected">Shadertoy.com 拒绝了 API 密钥。请在 设置 › 可视化 中检查。</string>
+    <string name="shadertoy_load_more">加载更多</string>
+    <string name="shadertoy_network_error">目前无法连接 Shadertoy.com。</string>
+    <string name="shadertoy_no_builtin_presets">Shadertoy 合集是一个独立的系统库。请安装它，或在播放器的可视化面板中从 Shadertoy.com 下载着色器。</string>
+    <string name="shadertoy_no_key">搜索 Shadertoy.com 需要 API 密钥：请在 设置 › 可视化 中输入。</string>
+    <string name="shadertoy_no_presets">此选择中没有着色器。</string>
+    <string name="shadertoy_no_results">未找到着色器。</string>
+    <string name="shadertoy_presets">着色器</string>
+    <string name="shadertoy_resolution_auto_current">自动 · %1$dp</string>
+    <string name="shadertoy_resolution_hint">Shadertoy 程序会逐个像素计算。自动会选择着色器流畅运行的尺寸，再缩放到屏幕。</string>
+    <string name="shadertoy_results">结果</string>
+    <string name="shadertoy_search">搜索 Shadertoy.com</string>
+    <string name="shadertoy_search_action">搜索</string>
+    <string name="shadertoy_search_query">搜索词（留空：全部着色器）</string>
+    <string name="shadertoy_search_summary">查找、下载并播放新的着色器</string>
+    <string name="shadertoy_sort">排序</string>
+    <string name="shadertoy_sort_hot">热门趋势</string>
+    <string name="shadertoy_sort_love">最受喜爱</string>
+    <string name="shadertoy_sort_newest">最新</string>
+    <string name="shadertoy_sort_popular">流行</string>
+    <string name="shadertoy_source">音频输入</string>
+    <string name="shadertoy_source_hint">可视化只适合随音乐变化的着色器；音频来自正在播放的内容。</string>
+    <string name="shadertoy_source_microphone">麦克风</string>
+    <string name="shadertoy_source_music">音乐</string>
+    <string name="shadertoy_unsupported">无法在此读取</string>
+    <string name="shadertoy_unsupported_3d">需要立方体贴图或 3D 纹理，不支持</string>
+    <string name="shadertoy_unsupported_camera">需要摄像头或视频，不支持</string>
+</resources>

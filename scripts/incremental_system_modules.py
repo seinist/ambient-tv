@@ -7,9 +7,15 @@ import re
 import subprocess
 import tempfile
 
-from prepare_native_module_release import MODULES
-from package_system_modules import ABIS
+from prepare_native_module_release import MODULES as NATIVE_MODULES
+from package_system_modules import ABIS, ASSET_ONLY_MODULES
 from module_bundle import is_bundle_tag
+
+
+# Native modules (one candidate per Full APK build) and asset-only modules ("any" packages).
+MODULES = NATIVE_MODULES + ASSET_ONLY_MODULES
+# Modules whose catalog may hold one ABI-independent asset package instead of four ABIs.
+ASSET_PACKAGES = {"shaders", *ASSET_ONLY_MODULES}
 
 
 def validate_row(row, module):
@@ -34,6 +40,8 @@ def validate_row(row, module):
     dependencies = row.get("dependencies", [])
     if not isinstance(dependencies, list) or len(dependencies) >= len(MODULES):
         raise ValueError("Invalid catalog module dependencies")
+    if module in ASSET_ONLY_MODULES and (row["abi"] != "any" or native or dependencies or row.get("hostBindingSha256")):
+        raise ValueError("Asset-only module may not declare a host binding or dependencies")
     seen = set()
     for dep in dependencies:
         if not isinstance(dep, dict) or set(dep) != {"module", "version"} or dep["module"] not in MODULES or dep["module"] == module or dep["module"] in seen or type(dep["version"]) is not int or not 1 <= dep["version"] <= 2**63 - 1:
@@ -61,10 +69,12 @@ def entries(manifest, module, tag):
         raise ValueError("Invalid catalog entry count")
     for row in rows:
         validate_row(row, module)
-    if module == "shaders" and len(rows) == 1 and rows[0].get("abi") == "any":
+    if module in ASSET_PACKAGES and len(rows) == 1 and rows[0].get("abi") == "any":
         row = rows[0]
-        if row.get("module") != module or row.get("asset") != "shaders--any--baseline.zip":
-            raise ValueError("Invalid legacy shader catalog")
+        if row.get("module") != module or row.get("asset") != f"{module}--any--baseline.zip":
+            raise ValueError("Invalid asset module catalog")
+    elif module in ASSET_ONLY_MODULES:
+        raise ValueError("An asset-only module has exactly one any package")
     elif len(rows) != len(ABIS) or {row["abi"] for row in rows} != set(ABIS):
         raise ValueError("Incomplete native catalog")
     versions = set()
@@ -156,9 +166,15 @@ def main():
     candidate = entries(manifest, args.module, manifest["tag"])
     if candidate is None:
         raise ValueError(f"The candidate catalog has no {args.module} entries")
-    if any(row["abi"] == "any" for row in candidate[1]) and args.module != "shaders":
+    if any(row["abi"] == "any" for row in candidate[1]) and args.module not in ASSET_PACKAGES:
         raise ValueError("Unexpected legacy candidate")
     previous = previous_catalog(args.repo, args.module, args.public_key)
+    # The asset workflow also ships Shadertoy. Once native shaders have been published,
+    # leave them in place without aborting publication of the independent collection.
+    if (args.module == "shaders" and not args.force and previous and candidate[0] > previous[0]
+            and candidate[1][0]["abi"] == "any" and previous[1][0]["abi"] != "any"):
+        print("unchanged")
+        return
     changed = should_publish(candidate, previous)
     # Force never overrides version conflicts or signature validation.
     publish = changed or (args.force and (previous is None or candidate[0] > previous[0]))
