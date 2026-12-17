@@ -16,8 +16,10 @@ class GameFormatRecognitionTest {
                 assertSame(canonical, GameSystems.coreForFile("ARM64-V8A--${core.id}_libretro_android.so.zip"))
             }
             for (bios in system.bios) {
+                // Firmware is recognized by its plain name: MSX's DISK.ROM and QUASI88's
+                // quasi88/disk.rom are both candidates for a file called DISK.ROM.
                 val expected = GameSystems.all.flatMap { owner ->
-                    owner.bios.filter { it.file.equals(bios.file, ignoreCase = true) }.map { owner to it }
+                    owner.bios.filter { it.name.equals(bios.name, ignoreCase = true) }.map { owner to it }
                 }
                 assertEquals(expected, GameSystems.bios(bios.file.uppercase(java.util.Locale.ROOT)))
                 assertTrue(GameSystems.isBios("firmware/${bios.file}"))

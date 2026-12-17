@@ -888,8 +888,9 @@ object GameSystems {
     fun byId(id: String): GameSystem? = systemsById[id]
 
     /** Firmware files by name (case-insensitive), for the file browser and imports. */
+    /** Firmware candidates for a file name; a core's subfolder ("quasi88/disk.rom") is not part of it. */
     fun bios(name: String): List<Pair<GameSystem, GameBios>> =
-        biosByName[name.lowercase(Locale.ROOT)].orEmpty()
+        biosByName[name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)].orEmpty()
 
     fun isBios(name: String): Boolean =
         name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in biosByName
