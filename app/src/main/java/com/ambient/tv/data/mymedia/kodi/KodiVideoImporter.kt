@@ -262,15 +262,17 @@ class KodiVideoImporter @Inject constructor(
                     art = linkedArt(k, idMovie, "movie", root, rootTarget, mapper),
                     artChoices = scraperThumbs(c.str("c08")) + fanartThumbs(c.str("c20")),
                 )
-                MyMediaWriter.apply(database, MyMediaDatabase.MOVIE, movieId, meta, overwrite = true, now = now)
-                markImported(database, MyMediaDatabase.MOVIE, movieId, meta)
-                if (options.watched && playState(database, k, MyMediaDatabase.MOVIE, movieId, c)) summary = summary.copy(watched = summary.watched + 1)
-                queueArt(k, idMovie, "movie", MyMediaDatabase.MOVIE, movieId, root, rootTarget, pending)
-                if (set != null) c.lngOrNull("idSet")?.let { kodiSet ->
-                    database.longValue("SELECT set_id FROM movie WHERE id=?", args(movieId))?.let { setId ->
-                        queueArt(k, kodiSet, "set", MyMediaDatabase.SET, setId, root, rootTarget, pending)
+                if (!MyMediaWriter.manual(database, MyMediaDatabase.MOVIE, movieId)) {
+                    MyMediaWriter.apply(database, MyMediaDatabase.MOVIE, movieId, meta, overwrite = true, now = now)
+                    markImported(database, MyMediaDatabase.MOVIE, movieId, meta)
+                    queueArt(k, idMovie, "movie", MyMediaDatabase.MOVIE, movieId, root, rootTarget, pending)
+                    if (set != null) c.lngOrNull("idSet")?.let { kodiSet ->
+                        database.longValue("SELECT set_id FROM movie WHERE id=?", args(movieId))?.let { setId ->
+                            queueArt(k, kodiSet, "set", MyMediaDatabase.SET, setId, root, rootTarget, pending)
+                        }
                     }
                 }
+                if (options.watched && playState(database, k, MyMediaDatabase.MOVIE, movieId, c)) summary = summary.copy(watched = summary.watched + 1)
                 summary = summary.copy(movies = summary.movies + 1)
             }
         }
@@ -330,9 +332,12 @@ class KodiVideoImporter @Inject constructor(
                     credits = credits(k, idShow, "tvshow"), ids = ids, art = linkedArt(k, idShow, "tvshow", firstRoot, rootTarget, mapper),
                     artChoices = scraperThumbs(c.str("c06")).filter { !it.kind.startsWith("season") } + fanartThumbs(c.str("c11")),
                 )
-                MyMediaWriter.apply(database, MyMediaDatabase.SHOW, showId, meta, overwrite = true, now = now)
-                markImported(database, MyMediaDatabase.SHOW, showId, meta)
-                queueArt(k, idShow, "tvshow", MyMediaDatabase.SHOW, showId, firstRoot, rootTarget, pending)
+                val manualShow = MyMediaWriter.manual(database, MyMediaDatabase.SHOW, showId)
+                if (!manualShow) {
+                    MyMediaWriter.apply(database, MyMediaDatabase.SHOW, showId, meta, overwrite = true, now = now)
+                    markImported(database, MyMediaDatabase.SHOW, showId, meta)
+                    queueArt(k, idShow, "tvshow", MyMediaDatabase.SHOW, showId, firstRoot, rootTarget, pending)
+                }
 
                 // Seasons (the -1 "all seasons" row only carries pictures and is skipped).
                 val seasonIds = HashMap<Long, Long>()
@@ -342,12 +347,12 @@ class KodiVideoImporter @Inject constructor(
                         database.insertWithOnConflict("season", null, values("show_id" to showId, "number" to number), SQLiteDatabase.CONFLICT_IGNORE)
                         val seasonId = database.longValue("SELECT id FROM season WHERE show_id=? AND number=?", args(showId, number))!!
                         seasonIds[s.getLong(0)] = seasonId
-                        MyMediaWriter.apply(database, MyMediaDatabase.SEASON, seasonId, EntryMetadata(
+                        if (!manualShow) MyMediaWriter.apply(database, MyMediaDatabase.SEASON, seasonId, EntryMetadata(
                             title = s.str("name")?.takeIf { name -> !Regex("(?i)^(season|staffel)\\s*[0-9]+$").matches(name) },
                             summary = if (seasonPlot) s.str("plot") else null,
                             art = linkedArt(k, s.getLong(0), "season", firstRoot, rootTarget, mapper),
                         ), overwrite = true, now = now)
-                        queueArt(k, s.getLong(0), "season", MyMediaDatabase.SEASON, seasonId, firstRoot, rootTarget, pending)
+                        if (!manualShow) queueArt(k, s.getLong(0), "season", MyMediaDatabase.SEASON, seasonId, firstRoot, rootTarget, pending)
                     }
                 }
 
@@ -376,7 +381,7 @@ class KodiVideoImporter @Inject constructor(
                                 "display_season" to e.str("c15")?.toIntOrNull()?.takeIf { it >= 0 }, "display_episode" to e.str("c16")?.toIntOrNull()?.takeIf { it >= 0 }))
                         val episodeRating = defaultRating(k, e.str("c03"))
                         val idEpisode = e.getLong(0)
-                        MyMediaWriter.apply(database, MyMediaDatabase.EPISODE, episodeId, EntryMetadata(
+                        if (!manualShow) MyMediaWriter.apply(database, MyMediaDatabase.EPISODE, episodeId, EntryMetadata(
                             title = e.str("c00"), summary = e.str("c01"), aired = e.str("c05"),
                             runtimeSeconds = e.str("c09")?.toIntOrNull()?.takeIf { it > 0 }, rating = episodeRating?.first, votes = episodeRating?.second,
                             userRating = e.lngOrNull("userrating")?.toInt()?.takeIf { it in 1..10 },
@@ -384,7 +389,7 @@ class KodiVideoImporter @Inject constructor(
                             art = linkedArt(k, idEpisode, "episode", root, decisions.getValue(root.kodiPath)!!, mapper),
                         ), overwrite = true, now = now)
                         if (options.watched && playState(database, k, MyMediaDatabase.EPISODE, episodeId, e)) summary = summary.copy(watched = summary.watched + 1)
-                        queueArt(k, idEpisode, "episode", MyMediaDatabase.EPISODE, episodeId, root, decisions.getValue(root.kodiPath)!!, pending)
+                        if (!manualShow) queueArt(k, idEpisode, "episode", MyMediaDatabase.EPISODE, episodeId, root, decisions.getValue(root.kodiPath)!!, pending)
                         summary = summary.copy(episodes = summary.episodes + 1)
                     }
                 }
@@ -577,6 +582,8 @@ class KodiVideoImporter @Inject constructor(
                     }
                 }
                 db.write { database ->
+                    if (art.ownerType in setOf(MyMediaDatabase.MOVIE, MyMediaDatabase.SHOW) &&
+                        MyMediaWriter.manual(database, art.ownerType, art.ownerId)) return@write
                     MyMediaWriter.setArtwork(database, art.ownerType, art.ownerId, ArtRef(art.kind, "stored", name, origin = origin ?: name, provider = "kodi"), overwrite = true)
                 }
                 return true

@@ -60,6 +60,30 @@ internal object MyMediaWriter {
         MyMediaDatabase.SEASON to setOf("title", "summary"),
     )
 
+    fun manual(db: SQLiteDatabase, owner: String, id: Long): Boolean =
+        db.longValue("SELECT id FROM $owner WHERE id=? AND match_source='manual'", args(id)) != null
+
+    /** Run only inside the same transaction that writes the replacement metadata. */
+    fun prepareMatch(db: SQLiteDatabase, owner: String, id: Long, tmdb: String, replace: Boolean, manual: Boolean): Boolean {
+        val state = db.first("SELECT match_state, match_source FROM $owner WHERE id=?", args(id)) {
+            it.getString(0) to it.getString(1)
+        } ?: return false
+        if (!replace) {
+            if (state.first == MatchState.IGNORED.key) return false
+            // A lookup started before the user intervened must never revert their decision.
+            if (manual || state.second == MatchSource.MANUAL.key)
+                return manual && state.second == MatchSource.MANUAL.key && externalIds(db, owner, id)["tmdb"] == tmdb
+            return true
+        }
+        check(manual)
+        val where = "owner_type=? AND owner_id=?"
+        db.delete("external_id", where, args(owner, id))
+        db.delete("artwork", "$where AND user_chosen=0 AND ref_type<>'sidecar'", args(owner, id))
+        db.delete("artwork_choice", where, args(owner, id))
+        if (owner == MyMediaDatabase.MOVIE) db.update("movie", values("set_id" to null), "id=?", args(id))
+        return true
+    }
+
     fun lockedFields(db: SQLiteDatabase, ownerType: String, ownerId: Long): Set<String> =
         db.list("SELECT field FROM field_lock WHERE owner_type=? AND owner_id=?", args(ownerType, ownerId)) { it.getString(0) }.toSet()
 

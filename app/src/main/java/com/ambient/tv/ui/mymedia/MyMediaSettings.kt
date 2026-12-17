@@ -95,7 +95,6 @@ fun MyMediaSettingsSection(
     kodi: KodiImportViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
-    val settingsRevision by model.settings.changes.collectAsState()
     var saved by rememberSaveable { mutableStateOf("root") }
     val page = restorePage(saved)
     fun open(next: MyMediaPage) { saved = next.save() }
@@ -110,7 +109,6 @@ fun MyMediaSettingsSection(
     }
     SideEffect { parentBack?.onBack = if (page == MyMediaPage.Root) null else { { back() } } }
     DisposableEffect(parentBack) { onDispose { parentBack?.onBack = null } }
-    settingsRevision.let { } // Recompose when an option changes.
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (page) {
@@ -132,6 +130,7 @@ fun MyMediaSettingsSection(
 @Composable
 private fun RootPage(state: MyMediaSettingsState, model: MyMediaSettingsViewModel, nameField: @Composable () -> Unit, open: (MyMediaPage) -> Unit) {
     val settings = model.settings
+    settings.changes.collectAsState().value // Observe here so Compose cannot skip the controls.
     if (state.libraries.isEmpty()) {
         Text(stringResource(R.string.my_media_intro), style = MaterialTheme.typography.bodyMedium)
         SettingsActionRow {

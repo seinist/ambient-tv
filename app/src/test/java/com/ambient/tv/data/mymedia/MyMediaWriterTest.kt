@@ -52,6 +52,28 @@ class MyMediaWriterTest {
         }
     }
 
+    @Test fun staleMatchesCannotUndoManualChoicesAndReplacementRollsBackAtomically() = runBlocking {
+        val movie = db.write { database ->
+            val library = database.insert("library", null, values("name" to "M", "type" to "movies", "created_at" to 1L))
+            val root = database.insert("library_root", null, values("library_id" to library, "source_id" to "s", "path" to ""))
+            database.movie(library, root, "file.mkv", "27205", source = "manual")
+        }
+        db.write { d ->
+            assertEquals(false, MyMediaWriter.prepareMatch(d, "movie", movie, "42", replace = false, manual = false))
+            assertEquals(false, MyMediaWriter.prepareMatch(d, "movie", movie, "42", replace = false, manual = true))
+            assertEquals(true, MyMediaWriter.prepareMatch(d, "movie", movie, "27205", replace = false, manual = true))
+        }
+        val failed = runCatching {
+            db.write<Unit> { d ->
+                assertEquals(true, MyMediaWriter.prepareMatch(d, "movie", movie, "42", replace = true, manual = true))
+                assertNull(MyMediaWriter.externalIds(d, "movie", movie)["tmdb"])
+                error("interrupted replacement")
+            }
+        }
+        assertEquals("interrupted replacement", failed.exceptionOrNull()?.message)
+        assertEquals("27205", db.read { MyMediaWriter.externalIds(it, "movie", movie)["tmdb"] })
+    }
+
     @Test fun handMatchedEntriesStayApart() = runBlocking {
         db.write { database ->
             val library = database.insert("library", null, values("name" to "Movies", "type" to "movies", "created_at" to 1L))

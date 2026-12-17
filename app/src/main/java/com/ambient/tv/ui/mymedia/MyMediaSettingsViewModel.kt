@@ -83,12 +83,12 @@ class MyMediaSettingsViewModel @Inject constructor(
     private val mutable = MutableStateFlow(MyMediaSettingsState(sources = files.sources(), tmdbConfigured = tmdb.configured))
     val state: StateFlow<MyMediaSettingsState> = mutable.asStateFlow()
     private var pickerJob: Job? = null
+    private var matchJob: Job? = null
 
     init {
         // A scan changes the revision for every entry: reload once things settle.
         viewModelScope.launch { database.revision.collectLatest { revision -> if (revision > 0) delay(400); reload() } }
         viewModelScope.launch { work.state.collect { state -> mutable.update { it.copy(work = state) } } }
-        viewModelScope.launch { settings.changes.collect { mutable.update { it.copy() } } }
         viewModelScope.launch { files.revision.collect { mutable.update { it.copy(sources = files.sources()) } } }
     }
 
@@ -199,7 +199,6 @@ class MyMediaSettingsViewModel @Inject constructor(
     fun set(update: MyMediaSettings.() -> Unit) {
         settings.update()
         repository.invalidateCaches()
-        mutable.update { it.copy() }
     }
 
     fun clearArtwork() = viewModelScope.launch {
@@ -242,11 +241,14 @@ class MyMediaSettingsViewModel @Inject constructor(
         mutable.update { it.copy(unrecognized = entries, matches = emptyList()) }
     }
 
-    fun searchMatches(key: String, title: String?, year: Int?) = viewModelScope.launch {
-        mutable.update { it.copy(matchesLoading = true, matches = emptyList(), error = null) }
-        editing.searchMatches(key, title, year)
-            .onSuccess { found -> mutable.update { it.copy(matches = found, matchesLoading = false) } }
-            .onFailure { error -> mutable.update { it.copy(matchesLoading = false, error = errorText(error)) } }
+    fun searchMatches(key: String, title: String?, year: Int?) {
+        matchJob?.cancel()
+        matchJob = viewModelScope.launch {
+            mutable.update { it.copy(matchesLoading = true, matches = emptyList(), error = null) }
+            editing.searchMatches(key, title, year)
+                .onSuccess { found -> mutable.update { it.copy(matches = found, matchesLoading = false) } }
+                .onFailure { error -> mutable.update { it.copy(matchesLoading = false, error = errorText(error)) } }
+        }
     }
 
     fun applyMatch(key: String, match: MetadataMatch, libraryId: Long) = viewModelScope.launch {
@@ -268,7 +270,10 @@ class MyMediaSettingsViewModel @Inject constructor(
         work.scrapeNow()
     }
 
-    fun clearMatches() = mutable.update { it.copy(matches = emptyList(), error = null) }
+    fun clearMatches() {
+        matchJob?.cancel()
+        mutable.update { it.copy(matches = emptyList(), matchesLoading = false, error = null) }
+    }
 
     // ---- cleanup -------------------------------------------------------------------------------
 

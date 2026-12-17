@@ -126,6 +126,7 @@ class MyMediaScraper @Inject constructor(
     }
 
     private suspend fun setState(job: Job, state: MatchState, score: Int?) = db.write { database ->
+        if (MyMediaWriter.manual(database, job.owner, job.id)) return@write
         database.update(job.owner, values("match_state" to state.key, "match_score" to score, "scraped_at" to System.currentTimeMillis(),
             "next_scrape_at" to null, "last_error" to null), "id=? AND match_source<>'manual'", args(job.id))
         if (job.owner == MyMediaDatabase.SHOW) database.update("episode", values("match_state" to state.key), "show_id=? AND match_source<>'nfo'", args(job.id))
@@ -143,13 +144,13 @@ class MyMediaScraper @Inject constructor(
      * Loads TMDB's data for [tmdbId] and applies it. [keepLocal] (NFO, Kodi) only fills gaps;
      * [manual] marks a match the user chose, which later scans and checks keep.
      */
-    suspend fun fetch(owner: String, id: Long, tmdbId: String, language: String, keepLocal: Boolean, manual: Boolean, score: Int? = null) {
+    suspend fun fetch(owner: String, id: Long, tmdbId: String, language: String, keepLocal: Boolean, manual: Boolean, score: Int? = null, replaceMatch: Boolean = false) {
         if (owner == MyMediaDatabase.MOVIE) {
             val body = tmdb.movie(tmdbId, language)
             val meta = movieMetadata(body, language)
             db.write { database ->
                 // Merged into another entry or removed meanwhile: nothing to write.
-                if (database.longValue("SELECT id FROM movie WHERE id=?", args(id)) == null) return@write
+                if (!MyMediaWriter.prepareMatch(database, owner, id, tmdbId, replaceMatch, manual)) return@write
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
                 MyMediaWatchedMemory.restoreMatched(database, owner, id)
@@ -160,14 +161,24 @@ class MyMediaScraper @Inject constructor(
             val body = tmdb.show(tmdbId, language)
             val meta = showMetadata(body, language)
             val exists = db.write { database ->
-                if (database.longValue("SELECT id FROM show WHERE id=?", args(id)) == null) return@write false
+                if (!MyMediaWriter.prepareMatch(database, owner, id, tmdbId, replaceMatch, manual)) return@write false
                 MyMediaWriter.apply(database, owner, id, meta, overwrite = !keepLocal)
                 markMatched(database, owner, id, manual, score)
                 database.update("episode", values("match_state" to MatchState.MATCHED.key), "show_id=?", args(id))
                 MyMediaWatchedMemory.restoreMatched(database, owner, id)
                 true
             }
-            if (exists) refreshSeasons(id, tmdbId, language, keepLocal)
+            if (exists) try {
+                refreshSeasons(id, tmdbId, language, keepLocal)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: java.io.IOException) {
+                // The show is already committed. A flaky season endpoint is not a failed match.
+                db.write { database ->
+                    if (MyMediaWriter.externalIds(database, owner, id)["tmdb"] == tmdbId)
+                        database.update("show", values("checked_at" to null), "id=?", args(id))
+                }
+            }
         }
     }
 
@@ -188,6 +199,7 @@ class MyMediaScraper @Inject constructor(
             currentCoroutineContext().ensureActive()
             val body = try { tmdb.season(tmdbId, number, language) } catch (_: TmdbFailure.NotFound) { continue }
             db.write { database ->
+                if (MyMediaWriter.externalIds(database, MyMediaDatabase.SHOW, showId)["tmdb"] != tmdbId) return@write
                 val seasonId = database.longValue("SELECT id FROM season WHERE show_id=? AND number=?", args(showId, number))
                 if (seasonId != null) {
                     MyMediaWriter.apply(database, MyMediaDatabase.SEASON, seasonId, EntryMetadata(
