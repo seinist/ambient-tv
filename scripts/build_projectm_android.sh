@@ -65,7 +65,7 @@ CLEAN=0
 PROJECTM_PATCH_DIR="$ROOT_DIR/native/ambientprojectm/patches"
 
 projectm_fingerprint() {
-  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientprojectm/native_audio_tap.h" "$PROJECTM_PATCH_DIR"/*.patch; } | git hash-object --stdin
+  { grep '^PROJECTM_' "$EXTERNAL_VERSIONS"; printf '%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$PROJECTM_FETCH_ASSETS" "$ANDROID_API" "$PROJECTM_OPT_LEVEL" "$PROJECTM_LTO" "$PROJECTM_ARM64_TUNE" "$PROJECTM_SHADER_CACHE" "$PROJECTM_DIRECT_CLASSIC_COMPOSITE" "$PROJECTM_PGO_GENERATE" "$PROJECTM_ABIS"; if [[ -n "$PROJECTM_PGO_DIR" ]]; then for abi in "${selected_abis[@]}"; do git hash-object "$PROJECTM_PGO_DIR/$abi.profdata"; done; fi; git hash-object "$ROOT_DIR/scripts/build_projectm_android.sh" "$ROOT_DIR/native/ambientprojectm/ambientprojectm.cpp" "$ROOT_DIR/native/ambientprojectm/native_audio_tap.h" "$PROJECTM_PATCH_DIR"/*.patch "$ROOT_DIR/scripts/projectm_preset_policy.py" "$ROOT_DIR/scripts/projectm_preset_optimizer.py"; find "$ROOT_DIR/native/ambientprojectm/preset-policy" -type f -print0 2>/dev/null | sort -z | xargs -0 -r git hash-object; } | git hash-object --stdin
 }
 
 for arg in "$@"; do
@@ -230,17 +230,27 @@ fetch_assets() {
 
   rm -rf "$asset_root/presets" "$asset_root/textures"
   mkdir -p "$asset_root/presets/$preset_subdir" "$asset_root/textures"
-  while IFS= read -r preset; do
-    rel="${preset#$preset_src/}"
-    mkdir -p "$asset_root/presets/$preset_subdir/$(dirname "$rel")"
-    cp "$preset" "$asset_root/presets/$preset_subdir/$rel"
-  done < <(find "$preset_src" -type f -name '*.milk' | sort)
+  # The audited pack leaves out presets that fail, crash or draw nothing on GLES and marks the
+  # heaviest ones (docs/projectm-presets.md). Packs without an audit are bundled whole.
+  local policy="$ROOT_DIR/native/ambientprojectm/preset-policy/$preset_subdir.tsv"
+  if [[ -f "$policy" ]]; then
+    python3 "$ROOT_DIR/scripts/projectm_preset_policy.py" apply --policy "$policy" --source "$preset_src" \
+      --assets "$asset_root" --pack "$preset_subdir" --commit "$(external_version "PROJECTM_PRESETS_${preset_subdir^^}_COMMIT")" \
+      --optimized "$ROOT_DIR/native/ambientprojectm/preset-policy/$preset_subdir-optimized.txt"
+  else
+    while IFS= read -r preset; do
+      rel="${preset#$preset_src/}"
+      mkdir -p "$asset_root/presets/$preset_subdir/$(dirname "$rel")"
+      cp "$preset" "$asset_root/presets/$preset_subdir/$rel"
+    done < <(find "$preset_src" -type f -name '*.milk' | sort)
+    (cd "$asset_root/presets" && find . -type f -name '*.milk' -printf '%P\n' | sort > "$asset_root/index.txt")
+    : > "$asset_root/heavy.txt"
+  fi
   while IFS= read -r tex; do
     rel="${tex#$textures_src/}"
     mkdir -p "$asset_root/textures/$(dirname "$rel")"
     cp "$tex" "$asset_root/textures/$rel"
   done < <(find "$textures_src" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.tga' -o -iname '*.bmp' \) | sort)
-  (cd "$asset_root/presets" && find . -type f -name '*.milk' -printf '%P\n' | sort > "$asset_root/index.txt")
   printf '%s\n' "$PROJECTM_PRESET_PACK" > "$asset_root/pack.txt"
   printf '%s\n' "$(external_version PROJECTM_TEXTURES_COMMIT)" > "$asset_root/textures-version.txt"
   echo "projectM assets ready: $(wc -l < "$asset_root/index.txt") presets"

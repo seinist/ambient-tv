@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,9 @@ fun ProjectMVisualizer(
     val loadGeneration = remember { AtomicLong() }
     val appContext = LocalContext.current.applicationContext
     val prewarmer = remember { ProjectMShaderPrewarmer() }
+    // At its limit the rotation leaves out the pack's heaviest presets (still selectable by hand).
+    val constrained = throttleProjectM || qualityKey == "economy" || adaptiveLevel > 0
+    SideEffect { browser.constrained = constrained }
     com.ambient.tv.ui.display.RegisterAmbientHdr(windowOutput = false, priority = 1, eligible = resumed && !throttleProjectM) { request ->
         (glView as? ProjectMHdrView)?.updateHdr(request, resumed && !throttleProjectM && nativeHandle.get() != 0L, targetFps.toFloat())
             ?: if (request == null) com.ambient.tv.ui.display.SdrToHdrStatus.OFF

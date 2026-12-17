@@ -33,6 +33,18 @@ internal class ProjectMPresetRepository(private val context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Presets the audit measured far above the pack's typical frame cost (scripts/projectm_preset_policy.py).
+     * The automatic rotation skips them while the visualizer runs constrained; they stay selectable.
+     */
+    val heavy: Set<String> by lazy {
+        runCatching {
+            assetManager.open("projectm/heavy.txt").bufferedReader().useLines { lines ->
+                lines.map(String::trim).filter { it.endsWith(".milk", ignoreCase = true) }.toHashSet()
+            }
+        }.getOrDefault(emptySet())
+    }
+
     fun filtered(category: String): List<ProjectMPreset> = when {
         category.isBlank() || category.equals("all", true) -> presets
         else -> presets.filter { it.category.equals(category, true) }
