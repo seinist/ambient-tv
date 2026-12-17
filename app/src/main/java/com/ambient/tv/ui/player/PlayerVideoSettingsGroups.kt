@@ -803,6 +803,14 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
         processing.updateOptions(next.withProcessingFromChoices())
         if (processing.saveDefaults) preferences.media3ImageOptions = processing.options
     }
+    // Same place and choices as MPV's colour cast correction; runs in the SDR effect chain.
+    if (section == "output" && visibility.picture) {
+        ImageChoice(R.string.image_color_matrix, options.colorMatrix, listOf(
+            "auto" to stringResource(R.string.player_off),
+            "601_to_709" to stringResource(R.string.image_color_matrix_601_to_709),
+            "709_to_601" to stringResource(R.string.image_color_matrix_709_to_601),
+        ), about = stringResource(R.string.about_image_color_matrix)) { change(options.copy(colorMatrix = it)) }
+    }
     if (section == "filters") {
         val blocked = media3FiltersUnavailableReason(processing.gpuEffectsSupported, processing.sdrEffectsAllowed,
             LocalPerformanceProfile.current.gateExpensiveVideoVisuals)

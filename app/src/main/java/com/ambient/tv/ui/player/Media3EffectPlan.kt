@@ -5,6 +5,8 @@ import com.ambient.tv.data.local.VideoImageCatalog
 
 /** One stage of Media3's SDR effect chain, independent of GL so the order stays testable. */
 internal sealed interface Media3Stage {
+    /** Colour cast correction (BT.601 <-> BT.709) on the decoded source RGB, as MPV's matrix hook. */
+    data class ColorMatrix(val kind: String) : Media3Stage
     /** Smooth block-boundary artifacts before other image processing. */
     data class Deblock(val strength: String) : Media3Stage
     /** Edge-preserving (bilateral) denoise on the source, before deband smooths what is left. */
@@ -26,7 +28,7 @@ internal sealed interface Media3Stage {
 }
 
 /**
- * Order: denoise, deband (source pixels) → scale → sharpen → grain → color. Bilinear means no scale stage: the
+ * Order: colour matrix, denoise, deband (source pixels) → scale → sharpen → grain → color. Bilinear means no scale stage: the
  * display path scales as with direct output. FSR includes RCAS, so the sharpening choice is not
  * stacked on top while FSR runs.
  */
@@ -62,6 +64,8 @@ internal fun media3EffectPlan(
         ?.let { if ((!heavyDownscaleAllowed && it != "lanczos") ||
                     (it == "ssim_down" && !ssimDownAllowed)) "lanczos" else it }
     return buildList {
+        // Corrects the decoder's conversion before anything reads the colours (MPV: MAIN hook).
+        if (o.colorMatrix != "auto") add(Media3Stage.ColorMatrix(o.colorMatrix))
         // Cleanup reads source pixels; disable all of it together above the source budget.
         if (o.deblock != "off" && debandAllowed) add(Media3Stage.Deblock(o.deblock))
         if (o.denoise != "off" && debandAllowed) add(Media3Stage.Denoise(o.denoise))
