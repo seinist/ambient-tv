@@ -538,7 +538,8 @@ class DetailViewModel @Inject constructor(
 
     private fun themeMusicEnabled(): Boolean = when {
         FileKeys.owns(ratingKey) -> false
-        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> false
+        // The repository plays a title's theme.mp3 only when My Media's own switch is on.
+        com.ambient.tv.data.mymedia.MyMediaKeys.owns(ratingKey) -> true
         EmbyBackend.owns(ratingKey) -> appPreferences.embyThemeMusicEnabled
         JellyfinBackend.owns(ratingKey) -> appPreferences.jellyfinThemeMusicEnabled
         else -> appPreferences.plexThemeMusicEnabled

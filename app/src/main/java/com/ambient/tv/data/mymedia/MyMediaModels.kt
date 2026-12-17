@@ -131,6 +131,8 @@ class MyMediaSettings @Inject constructor(@ApplicationContext context: Context) 
     var rememberWatched: Boolean get() = bool("remember_watched", true); set(value) = set("remember_watched", value)
     /** Music: look up albums on MusicBrainz and covers on the Cover Art Archive (off by default). */
     var musicBrainz: Boolean get() = bool("musicbrainz", false); set(value) = set("musicbrainz", value)
+    /** Plays a title's `theme.mp3` on its detail page, like the servers' theme music (off by default, as for Plex). */
+    var themeMusic: Boolean get() = bool("theme_music", false); set(value) = set("theme_music", value)
     /** The options for the settings backup (keys as stored). */
     fun export(): Map<String, String> = BOOLEAN_KEYS.associateWith { key -> prefs.getBoolean(key, DEFAULTS.getValue(key)).toString() } +
         ("update_interval_hours" to updateIntervalHours.toString())
@@ -162,7 +164,8 @@ class MyMediaSettings @Inject constructor(@ApplicationContext context: Context) 
         val INTERVALS = setOf(0, 6, 12, 24)
         private val DEFAULTS = mapOf("update_on_start" to true, "update_on_connect" to true, "auto_scrape" to true,
             "check_running_shows" to true, "fetch_missing" to true, "show_unrecognized" to false, "store_artwork" to true,
-            "store_episode_thumbs" to true, "store_fanart" to false, "remember_watched" to true, "musicbrainz" to false)
+            "store_episode_thumbs" to true, "store_fanart" to false, "remember_watched" to true, "musicbrainz" to false,
+            "theme_music" to false)
         private val BOOLEAN_KEYS = DEFAULTS.keys
     }
 }

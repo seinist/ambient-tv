@@ -198,6 +198,9 @@ private fun RootPage(
         settings.showUnrecognized, { value -> model.set { showUnrecognized = value } })
     TvSettingRow(stringResource(R.string.my_media_musicbrainz), stringResource(R.string.my_media_musicbrainz_hint),
         settings.musicBrainz, { value -> model.set { musicBrainz = value } })
+    // Same switch as the media servers' pages: plays theme.mp3 from the title's folder.
+    TvSettingRow(stringResource(R.string.settings_theme_music), stringResource(R.string.settings_theme_music_hint),
+        settings.themeMusic, { value -> model.set { themeMusic = value } })
     Text(stringResource(R.string.my_media_tmdb_notice), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     SettingsSubheader(stringResource(R.string.my_media_artwork))
