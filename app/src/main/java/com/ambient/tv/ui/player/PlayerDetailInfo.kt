@@ -8,6 +8,7 @@ import com.ambient.tv.livetv.LiveTvProgramme
 import com.ambient.tv.livetv.LiveTvRecording
 import com.ambient.tv.ui.common.MediaSystem
 import com.ambient.tv.ui.common.formatDuration
+import com.ambient.tv.x.detailText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
