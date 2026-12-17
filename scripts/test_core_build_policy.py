@@ -346,6 +346,31 @@ class CoreBuildPolicyTest(unittest.TestCase):
             valid["cores"][0].update(extended=flag, abis=["arm64-v8a"])
             self.assertEqual(validate_catalog(valid)[2], ["fixture"])
 
+    def test_dosbox_pure_release_level_follows_o3_profiles(self):
+        import tempfile
+        from core_build_policy import PROFILES
+        upstream = ("else\n  BUILD    := RELEASE\n  BUILDDIR := release\n"
+                    "  CFLAGS   := -DNDEBUG -O2 -fno-ident\n  LDFLAGS  += -O2\nendif\n")
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "jni").mkdir()
+                (root / "jni" / "Android.mk").write_text(upstream)
+                prepare_ndk(root, "dosbox_pure", profile)
+                text = (root / "jni" / "Android.mk").read_text()
+                if "-O3" in PROFILES[profile][0]:
+                    self.assertIn("CFLAGS   := -DNDEBUG -O3 -fno-ident", text)
+                    self.assertIn("LDFLAGS  += -O3", text)
+                    self.assertNotIn("-O2", text)
+                else:
+                    self.assertEqual(upstream, text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "jni").mkdir()
+            (root / "jni" / "Android.mk").write_text("CFLAGS := -O2\n")
+            with self.assertRaises(ValueError):
+                prepare_ndk(root, "dosbox_pure", "optimized")
+
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()

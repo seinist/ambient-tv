@@ -883,8 +883,22 @@ def prepare_snes_threading(root):
     path.write_text(source)
 
 
+def prepare_ndk_optimization(root, core, profile):
+    """Upstream Android.mk files that pin their own release level must honor -O3 profiles."""
+    if "-O3" not in PROFILES[profile][0]:
+        return
+    if core == "dosbox_pure":
+        path = root / "jni" / "Android.mk"
+        source = path.read_text()
+        marker = "  CFLAGS   := -DNDEBUG -O2 -fno-ident\n  LDFLAGS  += -O2\n"
+        if source.count(marker) != 1:
+            raise ValueError("DOSBox Pure release flag anchor changed")
+        path.write_text(source.replace(marker, "  CFLAGS   := -DNDEBUG -O3 -fno-ident\n  LDFLAGS  += -O3\n"))
+
+
 def prepare_ndk(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
+    prepare_ndk_optimization(root, core, profile)
     if core == "mupen64plus_next_gles3" and "-flto=thin" in PROFILES[profile][0]:
         prepare_mupen_offsets(root)
         return
