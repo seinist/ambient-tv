@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Hesaplar ve anahtarlar</string>
+    <string name="accounts_hint">Tüm oturum açmalar ve erişim anahtarları, ne için oldukları ve durumları</string>
+    <string name="accounts_intro">Uygulamanın kullanabileceği tüm hesaplar ve erişim anahtarları. Her biri ait olduğu yerde kalır; bir satır o yeri açar.</string>
+    <string name="accounts_section_sources">Kaynak oturumları</string>
+    <string name="accounts_section_services">Anahtarlı hizmetler</string>
+    <string name="accounts_without_account">Hesap gerekmez: hava durumu (Open-Meteo), Radio Browser, şarkı sözleri (LRCLIB) ve müzik bilgisi (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Oynatıcıda altyazıları çevrimiçi ara</string>
+    <string name="accounts_use_tmdb">Fragmanlar, canlı TV kayıtları için görseller</string>
+    <string name="accounts_use_fanart">Spotify sanatçı arka planları</string>
+    <string name="accounts_use_game_metadata">Oyun meta verileri ve kapakları</string>
+    <string name="accounts_use_retroachievements">Oyunlarda başarımlar</string>
+    <string name="accounts_state_built_in">Bu sürümde yerleşik</string>
+    <string name="accounts_state_account_missing">Kendi hesabınız eksik</string>
+    <string name="accounts_state_sign_in_again">Yeniden oturum aç</string>
+    <string name="accounts_summary_in_use">%1$d kullanımda</string>
+    <string name="accounts_summary_sign_in">Yeniden oturum aç: %1$s</string>
+</resources>

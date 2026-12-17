@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">Tài khoản và khóa</string>
+    <string name="accounts_hint">Mọi đăng nhập và khóa truy cập, dùng để làm gì và trạng thái</string>
+    <string name="accounts_intro">Mọi tài khoản và khóa truy cập mà ứng dụng có thể dùng. Mỗi mục vẫn ở đúng chỗ của nó; một hàng sẽ mở chỗ đó.</string>
+    <string name="accounts_section_sources">Đăng nhập nguồn</string>
+    <string name="accounts_section_services">Dịch vụ cần khóa</string>
+    <string name="accounts_without_account">Không cần tài khoản: thời tiết (Open-Meteo), Radio Browser, lời bài hát (LRCLIB) và thông tin âm nhạc (MusicBrainz).</string>
+    <string name="accounts_use_opensubtitles">Tìm phụ đề trực tuyến trong trình phát</string>
+    <string name="accounts_use_tmdb">Trailer, hình ảnh cho bản ghi TV trực tiếp</string>
+    <string name="accounts_use_fanart">Hình nền nghệ sĩ trên Spotify</string>
+    <string name="accounts_use_game_metadata">Siêu dữ liệu và ảnh bìa trò chơi</string>
+    <string name="accounts_use_retroachievements">Thành tích trong trò chơi</string>
+    <string name="accounts_state_built_in">Có sẵn trong phiên bản này</string>
+    <string name="accounts_state_account_missing">Thiếu tài khoản riêng</string>
+    <string name="accounts_state_sign_in_again">Đăng nhập lại</string>
+    <string name="accounts_summary_in_use">Đang dùng: %1$d</string>
+    <string name="accounts_summary_sign_in">Đăng nhập lại: %1$s</string>
+</resources>

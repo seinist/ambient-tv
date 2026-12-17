@@ -262,22 +262,26 @@ private class TabEntryRedirect { var active = false }
 
 /** The square mark of a source: its logo on a raised tile. */
 @Composable
-internal fun SettingsSourceMark(system: MediaSystem?, size: Dp = 36.dp) {
+internal fun SettingsSourceMark(system: MediaSystem?, size: Dp = 36.dp,
+    /** The mark of something that is no source (a service with a key); used when [system] is null. */
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(LocalUiTokens.current.controlRadius)),
         contentAlignment = Alignment.Center) {
         if (system != null) SystemLogo(system, size = size * 0.56f)
+        else if (icon != null) Icon(icon, null, Modifier.size(size * 0.56f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** One set-up source in the source grid: mark, name, kind and detail, and its state in words. */
 @Composable
 internal fun SettingsSourceCard(system: MediaSystem?, title: String, detail: String?, status: String?, tone: StatusTone?,
-    modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
+    modifier: Modifier = Modifier, selected: Boolean = false,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     SettingsShellSurface(onClick, RoundedCornerShape(LocalUiTokens.current.panelRadius), modifier, selected = selected,
         restingBorder = settingsShellHairline()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(11.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            SettingsSourceMark(system)
+            SettingsSourceMark(system, icon = icon)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

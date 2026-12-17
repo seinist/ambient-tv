@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accounts_title">账户和密钥</string>
+    <string name="accounts_hint">所有登录和访问密钥：用途和状态</string>
+    <string name="accounts_intro">应用可使用的所有账户和访问密钥。它们仍保留在原来的位置；点按一行即可打开该位置。</string>
+    <string name="accounts_section_sources">来源登录</string>
+    <string name="accounts_section_services">需要密钥的服务</string>
+    <string name="accounts_without_account">无需账户：天气（Open-Meteo）、Radio Browser、歌词（LRCLIB）和音乐信息（MusicBrainz）。</string>
+    <string name="accounts_use_opensubtitles">在播放器中在线搜索字幕</string>
+    <string name="accounts_use_tmdb">预告片、直播电视录像的图片</string>
+    <string name="accounts_use_fanart">Spotify 艺人背景图</string>
+    <string name="accounts_use_game_metadata">游戏元数据和封面</string>
+    <string name="accounts_use_retroachievements">游戏成就</string>
+    <string name="accounts_state_built_in">已内置于此版本</string>
+    <string name="accounts_state_account_missing">缺少自己的账户</string>
+    <string name="accounts_state_sign_in_again">重新登录</string>
+    <string name="accounts_summary_in_use">使用中：%1$d</string>
+    <string name="accounts_summary_sign_in">重新登录：%1$s</string>
+</resources>
