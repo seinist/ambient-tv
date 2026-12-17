@@ -1581,6 +1581,7 @@ full_release() {
     )
     log "Stage 3/6: Modular APKs"
     (
+        export REVIEWED_MODULAR_RELEASE=1
         export MODULE_PACKAGING=modular MONOGRAM_NATIVE=0 APK_NAME_PREFIX=ambient-tv-modular
         DIST_DIR="$FULL_RELEASE_DIR/modular"
         build_release
