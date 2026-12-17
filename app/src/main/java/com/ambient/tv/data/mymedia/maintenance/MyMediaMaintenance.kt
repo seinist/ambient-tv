@@ -1,7 +1,7 @@
 package com.ambient.tv.data.mymedia.maintenance
 
 import com.ambient.tv.data.files.FileAccess
-import com.ambient.tv.data.files.FileEntry
+import com.ambient.tv.data.files.FileListing
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.mymedia.LibraryRoot
@@ -122,7 +122,9 @@ class LibraryCleaner @Inject constructor(
         val empty: Boolean get() = movies.isEmpty() && episodes.isEmpty() && tracks.isEmpty()
     }
 
-    suspend fun preview(): Preview {
+    suspend fun preview(): Preview = inspect(null)
+
+    private suspend fun inspect(allowed: Set<Long>?): Preview {
         val gone = HashMap<Long, MutableList<Long>>()
         val skipped = mutableListOf<String>()
         var returned = 0
@@ -135,17 +137,18 @@ class LibraryCleaner @Inject constructor(
                 val missing = db.read { database ->
                     database.list("SELECT id, path FROM media_file WHERE root_id=? AND state='missing'", args(root.id)) { it.getLong(0) to it.getString(1) }
                 }
-                if (missing.isEmpty()) continue
+                val candidates = if (allowed == null) missing else missing.filter { it.first in allowed }
+                if (candidates.isEmpty()) continue
                 val rootListing = try { access.prepare(source); access.list(source, root.path, limit = 50) { true } } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
                 if (rootListing == null || rootListing.entries.isEmpty()) { skipped += label; continue }
                 val confirmed = mutableListOf<Long>()
                 val listings = HashMap<String, Set<String>?>()
-                for ((id, path) in missing) {
+                for ((id, path) in candidates) {
                     currentCoroutineContext().ensureActive()
                     when (stillThere(source, root, path, listings)) {
                         true -> { db.write { it.update("media_file", values("state" to "present", "missing_since" to null), "id=?", args(id)) }; returned++ }
                         false -> confirmed += id
-                        null -> Unit // Unknown: kept.
+                        null -> if (label !in skipped) skipped += label
                     }
                 }
                 if (confirmed.isNotEmpty()) gone.getOrPut(library.id) { mutableListOf() } += confirmed
@@ -160,21 +163,27 @@ class LibraryCleaner @Inject constructor(
     private suspend fun stillThere(source: FileSource, root: LibraryRoot, path: String, cache: HashMap<String, Set<String>?>): Boolean? {
         val parent = MyMediaScanner.parentOf(path, root.path)
         val names = cache.getOrPut(parent) { listNames(source, parent) }
-        if (names != null) return path.substringAfterLast('/').substringAfterLast(':') in names
+        if (names != null) return path in names
         // The folder itself may be gone: its parent then lists without it.
         if (parent == root.path) return null
         val grandparent = MyMediaScanner.parentOf(parent, root.path)
         val above = cache.getOrPut(grandparent) { listNames(source, grandparent) } ?: return null
-        val folderName = MyMediaScanner.lastSegment(parent)
-        return if (folderName in above) null else false
+        return if (parent in above) null else false
     }
 
     private suspend fun listNames(source: FileSource, folder: String): Set<String>? = try {
-        access.list(source, folder, limit = 20_000) { true }.entries.map(FileEntry::name).toSet()
+        completePaths(access.list(source, folder, limit = 20_000) { true })
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
         null
+    }
+
+    internal companion object {
+        // A truncated directory cannot establish absence. Compare source paths, including SAF
+        // document ids, rather than display names (which need not be unique).
+        fun completePaths(listing: FileListing): Set<String>? =
+            if (listing.more) null else listing.entries.mapTo(hashSetOf()) { it.path }
     }
 
     private data class Description(val movies: List<String>, val episodes: List<String>, val tracks: List<String>, val bytes: Long)
@@ -183,15 +192,31 @@ class LibraryCleaner @Inject constructor(
         if (fileIds.isEmpty()) return Description(emptyList(), emptyList(), emptyList(), 0)
         val movies = mutableListOf<String>(); val episodes = mutableListOf<String>(); val tracks = mutableListOf<String>()
         var bytes = 0L
+        // A stack can straddle two chunks. Count its remaining files across the whole
+        // selection, and show individual filenames when only a version or part is going.
+        val selected = fileIds.toHashSet()
+        val affected = linkedSetOf<Long>()
+        fileIds.chunked(400).forEach { chunk ->
+            affected += database.list("SELECT DISTINCT movie_id FROM movie_file WHERE file_id IN (${chunk.joinToString(",")})") { it.getLong(0) }
+        }
+        affected.chunked(400).forEach { chunk ->
+            database.list("""SELECT m.id, m.title, m.year, f.id, f.name FROM movie m
+                JOIN movie_file mf ON mf.movie_id=m.id JOIN media_file f ON f.id=mf.file_id
+                WHERE m.id IN (${chunk.joinToString(",")})""") {
+                val title = if (it.isNull(2)) it.getString(1) else "${it.getString(1)} (${it.getInt(2)})"
+                Triple(it.getLong(0), title, it.getLong(3) to it.getString(4))
+            }.groupBy { it.first }.forEach { (id, rows) ->
+                val title = rows.first().second
+                if (rows.all { it.third.first in selected }) {
+                    movies += title
+                    bytes += storedBytes(database, MyMediaDatabase.MOVIE, id)
+                } else {
+                    rows.filter { it.third.first in selected }.forEach { movies += "$title · ${it.third.second}" }
+                }
+            }
+        }
         fileIds.chunked(400).forEach { chunk ->
             val inList = chunk.joinToString(",")
-            database.list("""SELECT m.id, m.title, m.year FROM movie m WHERE m.id IN (SELECT movie_id FROM movie_file WHERE file_id IN ($inList))
-                AND m.id NOT IN (SELECT movie_id FROM movie_file WHERE file_id NOT IN ($inList))""") {
-                Triple(it.getLong(0), it.getString(1), if (it.isNull(2)) null else it.getInt(2))
-            }.forEach { (id, title, year) ->
-                movies += if (year != null) "$title ($year)" else title
-                bytes += storedBytes(database, MyMediaDatabase.MOVIE, id)
-            }
             database.list("""SELECT e.id, s.title, e.season_no, e.episode_no, e.title FROM episode e JOIN show s ON s.id=e.show_id WHERE e.file_id IN ($inList)
                 ORDER BY s.title, e.season_no, e.episode_no""") {
                 listOf(it.getString(1), it.getInt(2).toString(), it.getInt(3).toString(), it.getString(4)) to it.getLong(0)
@@ -210,9 +235,13 @@ class LibraryCleaner @Inject constructor(
 
     /** Deletes what the preview listed (plan section 10 step 4) and shrinks the database. */
     suspend fun clean(preview: Preview): Int {
+        // The NAS can go offline or a file can return while the dialog is open, even
+        // without an intervening scan. Never expand the user's confirmed selection.
+        val confirmed = inspect(preview.fileIds.values.flatten().toSet())
+        if (confirmed.fileIds.isEmpty()) return 0
         var removed = 0
         db.write { database ->
-            preview.fileIds.forEach { (libraryId, listed) ->
+            confirmed.fileIds.forEach { (libraryId, listed) ->
                 // A file a scan found again since the preview stays.
                 val ids = listed.chunked(400).flatMap { chunk ->
                     database.list("SELECT id FROM media_file WHERE state='missing' AND id IN (${chunk.joinToString(",")})") { it.getLong(0) }

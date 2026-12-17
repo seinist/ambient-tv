@@ -118,7 +118,7 @@ class MyMediaScanner @Inject constructor(
             }
         }.associateBy { it.path }
         val failedPrefixes = walk.failed
-        fun underFailed(path: String) = failedPrefixes.any { prefix -> path == prefix || path.startsWith(prefix.trimEnd('/') + "/") }
+        fun underFailed(path: String) = failedPrefixes.any { prefix -> path == prefix || isBelow(prefix, path) }
 
         val newEntries = found.values.filter { it.path !in known }.toMutableList()
         val gone = known.values.filter { it.present && it.path !in found && !underFailed(it.path) }.toMutableList()
@@ -131,8 +131,8 @@ class MyMediaScanner @Inject constructor(
         val moves = mutableListOf<Pair<KnownFile, FileEntry>>()
         for (old in gone.toList()) {
             if (old.size == 0L) continue
-            val byName = newEntries.filter { it.name == old.name && it.size == old.size && it.size > 0 }
-            val candidate = byName.singleOrNull()
+            val byName = newEntries.filter { it.name == old.name && it.size == old.size }
+            val candidate = byName.singleOrNull()?.takeIf { gone.count { it.name == old.name && it.size == old.size } == 1 }
                 ?: newEntries.filter { it.size == old.size && it.size > MIN_SIZE_FOR_SIZE_MATCH }.singleOrNull()
                     ?.takeIf { candidate -> gone.count { it.size == candidate.size } == 1 }
             if (candidate != null) {
@@ -152,6 +152,7 @@ class MyMediaScanner @Inject constructor(
         }
         val now = System.currentTimeMillis()
         val subtitlesOf = subtitleIndex(walk.folders)
+        val changedIds = changed.mapTo(hashSetOf()) { it.id }
 
         // Bookkeeping of existing files in one transaction.
         db.write { database ->
@@ -181,7 +182,7 @@ class MyMediaScanner @Inject constructor(
             // Subtitles that appeared or went next to unchanged files.
             found.values.forEach { entry ->
                 val id = known[entry.path]?.id ?: return@forEach
-                if (changed.any { it.id == id }) return@forEach
+                if (id in changedIds) return@forEach
                 val current = database.first("SELECT stream_json FROM media_file WHERE id=?", args(id)) { it.getString(0) }
                 val facts = decodeFacts(current)
                 val subs = subtitlesOf(entry)
@@ -261,7 +262,10 @@ class MyMediaScanner @Inject constructor(
                 if (path == root.path) rootListed = true
                 if (listing.more) failed += path // Only part of the folder: nothing below it is marked missing.
                 folders[path] = listing.entries
-                if (depth >= MAX_DEPTH) continue
+                if (depth >= MAX_DEPTH) {
+                    failed += listing.entries.filter { it.directory }.map { it.path }
+                    continue
+                }
                 listing.entries.filter { it.directory }.forEach { dir ->
                     val relative = relative(root.path, dir.path)
                     if (ExtrasFilter.skipFolder(dir.name, kind)) return@forEach
