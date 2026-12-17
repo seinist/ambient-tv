@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">प्राप्त करने वाले डिवाइस पर जोड़ने या अपडेट करने के लिए खाते और नेटवर्क स्रोत चुनें।</string>
     <string name="sync_confirmation_hint">दोनों डिवाइस पर Ambient TV खुला रखें। टीवी पर इम्पोर्ट की पुष्टि करें।</string>
     <string name="sync_wireguard_hint">WireGuard चुना गया है। दोनों डिवाइस पर एक ही VPN कुंजी एक साथ इस्तेमाल न करें।</string>
-    <string name="sync_credentials_on">पासवर्ड और कुंजियाँ शामिल हैं (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram API)। प्राप्त करने वाला डिवाइस पुष्टि माँगता है।</string>
+    <string name="sync_credentials_on">पासवर्ड और कुंजियाँ शामिल हैं (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, Monogram API)। प्राप्त करने वाला डिवाइस पुष्टि माँगता है।</string>
     <string name="sync_credentials_off">पासवर्ड या कुंजियों के बिना। IPTV एक्सेस के लिए यह विकल्प चालू होना ज़रूरी है।</string>
-    <string name="sync_sessions_on">प्राप्त करने वाले डिवाइस पर Plex, Jellyfin, Emby, SmartTube और Spotify में साइन-इन होता है। Telegram (Monogram) में वहाँ अलग से साइन-इन करना होगा।</string>
+    <string name="sync_sessions_on">प्राप्त करने वाले डिवाइस पर Plex, Jellyfin, Emby, SmartTube, Spotify, X और RetroAchievements में साइन-इन होता है। Telegram (Monogram) में वहाँ अलग से साइन-इन करना होगा।</string>
     <string name="sync_sessions_off">साइन-इन सेशन के बिना: प्राप्त करने वाले डिवाइस पर फिर साइन-इन करें।</string>
     <string name="companion_include_sessions">साइन-इन सेशन शामिल करें</string>
     <string name="sync_more_options">और विकल्प</string>

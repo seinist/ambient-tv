@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Kies de accounts en netwerkbronnen die je op het ontvangende apparaat wilt toevoegen of bijwerken.</string>
     <string name="sync_confirmation_hint">Houd Ambient TV op beide apparaten geopend. Bevestig de import op de tv.</string>
     <string name="sync_wireguard_hint">WireGuard is geselecteerd. Gebruik niet tegelijkertijd dezelfde VPN-sleutel op beide apparaten.</string>
-    <string name="sync_credentials_on">Bevat wachtwoorden en sleutels (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, Monogram-API). Het ontvangende apparaat vraagt om bevestiging.</string>
+    <string name="sync_credentials_on">Bevat wachtwoorden en sleutels (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, Monogram-API). Het ontvangende apparaat vraagt om bevestiging.</string>
     <string name="sync_credentials_off">Zonder wachtwoorden of sleutels. IPTV-toegang vereist deze optie.</string>
-    <string name="sync_sessions_on">De ontvanger wordt aangemeld bij Plex, Jellyfin, Emby, SmartTube en Spotify. Meld je daar afzonderlijk aan bij Telegram (Monogram).</string>
+    <string name="sync_sessions_on">De ontvanger wordt aangemeld bij Plex, Jellyfin, Emby, SmartTube, Spotify, X en RetroAchievements. Meld je daar afzonderlijk aan bij Telegram (Monogram).</string>
     <string name="sync_sessions_off">Zonder aanmeldsessies: meld je opnieuw aan op de ontvanger.</string>
     <string name="companion_include_sessions">Aanmeldsessies opnemen</string>
     <string name="sync_more_options">Meer opties</string>

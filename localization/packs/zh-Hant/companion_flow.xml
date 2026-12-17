@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">選擇要在接收裝置上新增或更新的帳號和網路來源。</string>
     <string name="sync_confirmation_hint">在兩部裝置上保持 Ambient TV 開啟。在電視上確認匯入。</string>
     <string name="sync_wireguard_hint">已選取 WireGuard。請勿在兩部裝置上同時使用相同的 VPN 金鑰。</string>
-    <string name="sync_credentials_on">包含密碼和金鑰（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、Monogram API）。接收裝置會要求確認。</string>
+    <string name="sync_credentials_on">包含密碼和金鑰（Jellyfin/Emby、TVHeadend、SMB/SFTP、WireGuard、IPTV、TMDB、OpenSubtitles、RomM、Monogram API）。接收裝置會要求確認。</string>
     <string name="sync_credentials_off">不包含密碼或金鑰。IPTV 存取需要啟用此選項。</string>
-    <string name="sync_sessions_on">接收裝置將登入 Plex、Jellyfin、Emby、SmartTube 和 Spotify。Telegram（Monogram）需要在該裝置上單獨登入。</string>
+    <string name="sync_sessions_on">接收裝置將登入 Plex、Jellyfin、Emby、SmartTube、Spotify、X 和 RetroAchievements。Telegram（Monogram）需要在該裝置上單獨登入。</string>
     <string name="sync_sessions_off">不包含登入工作階段：請在接收裝置上重新登入。</string>
     <string name="companion_include_sessions">包含登入工作階段</string>
     <string name="sync_more_options">更多選項</string>

@@ -13,9 +13,9 @@
     <string name="sync_accounts_hint">Chọn tài khoản và nguồn mạng để thêm hoặc cập nhật trên thiết bị nhận.</string>
     <string name="sync_confirmation_hint">Giữ Ambient TV mở trên cả hai thiết bị. Xác nhận nhập trên TV.</string>
     <string name="sync_wireguard_hint">Đã chọn WireGuard. Không sử dụng cùng khóa VPN trên cả hai thiết bị đồng thời.</string>
-    <string name="sync_credentials_on">Bao gồm mật khẩu và khóa (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, API Monogram). Thiết bị nhận yêu cầu xác nhận.</string>
+    <string name="sync_credentials_on">Bao gồm mật khẩu và khóa (Jellyfin/Emby, TVHeadend, SMB/SFTP, WireGuard, IPTV, TMDB, OpenSubtitles, RomM, API Monogram). Thiết bị nhận yêu cầu xác nhận.</string>
     <string name="sync_credentials_off">Không có mật khẩu hoặc khóa. Truy cập IPTV yêu cầu bật tùy chọn này.</string>
-    <string name="sync_sessions_on">Thiết bị nhận được đăng nhập vào Plex, Jellyfin, Emby, SmartTube và Spotify. Telegram (Monogram) cần đăng nhập riêng trên thiết bị đó.</string>
+    <string name="sync_sessions_on">Thiết bị nhận được đăng nhập vào Plex, Jellyfin, Emby, SmartTube, Spotify, X và RetroAchievements. Telegram (Monogram) cần đăng nhập riêng trên thiết bị đó.</string>
     <string name="sync_sessions_off">Không có phiên đăng nhập: đăng nhập lại trên thiết bị nhận.</string>
     <string name="companion_include_sessions">Bao gồm phiên đăng nhập</string>
     <string name="sync_more_options">Thêm tùy chọn</string>
