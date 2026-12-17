@@ -194,7 +194,6 @@
     <string name="spotify_takeover_switch">Przełącz na Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Wizualizacja: %1$s</string>
     <string name="spotify_visual_spectrum">Widmo</string>
     <string name="spotify_volume_down">Ciszej</string>
     <string name="spotify_volume_failed">Nie udało się zmienić głośności Spotify.</string>

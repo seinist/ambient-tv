@@ -2097,7 +2097,6 @@
     <string name="spotify_takeover_continue">Pokračovat v přehrávání</string>
     <string name="spotify_takeover_message">Spotify Connect chce převzít přehrávání. Aktuální přehrávání bylo pozastaveno.</string>
     <string name="spotify_takeover_switch">Přepnout na Spotify</string>
-    <string name="spotify_visual">Vizuál: %1$s</string>
     <string name="spotify_visual_spectrum">Spektrum</string>
     <string name="spotify_volume_down">Hlas. -</string>
     <string name="spotify_volume_failed">Změna hlasitosti Spotify selhala.</string>

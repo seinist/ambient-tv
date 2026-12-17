@@ -704,7 +704,9 @@ private fun PlayerContent(
 
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(state.audioVisualizerModeKey)
+    // The playback panel can switch the visualizer while this item plays.
+    val visualizerMode = com.ambient.tv.ui.common.rememberLiveAudioVisualizerMode(state.audioVisualizerModeKey)
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
     // One remote handling for the engine and, while the focus is in the panel above it, the panel host.
     val chapterNavigation = com.ambient.tv.ui.player.LocalPlaybackNavigation.current
     val osdKeys: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = osdKeys@{ event ->
@@ -778,7 +780,7 @@ private fun PlayerContent(
                     browser = shadertoyBrowser,
                     modifier = Modifier.fillMaxSize(),
                 )
-                state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
+                visualizerMode == "projectm" && ProjectMAvailability.isAvailable -> ProjectMVisualizer(
                     analyzer = PlaybackEngineFactory.audioSpectrum(exoPlayer),
                     intervalSeconds = state.projectmPresetIntervalSeconds,
                     transitionSeconds = state.projectmTransitionSeconds,
@@ -788,7 +790,7 @@ private fun PlayerContent(
                     browser = projectMBrowser,
                     modifier = Modifier.fillMaxSize(),
                 )
-                state.audioVisualizerModeKey != "off" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), PlaybackEngineFactory.audioSpectrum(exoPlayer))
+                visualizerMode != "off" -> AudioPlaybackVisualizer(Modifier.fillMaxSize(), PlaybackEngineFactory.audioSpectrum(exoPlayer))
             }
             PlayerLyricsOverlay(state.lyricsRequest())
         }

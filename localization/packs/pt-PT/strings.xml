@@ -2096,7 +2096,6 @@
     <string name="spotify_takeover_continue">Continuar a reproduzir</string>
     <string name="spotify_takeover_message">O Spotify Connect quer assumir a reprodução. A reprodução atual foi pausada.</string>
     <string name="spotify_takeover_switch">Mudar para o Spotify</string>
-    <string name="spotify_visual">Visual: %1$s</string>
     <string name="spotify_visual_spectrum">Espectro</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_failed">A alteração de volume do Spotify falhou.</string>

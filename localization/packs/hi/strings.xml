@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Spotify पर स्विच करें</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">विज़ुअल: %1$s</string>
     <string name="spotify_visual_spectrum">स्पेक्ट्रम</string>
     <string name="spotify_volume_down">वॉल्यूम -</string>
     <string name="spotify_volume_failed">Spotify वॉल्यूम नहीं बदला जा सका।</string>

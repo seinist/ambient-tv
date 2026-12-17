@@ -2096,7 +2096,6 @@
     <string name="spotify_takeover_continue">Συνέχεια αναπαραγωγής</string>
     <string name="spotify_takeover_message">Το Spotify Connect θέλει να αναλάβει την αναπαραγωγή. Η τρέχουσα αναπαραγωγή τέθηκε σε παύση.</string>
     <string name="spotify_takeover_switch">Μετάβαση στο Spotify</string>
-    <string name="spotify_visual">Οπτικό: %1$s</string>
     <string name="spotify_visual_spectrum">Φάσμα</string>
     <string name="spotify_volume_down">Έντ. -</string>
     <string name="spotify_volume_failed">Η αλλαγή έντασης Spotify απέτυχε.</string>

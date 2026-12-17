@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">Spotify に切り替える</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">ビジュアル：%1$s</string>
     <string name="spotify_visual_spectrum">スペクトラム</string>
     <string name="spotify_volume_down">音量 -</string>
     <string name="spotify_volume_failed">Spotify の音量を変更できませんでした。</string>

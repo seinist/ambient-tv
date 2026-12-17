@@ -2097,7 +2097,6 @@
     <string name="spotify_takeover_continue">Continuă redarea</string>
     <string name="spotify_takeover_message">Spotify Connect vrea să preia redarea. Redarea curentă a fost întreruptă.</string>
     <string name="spotify_takeover_switch">Treci la Spotify</string>
-    <string name="spotify_visual">Vizual: %1$s</string>
     <string name="spotify_visual_spectrum">Spectru</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_failed">Schimbarea volumului Spotify a eșuat.</string>

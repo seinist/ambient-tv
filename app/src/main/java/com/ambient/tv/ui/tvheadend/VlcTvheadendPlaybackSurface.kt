@@ -217,19 +217,21 @@ internal fun VlcTvheadendPlaybackSurface(
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(com.ambient.tv.ui.player.videoImagePreferences(context).projectmPresetCategoryKey)
     val audioOnlyContent = controller.audioOnly || (snapshot.hasAudio && !snapshot.hasVideo)
-    val showProjectM = audioOnlyContent && audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
-    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(audioVisualizerModeKey)
+    // The playback panel can switch the visualizer while this channel plays.
+    val visualizerMode = com.ambient.tv.ui.common.rememberLiveAudioVisualizerMode(audioVisualizerModeKey)
+    val showProjectM = audioOnlyContent && visualizerMode == "projectm" && ProjectMAvailability.isAvailable
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
     val showShadertoy = audioOnlyContent && shadertoyBrowser != null
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
     }
-    LaunchedEffect(controller.bitstreamPermitted, snapshot.hasVideo, snapshot.hasAudio, snapshot.durationMs, audioVisualizerModeKey) {
+    LaunchedEffect(controller.bitstreamPermitted, snapshot.hasVideo, snapshot.hasAudio, snapshot.durationMs, visualizerMode) {
         // A freshly opened stream reports no tracks at all until VLC has parsed it. Treating that
         // as audio-only reopened a live TV channel twice (visualizer on, then off again) on every
         // start and renderer hand-off, each time with a new TVHeadend subscription.
         if (!snapshot.hasVideo && !snapshot.hasAudio) return@LaunchedEffect
         val audioOnly = !snapshot.hasVideo && (snapshot.durationMs > 0L || source.isLive)
-        val shouldVisualize = !controller.bitstreamPermitted && audioOnly && audioVisualizerModeKey !in setOf("off", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE)
+        val shouldVisualize = !controller.bitstreamPermitted && audioOnly && visualizerMode !in setOf("off", "projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE)
         if (shouldVisualize != controller.audioVisualizationEnabled) {
             controller.setAudioVisualizationEnabled(shouldVisualize, preservePosition = !source.isLive)
         }
@@ -519,7 +521,8 @@ internal fun VlcTvheadendPlaybackSurface(
                 projectMBrowser = LocalProjectMBrowser.current,
                 shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
                 audioSession = controller.audioSession,
-                showVisualizer = showProjectM || showShadertoy,
+                // Audio-only content offers the visualizer choice; presets follow the chosen mode.
+                showVisualizer = audioOnlyContent,
                 hasVideo = snapshot.hasVideo,
                 isLive = source.isLive,
                 scalingKey = resizeKey,

@@ -2096,7 +2096,6 @@
     <string name="spotify_takeover_continue">Lejátszás folytatása</string>
     <string name="spotify_takeover_message">A Spotify Connect át szeretné venni a lejátszást. A jelenlegi lejátszás szünetel.</string>
     <string name="spotify_takeover_switch">Váltás Spotifyra</string>
-    <string name="spotify_visual">Vizuál: %1$s</string>
     <string name="spotify_visual_spectrum">Spektrum</string>
     <string name="spotify_volume_down">Hang. -</string>
     <string name="spotify_volume_failed">A Spotify hangerő módosítása nem sikerült.</string>

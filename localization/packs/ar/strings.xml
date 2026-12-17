@@ -264,7 +264,6 @@
     <string name="spotify_takeover_switch">التبديل إلى Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">المؤثر المرئي: %1$s</string>
     <string name="spotify_visual_spectrum">الطيف</string>
     <string name="spotify_volume_down">الصوت -</string>
     <string name="spotify_volume_failed">فشل تغيير مستوى صوت Spotify.</string>

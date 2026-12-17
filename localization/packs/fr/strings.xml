@@ -194,7 +194,6 @@
     <string name="spotify_takeover_switch">Passer à Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">Visuel : %1$s</string>
     <string name="spotify_visual_spectrum">Spectre</string>
     <string name="spotify_volume_down">Vol. -</string>
     <string name="spotify_volume_failed">Impossible de modifier le volume Spotify.</string>

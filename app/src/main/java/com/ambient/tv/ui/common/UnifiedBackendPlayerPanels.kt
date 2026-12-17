@@ -127,6 +127,10 @@ fun UnifiedBackendPlayerPanel(
     showAudio: Boolean = true,
     showSubtitles: Boolean = true,
     showVisualizer: Boolean = false,
+    /** A player with its own visualizer setting (Spotify); others switch the shared one. */
+    visualizerModeChoice: AudioVisualizerModeChoice? = null,
+    /** The engine draws the spectrum visualizer (mpv does not). */
+    visualizerSpectrum: Boolean = true,
     settingsExtrasTitle: String? = null,
     hasVideoExtras: Boolean = false,
     videoExtrasTitle: String? = null,
@@ -385,7 +389,11 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
                 )
             }
-            if (showVisualizer && advancedLevel) {
+            val visualizerChoice = if (showVisualizer) visualizerModeChoice ?: rememberSharedAudioVisualizerModeChoice(visualizerSpectrum) else null
+            visualizerChoice?.let { AudioVisualizerModeSelector(it) }
+            // Presets exist only for projectM and Shadertoy; the entry follows a live mode switch.
+            if (visualizerChoice != null && advancedLevel &&
+                visualizerChoice.mode in setOf("projectm", com.ambient.tv.ui.common.shadertoy.SHADERTOY_MODE)) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.GraphicEq,
                     title = stringResource(R.string.player_visualizer),

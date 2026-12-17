@@ -195,8 +195,10 @@ internal fun MpvTvheadendPlaybackSurface(
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(com.ambient.tv.ui.player.videoImagePreferences(context).projectmPresetCategoryKey)
     val audioOnlyContent = controller.audioOnly || snapshot.confirmedAudioOnly
-    val showProjectM = audioOnlyContent && audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
-    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(audioVisualizerModeKey)
+    // The playback panel can switch the visualizer while this channel plays.
+    val visualizerMode = com.ambient.tv.ui.common.rememberLiveAudioVisualizerMode(audioVisualizerModeKey)
+    val showProjectM = audioOnlyContent && visualizerMode == "projectm" && ProjectMAvailability.isAvailable
+    val shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.rememberShadertoyBrowserFor(visualizerMode)
     val showShadertoy = audioOnlyContent && shadertoyBrowser != null
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -473,7 +475,9 @@ internal fun MpvTvheadendPlaybackSurface(
                 projectMBrowser = LocalProjectMBrowser.current,
                 shadertoyBrowser = com.ambient.tv.ui.common.shadertoy.LocalShadertoyBrowser.current,
                 audioSession = controller.audioSession,
-                showVisualizer = showProjectM || showShadertoy,
+                // Audio-only content offers the visualizer choice; presets follow the chosen mode.
+                showVisualizer = audioOnlyContent,
+                visualizerSpectrum = false,
                 hasVideo = com.ambient.tv.ui.player.mpvPanelHasVideo(snapshot.videoCodec, audioOnlyContent),
                 isLive = source.isLive,
                 scalingKey = resizeKey,

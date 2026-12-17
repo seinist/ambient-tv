@@ -854,7 +854,6 @@
     <string name="spotify_repeat">Repeat %1$d</string>
     <string name="spotify_volume_down">Vol -</string>
     <string name="spotify_volume_up">Vol +</string>
-    <string name="spotify_visual">Visual: %1$s</string>
     <string name="settings_tvh_playback_backend">TVHeadend player</string>
     <string name="settings_tvh_playback_backend_hint">Player for live TV and recordings.</string>
     <string name="settings_passthrough_visualizer_hint">Off during direct audio output.</string>

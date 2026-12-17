@@ -194,7 +194,6 @@
     <string name="spotify_takeover_switch">切換至 Spotify</string>
     <string name="spotify_takeover_title">Spotify Connect</string>
     <string name="spotify_title">Spotify</string>
-    <string name="spotify_visual">視覺效果：%1$s</string>
     <string name="spotify_visual_spectrum">頻譜</string>
     <string name="spotify_volume_down">音量 -</string>
     <string name="spotify_volume_failed">無法變更 Spotify 音量。</string>
