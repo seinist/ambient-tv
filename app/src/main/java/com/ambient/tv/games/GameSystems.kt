@@ -419,8 +419,8 @@ object GameSystems {
         GameSystem("rickdangerous", "Rick Dangerous (XRick)", emptySet(),
             GameCore("xrick", "XRick", "GPL-3.0", netplay = false, cheats = false, achievements = false),
             shortName = "Rick Dangerous", archiveContent = setOf("zip")),
-        // Mr. Boom is a complete game inside the core and needs no content: mrboom.desktop (the
-        // libretro database's launcher) or any .mrboom file is its library entry.
+        // Mr. Boom is a complete game inside the core and reads no content: mrboom.desktop (the
+        // libretro database's launcher) or any non-empty .mrboom file is its library entry.
         GameSystem("mrboom", "Mr. Boom", setOf("mrboom"),
             GameCore("mrboom", "Mr. Boom", "MIT", cheats = false, achievements = false),
             shortName = "Mr. Boom"),

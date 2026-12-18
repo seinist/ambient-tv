@@ -259,5 +259,21 @@ class EngineHotpathTest(unittest.TestCase):
         self.check("mrboom")
 
 
+class OpenLaraRecipeTest(unittest.TestCase):
+    def test_static_cxx_runtime(self):
+        from core_build_policy import prepare_openlara_android
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "jni").mkdir()
+            recipe = root / "jni" / "Application.mk"
+            recipe.write_text("APP_ABI := all\nAPP_PLATFORM := android-18\n\n")
+            prepare_openlara_android(root)
+            self.assertEqual(recipe.read_text(),
+                             "APP_ABI := all\nAPP_PLATFORM := android-18\nAPP_STL := c++_static\n")
+            # A changed upstream recipe (or a second run) is rejected rather than patched blindly.
+            with self.assertRaises(ValueError):
+                prepare_openlara_android(root)
+
+
 if __name__ == "__main__":
     unittest.main()

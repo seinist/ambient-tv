@@ -23,12 +23,25 @@ ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build i
 | 5a Fantasy-Konsolen | `tic80`, `retro8`, `wasm4` | umgesetzt |
 | 5b Engines | `ecwolf`, `nxengine`, `vitaquake2_rogue`, `vitaquake2_xatrix`, `vitaquake2_zaero`, `scummvm` | umgesetzt; ScummVM mit dokumentierter `-O1`-Ausnahme (s. u.) |
 | 6 Breitbild-Varianten | `bsnes_hd_beta`, `genesis_plus_gx_wide` | umgesetzt |
+| 7 Spiele-Engines | `openlara`, `vitaquake3`, `cannonball`, `reminiscence`, `xrick`, `mrboom` | umgesetzt; `easyrpg`, `boom3`, `eduke32` offen (s. u.) |
 
 Jeder umgesetzte Core hat: Katalogrezept, `AUDITED` + `requirements()`, mindestens einen
 Ambient-Hotpath in `PATCHES` mit bitgenauem Host-Test (`scripts/test_core_*`), App-Registrierung
 und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.yml`-Läufe).
 
 ### Nicht aufgenommen
+
+- **Exotische Rechner/Konsolen** (Entscheidung): bleiben außen vor; nur Spiele-Engines wurden
+  nach Etappe 6 ergänzt.
+- **EasyRPG (RPG Maker 2000/2003)**: CMake-Build braucht liblcf, libpng, fmt und pixman (pixman
+  baut mit Meson) sowie für Musik libogg/libvorbis bzw. mpg123 – im NDK ist davon nur zlib
+  vorhanden. Erfordert eine gepinnte Abhängigkeitskette wie bei ARMSX2; noch nicht umgesetzt.
+- **boom3 (Doom 3)**: Upstream baut Android nur über `neo/Makefile` (`platform=android-*`), es gibt
+  kein `jni/Android.mk` und kein CMake; die Pipeline kennt nur `ndk` und `cmake`. Erfordert eine
+  neue Build-Art `make` mit Audit-Unterstützung; noch nicht umgesetzt.
+- **eduke32 (Duke Nukem 3D)**: Der libretro-Port liegt nur auf voidpoint.io bzw. git.libretro.com
+  (nicht auf GitHub, nicht in libretro-super); beide Hosts sind aus der Arbeitsumgebung nicht
+  erreichbar, ohne Quelle gibt es weder Audit noch Ambient-Patch.
 
 - **Supermodel (Model 3)**: `jni/Android.mk` bindet ein im gepinnten Stand fehlendes
   `Makefile.common` ein; ein Android-Build ist ohne eigenes Rezept nicht möglich.
@@ -54,6 +67,23 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 - Arcade-ROMs (FBNeo, MAME 2003-Plus) und DOSBox-Pure-Zips sind der Inhalt selbst:
   nicht entpacken; Zuordnung über Ordner/Systemzuweisung (`zip` ist sonst ein Archiv).
 - Empfohlen werden non-merged Arcade-Sets; Eltern-/BIOS-Zips (z. B. `neogeo.zip`) als Firmware.
+- Spiele-Engines (Etappe 7), Einträge und Bereitstellung:
+  - **Tomb Raider (OpenLara, GLES 3)**: Eintrag ist der Titellevel (`TITLE.PHD`, `title.tr2`,
+    `TITLE.PSX`, `title.sat`) im Ordner `DATA/` (`data/`); bereitgestellt wird der Spielordner
+    darüber mit `DATA`, `audio`, `FMV`, `cuts`, `pix`, `music` und Soundtrack-Dateien. Titel aus
+    dem Spielordner für Tomb Raider II/III (gleicher Dateiname), sonst aus der DAT-Prüfsumme.
+  - **Quake III (vitaQuake 3, GLES)**: `pk3` ist geteilt (Doom-Mod außerhalb von `baseq3`/
+    `missionpack`); `pak0.pk3` ist ein Eintrag je Ordner, `pak1`–`pak8` werden gruppiert. Team Arena
+    (`missionpack`) stellt `baseq3` daneben bereit (wie die Quake-Missionspakete).
+  - **OutRun (Cannonball)**: Eintrag `epr-10187.88` (wie in der libretro-Datenbank) oder eine
+    `.game`-Datei im entpackten ROM-Ordner; bereitgestellt werden nur Sega-ROM-Chips
+    (`epr-`/`mpr-`/`opr-`), Cannonball erkennt sie per Prüfsumme. Lizenz nicht-kommerziell.
+  - **Flashback (REminiscence)**: DOS-Fassung, Eintrag `LEVEL1.MAP` (Demo `DEMO_UK.ABA`), der
+    Datenordner wird vollständig bereitgestellt.
+  - **Rick Dangerous (XRick)**: Grafik ist im Core, `data.zip` (Klänge) öffnet der Core selbst:
+    eine ZIP in einem Ordner „Rick Dangerous“/„xrick“ ist das Spiel (wie Arcade-Sets).
+  - **Mr. Boom**: vollständiges Spiel im Core; Eintrag `mrboom.desktop` (libretro-Datenbank) oder
+    eine nicht leere `.mrboom`-Datei (leere Dateien lehnt der Spiel-Cache ab).
 
 ## ScummVM
 
@@ -107,6 +137,12 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 | `scummvm` | libretro/scummvm | `9ca99835452e` | ndk | `backends/platform/libretro` | -O1 (Stabilität) |
 | `bsnes_hd_beta` | DerKoun/bsnes-hd | `fc26b25ea236` | ndk | `bsnes/target-libretro` |  |
 | `genesis_plus_gx_wide` | libretro/Genesis-Plus-GX-Wide | `b7ad005431f5` | ndk | `libretro` |  |
+| `openlara` | libretro/OpenLara | `e4ce52edec5a` | ndk | `src/platform/libretro` |  |
+| `vitaquake3` | libretro/vitaquake3 | `bc496cf9aa5c` | ndk | `.` |  |
+| `cannonball` | libretro/cannonball | `bd35caef6e4d` | ndk | `.` |  |
+| `reminiscence` | libretro/REminiscence | `e6c0b0039258` | ndk | `.` |  |
+| `xrick` | libretro/xrick-libretro | `fcfde3623a04` | ndk | `.` |  |
+| `mrboom` | libretro/mrboom-libretro | `92d4edc59cfb` | ndk | `libretro` |  |
 
 ## Firmware (libretro core-info / System.dat)
 
@@ -122,6 +158,7 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 - PX68k: `keropi/iplrom.dat`, `keropi/cgrom.dat` (Pflicht)
 - QUASI88: `quasi88/n88.rom`, `n88_0.rom` … (Pflicht)
 - ECWolf: keine (`ecwolf.pk3` eingebaut)
+- OpenLara, vitaQuake 3, Cannonball, REminiscence, XRick, Mr. Boom: keine (Spieldaten sind Inhalt)
 
 ## Bekannte Grenzen
 

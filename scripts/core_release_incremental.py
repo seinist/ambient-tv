@@ -68,7 +68,8 @@ def cached_policy_fingerprint(core, profile, thinlto, tree, legacy):
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
                 "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake",
                 "prepare_citra_android", "prepare_tic80_thinlto", "prepare_bsnes_hd_libco",
-                "prepare_np2kai_android", "prepare_citra_soundtouch_o3", "prepare_scummvm_android"}
+                "prepare_np2kai_android", "prepare_citra_soundtouch_o3", "prepare_scummvm_android",
+                "prepare_openlara_android"}
     if not legacy:
         isolated.add("prepare_ppsspp_direct_vulkan_source")
     omitted = isolated | {"plan", "selection", "PROFILES"}
@@ -83,6 +84,8 @@ def cached_policy_fingerprint(core, profile, thinlto, tree, legacy):
             selected.add("prepare_citra_soundtouch_o3")
     if core == "np2kai":
         selected.add("prepare_np2kai_android")
+    if core == "openlara":
+        selected.add("prepare_openlara_android")
     if core == "scummvm" and profile in {"thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
         selected.add("prepare_scummvm_android")
     if core == "tic80" and profile in {"thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:

@@ -1028,9 +1028,23 @@ def prepare_scummvm_android(root, profile):
         "-Wl,-mllvm,-import-instr-limit=0 -Wl,--icf=safe\n"))
 
 
+def prepare_openlara_android(root):
+    """OpenLara's Application.mk names no C++ runtime, so 32-bit builds link the system libstdc++.
+
+    The core is C++11 without exceptions or RTTI; the NDK's static libc++ keeps it self-contained.
+    """
+    path = root / "jni" / "Application.mk"
+    source = path.read_text()
+    if source.split() != ["APP_ABI", ":=", "all", "APP_PLATFORM", ":=", "android-18"]:
+        raise ValueError("OpenLara Application.mk changed")
+    path.write_text(source.rstrip("\n") + "\nAPP_STL := c++_static\n")
+
+
 def prepare_ndk(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
     prepare_ndk_optimization(root, core, profile)
+    if core == "openlara":
+        prepare_openlara_android(root)
     if core == "scummvm" and "-flto=thin" in PROFILES[profile][1]:
         prepare_scummvm_android(root, profile)
     if core == "np2kai":
