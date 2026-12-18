@@ -120,7 +120,16 @@ jobs:
           set -euo pipefail
           git init -q src
           git -C src remote add origin "$CORE_REPO"
-          git -C src fetch -q --depth 1 origin "$CORE_COMMIT"
+          for attempt in 1 2 3; do
+            if fetch_output=$(git -C src fetch -q --depth 1 origin "$CORE_COMMIT" 2>&1); then
+              break
+            fi
+            printf '%s\n' "$fetch_output" >&2
+            if (( attempt == 3 )) || ! grep -Eq 'returned error: (403|429|5[0-9]{2})([^0-9]|$)' <<<"$fetch_output"; then
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
           git -C src checkout -q FETCH_HEAD
           # Direct submodules are needed; some cores carry broken nested ones (mupen64plus-nx), which
           # libretro's own CI does not fetch either.
@@ -323,8 +332,9 @@ jobs:
             jq --arg fp "$CORE_FINGERPRINT" '.fingerprint=$fp' reports/build.json > out/build.json
             mv out/build.json reports/build.json
           fi
+          # Exercise xrick's README-based source notice in catalog builds too.
           # Package the exact patched checkout for any distributable build.
-          if [[ -n "$CORE_FINGERPRINT" || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && ( "$PROFILE" == *-arm64-jit || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ) || ( "$GITHUB_EVENT_NAME" == pull_request && "$CORE" == mgba && "$ABI" == arm64-v8a && "$PROFILE" == baseline ) ]]; then
+          if [[ "$CORE" == xrick || -n "$CORE_FINGERPRINT" || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && ( "$PROFILE" == *-arm64-jit || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ) || ( "$GITHUB_EVENT_NAME" == pull_request && "$CORE" == mgba && "$ABI" == arm64-v8a && "$PROFILE" == baseline ) ]]; then
             python3 scripts/core_source_package.py --output out/source.tar.gz --report reports/build.json
           fi
           cp reports/build.json out/build.json
