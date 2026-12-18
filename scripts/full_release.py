@@ -89,10 +89,15 @@ def dispatch(repo, sha, workflow, inputs, *, sleep=time.sleep, now=None):
         command += ["-f", f"{key}={value}"]
     run(command)
     for _ in range(60):
-        fresh = [row for row in recent_runs(repo, workflow) if row["databaseId"] not in known and row["headSha"] == sha
+        fresh = [row for row in recent_runs(repo, workflow) if row["databaseId"] not in known
                  and datetime.datetime.fromisoformat(row["createdAt"].replace("Z", "+00:00")) >= started]
+        ours = [row for row in fresh if row["headSha"] == sha]
+        if ours:
+            return str(min(ours, key=lambda row: row["databaseId"])["databaseId"])
         if fresh:
-            return str(min(fresh, key=lambda row: row["databaseId"])["databaseId"])
+            # The run starts on the head of main: a merge since the build makes it another commit's run.
+            raise SystemExit(f"main moved to {fresh[0]['headSha'][:9]} since this build ({sha[:9]}); "
+                             "build again from the new main.")
         sleep(5)
     raise SystemExit(f"{workflow} did not start; run the command again.")
 
@@ -235,7 +240,12 @@ def ensure_draft(repo, existing, tag, assets, create_args, sha):
             # A create whose answer was lost may still have made the draft.
             if tag not in releases(repo):
                 raise
-        release = releases(repo).get(tag)
+        # The release list catches up with a new draft only after a few seconds.
+        for delay in (0, 2, 4, 8, 16):
+            time.sleep(delay)
+            release = releases(repo).get(tag)
+            if release is not None:
+                break
         if release is None or not release["draft"] or release.get("target_commitish") != sha:
             raise RuntimeError(f"{tag} was not created as a draft of {sha[:9]}")
     sync_draft(repo, release, assets)
@@ -273,8 +283,11 @@ def publish(args):
         app_assets.append(base / "moonlight-sources.tar.gz")
     if len([p for p in app_assets if p.suffix == ".apk"]) != 8 or any(not p.is_file() for p in app_assets):
         raise SystemExit("Expected 4 Full and 4 Modular APKs with both update manifests")
-    create = ["--target", sha, "--title", f"Ambient TV {label}",
-              "--notes-file", str(notes(repo, "app", tag, sha, f"Ambient TV {label}", base / "notes-app.md"))]
+    # Hand-written English notes (docs/release-notes/<tag>.md) replace the generated commit list.
+    written = ROOT / "docs/release-notes" / f"{tag}.md"
+    app_notes = written if written.is_file() else notes(repo, "app", tag, sha, f"Ambient TV {label}",
+                                                        base / "notes-app.md")
+    create = ["--target", sha, "--title", f"Ambient TV {label}", "--notes-file", str(app_notes)]
     if "-" in label:
         create.append("--prerelease")
     if ensure_draft(repo, existing, tag, app_assets, create, sha):
