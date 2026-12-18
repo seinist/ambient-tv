@@ -89,6 +89,42 @@ class SmartTubeDeprecationPatchesTest(unittest.TestCase):
         self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=True))
         self.assertFalse(patcher.patch_skip_playable_subtitle_refetch(path, check=False))
 
+    def test_upcoming_streams_apply_without_format_info_playability_status(self) -> None:
+        # MediaServiceCore 7fb6662b dropped YouTubeMediaItemFormatInfo.mPlayabilityStatus;
+        # the patch has to anchor on a field both the old and the new pins keep.
+        base = "youtubeapi/src/main/java/com/liskovsoft/youtubeapi/"
+        msc = Path(self.temporary.name) / "MediaServiceCore"
+        sources = {
+            "mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItem.java":
+                "    boolean isUpcoming();\n",
+            base + "common/models/impl/mediaitem/MediaItemImpl.kt":
+                "    override val isUpcomingItem by lazy { itemWrapper.isUpcoming() }\n",
+            base + "common/models/gen/CommonHelper.kt": "internal fun ItemWrapper.getUpcomingEventText()\n",
+            base + "service/data/YouTubeMediaItem.java":
+                "    private boolean mIsUpcoming;\n    public static YouTubeMediaItem from(VideoItem item) {\n"
+                "        YouTubeMediaItem video = new YouTubeMediaItem();\n",
+            "mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItemFormatInfo.java":
+                "    boolean isLiveContent();\n",
+            base + "videoinfo/models/VideoInfo.java": "    private String mPlayabilityStatus;\n",
+            base + "service/data/YouTubeMediaItemFormatInfo.java":
+                "    private String mPlayabilityReason;\n    private String mStartTimestamp;\n"
+                "        formatInfo.mIsStreamSeekable = videoInfo.isHfr() || videoInfo.isStreamSeekable();\n",
+            base + "innertube/models/PlayerResult.kt":
+                "        val errorScreen: ErrorScreen?\n        data class ErrorScreen(\n",
+            base + "innertube/impl/MediaItemFormatInfoImpl.kt": "    override fun isLiveContent() = _isLiveContent\n",
+        }
+        for relative, text in sources.items():
+            path = msc / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+
+        self.assertEqual(len(sources), len(patcher.patch_upcoming_streams(msc, check=False)))
+        format_info = (msc / base / "service/data/YouTubeMediaItemFormatInfo.java").read_text()
+        self.assertIn("    private String mPlayabilityReason;\n    private boolean mLiveOffline;", format_info)
+        self.assertNotIn("mPlayabilityStatus", format_info)
+        self.assertEqual([], patcher.patch_upcoming_streams(msc, check=True))
+        self.assertEqual([], patcher.patch_upcoming_streams(msc, check=False))
+
     def test_subtitle_refetch_rejects_unknown_upstream_client(self) -> None:
         path = self.write("VideoInfoService.java", self.subtitle_source("UNKNOWN"))
         original = path.read_bytes()
