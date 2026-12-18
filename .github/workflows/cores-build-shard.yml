@@ -53,7 +53,7 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.core == 'cemu' || matrix.core == 'armsx2' || matrix.core == 'dolphin') && 180 || 60 }}
+    timeout-minutes: ${{ (matrix.core == 'cemu' || matrix.core == 'armsx2' || matrix.core == 'dolphin' || matrix.core == 'citra' || matrix.core == 'scummvm') && 180 || 60 }}
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -137,6 +137,13 @@ jobs:
               paths=$(printf '%s\n' "$paths" | awk -v stale="$stale" '$0 != stale')
             fi
           fi
+          # BEGIN NP2KAI SUBMODULES
+          # NP2kai's submodules serve its VST and SDL2 builds (one is declared without a gitlink);
+          # the libretro recipe uses none of them.
+          if [[ "$CORE_REPO" == https://github.com/AZO234/NP2kai ]]; then
+            paths=
+          fi
+          # END NP2KAI SUBMODULES
           if [ -n "$paths" ]; then
             # shellcheck disable=SC2086
             git -C src submodule update -q --init --depth 1 -- $paths || git -C src submodule update -q --init -- $paths
@@ -261,7 +268,8 @@ jobs:
             if [[ "$PROFILE" = o3* || "$PROFILE" = optimized* || "$PROFILE" = pgo-* || "$PROFILE" = citra-arm64-jit ]]; then
               flags+=("-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG")
             fi
-            "${configure[@]}" -G "Unix Makefiles" -S src -B build \
+            # An optional catalog source subdirectory ("jni") holds CMakeLists.txt.
+            "${configure[@]}" -G "Unix Makefiles" -S "src${JNI:+/$JNI}" -B build \
               -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
               -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \

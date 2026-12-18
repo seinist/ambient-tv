@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/TIC-80.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M56,20H60V32H56Z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 8,16 V 36 H 44 V 16 Z M 20,32 H 16 V 20 h 4 z m 16,0 H 32 V 20 h 4 z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 46,6 v 4 h 4 v 24 0 16 h -4 v 4 h -4 v 4 H 34 V 54 H 18 v 4 H 10 V 54 H 6 V 10 h 4 V 6 H 46 M 48,4 H 8 V 8 H 4 v 48 h 4 v 4 h 12 v -4 h 12 v 4 h 12 v -4 h 4 v -4 h 4 V 36 h 4 V 32 H 52 V 8 h -4 z" />
+        <group>
+            <group android:translateX="4" android:translateY="4">
+                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M16 40 28 40 28 36 32 36 32 40 28 40 28 44 16 44 16 40 12 40 12 36 16 36Z" />
+            </group>
+        </group>
+    </group>
+</vector>

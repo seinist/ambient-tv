@@ -597,13 +597,17 @@ class GameLibraryRepository @Inject constructor(
      * limited; the library itself never fetches a database.
      */
     suspend fun importDat(systemId: String, input: InputStream): Int =
-        replaceDat(systemId) { insert -> input.use { GameRomDatReader.parse(it, insert) } }
+        replaceDat(systemId) { insert ->
+            input.use { GameRomDatReader.parse(it, GameNameDatabases.keysBySetName(systemId), insert) }
+        }
 
     /** Downloaded name databases: all supplied [files] must contribute before replacing names. */
     suspend fun importDats(systemId: String, files: List<java.io.File>): Int =
         replaceDat(systemId) { insert ->
             files.fold(0) { total, file ->
-                val count = file.inputStream().use { GameRomDatReader.parse(it, insert) }
+                val count = file.inputStream().use {
+                    GameRomDatReader.parse(it, GameNameDatabases.keysBySetName(systemId), insert)
+                }
                 require(count > 0) { "A DAT catalog part contains no ROM CRC32 entries" }
                 Math.addExact(total, count)
             }
@@ -2405,15 +2409,22 @@ class GameLibraryRepository @Inject constructor(
                                     val last = previous[entry.id]
                                     val unchanged = last != null && last.size == entry.size &&
                                         last.modified == entry.modified && entry.modified != 0L
-                                    val needsArchiveChecksum = !remote && needsArchiveDatChecksum(entry.name, last,
-                                        last?.let { datVersions[it.systemId] } ?: 0L)
+                                    // An arcade set or DOS installation is the archive itself: its identity
+                                    // is the file name, so nothing inside needs to be opened.
+                                    val archiveContent = GameSystems.archiveContentSystem(entry.name, entry.path,
+                                        targetId.takeUnless { it == "auto" })
+                                    val needsArchiveChecksum = archiveContent == null && !remote &&
+                                        needsArchiveDatChecksum(entry.name, last, last?.let { datVersions[it.systemId] } ?: 0L)
                                     val cachedProbe = unchanged &&
                                         (last.probeVersion == probeVersion(last.systemId, entry.name) ||
                                             preferFilename && last.probeVersion == deferredProbeVersion(last.systemId)) &&
                                         (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum &&
                                         (ext != "m3u" || GameSystems.forAssignedFile(entry.name, targetId,
                                             GameSystems.forSourceFile(entry.name, entry.path))?.id == last.systemId)
-                                    val archive = if (ext in GameSystems.archiveExtensions && !cachedProbe) {
+                                    val archive = if (archiveContent != null) {
+                                        GameArchives.archiveContentMetadata(entry.name, entry.path,
+                                            targetId.takeUnless { it == "auto" })
+                                    } else if (ext in GameSystems.archiveExtensions && !cachedProbe) {
                                         if (ext == "rar") {
                                             // RAR title inference is filename-only. Don't open 1,000
                                             // remote archives for metadata we cannot read in-place.
@@ -2529,7 +2540,8 @@ class GameLibraryRepository @Inject constructor(
                 val path = game.entry.path
                 systems[path] = game.systemId
                 val ext = GameSystems.extension(game.entry.name)
-                if (game.systemId in setOf("quake", "quake2") && ext == "pak") engines[path] = game.systemId
+                if (game.systemId in GameDiscGrouping.groupedEngineSystems &&
+                    (ext == "pak" || ext == "pk3" || game.systemId == "wolf3d")) engines[path] = game.systemId
                 if (game.systemId == "doom" && ext == "m3u") mods += path
             }
             val visible = GameDiscGrouping.visiblePaths(

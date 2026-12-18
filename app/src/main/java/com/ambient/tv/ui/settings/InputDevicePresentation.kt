@@ -76,6 +76,8 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
+    "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
+    "wolf3d", "cavestory", "scummvm", "tombraider", "quake3", "cannonball", "flashback", "rickdangerous", "mrboom",
 )
 
 /**
@@ -203,6 +205,15 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "doom" -> "Doom"
         "quake" -> "Quake"
         "quake2" -> "Quake II"
+        "wolf3d" -> "Wolfenstein 3D"
+        "cavestory" -> "Cave Story"
+        "scummvm" -> "ScummVM"
+        "tombraider" -> "Tomb Raider"
+        "quake3" -> "Quake III"
+        "cannonball" -> "OutRun"
+        "flashback" -> "Flashback"
+        "rickdangerous" -> "Rick Dangerous"
+        "mrboom" -> "Mr. Boom"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
         "vectrex" -> "Vectrex"
@@ -211,6 +222,23 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "jaguar" -> "Atari Jaguar"
         "3do" -> "3DO"
         "sega32x" -> "Sega 32X"
+        "arcade" -> "Arcade"
+        "dos" -> "MS-DOS"
+        "amiga" -> "Commodore Amiga"
+        "atarist" -> "Atari ST"
+        "a800" -> "Atari 8-bit"
+        "msx" -> "MSX"
+        "zxspectrum" -> "ZX Spectrum"
+        "cpc" -> "Amstrad CPC"
+        "pc98" -> "PC-98"
+        "x68000" -> "X68000"
+        "pc88" -> "PC-88"
+        "pcfx" -> "PC-FX"
+        "neogeo" -> "Neo Geo"
+        "neogeocd" -> "Neo Geo CD"
+        "tic80" -> "TIC-80"
+        "pico8" -> "PICO-8"
+        "wasm4" -> "WASM-4"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
     return when (systemId) {
@@ -390,6 +418,33 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             else -> enginePad(title, fourFace("Strafe R", "Swim ↓", "Strafe L", "Swim ↑"),
                 "Prev", "Next", "Jump", "Fire", "Menu", "Score")
         }
+        // ECWolf: left stick moves and strafes, right stick turns.
+        "wolf3d" -> enginePad(title, fourFace(a = "Fire", b = "Use", x = "Run", y = "Status"),
+            "Strafe L", "Strafe R", "Prev", "Next", "Menu", "Map")
+        // NXEngine: jump and fire on the face buttons, weapons on the shoulders.
+        "cavestory" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Fire", b = "Jump", x = "Map", y = "").filter { it.label.isNotEmpty() } +
+            shoulderPair("Prev", "Next") + startSelect("Items", "Options"))
+        // ScummVM with Ambient's defaults: the d-pad moves the cursor, A/B click.
+        "scummvm" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Click", b = "R-Click", x = "F5", y = "Esc") + shoulderPair("Space", "Enter") +
+            startSelect("Menu", "Keys"))
+        // OpenLara's pad layout (L2/R2 duck and dash from Tomb Raider III on).
+        "tombraider" -> enginePad(title, fourFace(a = "Roll", b = "Action", x = "Weapon", y = "Jump"),
+            "Look", "Walk", "Duck", "Dash", "Menu", "Items")
+        // vitaQuake 3's modern layout: left stick moves, right stick looks.
+        "quake3" -> enginePad(title, fourFace(a = "Strafe R", b = "Swim ↓", x = "Strafe L", y = "Swim ↑"),
+            "Prev", "Next", "Jump", "Fire", "Menu", "Score")
+        "cannonball" -> enginePad(title, fourFace(a = "Gear Hi", b = "Gas", x = "Gear Lo", y = "Brake"),
+            "View", "Back", "Brake", "Gas", "Start", "Coin")
+        "flashback" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Use", b = "Draw", x = "Action", y = "Items"))
+        "rickdangerous" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Jump", b = "Fire", x = "Stick", y = "Bomb") + startSelect("Pause", "−"))
+        // Mr. Boom: B drops a bomb, A detonates remote bombs, X jumps (kangaroo); Select adds a bot.
+        "mrboom" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Trigger", b = "Bomb", x = "Jump", y = "").filter { it.label.isNotEmpty() } +
+            startSelect("Start", "Add bot"))
         "quake2" -> enginePad(title, fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() },
             "Run", "Crouch", "Jump", "Fire", "Menu", "Help", r3 = "Drop",
             directions = direction().map { it.copy(label = when (it.target) {
@@ -454,6 +509,55 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
             key("a", "Fire 2", .84f, .70f, RetroPadButton.A, true),
             key("start", "Start", .46f, .83f, RetroPadButton.START, true),
         ))
+        // FinalBurn Neo and MAME 2003-Plus: up to six buttons, Select inserts a coin.
+        "arcade" -> InputArtwork(title, InputArtworkShape.OVAL, direction() + sixFace() + startSelect("Start", "Coin"))
+        // DOSBox Pure's generic keyboard preset (games without a known mapping).
+        "dos" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Alt", b = "Ctrl", x = "Space", y = "Shift") + shoulderPair("1", "2") +
+            startSelect("Enter", "Esc"))
+        // PUAE's default RetroPad mapping: joystick fire buttons, Space and the on-screen keyboard.
+        "amiga" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
+            key("x", "Space", .70f, .34f, RetroPadButton.X, true),
+            key("select", "Keyboard", .43f, .79f, RetroPadButton.SELECT, true),
+        ))
+        // Hatari: joystick fire on B, the second and third buttons on Y and A.
+        "atarist" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("y", "2", .62f, .48f, RetroPadButton.Y),
+            key("a", "3", .84f, .48f, RetroPadButton.A),
+        ))
+        // Atari800: console keys on Start/Select/L, common keys on the face buttons.
+        "a800" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+            key("y", "Space", .62f, .40f, RetroPadButton.Y, true),
+            key("x", "Return", .80f, .34f, RetroPadButton.X, true),
+            key("l", "Option", .24f, .22f, RetroPadButton.L, true),
+            key("l2", "Esc", .16f, .10f, RetroPadButton.L2),
+            key("r2", "Help", .84f, .10f, RetroPadButton.R2),
+        ) + startSelect("Start", "Select"))
+        // fMSX's default joystick mapping with function keys on the remaining buttons.
+        "msx" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Fire A", b = "Fire B", x = "F3", y = "Space") + shoulderPair("F4", "F5") +
+            startSelect("F1", "F2"))
+        "zxspectrum" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire", .73f, .62f, RetroPadButton.B, true),
+        ))
+        "cpc" -> InputArtwork(title, InputArtworkShape.JOYSTICK, direction() + listOf(
+            key("b", "Fire 1", .73f, .62f, RetroPadButton.B, true),
+            key("a", "Fire 2", .84f, .48f, RetroPadButton.A, true),
+        ))
+        // Geolith and NeoCD: the Neo Geo A/B/C/D layout on the RetroPad face buttons.
+        "neogeo", "neogeocd" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "B", b = "A", x = "D", y = "C") + startSelect("Start", "Select"))
+        // Fantasy consoles name their own buttons; these are the cores' RetroPad bindings.
+        "tic80" -> InputArtwork(title, InputArtworkShape.PAD, direction() + fourFace(a = "B", b = "A", x = "Y", y = "X"))
+        "pico8" -> InputArtwork(title, InputArtworkShape.HANDHELD, direction() + retroPair(left = "X", right = "O"))
+        "wasm4" -> InputArtwork(title, InputArtworkShape.HANDHELD, direction() + retroPair(left = "Z", right = "X"))
+        // Beetle PC-FX: six buttons I-VI, Run and Select.
+        "pcfx" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "I", b = "II", x = "III", y = "IV") + shoulderPair("V", "VI") + startSelect("Run", "Select"))
         else -> InputArtwork(title, InputArtworkShape.PAD, snesKeys())
     }
 }

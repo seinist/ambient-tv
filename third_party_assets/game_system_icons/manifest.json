@@ -31,11 +31,53 @@
       "output": "app/src/main/res/drawable/game_system_a7800.xml"
     },
     {
+      "system_id": "a800",
+      "upstream_path": "src/xmb/monochrome/Atari - 800.svg",
+      "source_file": "monochrome/a800.svg",
+      "source_sha256": "e6cd881adf21c63707811d08f8bedfb83c8fb3eed849460e1ce994128becce0d",
+      "output": "app/src/main/res/drawable/game_system_a800.xml"
+    },
+    {
+      "system_id": "amiga",
+      "upstream_path": "src/xmb/monochrome/Commodore - Amiga.svg",
+      "source_file": "monochrome/amiga.svg",
+      "source_sha256": "e3fae08ff0d9c07fee7b89f8f62854b9c58fa833d8d2e81a0b34469574b2a911",
+      "output": "app/src/main/res/drawable/game_system_amiga.xml"
+    },
+    {
+      "system_id": "arcade",
+      "upstream_path": "src/xmb/monochrome/FBNeo - Arcade Games.svg",
+      "source_file": "monochrome/arcade.svg",
+      "source_sha256": "e76f99afdd46216ae8877149923b9cd8cd0cf13f95f1d6df86ccd37177d76824",
+      "output": "app/src/main/res/drawable/game_system_arcade.xml"
+    },
+    {
+      "system_id": "atarist",
+      "upstream_path": "src/xmb/monochrome/Atari - ST.svg",
+      "source_file": "monochrome/atarist.svg",
+      "source_sha256": "c70a43f526994fbe2504797c8618c25e6fa2257ff92c102524a051e74c921c79",
+      "output": "app/src/main/res/drawable/game_system_atarist.xml"
+    },
+    {
       "system_id": "c64",
       "upstream_path": "src/xmb/monochrome/Commodore - 64.svg",
       "source_file": "monochrome/c64.svg",
       "source_sha256": "e84ec6c401dfd844ece7a16b132dd06a3cbb2f9b03170498cabf8fb61434f28b",
       "output": "app/src/main/res/drawable/game_system_c64.xml"
+    },
+    {
+      "system_id": "cannonball",
+      "upstream_path": "src/xmb/monochrome/Cannonball.svg",
+      "source_file": "monochrome/cannonball.svg",
+      "source_sha256": "c25b3744a8e6212dceab7825b13cb354651b063b3804c277df43bd013c36396f",
+      "output": "app/src/main/res/drawable/game_system_cannonball.xml"
+    },
+    {
+      "system_id": "cavestory",
+      "upstream_path": "src/xmb/monochrome/Cave Story.svg",
+      "source_file": "monochrome/cavestory.svg",
+      "source_sha256": "19da8be2a0a09c11e4fb9ecfbebcb13fc6a573d87a3d37518199ed8328d52feb",
+      "output": "app/src/main/res/drawable/game_system_cavestory.xml"
     },
     {
       "system_id": "cbm2",
@@ -45,11 +87,32 @@
       "output": "app/src/main/res/drawable/game_system_cbm2.xml"
     },
     {
+      "system_id": "cpc",
+      "upstream_path": "src/xmb/monochrome/Amstrad - CPC.svg",
+      "source_file": "monochrome/cpc.svg",
+      "source_sha256": "11990a437ac0a7ca99c3265e7b34a332c3d0d0d509520f1b3887a7c4dd726d1b",
+      "output": "app/src/main/res/drawable/game_system_cpc.xml"
+    },
+    {
+      "system_id": "dos",
+      "upstream_path": "src/xmb/monochrome/DOS.svg",
+      "source_file": "monochrome/dos.svg",
+      "source_sha256": "a586562fb72a93a781fec3d621be2d0d6334f75fdfd2ea477c70112f77721b78",
+      "output": "app/src/main/res/drawable/game_system_dos.xml"
+    },
+    {
       "system_id": "dreamcast",
       "upstream_path": "src/xmb/monochrome/Sega - Dreamcast.svg",
       "source_file": "monochrome/dreamcast.svg",
       "source_sha256": "284e7f243fa05c1a772f2fea1b173b2ec6c72db5e66138f0dca45c47d1f82a48",
       "output": "app/src/main/res/drawable/game_system_dreamcast.xml"
+    },
+    {
+      "system_id": "flashback",
+      "upstream_path": "src/xmb/monochrome/Flashback.svg",
+      "source_file": "monochrome/flashback.svg",
+      "source_sha256": "a776708aa2c6afa3cc5a6a577a349df165a170d490066300f11b6e2b0125c769",
+      "output": "app/src/main/res/drawable/game_system_flashback.xml"
     },
     {
       "system_id": "gamecube",
@@ -87,6 +150,20 @@
       "output": "app/src/main/res/drawable/game_system_megadrive.xml"
     },
     {
+      "system_id": "mrboom",
+      "upstream_path": "src/xmb/monochrome/MrBoom.svg",
+      "source_file": "monochrome/mrboom.svg",
+      "source_sha256": "2166b1c3ba74c70dbb52394b95a431d6f188a1580bb79b9d617cb9640f6d37b6",
+      "output": "app/src/main/res/drawable/game_system_mrboom.xml"
+    },
+    {
+      "system_id": "msx",
+      "upstream_path": "src/xmb/monochrome/Microsoft - MSX.svg",
+      "source_file": "monochrome/msx.svg",
+      "source_sha256": "e0eb7b74c1f019728ede6f6b45b54d35cdcf8aaed4d16e22bf59d2da5f70e39f",
+      "output": "app/src/main/res/drawable/game_system_msx.xml"
+    },
+    {
       "system_id": "n3ds",
       "upstream_path": "src/xmb/monochrome/Nintendo - Nintendo 3DS.svg",
       "source_file": "monochrome/n3ds.svg",
@@ -108,6 +185,20 @@
       "output": "app/src/main/res/drawable/game_system_nds.xml"
     },
     {
+      "system_id": "neogeo",
+      "upstream_path": "src/xmb/monochrome/SNK - Neo Geo.svg",
+      "source_file": "monochrome/neogeo.svg",
+      "source_sha256": "87671dc6c42a5c2fefd1885d13c98726e4215b426e26f7b1412a075496a12a75",
+      "output": "app/src/main/res/drawable/game_system_neogeo.xml"
+    },
+    {
+      "system_id": "neogeocd",
+      "upstream_path": "src/xmb/monochrome/SNK - Neo Geo CD.svg",
+      "source_file": "monochrome/neogeocd.svg",
+      "source_sha256": "2275657050aa6704f948dff1adee0317a674b8d38da1b7f4eee7199c563b0157",
+      "output": "app/src/main/res/drawable/game_system_neogeocd.xml"
+    },
+    {
       "system_id": "nes",
       "upstream_path": "src/xmb/monochrome/Nintendo - Nintendo Entertainment System.svg",
       "source_file": "monochrome/nes.svg",
@@ -122,6 +213,20 @@
       "output": "app/src/main/res/drawable/game_system_ngp.xml"
     },
     {
+      "system_id": "pc88",
+      "upstream_path": "src/xmb/monochrome/NEC - PC-8001 - PC-8801.svg",
+      "source_file": "monochrome/pc88.svg",
+      "source_sha256": "75c448196da8448fc1dc63743475fb06640128b7fe25f658ecac4696915dca26",
+      "output": "app/src/main/res/drawable/game_system_pc88.xml"
+    },
+    {
+      "system_id": "pc98",
+      "upstream_path": "src/xmb/monochrome/NEC - PC-98.svg",
+      "source_file": "monochrome/pc98.svg",
+      "source_sha256": "d691be99b3c457808ec97915a62b105a0fa93140f383624a54546e9703af5660",
+      "output": "app/src/main/res/drawable/game_system_pc98.xml"
+    },
+    {
       "system_id": "pce",
       "upstream_path": "src/xmb/monochrome/NEC - PC Engine - TurboGrafx 16.svg",
       "source_file": "monochrome/pce.svg",
@@ -129,11 +234,25 @@
       "output": "app/src/main/res/drawable/game_system_pce.xml"
     },
     {
+      "system_id": "pcfx",
+      "upstream_path": "src/xmb/monochrome/NEC - PC-FX.svg",
+      "source_file": "monochrome/pcfx.svg",
+      "source_sha256": "9363c3c26f43d9683ef84534ee24eece740ac7a0bb1bb22e316dc963b7185738",
+      "output": "app/src/main/res/drawable/game_system_pcfx.xml"
+    },
+    {
       "system_id": "pet",
       "upstream_path": "src/xmb/monochrome/Commodore - PET.svg",
       "source_file": "monochrome/pet.svg",
       "source_sha256": "260a7a10a0443100c6cc91db6bc63be74c32dba7e55ff5188b4bec47e26d0b82",
       "output": "app/src/main/res/drawable/game_system_pet.xml"
+    },
+    {
+      "system_id": "pico8",
+      "upstream_path": "src/xmb/monochrome/PICO-8.svg",
+      "source_file": "monochrome/pico8.svg",
+      "source_sha256": "c6f4fdad7b8421e24b459204ca5bfd494de96e4fa0eb50d65c18fbe17bf5dbc1",
+      "output": "app/src/main/res/drawable/game_system_pico8.xml"
     },
     {
       "system_id": "plus4",
@@ -164,11 +283,32 @@
       "output": "app/src/main/res/drawable/game_system_psx.xml"
     },
     {
+      "system_id": "quake3",
+      "upstream_path": "src/xmb/monochrome/Quake III.svg",
+      "source_file": "monochrome/quake3.svg",
+      "source_sha256": "b6a4b283ac122d46ee7d9022ff36e4a515444a3adbf7fe220d6c0ff943f084bc",
+      "output": "app/src/main/res/drawable/game_system_quake3.xml"
+    },
+    {
+      "system_id": "rickdangerous",
+      "upstream_path": "src/xmb/monochrome/Rick Dangerous.svg",
+      "source_file": "monochrome/rickdangerous.svg",
+      "source_sha256": "3ecb5576d943cf8501b8e4cc2fd560ddd5c89198eb8a9671e2785250380408f3",
+      "output": "app/src/main/res/drawable/game_system_rickdangerous.xml"
+    },
+    {
       "system_id": "saturn",
       "upstream_path": "src/xmb/monochrome/Sega - Saturn.svg",
       "source_file": "monochrome/saturn.svg",
       "source_sha256": "37559645982097900cc12c791a346211450b0332880570cdf03fb33745ff187e",
       "output": "app/src/main/res/drawable/game_system_saturn.xml"
+    },
+    {
+      "system_id": "scummvm",
+      "upstream_path": "src/xmb/monochrome/ScummVM.svg",
+      "source_file": "monochrome/scummvm.svg",
+      "source_sha256": "d205ca2855adeaa4ff51118ae60f82ee246c798876da0746d55e8b22074ad50e",
+      "output": "app/src/main/res/drawable/game_system_scummvm.xml"
     },
     {
       "system_id": "sega32x",
@@ -185,6 +325,20 @@
       "output": "app/src/main/res/drawable/game_system_snes.xml"
     },
     {
+      "system_id": "tic80",
+      "upstream_path": "src/xmb/monochrome/TIC-80.svg",
+      "source_file": "monochrome/tic80.svg",
+      "source_sha256": "bfede4d9996c26878d553b5a3708c34982d278140627f648b949d8934221943b",
+      "output": "app/src/main/res/drawable/game_system_tic80.xml"
+    },
+    {
+      "system_id": "tombraider",
+      "upstream_path": "src/xmb/monochrome/Tomb Raider.svg",
+      "source_file": "monochrome/tombraider.svg",
+      "source_sha256": "6d58d1f74d7e62b76e811ea60a1fc8f212a83942dd3b84008c5291aab6b392dd",
+      "output": "app/src/main/res/drawable/game_system_tombraider.xml"
+    },
+    {
       "system_id": "vb",
       "upstream_path": "src/xmb/monochrome/Nintendo - Virtual Boy.svg",
       "source_file": "monochrome/vb.svg",
@@ -197,6 +351,13 @@
       "source_file": "monochrome/vic20.svg",
       "source_sha256": "bf5fb2b6254884bd5ca1e931d993dd7aab0372f2dc51ca7023265241a81e8020",
       "output": "app/src/main/res/drawable/game_system_vic20.xml"
+    },
+    {
+      "system_id": "wasm4",
+      "upstream_path": "src/xmb/monochrome/WASM-4.svg",
+      "source_file": "monochrome/wasm4.svg",
+      "source_sha256": "00f6ad28fead0e2dd43ea89cff77d8e434c9ce7d48f30bd754cbe3e645e3f271",
+      "output": "app/src/main/res/drawable/game_system_wasm4.xml"
     },
     {
       "system_id": "wii",
@@ -213,11 +374,32 @@
       "output": "app/src/main/res/drawable/game_system_wiiu.xml"
     },
     {
+      "system_id": "wolf3d",
+      "upstream_path": "src/xmb/monochrome/Wolfenstein 3D.svg",
+      "source_file": "monochrome/wolf3d.svg",
+      "source_sha256": "4b31a23b6275739b1b953de48a16aca862485eb019f94d62886e8a898db7d169",
+      "output": "app/src/main/res/drawable/game_system_wolf3d.xml"
+    },
+    {
       "system_id": "wswan",
       "upstream_path": "src/xmb/monochrome/Bandai - WonderSwan.svg",
       "source_file": "monochrome/wswan.svg",
       "source_sha256": "962f5ca1580ca0dd98b7ad2ac46ac85d344f5cc44809a1309c5a2b084cba7f49",
       "output": "app/src/main/res/drawable/game_system_wswan.xml"
+    },
+    {
+      "system_id": "x68000",
+      "upstream_path": "src/xmb/monochrome/Sharp - X68000.svg",
+      "source_file": "monochrome/x68000.svg",
+      "source_sha256": "61418c334ff3546d2dde2ead623a47538418b3755ceb136442a2648784e48ea9",
+      "output": "app/src/main/res/drawable/game_system_x68000.xml"
+    },
+    {
+      "system_id": "zxspectrum",
+      "upstream_path": "src/xmb/monochrome/Sinclair - ZX Spectrum.svg",
+      "source_file": "monochrome/zxspectrum.svg",
+      "source_sha256": "7faf620e370094edd152202b43c2fc99780a46472d061b994aebe73665c7211c",
+      "output": "app/src/main/res/drawable/game_system_zxspectrum.xml"
     }
   ],
   "fallbacks": [

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/MrBoom.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <group>
+            <group android:translateX="0" android:translateY="64" android:scaleX="1.25" android:scaleY="-1.25">
+                <group>
+                    <group android:scaleX="0.8" android:scaleY="0.8">
+                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 43,46 2,0 0,2 -2,0 0,-2 z" />
+                        <group>
+                            <group android:translateX="25" android:translateY="50">
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0,-4 -2,0 0,-10 2,0 0,-2 2,0 2,0 0,2 -2,0 0,2 -2,0 0,6 2,0 0,2 2,0 0,2 14,0 0,2 -4,0 0,2 L 2,2 2,0 0,0 z" />
+                            </group>
+                        </group>
+                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 23,50 -2,0 0,-4 2,0 0,4 z" />
+                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 31,44 2,0 0,-6 -2,0 0,6 z m 8,0 2,0 0,-6 -2,0 0,6 z m -10,0 -2,0 0,-6 2,0 0,-2 14,0 0,2 2,0 0,6 -2,0 0,2 -14,0 0,-2 z" />
+                        <group>
+                            <group android:translateX="47" android:translateY="24">
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0,6 -2,0 0,-4 -1,0 -1,0 -2,0 0,-2 2,0 4,0 z" />
+                            </group>
+                        </group>
+                        <group>
+                            <group android:translateX="31" android:translateY="28">
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0,-2 -6,0 0,-8 6,0 0,4 4,0 0,-2 2,0 0,-2 4,0 0,2 2,0 0,2 -2,0 0,2 -2,0 0,2 -1,0 -1,0 0,6 -8,0 -2,0 0,-2 -2,0 0,-2 6,0 z" />
+                            </group>
+                        </group>
+                        <group>
+                            <group android:translateX="21" android:translateY="30">
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 0,-2 2,-2 2,0 4,0 4,2 4,4 2,4 0,4 -2,4 -2,0 0,0 z" />
+                            </group>
+                        </group>
+                        <group>
+                            <group>
+                                <clip-path android:pathData="M 0,64 64,64 64,0 0,0 0,64 z" />
+                                <group>
+                                    <group android:translateX="49" android:translateY="24">
+                                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0,-1 0,-1 -2,0 0,-4 0,-2 2,0 0,-2 -2,0 0,-2 -4,0 0,-2 -18,0 0,2 -2,0 -2,0 0,2 -2,0 0,2 2,0 0,2 2,0 0,4 -2,0 0,2 -4,0 0,2 -2,0 0,6 2,0 0,2 2,0 0,2 2,0 0,10 -2,0 0,4 2,0 0,2 6,0 0,2 12,0 0,-2 4,0 0,-2 2,0 0,-2 2,0 0,-16 2,0 0,-8 z m -17,35 c -22.415,0 -27,-4.553 -27,-27 0,-22.447 4.514,-27 27,-27 22.489,0 27,4.544 27,27 0,22.458 -4.585,27 -27,27" />
+                                    </group>
+                                </group>
+                                <group>
+                                    <group android:translateX="39" android:translateY="28">
+                                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 2,0 4,0 4,4 0,4 0,0 z" />
+                                    </group>
+                                </group>
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 43,32 2,0 0,2 -2,0 0,-2 z" />
+                                <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 25,14 6,0 0,2 -6,0 0,-2 z" />
+                                <group>
+                                    <group android:translateX="21" android:translateY="28">
+                                        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 -2,0 0,2 -2,0 0,-4 4,0 0,2 z" />
+                                    </group>
+                                </group>
+                            </group>
+                        </group>
+                    </group>
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

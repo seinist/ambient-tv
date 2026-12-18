@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/PICO-8.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M10.68 29.44H32v27.14H5v-16.2h.71v-.7h.71v-.57h.71v-.72h.71v-.7h.71v-.72h.71v-.7h.71v-.72h.71Zm5.12 5.54v5.4h10.8v-5.4zm0 10.8v5.4h10.8v-5.4z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M42.8 7.42h5.4v5.96h5.4v5.4H59v5.4h-5.4v5.4h-5.4v5.4h-5.4v-5.4h-5.4v-5.4H32v-5.4h5.4v-5.4h5.4zm0 5.96v5.4h-5.4v5.4h5.4v5.4h5.4v-5.4h5.4v-5.4h-5.4v-5.4z" />
+    </group>
+</vector>

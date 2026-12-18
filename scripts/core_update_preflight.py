@@ -29,7 +29,7 @@ def required_entrypoints(core):
     if core["build"] == "ndk":
         return {(Path(core["jni"]) / "jni/Android.mk").as_posix()}
     if core["build"] == "cmake":
-        paths = {"CMakeLists.txt"}
+        paths = {(Path(core.get("jni", ".")) / "CMakeLists.txt").as_posix()}
         if core["core"] == "armsx2":
             paths.add(ARMSX2_DEPENDENCIES)
         return paths

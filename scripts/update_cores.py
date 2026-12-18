@@ -98,12 +98,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         # These reviewed Android recipes ship an Application.mk. Use the
         # actual catalog build root, including Gearcoleco's nested port.
         if name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
-                    "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}:
+                    "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
             files.add((prefix / "Application.mk").as_posix())
         if name in {"vecx", "o2em", "gearcoleco"}:
             files.add((prefix.parent / "Makefile.common").as_posix())
     elif core.get("build") == "cmake":
-        files.add("CMakeLists.txt")
+        files.add((Path(core.get("jni", ".")) / "CMakeLists.txt").as_posix())
     # Match the actual optimized profile's additional build-system recipes.
     if name == "mupen64plus_next_gles3":
         files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c",

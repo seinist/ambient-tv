@@ -105,12 +105,15 @@ class GameDataImporter @Inject constructor(
                     }
                     GameSystems.isBios(name) -> {
                         val matches = GameSystems.bios(name)
-                        val target = File(storage.systemDirectory, matches.first().second.file)
                         // Never replace a recognized BIOS with an unchecked or incompatible file.
+                        // The checksum also decides the destination: a name can belong to firmware
+                        // that different cores keep in different subfolders ("quasi88/disk.rom").
                         val digest = digestSource(source, entry.path, MAX_BIOS_BYTES)
-                        if (matches.none { it.second.md5.equals(digest, ignoreCase = true) }) {
+                        val match = matches.firstOrNull { it.second.md5.equals(digest, ignoreCase = true) }
+                        if (match == null) {
                             skipped++
                         } else {
+                            val target = File(storage.systemDirectory, match.second.file)
                             copiedBytes = copy(source, entry.path, target, MAX_BIOS_BYTES)
                             biosCount++
                             verified++
@@ -133,7 +136,9 @@ class GameDataImporter @Inject constructor(
             }
         }
 
-        walk(root, "", 0)
+        // ScummVM's own system folder (theme/, extra/) belongs below scummvm/ in the system folder.
+        val folderName = root.trimEnd('/').substringAfterLast('/').substringAfterLast(':')
+        walk(root, if (folderName.equals("scummvm", ignoreCase = true)) "scummvm" else "", 0)
         GameDataImportResult(biosCount, verified, installed.distinctBy { it.id }, extras, skipped)
     }
 

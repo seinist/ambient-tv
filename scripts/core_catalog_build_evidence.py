@@ -28,6 +28,10 @@ PROFILES = {
     "optimized": (["-O3", "-flto=thin"], ["-flto=thin"]),
     "optimized-a57": (["-O3", "-flto=thin", "-mtune=cortex-a57"], ["-flto=thin"]),
 }
+# Mirrors core_build_policy: ScummVM keeps upstream's -O1 for stability; Citra builds LibreSSL's
+# explicit_bzero at -O0 on purpose (one source at most).
+STABILITY_LEVELS = {"scummvm": "-O1"}
+SECURITY_O0_CORES = {"citra"}
 HEX = re.compile(r"[0-9a-f]{64}")
 PIN = re.compile(r"[0-9a-f]{40}")
 
@@ -128,6 +132,11 @@ def verify_report(report, job, ndk):
         links = report.get("shared_link_commands")
         offsets = report.get("native_offset_helpers")
         simd = report.get("native_simd_sources")
+        level = STABILITY_LEVELS.get(job["core"], "-O3")
+        security = report.get("security_o0_compiles", 0)
+        if (type(security) is not int or security < 0
+                or security > (1 if job["core"] in SECURITY_O0_CORES else 0)):
+            raise ValueError("Build report effective optimization evidence mismatch")
         if (not positive(compiles) or not positive(links) or not nonnegative(offsets)
                 or not nonnegative(report.get("thinlto_compiles"))
                 or not nonnegative(report.get("thinlto_links"))
@@ -137,9 +146,9 @@ def verify_report(report, job, ndk):
                 or len(set(simd)) != len(simd) or (simd and job["core"] != "dolphin")
                 or compiles < offsets + len(simd)
                 or not isinstance(report.get("optimization_levels"), dict)
-                or set(report["optimization_levels"]) != {"-O3"}
-                or type(report["optimization_levels"]["-O3"]) is not int
-                or report["optimization_levels"]["-O3"] != compiles
+                or set(report["optimization_levels"]) != {level}
+                or type(report["optimization_levels"][level]) is not int
+                or report["optimization_levels"][level] != compiles - security
                 or report.get("thinlto_compiles") != compiles - offsets - len(simd)
                 or report.get("thinlto_links") != links
                 or (profile == "optimized-a57" and report.get("cortex_a57_compiles") != compiles)):

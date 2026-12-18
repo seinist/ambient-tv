@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/Tomb Raider.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <group>
+            <group android:translateX="0" android:translateY="64" android:scaleX="1.25" android:scaleY="-1.25">
+                <group>
+                    <group android:scaleX="0.8" android:scaleY="0.8">
+                        <group>
+                            <clip-path android:pathData="M 0,64 64,64 64,0 0,0 0,64 z" />
+                            <group>
+                                <group android:translateX="12" android:translateY="13">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 9,40 31,40 40,0 0,0 z M 20,46 C -2.415,46 -7,41.447 -7,19 -7,-3.447 -2.486,-8 20,-8 c 22.489,0 27,4.544 27,27 0,22.458 -4.585,27 -27,27" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="26" android:translateY="41">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 -4,0 0,-1 0.986,0 0,-3 2.014,0 0,3 1,0 0,1 z" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="31" android:translateY="37">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 2,0 2,2 2.867,0 4.052,0 5,2 5,0 6.998,0 6,4 4.5,4 3.499,1.918 2.5,4 1,4 0,0 z" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="28.5098" android:translateY="38.1846">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 c -0.486,0 -0.88,0.38 -0.88,0.849 0,0.469 0.394,0.849 0.88,0.849 0.486,0 0.88,-0.38 0.88,-0.849 C 0.88,0.38 0.486,0 0,0 m -0.01,2.815 c -1.381,0 -2.5,-0.895 -2.5,-2 0,-1.104 1.119,-2 2.5,-2 1.381,0 2.5,0.896 2.5,2 0,1.105 -1.119,2 -2.5,2" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="39.499" android:translateY="38.25">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 0.618,0 C 0.618,0 1,0 1,-0.25 1,-0.5 0.647,-0.5 0.647,-0.5 L 0,-0.5 0,0 z M 0,2 0.618,2 C 0.618,2 1,2 1,1.75 1,1.5 0.647,1.5 0.647,1.5 L 0,1.5 0,2 z M 1.501,0.75 c 0,0 1,0 0.999,1 0,0.565 -0.131,1 -1,1 l -3,0 0,-4 3,0 c 0,0 1.026,0.006 1,1 0,0 10e-4,1 -0.999,1" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="29" android:translateY="36">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 0,-4 2,-3.893 2,0 0,0 z" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="40" android:translateY="33">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0,1.194 -1.228,0.122 0,0.521 L 0.5,1.75 0.5,3 -3,3 l 0,-4 3.5,-1 0,1.337 -1.728,0.364 0,0.417" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="25.3018" android:translateY="33.2295">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 0.448,1.47 0,0.118 L 0.842,0.102 0,0 z m 1.403,2.771 -2.07,0 c 0,0 -1.689,-4.544 -1.633,-5 l 1.874,0.489 0.183,0.625 1.234,0.186 0.3,-0.524 1.907,0.22 -1.795,4.004 z" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="19.855" android:translateY="33.375">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 0,1.288 C 1.077,1.486 1.097,0.776 1.097,0.776 1.077,0.132 0,0 0,0 m 1.695,-0.644 c 0.24,0.017 1.118,0.809 1.097,1.816 -0.02,1.007 -1.615,1.453 -1.615,1.453 l -3.032,0 0,-7 1.755,0.858 0.14,2.097 0.838,-1.667 2.267,0.712 -1.45,1.731 z" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="33.9619" android:translateY="33.1143">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 -0.534,0 0,1.607 0.534,0 C 0,1.607 0.77,1.443 0.77,0.84 0.77,0.237 0,0 0,0 m -0.477,2.886 -1.485,0 0,-4 2.194,0 c 0,0 2.281,-0.018 2.3,1.808 0.02,1.827 -1.955,2.192 -3.009,2.192" />
+                                </group>
+                            </group>
+                            <group>
+                                <group android:translateX="43.5" android:translateY="33.5">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="m 0,0 -0.5,0 0,1 L 0,1 C 0.276,1 0.5,0.776 0.5,0.5 0.5,0.224 0.276,0 0,0 m 2.5,0.5 c 0,0 0,2 -2,2 l -3,0 0,-5.25 2,-0.75 0,2.002 1,-2.252 2,-0.75 -1.5,3 c 0,0 1.5,0 1.5,2" />
+                                </group>
+                            </group>
+                        </group>
+                    </group>
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

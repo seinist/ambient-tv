@@ -53,6 +53,10 @@ object RaConsoles {
         "a5200" -> 50
         "a7800" -> 51
         "sega32x" -> 10
+        // rcheevos identifies arcade sets by name and DOS installations by their files.
+        "arcade" -> 27
+        "dos" -> 81
+        "neogeocd" -> 56
         else -> null
     }
 }

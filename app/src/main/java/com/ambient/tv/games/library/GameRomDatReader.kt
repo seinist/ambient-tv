@@ -27,7 +27,13 @@ object GameRomDatReader {
      * Stream entries; the caller owns the InputStream and a transaction. No DTD/DOCTYPES,
      * remote entities, massive in-memory DOM or ROM bytes are accepted.
      */
-    fun parse(input: InputStream, receive: (Entry) -> Unit): Int {
+    fun parse(input: InputStream, receive: (Entry) -> Unit): Int = parse(input, keyBySetName = false, receive)
+
+    /**
+     * [keyBySetName]: an arcade catalog, whose ROM entries are whole sets ("sf2.zip"); the key is
+     * the set name ([com.ambient.tv.games.metadata.GameNameDatabases.setKey]), not the packer-specific CRC.
+     */
+    fun parse(input: InputStream, keyBySetName: Boolean, receive: (Entry) -> Unit): Int {
         val limited = GameDatInput(input, MAX_XML_BYTES)
         val decoder = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
@@ -44,11 +50,15 @@ object GameRomDatReader {
         checkDatInterrupted()
         if (first < 0) return 0
         reader.unread(first)
-        return if (first == '<'.code) parseXml(reader, receive)
-            else parseClrMamePro(reader, receive)
+        return if (first == '<'.code) parseXml(reader, keyBySetName, receive)
+            else parseClrMamePro(reader, keyBySetName, receive)
     }
 
-    private fun parseXml(input: Reader, receive: (Entry) -> Unit): Int {
+    private fun setKey(romName: String?): String? = romName?.trim()
+        ?.takeIf { it.substringAfterLast('.', "").lowercase(Locale.ROOT) in SET_ARCHIVES && '/' !in it && '\\' !in it }
+        ?.let(com.ambient.tv.games.metadata.GameNameDatabases::setKey)
+
+    private fun parseXml(input: Reader, keyBySetName: Boolean, receive: (Entry) -> Unit): Int {
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = false
         val parser = factory.newPullParser()
@@ -80,9 +90,9 @@ object GameRomDatReader {
                 }
                 "rom" -> {
                     if (gameDepth == 0 || parser.depth != gameDepth + 1) continue
-                    val crc = parser.getAttributeValue(null, "crc")
-                        ?.trim()?.uppercase(Locale.ROOT) ?: continue
-                    if (!crc.matches(CRC)) continue
+                    val crc = if (keyBySetName) setKey(parser.getAttributeValue(null, "name")) ?: continue
+                        else parser.getAttributeValue(null, "crc")?.trim()?.uppercase(Locale.ROOT) ?: continue
+                    if (!keyBySetName && !crc.matches(CRC)) continue
                     val title = name?.takeIf { it.isNotBlank() }
                         ?: parser.getAttributeValue(null, "name")?.substringBeforeLast('.')?.trim()
                         ?: continue
@@ -102,7 +112,7 @@ object GameRomDatReader {
      * `game ( name "…" rom ( name "….gba" size 1 crc ABCD1234 ) )`. Unknown blocks and keys are
      * skipped; each rom of a game gives one entry under the game's name.
      */
-    private fun parseClrMamePro(reader: Reader, receive: (Entry) -> Unit): Int {
+    private fun parseClrMamePro(reader: Reader, keyBySetName: Boolean, receive: (Entry) -> Unit): Int {
         val tokens = ClrMameProTokens(reader)
         val blocks = ArrayDeque<String>()
         var gameName: String? = null
@@ -126,8 +136,8 @@ object GameRomDatReader {
                 ClrMameProTokens.CLOSE -> {
                     val closed = blocks.removeLastOrNull() ?: throw IOException("Unexpected closing parenthesis in DAT")
                     if (closed == "rom" && blocks.lastOrNull() in GAME_BLOCKS) {
-                        val crc = romCrc
-                        if (crc != null && crc.matches(CRC)) {
+                        val crc = if (keyBySetName) setKey(romName) else romCrc?.takeIf { it.matches(CRC) }
+                        if (crc != null) {
                             if (pendingRoms.size >= MAX_ENTRIES) throw IOException("DAT record contains too many ROMs")
                             val fallback = romName?.substringBeforeLast('.')?.trim()?.takeIf(::validTitle)
                             pendingRoms.add(PendingRom(crc, fallback))
@@ -275,6 +285,7 @@ object GameRomDatReader {
     private val GAME_BLOCKS = setOf("game", "machine")
     private val TOP_LEVEL_BLOCKS = GAME_BLOCKS + setOf("clrmamepro", "header")
     private val CRC = Regex("[0-9A-F]{8}")
+    private val SET_ARCHIVES = setOf("zip", "7z")
 }
 
 /** Words, quoted strings and parentheses of a clrmamepro DAT; tokens are bounded in length. */

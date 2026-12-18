@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import struct
@@ -345,6 +347,103 @@ class CoreBuildPolicyTest(unittest.TestCase):
             valid = deepcopy(fixture)
             valid["cores"][0].update(extended=flag, abis=["arm64-v8a"])
             self.assertEqual(validate_catalog(valid)[2], ["fixture"])
+
+    def test_dosbox_pure_release_level_follows_o3_profiles(self):
+        import tempfile
+        from core_build_policy import PROFILES
+        upstream = ("else\n  BUILD    := RELEASE\n  BUILDDIR := release\n"
+                    "  CFLAGS   := -DNDEBUG -O2 -fno-ident\n  LDFLAGS  += -O2\nendif\n")
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "jni").mkdir()
+                (root / "jni" / "Android.mk").write_text(upstream)
+                prepare_ndk(root, "dosbox_pure", profile)
+                text = (root / "jni" / "Android.mk").read_text()
+                if "-O3" in PROFILES[profile][0]:
+                    self.assertIn("CFLAGS   := -DNDEBUG -O3 -fno-ident", text)
+                    self.assertIn("LDFLAGS  += -O3", text)
+                    self.assertNotIn("-O2", text)
+                else:
+                    self.assertEqual(upstream, text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "jni").mkdir()
+            (root / "jni" / "Android.mk").write_text("CFLAGS := -O2\n")
+            with self.assertRaises(ValueError):
+                prepare_ndk(root, "dosbox_pure", "optimized")
+
+    def test_np2kai_android_recipe_correction(self):
+        from core_build_policy import prepare_ndk
+        recipe = "include $(CORE_DIR)/sdl/Makefile.common\n\nINCFLAGS += (NP21_INCFLAGS) \\\n\t-I$(NP2_PATH)/sdl/libretro\n"
+        common = ("SOURCES_C := $(NP2_PATH)/generic/hostdrv.c \\\n\t$(NP2_PATH)/sound/sound.c\n"
+                  "NP21_SOURCES_C := $(NP2_PATH)/debugsub386.c \\\n    $(NP2_PATH)/generic/hostdrv.c\n")
+        def tree(root, mk=recipe, shared=common):
+            (root / "jni").mkdir()
+            (root / "sdl").mkdir()
+            (root / "sound").mkdir()
+            (root / "jni" / "Android.mk").write_text(mk)
+            (root / "sdl" / "Makefile.common").write_text(shared)
+            for name in ("ymzadpcmc.c", "ymzadpcmg.c"):
+                (root / "sound" / name).write_text("")
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                tree(root)
+                prepare_ndk(root, "np2kai", profile)
+                text = (root / "jni" / "Android.mk").read_text()
+                self.assertIn("INCFLAGS += $(NP21_INCFLAGS) \\\n", text)
+                self.assertNotIn("+= (NP21", text)
+                self.assertIn("SOURCES_C += $(NP2_PATH)/sound/ymzadpcmc.c $(NP2_PATH)/sound/ymzadpcmg.c\n", text)
+                self.assertIn("$(filter-out $(NP2_PATH)/generic/hostdrv.c,$(NP21_SOURCES_C))", text)
+                if shutil.which("make"):
+                    probe = root / "probe.mk"
+                    probe.write_text("CORE_DIR := .\nNP2_PATH := .\ninclude sdl/Makefile.common\n"
+                                     + text.split("include $(CORE_DIR)/sdl/Makefile.common\n", 1)[1].split("INCFLAGS", 1)[0]
+                                     + "all:\n\t@echo $(sort $(SOURCES_C) $(NP21_SOURCES_C)) $(words $(SOURCES_C) $(NP21_SOURCES_C))\n")
+                    out = subprocess.run(["make", "-s", "-f", str(probe)], cwd=root, check=True,
+                                         capture_output=True, text=True).stdout.split()
+                    self.assertEqual(out[-1], str(len(out) - 1))  # no duplicate left
+                    self.assertIn("./sound/ymzadpcmg.c", out)
+        for broken in ({"mk": "INCFLAGS += $(NP21_INCFLAGS)\n"},
+                       {"shared": common.replace("    $(NP2_PATH)/generic/hostdrv.c", "")},
+                       {"shared": common + "SOURCES_C += $(NP2_PATH)/sound/ymzadpcmc.c\n"}):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                tree(root, **broken)
+                with self.assertRaises(ValueError):
+                    prepare_ndk(root, "np2kai", "baseline")
+
+    def test_citra_and_tic80_cmake_corrections(self):
+        from core_build_policy import prepare_cmake
+        citra = ("    char err_str[255];\n#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && "
+                 "_XOPEN_SOURCE < 600))\n    const char* str = strerror_r(e, err_str, sizeof(err_str));\n")
+        tic = ('if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")\n'
+               'set(CMAKE_C_FLAGS_RELEASE "-O2 -flto ${CMAKE_C_FLAGS_RELEASE}")\n'
+               'set(CMAKE_CXX_FLAGS_RELEASE "-O2 -flto ${CMAKE_CXX_FLAGS_RELEASE}")\nendif()\n')
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "src/common").mkdir(parents=True)
+                (root / "src/common/error.cpp").write_text(citra)
+                (root / "externals").mkdir()
+                (root / "externals/CMakeLists.txt").write_text("    add_subdirectory(soundtouch EXCLUDE_FROM_ALL)\n")
+                prepare_cmake(root, "citra", profile)
+                text = (root / "src/common/error.cpp").read_text()
+                self.assertIn("defined(__BIONIC__) && defined(__USE_GNU) && __ANDROID_API__ >= 23", text)
+                (root / "CMakeLists.txt").write_text(tic)
+                prepare_cmake(root, "tic80", profile)
+                text = (root / "CMakeLists.txt").read_text()
+                if profile == "baseline":
+                    self.assertEqual(tic, text)
+                else:
+                    self.assertEqual(2, text.count('"-O2 -flto=thin ${CMAKE_'))
+                    self.assertNotIn('-flto ${', text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "CMakeLists.txt").write_text("project(x)\n")
+            with self.assertRaises(ValueError):
+                prepare_cmake(root, "tic80", "optimized")
 
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
@@ -891,6 +990,84 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 audit(normal + [[arg if arg != "-O3" else "-O2" for arg in simd[0]], link])
             with self.assertRaisesRegex(ValueError, "Duplicate Dolphin"):
                 audit(normal + simd + [simd[0], link])
+
+    def test_citra_keeps_only_libressl_explicit_bzero_at_o0(self):
+        flags = ["-O3", "-flto=thin"]
+        normal = [["clang++", *flags, "-c", "/w/src/src/audio_core/libretro_sink.cpp"]]
+        bzero = ["clang", *flags, "-O0", "-c", "/w/src/externals/libressl/crypto/compat/explicit_bzero.c"]
+        link = ["clang++", "-shared", "-flto=thin", "a.o"]
+        audit = lambda commands, core="citra": audit_commands("", "optimized", core=core, abi="arm64-v8a",
+                                                              scoped_commands=commands)
+        result = audit(normal + [bzero, link])
+        self.assertEqual(result["compile_commands"], 2)
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit(normal + [bzero, link], core="citra2018")
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit(normal + [bzero[:-1] + ["/w/src/externals/libressl/crypto/other.c"], link])
+        with self.assertRaisesRegex(ValueError, "security -O0"):
+            audit(normal + [bzero, bzero, link])
+
+    def test_citra_soundtouch_ofast_becomes_o3_fast_math(self):
+        from core_build_policy import prepare_cmake
+        externals = ("if(NOT USE_SYSTEM_SOUNDTOUCH)\n    set(INTEGER_SAMPLES ON CACHE BOOL \"\")\n"
+                     "    add_subdirectory(soundtouch EXCLUDE_FROM_ALL)\n"
+                     "    target_compile_definitions(SoundTouch PUBLIC SOUNDTOUCH_INTEGER_SAMPLES)\nendif()\n")
+        error = "#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))\n"
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "externals").mkdir()
+                (root / "src/common").mkdir(parents=True)
+                (root / "externals/CMakeLists.txt").write_text(externals)
+                (root / "src/common/error.cpp").write_text(error)
+                prepare_cmake(root, "citra", profile)
+                text = (root / "externals/CMakeLists.txt").read_text()
+                if profile == "baseline":
+                    self.assertEqual(externals, text)
+                else:
+                    self.assertIn('REPLACE "^-Ofast$" "-O3;-ffast-math"', text)
+                    self.assertLess(text.index("add_subdirectory(soundtouch"), text.index("get_target_property"))
+                    self.assertIn("FATAL_ERROR", text)
+
+    def test_scummvm_keeps_its_upstream_o1_through_thinlto(self):
+        flags = ["-O3", "-flto=thin", "-O1"]
+        compile_ = [["clang++", *flags, "-c", "/w/src/backends/platform/libretro/src/libretro-graphics-surface.cpp"],
+                    ["clang", *flags, "-c", "/w/src/engines/scumm/scumm.cpp"]]
+        link = ["clang++", "-shared", "-flto=thin", "-Wl,-version-script=link.T", "-O1", "a.o"]
+        audit = lambda commands, core="scummvm", profile="optimized": audit_commands(
+            "", profile, core=core, abi="arm64-v8a", scoped_commands=commands)
+        self.assertEqual(audit(compile_ + [link])["compile_commands"], 2)
+        tuned = [command[:1] + ["-mtune=cortex-a57"] + command[1:] for command in compile_]
+        self.assertEqual(audit(tuned + [link], profile="optimized-a57")["compile_commands"], 2)
+        with self.assertRaisesRegex(ValueError, "must keep -O1"):
+            audit(compile_ + [link[:-2] + ["a.o"]])
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit([compile_[0], [arg if arg != "-O1" else "-O2" for arg in compile_[1]], link])
+        with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
+            audit(compile_ + [link], core="stella")
+
+    def test_scummvm_android_link_level(self):
+        from core_build_policy import prepare_ndk
+        recipe = ("COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE -Wno-undefined-var-template\n"
+                  "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T\n")
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "jni").mkdir()
+                (root / "jni" / "Android.mk").write_text(recipe)
+                prepare_ndk(root, "scummvm", profile)
+                text = (root / "jni" / "Android.mk").read_text()
+                if profile == "baseline":
+                    self.assertEqual(recipe, text)
+                else:
+                    self.assertIn("link.T -O1 -Wl,-mllvm,-import-instr-limit=0 -Wl,--icf=safe\n", text)
+                    self.assertIn("-O1 -U_FORTIFY_SOURCE -g0", text)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "jni").mkdir()
+            (root / "jni" / "Android.mk").write_text(recipe.replace("-O1 -U", "-O2 -U"))
+            with self.assertRaises(ValueError):
+                prepare_ndk(root, "scummvm", "optimized")
 
     def test_actual_flags(self):
         log = ("clang -O2 -O3 -flto=thin -c a.c -o a.o\n"

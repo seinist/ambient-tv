@@ -14,7 +14,12 @@ class GameNameDatabasesTest {
         for (system in GameNameDatabases.systems) {
             assertTrue(system, GameSystems.byId(system) != null)
             for (path in GameNameDatabases.files(system)) {
-                assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") || path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat"))
+                assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") ||
+                    path.startsWith("metadat/fbneo-split/") || path.startsWith("metadat/mame-nonmerged/") ||
+                    path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat", "dat/DOS.dat", "dat/SNK - Neo Geo.dat",
+                        "dat/TIC-80.dat", "dat/PICO-8.dat", "dat/WASM-4.dat", "dat/Wolfenstein 3D.dat", "dat/Cave Story.dat", "dat/ScummVM.dat",
+                        "dat/Tomb Raider.dat", "dat/Quake III.dat", "dat/Cannonball.dat", "dat/Flashback.dat",
+                        "dat/Rick Dangerous.dat", "dat/MrBoom.dat"))
                 assertTrue(path, path.endsWith(".dat"))
             }
         }
@@ -47,6 +52,13 @@ class GameNameDatabasesTest {
         for (system in listOf("vectrex", "odyssey2", "colecovision")) assertTrue(GameNameDatabases.usesChecksums(system))
         assertTrue(GameNameDatabases.usesChecksums("pet"))
         assertFalse(GameNameDatabases.usesChecksums("wiiu"))
+        // Arcade catalogs name whole ROM sets; DOS entries describe single files of an installation.
+        assertEquals(listOf("metadat/fbneo-split/FBNeo - Arcade Games.dat", "metadat/mame-nonmerged/MAME 2003-Plus.dat"),
+            GameNameDatabases.files("arcade"))
+        assertTrue(GameNameDatabases.keysBySetName("arcade"))
+        assertFalse(GameNameDatabases.usesChecksums("dos"))
+        assertTrue(GameNameDatabases.usesChecksums("amiga"))
+        assertTrue("dat/DOS.dat" in GameNameDatabases.rootDatFiles)
     }
 
     @Test fun onlyLibretroDatabaseFilesMayBeFetched() {

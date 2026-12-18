@@ -363,7 +363,7 @@ class FilesViewModel @Inject constructor(
                 val source = store.sources().firstOrNull { it.id == sourceId } ?: return@launch
                 access.prepare(source)
                 val metadata = access.open(source, path).use { media ->
-                    com.ambient.tv.games.GameArchives.probe(entry.name, media)
+                    com.ambient.tv.games.GameArchives.probe(entry.name, media, originalPath = entry.path)
                 }
                 if (metadata?.shaderPack == true) shaderArchives[entry.id] = true
                 metadata?.system?.let { archiveSystems[entry.id] = it.shortName }

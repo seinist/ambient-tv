@@ -16,7 +16,17 @@ internal fun extractCoreArchive(
     maxExpandedBytes: Long,
     maxEntries: Int = 4096,
     checkActive: () -> Unit = {},
-) = extractCoreArchiveInternal(input, output, coreId, maxCompressedBytes, maxExpandedBytes, maxEntries, null, checkActive)
+) = extractCoreArchiveInternal(input, output, setOf(coreId), maxCompressedBytes, maxExpandedBytes, maxEntries, null, checkActive)
+
+/** As [extractCoreArchive], for a library that may carry any of [coreIds] (buildbot file stems). */
+internal fun extractCoreArchiveNamed(
+    input: InputStream,
+    output: OutputStream,
+    coreIds: Set<String>,
+    maxCompressedBytes: Long,
+    maxExpandedBytes: Long,
+    checkActive: () -> Unit = {},
+) = extractCoreArchiveInternal(input, output, coreIds, maxCompressedBytes, maxExpandedBytes, 4096, null, checkActive)
 
 /** Bind the exact bytes consumed during installation to the signed release, not an earlier read of the ZIP. */
 internal fun extractVerifiedCoreArchive(
@@ -28,12 +38,12 @@ internal fun extractVerifiedCoreArchive(
     integrity: CoreArchiveIntegrity,
     maxEntries: Int = 4096,
     checkActive: () -> Unit = {},
-) = extractCoreArchiveInternal(input, output, coreId, maxCompressedBytes, maxExpandedBytes, maxEntries, integrity, checkActive)
+) = extractCoreArchiveInternal(input, output, setOf(coreId), maxCompressedBytes, maxExpandedBytes, maxEntries, integrity, checkActive)
 
 private fun extractCoreArchiveInternal(
     input: InputStream,
     output: OutputStream,
-    coreId: String,
+    coreIds: Set<String>,
     maxCompressedBytes: Long,
     maxExpandedBytes: Long,
     maxEntries: Int,
@@ -108,7 +118,9 @@ private fun extractCoreArchiveInternal(
             return n
         }
     }
-    val expected = setOf("${coreId}_libretro_android.so", "${coreId}_libretro.so")
+    require(coreIds.isNotEmpty())
+    val coreId = coreIds.first()
+    val expected = coreIds.flatMap { listOf("${it}_libretro_android.so", "${it}_libretro.so") }.toSet()
     val buffer = ByteArray(minOf(64L * 1024, maxOf(1L, maxExpandedBytes)).toInt())
     var expanded = 0L
     var entries = 0

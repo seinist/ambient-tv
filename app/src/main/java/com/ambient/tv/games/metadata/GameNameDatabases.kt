@@ -12,8 +12,18 @@ internal object GameNameDatabases {
     // Lynx and 7800 dumps usually keep their header; No-Intro lists them without it.
     private const val HEADERED = "metadat/headered/"
     private const val REDUMP = "metadat/redump/"
-    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do")
+    // DOS catalog entries describe single files inside an installation, never a whole ZIP.
+    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do", "dos", "pcfx", "neogeocd")
     fun usesChecksums(systemId: String): Boolean = systemId !in titleOnly
+
+    // Arcade catalogs name ROM sets: the identity is the set (ZIP) name, its CRC differs per packer.
+    private val setNameCatalogs = setOf("arcade")
+    fun keysBySetName(systemId: String): Boolean = systemId in setNameCatalogs
+
+    /** Catalog key of an arcade ROM set, from its archive name ("sf2.zip" -> "S:sf2"). */
+    fun setKey(filename: String): String? = filename.substringAfterLast('/').substringAfterLast('\\')
+        .substringBeforeLast('.').trim().lowercase(java.util.Locale.ROOT)
+        .takeIf { it.isNotEmpty() && it.length <= 64 && it.none { c -> c.isISOControl() } }?.let { "S:$it" }
 
     private val files: Map<String, List<String>> = mapOf(
         "nes" to listOf(NO_INTRO + "Nintendo - Nintendo Entertainment System", NO_INTRO + "Nintendo - Family Computer Disk System"),
@@ -56,6 +66,33 @@ internal object GameNameDatabases {
         "c64" to listOf(NO_INTRO + "Commodore - 64"),
         "vic20" to listOf(NO_INTRO + "Commodore - VIC-20"),
         "plus4" to listOf(NO_INTRO + "Commodore - Plus-4"),
+        "arcade" to listOf("metadat/fbneo-split/FBNeo - Arcade Games", "metadat/mame-nonmerged/MAME 2003-Plus"),
+        "dos" to listOf("dat/DOS"),
+        "amiga" to listOf(NO_INTRO + "Commodore - Amiga", "metadat/tosec/Commodore - Amiga"),
+        "atarist" to listOf(NO_INTRO + "Atari - ST", "metadat/tosec/Atari - ST"),
+        "a800" to listOf(NO_INTRO + "Atari - 8-bit Family", "metadat/tosec/Atari - 8-bit Family"),
+        "msx" to listOf(NO_INTRO + "Microsoft - MSX", NO_INTRO + "Microsoft - MSX2"),
+        "zxspectrum" to listOf(NO_INTRO + "Sinclair - ZX Spectrum +3", "metadat/tosec/Sinclair - ZX Spectrum"),
+        "cpc" to listOf("metadat/tosec/Amstrad - CPC", "metadat/tosec/Amstrad - GX4000"),
+        "pc98" to listOf("metadat/tosec/NEC - PC-98", REDUMP + "NEC - PC-98"),
+        "x68000" to listOf(NO_INTRO + "Sharp - X68000", "metadat/tosec/Sharp - X68000"),
+        "pc88" to listOf("metadat/tosec/NEC - PC-88"),
+        "pcfx" to listOf(REDUMP + "NEC - PC-FX"),
+        "neogeo" to listOf("dat/SNK - Neo Geo"),
+        "neogeocd" to listOf(REDUMP + "SNK - Neo Geo CD"),
+        "tic80" to listOf("dat/TIC-80"),
+        "pico8" to listOf("dat/PICO-8"),
+        "wasm4" to listOf("dat/WASM-4"),
+        "wolf3d" to listOf("dat/Wolfenstein 3D"),
+        "cavestory" to listOf("dat/Cave Story"),
+        // Keyed by the CRC of the .scummvm file's game id ("monkey").
+        "scummvm" to listOf("dat/ScummVM"),
+        "tombraider" to listOf("dat/Tomb Raider"),
+        "quake3" to listOf("dat/Quake III"),
+        "cannonball" to listOf("dat/Cannonball"),
+        "flashback" to listOf("dat/Flashback"),
+        "rickdangerous" to listOf("dat/Rick Dangerous"),
+        "mrboom" to listOf("dat/MrBoom"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

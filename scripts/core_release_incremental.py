@@ -66,7 +66,10 @@ def cached_policy_fingerprint(core, profile, thinlto, tree, legacy):
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
-                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake"}
+                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake",
+                "prepare_citra_android", "prepare_tic80_thinlto", "prepare_bsnes_hd_libco",
+                "prepare_np2kai_android", "prepare_citra_soundtouch_o3", "prepare_scummvm_android",
+                "prepare_openlara_android"}
     if not legacy:
         isolated.add("prepare_ppsspp_direct_vulkan_source")
     omitted = isolated | {"plan", "selection", "PROFILES"}
@@ -74,6 +77,21 @@ def cached_policy_fingerprint(core, profile, thinlto, tree, legacy):
     selected = set()
     if core == "citra2018":
         selected.add("prepare_citra_cmake")
+    if core == "citra":
+        selected.add("prepare_citra_android")
+        if profile in {"o3", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57",
+                       "citra-arm64-jit", "yabause-arm64-jit"}:
+            selected.add("prepare_citra_soundtouch_o3")
+    if core == "np2kai":
+        selected.add("prepare_np2kai_android")
+    if core == "openlara":
+        selected.add("prepare_openlara_android")
+    if core == "scummvm" and profile in {"thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
+        selected.add("prepare_scummvm_android")
+    if core == "tic80" and profile in {"thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
+        selected.add("prepare_tic80_thinlto")
+    if core == "bsnes_hd_beta" and profile in {"thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
+        selected.add("prepare_bsnes_hd_libco")
     if core == "ppsspp" and not legacy:
         selected.add("prepare_ppsspp_direct_vulkan_source")
     if profile in {"o3", "thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
@@ -491,6 +509,9 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
     if job["core"] != "sameboy":
         build_recipe = re.sub(r"(?m)^            # BEGIN SAMEBOY GENERATED SOURCES\n"
                               r"[\s\S]*?^            # END SAMEBOY GENERATED SOURCES\n", "", build_recipe)
+    if job["core"] != "np2kai":
+        build_recipe = re.sub(r"(?m)^          # BEGIN NP2KAI SUBMODULES\n"
+                              r"[\s\S]*?^          # END NP2KAI SUBMODULES\n", "", build_recipe)
     if job["core"] != "cemu":
         build_recipe = re.sub(r"(?m)^            # BEGIN CEMU RATE LIMIT RETRY\n"
                               r"[\s\S]*?^            # END CEMU RATE LIMIT RETRY\n", "", build_recipe)

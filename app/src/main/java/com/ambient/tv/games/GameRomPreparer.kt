@@ -107,7 +107,11 @@ class GameRomPreparer @Inject constructor(
         // launches a foreign console as a fallback. Archives are checked after extraction.
         val assignedId = systemOverride?.takeUnless { it.isBlank() || it == "auto" }
         val assigned = assignedId?.let { GameSystems.byId(it) ?: throw UnknownGameException(entry.name) }
-        val sourceSystem = if (ext in GameSystems.archiveExtensions) assigned else {
+        // An arcade set or DOSBox ZIP is the game itself: copied as it is, never unpacked.
+        val archiveContent = if (ext in GameSystems.archiveExtensions)
+            GameSystems.archiveContentSystem(entry.name, entry.path, assignedId) else null
+        val sourceSystem = if (archiveContent != null) archiveContent
+            else if (ext in GameSystems.archiveExtensions) assigned else {
             GameSystems.forAssignedFile(entry.name, assignedId, detectedSystem,
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
@@ -180,7 +184,7 @@ class GameRomPreparer @Inject constructor(
                 if (relative == mainName) entry
                 else access.stat(source, discSourceRequestPath(path, relative))
             } else copiedGameCacheMatches(marker, main, stamp, entry.size)
-        if (ext in setOf("zip", "7z", "gz")) {
+        if (archiveContent == null && ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId, entry.name)
             val singleContent = File(folder, "content")
@@ -235,9 +239,10 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, assignedId, entry.path) else main
+        val playable = if (archiveContent == null && GameSystems.extension(main.name) in GameSystems.archiveExtensions)
+            unpack(main, folder, assignedId, entry.path) else main
         trim(keep = folder)
-        val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
+        val system = archiveContent ?: GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
         if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
         return PreparedGame(
@@ -304,7 +309,7 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        return File(content, selected)
+        return scummvmLaunchFile(system.id, File(content, selected))
     }
 
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
@@ -460,7 +465,8 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
-        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
+        val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions &&
+            GameSystems.archiveContentSystem(main.name, name, systemId) == null) unpack(main, folder, systemId, name) else main
         if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe cached RomM game")
         if (GameSystems.extension(playable.name) == "m3u" &&
             GameSystems.forPreparedFile(playable, name, systemId)?.id == "doom") requireDoomPlaylist(playable)
@@ -550,11 +556,27 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             "quake", "quake1", "quake 1" -> "id1"
             else -> null
         }
-        "quake2" -> if (name in setOf("baseq2", "quake2", "quake 2", "quake ii")) "baseq2" else null
-        "doom" -> ""
+        "quake2" -> when (name) {
+            "baseq2", "quake2", "quake 2", "quake ii" -> "baseq2"
+            // Mission packs: each has its own vitaQuake II core and needs baseq2 beside it.
+            "rogue", "xatrix", "zaero" -> name
+            else -> null
+        }
+        "quake3" -> when (name) {
+            "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena" -> "baseq3"
+            // Team Arena needs baseq3 beside it; vitaQuake 3 recognizes it by this folder name.
+            "missionpack" -> name
+            else -> null
+        }
+        // OpenLara opens its title level from DATA/ (data/) below the game folder, which is staged whole.
+        "tombraider" -> if (name == "data") "" else null
+        "doom", "wolf3d", "cavestory", "scummvm", "cannonball", "flashback" -> ""
         else -> null
     }
 }
+
+/** Folders of a Tomb Raider game folder that OpenLara reads besides the levels in DATA/. */
+private val tombRaiderDirectories = setOf("data", "audio", "fmv", "cuts", "pix", "music")
 private val quakeAssetDirectories = setOf("maps", "sound", "music", "progs", "models", "players", "pics",
     "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
     "shaders", "locs", "demos")
@@ -565,7 +587,14 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         "doom" -> lower == "music"
         // collect() reaches deeper levels only through an approved root directory.
         // Names are path-validated before this check; file types and global limits still apply.
-        "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        "quake", "quake2", "quake3" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        "tombraider" -> depth > 0 || lower in tombRaiderDirectories
+        // The Flashback data folder is the game: its subfolders belong to it.
+        "flashback" -> !lower.startsWith(".")
+        // Cave Story keeps its stages, NPC sheets and scripts below data/.
+        "cavestory" -> depth > 0 || lower == "data"
+        // A ScummVM game folder is the game: every subfolder belongs to it.
+        "scummvm" -> !lower.startsWith(".")
         else -> false
     }
 }
@@ -573,11 +602,43 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     val extension = GameSystems.extension(name)
     return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
         "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
+    // ScummVM detects games by their files, whatever their names (executables included).
+    else if (systemId == "scummvm" || systemId == "flashback") !name.startsWith(".")
+    // OutRun's ROM chips (Sega's epr-/mpr-/opr- dumps); Cannonball matches them by checksum.
+    else if (systemId == "cannonball") name.lowercase(java.util.Locale.ROOT).let {
+        it.startsWith("epr-") || it.startsWith("mpr-") || it.startsWith("opr-") }
+    // Tomb Raider levels, sound banks, FMV, title pictures and soundtrack files.
+    else if (systemId == "tombraider") extension in setOf("phd", "tr2", "tr4", "psx", "sat", "sfx", "dat",
+        "wad", "ogg", "mp3", "wav", "flac", "rpl", "str", "xa", "pcx", "bmp", "png", "jpg", "tga", "raw", "txt")
+    // The data files of the Wolfenstein 3D engine games, and ECWolf add-on archives.
+    else if (systemId == "wolf3d") extension in setOf("wl1", "wl6", "sod", "sdm", "n3d", "pk3")
+    // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.
+    else if (systemId == "cavestory") extension in setOf("pbm", "bmp", "png", "tsc", "pxm", "pxe",
+        "pxa", "org", "dat", "tbl", "txt", "wav", "ogg")
     else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
         "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
         "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",
         "roq", "shader", "txt")
 }
+internal const val SCUMMVM_AUTODETECT = ".ambient-scummvm-autodetect"
+
+/**
+ * A .scummvm file names the game to start. An empty one (or only blanks) asks ScummVM to detect
+ * the game in its folder: the core does so when handed any other file of that folder, so the
+ * staged folder gets an empty marker for it (not part of the cache manifest, like core files).
+ */
+internal fun scummvmLaunchFile(systemId: String, staged: File): File {
+    if (systemId != "scummvm" || GameSystems.extension(staged.name) != "scummvm") return staged
+    val length = staged.length()
+    if (length > 512) return staged
+    val text = staged.readBytes().toString(Charsets.UTF_8)
+    if (text.isNotBlank()) return staged
+    val marker = File(staged.parentFile ?: throw IOException("Missing ScummVM folder"), SCUMMVM_AUTODETECT)
+    if (!marker.isFile && !marker.createNewFile() && !marker.isFile)
+        throw IOException("Cannot prepare ScummVM detection")
+    return marker
+}
+
 internal fun requireEngineContentSize(expected: Long, actual: Long) {
     if (expected < 0 || actual != expected) throw IOException("Engine content changed while copying; rescan the source")
 }

@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, compile_source
 from core_link_evidence import target_commands
-from core_hotpath_patches import prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES
+from core_hotpath_patches import (prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES,
+                                  BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW, BSNES_ARM_INIT_OLD,
+                                  BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW)
 from core_hotpath_remaining import prepare_remaining
 from core_vulkan_frame_contract import prepare_vulkan_frame_contract
 import subprocess
@@ -30,6 +32,12 @@ PROFILES = {
     "pgo-use": (("-O3", "-fprofile-instr-use=ambient.profdata", "-Werror=profile-instr-out-of-date", "-flto=thin"), ("-fprofile-instr-use=ambient.profdata", "-flto=thin")),
 }
 PUBLIC_EXPERIMENTS = {"optimized", "optimized-a57"}
+# Documented exceptions to the -O3 contract of the optimized profiles: upstream pins this level
+# for runtime stability (ScummVM: some engines crash at -O2 and above under Clang). These cores
+# keep the level for compiles and, through the link driver, for ThinLTO code generation.
+UPSTREAM_STABILITY_LEVELS = {"scummvm": "-O1"}
+# Same limit as GameCoreManager (MAX_CORE_BINARY) and core_release_snapshot.
+MAX_CORE_BINARY_BYTES = 128 * 1024 * 1024
 # These source corrections run even without an optimization profile.
 COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "pokemini", "sameboy", "pcsx_rearmed", "prosystem", "swanstation", "mednafen_psx_hw", "nestopia", "freeintv", "handy", "vecx", "race", "gambatte", "gearcoleco"}
 PGO_PROFILES = {"pgo-generate", "pgo-use"}
@@ -136,11 +144,13 @@ def validate_catalog(catalog):
             raise ValueError("Invalid extended core flag")
         if not isinstance(entry["build"], str) or entry["build"] not in {"ndk", "cmake"}:
             raise ValueError("Unknown build system")
-        if entry["build"] == "ndk":
-            if not entry.get("jni", "").strip():
-                raise ValueError("Missing JNI path")
+        if entry["build"] == "ndk" and not entry.get("jni", "").strip():
+            raise ValueError("Missing JNI path")
+        # NDK: the directory holding jni/Android.mk. CMake: an optional source subdirectory
+        # (the project's CMakeLists.txt is not at the repository root, e.g. WASM-4).
+        if "jni" in entry:
             jni = Path(entry["jni"])
-            if jni.is_absolute() or ".." in jni.parts:
+            if not entry["jni"].strip() or jni.is_absolute() or ".." in jni.parts:
                 raise ValueError("Unsafe JNI path")
     return declared_abis, entries, ids
 
@@ -462,6 +472,8 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
     compile_count = 0
     link_count = 0
     opt_levels = {}
+    link_levels = {}
+    security_o0 = 0
     thin_compiles = 0
     native_offset_helpers = 0
     native_simd_sources = []
@@ -486,7 +498,12 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
                     codegen_flags[flag] = codegen_flags.get(flag, 0) + 1
             levels = [token for token in args if re.fullmatch(r"-O(?:[0-3szg]|fast)?", token)]
             level = levels[-1] if levels else "(implicit)"
-            opt_levels[level] = opt_levels.get(level, 0) + 1
+            # LibreSSL builds explicit_bzero at -O0 on purpose (the zeroing must not be elided).
+            if (core == "citra" and level == "-O0"
+                    and source.endswith("/externals/libressl/crypto/compat/explicit_bzero.c")):
+                security_o0 += 1
+            else:
+                opt_levels[level] = opt_levels.get(level, 0) + 1
             lto = [token for token in args if token.startswith("-flto") or token == "-fno-lto"]
             # The pinned Mupen64Plus offset generator is read by llvm-strings.
             # LLVM bitcode does not contain its assembled @ASM_DEFINE records.
@@ -507,6 +524,9 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
             tuning_count += bool(tune and tune[-1] == "-mtune=cortex-a57")
         elif "-shared" in args:
             link_count += 1
+            link_opt = [token for token in args if re.fullmatch(r"-O(?:[0-3szg]|fast)?", token)]
+            link_level = link_opt[-1] if link_opt else "(implicit)"
+            link_levels[link_level] = link_levels.get(link_level, 0) + 1
             pgo_links += bool(profile == "pgo-generate" and "-fprofile-instr-generate" in args or
                               profile == "pgo-use" and any(flag.startswith("-fprofile-instr-use=") for flag in args))
             lto = [token for token in args if token.startswith("-flto") or token == "-fno-lto"]
@@ -517,8 +537,13 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
             shared_outputs.append({"output": output, "lto": mode})
     if profile != "baseline" and (not compile_count or not link_count):
         raise ValueError("Candidate lacks auditable C/C++ compile or shared link commands")
-    if "-O3" in PROFILES[profile][0] and opt_levels != {"-O3": compile_count}:
+    if security_o0 > 1:
+        raise ValueError("More than one security -O0 source in linked inputs")
+    stability = UPSTREAM_STABILITY_LEVELS.get(core)
+    if "-O3" in PROFILES[profile][0] and opt_levels != {stability or "-O3": compile_count - security_o0}:
         raise ValueError(f"Core overrides requested -O3: {opt_levels}")
+    if stability and "-flto=thin" in PROFILES[profile][1] and link_levels != {stability: link_count}:
+        raise ValueError(f"ThinLTO code generation must keep {stability}: {link_levels}")
     if native_offset_helpers > 1:
         raise ValueError("More than one Mupen64Plus native offset helper in linked inputs")
     if len(native_simd_sources) != len(set(native_simd_sources)):
@@ -532,7 +557,8 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
         raise ValueError("PGO flags missing from linked compile or link commands")
     acceleration = audit_acceleration(commands, core, abi, profile) if core else {}
     return {"compile_commands": compile_count, "shared_link_commands": link_count,
-            "optimization_levels": opt_levels, "codegen_flag_occurrences": codegen_flags, "thinlto_compiles": thin_compiles,
+            "optimization_levels": opt_levels, "security_o0_compiles": security_o0,
+            "codegen_flag_occurrences": codegen_flags, "thinlto_compiles": thin_compiles,
             "thinlto_links": thin_links, "native_offset_helpers": native_offset_helpers,
             "native_simd_sources": sorted(native_simd_sources), "cortex_a57_compiles": tuning_count,
             "pgo_compiles": pgo_compiles, "pgo_links": pgo_links,
@@ -745,10 +771,59 @@ void LibretroVulkanPresentation::Destroy(VulkanContext *context) {
     path.write_text(source)
 
 
+def prepare_citra_android(root):
+    """Bionic declares the GNU strerror_r (returning char *) from API 23; upstream tests only glibc."""
+    path = root / "src/common/error.cpp"
+    source = path.read_text()
+    marker = "#if defined(__GLIBC__) && (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))\n"
+    if source.count(marker) != 1:
+        raise ValueError("Citra strerror_r anchor changed")
+    path.write_text(source.replace(marker,
+        "#if (defined(__GLIBC__) || (defined(__BIONIC__) && defined(__USE_GNU) && __ANDROID_API__ >= 23)) && \\\n"
+        "    (_GNU_SOURCE || (_POSIX_C_SOURCE < 200112L && _XOPEN_SOURCE < 600))\n"))
+
+
+def prepare_tic80_thinlto(root):
+    """TIC-80 appends full -flto to its Clang release flags, after (and over) the profile's ThinLTO."""
+    path = root / "CMakeLists.txt"
+    source = path.read_text()
+    markers = ('set(CMAKE_C_FLAGS_RELEASE "-O2 -flto ${CMAKE_C_FLAGS_RELEASE}")',
+               'set(CMAKE_CXX_FLAGS_RELEASE "-O2 -flto ${CMAKE_CXX_FLAGS_RELEASE}")')
+    if any(source.count(marker) != 1 for marker in markers):
+        raise ValueError("TIC-80 Clang LTO anchors changed")
+    # The profile's -O3 (CMAKE_*_FLAGS_RELEASE) still follows the upstream -O2.
+    for marker in markers:
+        source = source.replace(marker, marker.replace('"-O2 -flto ', '"-O2 -flto=thin '))
+    path.write_text(source)
+
+
+def prepare_citra_soundtouch_o3(root):
+    """SoundTouch compiles itself with -Ofast; -O3 profiles get the same -O3 -ffast-math pair."""
+    path = root / "externals/CMakeLists.txt"
+    source = path.read_text()
+    marker = "    add_subdirectory(soundtouch EXCLUDE_FROM_ALL)\n"
+    if source.count(marker) != 1:
+        raise ValueError("Citra SoundTouch anchor changed")
+    path.write_text(source.replace(marker, marker +
+        "    # Ambient: -Ofast is -O3 -ffast-math; spell it out so the -O3 contract stays auditable.\n"
+        "    get_target_property(AMBIENT_SOUNDTOUCH_OPTIONS SoundTouch COMPILE_OPTIONS)\n"
+        "    if(NOT \"-Ofast\" IN_LIST AMBIENT_SOUNDTOUCH_OPTIONS)\n"
+        "        message(FATAL_ERROR \"SoundTouch no longer requests -Ofast\")\n"
+        "    endif()\n"
+        "    list(TRANSFORM AMBIENT_SOUNDTOUCH_OPTIONS REPLACE \"^-Ofast$\" \"-O3;-ffast-math\")\n"
+        "    set_target_properties(SoundTouch PROPERTIES COMPILE_OPTIONS \"${AMBIENT_SOUNDTOUCH_OPTIONS}\")\n"))
+
+
 def prepare_cmake(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
+    if core == "citra" and "-O3" in PROFILES[profile][0]:
+        prepare_citra_soundtouch_o3(root)
     if core == "citra2018":
         prepare_citra_cmake(root)
+    if core == "citra":
+        prepare_citra_android(root)
+    if core == "tic80" and "-flto=thin" in PROFILES[profile][0]:
+        prepare_tic80_thinlto(root)
     if core == "ppsspp":
         prepare_ppsspp_direct_vulkan_source(root)
         path = root / "Common/Input/InputState.cpp"
@@ -881,8 +956,101 @@ def prepare_snes_threading(root):
     path.write_text(source)
 
 
+def prepare_ndk_optimization(root, core, profile):
+    """Upstream Android.mk files that pin their own release level must honor -O3 profiles."""
+    if "-O3" not in PROFILES[profile][0]:
+        return
+    if core == "dosbox_pure":
+        path = root / "jni" / "Android.mk"
+        source = path.read_text()
+        marker = "  CFLAGS   := -DNDEBUG -O2 -fno-ident\n  LDFLAGS  += -O2\n"
+        if source.count(marker) != 1:
+            raise ValueError("DOSBox Pure release flag anchor changed")
+        path.write_text(source.replace(marker, "  CFLAGS   := -DNDEBUG -O3 -fno-ident\n  LDFLAGS  += -O3\n"))
+
+
+def prepare_bsnes_hd_libco(root):
+    """bsnes-hd's ARM32 libco: the same ThinLTO-safe code symbol and switch as for bsnes."""
+    path = root.parents[1] / "libco/arm.c"
+    source = path.read_text()
+    source = replace_once(source, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW, "bsnes-hd ARM libco code symbol")
+    source = replace_once(source, BSNES_ARM_INIT_OLD, "", "bsnes-hd ARM libco init")
+    source = replace_once(source, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, "bsnes-hd ARM libco switch")
+    path.write_text(source)
+
+
+def prepare_np2kai_android(root):
+    """Repair NP2kai's Android recipe, which upstream no longer builds (its CMake build does).
+
+    Android.mk lost the '$' of its i386 include list (a literal '(' reaches the shell), and the
+    shared sdl/Makefile.common misses the YMZ ADPCM chip that the 86-board code links, while it
+    lists generic/hostdrv.c twice (two jobs then write one object; ThinLTO rejects the result).
+    """
+    path = root / "jni" / "Android.mk"
+    source = path.read_text()
+    marker = "INCFLAGS += (NP21_INCFLAGS) \\\n"
+    include = "include $(CORE_DIR)/sdl/Makefile.common\n"
+    if source.count(marker) != 1 or source.count(include) != 1:
+        raise ValueError("NP2kai Android recipe anchors changed")
+    common = (root / "sdl" / "Makefile.common").read_text()
+    if ("$(NP2_PATH)/sound/ymzadpcmc.c" in common or common.count("$(NP2_PATH)/generic/hostdrv.c") != 2
+            or not (root / "sound" / "ymzadpcmc.c").is_file() or not (root / "sound" / "ymzadpcmg.c").is_file()):
+        raise ValueError("NP2kai Android source list changed")
+    source = source.replace(marker, "INCFLAGS += $(NP21_INCFLAGS) \\\n")
+    source = source.replace(include, include +
+        "# Ambient: the YMZ ADPCM chip is missing here; generic/hostdrv.c is already in SOURCES_C.\n"
+        "SOURCES_C += $(NP2_PATH)/sound/ymzadpcmc.c $(NP2_PATH)/sound/ymzadpcmg.c\n"
+        "NP21_SOURCES_C := $(filter-out $(NP2_PATH)/generic/hostdrv.c,$(NP21_SOURCES_C))\n")
+    path.write_text(source)
+
+
+def prepare_scummvm_android(root, profile):
+    """ThinLTO profiles for ScummVM, within its upstream -O1 and the 128 MiB core limit.
+
+    The link driver passes -O1 on to LTO code generation. Cross-module importing is switched off:
+    at -O1 it mainly inlined across engines and grew the library past the core size limit (and
+    upstream keeps optimization low on purpose); whole-program internalization and dead-code
+    removal remain. Identical code is folded where no address is taken (--icf=safe). The bitcode
+    carries no debug info: the core is stripped anyway, and ARM32 ThinLTO rejected engine debug
+    info under the NDK's fatal linker warnings.
+    """
+    path = root / "jni" / "Android.mk"
+    source = path.read_text()
+    compile_marker = "COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE"
+    link_marker = "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T\n"
+    if source.count(compile_marker) != 1 or source.count(link_marker) != 1:
+        raise ValueError("ScummVM Android optimization anchors changed")
+    if UPSTREAM_STABILITY_LEVELS["scummvm"] != "-O1":
+        raise ValueError("ScummVM stability level and recipe disagree")
+    source = source.replace(compile_marker, compile_marker + " -g0")
+    path.write_text(source.replace(link_marker,
+        "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T -O1 "
+        "-Wl,-mllvm,-import-instr-limit=0 -Wl,--icf=safe\n"))
+
+
+def prepare_openlara_android(root):
+    """OpenLara's Application.mk names no C++ runtime, so 32-bit builds link the system libstdc++.
+
+    The core is C++11 without exceptions or RTTI; the NDK's static libc++ keeps it self-contained.
+    """
+    path = root / "jni" / "Application.mk"
+    source = path.read_text()
+    if source.split() != ["APP_ABI", ":=", "all", "APP_PLATFORM", ":=", "android-18"]:
+        raise ValueError("OpenLara Application.mk changed")
+    path.write_text(source.rstrip("\n") + "\nAPP_STL := c++_static\n")
+
+
 def prepare_ndk(root, core, profile):
     prepare_vulkan_frame_contract(root, core)
+    prepare_ndk_optimization(root, core, profile)
+    if core == "openlara":
+        prepare_openlara_android(root)
+    if core == "scummvm" and "-flto=thin" in PROFILES[profile][1]:
+        prepare_scummvm_android(root, profile)
+    if core == "np2kai":
+        prepare_np2kai_android(root)
+    if core == "bsnes_hd_beta" and "-flto=thin" in PROFILES[profile][0]:
+        prepare_bsnes_hd_libco(root)
     if core == "mupen64plus_next_gles3" and "-flto=thin" in PROFILES[profile][0]:
         prepare_mupen_offsets(root)
         return
@@ -982,6 +1150,9 @@ def main():
     elif args.action == "select":
         print(select_library(args.nm, args.root, args.pattern))
     elif args.action == "report":
+        # The app and the release snapshot refuse larger libraries; fail the build, not the download.
+        if args.binary.stat().st_size > MAX_CORE_BINARY_BYTES:
+            raise ValueError(f"Core binary exceeds {MAX_CORE_BINARY_BYTES} bytes: {args.binary.stat().st_size}")
         symbols = exports(args.nm, args.binary)
         missing = REQUIRED_EXPORTS - symbols
         if missing:

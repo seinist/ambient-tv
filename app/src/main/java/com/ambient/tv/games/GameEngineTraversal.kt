@@ -41,6 +41,9 @@ internal suspend fun collectEngineContent(
             currentCoroutineContext().ensureActive()
             if (++visited > 4096) throw IOException("Engine content has too many entries")
             if (child.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
+            // Hidden entries (".DS_Store", "._file", ".git") are never engine data: leave them behind
+            // instead of rejecting the folder; the selected file itself is never skipped.
+            if (child.name.startsWith(".") && child.path != entry.path) continue
             val name = safeGameCacheRelativePath(child.name)
                 ?.takeIf { it == child.name && '/' !in it }
                 ?: throw IOException("Unsafe engine content path")
@@ -62,18 +65,32 @@ internal suspend fun collectEngineContent(
             }
         }
     }
-    collect(parent, base, 0)
-    // Quake mission packs require the original id1 directory alongside the expansion.
-    if (systemId == "quake" && base != "id1") {
+    if (systemId == "tombraider") {
+        // The levels sit in DATA/ below the game folder; OpenLara reads that folder's audio,
+        // FMV and cutscene folders beside it, so the game folder is the staging root.
+        val game = parent.substringBeforeLast('/', "")
+        if (game.isEmpty()) throw IOException("Place Tomb Raider's DATA folder inside its game folder")
+        collect(game, "", 0)
+    } else {
+        collect(parent, base, 0)
+    }
+    // Quake mission packs require the original game directory alongside the expansion.
+    val original = when (systemId) {
+        "quake" -> "id1"
+        "quake2" -> "baseq2"
+        "quake3" -> "baseq3"
+        else -> null
+    }
+    if (original != null && base != original) {
         val root = parent.substringBeforeLast('/', "")
         currentCoroutineContext().ensureActive()
         val siblings = list(root, 4096)
         currentCoroutineContext().ensureActive()
         if (siblings.more || siblings.entries.size > 4096) throw IOException("Quake data root has too many entries")
-        val original = siblings.entries.singleOrNull { it.directory && it.name.equals("id1", true) }
-            ?: throw IOException("Quake expansion requires a sibling id1 directory")
-        if (original.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
-        collect(original.path, "id1", 0)
+        val directory = siblings.entries.singleOrNull { it.directory && it.name.equals(original, true) }
+            ?: throw IOException("Quake expansion requires a sibling $original directory")
+        if (directory.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
+        collect(directory.path, original, 0)
     }
     currentCoroutineContext().ensureActive()
     val selected = assets.entries.singleOrNull { it.value.path == entry.path }

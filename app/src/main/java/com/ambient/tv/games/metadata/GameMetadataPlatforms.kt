@@ -66,6 +66,37 @@ internal object GameMetadataPlatforms {
             "Philips Videopac", "Philips Videopac+", "Videopac G7000", "Videopac G7400"),
         "colecovision" to platform("Coleco - ColecoVision", 48, "ColecoVision", "Coleco ColecoVision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
+        "arcade" to platform("FBNeo - Arcade Games", 75, "Arcade"),
+        "dos" to platform("DOS", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "amiga" to platform("Commodore - Amiga", 64, "Amiga", "Commodore Amiga"),
+        "atarist" to platform("Atari - ST", 42, "Atari ST"),
+        "a800" to platform("Atari - 8-bit Family", 43, "Atari 800", "Atari 8-bit", "Atari XE"),
+        "msx" to platform("Microsoft - MSX", 113, "MSX", "MSX2", "Microsoft MSX"),
+        "zxspectrum" to platform("Sinclair - ZX Spectrum", 76, "Sinclair ZX Spectrum", "ZX Spectrum"),
+        "cpc" to platform("Amstrad - CPC", 65, "Amstrad CPC"),
+        "pc98" to platform("NEC - PC-98", 208, "NEC PC-98", "PC-98", "NEC PC-9801"),
+        "x68000" to platform("Sharp - X68000", 79, "Sharp X68000", "X68000"),
+        "pc88" to platform("NEC - PC-8001 - PC-8801", 221, "NEC PC-8801", "PC-88"),
+        "pcfx" to platform("NEC - PC-FX", 72, "PC-FX", "NEC PC-FX"),
+        "neogeo" to platform("SNK - Neo Geo", 142, "Neo Geo", "SNK Neo Geo AES", "SNK Neo Geo MVS"),
+        "neogeocd" to platform("SNK - Neo Geo CD", 70, "Neo Geo CD", "SNK Neo Geo CD"),
+        // Fantasy consoles: libretro thumbnails only, no confirmed provider platform IDs.
+        "tic80" to platform("TIC-80", null, "TIC-80"),
+        "pico8" to platform(null, null, "PICO-8"),
+        "wasm4" to platform("WASM-4", null, "WASM-4"),
+        // PC engine games: the libretro thumbnail namespaces and the PC platforms of the providers
+        // (Wolfenstein 3D is a DOS release, ScreenScraper's PC Dos as for DOS).
+        "wolf3d" to platform("Wolfenstein 3D", 135, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "cavestory" to platform("Cave Story", null, "PC", "PC (Microsoft Windows)"),
+        // ScummVM games come from many computers; the thumbnails have their own namespace.
+        "scummvm" to platform("ScummVM", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "tombraider" to platform("Tomb Raider", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "quake3" to platform("Quake III", null, "PC", "PC (Microsoft Windows)"),
+        "flashback" to platform("Flashback", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "rickdangerous" to platform("Rick Dangerous", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "mrboom" to platform("MrBoom", null, "PC", "PC (Microsoft Windows)"),
+        // Cannonball plays the arcade game OutRun.
+        "cannonball" to platform("Cannonball", null, "Arcade"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */
@@ -150,7 +181,7 @@ internal object GameMetadataPlatforms {
         // artwork candidate after a meaningful lookup fails.
         val enginePrimary = isEnginePrimaryPack(query.systemId, query.filename)
         fun meaningful(name: String): Boolean = !enginePrimary ||
-            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
+            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak", "pak0pk3")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }
             .filter { it.isNotBlank() && meaningful(it) }.distinct().take(30).toSet()
         val names = if (pinned != null) listOf(pinned[1]) else {

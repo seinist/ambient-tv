@@ -8,8 +8,8 @@ from pathlib import Path
 from core_hotpath_remaining import PATCHES
 
 
-def helper():
-    replacement = next(new for path, old, new in PATCHES["genesis_plus_gx"]
+def helper(core="genesis_plus_gx"):
+    replacement = next(new for path, old, new in PATCHES[core]
                        if path == "core/vdp_render.c" and old == "void update_bg_pattern_cache_m4(int index)")
     return replacement.replace("\r\n", "\n").split("\nvoid update_bg_pattern_cache_m4", 1)[0]
 
@@ -60,12 +60,18 @@ class GenesisPatternTest(unittest.TestCase):
                 subprocess.run([str(binary)], check=True, timeout=30)
 
     def test_cache_update_and_dirty_flags(self):
+        # Genesis Plus GX Wide reuses the recipe; its Mode 5 cache tests MSB_FIRST instead.
+        for core in ("genesis_plus_gx", "genesis_plus_gx_wide"):
+            with self.subTest(core=core):
+                self.check_cache_update_and_dirty_flags(core)
+
+    def check_cache_update_and_dirty_flags(self, core):
         cc = shutil.which("cc")
         self.assertIsNotNone(cc)
         pairs = [(old.replace("\r\n", "\n"), new.replace("\r\n", "\n"))
-                 for path, old, new in PATCHES["genesis_plus_gx"] if path == "core/vdp_render.c"]
+                 for path, old, new in PATCHES[core] if path == "core/vdp_render.c"]
         self.assertEqual(len(pairs), 6)
-        source = PREAMBLE + helper() + r"""
+        source = PREAMBLE + helper(core) + r"""
 typedef uint16_t uint16;
 static uint32 vram_words[0x10000/4], bp_lut[65536];
 #define vram ((uint8*)vram_words)

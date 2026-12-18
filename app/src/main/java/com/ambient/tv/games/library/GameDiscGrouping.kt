@@ -61,13 +61,29 @@ internal object GameDiscGrouping {
         return result
     }
 
-    private val companionPak = Regex("pak[1-9][0-9]*\\.pak")
+    // Quake and Quake II PAKs, Quake III PK3s.
+    private val companionPak = Regex("pak[1-9][0-9]*\\.(pak|pk3)")
+    // The data files beside a Wolfenstein 3D engine game's map file (GAMEMAPS.*).
+    private val wolfCompanion = Regex("(audiohed|audiot|vgadict|vgahead|vgagraph|vswap|maphead|config|savegam[0-9]*)" +
+        "\\.(wl1|wl6|sod|sdm|n3d)")
 
     private fun basename(path: String) = path.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
     private fun parent(path: String) = path.replace('\\', '/').substringBeforeLast('/', "")
 
     /** Numbered companions need the complete directory snapshot before publication. */
-    fun isNumberedEngineCompanion(path: String): Boolean = companionPak.matches(basename(path))
+    fun isNumberedEngineCompanion(path: String): Boolean =
+        basename(path).let { companionPak.matches(it) || wolfCompanion.matches(it) }
+
+    /** The launch entry of an engine game folder: Quake's pak0.pak, Wolfenstein's map file. */
+    private fun isEnginePrimary(path: String, system: String): Boolean = when (system) {
+        "quake", "quake2" -> basename(path) == "pak0.pak"
+        "quake3" -> basename(path) == "pak0.pk3"
+        "wolf3d" -> basename(path).startsWith("gamemaps.")
+        else -> false
+    }
+
+    /** Systems whose companion files fold into one launch entry per folder. */
+    val groupedEngineSystems = setOf("quake", "quake2", "quake3", "wolf3d")
 
     /** A higher-level playlist or engine primary hides only its own companion entries. */
     fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,
@@ -93,12 +109,12 @@ internal object GameDiscGrouping {
                 hidden.addAll(children)
             }
         }
-        // Each Quake engine folder is one launch entry; separate mission-pack folders
-        // remain independent. Missing pak0 or a different system must never hide a file.
+        // Each Quake or Wolfenstein engine folder is one launch entry; separate mission-pack
+        // folders remain independent. A missing primary or a different system never hides a file.
         val primaries = hashSetOf<Pair<String, String>>()
         engineSystems.forEach { (path, system) ->
             checkpoint()
-            if (path in paths && (system == "quake" || system == "quake2") && basename(path) == "pak0.pak")
+            if (path in paths && isEnginePrimary(path, system))
                 primaries += parent(path) to system
         }
         engineSystems.forEach { (path, system) ->

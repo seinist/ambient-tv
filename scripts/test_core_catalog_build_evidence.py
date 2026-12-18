@@ -309,6 +309,27 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 evidence.verify_report(dict(self.report(job), **changed), job, self.identity["ndk"])
 
+    def test_report_accepts_only_the_documented_level_exceptions(self):
+        base = next(row for row in self.jobs.values() if row["profile"] == "optimized")
+        ndk = self.identity["ndk"]
+        scummvm = dict(base, core="scummvm")
+        evidence.verify_report(dict(self.report(scummvm), optimization_levels={"-O1": 2}), scummvm, ndk)
+        with self.assertRaises(ValueError):
+            evidence.verify_report(dict(self.report(scummvm)), scummvm, ndk)
+        with self.assertRaises(ValueError):
+            evidence.verify_report(dict(self.report(base), optimization_levels={"-O1": 2}), base, ndk)
+        citra = dict(base, core="citra")
+        evidence.verify_report(dict(self.report(citra), optimization_levels={"-O3": 1},
+                                    security_o0_compiles=1), citra, ndk)
+        for changed in ({"optimization_levels": {"-O3": 1}, "security_o0_compiles": 2},
+                        {"optimization_levels": {"-O3": 1}, "security_o0_compiles": 1.0},
+                        {"optimization_levels": {"-O3": 1}}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                evidence.verify_report(dict(self.report(citra), **changed), citra, ndk)
+        with self.assertRaises(ValueError):
+            evidence.verify_report(dict(self.report(base), optimization_levels={"-O3": 1},
+                                        security_o0_compiles=1), base, ndk)
+
     def test_catalog_duplicates_and_abi_restrictions(self):
         for invalid in (["arm64-v8a", "arm64-v8a"], ["other"], []):
             bad = copy.deepcopy(self.catalog)

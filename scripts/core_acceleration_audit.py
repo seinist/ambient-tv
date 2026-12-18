@@ -18,7 +18,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero", "bsnes_hd_beta", "genesis_plus_gx_wide", "scummvm", "openlara", "vitaquake3", "cannonball", "reminiscence", "xrick", "mrboom"}
 
 
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
@@ -340,6 +340,67 @@ def requirements(core, abi, profile):
     # is enabled or a particular function has become faster.
     if core in {"vecx", "o2em"}:
         return {"frontend_hotpath": ("libretro.c", ())}
+    if core == "fmsx":
+        return {"noise_generator": ("EMULib/Sound.c", ()), "stereo_writer": ("libretro.c", ())}
+    if core == "fuse":
+        return {"spectrum_plot": ("src/compat/display.c", ())}
+    if core == "cap32":
+        return {"span_render": ("cap32/crtc.c", ())}
+    if core == "hatari":
+        return {"floppy_mix": ("src/retro/floppy_sound.c", ())}
+    if core == "atari800":
+        return {"palette_blit": ("libretro/platform.c", ())}
+    if core == "px68k":
+        return {"output_limiter": ("libretro/dswin.c", ())}
+    if core == "quasi88":
+        return {"sound_mix": ("src/snddrv/src/sound.c", ())}
+    if core == "mednafen_pcfx":
+        return {"rainbow_raster": ("mednafen/pcfx/rainbow.cpp", ())}
+    if core == "np2kai":
+        return {"plane_render": ("vram/sdraw.c", ())}
+    if core == "citra":
+        return {"audio_sink": ("src/audio_core/libretro_sink.cpp", ())}
+    if core == "geolith":
+        return {"audio_mixer": ("src/geo_mixer.c", ())}
+    if core == "neocd":
+        return {"sprite_line": ("src/video.cpp", ())}
+    if core == "wasm4":
+        return {"composite": ("runtimes/native/src/backend/main_libretro.c", ())}
+    if core == "retro8":
+        return {"screen_draw": ("src/libretro/libretro.cpp", ())}
+    if core == "tic80":
+        return {"screen_blit": ("src/core/core.c", ())}
+    if core == "ecwolf":
+        return {"mixer_upscale": ("src/libretro/id_sd.cpp", ())}
+    if core == "nxengine":
+        return {"colour_key_blit": ("nxengine/sdl/video/SDL_blit_N.c", ())}
+    if core == "scummvm":
+        return {"surface_blit": ("backends/platform/libretro/src/libretro-graphics-surface.cpp", ())}
+    if core == "openlara":
+        # sound.h is compiled through the libretro frontend translation unit.
+        return {"reverb_delay": ("src/platform/libretro/main.cpp", ())}
+    if core == "vitaquake3":
+        return {"paint_runs": ("code/client/snd_mix.c", ())}
+    if core == "cannonball":
+        return {"palette_resolve": ("src/main/video.c", ())}
+    if core == "reminiscence":
+        return {"mixer_channels": ("src/mixer.cpp", ())}
+    if core == "xrick":
+        return {"dirty_rects": ("src/sysvid.c", ())}
+    if core == "mrboom":
+        return {"vga_expand": ("libretro/retro.cpp", ())}
+    if core == "puae":
+        return {"driveclick_mix": ("sources/src/driveclick.c", ())}
+    if core == "dosbox_pure":
+        return {"mixer_drain": ("src/hardware/mixer.cpp", ())}
+    if core == "mame2003_plus":
+        return {"frame_convert": ("src/mame2003/video.c", ())}
+    if core == "fbneo":
+        return {"palette_transfer": ("src/burn/tiles_generic.cpp", ()),
+                "dc_filter": ("src/burn/burn_sound.cpp", ())}
+    if core == "stella":
+        return {"tia_render": ("src/emucore/TIASurface.cxx", ()),
+                "audio_dequeue": ("src/os/libretro/StellaLIBRETRO.cxx", ())}
     if core == "gearcoleco":
         return {"tms9918a_palette": ("src/TMS9918A.cpp", ()),
                 "f18a_palette": ("src/F18A.cpp", ())}
@@ -348,7 +409,8 @@ def requirements(core, abi, profile):
     if core == "opera":
         return {"input_hotpath": ("lr_input.c", ()),
                 "vdlp_scanline": ("libopera/opera_vdlp.c", ())}
-    if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
+    # The Quake II mission packs build the vitaQuake II frontend with another game library.
+    if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
@@ -486,7 +548,8 @@ def requirements(core, abi, profile):
                 "ppu": ("Core/PPU.cpp", ()),
                 "video_renderer": ("Core/VideoRenderer.cpp", ()),
                 "blip_audio": ("Utilities/blip_buf.cpp", ())}
-    if core == "bsnes":
+    # bsnes-hd is bsnes with widescreen/HD Mode 7 extensions: the same accelerated paths.
+    if core in {"bsnes", "bsnes_hd_beta"}:
         return {"cpu": ("sfc/cpu/cpu.cpp", (("DISABLE_DEBUGGER", "1"),)),
                 "fast_ppu": ("sfc/ppu-fast/ppu.cpp", ()),
                 "audio_dsp": ("sfc/dsp/dsp.cpp", ()),
@@ -514,7 +577,8 @@ def requirements(core, abi, profile):
     if core == "gambatte":
         return {"rgb565_renderer": ("video_libretro.cpp", (("VIDEO_RGB565", "1"),)),
                 "resampler_config": ("libretro/libretro.cpp", (("CC_RESAMPLER_NO_HIGHPASS", "1"),))}
-    if core == "genesis_plus_gx":
+    # Genesis Plus GX Wide keeps the upstream renderer and frontend flags.
+    if core in {"genesis_plus_gx", "genesis_plus_gx_wide"}:
         flags = (("USE_16BPP_RENDERING", "1"), ("FRONTEND_SUPPORTS_RGB565", "1"))
         if abi == "armeabi-v7a":
             flags += (("_ARM_ASSEM_", "1"),)

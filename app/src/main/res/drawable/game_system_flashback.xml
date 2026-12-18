@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/Flashback.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M5,50v3c0,0.5,0.5,1,1,1h5v2h1v1h2c0,0.5,0.5,1,1,1h1c0.5,0,1-0.5,1-1h30c0,0.5,0.5,1,1,1h1c0.5,0,1-0.5,1-1h2  v-1h1v-2h5c0.5,0,1-0.5,1-1v-3" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M58,6H33c0,0,0,0-0.1,0H6C5.5,6,5,6.5,5,7v42h54V7C59,6.5,58.5,6,58,6z M55,45c0,0.5-0.5,1-1,1H10  c-0.5,0-1-0.5-1-1V11c0-0.5,0.5-1,1-1h44c0.5,0,1,0.5,1,1.1V45z" />
+        <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M13,14v28h38V14H13z M34,23h-1v1h1h1v1h1v2h1v1h-1v1h2v1h1v1h-2v-1h-1v-1h-2v4h1v2h2v6h-2v-4h-1v-1h-1v-1h-1v6  h-2v-4h-1v-5h1v-1h-1v-1h-1v-3h-1v-1h-1v-2h1v-1h1v-1h1v-1h-1v-2h1v-1h1v4h1v-3h1v-1h2V23z" />
+    </group>
+</vector>

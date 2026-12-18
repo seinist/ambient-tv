@@ -145,7 +145,22 @@ object GameArchives {
      * RAR4/RAR5 remain filename/folder hints, not arbitrary remote extraction.
      */
     fun probe(fileName: String, media: SeekableMedia, systemId: String? = null,
-              checksumSystems: Set<String> = emptySet(), originalPath: String = fileName): Metadata? = when (GameSystems.extension(fileName)) {
+              checksumSystems: Set<String> = emptySet(), originalPath: String = fileName): Metadata? =
+        archiveContentMetadata(fileName, originalPath, systemId) ?: probeEntries(fileName, media, systemId, checksumSystems, originalPath)
+
+    /**
+     * An arcade ROM set or DOSBox installation is the archive itself (see [GameSystem.archiveContent]):
+     * named by its file name, nothing inside is read.
+     */
+    fun archiveContentMetadata(fileName: String, originalPath: String, systemId: String? = null): Metadata? {
+        val system = GameSystems.archiveContentSystem(fileName, originalPath, systemId) ?: return null
+        val key = com.ambient.tv.games.metadata.GameNameDatabases.setKey(fileName)
+            ?.takeIf { com.ambient.tv.games.metadata.GameNameDatabases.keysBySetName(system.id) }
+        return Metadata(fileName.substringAfterLast('/').substringAfterLast('\\'), system, datCrc32 = key)
+    }
+
+    private fun probeEntries(fileName: String, media: SeekableMedia, systemId: String?,
+                             checksumSystems: Set<String>, originalPath: String): Metadata? = when (GameSystems.extension(fileName)) {
         "zip" -> withArchiveMediaSnapshot(media) { source ->
             ZipFile.builder().setSeekableByteChannel(MediaChannel(source)).get().use { zip ->
                 val candidates = boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }

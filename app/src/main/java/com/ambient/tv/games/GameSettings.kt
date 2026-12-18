@@ -127,7 +127,7 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
             "a5200", "vectrex" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision", "jaguar", "colecovision" -> DUAL
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "quake3", "wolf3d", "intellivision", "jaguar", "colecovision" -> DUAL
             else -> DPAD
         }
     }
@@ -511,13 +511,16 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withCoreStrategy(strategy: GameCoreStrategy): GameSettingsState =
         withSelectionChanges(mapOf("core_strategy" to strategy.key, "core_source" to null))
 
-    fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
-        ownGameCore(system, gameKey)?.let { return listOf(it) }
+    fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String,
+                                contentRoot: String? = null): List<GameCore> {
+        // A chosen core that cannot open this format (MAME 2003-Plus and a 7z set) or this
+        // engine directory (a Quake II mission pack) falls back.
+        ownGameCore(system, gameKey)?.takeIf { it.opens(extension, contentRoot) }?.let { return listOf(it) }
         val explicitAuto = explicitAutomaticCore(gameKey)
-        if (!explicitAuto) ownSystemCore(system)?.let { return listOf(it) }
+        if (!explicitAuto) ownSystemCore(system)?.takeIf { it.opens(extension, contentRoot) }?.let { return listOf(it) }
         return if (gameCoreSource(system, gameKey) == GameCoreSource.AUTO)
-            GameCoreResolver.cores(system, coreStrategy, extension)
-        else listOf(system.core)
+            GameCoreResolver.cores(system, coreStrategy, extension, contentRoot)
+        else listOf(GameCoreResolver.fallback(system, extension, contentRoot))
     }
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
