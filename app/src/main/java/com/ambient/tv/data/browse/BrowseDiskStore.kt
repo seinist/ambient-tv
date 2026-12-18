@@ -155,8 +155,32 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
         scope: String,
         keys: Set<String>?,
         prefixes: List<String> = emptyList(),
-    ): Map<String, String> = withContext(dispatcher) {
-        try {
+    ): Map<String, String> {
+        val queued = android.os.SystemClock.elapsedRealtime()
+        return withContext(dispatcher) {
+            // Someone waits for this read (Home's saved shelves on a cold start): run it at
+            // normal priority, not the background priority meant for deferred writes.
+            val started = android.os.SystemClock.elapsedRealtime()
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
+            try {
+                readOnDisk(scope, keys, prefixes)
+            } finally {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                val done = android.os.SystemClock.elapsedRealtime()
+                if (done - queued >= SLOW_READ_MS) timber.log.Timber.w(
+                    "Browse disk read slow: scope=%s keys=%s prefixes=%d waited=%d ms read=%d ms",
+                    scope, keys?.size ?: "all", prefixes.size, started - queued, done - started,
+                )
+            }
+        }
+    }
+
+    private suspend fun readOnDisk(
+        scope: String,
+        keys: Set<String>?,
+        prefixes: List<String>,
+    ): Map<String, String> {
+        return try {
             val parts = BrowsePayloadParts(payloadCharLimit)
             val batches = keys?.chunked(128)?.ifEmpty { listOf(emptyList()) } ?: listOf(null)
             batches.forEachIndexed { index, batch ->
@@ -240,6 +264,8 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     private companion object {
         const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
         const val MAX_ITEM_RECORDS = 2_000
+        /** A read this slow (queue wait included) is logged: Home's cold start waits for it. */
+        const val SLOW_READ_MS = 2_000L
     }
 }
 
