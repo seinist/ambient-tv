@@ -56,20 +56,23 @@ internal fun isMonogramMediaTile(item: MediaItem): Boolean =
     item.ratingKey.startsWith("telegram-channel:")
 
 /**
- * X clips and photos use the same SmartTube card. Posts have no title, so like SmartTube's
- * title and channel the card names the author, never the post's text.
+ * X clips and photos use the same SmartTube card: like a video's title and channel, the post
+ * text is the title and the author leads the line under it.
  */
 internal fun isXMediaCard(item: MediaItem): Boolean = com.ambient.tv.x.parseXClipKey(item.ratingKey) != null
 
-/** Title and meta line of the SmartTube card: X shows the author and date/duration only. */
+/**
+ * Title and meta line of the SmartTube card. X: the post text, then author · age · duration
+ * (the author's name without the handle; not repeated when a post without text is titled by it).
+ */
 internal fun smartTubeCardLines(
     item: MediaItem,
     dateLabel: (Long) -> String,
     durationLabel: (Long) -> String?,
 ): Pair<String, String> {
     if (!isXMediaCard(item)) return item.title to monogramCardMeta(item, dateLabel, durationLabel)
-    val author = com.ambient.tv.x.xCardAuthor(item) ?: item.title
-    return author to monogramCardMeta(item.copy(parentTitle = null), dateLabel, durationLabel)
+    val author = com.ambient.tv.x.xCardAuthor(item)?.takeIf { it != item.title }
+    return item.title to monogramCardMeta(item.copy(parentTitle = author), dateLabel, durationLabel)
 }
 
 /** A stable-height card only gets fields that the originating source actually supplied. */
@@ -220,11 +223,15 @@ internal fun MonogramMediaCard(
                     prioritizeUncached = focused,
                 )
                 if (!heroRow) {
+                    // SmartTube's two title lines: a long post or caption uses the whole slot
+                    // instead of one scrolling line above an empty one.
                     Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
-                        CenteredMarqueeTitle(
+                        androidx.tv.material3.Text(
                             text = cardTitle,
-                            focused = focused,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                     CenteredMarqueeTitle(

@@ -53,7 +53,7 @@ class MonogramMediaCardTest {
 
     @Test fun xCardsShowTheAuthorAndDateNeverThePostText() {
         val post = com.ambient.tv.x.XPost(
-            id = "5", text = "A long post text that must not appear on the card",
+            id = "5", text = "A long post text shown as the title",
             author = com.ambient.tv.x.XUser(id = "1", screenName = "alice", name = "Alice", avatarUrl = null),
             createdAtMs = 1_748_000_000_000,
             media = listOf(com.ambient.tv.x.XMedia(com.ambient.tv.x.XMediaKind.VIDEO, "https://pbs.twimg.com/t.jpg",
@@ -64,9 +64,11 @@ class MonogramMediaCardTest {
         assertTrue(isXMediaCard(card))
         assertFalse(isMonogramMediaTile(card))
         val (title, meta) = smartTubeCardLines(card, { "Date" }, { "0:45" })
-        assertEquals("Alice", title)
-        assertEquals("Date  ·  0:45", meta)
-        assertFalse(title.contains("post text") || meta.contains("post text"))
+        assertEquals("A long post text shown as the title", title)
+        assertEquals("Alice  ·  Date  ·  0:45", meta)
+        // A post without text is titled by its author, who then does not lead the meta line again.
+        val untitled = com.ambient.tv.x.XClip(post.copy(text = "https://t.co/x"), 0).xCard()
+        assertEquals("Alice" to "Date  ·  0:45", smartTubeCardLines(untitled, { "Date" }, { "0:45" }))
         // Other sources keep their own title and meta.
         assertEquals("Release" to "Channel A  ·  Date  ·  8:00", smartTubeCardLines(media.toMediaItem(), { "Date" }, { "8:00" }))
     }
