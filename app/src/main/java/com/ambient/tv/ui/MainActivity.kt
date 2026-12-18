@@ -179,6 +179,26 @@ import kotlinx.coroutines.launch
 /** A running service may outlive the browse UI; only its configuration recreation restores focus. */
 private val browseUiSessionPolicy = BrowseUiSessionPolicy()
 
+/** Fast startup focus attempts (about five seconds) before the slow retry takes over. */
+internal const val STARTUP_FOCUS_FAST_ATTEMPTS = 60
+
+/** The slow phase asks twice a second: rows may arrive long after the first paint. */
+internal fun startupFocusRetryDelayMs(attempt: Int): Long = when {
+    attempt == 0 -> 120L
+    attempt < STARTUP_FOCUS_FAST_ATTEMPTS -> 80L
+    else -> 500L
+}
+
+/** A remembered entry that keeps refusing gives way to any visible tile, never on the first tries. */
+internal fun startupFocusShouldRecover(attempt: Int): Boolean =
+    attempt >= STARTUP_FOCUS_FAST_ATTEMPTS / 3 && attempt % 10 == 0
+
+/** Keys on the invisible startup anchor that mean "into the content". */
+internal val STARTUP_ANCHOR_ENTRY_KEYS = setOf(
+    ComposeKey.DirectionDown, ComposeKey.DirectionRight, ComposeKey.DirectionUp,
+    ComposeKey.DirectionCenter, ComposeKey.Enter, ComposeKey.NumPadEnter,
+)
+
 /** Loading a browse destination is not a request to open the menu. */
 internal fun shouldAutoFocusSidebarAfterContentFailure(hasFocusedBrowseContent: Boolean, waitsForContent: Boolean): Boolean =
     hasFocusedBrowseContent || !waitsForContent
@@ -2519,21 +2539,28 @@ private fun AmbientTvApp(
     // once the destination has content: the remote then does nothing until Back opens the
     // menu. The one-shot entry attempts above can run before Home's first tile is placed (its
     // rows appear a few frames after it reports ready), so keep trying here until a real tile
-    // has focus, the user moves elsewhere, or a few seconds have passed.
+    // has focus or the user moves elsewhere. A cold start against a sleeping server can bring
+    // its rows half a minute later: after the fast attempts keep trying slowly, and take any
+    // visible tile when the remembered entry keeps refusing.
     LaunchedEffect(startupAnchorHasFocus, contentContainerFocused, sidebarContentPending, currentRoute) {
         if (handheld || sidebarContentPending || !(startupAnchorHasFocus || contentContainerFocused)) return@LaunchedEffect
-        repeat(60) { attempt ->
-            kotlinx.coroutines.delay(if (attempt == 0) 120L else 80L)
+        var attempt = 0
+        while (true) {
+            kotlinx.coroutines.delay(startupFocusRetryDelayMs(attempt))
             if (!(startupAnchorHasFocus || contentContainerFocused) || sidebarHasFocus ||
                 sidebarContentPending) return@LaunchedEffect
-            if (!shellFocusAllowed()) return@repeat
-            if (requestContentFocus()) {
-                timber.log.Timber.i("Startup focus: content took focus after %d retries (route=%s)", attempt + 1, currentRoute)
+            attempt++
+            if (!shellFocusAllowed()) continue
+            if (requestContentFocus() ||
+                startupFocusShouldRecover(attempt) && com.ambient.tv.ui.navigation.SidebarContentEntry.recoverFocus()) {
+                timber.log.Timber.i("Startup focus: content took focus after %d retries (route=%s)", attempt, currentRoute)
                 return@LaunchedEffect
             }
+            if (attempt == STARTUP_FOCUS_FAST_ATTEMPTS) {
+                timber.log.Timber.w("Startup focus: content did not take focus yet (route=%s, anchor=%s, container=%s); retrying slowly",
+                    currentRoute, startupAnchorHasFocus, contentContainerFocused)
+            }
         }
-        timber.log.Timber.w("Startup focus: content did not take focus (route=%s, anchor=%s, container=%s)",
-            currentRoute, startupAnchorHasFocus, contentContainerFocused)
     }
     LaunchedEffect(currentRoute, sidebarDestinationKey, sidebarContentReady, appHasFocus,
         contentContainerFocused, sidebarHasFocus, windowInfo.isWindowFocused, screensaverOverlayPresent,
@@ -3360,6 +3387,13 @@ private fun AmbientTvApp(
                         Modifier.size(1.dp)
                             .focusRequester(startupFocusRequester)
                             .onFocusChanged { startupAnchorHasFocus = it.isFocused }
+                            // A D-pad press here has no geometric target: enter the content
+                            // (or any visible tile) instead of swallowing the key.
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != androidx.compose.ui.input.key.KeyEventType.KeyDown ||
+                                    event.key !in STARTUP_ANCHOR_ENTRY_KEYS) return@onPreviewKeyEvent false
+                                requestContentFocus() || com.ambient.tv.ui.navigation.SidebarContentEntry.recoverFocus()
+                            }
                             .focusable(),
                     )
                 }

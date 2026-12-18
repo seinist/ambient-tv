@@ -828,7 +828,7 @@ internal fun BrowseFocusReturnScope(content: @Composable () -> Unit) {
     val owner = remember(scope, view, handheld) { BrowseFocusReturnState(scope, view) { currentActive.value } }
     SideEffect { owner.navigationChanged(active) }
     DisposableEffect(owner, handheld, active) {
-        if (!handheld && active) SidebarContentEntry.register(owner, owner::requestFocus)
+        if (!handheld && active) SidebarContentEntry.register(owner, owner::requestFocus, owner::recoverContentEntry)
         onDispose { SidebarContentEntry.unregister(owner) }
     }
     DisposableEffect(owner) { onDispose { owner.dispose() } }
