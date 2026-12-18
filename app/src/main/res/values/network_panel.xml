@@ -43,11 +43,11 @@
     <string name="network_detail_route_direct">Route: direct</string>
     <string name="network_detail_services">Services: %1$s</string>
     <string name="settings_network_icon">Network icon</string>
-    <string name="settings_network_icon_hint">Sits next to the clock and weather and opens the network panel.</string>
+    <string name="settings_network_icon_hint">Opens the network overview. The icon is next to the clock and weather.</string>
     <string name="settings_network_icon_always">Always</string>
     <string name="settings_network_icon_issues">Only when something is off</string>
     <string name="settings_network_icon_off">Off</string>
-    <string name="key_action_network_panel">Open network panel</string>
+    <string name="key_action_network_panel">Open network overview</string>
     <string name="detail_play_when_ready">Play when ready</string>
     <string name="detail_play_when_ready_waiting">Starts as soon as %1$s is awake</string>
     <string name="detail_play_when_ready_cancel">Cancel</string>

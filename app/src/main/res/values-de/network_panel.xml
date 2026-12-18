@@ -43,11 +43,11 @@
     <string name="network_detail_route_direct">Weg: direkt</string>
     <string name="network_detail_services">Dienste: %1$s</string>
     <string name="settings_network_icon">Netzwerk-Symbol</string>
-    <string name="settings_network_icon_hint">Steht neben Uhr und Wetter und öffnet das Netzwerk-Panel.</string>
+    <string name="settings_network_icon_hint">Öffnet die Netzwerkübersicht. Das Symbol steht neben Uhr und Wetter.</string>
     <string name="settings_network_icon_always">Immer</string>
     <string name="settings_network_icon_issues">Nur bei Abweichung</string>
     <string name="settings_network_icon_off">Aus</string>
-    <string name="key_action_network_panel">Netzwerk-Panel öffnen</string>
+    <string name="key_action_network_panel">Netzwerkübersicht öffnen</string>
     <string name="detail_play_when_ready">Abspielen, sobald bereit</string>
     <string name="detail_play_when_ready_waiting">Startet, sobald %1$s wach ist</string>
     <string name="detail_play_when_ready_cancel">Abbrechen</string>
