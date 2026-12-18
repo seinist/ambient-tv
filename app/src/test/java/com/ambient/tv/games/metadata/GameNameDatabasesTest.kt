@@ -17,7 +17,9 @@ class GameNameDatabasesTest {
                 assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") ||
                     path.startsWith("metadat/fbneo-split/") || path.startsWith("metadat/mame-nonmerged/") ||
                     path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat", "dat/DOS.dat", "dat/SNK - Neo Geo.dat",
-                        "dat/TIC-80.dat", "dat/PICO-8.dat", "dat/WASM-4.dat", "dat/Wolfenstein 3D.dat", "dat/Cave Story.dat", "dat/ScummVM.dat"))
+                        "dat/TIC-80.dat", "dat/PICO-8.dat", "dat/WASM-4.dat", "dat/Wolfenstein 3D.dat", "dat/Cave Story.dat", "dat/ScummVM.dat",
+                        "dat/Tomb Raider.dat", "dat/Quake III.dat", "dat/Cannonball.dat", "dat/Flashback.dat",
+                        "dat/Rick Dangerous.dat", "dat/MrBoom.dat"))
                 assertTrue(path, path.endsWith(".dat"))
             }
         }

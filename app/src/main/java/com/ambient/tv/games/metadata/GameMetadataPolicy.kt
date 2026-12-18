@@ -73,12 +73,12 @@ internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical:
 
 /** A primary engine pack has an opaque basename, even in a recognized game root. */
 internal fun isEnginePrimaryPack(systemId: String, filename: String): Boolean {
-    if (systemId != "quake" && systemId != "quake2") return false
+    if (systemId != "quake" && systemId != "quake2" && systemId != "quake3") return false
     val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
     val extension = basename.substringAfterLast('.', "")
     val pack = if (extension in com.ambient.tv.games.GameSystems.archiveExtensions)
         basename.substringBeforeLast('.') else basename
-    return pack == "pak0.pak"
+    return pack == if (systemId == "quake3") "pak0.pk3" else "pak0.pak"
 }
 
 /**
@@ -97,6 +97,20 @@ private fun engineFileTitle(systemId: String, filename: String): String? {
             else -> null
         }
         "cavestory" -> if (basename == "doukutsu.exe") "Cave Story" else null
+        // Title levels: only Tomb Raider's own extensions name the game; Tomb Raider II and III
+        // share title.tr2 (and the PlayStation games title.psx), so their game folder names them.
+        "tombraider" -> when (basename) {
+            "title.phd" -> "Tomb Raider"
+            "title.sat" -> "Tomb Raider"
+            else -> null
+        }
+        "flashback" -> when (basename) {
+            "level1.map" -> "Flashback"
+            "demo_uk.aba" -> "Flashback (Demo)"
+            else -> null
+        }
+        "cannonball" -> if (basename == "epr-10187.88") "OutRun" else null
+        "mrboom" -> if (basename == "mrboom.desktop") "Mr. Boom" else null
         else -> null
     }
 }
@@ -118,6 +132,11 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
                 "quoth" -> "Quoth"
                 else -> null
             }
+            "quake3" -> when (parent) {
+                "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena" -> "Quake III Arena"
+                "missionpack" -> "Quake III: Team Arena"
+                else -> null
+            }
             "quake2" -> when (parent) {
                 "baseq2", "quake2", "quake 2", "quake ii" -> "Quake II"
                 "rogue" -> "Quake II Mission Pack: Ground Zero"
@@ -128,6 +147,13 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
             else -> null
         }
         if (title != null) return title
+    }
+    // Tomb Raider II and III (and the PlayStation games) share their title level's name: the game
+    // folder above DATA/ names the game.
+    if (systemId == "tombraider" && sourcePath != null) {
+        val folders = sourcePath.replace('\\', '/').split('/').dropLast(1)
+        if (folders.size >= 2 && folders.last().equals("data", ignoreCase = true))
+            folders[folders.size - 2].trim().takeIf { it.isNotEmpty() && it.length <= 128 }?.let { return it }
     }
     val stem = filename.substringAfterLast('/').substringBeforeLast('.')
     return stripGameReleaseNumber(systemId, stem).replace('_', ' ').trim()
@@ -140,7 +166,7 @@ internal fun isObsoleteEngineTitle(game: LibraryGame, value: String): Boolean {
     val hinted = gameCatalogFilename(game.systemId, game.filename, game.path)
     if (hinted == raw) return false
     val normalized = gameDatSearchKey(value)
-    return normalized.isNotBlank() && normalized in setOf(gameDatSearchKey(raw), "pak0", "pak0pak")
+    return normalized.isNotBlank() && normalized in setOf(gameDatSearchKey(raw), "pak0", "pak0pak", "pak0pk3")
 }
 
 /** Upgrade an unlocked automatic display title while keeping the old artwork identity

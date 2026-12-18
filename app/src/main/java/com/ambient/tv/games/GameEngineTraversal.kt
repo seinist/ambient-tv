@@ -65,11 +65,20 @@ internal suspend fun collectEngineContent(
             }
         }
     }
-    collect(parent, base, 0)
-    // Quake and Quake II mission packs require the original game directory alongside the expansion.
+    if (systemId == "tombraider") {
+        // The levels sit in DATA/ below the game folder; OpenLara reads that folder's audio,
+        // FMV and cutscene folders beside it, so the game folder is the staging root.
+        val game = parent.substringBeforeLast('/', "")
+        if (game.isEmpty()) throw IOException("Place Tomb Raider's DATA folder inside its game folder")
+        collect(game, "", 0)
+    } else {
+        collect(parent, base, 0)
+    }
+    // Quake mission packs require the original game directory alongside the expansion.
     val original = when (systemId) {
         "quake" -> "id1"
         "quake2" -> "baseq2"
+        "quake3" -> "baseq3"
         else -> null
     }
     if (original != null && base != original) {

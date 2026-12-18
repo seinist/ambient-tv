@@ -61,7 +61,8 @@ internal object GameDiscGrouping {
         return result
     }
 
-    private val companionPak = Regex("pak[1-9][0-9]*\\.pak")
+    // Quake and Quake II PAKs, Quake III PK3s.
+    private val companionPak = Regex("pak[1-9][0-9]*\\.(pak|pk3)")
     // The data files beside a Wolfenstein 3D engine game's map file (GAMEMAPS.*).
     private val wolfCompanion = Regex("(audiohed|audiot|vgadict|vgahead|vgagraph|vswap|maphead|config|savegam[0-9]*)" +
         "\\.(wl1|wl6|sod|sdm|n3d)")
@@ -76,12 +77,13 @@ internal object GameDiscGrouping {
     /** The launch entry of an engine game folder: Quake's pak0.pak, Wolfenstein's map file. */
     private fun isEnginePrimary(path: String, system: String): Boolean = when (system) {
         "quake", "quake2" -> basename(path) == "pak0.pak"
+        "quake3" -> basename(path) == "pak0.pk3"
         "wolf3d" -> basename(path).startsWith("gamemaps.")
         else -> false
     }
 
     /** Systems whose companion files fold into one launch entry per folder. */
-    val groupedEngineSystems = setOf("quake", "quake2", "wolf3d")
+    val groupedEngineSystems = setOf("quake", "quake2", "quake3", "wolf3d")
 
     /** A higher-level playlist or engine primary hides only its own companion entries. */
     fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,

@@ -2541,7 +2541,7 @@ class GameLibraryRepository @Inject constructor(
                 systems[path] = game.systemId
                 val ext = GameSystems.extension(game.entry.name)
                 if (game.systemId in GameDiscGrouping.groupedEngineSystems &&
-                    (ext == "pak" || game.systemId == "wolf3d")) engines[path] = game.systemId
+                    (ext == "pak" || ext == "pk3" || game.systemId == "wolf3d")) engines[path] = game.systemId
                 if (game.systemId == "doom" && ext == "m3u") mods += path
             }
             val visible = GameDiscGrouping.visiblePaths(

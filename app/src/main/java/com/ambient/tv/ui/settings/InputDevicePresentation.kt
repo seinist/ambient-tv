@@ -77,7 +77,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
     "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
     "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
-    "wolf3d", "cavestory", "scummvm",
+    "wolf3d", "cavestory", "scummvm", "tombraider", "quake3", "cannonball", "flashback", "rickdangerous", "mrboom",
 )
 
 /**
@@ -208,6 +208,12 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "wolf3d" -> "Wolfenstein 3D"
         "cavestory" -> "Cave Story"
         "scummvm" -> "ScummVM"
+        "tombraider" -> "Tomb Raider"
+        "quake3" -> "Quake III"
+        "cannonball" -> "OutRun"
+        "flashback" -> "Flashback"
+        "rickdangerous" -> "Rick Dangerous"
+        "mrboom" -> "Mr. Boom"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
         "vectrex" -> "Vectrex"
@@ -423,6 +429,22 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "scummvm" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
             fourFace(a = "Click", b = "R-Click", x = "F5", y = "Esc") + shoulderPair("Space", "Enter") +
             startSelect("Menu", "Keys"))
+        // OpenLara's pad layout (L2/R2 duck and dash from Tomb Raider III on).
+        "tombraider" -> enginePad(title, fourFace(a = "Roll", b = "Action", x = "Weapon", y = "Jump"),
+            "Look", "Walk", "Duck", "Dash", "Menu", "Items")
+        // vitaQuake 3's modern layout: left stick moves, right stick looks.
+        "quake3" -> enginePad(title, fourFace(a = "Strafe R", b = "Swim ↓", x = "Strafe L", y = "Swim ↑"),
+            "Prev", "Next", "Jump", "Fire", "Menu", "Score")
+        "cannonball" -> enginePad(title, fourFace(a = "Gear Hi", b = "Gas", x = "Gear Lo", y = "Brake"),
+            "View", "Back", "Brake", "Gas", "Start", "Coin")
+        "flashback" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Use", b = "Draw", x = "Action", y = "Items"))
+        "rickdangerous" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Jump", b = "Fire", x = "Stick", y = "Bomb") + startSelect("Pause", "−"))
+        // Mr. Boom: B drops a bomb, A detonates remote bombs, X jumps (kangaroo); Select adds a bot.
+        "mrboom" -> InputArtwork(title, InputArtworkShape.PAD, direction() +
+            fourFace(a = "Trigger", b = "Bomb", x = "Jump", y = "").filter { it.label.isNotEmpty() } +
+            startSelect("Start", "Add bot"))
         "quake2" -> enginePad(title, fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() },
             "Run", "Crouch", "Jump", "Fire", "Menu", "Help", r3 = "Drop",
             directions = direction().map { it.copy(label = when (it.target) {

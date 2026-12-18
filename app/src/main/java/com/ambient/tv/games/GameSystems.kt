@@ -390,6 +390,40 @@ object GameSystems {
                     "scummvm_mapper_r" to "RETROK_RETURN",
                 )),
             shortName = "ScummVM", pointerInput = true, directoryContent = true),
+        // OpenLara plays Tomb Raider I-III from the game folder; the title level in DATA/ (data/ for
+        // II and III) is the entry, the levels, cutscenes, FMV and audio beside it are staged with it.
+        GameSystem("tombraider", "Tomb Raider (OpenLara)", emptySet(),
+            GameCore("openlara", "OpenLara", "BSD-2-Clause", hardware = true, supportsVulkan = false,
+                saveStates = false, rewind = false, netplay = false, cheats = false, achievements = false),
+            shortName = "Tomb Raider", directoryContent = true),
+        // vitaQuake 3 plays Quake III Arena from baseq3 (Team Arena from missionpack, beside baseq3);
+        // pak0.pk3 is the entry. Its savestates hold the running game; rewinding is not offered.
+        GameSystem("quake3", "Quake III Arena", emptySet(),
+            GameCore("vitaquake3", "vitaQuake 3", "GPL-2.0", hardware = true, supportsVulkan = false,
+                rewind = false, netplay = false, cheats = false, achievements = false),
+            shortName = "Quake III", directoryContent = true),
+        // Cannonball reads the unpacked OutRun ROM files (matched by checksum) from the folder of
+        // its entry: the sound ROM epr-10187.88, or an empty .game file placed among them.
+        GameSystem("cannonball", "OutRun (Cannonball)", setOf("game"),
+            GameCore("cannonball", "Cannonball", "Cannonball (non-commercial)", freeLicense = false,
+                netplay = false, cheats = false, achievements = false),
+            shortName = "OutRun", directoryContent = true),
+        // REminiscence plays the DOS version of Flashback from its data folder (LEVEL1.MAP; the
+        // demo's DEMO_UK.ABA).
+        GameSystem("flashback", "Flashback (REminiscence)", emptySet(),
+            GameCore("reminiscence", "REminiscence", "GPL-3.0", netplay = false, cheats = false,
+                achievements = false),
+            shortName = "Flashback", directoryContent = true),
+        // XRick has Rick Dangerous' graphics built in and reads its sounds from data.zip, which it
+        // opens itself: a ZIP in a Rick Dangerous (or xrick) folder is the game.
+        GameSystem("rickdangerous", "Rick Dangerous (XRick)", emptySet(),
+            GameCore("xrick", "XRick", "GPL-3.0", netplay = false, cheats = false, achievements = false),
+            shortName = "Rick Dangerous", archiveContent = setOf("zip")),
+        // Mr. Boom is a complete game inside the core and needs no content: mrboom.desktop (the
+        // libretro database's launcher) or any .mrboom file is its library entry.
+        GameSystem("mrboom", "Mr. Boom", setOf("mrboom"),
+            GameCore("mrboom", "Mr. Boom", "MIT", cheats = false, achievements = false),
+            shortName = "Mr. Boom"),
         GameSystem("vectrex", "GCE Vectrex", setOf("vec"),
             GameCore("vecx", "VecX", "GPL-3.0", hardware = true, supportsVulkan = false,
                 cheats = false, netplay = false), shortName = "Vectrex"),
@@ -616,7 +650,14 @@ object GameSystems {
 
     // Content recognized by its file name where the extension is generic (a Windows executable:
     // Cave Story ships DoConfig.exe and others beside it, which are never games).
-    private val namedContent = mapOf("doukutsu.exe" to "cavestory")
+    private val namedContent = mapOf("doukutsu.exe" to "cavestory",
+        // OpenLara's title levels: Tomb Raider (PC, PlayStation, Saturn), Tomb Raider II and III.
+        "title.phd" to "tombraider", "title.psx" to "tombraider", "title.sat" to "tombraider",
+        "title.tr2" to "tombraider",
+        // Flashback (DOS) and its demo.
+        "level1.map" to "flashback", "demo_uk.aba" to "flashback",
+        // The libretro database's entries: an OutRun sound ROM, Mr. Boom's launcher file.
+        "epr-10187.88" to "cannonball", "mrboom.desktop" to "mrboom")
 
     /** Archives may hold a game (also a disc with its tracks); the system is decided by the files inside. */
     val archiveExtensions = GameArchives.extensions
@@ -631,6 +672,8 @@ object GameSystems {
     private val sharedFormats: Map<String, Set<String>> = mapOf(
         "wad" to setOf("doom", "wii"),
         "pak" to setOf("quake", "quake2"),
+        // Doom mods unless the folder is Quake III's (baseq3, missionpack).
+        "pk3" to setOf("doom", "quake3"),
         "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do", "dos", "amiga"),
         "rvz" to setOf("gamecube", "wii"),
         "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar", "dos", "amiga", "pcfx", "neogeocd"),
@@ -816,6 +859,13 @@ object GameSystems {
         "cave story" to "cavestory", "cavestory" to "cavestory", "doukutsu" to "cavestory",
         "doukutsu monogatari" to "cavestory", "nxengine" to "cavestory",
         "scummvm" to "scummvm",
+        "quake3" to "quake3", "quake 3" to "quake3", "quake iii" to "quake3", "quake iii arena" to "quake3",
+        "baseq3" to "quake3", "missionpack" to "quake3",
+        "tomb raider" to "tombraider", "tombraider" to "tombraider", "openlara" to "tombraider",
+        "outrun" to "cannonball", "cannonball" to "cannonball",
+        "flashback" to "flashback", "reminiscence" to "flashback",
+        "rick dangerous" to "rickdangerous", "rickdangerous" to "rickdangerous", "xrick" to "rickdangerous",
+        "mrboom" to "mrboom", "mr. boom" to "mrboom", "mr boom" to "mrboom",
         "c64" to "c64", "commodore 64" to "c64",
         "c128" to "c128", "commodore 128" to "c128",
         "vic20" to "vic20", "vic-20" to "vic20",

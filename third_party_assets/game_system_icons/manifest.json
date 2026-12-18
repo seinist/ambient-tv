@@ -66,6 +66,13 @@
       "output": "app/src/main/res/drawable/game_system_c64.xml"
     },
     {
+      "system_id": "cannonball",
+      "upstream_path": "src/xmb/monochrome/Cannonball.svg",
+      "source_file": "monochrome/cannonball.svg",
+      "source_sha256": "c25b3744a8e6212dceab7825b13cb354651b063b3804c277df43bd013c36396f",
+      "output": "app/src/main/res/drawable/game_system_cannonball.xml"
+    },
+    {
       "system_id": "cavestory",
       "upstream_path": "src/xmb/monochrome/Cave Story.svg",
       "source_file": "monochrome/cavestory.svg",
@@ -101,6 +108,13 @@
       "output": "app/src/main/res/drawable/game_system_dreamcast.xml"
     },
     {
+      "system_id": "flashback",
+      "upstream_path": "src/xmb/monochrome/Flashback.svg",
+      "source_file": "monochrome/flashback.svg",
+      "source_sha256": "a776708aa2c6afa3cc5a6a577a349df165a170d490066300f11b6e2b0125c769",
+      "output": "app/src/main/res/drawable/game_system_flashback.xml"
+    },
+    {
       "system_id": "gamecube",
       "upstream_path": "src/xmb/monochrome/Nintendo - GameCube.svg",
       "source_file": "monochrome/gamecube.svg",
@@ -134,6 +148,13 @@
       "source_file": "monochrome/megadrive.svg",
       "source_sha256": "d4a3d9f5ea97f3b543ce63abb4d450d3f0763c0da44a983e10bb34603824e8cf",
       "output": "app/src/main/res/drawable/game_system_megadrive.xml"
+    },
+    {
+      "system_id": "mrboom",
+      "upstream_path": "src/xmb/monochrome/MrBoom.svg",
+      "source_file": "monochrome/mrboom.svg",
+      "source_sha256": "2166b1c3ba74c70dbb52394b95a431d6f188a1580bb79b9d617cb9640f6d37b6",
+      "output": "app/src/main/res/drawable/game_system_mrboom.xml"
     },
     {
       "system_id": "msx",
@@ -262,6 +283,20 @@
       "output": "app/src/main/res/drawable/game_system_psx.xml"
     },
     {
+      "system_id": "quake3",
+      "upstream_path": "src/xmb/monochrome/Quake III.svg",
+      "source_file": "monochrome/quake3.svg",
+      "source_sha256": "b6a4b283ac122d46ee7d9022ff36e4a515444a3adbf7fe220d6c0ff943f084bc",
+      "output": "app/src/main/res/drawable/game_system_quake3.xml"
+    },
+    {
+      "system_id": "rickdangerous",
+      "upstream_path": "src/xmb/monochrome/Rick Dangerous.svg",
+      "source_file": "monochrome/rickdangerous.svg",
+      "source_sha256": "3ecb5576d943cf8501b8e4cc2fd560ddd5c89198eb8a9671e2785250380408f3",
+      "output": "app/src/main/res/drawable/game_system_rickdangerous.xml"
+    },
+    {
       "system_id": "saturn",
       "upstream_path": "src/xmb/monochrome/Sega - Saturn.svg",
       "source_file": "monochrome/saturn.svg",
@@ -295,6 +330,13 @@
       "source_file": "monochrome/tic80.svg",
       "source_sha256": "bfede4d9996c26878d553b5a3708c34982d278140627f648b949d8934221943b",
       "output": "app/src/main/res/drawable/game_system_tic80.xml"
+    },
+    {
+      "system_id": "tombraider",
+      "upstream_path": "src/xmb/monochrome/Tomb Raider.svg",
+      "source_file": "monochrome/tombraider.svg",
+      "source_sha256": "6d58d1f74d7e62b76e811ea60a1fc8f212a83942dd3b84008c5291aab6b392dd",
+      "output": "app/src/main/res/drawable/game_system_tombraider.xml"
     },
     {
       "system_id": "vb",

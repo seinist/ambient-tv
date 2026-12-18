@@ -90,6 +90,13 @@ internal object GameMetadataPlatforms {
         "cavestory" to platform("Cave Story", null, "PC", "PC (Microsoft Windows)"),
         // ScummVM games come from many computers; the thumbnails have their own namespace.
         "scummvm" to platform("ScummVM", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "tombraider" to platform("Tomb Raider", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "quake3" to platform("Quake III", null, "PC", "PC (Microsoft Windows)"),
+        "flashback" to platform("Flashback", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "rickdangerous" to platform("Rick Dangerous", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "mrboom" to platform("MrBoom", null, "PC", "PC (Microsoft Windows)"),
+        // Cannonball plays the arcade game OutRun.
+        "cannonball" to platform("Cannonball", null, "Arcade"),
     )
 
     /** The official thumbnail repos use the same namespaces with spaces replaced by underscores. */
@@ -174,7 +181,7 @@ internal object GameMetadataPlatforms {
         // artwork candidate after a meaningful lookup fails.
         val enginePrimary = isEnginePrimaryPack(query.systemId, query.filename)
         fun meaningful(name: String): Boolean = !enginePrimary ||
-            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
+            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak", "pak0pk3")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }
             .filter { it.isNotBlank() && meaningful(it) }.distinct().take(30).toSet()
         val names = if (pinned != null) listOf(pinned[1]) else {

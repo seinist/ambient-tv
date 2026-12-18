@@ -15,7 +15,7 @@ import com.ambient.tv.R
  */
 object GameSystemIcons {
     val supportedSystemIds: Set<String> = setOf(
-        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision", "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4", "wolf3d", "cavestory", "scummvm"
+        "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx", "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu", "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4", "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision", "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4", "wolf3d", "cavestory", "scummvm", "tombraider", "quake3", "cannonball", "flashback", "rickdangerous", "mrboom"
     )
 
     @DrawableRes
@@ -81,6 +81,12 @@ object GameSystemIcons {
         "wolf3d" -> R.drawable.game_system_wolf3d
         "cavestory" -> R.drawable.game_system_cavestory
         "scummvm" -> R.drawable.game_system_scummvm
+        "tombraider" -> R.drawable.game_system_tombraider
+        "quake3" -> R.drawable.game_system_quake3
+        "cannonball" -> R.drawable.game_system_cannonball
+        "flashback" -> R.drawable.game_system_flashback
+        "rickdangerous" -> R.drawable.game_system_rickdangerous
+        "mrboom" -> R.drawable.game_system_mrboom
         else -> R.drawable.game_library_console
     }
 }

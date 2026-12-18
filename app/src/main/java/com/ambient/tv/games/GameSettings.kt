@@ -127,7 +127,7 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
             "a5200", "vectrex" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "wolf3d", "intellivision", "jaguar", "colecovision" -> DUAL
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "quake3", "wolf3d", "intellivision", "jaguar", "colecovision" -> DUAL
             else -> DPAD
         }
     }

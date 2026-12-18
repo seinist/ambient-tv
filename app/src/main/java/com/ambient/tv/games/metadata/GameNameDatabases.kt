@@ -87,6 +87,12 @@ internal object GameNameDatabases {
         "cavestory" to listOf("dat/Cave Story"),
         // Keyed by the CRC of the .scummvm file's game id ("monkey").
         "scummvm" to listOf("dat/ScummVM"),
+        "tombraider" to listOf("dat/Tomb Raider"),
+        "quake3" to listOf("dat/Quake III"),
+        "cannonball" to listOf("dat/Cannonball"),
+        "flashback" to listOf("dat/Flashback"),
+        "rickdangerous" to listOf("dat/Rick Dangerous"),
+        "mrboom" to listOf("dat/MrBoom"),
     ).mapValues { (_, names) -> names.map { "$it.dat" } }
 
     /** Paths below libretro-database's root; empty for a system without one. */

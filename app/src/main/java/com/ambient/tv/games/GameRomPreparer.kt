@@ -562,10 +562,21 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             "rogue", "xatrix", "zaero" -> name
             else -> null
         }
-        "doom", "wolf3d", "cavestory", "scummvm" -> ""
+        "quake3" -> when (name) {
+            "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena" -> "baseq3"
+            // Team Arena needs baseq3 beside it; vitaQuake 3 recognizes it by this folder name.
+            "missionpack" -> name
+            else -> null
+        }
+        // OpenLara opens its title level from DATA/ (data/) below the game folder, which is staged whole.
+        "tombraider" -> if (name == "data") "" else null
+        "doom", "wolf3d", "cavestory", "scummvm", "cannonball", "flashback" -> ""
         else -> null
     }
 }
+
+/** Folders of a Tomb Raider game folder that OpenLara reads besides the levels in DATA/. */
+private val tombRaiderDirectories = setOf("data", "audio", "fmv", "cuts", "pix", "music")
 private val quakeAssetDirectories = setOf("maps", "sound", "music", "progs", "models", "players", "pics",
     "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
     "shaders", "locs", "demos")
@@ -576,7 +587,10 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         "doom" -> lower == "music"
         // collect() reaches deeper levels only through an approved root directory.
         // Names are path-validated before this check; file types and global limits still apply.
-        "quake", "quake2" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        "quake", "quake2", "quake3" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        "tombraider" -> depth > 0 || lower in tombRaiderDirectories
+        // The Flashback data folder is the game: its subfolders belong to it.
+        "flashback" -> !lower.startsWith(".")
         // Cave Story keeps its stages, NPC sheets and scripts below data/.
         "cavestory" -> depth > 0 || lower == "data"
         // A ScummVM game folder is the game: every subfolder belongs to it.
@@ -589,7 +603,13 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     return if (systemId == "doom") extension in setOf("wad", "iwad", "pwad", "pk3", "ipk3",
         "deh", "bex", "mp3", "ogg", "flac", "wav", "mid")
     // ScummVM detects games by their files, whatever their names (executables included).
-    else if (systemId == "scummvm") !name.startsWith(".")
+    else if (systemId == "scummvm" || systemId == "flashback") !name.startsWith(".")
+    // OutRun's ROM chips (Sega's epr-/mpr-/opr- dumps); Cannonball matches them by checksum.
+    else if (systemId == "cannonball") name.lowercase(java.util.Locale.ROOT).let {
+        it.startsWith("epr-") || it.startsWith("mpr-") || it.startsWith("opr-") }
+    // Tomb Raider levels, sound banks, FMV, title pictures and soundtrack files.
+    else if (systemId == "tombraider") extension in setOf("phd", "tr2", "tr4", "psx", "sat", "sfx", "dat",
+        "wad", "ogg", "mp3", "wav", "flac", "rpl", "str", "xa", "pcx", "bmp", "png", "jpg", "tga", "raw", "txt")
     // The data files of the Wolfenstein 3D engine games, and ECWolf add-on archives.
     else if (systemId == "wolf3d") extension in setOf("wl1", "wl6", "sod", "sdm", "n3d", "pk3")
     // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.

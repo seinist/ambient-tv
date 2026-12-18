@@ -23,7 +23,7 @@ https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7
 https://github.com/libretro/retroarch-assets/blob/8c918e2872482139273374ef4cc6c7aff34d7585/xmb/systematic/README.md
 https://github.com/baxysquare/baxy-retroarch-themes/blob/3798875e3a592b2b5d737212be3a2d4bc9454629/README.md
 
-Imported artwork (50 SVG files at the source revision above)
+Imported artwork (56 SVG files at the source revision above)
 src/xmb/monochrome/Amstrad - CPC.svg
 src/xmb/monochrome/Atari - 2600.svg
 src/xmb/monochrome/Atari - 5200.svg
@@ -32,6 +32,7 @@ src/xmb/monochrome/Atari - 800.svg
 src/xmb/monochrome/Atari - Lynx.svg
 src/xmb/monochrome/Atari - ST.svg
 src/xmb/monochrome/Bandai - WonderSwan.svg
+src/xmb/monochrome/Cannonball.svg
 src/xmb/monochrome/Cave Story.svg
 src/xmb/monochrome/Commodore - 64.svg
 src/xmb/monochrome/Commodore - Amiga.svg
@@ -41,7 +42,9 @@ src/xmb/monochrome/Commodore - Plus-4.svg
 src/xmb/monochrome/Commodore - VIC-20.svg
 src/xmb/monochrome/DOS.svg
 src/xmb/monochrome/FBNeo - Arcade Games.svg
+src/xmb/monochrome/Flashback.svg
 src/xmb/monochrome/Microsoft - MSX.svg
+src/xmb/monochrome/MrBoom.svg
 src/xmb/monochrome/NEC - PC Engine - TurboGrafx 16.svg
 src/xmb/monochrome/NEC - PC-8001 - PC-8801.svg
 src/xmb/monochrome/NEC - PC-98.svg
@@ -58,6 +61,8 @@ src/xmb/monochrome/Nintendo - Virtual Boy.svg
 src/xmb/monochrome/Nintendo - Wii U.svg
 src/xmb/monochrome/Nintendo - Wii.svg
 src/xmb/monochrome/PICO-8.svg
+src/xmb/monochrome/Quake III.svg
+src/xmb/monochrome/Rick Dangerous.svg
 src/xmb/monochrome/SNK - Neo Geo CD.svg
 src/xmb/monochrome/SNK - Neo Geo Pocket.svg
 src/xmb/monochrome/SNK - Neo Geo.svg
@@ -72,5 +77,6 @@ src/xmb/monochrome/Sony - PlayStation 2.svg
 src/xmb/monochrome/Sony - PlayStation Portable.svg
 src/xmb/monochrome/Sony - PlayStation.svg
 src/xmb/monochrome/TIC-80.svg
+src/xmb/monochrome/Tomb Raider.svg
 src/xmb/monochrome/WASM-4.svg
 src/xmb/monochrome/Wolfenstein 3D.svg
