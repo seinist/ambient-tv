@@ -45,9 +45,10 @@ const T = {
     shots_h: "Screenshots",
     disclaimer: "Ein Hobbyprojekt, ohne Gewähr. Keine Haftung für geschmolzene Fernseher, explodierende TV-Boxen, überhitzte Wohnzimmer oder plötzliche Lust auf neue Hardware.",
     support: "In der Freizeit gebaut, aus Liebe zu einem guten Fernsehabend. Wenn es deinen Fernseher ein bisschen schöner macht:",
-    docs: "Dokumentation", releases: "Releases", close: "Schließen",
+    docs: "Dokumentation", releases: "Releases", close: "Schließen", prev: "Vorheriges Bild", next: "Nächstes Bild",
   },
 };
+const ARIA_EN = { close: "Close", prev: "Previous screenshot", next: "Next screenshot" };
 const html = document.documentElement;
 let galleryReady = false;
 const nodes = [...document.querySelectorAll("[data-i18n]")];
@@ -55,7 +56,7 @@ const EN = Object.fromEntries(nodes.map(n => [n.dataset.i18n, n.innerHTML]));
 function setLang(lang) {
   const dict = lang === "de" ? T.de : EN;
   nodes.forEach(n => { const v = dict[n.dataset.i18n]; if (v) n.innerHTML = v; });
-  document.querySelectorAll("[data-i18n-aria]").forEach(n => n.setAttribute("aria-label", lang === "de" ? T.de[n.dataset.i18nAria] : "Close"));
+  document.querySelectorAll("[data-i18n-aria]").forEach(n => n.setAttribute("aria-label", (lang === "de" ? T.de : ARIA_EN)[n.dataset.i18nAria]));
   html.lang = lang;
   document.querySelector('[data-monogram-guide]').href = `https://github.com/${REPO}/blob/main/${lang === "de" ? "README.de.md#monogram-einrichten-telegram-medien" : "README.md#monogram-setup-telegram-media"}`;
   document.querySelector('[data-docs]').href = `https://github.com/${REPO}/blob/main/docs/${lang === "de" ? "DOCUMENTATION.de.md" : "DOCUMENTATION.md"}`;
@@ -76,173 +77,111 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
   reveal.forEach(el => io.observe(el));
 } else reveal.forEach(el => el.classList.add("in"));
-// Ordered screenshots shared with the README galleries, relative to docs/index.html.
+// Ordered screenshots for the slider, relative to docs/index.html. The README shows a few of them.
+const CHAPTERS = {
+  movies: ["Movies", "Filme"], player: ["Player", "Player"], live: ["Live TV", "Live-TV"],
+  music: ["Music", "Musik"], youtube: ["SmartTube", "SmartTube"], games: ["Games", "Spiele"], settings: ["Settings", "Einstellungen"],
+};
 const SCREENSHOTS = [
-  {
-    "name": "01-home",
-    "en": [
-      "Home",
-      "Continue watching and recently added movies at a glance."
-    ],
-    "de": [
-      "Startseite",
-      "Weiterschauen und kürzlich hinzugefügte Filme auf einen Blick."
-    ]
-  },
-  {
-    "name": "02-movie-details",
-    "en": [
-      "Movie details",
-      "Synopsis, media information and resume playback."
-    ],
-    "de": [
-      "Filmdetails",
-      "Inhalt, Medieninformationen und Wiedergabe fortsetzen."
-    ]
-  },
-  {
-    "name": "03-movie-player",
-    "en": [
-      "Movie player",
-      "Playback controls and the movie timeline."
-    ],
-    "de": [
-      "Filmwiedergabe",
-      "Wiedergabesteuerung und Zeitleiste des Films."
-    ]
-  },
-  {
-    "name": "04-player-engine-selection",
-    "en": [
-      "Player selection",
-      "Choose Media3, VLC or MPV in the player."
-    ],
-    "de": [
-      "Player-Auswahl",
-      "Media3, VLC oder MPV direkt im Player wählen."
-    ]
-  },
-  {
-    "name": "05-movie-player-seek",
-    "en": [
-      "Seeking in a movie",
-      "Navigate along the playback timeline."
-    ],
-    "de": [
-      "Im Film spulen",
-      "Auf der Zeitleiste durch den Film navigieren."
-    ]
-  },
-  {
-    "name": "06-live-tv-channels",
-    "en": [
-      "Live TV channels",
-      "Channel list with current and upcoming programmes."
-    ],
-    "de": [
-      "Live-TV-Sender",
-      "Senderliste mit laufenden und folgenden Sendungen."
-    ]
-  },
-  {
-    "name": "07-tv-programme-guide",
-    "en": [
-      "Programme guide",
-      "Browse the TVHeadend programme schedule across channels."
-    ],
-    "de": [
-      "Programmführer",
-      "Das TVHeadend-Programm senderübergreifend durchstöbern."
-    ]
-  },
-  {
-    "name": "08-live-tv-player",
-    "en": [
-      "Live TV player",
-      "Current programme, next show and playback controls."
-    ],
-    "de": [
-      "Live-TV-Wiedergabe",
-      "Aktuelle Sendung, nächstes Programm und Wiedergabesteuerung."
-    ]
-  },
-  {
-    "name": "09-radio-visualizer",
-    "en": [
-      "Radio with visualisation",
-      "Radio playback with an animated visualisation."
-    ],
-    "de": [
-      "Radio mit Visualisierung",
-      "Radiowiedergabe mit animierter Visualisierung."
-    ]
-  },
-  {
-    "name": "10-smarttube-music",
-    "en": [
-      "SmartTube music",
-      "Music video recommendations in SmartTube."
-    ],
-    "de": [
-      "SmartTube-Musik",
-      "Musikvideo-Empfehlungen in SmartTube."
-    ]
-  },
-  {
-    "name": "11-settings-media-sources",
-    "en": [
-      "Media sources & accounts",
-      "Manage services and add media sources."
-    ],
-    "de": [
-      "Medienquellen und Konten",
-      "Dienste verwalten und Medienquellen hinzufügen."
-    ]
-  },
-  {
-    "name": "12-settings-interface",
-    "en": [
-      "Interface settings",
-      "Language, appearance, home rows and navigation options."
-    ],
-    "de": [
-      "Oberflächeneinstellungen",
-      "Sprache, Darstellung, Startseiten-Reihen und Navigation einstellen."
-    ]
-  }
-];
-const gallery = document.querySelector(".gallery");
+  ["01-home", "movies", "Home", "Continue watching and new titles with the artwork of the focused film.", "Startseite", "Weiterschauen und neue Titel mit dem Bild des gewählten Films."],
+  ["02-movie-details", "movies", "Movie details", "Synopsis, 4K and HDR badges, cast and resume.", "Filmdetails", "Inhalt, 4K- und HDR-Hinweise, Besetzung und Fortsetzen."],
+  ["03-player-osd", "player", "Player", "Title, poster and the technical details of what is playing.", "Player", "Titel, Poster und die technischen Daten der Wiedergabe."],
+  ["04-player-controls", "player", "Player controls", "The button bar with every playback tool one press away.", "Player-Steuerung", "Die Leiste mit allen Wiedergabe-Werkzeugen."],
+  ["05-playback-settings", "player", "Playback settings", "Audio track, subtitles, picture format and speed in one panel.", "Wiedergabe-Einstellungen", "Tonspur, Untertitel, Bildformat und Tempo in einem Panel."],
+  ["06-panel-video", "player", "Video panel", "Choose the player, scaling, filters and motion smoothing.", "Video-Panel", "Player, Skalierung, Filter und Bewegungsglättung wählen."],
+  ["07-panel-audio", "player", "Audio panel", "Audio track, profile, output, sound processing and equalizer.", "Audio-Panel", "Tonspur, Profil, Ausgabe, Klangbearbeitung und Equalizer."],
+  ["08-stats-video", "player", "Stats for Nerds", "Codec, decoder, bitrate, dropped frames and HDR at a glance.", "Stats for Nerds", "Codec, Decoder, Bitrate, verlorene Bilder und HDR auf einen Blick."],
+  ["09-stats-audio-system", "player", "Stats: audio & system", "Audio route, buffer health, refresh rate and a live bitrate graph.", "Stats: Audio & System", "Audioweg, Puffer, Bildwiederholrate und ein Live-Bitratengraph."],
+  ["10-navigation", "movies", "Navigation", "All sources in one side menu.", "Navigation", "Alle Quellen in einem Seitenmenü."],
+  ["11-live-tv-channels", "live", "Live TV", "TVHeadend channels with what is on now and next.", "Live-TV", "TVHeadend-Sender mit laufender und nächster Sendung."],
+  ["12-tv-guide", "live", "TV guide", "Programme guide with artwork.", "Programmführer", "Programmführer mit Bildern."],
+  ["13-live-tv-player", "live", "Live player", "Live TV with programme details and timeline.", "Live-Player", "Live-TV mit Sendungsinfos und Zeitleiste."],
+  ["14-radio", "music", "Radio", "Radio Browser stations by popularity, genre, country and language.", "Radio", "Radio-Browser-Sender nach Beliebtheit, Genre, Land und Sprache."],
+  ["15-radio-player", "music", "Now playing", "Station, track and artist over the visualizer.", "Läuft gerade", "Sender, Titel und Interpret über der Visualisierung."],
+  ["16-visualizer", "music", "Visualizer", "projectM visuals for radio and music.", "Visualisierung", "projectM-Visualisierungen für Radio und Musik."],
+  ["17-visualizer-preset", "music", "Visualizer presets", "A new look with every preset.", "Visualisierungs-Presets", "Jedes Preset ein neuer Look."],
+  ["18-panel-visualizer", "music", "Visualizer panel", "Shadertoy shaders: browse, lock and search for new ones.", "Visualisierungs-Panel", "Shadertoy-Shader durchblättern, festhalten und neue suchen."],
+  ["19-smarttube", "youtube", "SmartTube", "YouTube search and recommendations.", "SmartTube", "YouTube-Suche und Empfehlungen."],
+  ["20-smarttube-player", "youtube", "SmartTube player", "YouTube in the shared player.", "SmartTube-Player", "YouTube im gemeinsamen Player."],
+  ["21-games-library", "games", "Games library", "Your own game folders become a library with box art.", "Spielebibliothek", "Eigene Spieleordner werden zur Bibliothek mit Covern."],
+  ["22-game-details", "games", "Game details", "Details, favorites and the emulator core per game.", "Spieldetails", "Details, Favoriten und der Emulator-Core pro Spiel."],
+  ["23-game-running", "games", "Retro gaming", "libretro cores, right on the TV.", "Retro-Spiele", "libretro-Cores direkt am TV."],
+  ["24-game-osd", "games", "Game controls", "Save states, rewind, shaders and controller setup in game.", "Spiel-Steuerung", "Spielstände, Zurückspulen, Shader und Controller im Spiel."],
+  ["25-weather", "settings", "Weather", "Current weather, the next 24 hours and seven days.", "Wetter", "Aktuelles Wetter, die nächsten 24 Stunden und sieben Tage."],
+  ["26-network-panel", "settings", "Network", "Every server's state, with checks and updates.", "Netzwerk", "Der Zustand aller Server, mit Prüfung und Updates."],
+  ["27-settings", "settings", "Settings", "Overview with search, status and frequently used pages.", "Einstellungen", "Übersicht mit Suche, Status und häufig genutzten Seiten."],
+  ["28-settings-sources", "settings", "Sources", "All services and their state in one place.", "Quellen", "Alle Dienste und ihr Zustand an einem Ort."],
+  ["29-settings-design", "settings", "Design", "Theme, accent style and animations with a live preview.", "Design", "Thema, Akzentstil und Animationen mit Live-Vorschau."],
+].map(([name, chapter, enT, enX, deT, deX]) => ({ name, chapter, en: [enT, enX], de: [deT, deX] }));
 const shotsSection = document.getElementById("screens");
 const lightbox = document.querySelector(".lightbox");
+const stage = shotsSection.querySelector(".stage");
+const strip = shotsSection.querySelector(".strip");
+const chips = shotsSection.querySelector(".chips");
+const caption = shotsSection.querySelector(".caption");
+let current = 0;
+const src = (s, thumb) => `screenshots/${thumb ? "thumbs/" : ""}${s.name}.webp`;
+function show(i, focusThumb) {
+  current = (i + SCREENSHOTS.length) % SCREENSHOTS.length;
+  const s = SCREENSHOTS[current];
+  const lang = html.lang === "de" ? "de" : "en";
+  const img = stage.querySelector("img");
+  img.src = src(s);
+  img.alt = s[lang][0];
+  caption.querySelector("h3").textContent = s[lang][0];
+  caption.querySelector("p").textContent = s[lang][1];
+  caption.querySelector(".count").textContent = `${current + 1} / ${SCREENSHOTS.length}`;
+  strip.querySelectorAll("button").forEach((b, n) => b.setAttribute("aria-current", String(n === current)));
+  chips.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.chapter === s.chapter)));
+  const thumb = strip.children[current].firstChild;
+  // Scroll only the strip, never the page.
+  strip.scrollTo({ left: thumb.offsetLeft - (strip.clientWidth - thumb.offsetWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (focusThumb) thumb.focus({ preventScroll: true });
+  const next = SCREENSHOTS[(current + 1) % SCREENSHOTS.length];
+  new Image().src = src(next);
+}
 function renderGallery() {
   const lang = html.lang === "de" ? "de" : "en";
-  gallery.querySelectorAll(".slot").forEach(li => {
-    const item = SCREENSHOTS.find(s => s.name === li.dataset.name);
-    const [title, text] = item[lang];
-    li.querySelector("h3").textContent = title;
-    li.querySelector("p").textContent = text;
-    li.querySelector("img").alt = title;
-    li.querySelector(".frame").setAttribute("aria-label", title);
-  });
+  chips.querySelectorAll("button").forEach(b => b.textContent = CHAPTERS[b.dataset.chapter][lang === "de" ? 1 : 0]);
+  strip.querySelectorAll("button").forEach((b, n) => { const t = SCREENSHOTS[n][lang][0]; b.setAttribute("aria-label", t); b.querySelector("img").alt = ""; });
+  show(current);
 }
 {
-  SCREENSHOTS.forEach(s => {
-    const src = `screenshots/${s.name}.png`;
-    const li = document.createElement("li");
-    li.className = "slot";
-    li.dataset.name = s.name;
-    li.innerHTML = '<button type="button" class="frame"><img loading="lazy" decoding="async" width="1920" height="1080"></button><h3></h3><p></p>';
-    li.querySelector("img").src = src;
-    li.querySelector(".frame").addEventListener("click", () => {
-      if (!lightbox.showModal) return;
-      lightbox.querySelector("img").src = src;
-      lightbox.querySelector("img").alt = li.querySelector("h3").textContent;
-      lightbox.querySelector("p").textContent = li.querySelector("p").textContent;
-      lightbox.showModal();
-    });
-    gallery.appendChild(li);
+  Object.keys(CHAPTERS).forEach(c => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.chapter = c;
+    b.addEventListener("click", () => show(SCREENSHOTS.findIndex(s => s.chapter === c)));
+    chips.appendChild(b);
   });
-  shotsSection.hidden = !gallery.children.length;
+  SCREENSHOTS.forEach((s, n) => {
+    const li = document.createElement("li");
+    li.innerHTML = '<button type="button"><img loading="lazy" decoding="async" width="384" height="216"></button>';
+    li.querySelector("img").src = src(s, true);
+    li.firstChild.addEventListener("click", () => show(n));
+    strip.appendChild(li);
+  });
+  shotsSection.querySelector(".prev").addEventListener("click", () => show(current - 1));
+  shotsSection.querySelector(".next").addEventListener("click", () => show(current + 1));
+  shotsSection.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") { e.preventDefault(); show(current - 1, strip.contains(document.activeElement)); }
+    if (e.key === "ArrowRight") { e.preventDefault(); show(current + 1, strip.contains(document.activeElement)); }
+  });
+  let x0 = null;
+  stage.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) show(current + (dx < 0 ? 1 : -1));
+  });
+  stage.querySelector(".frame").addEventListener("click", () => {
+    if (!lightbox.showModal) return;
+    const s = SCREENSHOTS[current], lang = html.lang === "de" ? "de" : "en";
+    lightbox.querySelector("img").src = src(s);
+    lightbox.querySelector("img").alt = s[lang][0];
+    lightbox.querySelector("p").textContent = s[lang][1];
+    lightbox.showModal();
+  });
+  shotsSection.hidden = false;
   galleryReady = true;
   renderGallery();
 }

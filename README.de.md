@@ -27,9 +27,14 @@
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="docs/screenshots/01-home.png"><img src="docs/screenshots/01-home.png" alt="Startseite" width="320"></a><br><b>Startseite</b></td>
-<td width="33%" valign="top"><a href="docs/screenshots/04-player-engine-selection.png"><img src="docs/screenshots/04-player-engine-selection.png" alt="Player-Auswahl" width="320"></a><br><b>Player-Auswahl</b></td>
-<td width="33%" valign="top"><a href="docs/screenshots/07-tv-programme-guide.png"><img src="docs/screenshots/07-tv-programme-guide.png" alt="TV-Programmführer" width="320"></a><br><b>TV-Programmführer</b></td>
+<td width="33%" valign="top"><a href="docs/screenshots/01-home.webp"><img src="docs/screenshots/thumbs/01-home.webp" alt="Startseite" width="320"></a><br><b>Startseite</b></td>
+<td width="33%" valign="top"><a href="docs/screenshots/03-player-osd.webp"><img src="docs/screenshots/thumbs/03-player-osd.webp" alt="Player" width="320"></a><br><b>Player</b></td>
+<td width="33%" valign="top"><a href="docs/screenshots/08-stats-video.webp"><img src="docs/screenshots/thumbs/08-stats-video.webp" alt="Stats for Nerds" width="320"></a><br><b>Stats for Nerds</b></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="docs/screenshots/12-tv-guide.webp"><img src="docs/screenshots/thumbs/12-tv-guide.webp" alt="Programmführer" width="320"></a><br><b>Programmführer</b></td>
+<td width="33%" valign="top"><a href="docs/screenshots/17-visualizer-preset.webp"><img src="docs/screenshots/thumbs/17-visualizer-preset.webp" alt="Musik-Visualisierung" width="320"></a><br><b>Musik-Visualisierung</b></td>
+<td width="33%" valign="top"><a href="docs/screenshots/21-games-library.webp"><img src="docs/screenshots/thumbs/21-games-library.webp" alt="Retro-Spiele" width="320"></a><br><b>Retro-Spiele</b></td>
 </tr>
 </table>
 

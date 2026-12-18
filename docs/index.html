@@ -27,10 +27,17 @@
     <p class="meta" data-i18n="meta">Android TV &amp; phone · Android 10+ (API 29) · Free &amp; open source (CC0)</p>
   </section>
 
-  <!-- Ordered gallery from SCREENSHOTS in main.js. -->
-  <section class="shots" id="screens" hidden aria-labelledby="shots-h">
+  <!-- Slider filled from SCREENSHOTS in main.js. -->
+  <section class="shots" id="screens" hidden aria-labelledby="shots-h" aria-roledescription="carousel">
     <h2 id="shots-h" data-i18n="shots_h">Screenshots</h2>
-    <ul class="gallery" role="list"></ul>
+    <div class="chips" role="group"></div>
+    <div class="stage">
+      <button type="button" class="nav prev" data-i18n-aria="prev" aria-label="Previous">‹</button>
+      <button type="button" class="frame"><img width="1920" height="1080" alt="" decoding="async"></button>
+      <button type="button" class="nav next" data-i18n-aria="next" aria-label="Next">›</button>
+    </div>
+    <div class="caption" aria-live="polite"><span class="count"></span><h3></h3><p></p></div>
+    <ul class="strip" role="list"></ul>
   </section>
 
   <section class="why reveal" aria-labelledby="why-h">
