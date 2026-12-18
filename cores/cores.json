@@ -749,6 +749,54 @@
       "build": "ndk",
       "jni": "backends/platform/libretro",
       "extended": true
+    },
+    {
+      "core": "openlara",
+      "repo": "https://github.com/libretro/OpenLara",
+      "commit": "e4ce52edec5a9a6ad22b69d08c687bf070e68876",
+      "build": "ndk",
+      "jni": "src/platform/libretro",
+      "extended": true
+    },
+    {
+      "core": "vitaquake3",
+      "repo": "https://github.com/libretro/vitaquake3",
+      "commit": "bc496cf9aa5c67b8959f811f77aaa28616c596d5",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "cannonball",
+      "repo": "https://github.com/libretro/cannonball",
+      "commit": "bd35caef6e4d12013f0e694301537e3f17765815",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "reminiscence",
+      "repo": "https://github.com/libretro/REminiscence",
+      "commit": "e6c0b0039258004f8bc377ddb88c0e931db131ce",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "xrick",
+      "repo": "https://github.com/libretro/xrick-libretro",
+      "commit": "fcfde3623a04b4e986548e06d46630fcd0bd1e18",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "mrboom",
+      "repo": "https://github.com/libretro/mrboom-libretro",
+      "commit": "92d4edc59cfb2ee184c34bc7ebbe97eb3dbbefd2",
+      "build": "ndk",
+      "jni": "libretro",
+      "extended": true
     }
   ]
 }
