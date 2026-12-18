@@ -35,13 +35,15 @@ fun ProviderBrowseContent(
 object SidebarContentEntry {
     private var owner: Any? = null
     private var enter: (() -> Boolean?)? = null
+    private var recover: (() -> Boolean)? = null
     var pending: Boolean = false
         private set
     val registered: Boolean get() = enter != null
 
-    internal fun register(owner: Any, enter: () -> Boolean?) {
+    internal fun register(owner: Any, enter: () -> Boolean?, recover: (() -> Boolean)? = null) {
         this.owner = owner
         this.enter = enter
+        this.recover = recover
         pending = false
     }
 
@@ -49,8 +51,15 @@ object SidebarContentEntry {
         if (this.owner !== owner) return
         this.owner = null
         enter = null
+        recover = null
         pending = false
     }
+
+    /**
+     * Escape for an entry that keeps answering "still laying out" or refuses: focus the
+     * remembered tile if it is on screen, else the top-most visible content tile.
+     */
+    fun recoverFocus(): Boolean = runCatching { recover?.invoke() == true }.getOrDefault(false)
 
     fun requestFocus(): Boolean? {
         val result = enter?.invoke() ?: if (enter == null) false else null
