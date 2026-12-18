@@ -557,7 +557,8 @@ def audit_commands(log, profile, cwd=None, root=None, core=None, abi=None, scope
         raise ValueError("PGO flags missing from linked compile or link commands")
     acceleration = audit_acceleration(commands, core, abi, profile) if core else {}
     return {"compile_commands": compile_count, "shared_link_commands": link_count,
-            "optimization_levels": opt_levels, "codegen_flag_occurrences": codegen_flags, "thinlto_compiles": thin_compiles,
+            "optimization_levels": opt_levels, "security_o0_compiles": security_o0,
+            "codegen_flag_occurrences": codegen_flags, "thinlto_compiles": thin_compiles,
             "thinlto_links": thin_links, "native_offset_helpers": native_offset_helpers,
             "native_simd_sources": sorted(native_simd_sources), "cortex_a57_compiles": tuning_count,
             "pgo_compiles": pgo_compiles, "pgo_links": pgo_links,
