@@ -248,13 +248,20 @@ internal fun applyYouTubePlaybackMetadata(
 /** Called once for a new user launch; late metadata receives the same captured rewind value. */
 internal fun prepareYouTubeSavedResume(stream: YouTubePlayback, rewindSeconds: Int): YouTubePlayback =
     stream.copy(
-        resumeMs = if (stream.isLive) 0L else com.ambient.tv.ui.player.resumeRewindPositionMs(stream.resumeMs, rewindSeconds),
+        resumeMs = if (stream.isLive) 0L else com.ambient.tv.ui.player.resumeRewindPositionMs(
+            youtubeSavedPositionMs(stream.resumeMs, stream.durationMs), rewindSeconds,
+        ),
         resumeResolved = stream.resumeResolved || stream.resumeMs > 0L || stream.isLive,
         resumeRewindSeconds = rewindSeconds.coerceAtLeast(0),
     )
 
 /** Videos watched to (nearly) the end start from the beginning instead of at the credits. */
 internal const val YOUTUBE_FINISHED_PERCENT = 95
+
+/** The current timeline can be shorter than the one the exact local position came from. */
+internal fun youtubeSavedPositionMs(positionMs: Long, durationMs: Long): Long =
+    if (durationMs > 0L && positionMs.toDouble() / durationMs >= YOUTUBE_FINISHED_PERCENT / 100.0) 0L
+    else positionMs.coerceAtLeast(0L)
 
 internal fun youtubeResumeMs(durationMs: Long, percentWatched: Int?, isLive: Boolean): Long {
     val percent = percentWatched?.coerceIn(0, 100) ?: 0

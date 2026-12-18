@@ -1,5 +1,15 @@
 package com.ambient.tv.ui.player
 
+import com.ambient.tv.domain.model.MediaItem
+
+/** A new launch may resume a partially watched item. An EOF offset is never a start position. */
+internal fun savedMediaResumePositionMs(item: MediaItem): Long {
+    val progress = item.progressFraction
+    val finished = progress?.let { it > 0.94f } ?: item.isWatched
+    if (finished) return 0L
+    return item.viewOffsetMs?.coerceAtLeast(0L) ?: 0L
+}
+
 /** Apply once to saved progress, before converting an absolute media time to an engine time. */
 internal fun resumeRewindPositionMs(positionMs: Long, rewindSeconds: Int): Long =
     (positionMs.coerceAtLeast(0L) - rewindSeconds.coerceIn(0, 60) * 1_000L).coerceAtLeast(0L)

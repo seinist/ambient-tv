@@ -4,6 +4,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackResumePolicyTest {
+    private val nextEpisode = com.ambient.tv.domain.model.MediaItem(
+        ratingKey = "next", title = "Next episode", type = "episode", index = 2,
+        thumbUrl = null, artUrl = null, year = null, summary = null, tagline = null,
+        durationMs = 120_000L, viewOffsetMs = 120_000L,
+        parentTitle = null, parentRatingKey = null, grandparentTitle = null, grandparentRatingKey = null,
+        contentRating = null, rating = null, studio = null, viewCount = 1,
+    )
+
+    @Test fun aFinishedNextEpisodeDoesNotStartAtItsStoredEnd() {
+        assertEquals(0L, savedMediaResumePositionMs(nextEpisode))
+        assertEquals(0L, savedMediaResumePositionMs(nextEpisode.copy(durationMs = null)))
+    }
+
+    @Test fun aPreviouslyWatchedEpisodeCanStillResumeAPartialRewatch() {
+        assertEquals(45_000L, savedMediaResumePositionMs(nextEpisode.copy(viewOffsetMs = 45_000L)))
+        assertEquals(45_000L, savedMediaResumePositionMs(nextEpisode.copy(
+            durationMs = null, viewOffsetMs = 45_000L, viewCount = 0,
+        )))
+    }
+
     private fun paused(positionMs: Long = 30_000L) = PauseRewindPolicy().apply {
         userPaused(nowMs = 1_000L, positionMs = positionMs, wasPlaying = true, eligible = true)
     }
