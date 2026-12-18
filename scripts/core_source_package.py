@@ -496,7 +496,10 @@ def package(root, destination, report):
             return None
         if info.islnk() and info.linkname not in regular_members:
             raise ValueError("Source hardlink target absent from archive: " + info.name)
-        if info.isfile() and LICENSE.match(name.name):
+        # xrick's source headers point to the upstream README for its terms.
+        # Keep the original file and record it as a notice in the source report.
+        is_xrick_notice = data.get("core") == "xrick" and name.as_posix() == "src/README"
+        if info.isfile() and (LICENSE.match(name.name) or is_xrick_notice):
             licenses.append(info.name)
         if info.isfile() or info.islnk():
             regular_members.add(info.name)

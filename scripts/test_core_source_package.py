@@ -49,6 +49,30 @@ class SourcePackageTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
 
+    def test_xrick_upstream_readme_is_recorded_as_a_source_notice(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py"):
+                (root / name).write_text("recipe")
+            notice = b"xrick upstream distribution terms"
+            (root / "src/README").write_bytes(notice)
+            (root / "src/core.c").write_text("source")
+            report, output = root / "report.json", root / "source.tar.gz"
+            linked = {"linked_source_files": ["src/core.c"]}
+            report.write_text(json.dumps({**linked, "core": "other"}))
+            with self.assertRaisesRegex(ValueError, "No license/notice"):
+                package(root, output, report)
+            self.assertFalse(output.exists())
+
+            report.write_text(json.dumps({**linked, "core": "xrick"}))
+            package(root, output, report)
+            self.assertEqual(json.loads(report.read_text())["source_license_files"], ["src/README"])
+            with tarfile.open(output) as archive:
+                self.assertEqual(archive.extractfile("src/README").read(), notice)
+
     def test_filtered_hardlink_sources_and_license_aliases_are_readable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
