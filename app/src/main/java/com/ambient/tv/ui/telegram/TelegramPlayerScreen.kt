@@ -367,7 +367,7 @@ class TelegramPlayerViewModel @Inject constructor(
         // session is reattached, not reopened. Otherwise continue where it stopped.
         setStartPosition(selected,
             if (ownsSession(selected)) repository.sessionStartMs(selected.mediaKey)
-            else repository.resumePositionMs(selected.mediaKey))
+            else repository.resumePositionMs(selected.mediaKey, selected.durationMs))
         if (mutableChannel.value?.chatId != selected.chatId) mutableChannel.value = null
         mutableChannelError.value = null
         mutableMedia.value = selected

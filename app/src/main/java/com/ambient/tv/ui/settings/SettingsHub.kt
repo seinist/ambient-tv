@@ -99,15 +99,17 @@ internal fun SettingsHeaderRow(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
     ) {
-        // Group settings actions separately: their 8dp internal spacing must not
-        // add another gap in front of the clock compared with PageHeader.
+        // The title and actions yield to the right-anchored status and clock.
         Row(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(HeaderActionGapTv),
             verticalAlignment = Alignment.Top,
             content = content,
         )
-        com.ambient.tv.notifications.NetworkStatusIcon(clockShown = clockVisible)
+        com.ambient.tv.notifications.NetworkStatusIcon(
+            modifier = Modifier.padding(start = HeaderActionGapTv),
+            clockShown = clockVisible,
+        )
         if (clockVisible) {
             Spacer(Modifier.width(HeaderActionClockGapTv))
             HeaderClock(Modifier.align(Alignment.Top).testTag("settings-header-clock"), leadingPadding = 0.dp)

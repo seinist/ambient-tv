@@ -119,6 +119,7 @@ class NetworkPanelLayoutTest {
     @Test fun serverPageHoldsDetailsAndItsOwnEventsAndBackReturns() {
         show(FakeControls())
         rule.onNodeWithTag("network-server-open:nas").performScrollTo().performClick()
+        rule.onNodeWithText("Netzwerk").assertDoesNotExist()
         rule.onNodeWithTag("network-server-page:nas").assertIsDisplayed()
         rule.onNodeWithText("Adresse: 192.168.1.10").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("MAC: aa:bb:cc:dd:ee:ff").performScrollTo().assertIsDisplayed()

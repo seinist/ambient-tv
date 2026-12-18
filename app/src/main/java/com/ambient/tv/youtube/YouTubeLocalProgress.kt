@@ -204,7 +204,7 @@ object YouTubeLocalProgress {
         if (percent >= YOUTUBE_FINISHED_PERCENT) return 0L
         val duration = durationMs.takeIf { it > 0L } ?: entry?.durationMs
         entry?.positionMs?.let { position ->
-            return if (duration != null) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
+            return youtubeSavedPositionMs(position, duration ?: 0L)
         }
         if (percent == 0) return 0L
         return duration?.let { youtubeResumeMs(it, percent, isLive = false) }

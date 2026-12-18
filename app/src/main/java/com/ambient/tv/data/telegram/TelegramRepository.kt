@@ -562,8 +562,10 @@ class TelegramRepository @Inject constructor(
      */
     private val resumePositions = LinkedHashMap<String, Long>()
 
-    fun resumePositionMs(mediaKey: String): Long =
-        synchronized(resumePositions) { resumePositions[mediaKey] ?: 0L }
+    fun resumePositionMs(mediaKey: String, durationMs: Long): Long =
+        synchronized(resumePositions) {
+            resumePositions[mediaKey]?.takeIf { monogramResumeWorthKeeping(it, durationMs) } ?: 0L
+        }
 
     fun rememberResumePosition(mediaKey: String, positionMs: Long, durationMs: Long) {
         synchronized(resumePositions) {

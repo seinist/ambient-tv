@@ -17,6 +17,13 @@ class YouTubeResumeTest {
         assertEquals(0L, youtubeResumeMs(120_000, 100, isLive = false))
     }
 
+    @Test fun staleEndPositionIsDroppedBeforeRewindCanMakeItLookPartial() {
+        val finished = stream().copy(durationMs = 120_000L, resumeMs = 120_000L, resumeResolved = true)
+        val next = prepareYouTubeSavedResume(finished, 30)
+        assertEquals(0L, next.resumeMs)
+        assertTrue(next.resumeResolved)
+    }
+
     @Test fun liveAndUnknownStartAtZero() {
         assertEquals(0L, youtubeResumeMs(120_000, 50, isLive = true))
         assertEquals(0L, youtubeResumeMs(120_000, null, isLive = false))

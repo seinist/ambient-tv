@@ -661,26 +661,20 @@ class PlayerViewModel @Inject constructor(
                     assessment.hardwareAudioDecoder,
                 )
 
-                // DetailScreen only offers "resume" while meaningful progress remains. Plex may
-                // retain a viewOffset at (or just before) the end for watched items; feeding that
-                // position back into a fresh player makes the decoder open and immediately close.
-                val resumeAtEnd = (item.progressFraction ?: 0f) > 0.94f
-                val recoveryPosition = if (restartFromBeginning || (transitionToken != null && requestedPart != null)) {
+                // An item switch is a fresh launch. A checkpoint from a prior decoder failure
+                // belongs to that retry and must not override the incoming item's saved progress.
+                val recoveryPosition = if (restartFromBeginning || transitionToken != null) {
                     BackgroundPlaybackSession.clearRecoveryPosition(reopenRoute, sourceIdentity)
                     null
                 } else BackgroundPlaybackSession.recoveryPosition(reopenRoute, sourceIdentity)
-                val savedPositionMs = recoveryPosition ?: versionResumeMs ?: if (restartFromBeginning || resumeAtEnd ||
-                    (stacked && !version.resumePart)) {
-                    0L
-                } else {
-                    item.viewOffsetMs ?: 0L
-                }
+                val savedPositionMs = recoveryPosition ?: versionResumeMs ?: if (restartFromBeginning ||
+                    (stacked && !version.resumePart)) 0L else savedMediaResumePositionMs(item)
                 // Work on the absolute media position before server conversion creates a
                 // relative stream timeline. Engine/version reloads retain their exact clock.
                 val startPositionMs = savedResumeRequest.position(
                     savedPositionMs,
                     appPreferences.resumeRewindSeconds,
-                    eligible = recoveryPosition == null && versionResumeMs == null && !restartFromBeginning && !resumeAtEnd &&
+                    eligible = recoveryPosition == null && versionResumeMs == null && !restartFromBeginning && savedPositionMs > 0L &&
                         !audioOnlyPlaybackHint(ratingKey, item.type, version.videoCodec) &&
                         !item.type.equals("photo", ignoreCase = true),
                 )

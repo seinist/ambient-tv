@@ -1010,7 +1010,7 @@ class PlaybackService : MediaLibraryService() {
                 PlaybackEngineFactory.create(
                     context = this,
                     streamUrl = selection.url,
-                    startPositionMs = telegram.get().resumePositionMs(media.mediaKey),
+                    startPositionMs = telegram.get().resumePositionMs(media.mediaKey, media.durationMs),
                     metadata = media.playerMetadata().copy(hasVideo = false),
                     audioOnly = true,
                 )

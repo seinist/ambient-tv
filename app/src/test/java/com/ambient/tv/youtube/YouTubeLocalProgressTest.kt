@@ -44,6 +44,14 @@ class YouTubeLocalProgressTest {
         assertEquals(60_500L, YouTubeLocalProgress.resumePositionMs(id, 100_000, 5))
     }
 
+    @Test fun exactProgressCannotResumeAtTheEndOfAShortenedVideo() {
+        val id = "shortened-vod-resume"
+        YouTubeLocalProgress.record(id, 90_000L, 120_000L)
+        assertEquals(90_000L, YouTubeLocalProgress.resumePositionMs(id, 120_000L))
+        assertEquals(0L, YouTubeLocalProgress.resumePositionMs(id, 90_000L))
+        assertEquals(0L, YouTubeLocalProgress.resumePositionMs(id, 80_000L))
+    }
+
     @Test fun exactPositionUpdatesEvenWithinTheSameWholePercent() {
         val id = "exact-local-progress"
         YouTubeLocalProgress.observeRemote(id, 0)

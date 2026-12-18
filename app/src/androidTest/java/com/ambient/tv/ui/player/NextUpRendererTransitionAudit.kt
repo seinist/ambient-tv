@@ -58,6 +58,7 @@ class NextUpRendererTransitionAudit(private val instrumentation: Instrumentation
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as UiCatalogActivity
         val item = mutableStateOf(0)
         val autoplay = mutableStateOf(false)
+        val finishedEpisodeDuration = mutableStateOf(0L)
         val changing = mutableStateOf(false)
         var mounts = 0
         var disposals = 0
@@ -98,12 +99,25 @@ class NextUpRendererTransitionAudit(private val instrumentation: Instrumentation
                                                 item.value++
                                             }
                                         }) {
+                                        val startMs = remember(item.value, finishedEpisodeDuration.value) {
+                                            if (item.value == 2) {
+                                                val duration = finishedEpisodeDuration.value
+                                                check(duration > 0L)
+                                                savedMediaResumePositionMs(com.ambient.tv.domain.model.MediaItem(
+                                                    ratingKey = "2", title = "Previously watched", type = "episode", index = 2,
+                                                    thumbUrl = null, artUrl = null, year = null, summary = null, tagline = null,
+                                                    durationMs = duration, viewOffsetMs = duration, viewCount = 1,
+                                                    parentTitle = null, parentRatingKey = null, grandparentTitle = null,
+                                                    grandparentRatingKey = null, contentRating = null, rating = null, studio = null,
+                                                )).also { check(it == 0L) }
+                                            } else 0L
+                                        }
                                         when (backend) {
-                                            "mpv" -> rememberMpvPlaybackController(activity, clip, 0, emptyMap(), videoOutputMode = output)
-                                            "vlc" -> rememberVlcPlaybackController(activity, clip, 0, emptyMap())
+                                            "mpv" -> rememberMpvPlaybackController(activity, clip, startMs, emptyMap(), videoOutputMode = output)
+                                            "vlc" -> rememberVlcPlaybackController(activity, clip, startMs, emptyMap())
                                             else -> {
                                                 val activeMetadata = LocalPlaybackMetadata.current
-                                                remember(metadata.route) { PlaybackEngineFactory.create(activity, clip, 0, metadata = activeMetadata) }
+                                                remember(metadata.route) { PlaybackEngineFactory.create(activity, clip, startMs, metadata = activeMetadata) }
                                             }
                                         }
                                         DisposableEffect(Unit) { mounts++; onDispose { disposals++ } }
@@ -131,9 +145,10 @@ class NextUpRendererTransitionAudit(private val instrumentation: Instrumentation
             main {
                 autoplay.value = true
                 val duration = BackgroundPlaybackSession.snapshot.value.status.durationMs
+                finishedEpisodeDuration.value = duration
                 BackgroundPlaybackSession.seekTo(duration - 700)
             }
-            await("automatic next at EOF") { item.value == 2 && BackgroundPlaybackSession.snapshot.value.let { it.metadata?.mediaId == "2" && it.status.playing && it.status.positionMs > 500 } }
+            await("automatic next into a previously watched clip") { item.value == 2 && BackgroundPlaybackSession.snapshot.value.let { it.metadata?.mediaId == "2" && it.status.playing && it.status.positionMs > 500 } }
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_NEXT)
             await("media Next with Next Up focused") { item.value == 3 && BackgroundPlaybackSession.snapshot.value.let { it.metadata?.mediaId == "3" && it.status.playing && it.status.positionMs > 500 } }
             if (backend == "vlc") await("incoming VLC item displays video") {
@@ -147,7 +162,7 @@ class NextUpRendererTransitionAudit(private val instrumentation: Instrumentation
                     is VlcPlaybackController -> "${handle.videoOutputDescription} fallback=${handle.accelerationFallback}"
                     else -> "Media3"
                 }
-                log("PASS $backend/$output: dialog/media Next, Previous during playback and after EOF, automatic EOF Next, one OSD mount; releaseSource=$releaseSource effective=$effective")
+                log("PASS $backend/$output: dialog/media Next, Previous during playback and after EOF, automatic EOF Next into a previously watched clip, one OSD mount; releaseSource=$releaseSource effective=$effective")
             }
         } finally {
             main { BackgroundPlaybackSession.stop(); activity.finish() }
