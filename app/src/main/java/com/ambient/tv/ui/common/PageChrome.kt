@@ -267,6 +267,7 @@ val PageHeaderTopTv = 24.dp
 val TvChipTargetHeight = 52.dp
 
 /** Consistent visible gap between the last TV header action and the clock/weather widget. */
+internal val HeaderActionGapTv = 8.dp
 internal val HeaderActionClockGapTv = 20.dp
 
 /** Header top for a page: the shared TV value, or the page's own [phone] spacing on handhelds. */
@@ -321,7 +322,7 @@ fun PageHeader(
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalPageHeaderActions provides true) {
             if (handheld) Row(Modifier.weight(1f).focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)
-            else DeviceActionRow(modifier = Modifier.focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)
+            else DeviceActionRow(modifier = Modifier.focusRequester(actionFocus).browseFocusTarget("page-actions", content = false).focusRestorer().downTo(focusChain).focusGroup(), horizontalArrangement = Arrangement.spacedBy(HeaderActionGapTv), verticalAlignment = Alignment.CenterVertically, content = actionsWithStatus)
             }
             // Top-aligned, not centred: with every header starting at [pageHeaderTop] the clock sits at the
             // same spot on every page, also where Home's floating clock is.

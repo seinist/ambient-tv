@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -83,6 +84,39 @@ class HeaderNetworkIconAlignmentTest {
             PageHeader(actions = { TvChip("Browse", modifier = Modifier.testTag("page-action"), onClick = {}) }) {
                 Text("Library")
             }
+        }
+    }
+
+    @Test fun settingsUsesTheSameActionToNetworkGapAsAListHeader() {
+        NetworkOverview.publish(ConnectivityOverview(NetworkStatus(NetworkTransport.WIFI, internet = true)))
+        val clockVisible = mutableStateOf(true)
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalConnectionStatusUi provides ConnectionStatusUiState(),
+                LocalClockSettings provides clock(ClockSettings.NETWORK_ICON_BEFORE),
+            ) {
+                AmbientTvTheme {
+                    Column {
+                        PageHeader(
+                            showClock = clockVisible.value,
+                            actions = { TvChip("Browse", modifier = Modifier.testTag("page-action"), onClick = {}) },
+                        ) { Text("Library") }
+                        SettingsHeaderRow(clockVisible = clockVisible.value) {
+                            Box(Modifier.weight(1f))
+                            TvChip("Search", modifier = Modifier.testTag("settings-action"), onClick = {})
+                        }
+                    }
+                }
+            }
+        }
+        for (shown in listOf(true, false)) {
+            rule.runOnIdle { clockVisible.value = shown }
+            val icons = rule.onAllNodesWithTag("network-status-icon", useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInRoot }.sortedBy { it.top }
+            assertEquals(2, icons.size)
+            val systemGap = icons.first().left - bounds("page-action").right
+            val settingsGap = icons.last().left - bounds("settings-action").right
+            assertEquals("Clock visible: $shown", systemGap, settingsGap, 1.01f)
         }
     }
 
