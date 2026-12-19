@@ -190,6 +190,8 @@ class PlayerViewModel @Inject constructor(
     private val savedResumeRequest = SavedResumeRequest()
     private val collectionId: String? = savedStateHandle.get<String>("collectionId")?.takeIf { it.isNotBlank() }
     private val collectionSort: String? = savedStateHandle.get<String>("collectionSort")?.takeIf { it.isNotBlank() }
+    private val folderVideos = FolderVideoQueue.find(collectionId)
+    val hasFolderVideos get() = folderVideos != null
     val reopenRoute get() = com.ambient.tv.ui.navigation.Destinations.player(
         ratingKey,
         mediaIndex,
@@ -380,6 +382,13 @@ class PlayerViewModel @Inject constructor(
         val current = _uiState.value as? PlayerUiState.Ready ?: return
         if (nextId != current.nextAudioTrack?.ratingKey && nextId != current.nextVideoItem?.ratingKey) return
         advance(current, nextId, null)
+    }
+
+    fun swipeFolderVideo(currentId: String, direction: Int) {
+        val current = _uiState.value as? PlayerUiState.Ready ?: return
+        if (changingItem || current.requestedRatingKey != currentId || ratingKey != currentId) return
+        val target = folderVideos?.neighbor(currentId, direction) ?: return
+        advance(current, target, null)
     }
 
     fun playPrevious(previousId: String) {
@@ -891,7 +900,7 @@ class PlayerViewModel @Inject constructor(
         successorsJob = viewModelScope.launch {
             val neighbors = when {
                 item.type == "episode" -> mediaRepository.getEpisodeNeighbors(ratingKey).getOrNull()
-                item.type == "movie" && collectionId != null -> VideoNeighbors.collection(
+                item.type == "movie" && collectionId != null && !FolderVideoQueue.owns(collectionId) -> VideoNeighbors.collection(
                     mediaRepository.getItemsByCollection(collectionId).getOrDefault(emptyList()), ratingKey, collectionSort,
                 )
                 else -> null

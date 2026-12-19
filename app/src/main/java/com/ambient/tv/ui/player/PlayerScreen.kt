@@ -222,6 +222,9 @@ fun PlayerScreen(
                 onTimelineSeek = viewModel::seekTimeline,
                 onStopped = leave,
                 onNextPart = viewModel::playNextPart,
+                onSwipeItem = if (viewModel.hasFolderVideos) {
+                    { direction -> viewModel.swipeFolderVideo(state.requestedRatingKey, direction) }
+                } else null,
                 onPlayPrevious = if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
                     state.previousVideoKey?.let { id -> { viewModel.playPrevious(id) } }
                 } else null,
