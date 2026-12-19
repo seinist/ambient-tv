@@ -16,6 +16,7 @@ import com.ambient.tv.domain.model.MetadataMatch
 import com.ambient.tv.domain.model.LibraryRecommendation
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.domain.model.VideoNeighbors
 import com.ambient.tv.domain.model.MediaTrackType
 import com.ambient.tv.domain.model.PlexServerIdentity
 import com.ambient.tv.domain.model.ThemeMusic
@@ -390,19 +391,13 @@ class PlexRepository @Inject constructor(
         }
     }
 
-    override suspend fun getNextEpisode(ratingKey: String): Result<MediaItem?> = cache.withGeneration {
+    override suspend fun getEpisodeNeighbors(ratingKey: String): Result<VideoNeighbors> = cache.withGeneration {
         suspendResult {
-            val current = cache.mediaItem(ratingKey)
-                ?: getMetadataFast(ratingKey).getOrThrow()
-                ?: return@suspendResult null
-            if (current.type != "episode") return@suspendResult null
-            val seasonKey = current.parentRatingKey ?: return@suspendResult null
-            val episodes = getChildren(seasonKey).getOrThrow()
-                .filter { it.type == "episode" }
-                .sortedWith(compareBy<MediaItem> { it.index ?: Int.MAX_VALUE }.thenBy { it.ratingKey })
-            val currentPosition = episodes.indexOfFirst { ratingKey in it.allRatingKeys }
-            if (currentPosition >= 0) episodes.getOrNull(currentPosition + 1)
-            else current.index?.let { idx -> episodes.firstOrNull { (it.index ?: Int.MIN_VALUE) > idx } }
+            val current = cache.mediaItem(ratingKey) ?: getMetadataFast(ratingKey).getOrThrow()
+                ?: return@suspendResult VideoNeighbors()
+            if (current.type != "episode") return@suspendResult VideoNeighbors()
+            val seasonKey = current.parentRatingKey ?: return@suspendResult VideoNeighbors()
+            VideoNeighbors.episodes(getChildren(seasonKey).getOrThrow(), ratingKey, current.index)
         }
     }
 

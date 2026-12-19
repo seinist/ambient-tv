@@ -82,7 +82,7 @@ import kotlinx.coroutines.delay
 private const val UP_ID = "up"
 
 @Composable
-fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentActive: Boolean, onOpenPhotos: () -> Unit = {}, onOpenGame: (String) -> Unit = {}, viewModel: FilesViewModel = hiltViewModel()) {
+fun FilesScreen(onPlay: (String, Boolean, String?) -> Unit, onBack: () -> Unit, contentActive: Boolean, onOpenPhotos: () -> Unit = {}, onOpenGame: (String) -> Unit = {}, viewModel: FilesViewModel = hiltViewModel()) {
     val handheld = LocalHandheldUi.current
     LaunchedEffect(viewModel) { viewModel.applyViewerReturn() }
     val state = viewModel.state.collectAsCurrentState()
@@ -120,6 +120,13 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
     val sourceList = state.folders.isEmpty() && viewModel.tab == "browse"
     val ids = remember(sourceList, state.sources, state.entries) {
         if (sourceList) state.sources.map { "source:${it.id}" } else state.entries.map { it.id }
+    }
+    fun playFile(id: String, restart: Boolean) {
+        val queue = if (handheld && state.folders.isNotEmpty()) {
+            val videos = state.entries.filter { it.playable && !it.audio && !it.image && !it.game }.map { it.id }
+            com.ambient.tv.ui.player.FolderVideoQueue.register(id, videos)
+        } else null
+        onPlay(id, restart, queue)
     }
     val hasImages = remember(state.entries) { state.entries.any { it.image } }
     val emptyPending = com.ambient.tv.ui.common.awaitingEmptyBrowseResult(ids.isEmpty(), state.loading, state.refreshing)
@@ -308,7 +315,7 @@ fun FilesScreen(onPlay: (String, Boolean) -> Unit, onBack: () -> Unit, contentAc
                                 entry.audio -> Icons.Default.AudioFile
                                 else -> Icons.Default.VideoFile
                             },
-                            onOpen = { viewModel.open(entry, onPlay, openPhotos = onOpenPhotos, openGame = onOpenGame) },
+                            onOpen = { viewModel.open(entry, ::playFile, openPhotos = onOpenPhotos, openGame = onOpenGame) },
                             focusModifier = Modifier.focusRequester(remember(entry.id, requesters) { requesters.getOrPut(entry.id) { FocusRequester() } })
                                 .browseFocusTarget(entry.id)
                                 .onFocusChanged { if (it.isFocused) viewModel.focus(entry.id) },

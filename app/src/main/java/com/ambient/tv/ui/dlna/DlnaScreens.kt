@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.alpha
+import com.ambient.tv.data.dlna.playbackType
 import com.ambient.tv.data.dlna.toMediaItem
 import com.ambient.tv.ui.common.*
 import android.text.format.DateUtils
@@ -198,7 +199,7 @@ private fun SavedDlnaServer(server: DlnaServer, onOpen: () -> Unit, onRemove: ()
 }
 
 @Composable
-fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: () -> Unit, viewModel: DlnaBrowserViewModel = hiltViewModel()) {
+fun DlnaBrowserScreen(onPlay: (String, String?) -> Unit, onManage: () -> Unit, onBack: () -> Unit, viewModel: DlnaBrowserViewModel = hiltViewModel()) {
     OperationFeedbackScope(viewModel.feedback, "browse")
     val state = viewModel.state.collectAsCurrentState()
     val navigationReturn = rememberNavigationPlaybackReturn()
@@ -338,6 +339,14 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                 val style = if (state.viewMode == DlnaViewMode.POSTER) MediaTileStyle.POSTER else MediaTileStyle.LANDSCAPE
                 val scale = rememberUhdScale()
                 val handheld = LocalHandheldUi.current
+                fun playNode(node: DlnaNode) {
+                    val queue = if (handheld && node.playbackType() == "movie") {
+                        val videos = nodes.filter { it.resources.any { res -> res.url.isNotBlank() } && it.playbackType() == "movie" }
+                            .map { it.key }
+                        com.ambient.tv.ui.player.FolderVideoQueue.register(node.key, videos)
+                    } else null
+                    onPlay(node.key, queue)
+                }
                 val cellWidth = (if (state.viewMode == DlnaViewMode.POSTER) {
                     if (handheld) 148.dp else 176.dp
                 } else { if (handheld) 256.dp else 316.dp }) * scale
@@ -377,12 +386,12 @@ fun DlnaBrowserScreen(onPlay: (String) -> Unit, onManage: () -> Unit, onBack: ()
                             val focusModifier = (if (node.key == targetKey) Modifier.focusRequester(firstItemFocus) else Modifier)
                                 .onFocusChanged { if (it.hasFocus) { focusedKey = node.key; viewModel.rememberFocus(locationKey, node.key) } }
                             if (state.viewMode == DlnaViewMode.LIST) {
-                                DlnaNodeRow(node, { viewModel.open(node) }, { onPlay(node.key) }, focusModifier,
+                                DlnaNodeRow(node, { viewModel.open(node) }, { playNode(node) }, focusModifier,
                                     rowScale = rowScale,
                                     formatSize = { size -> Formatter.formatShortFileSize(context, size) })
                             } else {
                                 val media = remember(node) { node.toMediaItem() }
-                                MediaTile(media, { if (node.container) viewModel.open(node) else onPlay(node.key) }, modifier = focusModifier,
+                                MediaTile(media, { if (node.container) viewModel.open(node) else playNode(node) }, modifier = focusModifier,
                                     style = style, showDescription = false, fillCell = true)
                             }
                         }
