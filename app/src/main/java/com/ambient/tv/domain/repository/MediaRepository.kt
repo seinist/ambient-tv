@@ -9,6 +9,7 @@ import com.ambient.tv.domain.model.MetadataMatch
 import com.ambient.tv.domain.model.LibraryRecommendation
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.domain.model.VideoNeighbors
 import com.ambient.tv.domain.model.PlexServerIdentity
 import com.ambient.tv.domain.model.ThemeMusic
 
@@ -80,7 +81,8 @@ interface MediaRepository {
     fun cachedSimilar(ratingKey: String): List<MediaItem>? = null
     /** The item's theme song, or null when the provider or the item has none. */
     suspend fun getThemeMusic(ratingKey: String): Result<ThemeMusic?> = Result.success(null)
-    suspend fun getNextEpisode(ratingKey: String): Result<MediaItem?>
+    suspend fun getEpisodeNeighbors(ratingKey: String): Result<VideoNeighbors> = Result.success(VideoNeighbors())
+    suspend fun getNextEpisode(ratingKey: String): Result<MediaItem?> = getEpisodeNeighbors(ratingKey).map { it.next }
     suspend fun getNextTrack(ratingKey: String): Result<MediaItem?>
     /** The song's lyrics as the server has them; null when it has none or cannot tell. */
     suspend fun getLyrics(ratingKey: String): Result<com.ambient.tv.data.lyrics.Lyrics?> = Result.success(null)
