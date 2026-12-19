@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -15,8 +16,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.ui.common.LocalPlayerPanelNavigation
+import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.util.createAndroidComposeRule
@@ -33,6 +37,41 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class PlayerOverlayTouchTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun phoneSwipesFollowUpdatedNeighborsWithoutRestartingTheFirstVideo() {
+        val position = mutableStateOf(0)
+        var restarts = 0
+        var taps = 0
+        rule.setContent {
+            val current = position.value
+            val restart: () -> Unit = { restarts++ }
+            val controls = rememberPlaybackItemControls(
+                route = "video/$current", generation = current.toLong(), acquisitionKey = current,
+                candidateKey = if (current == 0) "second" else null,
+                restart = restart,
+                next = if (current == 0) ({ position.value = 1 }) else null,
+                previous = if (current == 1) ({ position.value = 0 }) else restart,
+                hasPreviousItem = current == 1,
+            )
+            CompositionLocalProvider(LocalHandheldUi provides true, LocalPlaybackItemControls provides controls) {
+                Box(Modifier.size(280.dp, 160.dp)) {
+                    PlayerTouchLayer(onToggleControls = { taps++ }, onTogglePlayback = { taps++ },
+                        modifier = Modifier.testTag("picture"))
+                }
+            }
+        }
+        val picture = rule.onNodeWithTag("picture")
+        picture.performTouchInput { swipeLeft() }
+        rule.runOnIdle { assertEquals(1, position.value) }
+        picture.performTouchInput { swipeRight() }
+        rule.runOnIdle { assertEquals(0, position.value) }
+        picture.performTouchInput { swipeRight() }
+        rule.runOnIdle {
+            assertEquals(0, position.value)
+            assertEquals(0, restarts)
+            assertEquals(0, taps)
+        }
+    }
 
     private class Fixture {
         val chrome = PlayerChromeState()

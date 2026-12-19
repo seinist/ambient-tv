@@ -222,6 +222,9 @@ fun PlayerScreen(
                 onTimelineSeek = viewModel::seekTimeline,
                 onStopped = leave,
                 onNextPart = viewModel::playNextPart,
+                onPlayPrevious = if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                    state.previousVideoKey?.let { id -> { viewModel.playPrevious(id) } }
+                } else null,
                 onPlayNext = { candidate -> viewModel.playNext(candidate.mediaId) },
                 onAutoplayChanged = { enabled -> viewModel.setNextUpAutoplay(state.mediaType, enabled) },
                 onIntroSkipModeChanged = viewModel::setIntroSkipMode.takeIf { state.mediaType.equals("episode", ignoreCase = true) },
