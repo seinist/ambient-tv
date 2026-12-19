@@ -12,7 +12,7 @@
 - [ ] Verify installation and upgrades on representative TV and phone devices, including both Obtainium imports.
 - [ ] Capture release-current screenshots and demo video with media and artwork cleared for public use.
 - [ ] Review the combined APK and native module licensing for any planned external distribution channel.
-- [ ] Review the venue rules before publishing community announcements. Set up an independent F-Droid feed or submit to a directory if pursued.
+- [ ] Review the venue rules before publishing community announcements.
 
 ## Release-day runbook
 
@@ -20,7 +20,7 @@
 2. Mark the reviewed regular app release as latest. Use the app title convention `Ambient TV <version>` and the standard Full and Modular filenames. Keep core, shader, system-module and language releases in their own channels.
 3. Check GitHub Pages on a TV, a phone and a desktop. Verify the APK match for each variant and ABI, the release QR, the in-app updater and the Obtainium imports.
 4. Align the public copy and screenshots with the actual release. Review artwork permissions, finalize the Fastlane changelog for the version code and prepare the chosen announcement drafts.
-5. For third-party distribution, follow the [review checklist](FOSS_DISTRIBUTION.md) for the actual APK and components before submitting or advertising a feed.
+5. Distribute the existing Full and Modular variants via GitHub Releases and Obtainium. Preserve device compatibility and the current feature set.
 
 ## Community approach
 

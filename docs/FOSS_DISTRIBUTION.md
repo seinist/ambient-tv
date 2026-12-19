@@ -2,6 +2,8 @@
 
 Ambient TV is a free, open-source project. Google Play is not a distribution target. Our own code is dedicated under [CC0](../LICENSE); bundled engines, libraries, assets and downloadable cores retain their individual terms. A public source repository is not proof that every assembled binary meets FOSS-only inclusion criteria or that all combined distribution obligations have been satisfied.
 
+The launch uses GitHub Releases and Obtainium for Full and Modular. There is no planned official F-Droid submission or dedicated build. The independent repository example is retained for later use if needed.
+
 ## Distribution channels
 
 | Channel | How to use it |
