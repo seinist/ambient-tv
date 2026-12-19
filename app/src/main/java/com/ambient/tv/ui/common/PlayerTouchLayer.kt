@@ -103,6 +103,9 @@ fun PlayerTouchLayer(
     // Phone: swipe left/right over the picture plays the next/previous item, only when one
     // exists (a restart-only "previous" does not count).
     val itemControls = com.ambient.tv.ui.player.LocalPlaybackItemControls.current
+    // A drag started on the outgoing video must never skip a second title after a handoff.
+    val swipeRoute = com.ambient.tv.ui.player.LocalPlaybackMetadata.current?.route
+    val manualSwipe by rememberUpdatedState(com.ambient.tv.ui.player.LocalVideoSwipe.current)
     val currentSwipeNext by rememberUpdatedState(itemControls?.next)
     val currentSwipePrevious by rememberUpdatedState(itemControls?.previous?.takeIf { itemControls.hasPreviousItem })
     val pinchAvailable = LocalHandheldUi.current && pinchZoom != null
@@ -197,7 +200,7 @@ fun PlayerTouchLayer(
                 }
                 } finally { feedbackActive = false }
             }
-            .pointerInput(handheld, gesturesEnabled) {
+            .pointerInput(handheld, gesturesEnabled, swipeRoute) {
                 if (!handheld) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -221,7 +224,9 @@ fun PlayerTouchLayer(
                     } while (event.changes.any { it.pressed })
                     if (multiTouch || !horizontal || currentPanelOpen) return@awaitEachGesture
                     if (abs(dx) < size.width * SWIPE_ITEM_FRACTION || abs(dx) < abs(dy) * 2f) return@awaitEachGesture
-                    if (dx < 0f) currentSwipeNext?.invoke() else currentSwipePrevious?.invoke()
+                    val manual = manualSwipe
+                    if (manual != null) manual(if (dx < 0f) 1 else -1)
+                    else if (dx < 0f) currentSwipeNext?.invoke() else currentSwipePrevious?.invoke()
                 }
             }
             .pointerInput(Unit) {

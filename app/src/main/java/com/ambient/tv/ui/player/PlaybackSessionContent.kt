@@ -42,6 +42,9 @@ internal data class PlaybackItemControls(
     val hasPreviousItem: Boolean = false,
 )
 
+/** Manual navigation where a swipe must not create an autoplay candidate (folders and live TV). */
+internal val LocalVideoSwipe = compositionLocalOf<((Int) -> Unit)?> { null }
+
 internal val LocalPlaybackItemControls = compositionLocalOf<PlaybackItemControls?> { null }
 
 @Composable
@@ -74,6 +77,7 @@ fun PlaybackSessionContent(
     acquisitionKey: Any = metadata.route,
     onPlayPrevious: (() -> Unit)? = null,
     onNextPart: (() -> Boolean)? = null,
+    onSwipeItem: ((Int) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -403,6 +407,15 @@ fun PlaybackSessionContent(
     }
 
     val itemActionsReady = ownsSnapshot && !changingItem && !queuePending
+    val manualSwipe: ((Int) -> Unit)? = if (handheld && metadata.hasVideo && itemActionsReady && onSwipeItem != null) {
+        { direction ->
+            val current = BackgroundPlaybackSession.snapshot.value
+            if (current.active && current.metadata?.route == metadata.route && current.generation == snapshot.generation &&
+                !current.replacingSource && !com.ambient.tv.companion.CompanionQueuePlayback.pending) {
+                onSwipeItem(direction)
+            }
+        }
+    } else null
     val hasTrailerNavigation = candidate != null || onPlayPrevious != null
     val hasItemControls = metadata.hasVideo && !metadata.isLive && (!metadata.isTrailer || hasTrailerNavigation)
     val itemControls = if (hasItemControls) {
@@ -504,6 +517,7 @@ fun PlaybackSessionContent(
         LocalSegmentSkipControls provides skipControls,
         LocalNextUpControls provides nextUpControls,
         LocalPlaybackItemControls provides itemControls,
+        LocalVideoSwipe provides manualSwipe,
     ) {
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             // A remote key while the visible Next Up card lacks focus (the starting player took

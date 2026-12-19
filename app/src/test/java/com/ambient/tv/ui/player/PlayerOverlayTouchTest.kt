@@ -73,6 +73,31 @@ class PlayerOverlayTouchTest {
         }
     }
 
+    @Test fun manualVideoSwipesUseBothDirectionsOnlyOnHandhelds() {
+        val handheld = mutableStateOf(true)
+        val directions = mutableListOf<Int>()
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalHandheldUi provides handheld.value,
+                LocalVideoSwipe provides { delta -> directions.add(delta); Unit },
+            ) {
+                Box(Modifier.size(280.dp, 160.dp)) {
+                    PlayerTouchLayer(onToggleControls = {}, onTogglePlayback = {}, modifier = Modifier.testTag("manualVideo"))
+                }
+            }
+        }
+        val picture = rule.onNodeWithTag("manualVideo")
+        picture.performTouchInput { swipeLeft() }
+        picture.performTouchInput { swipeRight() }
+        rule.runOnIdle {
+            assertEquals(listOf(1, -1), directions)
+            handheld.value = false
+        }
+        picture.performTouchInput { swipeLeft() }
+        picture.performTouchInput { swipeRight() }
+        rule.runOnIdle { assertEquals(listOf(1, -1), directions) }
+    }
+
     private class Fixture {
         val chrome = PlayerChromeState()
         var actionCalls = 0
