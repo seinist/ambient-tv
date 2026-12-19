@@ -1,0 +1,7 @@
+{
+  "id": "com.ambient.tv",
+  "url": "https://github.com/seinist/ambient-tv",
+  "author": "seinist",
+  "name": "Ambient TV",
+  "additionalSettings": "{\"includePrereleases\":false,\"fallbackToOlderReleases\":true,\"filterReleaseTitlesByRegEx\":\"^Ambient TV [0-9]\",\"apkFilterRegEx\":\"^ambient-tv-modular-(arm64|armv7|x86_64|x86)-[0-9]+[.][0-9]+[.][0-9]+[.]apk$\",\"autoApkFilterByArch\":true}"
+}

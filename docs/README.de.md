@@ -27,6 +27,7 @@ Aktuelle Funktionen im Kompendium:
 - [Startseiten-Ansicht und Offline-Server](DOCUMENTATION.de.md#31-startseiten-reihen)
 - [X: Medien im Lesemodus, Anmeldung und Kontohinweis](x-integration.md)
 - [Full, Modular und APK-Updates](app-updates.md)
+- [Installation und Obtainium](INSTALLATION.de.md)
 - [Systembibliotheken und gemeinsame Updates](system-modules.md#updates-all-downloadable-parts)
 - [Monogram (Telegram-Medien): Funktionen, sechs Home-Reihen und Anmeldung](DOCUMENTATION.de.md#411-monogram-telegram-medien)
 - [Monogram-API-ID/-Hash, QR-Anmeldung und technische Integration](monogram-integration.md)

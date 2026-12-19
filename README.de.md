@@ -201,6 +201,8 @@ Ambient TV ist keine dünne Hülle um Standard-Bibliotheken. Die App selbst, die
 
 ## Release-APK auswählen
 
+[Installation und Obtainium](docs/INSTALLATION.de.md)
+
 Die [Release-Downloads](https://seinist.github.io/ambient-tv/releases.html#app) zeigen die APKs nach Variante. Wähle die APK für die Architektur deines Geräts.
 
 - **Full** (`ambient-tv-full-<abi>-<version>.apk`) enthält die mit dem Release ausgelieferten Bibliotheken.
