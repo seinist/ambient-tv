@@ -201,6 +201,8 @@ Ambient TV is not a thin wrapper around stock libraries. The app itself, the bun
 
 ## Choose a release APK
 
+[Installation and Obtainium](docs/INSTALLATION.md)
+
 The [release downloads](https://seinist.github.io/ambient-tv/releases.html#app) group APKs by variant. Choose the APK for your device's architecture.
 
 - **Full** (`ambient-tv-full-<abi>-<version>.apk`) includes the libraries shipped with that release.
