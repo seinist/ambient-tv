@@ -6,7 +6,7 @@ Use the reviewed app release and link to its downloads when publishing. Adapt ea
 
 **Ambient TV — simple by default, powerful by choice**
 
-I'm the developer of Ambient TV, an independent open-source Android TV media center. The idea is to make everyday playback straightforward while allowing deep customization of your home screen, renderer, picture, audio and input controls. Distribution is independent of Google Play. Source and component licensing information are public. I'd welcome usability and compatibility feedback from the FOSS community.
+I'm the developer of Ambient TV, an independent open-source media center for Android phones and Android TV. The idea is to make everyday playback straightforward while allowing deep customization of your home screen, renderer, picture, audio and input controls. Distribution is independent of Google Play. Source and component licensing information are public. I'd welcome usability and compatibility feedback from the FOSS community.
 
 https://seinist.github.io/ambient-tv/
 
@@ -17,6 +17,14 @@ https://seinist.github.io/ambient-tv/
 I built Ambient TV to make my own self-hosted media easier to use from the couch. It brings Plex, Jellyfin, Emby, TVHeadend and network file sources into a shared interface, with Wake-on-LAN and optional WireGuard integration. Start with the defaults or tune the player and interface as far as you want. I'm the maintainer and would appreciate feedback on real home-server setups.
 
 https://seinist.github.io/ambient-tv/
+
+## Android phones and tablets
+
+**One Android app for your media server, live TV, music and games**
+
+I maintain Ambient TV, an open-source Android app for browsing and playing your own media. On a phone or tablet, use the touch interface to browse your library, play a video or listen to music. You can connect services like Plex, Jellyfin and Emby and choose from supported playback engines and picture settings. I'd welcome feedback on the touch controls and playback on different phones.
+
+[App downloads](https://seinist.github.io/ambient-tv/releases.html#app)
 
 ## Android TV and home cinema
 

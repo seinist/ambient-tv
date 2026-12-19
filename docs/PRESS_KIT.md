@@ -2,7 +2,7 @@
 
 **Simple by default. Powerful by choice.** / **Einfach im Einstieg. Frei in der Anpassung.**
 
-Ambient TV is a free, open-source entertainment project for Android TV, Google TV, Android phones and tablets, with Android Auto audio. It brings media libraries, live TV, music and gaming into one interface. The design combines approachable defaults with deep customization for enthusiasts. The project distributes independently of Google Play.
+Ambient TV is a free, open-source entertainment project for Android phones and tablets, Android TV and Google TV, with Android Auto audio. It brings media libraries, live TV, music and gaming into one interface. The design combines approachable defaults with deep customization for enthusiasts. The project distributes independently of Google Play.
 
 ## Links and fact sheet
 
