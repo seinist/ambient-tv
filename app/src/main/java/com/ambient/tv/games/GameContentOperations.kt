@@ -33,7 +33,6 @@ internal class GameContentOperations(private val scope: CoroutineScope) {
             GameContentProgress(title, if (removing) GameContentStage.REMOVING else GameContentStage.CHECKING))
         val token = Any()
         activeToken = token
-        mutable.value = initial
         var failure: Exception? = null
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -49,7 +48,10 @@ internal class GameContentOperations(private val scope: CoroutineScope) {
                 failure = error
             }
         }
+        // Publish only after the cancel handle exists: StateFlow can resume an
+        // unconfined observer synchronously, including a reentrant cancel/start.
         active = job
+        mutable.value = initial
         job.invokeOnCompletion { cause ->
             synchronized(lock) {
                 if (active === job) {

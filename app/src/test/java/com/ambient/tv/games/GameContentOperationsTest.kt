@@ -2,12 +2,14 @@ package com.ambient.tv.games
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
@@ -73,6 +75,26 @@ class GameContentOperationsTest {
             gate.complete(Unit)
             val completed = withTimeout(5000) { operations.state.filterIsInstance<GameContentOperationState.Finished>().first() }
             assertEquals(GameContentOutcome.SUCCESS, completed.outcome)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun publishedRunningStateAlreadyHasSingleFlightAndCancellationHandle() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val operations = GameContentOperations(scope)
+            val nestedStart = CompletableDeferred<Boolean>()
+            val observer = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                operations.state.filterIsInstance<GameContentOperationState.Running>().first()
+                nestedStart.complete(operations.start("nested", "Nested", false) {})
+                operations.cancel()
+            }
+            val gate = CompletableDeferred<Unit>()
+            assertTrue(operations.start("original", "Original", false) { gate.await() })
+            assertFalse(withTimeout(5000) { nestedStart.await() })
+            val finished = withTimeout(5000) { operations.state.filterIsInstance<GameContentOperationState.Finished>().first() }
+            assertEquals("original", finished.id)
+            assertEquals(GameContentOutcome.CANCELLED, finished.outcome)
+            observer.join()
         } finally { scope.cancel() }
     }
 
