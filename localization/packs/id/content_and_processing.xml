@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Tersimpan: %1$s (tidak tersedia untuk video ini)</string>
     <string name="settings_filter_watchdog">Pemantau filter</string>
     <string name="settings_filter_watchdog_hint">Memantau kinerja rendering. Mematikan hanya menonaktifkan pemeriksaan opsional, bukan pemulihan dari crash berat.</string>
+    <string name="games_content_repair">Verifikasi / perbaiki</string>
 </resources>

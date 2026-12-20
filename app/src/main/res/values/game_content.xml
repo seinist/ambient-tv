@@ -15,4 +15,5 @@
     <string name="games_content_playable">Playable content</string>
     <string name="games_content_size">%1$.1f MiB</string>
     <string name="games_content_installed">Installed</string>
+    <string name="games_content_repair">Verify / repair</string>
 </resources>

@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">已儲存：%1$s（此影片無法使用）</string>
     <string name="settings_filter_watchdog">濾鏡監控</string>
     <string name="settings_filter_watchdog_hint">監控算繪效能。關閉只停用選用效能檢查，不影響嚴重當機後的復原。</string>
+    <string name="games_content_repair">驗證 / 修復</string>
 </resources>

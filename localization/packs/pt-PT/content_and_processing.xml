@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Guardado: %1$s (indisponível para este vídeo)</string>
     <string name="settings_filter_watchdog">Monitor de filtros</string>
     <string name="settings_filter_watchdog_hint">Monitoriza o desempenho da renderização. Desligar elimina verificações opcionais, não a recuperação de falhas graves.</string>
+    <string name="games_content_repair">Verificar / reparar</string>
 </resources>

@@ -31,6 +31,7 @@ internal class GameContentInstaller @Inject constructor(
     @ApplicationContext private val context: Context,
     private val library: GameLibraryRepository,
     private val storage: GameStorage,
+    private val cores: GameCoreManager,
 ) {
     private val transfer = Mutex()
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
@@ -52,31 +53,48 @@ internal class GameContentInstaller @Inject constructor(
         }
         val manifest = File(signedCache, "manifest.json")
         val signature = File(signedCache, "manifest.sig")
-        if (refresh && BuildConfig.CORES_REPO.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) && BuildConfig.CORES_PUBLIC_KEY.isNotBlank()) {
+        val bundled = fallback()
+        val cached = if (manifest.isFile && signature.isFile && manifest.length() <= GameContentPolicy.MAX_MANIFEST && signature.length() <= 512)
+            runCatching { authenticated(manifest.readBytes(), signature.readBytes()) }.getOrNull() else null
+        if (refresh) {
+            require(BuildConfig.CORES_REPO.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) && BuildConfig.CORES_PUBLIC_KEY.isNotBlank()) {
+                "Signed content channel unavailable"
+            }
             val url = "https://github.com/${BuildConfig.CORES_REPO}/releases/download/game-content-index/"
             val bytes = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.json").build()), GameContentPolicy.MAX_MANIFEST, false)
             val sig = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.sig").build()), 512, false)
             val result = authenticated(bytes, sig)
+            require(result.revision >= maxOf(bundled.revision, cached?.revision ?: 0L)) { "Content manifest is older than the installed catalogue" }
             signedCache.mkdirs(); manifest.writeBytes(bytes); signature.writeBytes(sig)
             return@withContext result
         }
-        if (manifest.isFile && signature.isFile && manifest.length() <= GameContentPolicy.MAX_MANIFEST && signature.length() <= 512) {
-            runCatching { authenticated(manifest.readBytes(), signature.readBytes()) }.getOrNull()?.let { return@withContext it }
-        }
-        fallback()
+        cached?.takeIf { it.revision >= bundled.revision } ?: bundled
+    }
+
+    fun compatible(p: GameContentPackage): Boolean {
+        val abi = cores.abi ?: return false
+        return GameSystems.byId(p.system)?.cores.orEmpty().any { it.id in p.cores &&
+            (it.supportedAbis.isEmpty() || abi in it.supportedAbis) }
     }
 
     fun installed(p: GameContentPackage): Boolean = if (p.kind == "playable") {
         val receipt = File(root, "${p.system}/${p.id}/${ManagedGameContentSource.RECEIPT}")
         receipt.isFile && receipt.length() in 1..8192 && runCatching { receipt.readLines().getOrNull(1) == p.sha256 &&
-            File(root, "${p.system}/${p.id}/${p.launch}").isFile }.getOrDefault(false)
-    } else File(receipts, p.id).takeIf { it.isFile && it.length() < 128 }?.readText() == p.sha256
+            File(root, "${p.system}/${p.id}/${p.launch}").isFile && present(p, File(root, "${p.system}/${p.id}")) }.getOrDefault(false)
+    } else runCatching { File(receipts, p.id).takeIf { it.isFile && it.length() < 128 }?.readText() == p.sha256 &&
+        present(p, storage.systemDirectory) }.getOrDefault(false)
+
+    private fun present(p: GameContentPackage, base: File) = p.files.all {
+        val file = File(base, it.path)
+        file.isFile && file.length() == it.bytes
+    }
 
     suspend fun install(manifest: GameContentManifest, id: String, progress: (Float?) -> Unit) = transfer.withLock {
         withContext(Dispatchers.IO) {
             GameContentPolicy.validate(manifest)
             for (p in GameContentPolicy.ordered(manifest, id)) {
                 currentCoroutineContext().ensureActive()
+                require(compatible(p)) { "No compatible core ABI for ${p.title}" }
                 if (!installed(p) || !intact(p)) installOne(p, progress)
                 if (p.kind == "playable") library.scan(library.ensureContentFolder(p.system).id)
             }

@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Zapisano: %1$s (niedostępny dla tego filmu)</string>
     <string name="settings_filter_watchdog">Nadzór filtrów</string>
     <string name="settings_filter_watchdog_hint">Monitoruje wydajność renderowania. Wyłączenie pomija opcjonalne kontrole, nie odzyskiwanie po poważnej awarii.</string>
+    <string name="games_content_repair">Sprawdź / napraw</string>
 </resources>

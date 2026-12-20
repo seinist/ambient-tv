@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Mentve: %1$s (ehhez a videóhoz nem érhető el)</string>
     <string name="settings_filter_watchdog">Szűrőfelügyelet</string>
     <string name="settings_filter_watchdog_hint">Figyeli a renderelési teljesítményt. Kikapcsolása az opcionális ellenőrzéseket állítja le, nem a súlyos összeomlás utáni helyreállítást.</string>
+    <string name="games_content_repair">Ellenőrzés / javítás</string>
 </resources>

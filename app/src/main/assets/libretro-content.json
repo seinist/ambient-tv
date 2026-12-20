@@ -4474,6 +4474,4337 @@
           "sha256": "0a93230983dc1060cef127eacffebfcc1fcb69aed9a0b64eb216048fe677300b"
         }
       ]
+    },
+    {
+      "id": "a2600-sheep-it-up-f8028942",
+      "title": "Sheep It Up",
+      "system": "a2600",
+      "cores": [
+        "stella2014"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Atari%20-%202600/Sheep%20It%20Up.zip",
+      "sha256": "532a79e361e88b83b9ccbc7d31a3bcb97099a97eb6f2696ca9482326d110c207",
+      "bytes": 2729,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Atari%20-%202600/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "sheepitup_ntsc.a26",
+          "path": "sheepitup_ntsc.a26",
+          "bytes": 4096,
+          "sha256": "1f8975fc9851399df2a31856c7c68eea0b668f5884a9f1ec53e7baf6674c5280"
+        }
+      ],
+      "launch": "sheepitup_ntsc.a26"
+    },
+    {
+      "id": "wswan-swandriving-1f85865a",
+      "title": "swandriving",
+      "system": "wswan",
+      "cores": [
+        "mednafen_wswan"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Bandai%20-%20WonderSwan%20Color/swandriving.wsc",
+      "sha256": "d3c35b8e33dd0a930cb7e6de5fdded043788b026151fd58a5d41a16eefff7c1e",
+      "bytes": 65536,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Bandai%20-%20WonderSwan%20Color/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "swandriving.wsc",
+          "path": "swandriving.wsc",
+          "bytes": 65536,
+          "sha256": "d3c35b8e33dd0a930cb7e6de5fdded043788b026151fd58a5d41a16eefff7c1e"
+        }
+      ],
+      "launch": "swandriving.wsc"
+    },
+    {
+      "id": "colecovision-bruce-s-controller-tester-v1-0-2004-6771d874",
+      "title": "Bruce's Controller Tester (v1.0 2004)",
+      "system": "colecovision",
+      "cores": [
+        "gearcoleco"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Coleco%20-%20Colecovision/Bruce%27s%20Controller%20Tester%20%28v1.0_2004%29.zip",
+      "sha256": "46c04e8d0d141599ad75cb44f6417d152de92c9b502545e9a4fd41e1f94d37f2",
+      "bytes": 967,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Coleco%20-%20Colecovision/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Bruce's Controller Tester v1.0 (2004) (Bruce Tomlin).col",
+          "path": "Bruce's Controller Tester v1.0 (2004) (Bruce Tomlin).col",
+          "bytes": 866,
+          "sha256": "f6ec8cd03a9123883e86abfb402ca655a43a83addce09a48e9eab0abbcc838f3"
+        }
+      ],
+      "launch": "Bruce's Controller Tester v1.0 (2004) (Bruce Tomlin).col"
+    },
+    {
+      "id": "intellivision-4-tris-723c03e7",
+      "title": "4-Tris",
+      "system": "intellivision",
+      "cores": [
+        "freeintv"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Mattel%20-%20Intellivision/4-Tris.zip",
+      "sha256": "9873fcd1e2ec5009bda2912767f08221de5804153b93dc8fa4a838d52ad552d8",
+      "bytes": 16932,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Mattel%20-%20Intellivision/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "4-Tris.rom",
+          "path": "4-Tris.rom",
+          "bytes": 16441,
+          "sha256": "ee6a16ef1cf4af171396a049656fc8d4ad7d00c3ca349ed9b9f269e688f30af4"
+        }
+      ],
+      "launch": "4-Tris.rom"
+    },
+    {
+      "id": "pce-flappy-bird-229ae337",
+      "title": "Flappy Bird",
+      "system": "pce",
+      "cores": [
+        "mednafen_pce_fast"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/Flappy%20Bird.zip",
+      "sha256": "8c595fcb92a87c3660f4190b187ebccf7384724c18c70a9ac831ee705194ebfb",
+      "bytes": 29697,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Flappy Bird.sgx",
+          "path": "Flappy Bird.sgx",
+          "bytes": 98816,
+          "sha256": "aad9a72225f4ee1365e713a8e7e755e4ae40bc5e9d0b9e9eb09000eb82774b09"
+        }
+      ],
+      "launch": "Flappy Bird.sgx"
+    },
+    {
+      "id": "pce-padtest-d54114d9",
+      "title": "PadTest",
+      "system": "pce",
+      "cores": [
+        "mednafen_pce_fast"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/PadTest.pce",
+      "sha256": "872ceabd33cdd5465a0e608bb59c8bb10f0c3b93a430dfdcf27efc9286d4d968",
+      "bytes": 65536,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "PadTest.pce",
+          "path": "PadTest.pce",
+          "bytes": 65536,
+          "sha256": "872ceabd33cdd5465a0e608bb59c8bb10f0c3b93a430dfdcf27efc9286d4d968"
+        }
+      ],
+      "launch": "PadTest.pce"
+    },
+    {
+      "id": "gba-celeste-classic-v1-0-04e1f76e",
+      "title": "Celeste Classic (v1.0)",
+      "system": "gba",
+      "cores": [
+        "mgba"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/Celeste%20Classic%20%28v1.0%29.zip",
+      "sha256": "05968bd5d90d8fdcba2f60a4e3943e879a496619bf759fc484bada2f5a7ec386",
+      "bytes": 809112,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Celeste Classic (v1.0).gba",
+          "path": "Celeste Classic (v1.0).gba",
+          "bytes": 5416932,
+          "sha256": "8b25b94f806625e6b8776e8b8a490090a5e82b76c6c4389f2d762a288a45af00"
+        }
+      ],
+      "launch": "Celeste Classic (v1.0).gba"
+    },
+    {
+      "id": "gba-gbautilitytools-193d6301",
+      "title": "GBAUtilityTools",
+      "system": "gba",
+      "cores": [
+        "mgba"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/GBAUtilityTools.zip",
+      "sha256": "4eb71215d9cfacf744d47e10e90ec591a8092abbbba70a3ae5053b2efcc7fc3b",
+      "bytes": 92430,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "GBAUtilityTools.gba",
+          "path": "GBAUtilityTools.gba",
+          "bytes": 180392,
+          "sha256": "4e9d0abb5c21da5e2c07ce314dba5a74e65bc9ef5b5ca52bbba1c3bbebd8aa92"
+        }
+      ],
+      "launch": "GBAUtilityTools.gba"
+    },
+    {
+      "id": "gb-gunman-clive-usa-demo-7d38dc70",
+      "title": "Gunman Clive (USA) (Demo)",
+      "system": "gb",
+      "cores": [
+        "gambatte"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Gunman%20Clive%20%28USA%29%20%28Demo%29.zip",
+      "sha256": "ea169210d2f38d12949b697daab5ffca34d53560a9977413c2c2a068a1a47f4f",
+      "bytes": 29149,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Gunman Clive (USA) (Demo).gb",
+          "path": "Gunman Clive (USA) (Demo).gb",
+          "bytes": 65536,
+          "sha256": "a74922c34f50ea7c2c799d7677c564e571a9baad43df67ead5fb11da108e642f"
+        }
+      ],
+      "launch": "Gunman Clive (USA) (Demo).gb"
+    },
+    {
+      "id": "gb-infinity-usa-preview-67b72219",
+      "title": "Infinity (USA) (Preview)",
+      "system": "gb",
+      "cores": [
+        "gambatte"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Infinity%20%28USA%29%20%28Preview%29.zip",
+      "sha256": "bfdae1624f946b2e133298124ea83efe2d7fad80e6fec31e0f41a4adfa39c294",
+      "bytes": 360384,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Infinity (USA) (Preview).gb",
+          "path": "Infinity (USA) (Preview).gb",
+          "bytes": 2097152,
+          "sha256": "a5c7b34dbc1a6be0c2ec7ff5943f0e2bef24de9e9624d06604e7d60971a94330"
+        }
+      ],
+      "launch": "Infinity (USA) (Preview).gb"
+    },
+    {
+      "id": "gb-demo-41e2861a",
+      "title": "demo",
+      "system": "gb",
+      "cores": [
+        "gambatte"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/demo.gb",
+      "sha256": "3e4a0609ea2819f80d69417fef1073de7233354ccd7a93009c3171fdbf273547",
+      "bytes": 131072,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "demo.gb",
+          "path": "demo.gb",
+          "bytes": 131072,
+          "sha256": "3e4a0609ea2819f80d69417fef1073de7233354ccd7a93009c3171fdbf273547"
+        }
+      ],
+      "launch": "demo.gb"
+    },
+    {
+      "id": "n3ds-bottomless-block-barrage-284ce68e",
+      "title": "Bottomless Block Barrage",
+      "system": "n3ds",
+      "cores": [
+        "citra2018"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%203DS/Bottomless%20Block%20Barrage.3ds",
+      "sha256": "24d1f47a3e343f3330d452c3f02fc46e3dc5eb116c57700e655bed1879a00cb5",
+      "bytes": 1355776,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%203DS/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Bottomless Block Barrage.3ds",
+          "path": "Bottomless Block Barrage.3ds",
+          "bytes": 1355776,
+          "sha256": "24d1f47a3e343f3330d452c3f02fc46e3dc5eb116c57700e655bed1879a00cb5"
+        }
+      ],
+      "launch": "Bottomless Block Barrage.3ds"
+    },
+    {
+      "id": "n64-flappy-bird-d80b3e02",
+      "title": "Flappy Bird",
+      "system": "n64",
+      "cores": [
+        "mupen64plus_next_gles3"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/Flappy%20Bird.zip",
+      "sha256": "6934c0173a2ba8a730c387e6ccc51b8b3e57f7084991c9e93d3426513f84ff82",
+      "bytes": 540970,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Nintendo - Nintendo 64/Flappy Bird.z64",
+          "path": "Nintendo - Nintendo 64/Flappy Bird.z64",
+          "bytes": 1052672,
+          "sha256": "553951623fef5404a4f621eeed709da8c8ab0da44935f21ee1ac6f0cc23f69c6"
+        }
+      ],
+      "launch": "Nintendo - Nintendo 64/Flappy Bird.z64"
+    },
+    {
+      "id": "n64-n64probe-button-test-by-mooglyguy-pd-044927bb",
+      "title": "N64probe (Button Test) by MooglyGuy (PD)",
+      "system": "n64",
+      "cores": [
+        "mupen64plus_next_gles3"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/N64probe%20%28Button%20Test%29%20by%20MooglyGuy%20%28PD%29.z64",
+      "sha256": "ca5754d95d7d5d5de0962a493f6f4377ad5d1719ec55a43e1944e327e6487a4d",
+      "bytes": 2097152,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "N64probe (Button Test) by MooglyGuy (PD).z64",
+          "path": "N64probe (Button Test) by MooglyGuy (PD).z64",
+          "bytes": 2097152,
+          "sha256": "ca5754d95d7d5d5de0962a493f6f4377ad5d1719ec55a43e1944e327e6487a4d"
+        }
+      ],
+      "launch": "N64probe (Button Test) by MooglyGuy (PD).z64"
+    },
+    {
+      "id": "n64-n64probe-by-mooglyguy-pd-83c04c0b",
+      "title": "N64probe by MooglyGuy (PD)",
+      "system": "n64",
+      "cores": [
+        "mupen64plus_next_gles3"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/N64probe%20by%20MooglyGuy%20%28PD%29.z64",
+      "sha256": "a0fffa07e5a4509a06bc3c698f6a9c22afcbb29443b11aff261808e73de80fec",
+      "bytes": 2097152,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "N64probe by MooglyGuy (PD).z64",
+          "path": "N64probe by MooglyGuy (PD).z64",
+          "bytes": 2097152,
+          "sha256": "a0fffa07e5a4509a06bc3c698f6a9c22afcbb29443b11aff261808e73de80fec"
+        }
+      ],
+      "launch": "N64probe by MooglyGuy (PD).z64"
+    },
+    {
+      "id": "n64-n64-controller-test-991f9ee6",
+      "title": "n64 controller test",
+      "system": "n64",
+      "cores": [
+        "mupen64plus_next_gles3"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/n64_controller_test.zip",
+      "sha256": "b483f438802e3a5ecd8c0a57b57f24a0147d8a4c2d6c1508f0bd703e2865eada",
+      "bytes": 40502,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "n64_controller_test.z64",
+          "path": "n64_controller_test.z64",
+          "bytes": 2097152,
+          "sha256": "6b042a945797401b2fb4f6dea11ace65ea07ebf6557830b7bda665826a0a2b2b"
+        }
+      ],
+      "launch": "n64_controller_test.z64"
+    },
+    {
+      "id": "nes-240p-test-suite-2da60e9a",
+      "title": "240p Test Suite",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/240p%20Test%20Suite.nes",
+      "sha256": "20419db6b8c1a36b3fa63ad47b525de2e1c4dd84a92ce5c0e25c35cb379e78f5",
+      "bytes": 65552,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "240p Test Suite.nes",
+          "path": "240p Test Suite.nes",
+          "bytes": 65552,
+          "sha256": "20419db6b8c1a36b3fa63ad47b525de2e1c4dd84a92ce5c0e25c35cb379e78f5"
+        }
+      ],
+      "launch": "240p Test Suite.nes"
+    },
+    {
+      "id": "nes-alter-ego-333b21de",
+      "title": "Alter Ego",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Alter%20Ego.nes",
+      "sha256": "f96c68d233a62b0bc1bc51fb96a6a82f34b04ecd805e8597a6043a8a102a865c",
+      "bytes": 40976,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Alter Ego.nes",
+          "path": "Alter Ego.nes",
+          "bytes": 40976,
+          "sha256": "f96c68d233a62b0bc1bc51fb96a6a82f34b04ecd805e8597a6043a8a102a865c"
+        }
+      ],
+      "launch": "Alter Ego.nes"
+    },
+    {
+      "id": "nes-bobl-v1-1-29527901",
+      "title": "Bobl (v1.1)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Bobl%20%28v1.1%29.nes",
+      "sha256": "446dc9203b26d342b44504fadd9394709ea02d2a840f7a3490e95c6ff81c6e76",
+      "bytes": 65552,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Bobl (v1.1).nes",
+          "path": "Bobl (v1.1).nes",
+          "bytes": 65552,
+          "sha256": "446dc9203b26d342b44504fadd9394709ea02d2a840f7a3490e95c6ff81c6e76"
+        }
+      ],
+      "launch": "Bobl (v1.1).nes"
+    },
+    {
+      "id": "nes-curse-of-the-shadow-prototype-f9e7c2d5",
+      "title": "Curse of the Shadow (Prototype)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Curse%20of%20the%20Shadow%20%28Prototype%29.nes",
+      "sha256": "bebef2f6bfa8243041edc918cdd1bd988113802f80276003092e771194c60901",
+      "bytes": 524304,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Curse of the Shadow (Prototype).nes",
+          "path": "Curse of the Shadow (Prototype).nes",
+          "bytes": 524304,
+          "sha256": "bebef2f6bfa8243041edc918cdd1bd988113802f80276003092e771194c60901"
+        }
+      ],
+      "launch": "Curse of the Shadow (Prototype).nes"
+    },
+    {
+      "id": "nes-forgotten-in-time-demo-42800009",
+      "title": "Forgotten In Time (Demo)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Forgotten%20In%20Time%20%28Demo%29.nes",
+      "sha256": "fdf91a1327c52aa8224bccd19e370e6c17b436d3520f5ee2f61864b5a5729423",
+      "bytes": 524304,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Forgotten In Time (Demo).nes",
+          "path": "Forgotten In Time (Demo).nes",
+          "bytes": 524304,
+          "sha256": "fdf91a1327c52aa8224bccd19e370e6c17b436d3520f5ee2f61864b5a5729423"
+        }
+      ],
+      "launch": "Forgotten In Time (Demo).nes"
+    },
+    {
+      "id": "nes-ntsc-chroma-luma-crosstalk-test-04ff4134",
+      "title": "NTSC Chroma Luma Crosstalk Test",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/NTSC%20Chroma%20Luma%20Crosstalk%20Test.nes",
+      "sha256": "ef6f28af4f9f893f696be477540373d912cc1b873146ba90273d099988d8e0cc",
+      "bytes": 24592,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "NTSC Chroma Luma Crosstalk Test.nes",
+          "path": "NTSC Chroma Luma Crosstalk Test.nes",
+          "bytes": 24592,
+          "sha256": "ef6f28af4f9f893f696be477540373d912cc1b873146ba90273d099988d8e0cc"
+        }
+      ],
+      "launch": "NTSC Chroma Luma Crosstalk Test.nes"
+    },
+    {
+      "id": "nes-nova-the-squirrel-4d26ca23",
+      "title": "Nova the Squirrel",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Nova%20the%20Squirrel.nes",
+      "sha256": "b7cf50596f2f7ec1a1b7f77e033c9a52f743bb15e9ef15ae0cb0cf6ce9609a98",
+      "bytes": 262160,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Nova the Squirrel.nes",
+          "path": "Nova the Squirrel.nes",
+          "bytes": 262160,
+          "sha256": "b7cf50596f2f7ec1a1b7f77e033c9a52f743bb15e9ef15ae0cb0cf6ce9609a98"
+        }
+      ],
+      "launch": "Nova the Squirrel.nes"
+    },
+    {
+      "id": "nes-odyssey-1156-demo-0bc518f7",
+      "title": "Odyssey 1156 demo",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Odyssey%201156%20demo.NES",
+      "sha256": "211aec6d4c9d0ecf0a92a3fd3c7c85515a42570af97331f1d511a1b298d66cd5",
+      "bytes": 524304,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Odyssey 1156 demo.NES",
+          "path": "Odyssey 1156 demo.NES",
+          "bytes": 524304,
+          "sha256": "211aec6d4c9d0ecf0a92a3fd3c7c85515a42570af97331f1d511a1b298d66cd5"
+        }
+      ],
+      "launch": "Odyssey 1156 demo.NES"
+    },
+    {
+      "id": "nes-super-bat-puncher-demo-085b0a92",
+      "title": "Super Bat Puncher (Demo)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Bat%20Puncher%20%28Demo%29.nes",
+      "sha256": "0ff4e19ed3ad6b62330688d0d8e8fb33bafef853f7c5c54214403839925a6955",
+      "bytes": 131088,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Super Bat Puncher (Demo).nes",
+          "path": "Super Bat Puncher (Demo).nes",
+          "bytes": 131088,
+          "sha256": "0ff4e19ed3ad6b62330688d0d8e8fb33bafef853f7c5c54214403839925a6955"
+        }
+      ],
+      "launch": "Super Bat Puncher (Demo).nes"
+    },
+    {
+      "id": "nes-super-tilt-bro-europe-d4b17f33",
+      "title": "Super Tilt Bro (Europe)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Tilt%20Bro%20%28Europe%29.nes",
+      "sha256": "a7469205ba73ec1db443a5b42fe6137aa242b6e0e1aea78b367117a69999185d",
+      "bytes": 524304,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Super Tilt Bro (Europe).nes",
+          "path": "Super Tilt Bro (Europe).nes",
+          "bytes": 524304,
+          "sha256": "a7469205ba73ec1db443a5b42fe6137aa242b6e0e1aea78b367117a69999185d"
+        }
+      ],
+      "launch": "Super Tilt Bro (Europe).nes"
+    },
+    {
+      "id": "nes-super-tilt-bro-usa-3d051acb",
+      "title": "Super Tilt Bro (USA)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Tilt%20Bro%20%28USA%29.nes",
+      "sha256": "cd5aa1cd306c07fdf22ace164070dc7a7afe72c561e34945c2a0f5eefb6d1c20",
+      "bytes": 40976,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Super Tilt Bro (USA).nes",
+          "path": "Super Tilt Bro (USA).nes",
+          "bytes": 40976,
+          "sha256": "cd5aa1cd306c07fdf22ace164070dc7a7afe72c561e34945c2a0f5eefb6d1c20"
+        }
+      ],
+      "launch": "Super Tilt Bro (USA).nes"
+    },
+    {
+      "id": "nes-teletime-homebrew-5df88f7e",
+      "title": "Teletime (Homebrew)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Teletime%20%28Homebrew%29.zip",
+      "sha256": "9d26ee6a81469cac66b836fd4db85294e78e87536088abc4a534e616cb071ff5",
+      "bytes": 23506,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Teletime (Homebrew).nes",
+          "path": "Teletime (Homebrew).nes",
+          "bytes": 40976,
+          "sha256": "ac324411526295e41825f7343acd2e10f965cd596ecaae1651c06bcdc47a244f"
+        }
+      ],
+      "launch": "Teletime (Homebrew).nes"
+    },
+    {
+      "id": "nes-thelassophobe-demo-7aab05d8",
+      "title": "Thelassophobe (Demo)",
+      "system": "nes",
+      "cores": [
+        "fceumm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Thelassophobe%20%28Demo%29.nes",
+      "sha256": "ef3a650db5588552fb86fe35157d07c428f4e1a8812a73ed0a975ff44deefa2d",
+      "bytes": 524304,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Thelassophobe (Demo).nes",
+          "path": "Thelassophobe (Demo).nes",
+          "bytes": 524304,
+          "sha256": "ef3a650db5588552fb86fe35157d07c428f4e1a8812a73ed0a975ff44deefa2d"
+        }
+      ],
+      "launch": "Thelassophobe (Demo).nes"
+    },
+    {
+      "id": "pokemini-touhou-bad-apple-b8f7d7ed",
+      "title": "Touhou - Bad Apple",
+      "system": "pokemini",
+      "cores": [
+        "pokemini"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Pokemon%20Mini/Touhou%20-%20Bad%20Apple.zip",
+      "sha256": "70398919a8bf0f4c01940fc0e6df96dde7066b6c7cb65ce40c0e8bd134605d18",
+      "bytes": 1195707,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Pokemon%20Mini/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Touhou - Bad Apple.min",
+          "path": "Touhou - Bad Apple.min",
+          "bytes": 2039523,
+          "sha256": "72fd0def6db54ea439be86aca884cb1fd1b83bcb1c53370743e5d88f2882d6a6"
+        }
+      ],
+      "launch": "Touhou - Bad Apple.min"
+    },
+    {
+      "id": "snes-keepingsnesalive-9bb91772",
+      "title": "KeepingSNESalive",
+      "system": "snes",
+      "cores": [
+        "snes9x"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/KeepingSNESalive.sfc",
+      "sha256": "0a04f9a2dfcf8b9781c260ed87755517c41de705161c666203c57a74e714ca93",
+      "bytes": 262144,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "KeepingSNESalive.sfc",
+          "path": "KeepingSNESalive.sfc",
+          "bytes": 262144,
+          "sha256": "0a04f9a2dfcf8b9781c260ed87755517c41de705161c666203c57a74e714ca93"
+        }
+      ],
+      "launch": "KeepingSNESalive.sfc"
+    },
+    {
+      "id": "snes-n-warp-daisakusen-europe-b70edd87",
+      "title": "N-Warp Daisakusen (Europe)",
+      "system": "snes",
+      "cores": [
+        "snes9x"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/N-Warp%20Daisakusen%20%28Europe%29.zip",
+      "sha256": "7dea4555a572904521f7b5c779903a83b7fe84a735f0989d98cb94c629c07407",
+      "bytes": 1232370,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "N-Warp Daisakusen (Europe).sfc",
+          "path": "N-Warp Daisakusen (Europe).sfc",
+          "bytes": 2097152,
+          "sha256": "ee928ab95b7075d7c50b4fb01af35a62da3920bdd19b7ffd08686dca9cd54c82"
+        }
+      ],
+      "launch": "N-Warp Daisakusen (Europe).sfc"
+    },
+    {
+      "id": "snes-super-boss-gaiden-japan-b8afe29f",
+      "title": "Super Boss Gaiden (Japan)",
+      "system": "snes",
+      "cores": [
+        "snes9x"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/Super%20Boss%20Gaiden%20%28Japan%29.zip",
+      "sha256": "de76d6543029255c0d2d9b88415b853b9aeec980699cd9dfd8cc0b1910d62967",
+      "bytes": 2780751,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "ROM-Version/Super Boss Gaiden (J) (V1.0).sfc",
+          "path": "ROM-Version/Super Boss Gaiden (J) (V1.0).sfc",
+          "bytes": 524288,
+          "sha256": "4cdb38a4309690fb60369fc865aade000e7e791b8f979612ae7fedc0c9127486"
+        }
+      ],
+      "launch": "ROM-Version/Super Boss Gaiden (J) (V1.0).sfc"
+    },
+    {
+      "id": "vb-ballface-ec93e22a",
+      "title": "Ballface",
+      "system": "vb",
+      "cores": [
+        "mednafen_vb"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/Ballface.vb",
+      "sha256": "07d4f82fe214716e28930588a926830861618338341dd3c850cda2ce546d928c",
+      "bytes": 2097152,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Ballface.vb",
+          "path": "Ballface.vb",
+          "bytes": 2097152,
+          "sha256": "07d4f82fe214716e28930588a926830861618338341dd3c850cda2ce546d928c"
+        }
+      ],
+      "launch": "Ballface.vb"
+    },
+    {
+      "id": "vb-vb-racing-flashboy-version-pvbcc-fb173a24",
+      "title": "VB Racing (FlashBoy Version) (PVBCC)",
+      "system": "vb",
+      "cores": [
+        "mednafen_vb"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/VB%20Racing%20%28FlashBoy%20Version%29%20%28PVBCC%29.vb",
+      "sha256": "ae636aa744ff70de91c08017d7fd81471679ccfe21008e9854e135d6a5811c15",
+      "bytes": 524288,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "VB Racing (FlashBoy Version) (PVBCC).vb",
+          "path": "VB Racing (FlashBoy Version) (PVBCC).vb",
+          "bytes": 524288,
+          "sha256": "ae636aa744ff70de91c08017d7fd81471679ccfe21008e9854e135d6a5811c15"
+        }
+      ],
+      "launch": "VB Racing (FlashBoy Version) (PVBCC).vb"
+    },
+    {
+      "id": "ngp-gears-of-fate-47811270",
+      "title": "Gears of Fate",
+      "system": "ngp",
+      "cores": [
+        "mednafen_ngp"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/SNK%20-%20Neo%20Geo%20Pocket/Gears%20of%20Fate.zip",
+      "sha256": "3fc32ee151cfd241d7e2ee26aa7d6af26bcd3e91e1977bdb11591055605b8653",
+      "bytes": 897026,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/SNK%20-%20Neo%20Geo%20Pocket/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Gears of Fate.ngp",
+          "path": "Gears of Fate.ngp",
+          "bytes": 1917732,
+          "sha256": "2f51f310b8d9447ab368782322de82c69174a6737c0d960138fdcdba623b2817"
+        }
+      ],
+      "launch": "Gears of Fate.ngp"
+    },
+    {
+      "id": "dreamcast-240ptestsuite-dreamcast-latest-c52adc71",
+      "title": "240pTestSuite-Dreamcast-latest",
+      "system": "dreamcast",
+      "cores": [
+        "flycast"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/240pTestSuite-Dreamcast-latest.zip",
+      "sha256": "265b86eff5a9fe5e134fd81801695d4c3e9c8eb1a79b7d618a1bbba5aa05f23e",
+      "bytes": 1437681,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "240pSuite.cdi",
+          "path": "240pSuite.cdi",
+          "bytes": 3766544,
+          "sha256": "5a414b840a0ba9fe6c2152c4ee9a1eb6e9712d0eaa29768c6eaf35ac96867a6d"
+        }
+      ],
+      "launch": "240pSuite.cdi"
+    },
+    {
+      "id": "dreamcast-controllertest-dj-845b1441",
+      "title": "ControllerTest-DJ",
+      "system": "dreamcast",
+      "cores": [
+        "flycast"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/ControllerTest-DJ.cdi",
+      "sha256": "34f350186e9940f7f7150fe46afc690852658fd55ce0a08c6d6d7c50048cb793",
+      "bytes": 1929936,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "ControllerTest-DJ.cdi",
+          "path": "ControllerTest-DJ.cdi",
+          "bytes": 1929936,
+          "sha256": "34f350186e9940f7f7150fe46afc690852658fd55ce0a08c6d6d7c50048cb793"
+        }
+      ],
+      "launch": "ControllerTest-DJ.cdi"
+    },
+    {
+      "id": "dreamcast-volgarr-the-viking-bbaeeef7",
+      "title": "Volgarr the Viking",
+      "system": "dreamcast",
+      "cores": [
+        "flycast"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/Volgarr%20the%20Viking.zip",
+      "sha256": "a7771573d85204ecd6b556a09c660d0c43685498075d46dda03adad38ee3c1f6",
+      "bytes": 38438801,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Volgarr the Viking.cdi",
+          "path": "Volgarr the Viking.cdi",
+          "bytes": 41511609,
+          "sha256": "ec0193df93b7e47ebc08a1975c5253c614f359bb1e864d7d6dac790d01e56f56"
+        }
+      ],
+      "launch": "Volgarr the Viking.cdi"
+    },
+    {
+      "id": "megadrive-buttontest-44f37a36",
+      "title": "ButtonTest",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Game%20Gear/ButtonTest.zip",
+      "sha256": "75afa4c778c0f3a5f4e4630f540d9a51ce8fdac1e4794f0ef50ca94f2c280e91",
+      "bytes": 4803,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Game%20Gear/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "ButtonTest.gg",
+          "path": "ButtonTest.gg",
+          "bytes": 32768,
+          "sha256": "9100cbee5b84692be02a8ec2e039349c46fa691ea972c5e4040227d67e4f38ca"
+        }
+      ],
+      "launch": "ButtonTest.gg"
+    },
+    {
+      "id": "megadrive-genesis-6-button-controller-test-by-charles-m-86471be4",
+      "title": "Genesis 6 Button Controller Test by Charles MacDonald (PD)",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Master%20System%20-%20Mark%20III/Genesis%206%20Button%20Controller%20Test%20by%20Charles%20MacDonald%20%28PD%29.sms",
+      "sha256": "94508b8479cad43810bfe15fe3390c720dfb8eea3a0a911957ffb2393ecdc98e",
+      "bytes": 32768,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Master%20System%20-%20Mark%20III/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Genesis 6 Button Controller Test by Charles MacDonald (PD).sms",
+          "path": "Genesis 6 Button Controller Test by Charles MacDonald (PD).sms",
+          "bytes": 32768,
+          "sha256": "94508b8479cad43810bfe15fe3390c720dfb8eea3a0a911957ffb2393ecdc98e"
+        }
+      ],
+      "launch": "Genesis 6 Button Controller Test by Charles MacDonald (PD).sms"
+    },
+    {
+      "id": "megadrive-240ptestsuite-md-genesis-latest-cfa3f234",
+      "title": "240pTestSuite-MD Genesis-latest",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/240pTestSuite-MD_Genesis-latest.zip",
+      "sha256": "62be67a5207aecd4272363d5d995d12d5485c0d0d2708b10b4a0c505bd513702",
+      "bytes": 95473,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "240pSuite-1.22.bin",
+          "path": "240pSuite-1.22.bin",
+          "bytes": 262144,
+          "sha256": "0d89867cfc58ab61b21b40cb8d517ef25ce2b131970ddbbffca1b075cb6374ea"
+        }
+      ],
+      "launch": "240pSuite-1.22.bin"
+    },
+    {
+      "id": "megadrive-cave-story-v0-7-0-b638d5ee",
+      "title": "Cave Story (v0.7.0)",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Cave%20Story%20%28v0.7.0%29.zip",
+      "sha256": "0570c4de3b1439b99bba05a51b566262e8872d22b2ed5807d7027d64020b9362",
+      "bytes": 1423817,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Cave Story (v0.7.0).md",
+          "path": "Cave Story (v0.7.0).md",
+          "bytes": 4194304,
+          "sha256": "8a4b2bd8195c130a9b22a9a1ca81389f94c7d89cb32f4514d9d79a83ff45b9c8"
+        }
+      ],
+      "launch": "Cave Story (v0.7.0).md"
+    },
+    {
+      "id": "megadrive-downforce-usa-demo-d3e80e49",
+      "title": "Downforce (USA) (Demo)",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Downforce%20%28USA%29%20%28Demo%29.zip",
+      "sha256": "c2e0593a1e081cf77466049efbab6662701453184ce4205a5e900df72741648b",
+      "bytes": 147930,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Downforce (USA) (Demo).bin",
+          "path": "Downforce (USA) (Demo).bin",
+          "bytes": 917504,
+          "sha256": "326c43ce5b525a93529e4a647dae1cc24194075a312ced7575e7b3eb0f44b4fa"
+        }
+      ],
+      "launch": "Downforce (USA) (Demo).bin"
+    },
+    {
+      "id": "megadrive-foxland-demo-b665ee50",
+      "title": "FoxLand Demo",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/FoxLand_Demo.bin",
+      "sha256": "a22f3ebdca9dac99c0f545bb70a56907ee23b322fe2c425458f6b2b693d5ae5b",
+      "bytes": 1048576,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "FoxLand_Demo.bin",
+          "path": "FoxLand_Demo.bin",
+          "bytes": 1048576,
+          "sha256": "a22f3ebdca9dac99c0f545bb70a56907ee23b322fe2c425458f6b2b693d5ae5b"
+        }
+      ],
+      "launch": "FoxLand_Demo.bin"
+    },
+    {
+      "id": "megadrive-polygame-smd-controller-test-2-0-eff764f7",
+      "title": "POLYGAMe SMD controller test 2.0",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/POLYGAMe_SMD_controller_test%202.0.md",
+      "sha256": "633af81b018258f9f576f94ba8e52c3abf4005c9c001ee99b48c055245e4a455",
+      "bytes": 131072,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "POLYGAMe_SMD_controller_test 2.0.md",
+          "path": "POLYGAMe_SMD_controller_test 2.0.md",
+          "bytes": 131072,
+          "sha256": "633af81b018258f9f576f94ba8e52c3abf4005c9c001ee99b48c055245e4a455"
+        }
+      ],
+      "launch": "POLYGAMe_SMD_controller_test 2.0.md"
+    },
+    {
+      "id": "megadrive-thunder-paw-demo-0fdb5b8b",
+      "title": "Thunder Paw Demo",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Thunder%20Paw%20Demo.bin",
+      "sha256": "583028315a33799c4d4ffb2f6e6fab20e0e7a3d6e0e8fb5f0fbfe36c21c0f9b0",
+      "bytes": 917504,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Thunder Paw Demo.bin",
+          "path": "Thunder Paw Demo.bin",
+          "bytes": 917504,
+          "sha256": "583028315a33799c4d4ffb2f6e6fab20e0e7a3d6e0e8fb5f0fbfe36c21c0f9b0"
+        }
+      ],
+      "launch": "Thunder Paw Demo.bin"
+    },
+    {
+      "id": "megadrive-glufpd-cd9c7c15",
+      "title": "glufPD",
+      "system": "megadrive",
+      "cores": [
+        "genesis_plus_gx"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/glufPD.bin",
+      "sha256": "00e4b6b034dffd93732629146427a74a44df0bb7cae7de7d9c8e80360a4d12aa",
+      "bytes": 1048576,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "glufPD.bin",
+          "path": "glufPD.bin",
+          "bytes": 1048576,
+          "sha256": "00e4b6b034dffd93732629146427a74a44df0bb7cae7de7d9c8e80360a4d12aa"
+        }
+      ],
+      "launch": "glufPD.bin"
+    },
+    {
+      "id": "saturn-demo-b7099623",
+      "title": "demo",
+      "system": "saturn",
+      "cores": [
+        "mednafen_saturn"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Saturn/demo.zip",
+      "sha256": "db2029ad03fd737042e61f0b157e590d522ba299f05e60b6454ddb7c017f4350",
+      "bytes": 357515,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Saturn/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "game.bin",
+          "path": "game.bin",
+          "bytes": 140800,
+          "sha256": "8a6956de92f4bcbad1645e924ed740af9a82dcabd08e8c8bf5aaf37423ae3ff4"
+        },
+        {
+          "member": "game.cue",
+          "path": "game.cue",
+          "bytes": 182,
+          "sha256": "62a68e4a1879001b873dc5d904c161850e4ef06067d575a4bbc73da605fbc995"
+        },
+        {
+          "member": "game.elf",
+          "path": "game.elf",
+          "bytes": 466033,
+          "sha256": "9dcf963bcc3fbb4beb19de900f19c02777c3a8a0e320c620f427992e013d8f30"
+        },
+        {
+          "member": "game.iso",
+          "path": "game.iso",
+          "bytes": 843776,
+          "sha256": "386cab87f6d383c4e7e945b22933926160cc5fbdf1a1b0fb8543f1e7f90468d4"
+        }
+      ],
+      "launch": "game.cue"
+    },
+    {
+      "id": "psx-240ptestsuiteps1-emu-35a346ee",
+      "title": "240pTestSuitePS1-EMU",
+      "system": "psx",
+      "cores": [
+        "pcsx_rearmed"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation/240pTestSuitePS1-EMU.zip",
+      "sha256": "63f64dcd61bd35d277f9164d17563afc2de8e1adcd316a8e0a45ea753bfbf542",
+      "bytes": 210975,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "240pTestSuitePS1-EMU.cue",
+          "path": "240pTestSuitePS1-EMU.cue",
+          "bytes": 81,
+          "sha256": "4fc2cc3fb6e08f3a432aef26442bd5fbe95566a66901bfdeeb3d21b8b600e824"
+        },
+        {
+          "member": "240pTestSuitePS1-EMU.bin",
+          "path": "240pTestSuitePS1-EMU.bin",
+          "bytes": 865536,
+          "sha256": "e98523387675b800adf88ca27bca437cee6d56a4ec294e05d8c586f659b54d06"
+        }
+      ],
+      "launch": "240pTestSuitePS1-EMU.cue"
+    },
+    {
+      "id": "tic80-8-bit-panda-1bee3f57",
+      "title": "8 Bit Panda",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/8%20Bit%20Panda.zip",
+      "sha256": "be9cc25497d04f188e270dcb6c9e1de44b9f53af94fdfd188f562a69c668ce3d",
+      "bytes": 32606,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "8 Bit Panda.tic",
+          "path": "8 Bit Panda.tic",
+          "bytes": 132361,
+          "sha256": "e0d94db2984675ed3669267db2e57b9d602a0a56a9d24fc1e9d9d6009aaeef53"
+        }
+      ],
+      "launch": "8 Bit Panda.tic"
+    },
+    {
+      "id": "tic80-candy-rain-5e74856b",
+      "title": "Candy Rain",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Candy%20Rain.tic",
+      "sha256": "4d0a50b479c484f69c88eea76867796654a82442762c544c45f1701936f4c32a",
+      "bytes": 21716,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Candy Rain.tic",
+          "path": "Candy Rain.tic",
+          "bytes": 21716,
+          "sha256": "4d0a50b479c484f69c88eea76867796654a82442762c544c45f1701936f4c32a"
+        }
+      ],
+      "launch": "Candy Rain.tic"
+    },
+    {
+      "id": "tic80-dangerous-dave-79975b99",
+      "title": "Dangerous Dave",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Dangerous%20Dave.tic",
+      "sha256": "e618faead130a353182d43f3589b112bf4fee808ccc1056f010f83aa1780b8a9",
+      "bytes": 93742,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Dangerous Dave.tic",
+          "path": "Dangerous Dave.tic",
+          "bytes": 93742,
+          "sha256": "e618faead130a353182d43f3589b112bf4fee808ccc1056f010f83aa1780b8a9"
+        }
+      ],
+      "launch": "Dangerous Dave.tic"
+    },
+    {
+      "id": "tic80-doors-of-doom-c649d77b",
+      "title": "Doors of Doom",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Doors%20of%20Doom.tic",
+      "sha256": "63095f09131f52619ad08b89e5c68f213b384efac40c36a4aab867a3fd3a5004",
+      "bytes": 86284,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Doors of Doom.tic",
+          "path": "Doors of Doom.tic",
+          "bytes": 86284,
+          "sha256": "63095f09131f52619ad08b89e5c68f213b384efac40c36a4aab867a3fd3a5004"
+        }
+      ],
+      "launch": "Doors of Doom.tic"
+    },
+    {
+      "id": "tic80-oseo-060c801e",
+      "title": "Oseo",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Oseo.tic",
+      "sha256": "af07aed84fe6273485f79cd3ad5925d219373e83d19c6f4a3e89c73818ed63b4",
+      "bytes": 17745,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Oseo.tic",
+          "path": "Oseo.tic",
+          "bytes": 17745,
+          "sha256": "af07aed84fe6273485f79cd3ad5925d219373e83d19c6f4a3e89c73818ed63b4"
+        }
+      ],
+      "launch": "Oseo.tic"
+    },
+    {
+      "id": "tic80-secret-agents-4fd1d322",
+      "title": "Secret Agents",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Secret%20Agents.tic",
+      "sha256": "66965b0b9f07761f1a17025cd310fd6e6ad0fed25bb86d6ddcc42a259e36295b",
+      "bytes": 93733,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Secret Agents.tic",
+          "path": "Secret Agents.tic",
+          "bytes": 93733,
+          "sha256": "66965b0b9f07761f1a17025cd310fd6e6ad0fed25bb86d6ddcc42a259e36295b"
+        }
+      ],
+      "launch": "Secret Agents.tic"
+    },
+    {
+      "id": "tic80-shadow-over-the-twelve-lands-5f5cc39f",
+      "title": "Shadow Over the Twelve Lands",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Shadow%20Over%20the%20Twelve%20Lands.zip",
+      "sha256": "72154aaf6e3154745d491560410f03ef9fec7593ec76689a31d89afd4ee40a0b",
+      "bytes": 95901,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Shadow Over the Twelve Lands.tic",
+          "path": "Shadow Over the Twelve Lands.tic",
+          "bytes": 328826,
+          "sha256": "bf072866b68962e517e367d2815d5bf25f1d181cc4d485076e390c37aec52280"
+        }
+      ],
+      "launch": "Shadow Over the Twelve Lands.tic"
+    },
+    {
+      "id": "tic80-stele-58a8e5ca",
+      "title": "Stele",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Stele.zip",
+      "sha256": "15c7a4578a6057d67e03677f48e47ac0710d8531012d8f603b666d3fca464f9a",
+      "bytes": 12521,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Stele.tic",
+          "path": "Stele.tic",
+          "bytes": 79281,
+          "sha256": "36d55e45b5febc3b7902607368befdf5289ce2a801afb14ae212838d942817f3"
+        }
+      ],
+      "launch": "Stele.tic"
+    },
+    {
+      "id": "tic80-touhou-bad-apple-55f48e7f",
+      "title": "Touhou - Bad Apple",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Touhou%20-%20Bad%20Apple.tic",
+      "sha256": "3c418813db791f50e5680eb13524456b5fe0d771e7f4b026c78680b52b298bf4",
+      "bytes": 237417,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Touhou - Bad Apple.tic",
+          "path": "Touhou - Bad Apple.tic",
+          "bytes": 237417,
+          "sha256": "3c418813db791f50e5680eb13524456b5fe0d771e7f4b026c78680b52b298bf4"
+        }
+      ],
+      "launch": "Touhou - Bad Apple.tic"
+    },
+    {
+      "id": "tic80-turns-of-war-3a2b41a5",
+      "title": "Turns of War",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Turns%20of%20War.tic",
+      "sha256": "6748df7abeeaa120dcae969cdc0bd224df65f005a0c65bf8ea82ff28376ea45e",
+      "bytes": 73936,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Turns of War.tic",
+          "path": "Turns of War.tic",
+          "bytes": 73936,
+          "sha256": "6748df7abeeaa120dcae969cdc0bd224df65f005a0c65bf8ea82ff28376ea45e"
+        }
+      ],
+      "launch": "Turns of War.tic"
+    },
+    {
+      "id": "tic80-warm-wheels-35cb3750",
+      "title": "Warm Wheels",
+      "system": "tic80",
+      "cores": [
+        "tic80"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Warm%20Wheels.tic",
+      "sha256": "2bd7734403bceb3bfe428e86112030085a5bc597cbb0e8fd50fa954c5cad5af2",
+      "bytes": 74508,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/TIC-80/",
+      "archive": "raw",
+      "files": [
+        {
+          "member": "Warm Wheels.tic",
+          "path": "Warm Wheels.tic",
+          "bytes": 74508,
+          "sha256": "2bd7734403bceb3bfe428e86112030085a5bc597cbb0e8fd50fa954c5cad5af2"
+        }
+      ],
+      "launch": "Warm Wheels.tic"
+    },
+    {
+      "id": "wasm4-2048-aed83fb5",
+      "title": "2048",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/2048.zip",
+      "sha256": "51b570743a298a433a4813bcd3a08898b2c8521e9a5c1bbc45cd9bc7c430b73a",
+      "bytes": 6251,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "2048.wasm",
+          "path": "2048.wasm",
+          "bytes": 12469,
+          "sha256": "c59e801eaeaad99cee8fd6fcf29cffaf18d31336455006422c40869aec891e1b"
+        }
+      ],
+      "launch": "2048.wasm"
+    },
+    {
+      "id": "wasm4-antcopter-8d1640a8",
+      "title": "Antcopter",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Antcopter.zip",
+      "sha256": "d171939afadd07633669864260eee81da04ee29927684cd0937deb89d69dade3",
+      "bytes": 17600,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Antcopter.wasm",
+          "path": "Antcopter.wasm",
+          "bytes": 33454,
+          "sha256": "4fdeca5d5ddef386532f937e5a0cec82e7ce9532aa7e4f75cd6bded4aee585aa"
+        }
+      ],
+      "launch": "Antcopter.wasm"
+    },
+    {
+      "id": "wasm4-assemblio-38c6cdf7",
+      "title": "Assemblio",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Assemblio.zip",
+      "sha256": "9d6eeb66cfc268be10d1ee1457a2a7d42ba5fdf3b7192df4ccc492ebc5e08f4a",
+      "bytes": 14870,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Assemblio.wasm",
+          "path": "Assemblio.wasm",
+          "bytes": 32837,
+          "sha256": "47a59b0e414d4e225c50aac021855e23a2fa34db3f188a089021e07bb18114ed"
+        }
+      ],
+      "launch": "Assemblio.wasm"
+    },
+    {
+      "id": "wasm4-big-space-iron-6cc07c3f",
+      "title": "Big Space Iron",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Big%20Space%20Iron.zip",
+      "sha256": "e771851b94cab0726e6332dd80a14cab4f0ff333074c084e9fa34d781125a26d",
+      "bytes": 11642,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Big Space Iron.wasm",
+          "path": "Big Space Iron.wasm",
+          "bytes": 46377,
+          "sha256": "b21aead07538009301da1f2694000cfa57de8803e94c3c067328922db6b331e8"
+        }
+      ],
+      "launch": "Big Space Iron.wasm"
+    },
+    {
+      "id": "wasm4-dodgeball-1eeb876a",
+      "title": "Dodgeball",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Dodgeball.zip",
+      "sha256": "c0c00bd78d2758e82ab1b9b149f8b352cf184eacaf3c774b245493e788413a00",
+      "bytes": 12612,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Dodgeball.wasm",
+          "path": "Dodgeball.wasm",
+          "bytes": 24622,
+          "sha256": "24c3b743659495d2fbc3dd2bfc2339fe12c20b9ad6374199b509b86c7d2b6482"
+        }
+      ],
+      "launch": "Dodgeball.wasm"
+    },
+    {
+      "id": "wasm4-don-t-smash-into-obstacles-2605b891",
+      "title": "Don't Smash Into Obstacles",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Don%27t%20Smash%20Into%20Obstacles.zip",
+      "sha256": "1f84712ba4cc134e32d47bde0dcecf36d9ccb5ac56f3d78bb59b2b527ad8ce1f",
+      "bytes": 2405,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Don't Smash Into Obstacles.wasm",
+          "path": "Don't Smash Into Obstacles.wasm",
+          "bytes": 3504,
+          "sha256": "a1081dc67eebe79c87631fbc2db847bc1a3bf7295a91176ba993cac8227f24ce"
+        }
+      ],
+      "launch": "Don't Smash Into Obstacles.wasm"
+    },
+    {
+      "id": "wasm4-endless-runner-6b6a82b8",
+      "title": "Endless Runner",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Endless%20Runner.zip",
+      "sha256": "9c2fa7a3acd733314a657e94b6c17b17e87c7dc6a4edce987066daea40f47e4e",
+      "bytes": 1909,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Endless Runner.wasm",
+          "path": "Endless Runner.wasm",
+          "bytes": 3621,
+          "sha256": "134e05edcbdffcdf5f1c7931af5a64fb1db7d88322e69946f43911ea76909289"
+        }
+      ],
+      "launch": "Endless Runner.wasm"
+    },
+    {
+      "id": "wasm4-explore-the-grotto-b8810871",
+      "title": "Explore the Grotto",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Explore%20the%20Grotto.zip",
+      "sha256": "60ba681bdb6fb65941917c47331d8977463c68e044aa625e7ddcad1001fa123d",
+      "bytes": 23663,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Explore the Grotto.wasm",
+          "path": "Explore the Grotto.wasm",
+          "bytes": 52683,
+          "sha256": "1b9a8dcdce21011bc521e39acd9341caf269e7b320ff56237a3c98f715b55a03"
+        }
+      ],
+      "launch": "Explore the Grotto.wasm"
+    },
+    {
+      "id": "wasm4-fool-s-paradise-5f77a811",
+      "title": "Fool's Paradise",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Fool%27s%20Paradise.zip",
+      "sha256": "b34bc5232492b24dc449717ffdb6f5833a8cd9007947f2842c280a9ef037d17e",
+      "bytes": 16989,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Fool's Paradise.wasm",
+          "path": "Fool's Paradise.wasm",
+          "bytes": 38516,
+          "sha256": "df114c3e5b16cdf5fa0d60b34b71cda5674e37fc7d0963fb3b80f9ee97344502"
+        }
+      ],
+      "launch": "Fool's Paradise.wasm"
+    },
+    {
+      "id": "wasm4-future-avoid-b8d64d60",
+      "title": "Future Avoid",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Future%20Avoid.zip",
+      "sha256": "56041331f774f09b7c64c22ac71a2dfb3906d6c7fce3297bd6ba26575a5ed797",
+      "bytes": 22928,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Future Avoid.wasm",
+          "path": "Future Avoid.wasm",
+          "bytes": 51637,
+          "sha256": "7dc676c3f468d5e10364beb1fac7f84f047c4a637906ddf9dafe0068ce65ec8b"
+        }
+      ],
+      "launch": "Future Avoid.wasm"
+    },
+    {
+      "id": "wasm4-game-of-life-e1613a67",
+      "title": "Game of Life",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Game%20of%20Life.zip",
+      "sha256": "0bd048113abd57ddec2120e05c14ca8e1ddaf8f52292520b0d926c86c7055714",
+      "bytes": 2066,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Game of Life.wasm",
+          "path": "Game of Life.wasm",
+          "bytes": 3661,
+          "sha256": "227f77406218c6f707cfdc2cf0cc0322fc990216cbf129cfead9e7b15f66c9fe"
+        }
+      ],
+      "launch": "Game of Life.wasm"
+    },
+    {
+      "id": "wasm4-hammer-joe-e5e586e0",
+      "title": "HAMMER JOE",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/HAMMER%20JOE.zip",
+      "sha256": "80ceaf095d4ea96c3c2afa8f03bc13c9db389dc75f500e1792e6789862f39a2e",
+      "bytes": 32913,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "HAMMER JOE.wasm",
+          "path": "HAMMER JOE.wasm",
+          "bytes": 64585,
+          "sha256": "80a23d6a7b530c3ec80ac19d9ea724d2e67c5bb75f65ccd39a5b35b052ada089"
+        }
+      ],
+      "launch": "HAMMER JOE.wasm"
+    },
+    {
+      "id": "wasm4-hills-in-the-moonlight-c08fabab",
+      "title": "Hills in the Moonlight",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Hills%20in%20the%20Moonlight.zip",
+      "sha256": "3e1753da1e00c3fe69992026160c16a0b9f77fd94a12f91ac4d7e4cff8a2b426",
+      "bytes": 11133,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Hills in the Moonlight.wasm",
+          "path": "Hills in the Moonlight.wasm",
+          "bytes": 24053,
+          "sha256": "9daf21a41f137a9b0818e03024ae88138b708ecc01f9fa80989742941e8b18df"
+        }
+      ],
+      "launch": "Hills in the Moonlight.wasm"
+    },
+    {
+      "id": "wasm4-image-carousel-68737772",
+      "title": "Image Carousel",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Image%20Carousel.zip",
+      "sha256": "54b6c1d6f91361eaad50eee401b89a79e487dd93b15e43f9381e2625177cd831",
+      "bytes": 58235,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Image Carousel.wasm",
+          "path": "Image Carousel.wasm",
+          "bytes": 63368,
+          "sha256": "805cad12b1d102ff4674e338e3122c12543b563ce033745ae63f479266803afb"
+        }
+      ],
+      "launch": "Image Carousel.wasm"
+    },
+    {
+      "id": "wasm4-lake-shooter-0503a564",
+      "title": "Lake Shooter",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lake%20Shooter.zip",
+      "sha256": "6293f27fbfcfbff88fc7cc958df97d0042f3c46fa6b90c73338bbbb827cbaa0b",
+      "bytes": 4946,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Lake Shooter.wasm",
+          "path": "Lake Shooter.wasm",
+          "bytes": 14078,
+          "sha256": "243c39a721f146f70729301c2ebfc1a56b5ac8e156e574142108ce5700bbbcdb"
+        }
+      ],
+      "launch": "Lake Shooter.wasm"
+    },
+    {
+      "id": "wasm4-lime-volleyball-c08183a8",
+      "title": "Lime Volleyball",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lime%20Volleyball.zip",
+      "sha256": "fbbc4d756933518940c644de2f7494ed0ccd8fdc4a3aec8eb88a5aead15bd9f2",
+      "bytes": 2430,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Lime Volleyball.wasm",
+          "path": "Lime Volleyball.wasm",
+          "bytes": 3811,
+          "sha256": "565f9f954e1e5f7a8bff2217ad5509c801ff87ff7f78377ec2cb8cd3a437d1a1"
+        }
+      ],
+      "launch": "Lime Volleyball.wasm"
+    },
+    {
+      "id": "wasm4-lingword-bcb41c97",
+      "title": "Lingword",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lingword.zip",
+      "sha256": "ad4dc1a8b21f671ec4082370fd0b23607e2caeecb06542a19d126327098e46fb",
+      "bytes": 18435,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Lingword.wasm",
+          "path": "Lingword.wasm",
+          "bytes": 40498,
+          "sha256": "9af5f341ad61b1859ba65f9e23a0cfb74c68ac348bb920b64a0c78446fb5adbd"
+        }
+      ],
+      "launch": "Lingword.wasm"
+    },
+    {
+      "id": "wasm4-lumber-night-766bb66d",
+      "title": "Lumber Night",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lumber%20Night.zip",
+      "sha256": "afab92682b239252bd0862851b59f36fb24e72abbf16759cbf36fcb976e51e62",
+      "bytes": 16359,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Lumber Night.wasm",
+          "path": "Lumber Night.wasm",
+          "bytes": 34483,
+          "sha256": "3033ad297d776b91bd81f2bbee6f19560962da78a243af0bfb277a16e736e030"
+        }
+      ],
+      "launch": "Lumber Night.wasm"
+    },
+    {
+      "id": "wasm4-miku-15-ce7a45ae",
+      "title": "MIKU-15",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/MIKU-15.zip",
+      "sha256": "df2b4ff29641693f353ff8fd08c12f1f999aa13f801144b719a7d9e46872f7f1",
+      "bytes": 17888,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "MIKU-15.wasm",
+          "path": "MIKU-15.wasm",
+          "bytes": 40478,
+          "sha256": "9345d84d18a99c70f1f275ec2816e155333cc1c3d1900b06e430903d51d037cb"
+        }
+      ],
+      "launch": "MIKU-15.wasm"
+    },
+    {
+      "id": "wasm4-match3-023083a2",
+      "title": "Match3",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Match3.zip",
+      "sha256": "a1707166c1689dcb01e7cb40351b8abcf26cb36f145cd68741459f15459cd131",
+      "bytes": 2240,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Match3.wasm",
+          "path": "Match3.wasm",
+          "bytes": 2578,
+          "sha256": "abfecc788aed1eb2475c2e4e2734e25563b5fdef3f89523307e27b327fa0ca8b"
+        }
+      ],
+      "launch": "Match3.wasm"
+    },
+    {
+      "id": "wasm4-maze-e389fb8e",
+      "title": "Maze",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Maze.zip",
+      "sha256": "7185f55bedec08b4ff3a3a885cb91171aff20007ac212f5ceb0a557f919657a1",
+      "bytes": 2599,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Maze.wasm",
+          "path": "Maze.wasm",
+          "bytes": 3735,
+          "sha256": "ad7059994fe8938030ffd013106ea57397181e2cc2264eea44578015c644d737"
+        }
+      ],
+      "launch": "Maze.wasm"
+    },
+    {
+      "id": "wasm4-meteoroids-3b728e27",
+      "title": "Meteoroids",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Meteoroids.zip",
+      "sha256": "0dd01aabe1044a55ea2d90821c1e475abb571d0976de35647b457f2439b41ce3",
+      "bytes": 8631,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Meteoroids.wasm",
+          "path": "Meteoroids.wasm",
+          "bytes": 18260,
+          "sha256": "d6c25374220eb603a9ef94421ee60e8502636a2a58a2d07c5c89696cfa982b94"
+        }
+      ],
+      "launch": "Meteoroids.wasm"
+    },
+    {
+      "id": "wasm4-micro-quest-73bc499b",
+      "title": "Micro Quest",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Micro%20Quest.zip",
+      "sha256": "df7548770afec38764e65f12d1ef32eaa5519b496e21bc61dde72af826ced383",
+      "bytes": 6638,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Micro Quest.wasm",
+          "path": "Micro Quest.wasm",
+          "bytes": 18392,
+          "sha256": "76dbc56a6feab47ab0ae9cdef419a9b1154909628929a78272fac31fda5afda8"
+        }
+      ],
+      "launch": "Micro Quest.wasm"
+    },
+    {
+      "id": "wasm4-mind-palace-6769cac6",
+      "title": "Mind Palace",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Mind%20Palace.zip",
+      "sha256": "28884d97481e29a4f52f7baeb7989dd94bce9fde4cf91a0c41a9dd061c1e5211",
+      "bytes": 14342,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Mind Palace.wasm",
+          "path": "Mind Palace.wasm",
+          "bytes": 29588,
+          "sha256": "20cc3476a27e91e81632232713fd5015ea2e856e91c043464fcaa6a486b5967f"
+        }
+      ],
+      "launch": "Mind Palace.wasm"
+    },
+    {
+      "id": "wasm4-minesweeper-6d5cd055",
+      "title": "Minesweeper",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Minesweeper.zip",
+      "sha256": "65818da6b7e81ff40971cd16d7226831c1b9b057a04a49229e705a7c2bedba70",
+      "bytes": 10042,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Minesweeper.wasm",
+          "path": "Minesweeper.wasm",
+          "bytes": 20125,
+          "sha256": "a048e08a7f35b4987c54bc6be26a2f2d6f31e980ac2acd958c74da838f93d7ab"
+        }
+      ],
+      "launch": "Minesweeper.wasm"
+    },
+    {
+      "id": "wasm4-mouse-demo-a961e33b",
+      "title": "Mouse Demo",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Mouse%20Demo.zip",
+      "sha256": "506c02ed869f90591cf34b982269a3f768497316ce35e15891cc7767f7e1b259",
+      "bytes": 1653,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Mouse Demo.wasm",
+          "path": "Mouse Demo.wasm",
+          "bytes": 1996,
+          "sha256": "d489535db8da096e88208f6dba5c90048cdadd23782e6f3a3327dda26ecda021"
+        }
+      ],
+      "launch": "Mouse Demo.wasm"
+    },
+    {
+      "id": "wasm4-nyan-cat-be164772",
+      "title": "Nyan Cat",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Nyan%20Cat.zip",
+      "sha256": "60bc09a465e067e33d724424d5320eb486bda340be3d6d28ce9a8bd27a57f799",
+      "bytes": 8367,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Nyan Cat.wasm",
+          "path": "Nyan Cat.wasm",
+          "bytes": 27199,
+          "sha256": "42befc2b97c26ab4e0c792824741547229c4e3973614dc05351159388c8dd069"
+        }
+      ],
+      "launch": "Nyan Cat.wasm"
+    },
+    {
+      "id": "wasm4-pid-controller-0d13272f",
+      "title": "PID Controller",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/PID%20Controller.zip",
+      "sha256": "69c58350059a785cb7142f6101d64c8e036215a45bf9f7bccffea0e8e27e507c",
+      "bytes": 7143,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "PID Controller.wasm",
+          "path": "PID Controller.wasm",
+          "bytes": 12194,
+          "sha256": "7101c5aa1012035b2b9efc87505f39f999e4a9d967d438bb6b6284e8dc36d672"
+        }
+      ],
+      "launch": "PID Controller.wasm"
+    },
+    {
+      "id": "wasm4-palette-previewer-4e2412b6",
+      "title": "Palette Previewer",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Palette%20Previewer.zip",
+      "sha256": "ff81ad4497d4b660b34164af873cba43fd79c3f6d9f64d0d19942fcbfb1a2c37",
+      "bytes": 5921,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Palette Previewer.wasm",
+          "path": "Palette Previewer.wasm",
+          "bytes": 22044,
+          "sha256": "9e83a3d54180998c12787c21c48e7067e99448b586ae42ca61228808db0dab38"
+        }
+      ],
+      "launch": "Palette Previewer.wasm"
+    },
+    {
+      "id": "wasm4-piano-4238d53e",
+      "title": "Piano",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Piano.zip",
+      "sha256": "f15565df111cafe48e8544509e6feae798480ab43a1a7a9ca894b65888dea94c",
+      "bytes": 4427,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Piano.wasm",
+          "path": "Piano.wasm",
+          "bytes": 12346,
+          "sha256": "fea8e102430e7730c89cf54836b1113f5c122cf0273c3083012c523e2e4319e7"
+        }
+      ],
+      "launch": "Piano.wasm"
+    },
+    {
+      "id": "wasm4-pl-tfarmer-96c2dc05",
+      "title": "Pl tfarmer",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pl_tfarmer.zip",
+      "sha256": "17b52a682dabc43d3a05d4398c2eb12be46d1dc8e2ac473ee456f38d04983a78",
+      "bytes": 27228,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Pl_tfarmer.wasm",
+          "path": "Pl_tfarmer.wasm",
+          "bytes": 55938,
+          "sha256": "044b64bfc9af77cdd05a3fa6e9f3d44f93528aa2701ee3185cf9c7e77c608c09"
+        }
+      ],
+      "launch": "Pl_tfarmer.wasm"
+    },
+    {
+      "id": "wasm4-plasma-cube-4f4be69a",
+      "title": "Plasma Cube",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Plasma%20Cube.zip",
+      "sha256": "03ab353560101dd3dcc6d52c335e675a71fdf2043fff306771927eef241c8d03",
+      "bytes": 3337,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Plasma Cube.wasm",
+          "path": "Plasma Cube.wasm",
+          "bytes": 5573,
+          "sha256": "b15a4cc80dacd759b85b471557a803216231a9b1cf0c4fae96e661127daaa0c9"
+        }
+      ],
+      "launch": "Plasma Cube.wasm"
+    },
+    {
+      "id": "wasm4-platformer-test-81e03d9a",
+      "title": "Platformer Test",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Platformer%20Test.zip",
+      "sha256": "563f29c193bdce97e4781399c51d155280ce55088c3b584878ea5151d4179946",
+      "bytes": 1099,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Platformer Test.wasm",
+          "path": "Platformer Test.wasm",
+          "bytes": 1145,
+          "sha256": "b948ad2eaeb26fd7a57c8020afc7359e83e41c8ce7c49e6fdd0d86b5663c3cb2"
+        }
+      ],
+      "launch": "Platformer Test.wasm"
+    },
+    {
+      "id": "wasm4-pocket-dust-01963056",
+      "title": "Pocket Dust",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pocket%20Dust.zip",
+      "sha256": "9d8606da0630440a63cc7a0a0e073e07fdc304d16bdfff8dedd17566c92b279d",
+      "bytes": 3377,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Pocket Dust.wasm",
+          "path": "Pocket Dust.wasm",
+          "bytes": 8417,
+          "sha256": "383d3f871f2586dde0aad31d096a4b0c67370dd5f46cc49e1cc2e8acbf70ca5c"
+        }
+      ],
+      "launch": "Pocket Dust.wasm"
+    },
+    {
+      "id": "wasm4-pong-0ecb5112",
+      "title": "Pong",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pong.zip",
+      "sha256": "7c6960a7b5ad71ca21f645e7a569068186563c30d53bc68ca2b5dc1c1e7d5463",
+      "bytes": 3669,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Pong.wasm",
+          "path": "Pong.wasm",
+          "bytes": 6818,
+          "sha256": "b79058895b708976449c4efd1b4a3e1af738478a99f401f597a00cbe7cab02cd"
+        }
+      ],
+      "launch": "Pong.wasm"
+    },
+    {
+      "id": "wasm4-presents-to-the-metal-bf56ca81",
+      "title": "Presents to the Metal",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Presents%20to%20the%20Metal.zip",
+      "sha256": "282134aeff20499f6a8bca13891833949b8a2da9ff123c30bf17f73a4ffd987f",
+      "bytes": 6282,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Presents to the Metal.wasm",
+          "path": "Presents to the Metal.wasm",
+          "bytes": 17411,
+          "sha256": "66675169ba42355e0e4e78003bf4ca11e58b35e8a7e08571657312dbe86db0db"
+        }
+      ],
+      "launch": "Presents to the Metal.wasm"
+    },
+    {
+      "id": "wasm4-projectron-c2546168",
+      "title": "Projectron",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Projectron.zip",
+      "sha256": "ff59cf98d1f33e4e507827486f457813019aabf7485ff05d93a92d4cfaf60516",
+      "bytes": 6448,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Projectron.wasm",
+          "path": "Projectron.wasm",
+          "bytes": 12501,
+          "sha256": "8efe70d2791837327bb026baa9a01f58c99d20fb33bca46c4896ce94806711a8"
+        }
+      ],
+      "launch": "Projectron.wasm"
+    },
+    {
+      "id": "wasm4-puyo-d187a6da",
+      "title": "Puyo",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Puyo.zip",
+      "sha256": "318314ae118942a49cbdc06b7105246458d534675c66b7c51351af03d8985c47",
+      "bytes": 4472,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Puyo.wasm",
+          "path": "Puyo.wasm",
+          "bytes": 14843,
+          "sha256": "b624979c31a9832f54192f24f2e606cc5ad2004e50c4acfaa1a7605076ac25e0"
+        }
+      ],
+      "launch": "Puyo.wasm"
+    },
+    {
+      "id": "wasm4-racer-87ff366c",
+      "title": "Racer",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Racer.zip",
+      "sha256": "f349becf0dc0d283e2e5558b5e46065cd1381d0d6035ee3ea93cae744356a54e",
+      "bytes": 15119,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Racer.wasm",
+          "path": "Racer.wasm",
+          "bytes": 39123,
+          "sha256": "730b26cb2b2faf6b8793174c2541293b1f8b3d26a45cd69877cb0943a35d9c46"
+        }
+      ],
+      "launch": "Racer.wasm"
+    },
+    {
+      "id": "wasm4-raw-assembly-test-54f87e3b",
+      "title": "Raw Assembly Test",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Raw%20Assembly%20Test.zip",
+      "sha256": "d7ce6002645e24f92c1f752bd031356d119266756ed096e050b0309a2a465584",
+      "bytes": 596,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Raw Assembly Test.wasm",
+          "path": "Raw Assembly Test.wasm",
+          "bytes": 268,
+          "sha256": "dd4561363afbbd98ddcf5bfbb6583286bc5d3116ceb045cdcb06c2171c1ecac9"
+        }
+      ],
+      "launch": "Raw Assembly Test.wasm"
+    },
+    {
+      "id": "wasm4-rolly-dango-1748b270",
+      "title": "Rolly Dango",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Rolly%20Dango.zip",
+      "sha256": "9229c256907f72c4cdaf82ef08b76ebd643a96ae0d981cf3ab33b5e69814cef6",
+      "bytes": 21875,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Rolly Dango.wasm",
+          "path": "Rolly Dango.wasm",
+          "bytes": 61394,
+          "sha256": "e6ec30935f3cc13b4dd21c97436fe3a022bf68450a9ca2b430cf7f44d7e2c681"
+        }
+      ],
+      "launch": "Rolly Dango.wasm"
+    },
+    {
+      "id": "wasm4-simple-rocket-2b5dff2f",
+      "title": "Simple Rocket",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Simple%20Rocket.zip",
+      "sha256": "780a28b2358e1437248f80ce38316781f944142edd39fb51e77711475bef772a",
+      "bytes": 2532,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Simple Rocket.wasm",
+          "path": "Simple Rocket.wasm",
+          "bytes": 5255,
+          "sha256": "9fc07134323c12d92573d4ff7936d09846575db848f3f8b2349a02bede8092c3"
+        }
+      ],
+      "launch": "Simple Rocket.wasm"
+    },
+    {
+      "id": "wasm4-skip-ahead-9e63d95e",
+      "title": "Skip Ahead",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Skip%20Ahead.zip",
+      "sha256": "0ae4eb2a57a23160c959dbf67084bdaf879e1062831c56593acabec3132f91eb",
+      "bytes": 737,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Skip Ahead.wasm",
+          "path": "Skip Ahead.wasm",
+          "bytes": 512,
+          "sha256": "b1488ceff8d80e1d0801c427690f819c48cdf0ebddc3793d65ce008910d1cf81"
+        }
+      ],
+      "launch": "Skip Ahead.wasm"
+    },
+    {
+      "id": "wasm4-smash-sugar-parallelepipeds-1ec11940",
+      "title": "Smash Sugar Parallelepipeds",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Smash%20Sugar%20Parallelepipeds.zip",
+      "sha256": "50b780747eb50a6fc269d7718a7a9014f92766126534cb91b381886f5b8a2110",
+      "bytes": 2898,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Smash Sugar Parallelepipeds.wasm",
+          "path": "Smash Sugar Parallelepipeds.wasm",
+          "bytes": 5771,
+          "sha256": "5b0f7672ad03f0d08e2f4379cbc3721e0ffc64c3179100b96bca39f34da08a34"
+        }
+      ],
+      "launch": "Smash Sugar Parallelepipeds.wasm"
+    },
+    {
+      "id": "wasm4-snake-ad99c8ac",
+      "title": "Snake",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Snake.zip",
+      "sha256": "f12146e9fca38d93dcfc96bc43cc15c260d2f253f1fcde6b820c1e9910bfdd74",
+      "bytes": 4831,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Snake.wasm",
+          "path": "Snake.wasm",
+          "bytes": 11394,
+          "sha256": "f99dcf9e76d3427020169d78c284f53c9e81d2e5d71c0a648da35fdfd2de9e64"
+        }
+      ],
+      "launch": "Snake.wasm"
+    },
+    {
+      "id": "wasm4-sokoban-eee44e3c",
+      "title": "Sokoban",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Sokoban.zip",
+      "sha256": "734886b6d0d505052f8d29b682cd84d204fd661e331efcc1ae1d56c248f902c5",
+      "bytes": 1995,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Sokoban.wasm",
+          "path": "Sokoban.wasm",
+          "bytes": 12370,
+          "sha256": "090c346dda166c5a92d9c6bd9fbd360f6fb2f4bfb088cd669bc2640b2a041948"
+        }
+      ],
+      "launch": "Sokoban.wasm"
+    },
+    {
+      "id": "wasm4-sound-demo-76a1fa9f",
+      "title": "Sound Demo",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Sound%20Demo.zip",
+      "sha256": "7989d5729c45ac3be9a31cbeb2dff7b77f3b567204f5a27ae7fbfadc092599e4",
+      "bytes": 1326,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Sound Demo.wasm",
+          "path": "Sound Demo.wasm",
+          "bytes": 1518,
+          "sha256": "cd6e1219f2c9a95b21984ffd78fe0933c76a2f89b4391e41f8d6549935ca09f9"
+        }
+      ],
+      "launch": "Sound Demo.wasm"
+    },
+    {
+      "id": "wasm4-space-delivery-c3ae7012",
+      "title": "Space Delivery",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Space%20Delivery.zip",
+      "sha256": "15086c03a9c79f8abe9733736480f7154947055af455c7a18bec11f09f0084c9",
+      "bytes": 5120,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Space Delivery.wasm",
+          "path": "Space Delivery.wasm",
+          "bytes": 11430,
+          "sha256": "c7cea35da7e629043cb1554370cf54dfeffb408854476b37bf57f1e78581f973"
+        }
+      ],
+      "launch": "Space Delivery.wasm"
+    },
+    {
+      "id": "wasm4-space-kommand-d5d2e197",
+      "title": "Space Kommand",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Space%20Kommand.zip",
+      "sha256": "1bfadababee3625b815d14716a7646450612265e8e48ff06b0da08480f498359",
+      "bytes": 15501,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Space Kommand.wasm",
+          "path": "Space Kommand.wasm",
+          "bytes": 31382,
+          "sha256": "d1e3691b6b18ff454ea2632537e553c4b6573bb7ec204ee25b520dc9354c07ca"
+        }
+      ],
+      "launch": "Space Kommand.wasm"
+    },
+    {
+      "id": "wasm4-spunky-0a3b060e",
+      "title": "Spunky",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Spunky.zip",
+      "sha256": "ec27c67a85aa4a4c44bf267b276031936be66e363f5bf34d1796870d076dd8c9",
+      "bytes": 7964,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Spunky.wasm",
+          "path": "Spunky.wasm",
+          "bytes": 39502,
+          "sha256": "e83bff832f021d9e127ba029220c0fcfe27d5b4cfaba88a1aed5a0094d14b53b"
+        }
+      ],
+      "launch": "Spunky.wasm"
+    },
+    {
+      "id": "wasm4-to-the-core-122f8a2a",
+      "title": "TO THE CORE",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/TO%20THE%20CORE.zip",
+      "sha256": "49632dc1215b9c78f2c90c2e52c23332e1889b83f81f4df36f2c0e44602944e9",
+      "bytes": 12035,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "TO THE CORE.wasm",
+          "path": "TO THE CORE.wasm",
+          "bytes": 22931,
+          "sha256": "90612738a31a1827585b97ed7060f0bca4a866b14760d6830e4348e7127326d1"
+        }
+      ],
+      "launch": "TO THE CORE.wasm"
+    },
+    {
+      "id": "wasm4-tail-gunner-3c0b0f9a",
+      "title": "Tail Gunner",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Tail%20Gunner.zip",
+      "sha256": "5d9b8a7fce9ae2aac474dae30af36411eb8a15bb196ac2fc4e93e727efdf9335",
+      "bytes": 28989,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Tail Gunner.wasm",
+          "path": "Tail Gunner.wasm",
+          "bytes": 54663,
+          "sha256": "5abd59938767b5f98a0fb27ed2da79a97f056a20e0d309992a2ff2f4af72c4dc"
+        }
+      ],
+      "launch": "Tail Gunner.wasm"
+    },
+    {
+      "id": "wasm4-the-legend-of-geml-awakening-bb1b3397",
+      "title": "The Legend of GEML  Awakening",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/The%20Legend%20of%20GEML_%20Awakening.zip",
+      "sha256": "8f19fa81afbf2b3f0dda59d49bb9905258e7075d8b5a3bb4e2ebf73e3c6bc1d5",
+      "bytes": 18221,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "The Legend of GEML_ Awakening.wasm",
+          "path": "The Legend of GEML_ Awakening.wasm",
+          "bytes": 46741,
+          "sha256": "68118f55526ff18a8417f4b8fc4c4c202db05fa2a60a98acfd41894af1bd21c9"
+        }
+      ],
+      "launch": "The Legend of GEML_ Awakening.wasm"
+    },
+    {
+      "id": "wasm4-tic-tac-toe-663e483d",
+      "title": "Tic Tac Toe",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Tic%20Tac%20Toe.zip",
+      "sha256": "9397dfbf6b2e64ede274eacc6cb96d56de1b56f142756be884e1b974ea14d67a",
+      "bytes": 5831,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Tic Tac Toe.wasm",
+          "path": "Tic Tac Toe.wasm",
+          "bytes": 13353,
+          "sha256": "99caf1e44523f77598e8384476aba234d35670c370eabea5e815d2680c13ac4f"
+        }
+      ],
+      "launch": "Tic Tac Toe.wasm"
+    },
+    {
+      "id": "wasm4-wloku-dbe0021f",
+      "title": "WLOKU",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/WLOKU.zip",
+      "sha256": "dcaa91dec7dcf19f4ddad110a9f92e7429a1d36dc2bc25ca28a8e9037f8acbff",
+      "bytes": 4253,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "WLOKU.wasm",
+          "path": "WLOKU.wasm",
+          "bytes": 7212,
+          "sha256": "edb95704516fccd9becd3ba73eab65ef66452fc0264a6af9ecefd3fdc3e4d288"
+        }
+      ],
+      "launch": "WLOKU.wasm"
+    },
+    {
+      "id": "wasm4-wasm-wars-8f6889d4",
+      "title": "Wasm Wars",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wasm%20Wars.zip",
+      "sha256": "d9d2a1ea66961f9e79a3d61dddd9c20e72d401eb5c25b9f6d1d973050d1890de",
+      "bytes": 6557,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Wasm Wars.wasm",
+          "path": "Wasm Wars.wasm",
+          "bytes": 14974,
+          "sha256": "aa88450ef73c4b900673c2368e9f06597ae000fdfb806030b86c9fb17263cab6"
+        }
+      ],
+      "launch": "Wasm Wars.wasm"
+    },
+    {
+      "id": "wasm4-watris-02bd958a",
+      "title": "Watris",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Watris.zip",
+      "sha256": "e9ddea3be6effc1ad607e9da443451bca39700d75af2c5f079132df3d1d03f09",
+      "bytes": 1849,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Watris.wasm",
+          "path": "Watris.wasm",
+          "bytes": 2591,
+          "sha256": "19359b28debb6ace1196fbae9c2716ec7f82eddf9674517e6c53f97875e1ff85"
+        }
+      ],
+      "launch": "Watris.wasm"
+    },
+    {
+      "id": "wasm4-wired-6409379d",
+      "title": "Wired",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wired.zip",
+      "sha256": "6716f166e666858752c5fb35245d8cee2c136bfffb7e6da07a3f055a9cc3f40e",
+      "bytes": 9960,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Wired.wasm",
+          "path": "Wired.wasm",
+          "bytes": 47285,
+          "sha256": "6fac32f67823faeb80eb6eac16fef3cde2c1bae246c931da596d6b6faf2f32e7"
+        }
+      ],
+      "launch": "Wired.wasm"
+    },
+    {
+      "id": "wasm4-wormhole-65020286",
+      "title": "Wormhole",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wormhole.zip",
+      "sha256": "3b9f88bf3b85f27276c8d776af0cc153bb8844a9b4b2e80076e49683e2e8c182",
+      "bytes": 12760,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Wormhole.wasm",
+          "path": "Wormhole.wasm",
+          "bytes": 29599,
+          "sha256": "63a73252c495dc4c96dd85abdb79debc1150a1df3bab76da85beaaafc19b296e"
+        }
+      ],
+      "launch": "Wormhole.wasm"
+    },
+    {
+      "id": "wasm4-wumpus-hunt-2b02e2d9",
+      "title": "Wumpus Hunt",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wumpus%20Hunt.zip",
+      "sha256": "5848749408e4046776af5d0d9c2e0531326dfd414b60121a63bd543c89573171",
+      "bytes": 11769,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Wumpus Hunt.wasm",
+          "path": "Wumpus Hunt.wasm",
+          "bytes": 20681,
+          "sha256": "71145a67391d9b56041a73310d958bb66d14b74a2e509569a1217c6fc062d102"
+        }
+      ],
+      "launch": "Wumpus Hunt.wasm"
+    },
+    {
+      "id": "wasm4-you-will-return-42d8a41c",
+      "title": "You Will Return",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/You%20Will%20Return.zip",
+      "sha256": "e512b933ce73cd90d670d460e08805c69007bfcd84be1d21c72d15a2fc22d60e",
+      "bytes": 23212,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "You Will Return.wasm",
+          "path": "You Will Return.wasm",
+          "bytes": 44030,
+          "sha256": "0aa3018468d0ab56bbfb0e03f0961076ab80b25e30261aa96d60ce81226f9092"
+        }
+      ],
+      "launch": "You Will Return.wasm"
+    },
+    {
+      "id": "wasm4-zxz-2e14962e",
+      "title": "ZxZ",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/ZxZ.zip",
+      "sha256": "eb10c032f9dcc334080e0642807216126a8f9af4f634ab82be146feeb6048237",
+      "bytes": 8273,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "ZxZ.wasm",
+          "path": "ZxZ.wasm",
+          "bytes": 18711,
+          "sha256": "e368da6c492fb3fb032b7ae3e9296c2f667a2d888267efddfc1d91925aadf2ed"
+        }
+      ],
+      "launch": "ZxZ.wasm"
+    },
+    {
+      "id": "wasm4-wasm4nia-26a842c9",
+      "title": "wasm4nia",
+      "system": "wasm4",
+      "cores": [
+        "wasm4"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/wasm4nia.zip",
+      "sha256": "ccf60ee771c4c64ad3f16b7ac726120c3778caefdaa92d5d28db7854f92c20c4",
+      "bytes": 14432,
+      "license": "Official Libretro content catalogue entry; original author terms apply. No commercial ownership or redistribution rights asserted.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/WASM-4/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "wasm4nia.wasm",
+          "path": "wasm4nia.wasm",
+          "bytes": 20728,
+          "sha256": "e555a662fdc6583fc0ce4cb5fd3454b05e2055c529e1fb0437cc12457222452a"
+        }
+      ],
+      "launch": "wasm4nia.wasm"
+    },
+    {
+      "id": "cannonball-data",
+      "title": "Cannonball engine resources (user ROMs required)",
+      "system": "cannonball",
+      "cores": [
+        "cannonball"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/Cannonball%20%28ROMs%20Required%29.zip",
+      "sha256": "8b7b1a563f887c03d1451ec207ad658e29a038d5fd834a0b331f56e5cfb8a622",
+      "bytes": 3741,
+      "license": "Core resources only; includes the upstream license and ROM list. OutRun ROMs are NOT included; supply your own authorized ROMs.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "cannonball/res/license.txt",
+          "path": "cannonball/res/license.txt",
+          "bytes": 1947,
+          "sha256": "ce6ab2bc1ef0c7ba97574e9e28fb8019ab11827ec5181f34f930a0dbfc60c432"
+        },
+        {
+          "member": "cannonball/res/tilemap.bin",
+          "path": "cannonball/res/tilemap.bin",
+          "bytes": 2804,
+          "sha256": "0c6a49015770266861e87f4562453deef0cb14a5cc917e1e18df6685ff584008"
+        },
+        {
+          "member": "cannonball/res/tilepatch.bin",
+          "path": "cannonball/res/tilepatch.bin",
+          "bytes": 1870,
+          "sha256": "211c5443b21a51b7952c16097b54ff531ed923f371fcb89abf09d4fada4225a8"
+        },
+        {
+          "member": "cannonball/roms.txt",
+          "path": "cannonball/roms.txt",
+          "bytes": 1385,
+          "sha256": "a26b63af18ac9de46ab712392f7bf33e65a9009465117a85019e2c07e7ea144c"
+        }
+      ]
+    },
+    {
+      "id": "scummvm-data",
+      "title": "ScummVM engine data (without optional soundfont)",
+      "system": "scummvm",
+      "cores": [
+        "scummvm"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/ScummVM.zip",
+      "sha256": "3dddfa37bd8872dece40ffac2be82e7cd2b5dc75605438807ad596cb5cbd8726",
+      "bytes": 80011584,
+      "license": "Libretro ScummVM support data. Optional third-party Roland SC-55 soundfont excluded pending license review.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "scummvm/extra/access.dat",
+          "path": "scummvm/extra/access.dat",
+          "bytes": 520352,
+          "sha256": "c108b691e81f8b9ac54feac3538ad7f26ab32b49777a34b47ee477aa464f0b30"
+        },
+        {
+          "member": "scummvm/extra/achievements.dat",
+          "path": "scummvm/extra/achievements.dat",
+          "bytes": 249239,
+          "sha256": "6f5394edee3a2ed9165d1ac0611a5e02aabe40e7ceca9e51926d01b23f157493"
+        },
+        {
+          "member": "scummvm/extra/bagel.dat",
+          "path": "scummvm/extra/bagel.dat",
+          "bytes": 20584,
+          "sha256": "cdab7aae2ef073f074bb4a1da691ad6895dd8de5c7a719a5d10d654abee8295c"
+        },
+        {
+          "member": "scummvm/extra/classicmacfonts.dat",
+          "path": "scummvm/extra/classicmacfonts.dat",
+          "bytes": 626103,
+          "sha256": "d33aa56fbbe119a1567a843df9bb759cb6589f236926b93a78dc033b2f4221d1"
+        },
+        {
+          "member": "scummvm/extra/cryo.dat",
+          "path": "scummvm/extra/cryo.dat",
+          "bytes": 12499,
+          "sha256": "71b5e3d68848e67ae3d17eb63ed168d2fce788d3e408b79f025107eab082aa43"
+        },
+        {
+          "member": "scummvm/extra/cryomni3d.dat",
+          "path": "scummvm/extra/cryomni3d.dat",
+          "bytes": 70416,
+          "sha256": "d9fe2368aa9d5ecb4d3ddf1868ea71c7bfeb64f15422156051c449558ba561ae"
+        },
+        {
+          "member": "scummvm/extra/darkseed.dat",
+          "path": "scummvm/extra/darkseed.dat",
+          "bytes": 37183,
+          "sha256": "e4462b43eb16bb5c687fbe21cf8a09943b9be1ddcda508ebf3de6bfff434dd0e"
+        },
+        {
+          "member": "scummvm/extra/drascula.dat",
+          "path": "scummvm/extra/drascula.dat",
+          "bytes": 259625,
+          "sha256": "6da45e0e6d8eb04f5f826836f0ddf85c7e41ed32c64c587cea985974b2f76975"
+        },
+        {
+          "member": "scummvm/extra/eem.dat",
+          "path": "scummvm/extra/eem.dat",
+          "bytes": 7654,
+          "sha256": "49635a3e3c359c727f99e294bb1de5ce9e0d1af8aaa5c47e3df966bb728ec985"
+        },
+        {
+          "member": "scummvm/extra/encoding.dat",
+          "path": "scummvm/extra/encoding.dat",
+          "bytes": 179670,
+          "sha256": "175689478e2acfe66a106e2df53c5707c49271183cfc7b5e65cd05c6b65c57f8"
+        },
+        {
+          "member": "scummvm/extra/fonts-cjk.dat",
+          "path": "scummvm/extra/fonts-cjk.dat",
+          "bytes": 38277312,
+          "sha256": "96900e574f5f7b100b63b538f74ac7c8a6ae0f56b5a2fc4131fb070a4d914a7e"
+        },
+        {
+          "member": "scummvm/extra/fonts-imgui.dat",
+          "path": "scummvm/extra/fonts-imgui.dat",
+          "bytes": 4000965,
+          "sha256": "f38eca5a71b33c267cfd909ddda2a859e0e5d4a70976e2cbba03cf9fcb0509d2"
+        },
+        {
+          "member": "scummvm/extra/fonts.dat",
+          "path": "scummvm/extra/fonts.dat",
+          "bytes": 6449829,
+          "sha256": "b25946aa6ff9c7bbef9d6e5a8fa7b33cf1230fbddfaa5262e19288387c493b95"
+        },
+        {
+          "member": "scummvm/extra/freescape.dat",
+          "path": "scummvm/extra/freescape.dat",
+          "bytes": 30124,
+          "sha256": "5bd36bf848d73be0810f03adebfee105ef1c992fb8689618ef0aec882a6046f9"
+        },
+        {
+          "member": "scummvm/extra/got.aud",
+          "path": "scummvm/extra/got.aud",
+          "bytes": 11313,
+          "sha256": "9b253aedf06bd49159e4241b22d1047aadb1453d125dd961a8d0c458ae3c889a"
+        },
+        {
+          "member": "scummvm/extra/got.gfx",
+          "path": "scummvm/extra/got.gfx",
+          "bytes": 288199,
+          "sha256": "83f5d7681e92daaad63370505ff24d9bea468cbd898fc9628c62b299e707e768"
+        },
+        {
+          "member": "scummvm/extra/grim-patch.lab",
+          "path": "scummvm/extra/grim-patch.lab",
+          "bytes": 9352,
+          "sha256": "bc8c7a665c30be1153233062ad05f10655a35a7ddd14f6b5ae21ffcf91041437"
+        },
+        {
+          "member": "scummvm/extra/hadesch_translations.dat",
+          "path": "scummvm/extra/hadesch_translations.dat",
+          "bytes": 431,
+          "sha256": "55f7bd06cbe7b6503fee3ec3243887450e804deaa9e5a026ff9821496624e630"
+        },
+        {
+          "member": "scummvm/extra/helpdialog.zip",
+          "path": "scummvm/extra/helpdialog.zip",
+          "bytes": 207764,
+          "sha256": "9ff3c7964a63b18ffa0e9cfcf60d4d8b4a77d7a583b2e66173716a825c777f81"
+        },
+        {
+          "member": "scummvm/extra/hollywood.dat",
+          "path": "scummvm/extra/hollywood.dat",
+          "bytes": 413438,
+          "sha256": "24e011a56053262c819a8f87df67cc4dfedb4b78eaba3b61a15ed7134cb4a3af"
+        },
+        {
+          "member": "scummvm/extra/hugo.dat",
+          "path": "scummvm/extra/hugo.dat",
+          "bytes": 186866,
+          "sha256": "228dd029399ce7318a60aebed762ee628b9092ece36a824cb005a55534b9995f"
+        },
+        {
+          "member": "scummvm/extra/igor.tbl",
+          "path": "scummvm/extra/igor.tbl",
+          "bytes": 59066,
+          "sha256": "c0073b2c0d628a749d1647ddabffe9adf5277c42c770922f1bb71ba7af6f6009"
+        },
+        {
+          "member": "scummvm/extra/kyra.dat",
+          "path": "scummvm/extra/kyra.dat",
+          "bytes": 2028520,
+          "sha256": "6b2cc168d3201305039e78bc067f3cd10c1267d3c12a8aad12ab0656920318a8"
+        },
+        {
+          "member": "scummvm/extra/lure.dat",
+          "path": "scummvm/extra/lure.dat",
+          "bytes": 768832,
+          "sha256": "9c17cfb5349c4bd13e56b0652f81fd2bdec849de7bd875bfedf654a08916b568"
+        },
+        {
+          "member": "scummvm/extra/macgui.dat",
+          "path": "scummvm/extra/macgui.dat",
+          "bytes": 65656,
+          "sha256": "5e55c29903809bf5297a28fee22e203b6dc6f56240900036b9bd8036c0a67660"
+        },
+        {
+          "member": "scummvm/extra/macventure.dat",
+          "path": "scummvm/extra/macventure.dat",
+          "bytes": 4146,
+          "sha256": "21d3194c3f43061055f7ac8f5e1ffbf09ee4aaba0ab22eff1780a45b46eb794d"
+        },
+        {
+          "member": "scummvm/extra/mm.dat",
+          "path": "scummvm/extra/mm.dat",
+          "bytes": 281949,
+          "sha256": "ed44732d31586869383db16d4a62eb1b4441ced16f3e44574e85d947254986ea"
+        },
+        {
+          "member": "scummvm/extra/monkey4-patch.m4b",
+          "path": "scummvm/extra/monkey4-patch.m4b",
+          "bytes": 2990,
+          "sha256": "6d0141a132bf34eb4c81d7db958fc4bbff65ee972056e5bf01ce0105c09bdb95"
+        },
+        {
+          "member": "scummvm/extra/mort.dat",
+          "path": "scummvm/extra/mort.dat",
+          "bytes": 76302,
+          "sha256": "ed4f797fd4aff885000ebe589bbac9faa3dd09dd2bee1dee7b20c0d82636f4c1"
+        },
+        {
+          "member": "scummvm/extra/myst3.dat",
+          "path": "scummvm/extra/myst3.dat",
+          "bytes": 358287,
+          "sha256": "a02b766efef65d403577c4aa06f2679d911e05e0da807dcfa195833b55419b1e"
+        },
+        {
+          "member": "scummvm/extra/nancy.dat",
+          "path": "scummvm/extra/nancy.dat",
+          "bytes": 264989,
+          "sha256": "1df5803189b9a5767bd61e9b0ceb8f805377c18da78e25ccf19bac98802d3007"
+        },
+        {
+          "member": "scummvm/extra/neverhood.dat",
+          "path": "scummvm/extra/neverhood.dat",
+          "bytes": 23804,
+          "sha256": "b86cb788237ace2988f7a8b7b02fddd213f29e2cac4e19764e6e3b29342894c6"
+        },
+        {
+          "member": "scummvm/extra/pred.dic",
+          "path": "scummvm/extra/pred.dic",
+          "bytes": 126481,
+          "sha256": "cd367e0ef51fe79dae4b90cef9c7bf1566e092419ebec6a625d7a666d7b97287"
+        },
+        {
+          "member": "scummvm/extra/prince_translation.dat",
+          "path": "scummvm/extra/prince_translation.dat",
+          "bytes": 168060,
+          "sha256": "e9e0647b4d364ed05fce3e9b7a640edc3a59fac72c2e92d9725111ab5c33a543"
+        },
+        {
+          "member": "scummvm/extra/queen.tbl",
+          "path": "scummvm/extra/queen.tbl",
+          "bytes": 1100505,
+          "sha256": "b104d1a01e3ea552b63d98da9365f6beaba40864baa74b5b53159f17fc8f1149"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_actor.vertex",
+          "path": "scummvm/extra/shaders/emi_actor.vertex",
+          "bytes": 1318,
+          "sha256": "0de1ce1278782d912e130d13f29af6372123722752f5b2edd6fe781f347a4aa0"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_actorlights.vertex",
+          "path": "scummvm/extra/shaders/emi_actorlights.vertex",
+          "bytes": 3350,
+          "sha256": "2d51d86b69e4cc95af05f568f2058d0aaf2ca0d8398a03fc6061d2a22b634a1a"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_background.fragment",
+          "path": "scummvm/extra/shaders/emi_background.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_background.vertex",
+          "path": "scummvm/extra/shaders/emi_background.vertex",
+          "bytes": 136,
+          "sha256": "ccdaf167137c517d4b0663be6c2803fc02b83d7046a47af4feadb3ffad2ad38c"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_dimplane.fragment",
+          "path": "scummvm/extra/shaders/emi_dimplane.fragment",
+          "bytes": 82,
+          "sha256": "953ce40d75aad6336d78789b8598c363da2df09b9bbed380d7774ef2050d743b"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_dimplane.vertex",
+          "path": "scummvm/extra/shaders/emi_dimplane.vertex",
+          "bytes": 206,
+          "sha256": "7f69e19c3b6a2f4111cfa5fd5d341b2f52ca0fefc59d09984fa5fee62f803c34"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_object.fragment",
+          "path": "scummvm/extra/shaders/emi_object.fragment",
+          "bytes": 350,
+          "sha256": "7923702b45f559f1af01a30a07870d360cd927ede4c3e799eaeb58751e7641a8"
+        },
+        {
+          "member": "scummvm/extra/shaders/emi_sprite.vertex",
+          "path": "scummvm/extra/shaders/emi_sprite.vertex",
+          "bytes": 957,
+          "sha256": "0700f263eeb997c867aea6b24a51c080a66d1cc5c1c468d59a32472d8beac9c7"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_bitmap.fragment",
+          "path": "scummvm/extra/shaders/freescape_bitmap.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_bitmap.vertex",
+          "path": "scummvm/extra/shaders/freescape_bitmap.vertex",
+          "bytes": 345,
+          "sha256": "ede7448155c27694000a956d7b9a4991df3d8461c29bbc5fbc686bfef57462e8"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_cubemap.fragment",
+          "path": "scummvm/extra/shaders/freescape_cubemap.fragment",
+          "bytes": 117,
+          "sha256": "4c1d7e8dfa480794e1f22e10491dc25b780f8c53a8290348133b724a9bb023ef"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_cubemap.vertex",
+          "path": "scummvm/extra/shaders/freescape_cubemap.vertex",
+          "bytes": 170,
+          "sha256": "1b5e2a6ef005fc991333ee6d9a699b4e6962e5ee37e0e44b47940f695b69d4a2"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_triangle.fragment",
+          "path": "scummvm/extra/shaders/freescape_triangle.fragment",
+          "bytes": 888,
+          "sha256": "6a6ce7a7c70ae51fa0a0ead943eab439691431f64ff3e35126c4e7a42d186ca0"
+        },
+        {
+          "member": "scummvm/extra/shaders/freescape_triangle.vertex",
+          "path": "scummvm/extra/shaders/freescape_triangle.vertex",
+          "bytes": 257,
+          "sha256": "4abeeb84160f0ad29ce94562a973417ed46832f0056400d6d92bd1084c8e122f"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_actor.vertex",
+          "path": "scummvm/extra/shaders/grim_actor.vertex",
+          "bytes": 1243,
+          "sha256": "a3df951a3e4f8acc5ac72a66780696ef9b543f80ecc9be94a555472482204f8a"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_actorlights.vertex",
+          "path": "scummvm/extra/shaders/grim_actorlights.vertex",
+          "bytes": 2780,
+          "sha256": "cf325cec40b248166fe944b60a72efca3e97996a746f5ccdb1421bbb8f64a646"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_background.fragment",
+          "path": "scummvm/extra/shaders/grim_background.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_background.vertex",
+          "path": "scummvm/extra/shaders/grim_background.vertex",
+          "bytes": 380,
+          "sha256": "5ff8b8b733548147cf7767ab8e5230e7d6d8bcbb1b7a4f776f4709170130bc9f"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_dim.fragment",
+          "path": "scummvm/extra/shaders/grim_dim.fragment",
+          "bytes": 303,
+          "sha256": "b00dbc09c2b3fd9537b586366a4c83636ec16360cdab23ebd6160a46c6910ca4"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_dim.vertex",
+          "path": "scummvm/extra/shaders/grim_dim.vertex",
+          "bytes": 299,
+          "sha256": "3ade2647fb1e42a04a63527fdd1e62773c59bb984b53c696438156fcfd71f51e"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_emerg.fragment",
+          "path": "scummvm/extra/shaders/grim_emerg.fragment",
+          "bytes": 138,
+          "sha256": "05b92cddf678d3f3b571aba69a6b5e3fd289d69c41caced15e5867e652dd4cae"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_emerg.vertex",
+          "path": "scummvm/extra/shaders/grim_emerg.vertex",
+          "bytes": 404,
+          "sha256": "bed4575abc728c0a7478662b691d289d1d0adda9c68a5dfc724fe06f0ef377be"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_object.fragment",
+          "path": "scummvm/extra/shaders/grim_object.fragment",
+          "bytes": 744,
+          "sha256": "e101f6f74193a6dd3518d5dfba14dff27bf64a9fa4727aa9840643a00191f33a"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_primitive.fragment",
+          "path": "scummvm/extra/shaders/grim_primitive.fragment",
+          "bytes": 75,
+          "sha256": "59d6853e881201ac24c234f79066410af43b831b0b6bb4f752106190f5b8747c"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_primitive.vertex",
+          "path": "scummvm/extra/shaders/grim_primitive.vertex",
+          "bytes": 248,
+          "sha256": "7a952e51921f3d7622d2595105b843e2a67a6d8b5e7953f6d64b18fa74c57eb9"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_shadowplane.fragment",
+          "path": "scummvm/extra/shaders/grim_shadowplane.fragment",
+          "bytes": 62,
+          "sha256": "3a7c5169ed2ac0eb6d20232c3162073dda5ea946623ff2a32232611743380f68"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_shadowplane.vertex",
+          "path": "scummvm/extra/shaders/grim_shadowplane.vertex",
+          "bytes": 177,
+          "sha256": "84f95c1de725f294c7fdc4c40064243f228954166c8eb7a988c31888f24d4e9d"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_smush.fragment",
+          "path": "scummvm/extra/shaders/grim_smush.fragment",
+          "bytes": 139,
+          "sha256": "89d93f4f59b77e5d308d8f808301a1f22ea5e164a4b460158a52907349f0788d"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_smush.vertex",
+          "path": "scummvm/extra/shaders/grim_smush.vertex",
+          "bytes": 377,
+          "sha256": "04c0edcca5098fc85f5cfccd9be003a9915e3900aa75dacc315fac438e14f693"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_sprite.vertex",
+          "path": "scummvm/extra/shaders/grim_sprite.vertex",
+          "bytes": 548,
+          "sha256": "534b414dff30cf3cebe2bbf143452318fa98ef5037cfc32c77ad387a6dacabb7"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_text.fragment",
+          "path": "scummvm/extra/shaders/grim_text.fragment",
+          "bytes": 142,
+          "sha256": "3403ae5bfd090ed80abeaaaf139237bd55ed19a2a9e6b7dd34476e42d4f6cb36"
+        },
+        {
+          "member": "scummvm/extra/shaders/grim_text.vertex",
+          "path": "scummvm/extra/shaders/grim_text.vertex",
+          "bytes": 276,
+          "sha256": "df600a656853c00c833fbd4220beae0864b4bf9f00541ee474231b464a3a1320"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Ambient_Color.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Ambient_Color.fragment",
+          "bytes": 526,
+          "sha256": "cd1616cc7d65b9099b6c02349e6145dabe345a05cfce0b80acbf2253f922e5b7"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Bump2D_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Bump2D_Light.fragment",
+          "bytes": 705,
+          "sha256": "bfe69c9b2c8e8056cb7884f489cb97ce7974b8ac163dbc4317fe464984138f6d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Bump2D_Light.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Bump2D_Light.vertex",
+          "bytes": 1264,
+          "sha256": "f280d61ff2b45be3a3b8e02339d606dedf30d7bed2a8e9713a4cd89e17d2418d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpColorSpec_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpColorSpec_Light.fragment",
+          "bytes": 1153,
+          "sha256": "3eb1923fbfb4808d8a2ffc5ba061698961da68ace83037d634195657e372d020"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpColorSpec_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpColorSpec_Light_Spot.fragment",
+          "bytes": 1415,
+          "sha256": "64aeb32b5ede0980470df8b4d19b0f8a72b6b3fe43ac538b16877d6127e150ff"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpSpec2D_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpSpec2D_Light.fragment",
+          "bytes": 956,
+          "sha256": "2aeb167f1d6a435271bc2fc41e2d0e77e4c85fe9f4ad420fad1952e70ba715ce"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpSpec2D_Light.vertex",
+          "path": "scummvm/extra/shaders/hpl1_BumpSpec2D_Light.vertex",
+          "bytes": 1801,
+          "sha256": "556887e7dfe10de92908ae9d08f52438888624ece9ec12aa97d5663dff6d39e2"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpSpec_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpSpec_Light.fragment",
+          "bytes": 1107,
+          "sha256": "ba1b9fb6cf3187cd63b4a2c22ec893d3f21e988a21b2768c1fdb4c7649e81aec"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpSpec_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpSpec_Light_Spot.fragment",
+          "bytes": 1374,
+          "sha256": "91b8d2799304345c440e2ffde18a27dfa711ea119bd410bcd2b515d6d39fd7a0"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_BumpSpec_Light_Spot_pass2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_BumpSpec_Light_Spot_pass2.fragment",
+          "bytes": 1212,
+          "sha256": "e6bb7c7d345144f9f54bcbd85d4e4d1312e6b74aea77b5e565e41e70e832609b"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Bump_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Bump_Light.fragment",
+          "bytes": 877,
+          "sha256": "ea5d27a9da5230ae4c49814a139011c833d0cff6365735058737bab18366e206"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Bump_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Bump_Light_Spot.fragment",
+          "bytes": 1170,
+          "sha256": "6f00e353923c5cfc432cc959e06c7dc0d87e83430ed7cfa3ef8167fbcb1cbbaa"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Bump_Light_Spot_pass2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Bump_Light_Spot_pass2.fragment",
+          "bytes": 932,
+          "sha256": "95f5c084929300eb4cc49f985e437ccf1913cc5ecbbf5182b1db5acd283702c6"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light.fragment",
+          "bytes": 924,
+          "sha256": "205dc62be219136e882860d5674a763988aa7187fbedeb16bf98d1eab273ea48"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light.vertex",
+          "path": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light.vertex",
+          "bytes": 1314,
+          "sha256": "27e90c95c3d87706f2f7c4465719d588cf5a8fc7ff91a43e0d4a0805387173ab"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot.fragment",
+          "bytes": 1211,
+          "sha256": "a21b67d982701ce902cada8671a23be0b6071f7b02730e8cc9442a22b8affa1b"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot.vertex",
+          "path": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot.vertex",
+          "bytes": 1417,
+          "sha256": "b67b9a80a39c14f930b474f72b0c91eaabd916e25613faecc3cee899ea6e6e16"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot_pass2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_DiffuseSpec_Light_Spot_pass2.fragment",
+          "bytes": 1058,
+          "sha256": "0d0ab3767145952ff5a4ed9d8da196dfb980a5e3947b70c3c9108dd5bfaf0875"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Color.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Color.fragment",
+          "bytes": 477,
+          "sha256": "9428e2fa26a7667603851859f5b619e1088883ada0e271b07a5d567ac41b1aef"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Color.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Color.vertex",
+          "bytes": 598,
+          "sha256": "9579772a40df8b1c0b85cb5235b689dadb4d7afd3a7fd9821e504ff9f6d055f0"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_ColorMul.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_ColorMul.vertex",
+          "bytes": 636,
+          "sha256": "4ae35069017e96836026d8087a000f9e59f1a6a202dab1f4f35783d52e6073c8"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_EnvMap_Reflect.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_EnvMap_Reflect.fragment",
+          "bytes": 320,
+          "sha256": "b07a66f2b7bd851b54670a04616946f6dadb53e61744ab6401b726d3a077287b"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_EnvMap_Reflect.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_EnvMap_Reflect.vertex",
+          "bytes": 923,
+          "sha256": "d7d731ecfc6b1f3158e3ceb2993a732d529bfc4a8ecc4c1e38931c270a60c1e7"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light.fragment",
+          "bytes": 792,
+          "sha256": "2f9616d4580df1c9af95557c48c0c778ea0338e488a0267fb23a4016cd0af7bf"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light.vertex",
+          "bytes": 1068,
+          "sha256": "b677840e188a2aa12946f1a0557d9db6434097747d5f7f2c567a821cc56ad928"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot.fragment",
+          "bytes": 1072,
+          "sha256": "e316fc0b1b38f79506b0f48aa37e9861b8b6de0a5ea17c77388b58c53b78ae9d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot.vertex",
+          "bytes": 1167,
+          "sha256": "b82d8f4c341f3928ea7224d26f87f56cb125ecb9a821b9910db368eab163451c"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot_pass1.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot_pass1.fragment",
+          "bytes": 719,
+          "sha256": "e982f1c37b0725210916201b2365de10f31ffbdac09e603cb2edf9ac5c648113"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot_pass2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Diffuse_Light_Spot_pass2.fragment",
+          "bytes": 835,
+          "sha256": "620e0b94e4349cd51385b8a3bf6d8e1bc68901aacd3df41c67ce080918f96d5f"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Bump_Light.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Bump_Light.fragment",
+          "bytes": 498,
+          "sha256": "78eeb1b6b8cc5cd634b02aebea0b7bf5fe791cdf7406743f24c9a86135a8209d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_Spot.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_Spot.fragment",
+          "bytes": 468,
+          "sha256": "439e0387e408b15224266811821e5f7dfa177d22dd4357b1e0f6f2206a5585bb"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_Spot_p2.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_Spot_p2.vertex",
+          "bytes": 879,
+          "sha256": "2b2b393c2027201e3d3ade4833d5f366676a681e9d80504b71700fd65d610272"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p1.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p1.fragment",
+          "bytes": 392,
+          "sha256": "66622de61fa5d68f2ad21a7a7fca9db8537695d1e783d987052c0e589e779d0e"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p1.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p1.vertex",
+          "bytes": 1099,
+          "sha256": "3f1323c3aeccbb40ed4d8675c53c9305f3935a4274077b0ebd8ce48f5ccdaee0"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p2.fragment",
+          "bytes": 223,
+          "sha256": "8bf17112771a8864cbdbef2ee6cee37bbf954838684e91c4b15e64c40c93ba2b"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p2.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback01_Diffuse_Light_p2.vertex",
+          "bytes": 730,
+          "sha256": "c32e76731d70f1ecd85eda2a7cc81743df6c884c805580690bed519827cba06d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_DIffuse_Light_Spot_p2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_DIffuse_Light_Spot_p2.fragment",
+          "bytes": 210,
+          "sha256": "625da1d1c39b09f249040975fc9b208cf5caee055a404496f4892f0f80116c63"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_DIffuse_Light_Spot_p3.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_DIffuse_Light_Spot_p3.fragment",
+          "bytes": 341,
+          "sha256": "03e5ff94eb06dbb2605be880b6e7debf0cd7eadc5273dc730b7588ceb3e454d6"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_Spot_p2.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_Spot_p2.vertex",
+          "bytes": 847,
+          "sha256": "b174c90de1de62e515488d21d662f272e065b8a3166219b92b519e28021f3df2"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_Spot_p3.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_Spot_p3.vertex",
+          "bytes": 824,
+          "sha256": "b87ee12f4ebbef428ee3451b2562674727d54b2393db10ce7bd83baccbb2bb67"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p1.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p1.fragment",
+          "bytes": 330,
+          "sha256": "b4e63bed80f680b6c96c4272fe6e16780e2f24192fe80b97adcbe9e70be29827"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p1.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p1.vertex",
+          "bytes": 1030,
+          "sha256": "357a421e90cf33ffd8e254e5811559f92fa29975e3ff2e37bfbd4bfae7a7abdf"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p2.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fallback02_Diffuse_Light_p2.vertex",
+          "bytes": 731,
+          "sha256": "ecd539e26bf20b1064fe1cb9639443674455a6eefba2fd38ae9c917e72888738"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Solid.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Solid.fragment",
+          "bytes": 473,
+          "sha256": "f8fbd9f3a9b70faa3e0fbd39c31187b2d82c6c9b2024d3cd876ce7efd9bbea35"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Solid.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Solid.vertex",
+          "bytes": 708,
+          "sha256": "0260f0d1a8ebc4aa9b9a496af386b70e3c6e07c725dfdb92e947723cf9e88bd8"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Trans.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Trans.vertex",
+          "bytes": 725,
+          "sha256": "dbfed0e2983e45a5867eca82169d73761aa3bf75674e69fee77cd2a80f4735b2"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Trans_Alpha.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Trans_Alpha.fragment",
+          "bytes": 551,
+          "sha256": "0d338a71c473d25e039ea2d46ad107aea945ff85423c546e65e6a706ef8d2714"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Trans_Mod.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Trans_Mod.fragment",
+          "bytes": 642,
+          "sha256": "c45c7b1aacfb89d406f0bb05e478b4b2d800f0a910b90b1cb1220e728f50d348"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Fog_Trans_ModX2.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Fog_Trans_ModX2.fragment",
+          "bytes": 654,
+          "sha256": "47e3351b373da2da3182c5d27ff4825d70b6006ac7031260d1039ccaa31b5e38"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Bloom.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Bloom.fragment",
+          "bytes": 652,
+          "sha256": "2d2ac53d89050ee46d8ab4a3020360bfb90e9d7d57b45b5ec7d2b20471965f24"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Bloom.vertex",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Bloom.vertex",
+          "bytes": 592,
+          "sha256": "95fb446b9adadedb3a6d450d86ce8f47ff8ca266850c66e38129925c351931f2"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Blur.vertex",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Blur.vertex",
+          "bytes": 840,
+          "sha256": "b313b4d44734d64856f142709a43f60d8ae9ac4e4a481ba1144aa103314329b4"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Blur_2D.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Blur_2D.fragment",
+          "bytes": 854,
+          "sha256": "e093852ced5f53096f3f16446441eb8c6ef4d04ec57e26fa70d082a91668fa37"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Blur_Rect.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Blur_Rect.fragment",
+          "bytes": 901,
+          "sha256": "0acc84b0a45b16af75aab4ee86b23901573696d26d99c8af74578b371dde060e"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_DoF.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_DoF.fragment",
+          "bytes": 843,
+          "sha256": "dc885f95f96ad3a5000cdce2255b7ed92c85baac1fbb45c6dad370eda5aa7cb9"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_DoF.vertex",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_DoF.vertex",
+          "bytes": 533,
+          "sha256": "23e98ddbae745bb6f7f409051a713447adb4cd36676a9ed1a9498a239ac4dabb"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Fallback01_Blur_2D.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Fallback01_Blur_2D.fragment",
+          "bytes": 697,
+          "sha256": "cff15e91b618ffabcb0ddfbfc209cef6dcd4b66059e51fd9afff4ea490ac9d67"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Fallback01_Blur_Rect.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Fallback01_Blur_Rect.fragment",
+          "bytes": 747,
+          "sha256": "cb8711ffa83168f0a848a59c0168b3d86438659180a63a97d682ea0bb3ec19a4"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Motion.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Motion.fragment",
+          "bytes": 1006,
+          "sha256": "176af176c4936570d917f2b02e5b25ee8d056ed87c28aaf8b137586697e9f1e5"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Motion.vertex",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Motion.vertex",
+          "bytes": 1162,
+          "sha256": "ccdc6d7ed3e2160fc567e7e32bb6825820ceed1dbf29da66074e81cc97dc98a6"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Motion_staticloop.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Motion_staticloop.fragment",
+          "bytes": 962,
+          "sha256": "d93340b01cdcb865fc61aea7810ea7317834ceb5eb02f39206567bac7fc25ff4"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Offset.fragment",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Offset.fragment",
+          "bytes": 489,
+          "sha256": "4e0c2f4f01f7ad9703a928be16e952a3de8883b81997057264cd92158f9fab0e"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_PostEffect_Offset.vertex",
+          "path": "scummvm/extra/shaders/hpl1_PostEffect_Offset.vertex",
+          "bytes": 520,
+          "sha256": "02cdab748a3f181b6f77e6bb78b215a58c65f182e71fe4ae1e18b7bd65a511e8"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_ShadowExtrude.fragment",
+          "path": "scummvm/extra/shaders/hpl1_ShadowExtrude.fragment",
+          "bytes": 387,
+          "sha256": "4dcdd5d317d81ed5129242d87a07ff0288b9721ecb7533fb72062c5fc789f75f"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_ShadowExtrude.vertex",
+          "path": "scummvm/extra/shaders/hpl1_ShadowExtrude.vertex",
+          "bytes": 541,
+          "sha256": "7043f185debb4c3a946bc33493b92175e1d9504c5dfd81df172858c89ac0be61"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Water_Diffuse.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Water_Diffuse.fragment",
+          "bytes": 172,
+          "sha256": "ced2cb1460264c4066989f86854c4b82b751a0e26935bad9edf11effca9c075e"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Water_Diffuse.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Water_Diffuse.vertex",
+          "bytes": 808,
+          "sha256": "fdfdb6edd17f71e771d4833254f7888f16560ac1f4c4a725789683aa4d766646"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Water_Fog.fragment",
+          "path": "scummvm/extra/shaders/hpl1_Water_Fog.fragment",
+          "bytes": 236,
+          "sha256": "7e4551a8c891ecbcf8b479ac4697db76e001ca4ac10d73c81c7dcb48a3f4dd3c"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_Water_Fog.vertex",
+          "path": "scummvm/extra/shaders/hpl1_Water_Fog.vertex",
+          "bytes": 924,
+          "sha256": "a82d8aa83346b05916e8cf791e97da382b7acaf7e21d38e17b6828adfb4ea89c"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_gamma_correction.fragment",
+          "path": "scummvm/extra/shaders/hpl1_gamma_correction.fragment",
+          "bytes": 264,
+          "sha256": "690bc58e327725b4622d83bc20247a5bdd04258b39e79371051a39bd62b28a2d"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_gamma_correction.vertex",
+          "path": "scummvm/extra/shaders/hpl1_gamma_correction.vertex",
+          "bytes": 167,
+          "sha256": "3d8367ddd839718e2cf54d74ed07177185dcc556654ef4e3d5c51309e57a8c8f"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_refract.fragment",
+          "path": "scummvm/extra/shaders/hpl1_refract.fragment",
+          "bytes": 695,
+          "sha256": "6c430eced3804a6531a2cdb614794e423da044969037d14ad05b89fe692c3c10"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_refract.vertex",
+          "path": "scummvm/extra/shaders/hpl1_refract.vertex",
+          "bytes": 592,
+          "sha256": "75cb83af7eda53a2354cf818ec0481f54e46b6aea5088b09d072141e392441f1"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_refract_special.fragment",
+          "path": "scummvm/extra/shaders/hpl1_refract_special.fragment",
+          "bytes": 924,
+          "sha256": "6798b981ab866e849647f205c943340364640306bc0cb2858f6ed96e2598fbee"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_refract_water.fragment",
+          "path": "scummvm/extra/shaders/hpl1_refract_water.fragment",
+          "bytes": 1692,
+          "sha256": "13ef2275eb1f5de32f03bcb7a1adb33ee08b5b028431fcc562f98f1efda8e36c"
+        },
+        {
+          "member": "scummvm/extra/shaders/hpl1_refract_water.vertex",
+          "path": "scummvm/extra/shaders/hpl1_refract_water.vertex",
+          "bytes": 740,
+          "sha256": "20d9bc92493964dea3b3a92005f642abfd06906b2818277f730958eff1a88cf7"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_box.fragment",
+          "path": "scummvm/extra/shaders/myst3_box.fragment",
+          "bytes": 205,
+          "sha256": "eeeb2d2967ddf99205f2763870cfd5cd54726c4c1ff86372a29797aa5f5fd74a"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_box.vertex",
+          "path": "scummvm/extra/shaders/myst3_box.vertex",
+          "bytes": 497,
+          "sha256": "10d06151a65776d5ecf19da39d24abf56e28f20cf42846d61d1741220e373dbc"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_cube.fragment",
+          "path": "scummvm/extra/shaders/myst3_cube.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_cube.vertex",
+          "path": "scummvm/extra/shaders/myst3_cube.vertex",
+          "bytes": 204,
+          "sha256": "96c5076a075e6cf58182829bce3d59465031513627ebe37fee9eaff7de77c86e"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_text.fragment",
+          "path": "scummvm/extra/shaders/myst3_text.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/myst3_text.vertex",
+          "path": "scummvm/extra/shaders/myst3_text.vertex",
+          "bytes": 276,
+          "sha256": "df600a656853c00c833fbd4220beae0864b4bf9f00541ee474231b464a3a1320"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_bitmap.fragment",
+          "path": "scummvm/extra/shaders/playground3d_bitmap.fragment",
+          "bytes": 103,
+          "sha256": "630adfe32386d4a1b290699f799781730ef4c4cbd121505f29d6e9fea1ad5518"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_bitmap.vertex",
+          "path": "scummvm/extra/shaders/playground3d_bitmap.vertex",
+          "bytes": 171,
+          "sha256": "d8c7cfd08329fa56a665cd0b98ac18fc2f3676cece1d36a35b06bfb7e2306184"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_cube.fragment",
+          "path": "scummvm/extra/shaders/playground3d_cube.fragment",
+          "bytes": 206,
+          "sha256": "73e1052abf40ad6441895dcedf1112af1400447206081ac36f9265888d5b1ed3"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_cube.vertex",
+          "path": "scummvm/extra/shaders/playground3d_cube.vertex",
+          "bytes": 478,
+          "sha256": "0cebf4c47712092f4e907beff04b4680efbe32272881805f0f5d1b66f65e02c2"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_fade.fragment",
+          "path": "scummvm/extra/shaders/playground3d_fade.fragment",
+          "bytes": 97,
+          "sha256": "3f57b36ae93f23deeddf5e84c554521f3e2823ccae129f50ea495e78f1acdcfb"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_fade.vertex",
+          "path": "scummvm/extra/shaders/playground3d_fade.vertex",
+          "bytes": 76,
+          "sha256": "1713f41173a682822f0c598f7c9b834960aa476e7bd23f42f1796e1048735798"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_offset.fragment",
+          "path": "scummvm/extra/shaders/playground3d_offset.fragment",
+          "bytes": 82,
+          "sha256": "eabb301ddf66ba36640fe613bd2d1a87ba6b94e33f8c996ffb24ab85963085a9"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_offset.vertex",
+          "path": "scummvm/extra/shaders/playground3d_offset.vertex",
+          "bytes": 270,
+          "sha256": "b9b48187f6210fda73cb8ee37f8f07d9832b29db355d084d4c9ffeeb8312bbdf"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_viewport.fragment",
+          "path": "scummvm/extra/shaders/playground3d_viewport.fragment",
+          "bytes": 76,
+          "sha256": "2cc7504119862258c5d94ba2499ca32d095cb7bf1581888a5dd3ae479692c4ac"
+        },
+        {
+          "member": "scummvm/extra/shaders/playground3d_viewport.vertex",
+          "path": "scummvm/extra/shaders/playground3d_viewport.vertex",
+          "bytes": 107,
+          "sha256": "a1903647bd541da0f7033d95d622742ec0d6102fa08065d3e7963c3a137f034e"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_actor.fragment",
+          "path": "scummvm/extra/shaders/stark_actor.fragment",
+          "bytes": 207,
+          "sha256": "5c1c7fb1ffacef961e3d54b0b4dff3efac202f4d83fe9e7781085d6a791c777a"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_actor.vertex",
+          "path": "scummvm/extra/shaders/stark_actor.vertex",
+          "bytes": 3608,
+          "sha256": "a043bc18d7aa76e605d3ff896e99fda9c2a8e3916379e474197249e130419cda"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_fade.fragment",
+          "path": "scummvm/extra/shaders/stark_fade.fragment",
+          "bytes": 97,
+          "sha256": "3f57b36ae93f23deeddf5e84c554521f3e2823ccae129f50ea495e78f1acdcfb"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_fade.vertex",
+          "path": "scummvm/extra/shaders/stark_fade.vertex",
+          "bytes": 76,
+          "sha256": "1713f41173a682822f0c598f7c9b834960aa476e7bd23f42f1796e1048735798"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_prop.fragment",
+          "path": "scummvm/extra/shaders/stark_prop.fragment",
+          "bytes": 269,
+          "sha256": "3ffb981ac04d902709ee225ac261bf680fa5e82ba39d2736668ffd38e137b3b3"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_prop.vertex",
+          "path": "scummvm/extra/shaders/stark_prop.vertex",
+          "bytes": 2766,
+          "sha256": "19cefb24210a34afbcfd7abff284b56e47d717633b1195ca461560358711a689"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_shadow.fragment",
+          "path": "scummvm/extra/shaders/stark_shadow.fragment",
+          "bytes": 62,
+          "sha256": "ed195c5b287ec612501082827bd7a7d807ec5baa46ea16cdc6ba174308468e3d"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_shadow.vertex",
+          "path": "scummvm/extra/shaders/stark_shadow.vertex",
+          "bytes": 806,
+          "sha256": "0337d89381dc1e9c29a4c66a00faec6e3dcfb64e8d127b2a71231f5d3bf7da92"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_surface.fragment",
+          "path": "scummvm/extra/shaders/stark_surface.fragment",
+          "bytes": 211,
+          "sha256": "211d168ed900deb3bde9ad31de944c9bac9960539fcaa190b7cf31ee762d077b"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_surface.vertex",
+          "path": "scummvm/extra/shaders/stark_surface.vertex",
+          "bytes": 679,
+          "sha256": "5f17126c68e9735e7012a55ab9061ac57c25cdef89df4edcaf208b7d239c6a2d"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_surface_fill.fragment",
+          "path": "scummvm/extra/shaders/stark_surface_fill.fragment",
+          "bytes": 143,
+          "sha256": "aa8e646b2fa236393b0a936934fa2a4853bb306be98d031adc08caa77a3069bb"
+        },
+        {
+          "member": "scummvm/extra/shaders/stark_surface_fill.vertex",
+          "path": "scummvm/extra/shaders/stark_surface_fill.vertex",
+          "bytes": 618,
+          "sha256": "f55012bd94b106ec1df9e974bf5d089016850e6fccbc0d060345e0c6c9967b6c"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_brightness_julia.fragment",
+          "path": "scummvm/extra/shaders/wme_brightness_julia.fragment",
+          "bytes": 207,
+          "sha256": "1c0469d3893c5edff44cb17809db9696c74c1c7062c6874611b416094ca8659e"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_brightness_julia.vertex",
+          "path": "scummvm/extra/shaders/wme_brightness_julia.vertex",
+          "bytes": 136,
+          "sha256": "bcddb25c96b8910be26b8482306d02ab9012fcddb4dd0246ba5b065e6bc8ff3b"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_brightness_oknytt.fragment",
+          "path": "scummvm/extra/shaders/wme_brightness_oknytt.fragment",
+          "bytes": 282,
+          "sha256": "9e0d56370ca80d41429c838227f3e74f6be6207f47ee904522134de4304268d6"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_brightness_oknytt.vertex",
+          "path": "scummvm/extra/shaders/wme_brightness_oknytt.vertex",
+          "bytes": 136,
+          "sha256": "bcddb25c96b8910be26b8482306d02ab9012fcddb4dd0246ba5b065e6bc8ff3b"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_fade.fragment",
+          "path": "scummvm/extra/shaders/wme_fade.fragment",
+          "bytes": 59,
+          "sha256": "be73e38584a96bbe33b3faffe2e781a22e31ae16c27ce288e7fa07e36e36c812"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_fade.vertex",
+          "path": "scummvm/extra/shaders/wme_fade.vertex",
+          "bytes": 169,
+          "sha256": "3289f0de72beb66d16eadc65432927883f3b012b7def2897fa94054fd4efba37"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_flat_shadow_modelx.fragment",
+          "path": "scummvm/extra/shaders/wme_flat_shadow_modelx.fragment",
+          "bytes": 76,
+          "sha256": "a8fcc02f3e5fd5458098edf6f38662cfe73c48888c8992b137685ee08d133c82"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_flat_shadow_modelx.vertex",
+          "path": "scummvm/extra/shaders/wme_flat_shadow_modelx.vertex",
+          "bytes": 206,
+          "sha256": "9465d0408dc3906cc15350173492e573d12e6296c9416aab3bbf69d4e3452e8f"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_geometry.fragment",
+          "path": "scummvm/extra/shaders/wme_geometry.fragment",
+          "bytes": 59,
+          "sha256": "be73e38584a96bbe33b3faffe2e781a22e31ae16c27ce288e7fa07e36e36c812"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_geometry.vertex",
+          "path": "scummvm/extra/shaders/wme_geometry.vertex",
+          "bytes": 208,
+          "sha256": "fc6368d5b97bd6f57a44b9b810b305bd4c3ecfdad99fb8dd7dd69684110dc35a"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_line.fragment",
+          "path": "scummvm/extra/shaders/wme_line.fragment",
+          "bytes": 179,
+          "sha256": "741bea21169330b587c2f8eb389bab9e21654e82a5cc069c8026374cf61bcf3f"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_line.vertex",
+          "path": "scummvm/extra/shaders/wme_line.vertex",
+          "bytes": 169,
+          "sha256": "3289f0de72beb66d16eadc65432927883f3b012b7def2897fa94054fd4efba37"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_modelx.fragment",
+          "path": "scummvm/extra/shaders/wme_modelx.fragment",
+          "bytes": 831,
+          "sha256": "a91b49bb9ec6932ed63e66882148141fa1414f752d2d09c09af2650928a3788b"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_modelx.vertex",
+          "path": "scummvm/extra/shaders/wme_modelx.vertex",
+          "bytes": 2839,
+          "sha256": "3fd9cdadd0a6af9996753b1780f5fbd7b094e55895b8013aebe8cc44ccff2346"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_postfilter.fragment",
+          "path": "scummvm/extra/shaders/wme_postfilter.fragment",
+          "bytes": 519,
+          "sha256": "186867fddfdd5dd2917c1fbef8f371e01528b25cb3458483462558fad13f74f4"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_postfilter.vertex",
+          "path": "scummvm/extra/shaders/wme_postfilter.vertex",
+          "bytes": 136,
+          "sha256": "bcddb25c96b8910be26b8482306d02ab9012fcddb4dd0246ba5b065e6bc8ff3b"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_shadow_mask.fragment",
+          "path": "scummvm/extra/shaders/wme_shadow_mask.fragment",
+          "bytes": 59,
+          "sha256": "be73e38584a96bbe33b3faffe2e781a22e31ae16c27ce288e7fa07e36e36c812"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_shadow_mask.vertex",
+          "path": "scummvm/extra/shaders/wme_shadow_mask.vertex",
+          "bytes": 169,
+          "sha256": "3289f0de72beb66d16eadc65432927883f3b012b7def2897fa94054fd4efba37"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_shadow_volume.fragment",
+          "path": "scummvm/extra/shaders/wme_shadow_volume.fragment",
+          "bytes": 16,
+          "sha256": "e09925e3698ecaf81210ec28fb261a44dd517cb744907d060253af1edb93dfd3"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_shadow_volume.vertex",
+          "path": "scummvm/extra/shaders/wme_shadow_volume.vertex",
+          "bytes": 206,
+          "sha256": "9465d0408dc3906cc15350173492e573d12e6296c9416aab3bbf69d4e3452e8f"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_simple_shadow.fragment",
+          "path": "scummvm/extra/shaders/wme_simple_shadow.fragment",
+          "bytes": 222,
+          "sha256": "6916e6d4e5c7f5e7199d972808e717d9d2169e7178166c9600e154c71084a41c"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_simple_shadow.vertex",
+          "path": "scummvm/extra/shaders/wme_simple_shadow.vertex",
+          "bytes": 282,
+          "sha256": "04bd1ad1c710ddefdebc4220bbcc25230a3b63cfab122c82aa4532ee06848df6"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_sprite.fragment",
+          "path": "scummvm/extra/shaders/wme_sprite.fragment",
+          "bytes": 245,
+          "sha256": "68448ba31f04d00ea19d85e129dc2df8dd94531ace3e4e15c8eb5072e7860452"
+        },
+        {
+          "member": "scummvm/extra/shaders/wme_sprite.vertex",
+          "path": "scummvm/extra/shaders/wme_sprite.vertex",
+          "bytes": 372,
+          "sha256": "c2796419943d17fd95d79e06247936f5c48db1b16c1bc3d78762506e4b5192a3"
+        },
+        {
+          "member": "scummvm/extra/sky.cpt",
+          "path": "scummvm/extra/sky.cpt",
+          "bytes": 419427,
+          "sha256": "4c457373415325ea039d7a3d4f1211f7bbedd83d5bf85b94afd14cb4bdd263d2"
+        },
+        {
+          "member": "scummvm/extra/supernova.dat",
+          "path": "scummvm/extra/supernova.dat",
+          "bytes": 523211,
+          "sha256": "f778cb20eca2451220dd7dddf4b96f267e66f378f068f81d9c3f4962dbb1791f"
+        },
+        {
+          "member": "scummvm/extra/teenagent.dat",
+          "path": "scummvm/extra/teenagent.dat",
+          "bytes": 403315,
+          "sha256": "1c60a898b61bc39b38fa4e5ec5c3d78de666c10d1af7a3ffd36e9bbc234488ab"
+        },
+        {
+          "member": "scummvm/extra/titanic.dat",
+          "path": "scummvm/extra/titanic.dat",
+          "bytes": 3197968,
+          "sha256": "463c1d1460993a1a404f6cece6f8f50706814b97f2b5ee5d2c3b32f480abacd8"
+        },
+        {
+          "member": "scummvm/extra/tony.dat",
+          "path": "scummvm/extra/tony.dat",
+          "bytes": 24584,
+          "sha256": "5537b209e5243f0a1c5e7f1e5024585caa9a63c959339dbdb2402038bcedf58c"
+        },
+        {
+          "member": "scummvm/extra/toon.dat",
+          "path": "scummvm/extra/toon.dat",
+          "bytes": 20996,
+          "sha256": "eb7d5855ea3f69f0d1f618baf8e6c8e580c019b6f2fd2c0937dc664740baa252"
+        },
+        {
+          "member": "scummvm/extra/ultima.dat",
+          "path": "scummvm/extra/ultima.dat",
+          "bytes": 15981464,
+          "sha256": "e52cb8c261d747ac4203a0d929bd5cb8f44e80e61a97ee2957b2508824f01358"
+        },
+        {
+          "member": "scummvm/extra/ultima8.dat",
+          "path": "scummvm/extra/ultima8.dat",
+          "bytes": 238149,
+          "sha256": "eb00526c19ff1d878754f27632c29bfecdb9c906764fc4328d76bb708146f4fc"
+        },
+        {
+          "member": "scummvm/extra/vkeybd_default.zip",
+          "path": "scummvm/extra/vkeybd_default.zip",
+          "bytes": 184946,
+          "sha256": "2704048b87cc4a0915cdbffa98cd7b4ba7a195a96a76c57d5912fbcc24cc2cd2"
+        },
+        {
+          "member": "scummvm/extra/wintermute.zip",
+          "path": "scummvm/extra/wintermute.zip",
+          "bytes": 4520,
+          "sha256": "7559d45435dee4b49c339a892b73078a3123b33632567b02282847bed0e70060"
+        },
+        {
+          "member": "scummvm/theme/gui-icons.dat",
+          "path": "scummvm/theme/gui-icons.dat",
+          "bytes": 3315855,
+          "sha256": "e772a8bb64ad3d7a807e859ad55c6b41269e66e32dfc78cdb4e583e183b5d828"
+        },
+        {
+          "member": "scummvm/theme/residualvm.zip",
+          "path": "scummvm/theme/residualvm.zip",
+          "bytes": 94657,
+          "sha256": "6dae1a4e833774783ac0151088b791b405f932b89d1b963153a859410a3d4a32"
+        },
+        {
+          "member": "scummvm/theme/scummclassic.zip",
+          "path": "scummvm/theme/scummclassic.zip",
+          "bytes": 16591,
+          "sha256": "59f3fa9606bf5f4a6e34a07b964ab2d1a1a462f456f31fe41c64b5e7ab3ec787"
+        },
+        {
+          "member": "scummvm/theme/scummmodern.zip",
+          "path": "scummvm/theme/scummmodern.zip",
+          "bytes": 68180,
+          "sha256": "7a5f2ae5bf419a659efdaf26b6ca65847d7bd186e96e1aff581679975902b0fe"
+        },
+        {
+          "member": "scummvm/theme/scummremastered.zip",
+          "path": "scummvm/theme/scummremastered.zip",
+          "bytes": 94003,
+          "sha256": "41dc56af18fbc0e373b77c5e0de2eccc1309d87c671743284c3768649c47b5e1"
+        },
+        {
+          "member": "scummvm/theme/shaders.dat",
+          "path": "scummvm/theme/shaders.dat",
+          "bytes": 657234,
+          "sha256": "1e7839515c92b0e55198a6c96666dcd369ac3d4efab0190a265d244fda65f9e9"
+        },
+        {
+          "member": "scummvm/theme/translations.dat",
+          "path": "scummvm/theme/translations.dat",
+          "bytes": 3722762,
+          "sha256": "e4c716eab6d53c864b5f15c58815d87c638fadd091fe31a2621904a92cf5d217"
+        }
+      ]
     }
-  ]
+  ],
+  "revision": 2026122001
 }

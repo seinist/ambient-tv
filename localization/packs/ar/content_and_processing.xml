@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">المحفوظ: %1$s (غير متاح لهذا الفيديو)</string>
     <string name="settings_filter_watchdog">مراقبة المرشحات</string>
     <string name="settings_filter_watchdog_hint">تراقب أداء التصيير. الإيقاف يعطّل فحوص الأداء الاختيارية لا التعافي من الأعطال الجسيمة.</string>
+    <string name="games_content_repair">تحقق / إصلاح</string>
 </resources>

@@ -893,7 +893,7 @@ class SettingsBackupManager @Inject constructor(
                 preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds } + preferences.gameLibraryFolders.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
             }
             backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
-                preferences.gameLibraryOverrides = overrides.filter { it.sourceId in restoredSourceIds }.takeLast(5000)
+                preferences.gameLibraryOverrides = (overrides.filter { it.sourceId in restoredSourceIds } + preferences.gameLibraryOverrides.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }).takeLast(5000)
             }
             preferences.filesEnabled = backup.filesEnabled
             fileSources.filter { it.usesPassword }.forEach { source ->

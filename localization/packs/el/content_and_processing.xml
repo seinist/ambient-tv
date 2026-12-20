@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Αποθηκευμένο: %1$s (μη διαθέσιμο για αυτό το βίντεο)</string>
     <string name="settings_filter_watchdog">Επιτήρηση φίλτρων</string>
     <string name="settings_filter_watchdog_hint">Παρακολουθεί την απόδοση γραφικών. Η απενεργοποίηση σταματά τους προαιρετικούς ελέγχους, όχι την ανάκτηση από σοβαρή κατάρρευση.</string>
+    <string name="games_content_repair">Επαλήθευση / επισκευή</string>
 </resources>

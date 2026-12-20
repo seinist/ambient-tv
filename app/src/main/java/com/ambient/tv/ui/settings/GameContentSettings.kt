@@ -18,6 +18,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -52,7 +53,12 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.localizedMessage ?: e.javaClass.simpleName }
             finally {
-                // A cancelled package may already have published a dependency; recompute on re-entry.
+                // A cancelled package may already have published a dependency.
+                withContext(NonCancellable) {
+                    manifest?.let { current ->
+                        installed = withContext(Dispatchers.IO) { current.packages.filter(installer::installed).map { it.id }.toSet() }
+                    }
+                }
                 busy = false
                 progress = null
             }
@@ -76,11 +82,15 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
                 else stringResource(R.string.games_content_confirm, downloadBytes / (1024.0 * 1024.0)),
             captureInitialFocus = false,
             footer = {
-                TvActionButton(stringResource(if (removing) R.string.games_content_remove else R.string.games_content_install), onClick = {
+                if (removing && p.kind == "playable") TvActionButton(stringResource(R.string.games_content_remove), onClick = {
+                    pending = null
+                    perform { installer.uninstall(p); reload(false) }
+                })
+                TvActionButton(stringResource(if (p.id in installed) R.string.games_content_repair else R.string.games_content_install),
+                    enabled = installer.compatible(p), onClick = {
                     pending = null
                     perform {
-                        if (removing) installer.uninstall(p)
-                        else if (current != null) installer.install(current, p.id) { progress = it }
+                        if (current != null) installer.install(current, p.id) { progress = it }
                         reload(false)
                     }
                 })
@@ -132,8 +142,8 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
                     stringResource(if (p.kind == "support") R.string.games_content_support else R.string.games_content_playable),
                     stringResource(R.string.games_content_size, p.bytes / (1024.0 * 1024.0))).joinToString(" · "),
                 value = stringResource(if (isInstalled) R.string.games_content_installed else R.string.games_content_install),
-                enabled = !busy && !loading && (!isInstalled || p.kind == "playable"),
-                onClick = { removing = isInstalled; pending = p },
+                enabled = !busy && !loading && (installer.compatible(p) || (isInstalled && p.kind == "playable")),
+                onClick = { removing = isInstalled && p.kind == "playable"; pending = p },
             )
         }
     }

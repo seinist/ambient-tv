@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">已保存：%1$s（此视频不可用）</string>
     <string name="settings_filter_watchdog">滤镜监控</string>
     <string name="settings_filter_watchdog_hint">监控渲染性能。关闭仅停用可选性能检查，不影响严重崩溃后的恢复。</string>
+    <string name="games_content_repair">验证 / 修复</string>
 </resources>

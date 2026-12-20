@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Salvat: %1$s (indisponibil pentru acest videoclip)</string>
     <string name="settings_filter_watchdog">Monitor de filtre</string>
     <string name="settings_filter_watchdog_hint">Monitorizează performanța randării. Dezactivarea oprește verificările opționale, nu recuperarea după blocări grave.</string>
+    <string name="games_content_repair">Verifică / repară</string>
 </resources>

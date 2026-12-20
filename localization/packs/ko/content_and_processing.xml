@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">저장됨: %1$s (이 동영상에서 사용 불가)</string>
     <string name="settings_filter_watchdog">필터 감시</string>
     <string name="settings_filter_watchdog_hint">렌더링 성능을 감시합니다. 끄면 선택적 성능 검사만 중지하며 심각한 충돌 복구는 유지됩니다.</string>
+    <string name="games_content_repair">검증 / 복구</string>
 </resources>

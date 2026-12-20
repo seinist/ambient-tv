@@ -2485,7 +2485,7 @@ class GameLibraryRepository @Inject constructor(
                                             !(unchanged && last.systemId == system.id &&
                                                 (last.internalTitle != null || last.archiveCrc != null)) &&
                                             hasDescriptiveGameFilename(system.id, entry.name)
-                                        val internal = if (cachedProbe) last.internalTitle
+                                        val internal = managedLaunches?.get(entry.path) ?: if (cachedProbe) last.internalTitle
                                             else archive?.internalTitle ?: if (deferred || ext in GameSystems.archiveExtensions)
                                                 null else extractTitle(entry, ::reader, system.id)
                                         val version = datVersions[system.id] ?: 0L

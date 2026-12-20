@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 import java.net.URI
 
 @Serializable
-internal data class GameContentManifest(val schema: Int, val packages: List<GameContentPackage>)
+internal data class GameContentManifest(val schema: Int, val packages: List<GameContentPackage>, val revision: Long = 1)
 
 @Serializable
 internal data class GameContentPackage(
@@ -39,15 +39,15 @@ internal object GameContentPolicy {
     }
 
     fun validate(manifest: GameContentManifest) {
-        require(manifest.schema == 1 && manifest.packages.size <= 4096)
+        require(manifest.schema == 1 && manifest.revision > 0 && manifest.packages.size <= 4096)
         val byId = manifest.packages.associateBy { it.id }
         require(byId.size == manifest.packages.size)
         manifest.packages.forEach { p ->
-            require(identifier.matches(p.id) && p.title.isNotBlank() && p.title.length <= 160)
+            require(identifier.matches(p.id) && p.title.isNotBlank() && p.title.length <= 160 && p.title.none(Char::isISOControl))
             val system = requireNotNull(GameSystems.byId(p.system))
             require(p.cores.isNotEmpty() && p.cores.distinct().size == p.cores.size && p.cores.all { id -> system.cores.any { it.id == id } })
             require(p.kind in setOf("playable", "support") && source(p.url) && digest.matches(p.sha256) && p.bytes in 1..MAX_ARCHIVE)
-            require(p.license.isNotBlank() && p.license.length <= 300 && URI(p.licenseUrl).scheme == "https")
+            require(p.license.isNotBlank() && p.license.length <= 300 && URI(p.licenseUrl).let { it.scheme == "https" && !it.host.isNullOrBlank() && it.userInfo == null })
             require(p.archive in setOf("zip", "raw") && p.files.isNotEmpty() && p.files.size <= 4096)
             require(p.files.sumOf { it.bytes.coerceIn(0, MAX_EXPANDED + 1) } <= MAX_EXPANDED)
             val sourcePaths = GameArchivePathIndex(); val targets = GameArchivePathIndex()

@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Enregistré : %1$s (indisponible pour cette vidéo)</string>
     <string name="settings_filter_watchdog">Surveillance des filtres</string>
     <string name="settings_filter_watchdog_hint">Surveille les performances du rendu. La désactivation supprime les contrôles facultatifs, pas la récupération après un plantage grave.</string>
+    <string name="games_content_repair">Vérifier / réparer</string>
 </resources>

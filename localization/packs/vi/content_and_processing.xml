@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">Đã lưu: %1$s (không khả dụng cho video này)</string>
     <string name="settings_filter_watchdog">Giám sát bộ lọc</string>
     <string name="settings_filter_watchdog_hint">Giám sát hiệu suất kết xuất. Tắt chỉ vô hiệu hóa kiểm tra tùy chọn, không tắt khôi phục sau lỗi nghiêm trọng.</string>
+    <string name="games_content_repair">Xác minh / sửa chữa</string>
 </resources>

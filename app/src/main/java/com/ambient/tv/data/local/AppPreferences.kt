@@ -329,8 +329,8 @@ class AppPreferences @Inject constructor(
             }.getOrNull()?.filter { it.entry.sourceId in reusable }?.take(500) else null
             // ROM directory assignments must not follow an ID to a different NAS/share/root.
             // Full backup imports restore their validated folder links after the source list.
-            val retainedGames = gameLibraryFolders.filter { it.sourceId in reusable }
-            val retainedGameOverrides = gameLibraryOverrides.filter { it.sourceId in reusable }
+            val retainedGames = gameLibraryFolders.filter { it.sourceId in reusable || it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
+            val retainedGameOverrides = gameLibraryOverrides.filter { it.sourceId in reusable || it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
             prefs.edit {
                 putString("file_sources", json.encodeToString(next))
                 // Atomic with the source list: queued row writes carry the old scope and are

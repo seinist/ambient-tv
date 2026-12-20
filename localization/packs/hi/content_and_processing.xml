@@ -26,4 +26,5 @@
     <string name="profile_saved_renderer_unavailable">सहेजा गया: %1$s (इस वीडियो के लिए उपलब्ध नहीं)</string>
     <string name="settings_filter_watchdog">फ़िल्टर निगरानी</string>
     <string name="settings_filter_watchdog_hint">रेंडरिंग प्रदर्शन की निगरानी करता है। बंद करने पर वैकल्पिक प्रदर्शन जांच रुकती हैं, गंभीर क्रैश से रिकवरी नहीं।</string>
+    <string name="games_content_repair">सत्यापित / सुधारें</string>
 </resources>

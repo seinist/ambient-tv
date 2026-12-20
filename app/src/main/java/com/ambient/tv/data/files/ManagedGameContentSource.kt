@@ -54,15 +54,16 @@ internal object ManagedGameContentSource {
         }
     }
     /** Scan only declared launch entries; companion ROMs/levels are still available to the engine. */
-    fun launchPaths(context: Context, system: String): Set<String> = buildSet {
+    fun launchPaths(context: Context, system: String): Map<String, String?> = buildMap {
         val dir = resolve(context, system)
         for (folder in dir.listFiles().orEmpty()) {
             if (!folder.isDirectory || folder.name.startsWith(".") || Files.isSymbolicLink(folder.toPath())) continue
             val receipt = File(folder, RECEIPT)
             if (!receipt.isFile || receipt.length() !in 1..8192 || Files.isSymbolicLink(receipt.toPath())) continue
-            val launch = receipt.readLines().firstOrNull() ?: continue
+            val lines = receipt.readLines()
+            val launch = lines.firstOrNull() ?: continue
             val path = "$system/${folder.name}/$launch"
-            if (runCatching { resolve(context, path).isFile }.getOrDefault(false)) add(path)
+            if (runCatching { resolve(context, path).isFile }.getOrDefault(false)) put(path, lines.getOrNull(2)?.takeIf { it.isNotBlank() && it.length <= 160 })
         }
     }
 }
