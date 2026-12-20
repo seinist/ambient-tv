@@ -21,6 +21,7 @@ internal class Media3SurfaceResolutionController(
     private var released = false
     private var fixedBufferSize: Pair<Int, Int>? = null
     private var publishedTarget: Pair<Int, Int>? = null
+    private var lastDiagnostic: String? = null
     private var viewportObservation: AutoCloseable? = null
 
     init {
@@ -94,7 +95,7 @@ internal class Media3SurfaceResolutionController(
         // Drop a previous GPU constraint immediately when output returns to the direct/UI path,
         // including during an embedded UI relayout before the next target is measurable.
         if (!current.fixSurfaceSize) restoreLayoutSize()
-        val target = view.videoRenderTargetSize(current.targetMode) ?: return
+        val target = view.videoRenderTargetSize(current.targetMode, current.sourceSize) ?: return
         val fixBuffer = current.fixesBuffer(view.hasScaledUiRenderViewport())
         if (!fixBuffer) restoreLayoutSize()
         // Advertise the intended viewport before the GPU path is enabled, without changing the
@@ -102,12 +103,24 @@ internal class Media3SurfaceResolutionController(
         publish(target)
         if (fixBuffer) {
             val bufferTarget = if (current.bufferTargetMode == current.targetMode) target
-                else view.videoRenderTargetSize(current.bufferTargetMode) ?: return
+                else view.videoRenderTargetSize(current.bufferTargetMode, current.sourceSize) ?: return
             if (reapply || bufferTarget != fixedBufferSize) {
                 fixedBufferSize = bufferTarget
                 view.holder.setFixedSize(bufferTarget.first, bufferTarget.second)
             }
         }
+        if (com.ambient.tv.diagnostics.DiagnosticLog.verbose) {
+            val displayMode = view.display?.mode
+            val surface = view.holder.surfaceFrame
+            val diagnostic = "render_target=${current.bufferTargetMode} source=${current.sourceSize} " +
+                "fixed=${fixedBufferSize ?: "none"} surface=${surface.width()}x${surface.height()} " +
+                "view=${view.width}x${view.height} display=${displayMode?.physicalWidth}x${displayMode?.physicalHeight}"
+            if (diagnostic != lastDiagnostic) {
+                lastDiagnostic = diagnostic
+                com.ambient.tv.diagnostics.DiagnosticLog.log(com.ambient.tv.diagnostics.DiagnosticLevel.INFO,
+                    "media3", diagnostic)
+            }
+        } else lastDiagnostic = null
     }
 
     private fun restoreLayoutSize() {

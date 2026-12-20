@@ -6,9 +6,12 @@ internal data class Media3SurfaceResolutionPolicy(
     /** A requested or retained GPU output owns sizing; the controller also checks the viewport. */
     val fixSurfaceSize: Boolean,
     val targetAtWindowResolution: Boolean = false,
+    val targetAtVideoResolution: Boolean = false,
+    val sourceSize: Pair<Int, Int>? = null,
     /** The running output may keep WINDOW while the menu still advertises a possible DISPLAY scaler. */
     val bufferTargetMode: VideoRenderTargetMode = when {
         targetAtDisplayResolution -> VideoRenderTargetMode.DISPLAY
+        targetAtVideoResolution -> VideoRenderTargetMode.VIDEO
         targetAtWindowResolution -> VideoRenderTargetMode.WINDOW
         else -> VideoRenderTargetMode.UI
     },
@@ -16,6 +19,7 @@ internal data class Media3SurfaceResolutionPolicy(
     /** Prospective target for scaler availability, including before the first GPU effect. */
     val targetMode: VideoRenderTargetMode get() = when {
         targetAtDisplayResolution -> VideoRenderTargetMode.DISPLAY
+        targetAtVideoResolution -> VideoRenderTargetMode.VIDEO
         targetAtWindowResolution -> VideoRenderTargetMode.WINDOW
         else -> VideoRenderTargetMode.UI
     }
@@ -39,32 +43,44 @@ internal fun media3SurfaceResolutionPolicy(
     reducedEffects: Boolean,
     effectsFailed: Boolean,
     gpuPipelineInitialized: Boolean = false,
+    explicitUpscaler: Boolean = false,
+    sourceSize: Pair<Int, Int>? = null,
 ): Media3SurfaceResolutionPolicy {
     val targetAtDisplayResolution = gpuRenderAtPanelResolution(
         key = resolutionKey,
         gpuOutput = true,
-        lowEndDevice = lowEndDevice,
+        // Even a low-end device may deliberately choose a physical-panel upscaler.
+        lowEndDevice = false,
         userImageProcessing = true,
     )
-    val targetAtWindowResolution = gpuRenderTargetMode(resolutionKey, gpuOutput = true,
-        atDisplayResolution = targetAtDisplayResolution) == VideoRenderTargetMode.WINDOW
+    val targetMode = gpuRenderTargetMode(resolutionKey, gpuOutput = true,
+        atDisplayResolution = targetAtDisplayResolution, followsVideoSize = true)
     val effectsEligible = gpuEffectsSupported && sdrEffectsAllowed && processingEnabled &&
         !reducedEffects && !effectsFailed
     val gpuOutput = gpuPipelineInitialized || effectsEligible
-    val bufferTargetMode = gpuRenderTargetMode(
+    val resolvedBufferMode = gpuRenderTargetMode(
         resolutionKey = resolutionKey,
         gpuOutput = gpuOutput,
         atDisplayResolution = gpuRenderAtPanelResolution(
             key = resolutionKey,
             gpuOutput = gpuOutput,
-            lowEndDevice = lowEndDevice,
+            lowEndDevice = lowEndDevice && !(explicitUpscaler && effectsEligible),
             userImageProcessing = effectsEligible,
         ),
+        followsVideoSize = true,
     )
+    // An empty retained sink should not resample 4K into the Android TV UI's 1080p
+    // window (or upscale 720p just to downscale it again). Let the display scale
+    // from the native picture resolution. Explicit UI/Panel settings still win.
+    val bufferTargetMode = if (gpuPipelineInitialized && !effectsEligible &&
+        resolutionKey == com.ambient.tv.data.local.AppPreferences.GPU_RENDER_AUTO &&
+        sourceSize != null) VideoRenderTargetMode.VIDEO else resolvedBufferMode
     return Media3SurfaceResolutionPolicy(
         targetAtDisplayResolution = targetAtDisplayResolution,
         fixSurfaceSize = gpuOutput && bufferTargetMode != VideoRenderTargetMode.UI,
-        targetAtWindowResolution = targetAtWindowResolution,
+        targetAtWindowResolution = targetMode == VideoRenderTargetMode.WINDOW,
+        targetAtVideoResolution = targetMode == VideoRenderTargetMode.VIDEO,
+        sourceSize = sourceSize,
         bufferTargetMode = bufferTargetMode,
     )
 }

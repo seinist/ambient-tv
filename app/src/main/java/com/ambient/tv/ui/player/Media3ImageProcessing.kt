@@ -109,6 +109,10 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private val watchdogScope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher("media3-watchdog"))
     private var reducedEffects = reducedVideoEffects(context)
     private var format: Format? = player.videoFormat
+    var sourceRenderSize by mutableStateOf(format?.let {
+        media3SourceRenderSize(it.width, it.height, it.pixelWidthHeightRatio, it.rotationDegrees)
+    })
+        private set
     private val renderGeometry = Media3RenderGeometry()
     // Shader destinations and GPU budgets always use the confirmed surface, never a prediction.
     private val outputWidth: Int get() = renderGeometry.confirmedSurface?.first ?: 0
@@ -149,6 +153,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     /** Preserve the display resolution as soon as the eligible processing path is requested. */
     var rendererScalingRequested by mutableStateOf(false)
         private set
+    var explicitUpscalerRequested by mutableStateOf(false)
+        private set
     var scaleRelation by mutableStateOf(VideoScaleRelation.UNKNOWN)
         private set
     /** Deband, sharpening or a heavy scaler is configured but skipped: the video is above the GPU budget. */
@@ -162,7 +168,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     /** The scaler which really provides sharpening; a requested NIS fallback does not count. */
     var integratedSharpening by mutableStateOf<String?>(null)
         private set
-    // Media3 1.4.1 retains its video sink after setVideoEffects(emptyList()). Do not describe
+    // Media3 retains its video sink after setVideoEffects(emptyList()). Do not describe
     // an empty chain as direct output: direct output returns with the next player instance.
     var gpuPipelineInitialized by mutableStateOf(false)
         private set
@@ -322,6 +328,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, inputFormat: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
             if (released) return
             format = inputFormat
+            sourceRenderSize = media3SourceRenderSize(inputFormat.width, inputFormat.height,
+                inputFormat.pixelWidthHeightRatio, inputFormat.rotationDegrees)
             scheduleUpdate()
         }
         override fun onSurfaceSizeChanged(eventTime: AnalyticsListener.EventTime, width: Int, height: Int) {
@@ -486,6 +494,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         // This must not wait for a Scale stage: the display matcher could otherwise switch to
         // the source's 1080p mode before the 4K surface makes that very stage available.
         rendererScalingRequested = enabled
+        explicitUpscalerRequested = enabled && gated.scaler != "bilinear"
         // Player release clears the playlist. Never revive a stopped/released session.
         if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) return
         // Admission is deliberately evaluated above, even on a cache hit: the same
@@ -557,6 +566,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             "Media3 effects failed (${appliedStages.joinToString { media3StageSummary(it) }}); continuing without them", error)
         effectsFailed = true
         rendererScalingRequested = false
+        explicitUpscalerRequested = false
         applied = media3EffectiveChainKey(emptyList(), outputWidth, outputHeight, false)
         appliedStages = emptyList()
         restartWithEffects(player, emptyList())

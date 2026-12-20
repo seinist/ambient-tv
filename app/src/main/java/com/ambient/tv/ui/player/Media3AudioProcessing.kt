@@ -264,6 +264,18 @@ object Media3AudioProcessing {
                         frameTimeline.rendererReset()
                     }
 
+                    override fun onOutputFormatChanged(format: Format, mediaFormat: android.media.MediaFormat?) {
+                        super.onOutputFormatChanged(format, mediaFormat)
+                        // Compare platform output with the source metadata, without modifying
+                        // either value or exposing a URL/track id in diagnostics.
+                        if (mediaFormat != null && com.ambient.tv.diagnostics.DiagnosticLog.verbose) {
+                            com.ambient.tv.diagnostics.DiagnosticLog.log(
+                                com.ambient.tv.diagnostics.DiagnosticLevel.INFO, "media3",
+                                "decoder output ${media3CodecOutputSummary(mediaFormat)}",
+                            )
+                        }
+                    }
+
                     override fun onDisabled() {
                         try { super.onDisabled() } finally { previousCodec = null; frameTimeline.rendererReset() }
                     }
