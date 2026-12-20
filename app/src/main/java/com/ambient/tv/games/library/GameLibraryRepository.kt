@@ -1661,12 +1661,16 @@ class GameLibraryRepository @Inject constructor(
         // Capture the raw strings together, then decode exactly those strings off that lock.
         val revision = synchronized(preferences.fileSourceLock) { gameCatalogPreferenceRevision(prefs.all) }
         queryConfiguration?.takeIf { it.revision == revision }?.let { return it }
-        val sourceIds = preferences.decodeFileSources(revision.sources).mapTo(hashSetOf()) { it.id }.apply { add(com.ambient.tv.data.files.ManagedGameContentSource.ID) }
+        val configuredFolders = validFolders(preferences.decodeGameLibraryFolders(revision.folders))
+        val managedId = com.ambient.tv.data.files.ManagedGameContentSource.ID
+        val sourceIds = preferences.decodeFileSources(revision.sources).mapTo(hashSetOf()) { it.id }
+        // A virtual source without any installed/assigned folders contributes no projection
+        // data; adding it unconditionally invalidates every existing user's index.
+        if (configuredFolders.any { it.sourceId == managedId }) sourceIds.add(managedId)
         val signature = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
             revision.folders, revision.overrides, revision.sourceScopes) + sourceIds.sorted())
         return QueryConfiguration(revision, sourceIds, preferences.decodeFilePlaybackScopes(revision.sourceScopes),
-            validFolders(preferences.decodeGameLibraryFolders(revision.folders))
-                .filter { it.sourceId in sourceIds }.associateBy { it.id },
+            configuredFolders.filter { it.sourceId in sourceIds }.associateBy { it.id },
             preferences.decodeGameLibraryOverrides(revision.overrides).associateBy { it.sourceId to it.path },
             signature)
     }

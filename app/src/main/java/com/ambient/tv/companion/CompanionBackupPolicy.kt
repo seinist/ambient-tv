@@ -76,7 +76,7 @@ internal object CompanionBackupPolicy {
             "handheldVideoZoomGestures", "handheldVideoZoomSnap", "handheldVideoAutoFill", "handheldVideoKeepZoom",
             "allContinueSystems", "filterBarShown", "launcherIntegrationEnabled", "settingsLevelKey",
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
-            "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",
+            "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory", "filterWatchdogMode",
             "performanceOsdEnabled", "performanceOsdMode", "performanceOsdLevel", "gameFrameDiagnosticsMode",
             "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",

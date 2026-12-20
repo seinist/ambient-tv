@@ -6,12 +6,9 @@ import org.junit.Test
 class FilterWatchdogSettingsTest {
     @Test fun legacyDurationsAndEveryPolicyRoundTrip() {
         for (seconds in listOf(0) + (2..60)) {
-            assertEquals(seconds, FilterWatchdogSettings(seconds, "auto").toBackupValue())
             assertEquals(FilterWatchdogSettings(seconds), FilterWatchdogSettings.fromBackupValue(seconds))
-            for (mode in listOf("auto", "warn", "off")) {
-                val value = FilterWatchdogSettings(seconds, mode)
-                assertEquals(value, FilterWatchdogSettings.fromBackupValue(value.toBackupValue()))
-            }
+            assertEquals(FilterWatchdogSettings(seconds, "warn"), FilterWatchdogSettings.fromBackupValue(-100 - seconds))
+            assertEquals(FilterWatchdogSettings(seconds, "off"), FilterWatchdogSettings.fromBackupValue(-200 - seconds))
         }
     }
 

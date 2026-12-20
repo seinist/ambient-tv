@@ -492,7 +492,7 @@ class SettingsBackupManager @Inject constructor(
             performanceModeKey = preferences.performanceModeKey,
             uiPerformanceModeKey = preferences.uiPerformanceModeKey,
             playbackPerformanceModeKey = preferences.playbackPerformanceModeKey,
-            frameDropTestSeconds = FilterWatchdogSettings(preferences.frameDropTestSeconds, preferences.filterWatchdogMode).toBackupValue(),
+            frameDropTestSeconds = preferences.frameDropTestSeconds,
             homeBackgroundEverywhere = preferences.homeBackgroundEverywhere,
             focusArtworkBackdrop = preferences.focusArtworkBackdrop,
             homeHeroStyleKey = preferences.homeHeroStyleKey,
@@ -666,6 +666,7 @@ class SettingsBackupManager @Inject constructor(
                     lyricsVisible = preferences.lyricsVisible,
                     lyricsOnlineEnabled = preferences.lyricsOnlineEnabled,
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
+                    filterWatchdogMode = preferences.filterWatchdogMode,
                     performanceOsdEnabled = preferences.performanceOsdEnabled,
                     performanceOsdMode = preferences.performanceOsdMode,
                     performanceOsdLevel = preferences.performanceOsdLevel,
@@ -1059,7 +1060,8 @@ class SettingsBackupManager @Inject constructor(
             preferences.playbackPerformanceModeKey = backup.playbackPerformanceModeKey
             val watchdog = FilterWatchdogSettings.fromBackupValue(backup.frameDropTestSeconds)
             preferences.frameDropTestSeconds = watchdog.seconds
-            preferences.filterWatchdogMode = watchdog.mode
+            // Accept the short-lived draft encoding, without treating old backups as a mode reset.
+            if (backup.frameDropTestSeconds < 0 && watchdog.mode != "auto") preferences.filterWatchdogMode = watchdog.mode
         }
         preferences.homeBackgroundEverywhere = backup.homeBackgroundEverywhere
         preferences.focusArtworkBackdrop = backup.focusArtworkBackdrop
@@ -1321,6 +1323,7 @@ class SettingsBackupManager @Inject constructor(
                 .onFailure { timber.log.Timber.w(it, "My Media backup not restored") }
         }
         extras?.portable?.let { settings ->
+            settings.filterWatchdogMode?.let { preferences.filterWatchdogMode = it }
             settings.allContinueSystems?.let { preferences.allContinueSystems = it }
             settings.filterBarShown?.let { preferences.filterBarShown = it }
             settings.launcherIntegrationEnabled?.let { preferences.launcherIntegrationEnabled = it }

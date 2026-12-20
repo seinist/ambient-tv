@@ -15,6 +15,26 @@ class SettingsBackupRegressionTest {
         return Triple(prefs, tokens, SettingsBackupManager(prefs, tokens))
     }
 
+    @Test fun watchdogPolicyRoundTripsSeparatelyFromDurationAndLegacyBackupKeepsMode() {
+        val (source, _, exporter) = store()
+        val (target, _, importer) = store()
+        for (mode in listOf("auto", "warn", "off")) {
+            source.frameDropTestSeconds = 12
+            source.filterWatchdogMode = mode
+            val raw = exporter.exportJson()
+            assertEquals("12", Json.parseToJsonElement(raw).jsonObject["frameDropTestSeconds"].toString())
+            importer.importJson(raw)
+            assertEquals(12, target.frameDropTestSeconds)
+            assertEquals(mode, target.filterWatchdogMode)
+        }
+        importer.importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"frameDropTestSeconds":5}""")
+        assertEquals(5, target.frameDropTestSeconds)
+        assertEquals("off", target.filterWatchdogMode)
+        importer.importJson("""{"schemaVersion":80,"exportedAtEpochMs":0,"frameDropTestSeconds":-112}""")
+        assertEquals(12, target.frameDropTestSeconds)
+        assertEquals("warn", target.filterWatchdogMode)
+    }
+
     @Test fun oneFocusSnapshotPersistsItemAndRowAndClearsOldRow() {
         val prefs = AppPreferences(memoryPreferences())
         prefs.setSectionFocusSnapshot("library", "item-a", "row-b")

@@ -17,7 +17,7 @@ class MpvYouTubeStartupTraceContractTest {
         assertTrue(youtube.contains("controller.startupTraceNs == playback.startupStartedNs"))
         assertTrue(youtube.contains("LaunchedEffect(controller, snapshot.isPlaying, playback.startupStartedNs)"))
         assertTrue(view.contains("startupTraceNs = startupTraceNs"))
-        assertTrue(controller.contains("expectedLibraryVideo, preparationState, startupTraceNs)"))
+        assertTrue(controller.contains("expectedLibraryVideo, preparationState, startupTraceNs, processingGuard)"))
         val key = view.substringAfter("val key = listOf(").substringBefore('\n')
         assertFalse(key.contains("startupTraceNs"))
     }
