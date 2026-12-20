@@ -114,12 +114,14 @@ static size_t ambient_mpv_capture_take(char (*out)[AMBIENT_MPV_CAPTURE_CHARS], u
 #include <inttypes.h>
 #include <sched.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <ucontext.h>
 #include <sys/syscall.h>
 #include <time.h>
 
 #define AMBIENT_STACK_BYTES 16384
-#define AMBIENT_STACK_REGIONS 4096
+/* An app with ART, codecs and GPU drivers maps several thousand regions; stacks sit high up. */
+#define AMBIENT_STACK_REGIONS 32768
 #define AMBIENT_STACK_FRAMES 14
 #define AMBIENT_STACK_WAIT_MS 100
 /* All threads together: callers may sit on the main thread right before the app restarts. */
@@ -128,14 +130,16 @@ static size_t ambient_mpv_capture_take(char (*out)[AMBIENT_MPV_CAPTURE_CHARS], u
 typedef struct {
     uintptr_t start, end, offset;
     unsigned char readable, executable;
-    char name[64];
+    char name[48];
 } ambient_stack_region;
 
 enum { AMBIENT_STACK_IDLE = 0, AMBIENT_STACK_ASKED = 1, AMBIENT_STACK_WRITING = 2, AMBIENT_STACK_DONE = 3 };
 
 static pthread_mutex_t ambient_stack_lock = PTHREAD_MUTEX_INITIALIZER;
 static int ambient_stack_signal; /* 0: not installed yet, -1: no free signal */
-static ambient_stack_region ambient_stack_regions[AMBIENT_STACK_REGIONS];
+/* Allocated by the caller before any thread is asked; the handler only reads it. */
+static ambient_stack_region *ambient_stack_regions;
+static int ambient_stack_region_capacity;
 static volatile int ambient_stack_region_count;
 static struct {
     _Atomic int state;
@@ -145,7 +149,18 @@ static struct {
     uintptr_t words[AMBIENT_STACK_BYTES / sizeof(uintptr_t)];
 } ambient_stack_sample;
 
+/* arm64 return addresses may carry a pointer-authentication code (or a tag) in the top bits;
+ * user space addresses fit in 48 bits. */
+static uintptr_t ambient_stack_code_address(uintptr_t address) {
+#if defined(__aarch64__)
+    return address & 0x0000FFFFFFFFFFFFull;
+#else
+    return address;
+#endif
+}
+
 static const ambient_stack_region *ambient_stack_find(uintptr_t address) {
+    if (!ambient_stack_regions) return NULL;
     int low = 0, high = ambient_stack_region_count - 1;
     while (low <= high) {
         int mid = (low + high) / 2;
@@ -180,7 +195,7 @@ static void ambient_stack_handler(int signal_number, siginfo_t *info, void *cont
     pc = (uintptr_t) uc->uc_mcontext.gregs[REG_EIP]; sp = (uintptr_t) uc->uc_mcontext.gregs[REG_ESP];
 #endif
     ambient_stack_sample.pc = pc;
-    ambient_stack_sample.lr = lr;
+    ambient_stack_sample.lr = ambient_stack_code_address(lr);
     ambient_stack_sample.sp = sp;
     size_t copied = 0;
     const ambient_stack_region *stack = ambient_stack_find(sp);
@@ -226,7 +241,15 @@ static void ambient_stack_read_maps(void) {
     if (!maps) return;
     char line[512];
     int count = 0;
-    while (count < AMBIENT_STACK_REGIONS && fgets(line, sizeof(line), maps)) {
+    while (fgets(line, sizeof(line), maps)) {
+        if (count == ambient_stack_region_capacity) {
+            if (ambient_stack_region_capacity >= AMBIENT_STACK_REGIONS) break;
+            int capacity = ambient_stack_region_capacity ? ambient_stack_region_capacity * 2 : 2048;
+            ambient_stack_region *grown = realloc(ambient_stack_regions, (size_t) capacity * sizeof(*grown));
+            if (!grown) break;
+            ambient_stack_regions = grown;
+            ambient_stack_region_capacity = capacity;
+        }
         unsigned long long start, end, offset;
         char perms[8] = {0};
         int path_at = 0;
@@ -383,7 +406,7 @@ static size_t ambient_thread_stacks(const int *tids, const char *const *names, i
         uintptr_t previous = 0;
         const size_t words = ambient_stack_sample.copied / sizeof(uintptr_t);
         for (size_t w = 0; w < words && frames < AMBIENT_STACK_FRAMES; ++w) {
-            const uintptr_t value = ambient_stack_sample.words[w];
+            const uintptr_t value = ambient_stack_code_address(ambient_stack_sample.words[w]);
             if (value == previous || value == ambient_stack_sample.lr) continue;
             const ambient_stack_region *r = ambient_stack_find(value);
             if (!r || !r->executable || !r->readable || !ambient_stack_follows_call(value, r)) continue;

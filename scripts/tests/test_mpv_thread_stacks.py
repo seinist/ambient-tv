@@ -27,6 +27,7 @@ HARNESS = r'''
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/mman.h>
 %s
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t c = PTHREAD_COND_INITIALIZER;
@@ -55,8 +56,14 @@ int main(void) {
     usleep(50000);
     int tids[] = { atomic_load(&waiter_tid), atomic_load(&masked_tid), 999999, (int) syscall(SYS_gettid) };
     const char *names[] = { "waiter", "masked", "ghost", "self" };
+    /* Thousands of mappings (as in a real app) must not hide the thread stacks above them. */
+    for (int i = 0; i < 6000; ++i) {
+        void *page = mmap(NULL, 4096, (i & 1) ? PROT_READ : PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        assert(page != MAP_FAILED);
+    }
     static char out[65536];
     size_t n = ambient_thread_stacks(tids, names, 4, out, sizeof(out));
+    assert(ambient_stack_region_count > 4096);
     fputs(out, stdout);
     assert(n == strlen(out));
     assert(strstr(out, "waiter:\n"));
