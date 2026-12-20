@@ -2,6 +2,7 @@ package com.ambient.tv.games
 
 import com.ambient.tv.data.files.FileEntry
 import com.ambient.tv.data.files.FileListing
+import com.ambient.tv.data.files.ManagedGameContentSource
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,6 +24,16 @@ internal suspend fun collectEngineContent(
     val parentName = parent.substringAfterLast('/').substringAfterLast(':')
     val base = engineContentRoot(systemId, parentName)
         ?: throw IOException("Place Quake PAKs in an id1, baseq2 or dedicated game directory; mixed ROM folders are not supported")
+    // Signed-package data already lives in an isolated tree, so unlike an arbitrary NAS
+    // folder, preserve its full layout. Never merge with adjacent installed games.
+    val managed = entry.sourceId == ManagedGameContentSource.ID
+    val managedRoot = if (managed) {
+        val segments = entry.path.split('/')
+        if (segments.size < 3 || segments.first() != systemId ||
+            safeGameCacheRelativePath(entry.path) != entry.path)
+            throw IOException("Invalid managed engine content path")
+        segments.take(2).joinToString("/")
+    } else null
     val assets = linkedMapOf<String, FileEntry>()
     val folded = hashSetOf<String>()
     val directories = hashSetOf<String>()
@@ -47,15 +58,16 @@ internal suspend fun collectEngineContent(
             val name = safeGameCacheRelativePath(child.name)
                 ?.takeIf { it == child.name && '/' !in it }
                 ?: throw IOException("Unsafe engine content path")
+            if (managed && child.path != "$remote/$name") throw IOException("Unexpected managed content path")
             val dest = if (relative.isEmpty()) name else "$relative/$name"
             if (child.directory) {
-                if (engineContentDirectoryAllowed(systemId, name, depth)) {
+                if (managed || engineContentDirectoryAllowed(systemId, name, depth)) {
                     if (!folded.add(dest.lowercase(Locale.ROOT)))
                         throw IOException("Colliding engine content path: $dest")
                     collect(child.path, dest, depth + 1)
                 }
             } else {
-                if (!engineContentFileAllowed(systemId, name) && child.path != entry.path) continue
+                if (!managed && !engineContentFileAllowed(systemId, name) && child.path != entry.path) continue
                 if (!folded.add(dest.lowercase(Locale.ROOT)) || !files.add(child.path))
                     throw IOException("Colliding engine content path: $dest")
                 if (child.size < 0 || child.size > maxBytes - total)
@@ -65,7 +77,9 @@ internal suspend fun collectEngineContent(
             }
         }
     }
-    if (systemId == "tombraider") {
+    if (managedRoot != null) {
+        collect(managedRoot, "", 0)
+    } else if (systemId == "tombraider") {
         // The levels sit in DATA/ below the game folder; OpenLara reads that folder's audio,
         // FMV and cutscene folders beside it, so the game folder is the staging root.
         val game = parent.substringBeforeLast('/', "")
@@ -81,7 +95,10 @@ internal suspend fun collectEngineContent(
         "quake3" -> "baseq3"
         else -> null
     }
-    if (original != null && base != original) {
+    if (original != null && base != original && managedRoot != null) {
+        if (assets.keys.none { it.startsWith("$original/", ignoreCase = true) })
+            throw IOException("Quake expansion requires a sibling $original directory")
+    } else if (original != null && base != original) {
         val root = parent.substringBeforeLast('/', "")
         currentCoroutineContext().ensureActive()
         val siblings = list(root, 4096)

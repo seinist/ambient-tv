@@ -144,7 +144,7 @@ internal class GameContentInstaller @Inject constructor(
     private fun cleanAbandonedStages() {
         work.listFiles().orEmpty().filter {
             it.isDirectory && (it.name.startsWith("removed-") || runCatching { UUID.fromString(it.name).toString() == it.name }.getOrDefault(false))
-        }.forEach { it.deleteRecursively() }
+        }.forEach { check(deleteGameCacheTree(it)) { "Cannot clean interrupted content transfer" } }
     }
 
     private suspend fun installOne(p: GameContentPackage, progress: (GameContentProgress) -> Unit) {
@@ -189,7 +189,7 @@ internal class GameContentInstaller @Inject constructor(
                     if (p.kind == "playable") publishGame(p, output) else publishSupport(p, output)
                 }
             }
-        } finally { stage.deleteRecursively() }
+        } finally { deleteGameCacheTree(stage) }
     }
 
     private fun publishGame(p: GameContentPackage, output: File) {
@@ -200,7 +200,7 @@ internal class GameContentInstaller @Inject constructor(
         val previous = resolveGameContentPath(context.filesDir, "games/content-work/previous-${p.system}-${p.id}")
         if (previous.exists()) {
             if (!target.exists()) Files.move(previous.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            else check(previous.deleteRecursively())
+            else check(deleteGameCacheTree(previous))
         }
         if (target.exists()) Files.move(target.toPath(), previous.toPath(), StandardCopyOption.ATOMIC_MOVE)
         try { Files.move(output.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE) }
@@ -208,14 +208,13 @@ internal class GameContentInstaller @Inject constructor(
             if (previous.exists()) Files.move(previous.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             throw failure
         }
-        previous.deleteRecursively()
+        deleteGameCacheTree(previous)
     }
 
     private fun publishSupport(p: GameContentPackage, output: File) {
         val base = storage.systemDirectory.canonicalFile
         val targets = p.files.map { member ->
-            val target = File(base, member.path).absoluteFile
-            require(target.canonicalFile == target && target.path.startsWith(base.path + File.separator))
+            val target = resolveGameContentPath(base, member.path)
             require(!target.exists() || (target.isFile && target.length() == member.bytes && hashFile(target) == member.sha256)) { "Existing system file differs: ${member.path}" }
             File(output, member.path) to target
         }
@@ -242,16 +241,21 @@ internal class GameContentInstaller @Inject constructor(
                     check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before removing content" }
                     val target = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
                     // Remove an unpublished prior tree as well, so uninstall cannot resurrect it.
-                    resolveGameContentPath(context.filesDir, "games/content-work/previous-${p.system}-${p.id}").deleteRecursively()
+                    check(deleteGameCacheTree(resolveGameContentPath(context.filesDir, "games/content-work/previous-${p.system}-${p.id}")))
                     if (target.exists()) {
                         work.mkdirs(); val removed = File(work, "removed-${UUID.randomUUID()}")
                         Files.move(target.toPath(), removed.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                        removed.deleteRecursively()
+                        deleteGameCacheTree(removed)
                     }
                 }
             }
             progress(GameContentProgress(p.title, GameContentStage.INDEXING))
-            library.scan(library.ensureContentFolder(p.system).id)
+            val folder = library.ensureContentFolder(p.system)
+            library.scan(folder.id)
+            val launchId = FileKeys.key(ManagedGameContentSource.ID, "${p.system}/${p.id}/${p.launch}")
+            check(library.folderGame(folder.id, launchId) == null) {
+                "Removed content is still indexed in the game library: ${p.title}"
+            }
         }
     }
 

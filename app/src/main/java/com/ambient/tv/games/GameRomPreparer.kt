@@ -77,7 +77,10 @@ class GameRomPreparer @Inject constructor(
                     acquired = lease
                     val managed = runCatching { FileKeys.parse(fileId).first == com.ambient.tv.data.files.ManagedGameContentSource.ID }.getOrDefault(false)
                     val prepared = if (managed) com.ambient.tv.data.files.ManagedGameContentSource.storageLock.withLock {
-                        prepareInternal(fileId, onProgress, true, systemOverride, coreOverride)
+                        // Direct access is restricted to the same proven read-only VFS
+                        // core/format combinations as SAF/NAS. Full-path engines still use
+                        // a private working copy so native writes never touch package originals.
+                        prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
                     } else prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
                     prepared.copy(cacheLease = lease).also { ready = it }
                 }
