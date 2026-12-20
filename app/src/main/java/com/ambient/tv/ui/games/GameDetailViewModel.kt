@@ -34,6 +34,8 @@ data class GameDetailUiState(
     /** libretro series name; GameMetadata has no field for it. */
     val franchise: String? = null,
     val busy: Boolean = false,
+    /** Metadata and artwork work must never disable playback of the catalogued ROM. */
+    val changingSystem: Boolean = false,
     val error: String? = null,
     val refreshEmpty: Boolean = false,
     val searching: Boolean = false,
@@ -41,7 +43,9 @@ data class GameDetailUiState(
     val matches: List<GameMetadataCandidate> = emptyList(),
     val providers: List<String> = emptyList(),
     val systemChoices: List<com.ambient.tv.games.GameSystem> = emptyList(),
-)
+) {
+    val canPlay: Boolean get() = game != null && !changingSystem
+}
 
 /** Pre-metadata renamed games already contain a protected user choice. */
 internal fun gameMetadataWithExistingTitle(value: GameMetadata, customTitle: String?): GameMetadata =
@@ -85,9 +89,14 @@ class GameDetailViewModel @Inject constructor(
         val (game, systems) = withContext(Dispatchers.IO) {
             library.game(fileId) to library.gameSystemChoices(fileId)
         }
+        // A metadata-store error must not hide an otherwise valid catalog entry or its
+        // Play action. These reads are local only; preserve the plain catalog title.
         val details = if (game != null) gameMetadataWithExistingTitle(
-            metadata.detail(fileId) ?: GameMetadata(), game.customTitle) else GameMetadata()
-        val franchise = if (game != null) metadata.datFacts(fileId)?.franchise?.takeIf(String::isNotBlank) else null
+            optionalGameDetail("metadata") { metadata.detail(fileId) } ?: GameMetadata(title = game.title),
+            game.customTitle) else GameMetadata()
+        val franchise = if (game != null) optionalGameDetail("DAT facts") {
+            metadata.datFacts(fileId)?.franchise?.takeIf(String::isNotBlank)
+        } else null
         // An action's reload and the database revision collector can overlap. Only the
         // newest read may publish, including when a folder was removed during image IO.
         if (revision != detailRevision) return
@@ -150,18 +159,19 @@ class GameDetailViewModel @Inject constructor(
     }
 
     private fun action(onDone: (Boolean) -> Unit = {}, failureMessage: Int = R.string.game_error_update,
+                       changingSystem: Boolean = false,
                        block: suspend (LibraryGame) -> Boolean) {
         if (actionJob?.isActive == true) return
         val game = mutable.value.game ?: return
         actionJob = viewModelScope.launch {
-            mutable.update { it.copy(busy = true, error = null, refreshEmpty = false) }
+            mutable.update { it.copy(busy = true, changingSystem = changingSystem, error = null, refreshEmpty = false) }
             try {
                 val applied = block(game)
                 reload()
                 onDone(applied)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showError(error, failureMessage) }
-            finally { mutable.update { it.copy(busy = false) } }
+            finally { mutable.update { it.copy(busy = false, changingSystem = false) } }
         }
     }
 
@@ -190,11 +200,15 @@ class GameDetailViewModel @Inject constructor(
         mutable.update { it.copy(refreshEmpty = !applied && it.game != null) }
     }) { metadata.refresh(it, force = true) }
 
-    fun changeSystem(systemId: String?) = action(onDone = { applied ->
+    fun changeSystem(systemId: String?) = action(changingSystem = true, onDone = { applied ->
         if (!applied) mutable.update { it.copy(error = context.getString(R.string.game_error_update)) }
     }) { game ->
         if (!library.changeGameSystem(game.fileId, systemId)) false
         else {
+            // Publish the committed assignment before optional provider IO. The shared
+            // launch coordinator independently revalidates the current catalog record.
+            reload()
+            mutable.update { it.copy(changingSystem = false) }
             val updated = withContext(Dispatchers.IO) { library.game(game.fileId) }
             updated?.let {
                 try { metadata.refresh(it, force = true) }
@@ -214,4 +228,14 @@ class GameDetailViewModel @Inject constructor(
         val message = gameOperationError(context, error, fallback)
         mutable.update { it.copy(error = message) }
     }
+}
+
+/** Optional details cannot consume cancellation or an error from actual ROM lookup. */
+internal suspend fun <T> optionalGameDetail(section: String, read: suspend () -> T): T? = try {
+    read()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    com.ambient.tv.diagnostics.DiagnosticLog.warn("games", "Optional game detail unavailable: $section", error)
+    null
 }
