@@ -135,6 +135,7 @@ fun GameLibraryScreen(
     modifier: Modifier = Modifier,
     startNameDatabases: Boolean = false,
     focusSettingsContent: () -> Unit = {},
+    embeddedRootHandlesBack: Boolean = true,
 ) {
     val state by model.state.collectAsState()
     val managing = startManaging || embeddedManager
@@ -227,7 +228,11 @@ fun GameLibraryScreen(
                 if (choosingNameDatabase) stringResource(R.string.game_name_databases_manage) else null,
                 if (metadataSettingsOpen) stringResource(R.string.games_settings_metadata_heading) else null,
             )
-        com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(settingsBack, managerPath, active = true, back = ::handleBack)
+        val managerOwnsBack = embeddedRootHandlesBack || removing != null || metadataSettingsOpen ||
+            controls.showOptions || choosingDatSystem || choosingNameDatabase || choosingSystem ||
+            state.selectedSource != null || managerPage != GameLibraryManagerPage.HOME
+        com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(settingsBack, managerPath,
+            active = managerOwnsBack, showPathWhenInactive = true, back = ::handleBack)
         LaunchedEffect(managerViewKey, state.browsing) {
             if (!handheld && !state.browsing) {
                 withFrameNanos { }

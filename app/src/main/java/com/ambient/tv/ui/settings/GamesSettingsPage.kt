@@ -80,6 +80,10 @@ internal fun gamesSettingsPageForSearch(query: String): GamesSettingsPage? {
     }
 }
 
+/** Direct shortcut/search entries return to their caller; ordinary nested routes retain ownership. */
+internal fun gamesSettingsOwnsBack(page: GamesSettingsPage, hasHistory: Boolean, directLanding: Boolean): Boolean =
+    hasHistory || (page != GamesSettingsPage.HOME && !directLanding)
+
 /** A core opened from a system returns to that system; all other detail pages return to their section. */
 internal fun gamesSettingsParent(page: GamesSettingsPage, fromSystem: Boolean = false): GamesSettingsPage = when (page) {
     GamesSettingsPage.SYSTEM -> GamesSettingsPage.SYSTEMS
@@ -106,6 +110,7 @@ internal fun GamesSettingsScreen(
     var page by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
     var libraryNameDatabases by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var directLanding by rememberSaveable { mutableStateOf(false) }
     var returnKey by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedSystemId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCoreId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,8 +190,17 @@ internal fun GamesSettingsScreen(
         }
     }
     LaunchedEffect(landingQuery) {
-        if (page == GamesSettingsPage.HOME && !landingQuery.isNullOrBlank()) {
-            gamesSettingsPageForSearch(landingQuery)?.let { page = it }
+        if (!landingQuery.isNullOrBlank()) {
+            gamesSettingsPageForSearch(landingQuery)?.let { target ->
+                // The caller/search already owns the parent history: do not insert Games/Home.
+                history = arrayListOf()
+                selectedSystemId = null
+                selectedCoreId = null
+                libraryNameDatabases = false
+                returnKey = null
+                directLanding = target != GamesSettingsPage.HOME
+                page = target
+            }
         }
     }
 
@@ -251,7 +265,7 @@ internal fun GamesSettingsScreen(
             else -> R.string.games_settings_systems_heading
         })
     }
-    val breadcrumb = buildList {
+    val breadcrumb = if (page == GamesSettingsPage.HOME) emptyList() else buildList {
         for (record in history) {
             val fields = record.split('\u001f')
             val destination = GamesSettingsPage.entries.firstOrNull { it.name == fields.firstOrNull() }
@@ -260,8 +274,10 @@ internal fun GamesSettingsScreen(
         }
         add(label(page, selectedSystemId, selectedCoreId))
     }.filter { it.isNotBlank() }
+    val ownsBack = gamesSettingsOwnsBack(page, history.isNotEmpty(), directLanding)
     RegisterSettingsNestedRoute(parentBack, breadcrumb,
-        active = page != GamesSettingsPage.HOME && page != GamesSettingsPage.LIBRARY, back = ::back)
+        active = ownsBack && page != GamesSettingsPage.LIBRARY,
+        showPathWhenInactive = page != GamesSettingsPage.LIBRARY, back = ::back)
 
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalLinearSettingsFocus provides true) {
     val focusPage = page.name + ":" + selectedSystemId.orEmpty() + ":" + selectedCoreId.orEmpty()
@@ -276,6 +292,7 @@ internal fun GamesSettingsScreen(
                 },
                 onBack = ::back,
                 embeddedManager = true,
+                embeddedRootHandlesBack = ownsBack,
                 modifier = modifier,
                 startNameDatabases = libraryNameDatabases,
                 focusSettingsContent = focusContent,

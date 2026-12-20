@@ -446,7 +446,7 @@ internal class SettingsNestedBackState {
     var path by mutableStateOf<List<String>>(emptyList())
         private set
 
-    fun register(owner: Any, path: List<String>, onBack: () -> Unit) {
+    fun register(owner: Any, path: List<String>, onBack: (() -> Unit)?) {
         this.owner = owner
         this.path = path
         this.onBack = onBack
@@ -457,11 +457,18 @@ internal class SettingsNestedBackState {
 
 /** An outgoing page may only remove its own handler, not a newly mounted destination. */
 @Composable
-internal fun RegisterSettingsNestedRoute(state: SettingsNestedBackState?, path: List<String>, active: Boolean = path.isNotEmpty(), back: () -> Unit) {
+internal fun RegisterSettingsNestedRoute(
+    state: SettingsNestedBackState?, path: List<String>, active: Boolean = path.isNotEmpty(),
+    showPathWhenInactive: Boolean = false, back: () -> Unit,
+) {
     val owner = remember { Any() }
     val latestBack by rememberUpdatedState(back)
     SideEffect {
-        if (active) state?.register(owner, path) { latestBack() } else state?.unregister(owner)
+        when {
+            active -> state?.register(owner, path) { latestBack() }
+            showPathWhenInactive && path.isNotEmpty() -> state?.register(owner, path, null)
+            else -> state?.unregister(owner)
+        }
     }
     DisposableEffect(state, owner) { onDispose { state?.unregister(owner) } }
 }
