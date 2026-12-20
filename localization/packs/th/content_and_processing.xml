@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">แจ้งเตือนเท่านั้น</string>
+    <string name="games_content_confirm">ดาวน์โหลดสูงสุด %1$.1f MiB รวมส่วนที่ต้องใช้ร่วมกัน ตรวจสอบใบอนุญาตก่อนติดตั้ง</string>
+    <string name="games_content_empty">ไม่พบแพ็กเกจที่ผ่านการตรวจสอบและตรงกัน</string>
+    <string name="games_content_hint">ดาวน์โหลดแพ็กเกจที่ผ่านการตรวจทานสำหรับคอร์ที่รองรับ เกมจะแสดงในคลังเกม ส่วนไฟล์สนับสนุนจะติดตั้งแยกกัน</string>
+    <string name="games_content_install">ติดตั้ง</string>
+    <string name="games_content_installed">ติดตั้งแล้ว</string>
+    <string name="games_content_playable">เนื้อหาที่เล่นได้</string>
+    <string name="games_content_progress">กำลังดาวน์โหลด: %1$d%%</string>
+    <string name="games_content_refresh">อัปเดตแค็ตตาล็อกที่ลงนาม</string>
+    <string name="games_content_remove">นำแพ็กเกจออก</string>
+    <string name="games_content_remove_hint">นำข้อมูลเกมที่ดาวน์โหลดออกหรือไม่ ไฟล์ระบบที่ใช้ร่วมกันและข้อมูลบันทึกเกมจะยังอยู่</string>
+    <string name="games_content_search">ค้นหาแพ็กเกจหรือคอร์</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">ข้อมูลระบบ</string>
+    <string name="games_content_title">แพ็กเกจเกมและระบบ Libretro</string>
+    <string name="games_content_upstream">ดาวน์โหลดจาก Libretro โดยตรง แต่ละแพ็กเกจมีใบอนุญาตของตนเอง ไม่ได้ให้สิทธิ์ความเป็นเจ้าของเกมเชิงพาณิชย์</string>
+    <string name="games_content_working">กำลังโหลดหรือตรวจสอบข้อมูล…</string>
+    <string name="notice_filter_overload">%1$s: การเรนเดอร์ทำงานหนักเกินไป การตั้งค่าฟิลเตอร์ไม่เปลี่ยนแปลง</string>
+    <string name="notice_processing_bypassed">ข้าม %1$s ชั่วคราวหลังการเล่นถูกขัดจังหวะ ฟิลเตอร์ที่บันทึกไว้ไม่เปลี่ยนแปลง</string>
+    <string name="notice_processing_interrupted">การเล่นครั้งก่อนถูกขัดจังหวะขณะใช้ %1$s ฟิลเตอร์ที่บันทึกไว้ไม่เปลี่ยนแปลง</string>
+    <string name="processing_retry">ลองฟิลเตอร์ที่บันทึกไว้อีกครั้ง</string>
+    <string name="profile_actual_renderer">ตัวเรนเดอร์ปัจจุบัน: %1$s</string>
+    <string name="profile_renderer_switch_requested">ส่งคำขอเปลี่ยนตัวเรนเดอร์แล้ว</string>
+    <string name="profile_renderer_unavailable">ใช้การตั้งค่าที่รองรับแล้ว ตัวเรนเดอร์ที่บันทึกไว้ไม่พร้อมใช้งาน</string>
+    <string name="profile_saved_renderer_unavailable">บันทึกไว้: %1$s (ใช้กับวิดีโอนี้ไม่ได้)</string>
+    <string name="settings_filter_watchdog">เฝ้าระวังฟิลเตอร์</string>
+    <string name="settings_filter_watchdog_hint">ตรวจสอบประสิทธิภาพการเรนเดอร์ การปิดจะหยุดเฉพาะการตรวจสอบเพิ่มเติม ไม่หยุดการกู้คืนหลังแอปขัดข้องรุนแรง</string>
+</resources>

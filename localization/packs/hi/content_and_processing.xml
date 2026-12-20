@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">केवल सूचना दें</string>
+    <string name="games_content_confirm">निर्भरताओं सहित अधिकतम %1$.1f MiB डाउनलोड करें। इंस्टॉल करने से पहले लाइसेंस जांचें।</string>
+    <string name="games_content_empty">कोई मेल खाता सत्यापित पैकेज नहीं।</string>
+    <string name="games_content_hint">संगत कोर के लिए समीक्षित पैकेज डाउनलोड करें। गेम लाइब्रेरी में दिखेंगे; सहायक फ़ाइलें अलग इंस्टॉल होंगी।</string>
+    <string name="games_content_install">इंस्टॉल करें</string>
+    <string name="games_content_installed">इंस्टॉल हो गया</string>
+    <string name="games_content_playable">खेलने योग्य सामग्री</string>
+    <string name="games_content_progress">डाउनलोड हो रहा है: %1$d%%</string>
+    <string name="games_content_refresh">हस्ताक्षरित कैटलॉग अपडेट करें</string>
+    <string name="games_content_remove">पैकेज हटाएं</string>
+    <string name="games_content_remove_hint">डाउनलोड किया गया गेम डेटा हटाएं? साझा सिस्टम फ़ाइलें और सहेजे गए गेम बने रहेंगे।</string>
+    <string name="games_content_search">पैकेज या कोर खोजें</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">सिस्टम डेटा</string>
+    <string name="games_content_title">Libretro गेम और सिस्टम पैकेज</string>
+    <string name="games_content_upstream">सीधे Libretro से डाउनलोड। हर पैकेज का अपना लाइसेंस है; व्यावसायिक गेम का स्वामित्व नहीं मिलता।</string>
+    <string name="games_content_working">डेटा लोड या सत्यापित हो रहा है…</string>
+    <string name="notice_filter_overload">%1$s: रेंडरिंग पर अत्यधिक भार है। फ़िल्टर सेटिंग नहीं बदली हैं।</string>
+    <string name="notice_processing_bypassed">प्लेबैक रुकने के बाद %1$s को अस्थायी रूप से बायपास किया जा रहा है। सहेजे गए फ़िल्टर नहीं बदले हैं।</string>
+    <string name="notice_processing_interrupted">पिछला प्लेबैक %1$s के साथ बाधित हुआ। सहेजे गए फ़िल्टर नहीं बदले हैं।</string>
+    <string name="processing_retry">सहेजे गए फ़िल्टर फिर आज़माएं</string>
+    <string name="profile_actual_renderer">वर्तमान रेंडरर: %1$s</string>
+    <string name="profile_renderer_switch_requested">रेंडरर बदलने का अनुरोध किया गया।</string>
+    <string name="profile_renderer_unavailable">संगत सेटिंग लागू हुईं; सहेजा गया रेंडरर उपलब्ध नहीं है।</string>
+    <string name="profile_saved_renderer_unavailable">सहेजा गया: %1$s (इस वीडियो के लिए उपलब्ध नहीं)</string>
+    <string name="settings_filter_watchdog">फ़िल्टर निगरानी</string>
+    <string name="settings_filter_watchdog_hint">रेंडरिंग प्रदर्शन की निगरानी करता है। बंद करने पर वैकल्पिक प्रदर्शन जांच रुकती हैं, गंभीर क्रैश से रिकवरी नहीं।</string>
+</resources>

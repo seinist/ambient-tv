@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Pouze upozornit</string>
+    <string name="games_content_confirm">Stáhnout až %1$.1f MiB včetně závislostí. Před instalací zkontrolujte licence.</string>
+    <string name="games_content_empty">Žádné odpovídající ověřené balíčky.</string>
+    <string name="games_content_hint">Stahujte prověřené balíčky pro kompatibilní jádra. Hry se zobrazí v knihovně; podpůrné soubory se instalují zvlášť.</string>
+    <string name="games_content_install">Nainstalovat</string>
+    <string name="games_content_installed">Nainstalováno</string>
+    <string name="games_content_playable">Hratelný obsah</string>
+    <string name="games_content_progress">Stahování: %1$d%%</string>
+    <string name="games_content_refresh">Aktualizovat podepsaný katalog</string>
+    <string name="games_content_remove">Odebrat balíček</string>
+    <string name="games_content_remove_hint">Odebrat stažená herní data? Sdílené systémové soubory a uložené hry zůstanou.</string>
+    <string name="games_content_search">Hledat balíčky nebo jádra</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Systémová data</string>
+    <string name="games_content_title">Herní a systémové balíčky Libretro</string>
+    <string name="games_content_upstream">Stahování přímo z Libretro. Každý balíček má vlastní licenci; nezískáváte práva ke komerčním hrám.</string>
+    <string name="games_content_working">Načítání nebo ověřování dat…</string>
+    <string name="notice_filter_overload">%1$s: přetížení vykreslování. Nastavení filtrů se nezměnilo.</string>
+    <string name="notice_processing_bypassed">%1$s je po přerušení přehrávání dočasně vynechán. Uložené filtry se nezměnily.</string>
+    <string name="notice_processing_interrupted">Předchozí přehrávání bylo přerušeno s %1$s. Uložené filtry se nezměnily.</string>
+    <string name="processing_retry">Znovu zkusit uložené filtry</string>
+    <string name="profile_actual_renderer">Aktuální vykreslovač: %1$s</string>
+    <string name="profile_renderer_switch_requested">Vyžádána změna vykreslovače.</string>
+    <string name="profile_renderer_unavailable">Použita kompatibilní nastavení; uložený vykreslovač není dostupný.</string>
+    <string name="profile_saved_renderer_unavailable">Uloženo: %1$s (nedostupné pro toto video)</string>
+    <string name="settings_filter_watchdog">Dohled nad filtry</string>
+    <string name="settings_filter_watchdog_hint">Sleduje výkon vykreslování. Vypnutí zastaví volitelné kontroly, nikoli obnovu po závažném pádu.</string>
+</resources>

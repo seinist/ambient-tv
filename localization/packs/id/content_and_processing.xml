@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Hanya beri tahu</string>
+    <string name="games_content_confirm">Unduh hingga %1$.1f MiB termasuk dependensi. Tinjau lisensi sebelum memasang.</string>
+    <string name="games_content_empty">Tidak ada paket terverifikasi yang cocok.</string>
+    <string name="games_content_hint">Unduh paket yang telah ditinjau untuk core kompatibel. Game muncul di pustaka; berkas pendukung dipasang terpisah.</string>
+    <string name="games_content_install">Pasang</string>
+    <string name="games_content_installed">Terpasang</string>
+    <string name="games_content_playable">Konten yang dapat dimainkan</string>
+    <string name="games_content_progress">Mengunduh: %1$d%%</string>
+    <string name="games_content_refresh">Perbarui katalog bertanda tangan</string>
+    <string name="games_content_remove">Hapus paket</string>
+    <string name="games_content_remove_hint">Hapus data game yang diunduh? Berkas sistem bersama dan simpanan game tetap ada.</string>
+    <string name="games_content_search">Cari paket atau core</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Data sistem</string>
+    <string name="games_content_title">Paket game dan sistem Libretro</string>
+    <string name="games_content_upstream">Unduhan langsung dari Libretro. Setiap paket memiliki lisensi sendiri; tidak ada hak kepemilikan game komersial.</string>
+    <string name="games_content_working">Memuat atau memverifikasi data…</string>
+    <string name="notice_filter_overload">%1$s: rendering kelebihan beban. Pengaturan filter tidak berubah.</string>
+    <string name="notice_processing_bypassed">%1$s dilewati sementara setelah pemutaran terhenti. Filter tersimpan tidak berubah.</string>
+    <string name="notice_processing_interrupted">Pemutaran sebelumnya terhenti dengan %1$s. Filter tersimpan tidak berubah.</string>
+    <string name="processing_retry">Coba ulang filter tersimpan</string>
+    <string name="profile_actual_renderer">Perender saat ini: %1$s</string>
+    <string name="profile_renderer_switch_requested">Pergantian perender diminta.</string>
+    <string name="profile_renderer_unavailable">Pengaturan kompatibel diterapkan; perender tersimpan tidak tersedia.</string>
+    <string name="profile_saved_renderer_unavailable">Tersimpan: %1$s (tidak tersedia untuk video ini)</string>
+    <string name="settings_filter_watchdog">Pemantau filter</string>
+    <string name="settings_filter_watchdog_hint">Memantau kinerja rendering. Mematikan hanya menonaktifkan pemeriksaan opsional, bukan pemulihan dari crash berat.</string>
+</resources>

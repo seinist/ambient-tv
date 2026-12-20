@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Doar notificare</string>
+    <string name="games_content_confirm">Descarcă până la %1$.1f MiB cu dependențe. Verifică licențele înainte de instalare.</string>
+    <string name="games_content_empty">Niciun pachet verificat corespunzător.</string>
+    <string name="games_content_hint">Descarcă pachete examinate pentru nuclee compatibile. Jocurile apar în bibliotecă; fișierele auxiliare se instalează separat.</string>
+    <string name="games_content_install">Instalează</string>
+    <string name="games_content_installed">Instalat</string>
+    <string name="games_content_playable">Conținut jucabil</string>
+    <string name="games_content_progress">Se descarcă: %1$d%%</string>
+    <string name="games_content_refresh">Actualizează catalogul semnat</string>
+    <string name="games_content_remove">Elimină pachetul</string>
+    <string name="games_content_remove_hint">Elimini datele jocului descărcat? Fișierele de sistem partajate și salvările rămân.</string>
+    <string name="games_content_search">Caută pachete sau nuclee</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Date de sistem</string>
+    <string name="games_content_title">Pachete Libretro de jocuri și sistem</string>
+    <string name="games_content_upstream">Descărcări direct din Libretro. Fiecare pachet are propria licență; nu se acordă drepturi asupra jocurilor comerciale.</string>
+    <string name="games_content_working">Se încarcă sau se verifică datele…</string>
+    <string name="notice_filter_overload">%1$s: randare supraîncărcată. Setările filtrelor rămân neschimbate.</string>
+    <string name="notice_processing_bypassed">%1$s este ocolit temporar după întreruperea redării. Filtrele salvate rămân neschimbate.</string>
+    <string name="notice_processing_interrupted">Redarea anterioară a fost întreruptă cu %1$s. Filtrele salvate rămân neschimbate.</string>
+    <string name="processing_retry">Încearcă din nou filtrele salvate</string>
+    <string name="profile_actual_renderer">Motor de randare curent: %1$s</string>
+    <string name="profile_renderer_switch_requested">Schimbarea motorului de randare a fost solicitată.</string>
+    <string name="profile_renderer_unavailable">Setări compatibile aplicate; motorul salvat nu este disponibil.</string>
+    <string name="profile_saved_renderer_unavailable">Salvat: %1$s (indisponibil pentru acest videoclip)</string>
+    <string name="settings_filter_watchdog">Monitor de filtre</string>
+    <string name="settings_filter_watchdog_hint">Monitorizează performanța randării. Dezactivarea oprește verificările opționale, nu recuperarea după blocări grave.</string>
+</resources>

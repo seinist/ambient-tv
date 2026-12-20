@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">僅通知</string>
+    <string name="games_content_confirm">下載最多 %1$.1f MiB（含相依套件）。安裝前請檢閱授權。</string>
+    <string name="games_content_empty">沒有符合的已驗證套件。</string>
+    <string name="games_content_hint">下載適用於相容核心的已審查套件。遊戲出現在遊戲庫中，輔助檔案另行安裝。</string>
+    <string name="games_content_install">安裝</string>
+    <string name="games_content_installed">已安裝</string>
+    <string name="games_content_playable">可玩內容</string>
+    <string name="games_content_progress">正在下載：%1$d%%</string>
+    <string name="games_content_refresh">更新已簽署目錄</string>
+    <string name="games_content_remove">移除套件</string>
+    <string name="games_content_remove_hint">移除已下載的遊戲資料？共享系統檔案和遊戲存檔將保留。</string>
+    <string name="games_content_search">搜尋套件或核心</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">系統資料</string>
+    <string name="games_content_title">Libretro 遊戲與系統套件</string>
+    <string name="games_content_upstream">直接從 Libretro 下載。每個套件有自己的授權，不授予商業遊戲的所有權。</string>
+    <string name="games_content_working">正在載入或驗證資料…</string>
+    <string name="notice_filter_overload">%1$s：算繪過載。濾鏡設定保持不變。</string>
+    <string name="notice_processing_bypassed">播放中斷後暫時略過 %1$s。已儲存的濾鏡保持不變。</string>
+    <string name="notice_processing_interrupted">上次播放使用 %1$s 時中斷。已儲存的濾鏡保持不變。</string>
+    <string name="processing_retry">重試已儲存的濾鏡</string>
+    <string name="profile_actual_renderer">目前算繪器：%1$s</string>
+    <string name="profile_renderer_switch_requested">已要求切換算繪器。</string>
+    <string name="profile_renderer_unavailable">已套用相容設定；儲存的算繪器無法使用。</string>
+    <string name="profile_saved_renderer_unavailable">已儲存：%1$s（此影片無法使用）</string>
+    <string name="settings_filter_watchdog">濾鏡監控</string>
+    <string name="settings_filter_watchdog_hint">監控算繪效能。關閉只停用選用效能檢查，不影響嚴重當機後的復原。</string>
+</resources>

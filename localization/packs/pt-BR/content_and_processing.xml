@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Apenas notificar</string>
+    <string name="games_content_confirm">Baixar até %1$.1f MiB incluindo dependências. Confira as licenças antes de instalar.</string>
+    <string name="games_content_empty">Nenhum pacote verificado correspondente.</string>
+    <string name="games_content_hint">Baixe pacotes revisados para núcleos compatíveis. Os jogos aparecem na biblioteca; arquivos auxiliares são instalados separadamente.</string>
+    <string name="games_content_install">Instalar</string>
+    <string name="games_content_installed">Instalado</string>
+    <string name="games_content_playable">Conteúdo jogável</string>
+    <string name="games_content_progress">Baixando: %1$d%%</string>
+    <string name="games_content_refresh">Atualizar catálogo assinado</string>
+    <string name="games_content_remove">Remover pacote</string>
+    <string name="games_content_remove_hint">Remover os dados do jogo baixado? Arquivos compartilhados do sistema e jogos salvos são mantidos.</string>
+    <string name="games_content_search">Buscar pacotes ou núcleos</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Dados do sistema</string>
+    <string name="games_content_title">Pacotes de jogos e sistema Libretro</string>
+    <string name="games_content_upstream">Downloads diretos do Libretro. Cada pacote tem sua licença; não são concedidos direitos sobre jogos comerciais.</string>
+    <string name="games_content_working">Carregando ou verificando dados…</string>
+    <string name="notice_filter_overload">%1$s: renderização sobrecarregada. As configurações de filtros permanecem inalteradas.</string>
+    <string name="notice_processing_bypassed">%1$s ignorado temporariamente após interrupção da reprodução. Os filtros salvos permanecem inalterados.</string>
+    <string name="notice_processing_interrupted">A reprodução anterior foi interrompida com %1$s. Os filtros salvos permanecem inalterados.</string>
+    <string name="processing_retry">Tentar novamente os filtros salvos</string>
+    <string name="profile_actual_renderer">Renderizador atual: %1$s</string>
+    <string name="profile_renderer_switch_requested">Troca de renderizador solicitada.</string>
+    <string name="profile_renderer_unavailable">Configurações compatíveis aplicadas; o renderizador salvo está indisponível.</string>
+    <string name="profile_saved_renderer_unavailable">Salvo: %1$s (indisponível para este vídeo)</string>
+    <string name="settings_filter_watchdog">Monitor de filtros</string>
+    <string name="settings_filter_watchdog_hint">Monitora o desempenho da renderização. Desativar elimina verificações opcionais, não a recuperação de falhas graves.</string>
+</resources>

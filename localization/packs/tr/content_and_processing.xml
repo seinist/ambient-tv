@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Yalnızca bildir</string>
+    <string name="games_content_confirm">Bağımlılıklar dahil en fazla %1$.1f MiB indir. Kurmadan önce lisansları incele.</string>
+    <string name="games_content_empty">Eşleşen doğrulanmış paket yok.</string>
+    <string name="games_content_hint">Uyumlu çekirdekler için incelenen paketleri indir. Oyunlar kitaplıkta görünür; destek dosyaları ayrı kurulur.</string>
+    <string name="games_content_install">Kur</string>
+    <string name="games_content_installed">Kuruldu</string>
+    <string name="games_content_playable">Oynanabilir içerik</string>
+    <string name="games_content_progress">İndiriliyor: %1$d%%</string>
+    <string name="games_content_refresh">İmzalı kataloğu güncelle</string>
+    <string name="games_content_remove">Paketi kaldır</string>
+    <string name="games_content_remove_hint">İndirilen oyun verileri kaldırılsın mı? Paylaşılan sistem dosyaları ve kayıtlar korunur.</string>
+    <string name="games_content_search">Paket veya çekirdek ara</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Sistem verileri</string>
+    <string name="games_content_title">Libretro oyun ve sistem paketleri</string>
+    <string name="games_content_upstream">Doğrudan Libretro indirmeleri. Her paketin kendi lisansı vardır; ticari oyun hakları verilmez.</string>
+    <string name="games_content_working">Veriler yükleniyor veya doğrulanıyor…</string>
+    <string name="notice_filter_overload">%1$s: görüntü işleme aşırı yüklendi. Filtre ayarların değişmedi.</string>
+    <string name="notice_processing_bypassed">Oynatma kesintisinden sonra %1$s geçici olarak atlandı. Kayıtlı filtrelerin değişmedi.</string>
+    <string name="notice_processing_interrupted">Önceki oynatma %1$s ile kesildi. Kayıtlı filtrelerin değişmedi.</string>
+    <string name="processing_retry">Kayıtlı filtreleri yeniden dene</string>
+    <string name="profile_actual_renderer">Geçerli görüntüleyici: %1$s</string>
+    <string name="profile_renderer_switch_requested">Görüntüleyici değişikliği istendi.</string>
+    <string name="profile_renderer_unavailable">Uyumlu ayarlar uygulandı; kayıtlı görüntüleyici kullanılamıyor.</string>
+    <string name="profile_saved_renderer_unavailable">Kayıtlı: %1$s (bu video için kullanılamıyor)</string>
+    <string name="settings_filter_watchdog">Filtre denetleyicisi</string>
+    <string name="settings_filter_watchdog_hint">Görüntü işleme performansını izler. Kapalı ayarı isteğe bağlı kontrolleri durdurur, ciddi çökme kurtarmasını değil.</string>
+</resources>

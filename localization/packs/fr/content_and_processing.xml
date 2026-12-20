@@ -1,0 +1,29 @@
+<resources>
+    <string name="filter_watchdog_warn">Notification uniquement</string>
+    <string name="games_content_confirm">Télécharger jusqu’à %1$.1f MiB avec les dépendances. Vérifiez les licences avant l’installation.</string>
+    <string name="games_content_empty">Aucun paquet vérifié correspondant.</string>
+    <string name="games_content_hint">Téléchargez les paquets examinés pour les cœurs compatibles. Les jeux apparaissent dans la bibliothèque ; les données auxiliaires sont installées séparément.</string>
+    <string name="games_content_install">Installer</string>
+    <string name="games_content_installed">Installé</string>
+    <string name="games_content_playable">Contenu jouable</string>
+    <string name="games_content_progress">Téléchargement : %1$d%%</string>
+    <string name="games_content_refresh">Actualiser le catalogue signé</string>
+    <string name="games_content_remove">Supprimer le paquet</string>
+    <string name="games_content_remove_hint">Supprimer les données du jeu téléchargé ? Les fichiers système partagés et les sauvegardes sont conservés.</string>
+    <string name="games_content_search">Rechercher des paquets ou des cœurs</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Données système</string>
+    <string name="games_content_title">Paquets de jeux et système Libretro</string>
+    <string name="games_content_upstream">Téléchargements directs depuis Libretro. Chaque paquet a sa licence ; aucun droit sur un jeu commercial n’est acquis.</string>
+    <string name="games_content_working">Chargement ou vérification des données…</string>
+    <string name="notice_filter_overload">%1$s : rendu surchargé. Vos réglages de filtres restent inchangés.</string>
+    <string name="notice_processing_bypassed">%1$s est temporairement contourné après une interruption de lecture. Vos filtres enregistrés sont conservés.</string>
+    <string name="notice_processing_interrupted">La lecture précédente a été interrompue avec %1$s. Vos filtres enregistrés sont conservés.</string>
+    <string name="processing_retry">Réessayer les filtres enregistrés</string>
+    <string name="profile_actual_renderer">Moteur de rendu actuel : %1$s</string>
+    <string name="profile_renderer_switch_requested">Changement de moteur de rendu demandé.</string>
+    <string name="profile_renderer_unavailable">Réglages compatibles appliqués ; moteur de rendu enregistré indisponible.</string>
+    <string name="profile_saved_renderer_unavailable">Enregistré : %1$s (indisponible pour cette vidéo)</string>
+    <string name="settings_filter_watchdog">Surveillance des filtres</string>
+    <string name="settings_filter_watchdog_hint">Surveille les performances du rendu. La désactivation supprime les contrôles facultatifs, pas la récupération après un plantage grave.</string>
+</resources>
