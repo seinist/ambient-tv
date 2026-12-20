@@ -2,7 +2,9 @@ package com.ambient.tv.games
 
 import android.content.Context
 import com.ambient.tv.BuildConfig
+import com.ambient.tv.data.files.FileKeys
 import com.ambient.tv.data.files.ManagedGameContentSource
+import com.ambient.tv.data.files.resolveGameContentPath
 import com.ambient.tv.games.library.GameLibraryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -38,10 +40,9 @@ internal class GameContentInstaller @Inject constructor(
         .followRedirects(false).followSslRedirects(false).build()
     // GitHub redirects the signed catalogue assets to its CDN. No credentials are attached.
     private val metadataHttp = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
-    private val root get() = ManagedGameContentSource.root(context)
-    private val work get() = File(context.filesDir, "games/content-work")
-    private val receipts get() = File(context.filesDir, "games/content-receipts")
-    private val signedCache get() = File(context.filesDir, "games/content-catalogue")
+    private val work get() = resolveGameContentPath(context.filesDir, "games/content-work")
+    private val receipts get() = resolveGameContentPath(context.filesDir, "games/content-receipts")
+    private val signedCache get() = resolveGameContentPath(context.filesDir, "games/content-catalogue")
 
     suspend fun catalogue(refresh: Boolean = false): GameContentManifest = withContext(Dispatchers.IO) {
         fun fallback(): GameContentManifest = context.assets.open("libretro-content.json").use { input ->
@@ -77,15 +78,21 @@ internal class GameContentInstaller @Inject constructor(
             (it.supportedAbis.isEmpty() || abi in it.supportedAbis) }
     }
 
-    fun installed(p: GameContentPackage): Boolean = if (p.kind == "playable") {
-        val receipt = File(root, "${p.system}/${p.id}/${ManagedGameContentSource.RECEIPT}")
-        receipt.isFile && receipt.length() in 1..8192 && runCatching { receipt.readLines().getOrNull(1) == p.sha256 &&
-            File(root, "${p.system}/${p.id}/${p.launch}").isFile && present(p, File(root, "${p.system}/${p.id}")) }.getOrDefault(false)
-    } else runCatching { File(receipts, p.id).takeIf { it.isFile && it.length() < 128 }?.readText() == p.sha256 &&
-        present(p, storage.systemDirectory) }.getOrDefault(false)
+    fun installed(p: GameContentPackage): Boolean = runCatching {
+        if (p.kind == "playable") {
+            val base = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
+            val receipt = resolveGameContentPath(base.takeIf { it.isDirectory } ?: return false, ManagedGameContentSource.RECEIPT)
+            receipt.isFile && receipt.length() in 1..8192 && receipt.readLines().getOrNull(1) == p.sha256 &&
+                present(p, base)
+        } else {
+            val receipt = resolveGameContentPath(context.filesDir, "games/content-receipts/${p.id}")
+            receipt.isFile && receipt.length() < 128 && receipt.readText() == p.sha256 &&
+                present(p, storage.systemDirectory)
+        }
+    }.getOrDefault(false)
 
     private fun present(p: GameContentPackage, base: File) = p.files.all {
-        val file = File(base, it.path)
+        val file = resolveGameContentPath(base, it.path)
         file.isFile && file.length() == it.bytes
     }
 
@@ -98,16 +105,23 @@ internal class GameContentInstaller @Inject constructor(
                 currentCoroutineContext().ensureActive()
                 require(compatible(p)) { "No compatible core ABI for ${p.title}" }
                 if (!installed(p) || !intact(p)) installOne(p, progress)
-                if (p.kind == "playable") library.scan(library.ensureContentFolder(p.system).id)
+                if (p.kind == "playable") {
+                    val folder = library.ensureContentFolder(p.system)
+                    library.scan(folder.id)
+                    val launchId = FileKeys.key(ManagedGameContentSource.ID, "${p.system}/${p.id}/${p.launch}")
+                    check(library.folderGame(folder.id, launchId) != null) {
+                        "Downloaded content was not indexed in the game library: ${p.title}"
+                    }
+                }
             }
         }
     }
 
     private suspend fun intact(p: GameContentPackage): Boolean {
         val coroutine = currentCoroutineContext()
-        val base = if (p.kind == "playable") File(root, "${p.system}/${p.id}") else storage.systemDirectory
+        val base = if (p.kind == "playable") ManagedGameContentSource.resolve(context, "${p.system}/${p.id}") else storage.systemDirectory
         return p.files.all { member ->
-            val file = File(base, member.path)
+            val file = resolveGameContentPath(base, member.path)
             file.isFile && file.length() == member.bytes && hashFile(file) { coroutine.ensureActive() } == member.sha256
         }
     }
