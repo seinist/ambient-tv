@@ -267,7 +267,9 @@ fun TvheadendPlayerScreen(
                         width, height, BackgroundPlaybackSession.currentStatus()?.positionMs ?: 0L,
                     )
                 }
-                PlaybackSessionContent(playbackMetadata, onBack) {
+                PlaybackSessionContent(playbackMetadata, onBack,
+                    onSwipeItem = if (playbackMetadata.isLive && viewModel.canZap) viewModel::zap else null,
+                ) {
                     val backend = com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(current.playbackBackendKey)
                     if (backend == com.ambient.tv.ui.player.backend.PlaybackBackend.VLC) {
                         VlcTvheadendPlaybackSurface(

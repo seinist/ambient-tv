@@ -348,6 +348,16 @@ internal fun dlnaSubtitleCodec(type: String?, mime: String?, url: String): Strin
     }
 }
 
+internal fun DlnaNode.playbackType(): String {
+    val mimeTypes = resources.mapNotNull { it.protocolInfo?.split(':', limit = 4)?.getOrNull(2)?.lowercase() }
+    return when {
+        container -> "container"
+        upnpClass?.contains("audioItem", true) == true || mimeTypes.any { it.startsWith("audio/") } -> "track"
+        upnpClass?.contains("imageItem", true) == true || mimeTypes.any { it.startsWith("image/") } -> "photo"
+        else -> "movie"
+    }
+}
+
 internal fun DlnaNode.toMediaItem(progress: DlnaProgress? = null): MediaItem {
     val subtitleTracks = subtitles.map { subtitle ->
         val name = subtitle.url.substringBefore('?').substringAfterLast('/')
@@ -374,13 +384,7 @@ internal fun DlnaNode.toMediaItem(progress: DlnaProgress? = null): MediaItem {
             sourceMediaIndex = index,
         )
     }
-    val mimeTypes = resources.mapNotNull { it.protocolInfo?.split(':', limit = 4)?.getOrNull(2)?.lowercase() }
-    val mediaType = when {
-        container -> "container"
-        upnpClass?.contains("audioItem", true) == true || mimeTypes.any { it.startsWith("audio/") } -> "track"
-        upnpClass?.contains("imageItem", true) == true || mimeTypes.any { it.startsWith("image/") } -> "photo"
-        else -> "movie"
-    }
+    val mediaType = playbackType()
     val artwork = artworkUrl ?: resources.firstOrNull()?.url?.takeIf { mediaType == "photo" }
     return MediaItem(
         ratingKey = key,

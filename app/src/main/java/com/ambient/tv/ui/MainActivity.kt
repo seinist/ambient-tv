@@ -4319,7 +4319,7 @@ private fun AmbientTvApp(
                                 // Files sub-pages as pill tabs at the top (they left the main menu).
                                 com.ambient.tv.ui.navigation.ProviderBrowseContent("files", route, providerNavigationViewModel, ::navigateSidebar) {
                                 com.ambient.tv.ui.files.FilesScreen(
-                                    onPlay = { id, restart -> playOnSelectedTarget(Destinations.player(id, restart = restart)) },
+                                    onPlay = { id, restart, queue -> playOnSelectedTarget(Destinations.player(id, restart = restart, collectionId = queue)) },
                                     onBack = ::focusSidebar,
                                     contentActive = !sidebarHasFocus && windowInfo.isWindowFocused && !screensaverOverlayPresent,
                                     onOpenPhotos = { navController.navigate(Destinations.PHOTO_VIEWER) },
@@ -4337,7 +4337,7 @@ private fun AmbientTvApp(
                             val sourceRoute = Destinations.fileSource(entry.arguments?.getString("sourceId").orEmpty())
                             com.ambient.tv.ui.navigation.ProviderBrowseContent("files", sourceRoute, providerNavigationViewModel, ::navigateSidebar) {
                             com.ambient.tv.ui.files.FilesScreen(
-                                onPlay = { id, restart -> playOnSelectedTarget(Destinations.player(id, restart = restart)) },
+                                onPlay = { id, restart, queue -> playOnSelectedTarget(Destinations.player(id, restart = restart, collectionId = queue)) },
                                 onBack = ::focusSidebar,
                                 contentActive = !sidebarHasFocus && windowInfo.isWindowFocused && !screensaverOverlayPresent,
                                 onOpenPhotos = { navController.navigate(Destinations.PHOTO_VIEWER) },
@@ -4362,7 +4362,7 @@ private fun AmbientTvApp(
                     ) {
                         RestorableSidebarContent {
                             com.ambient.tv.ui.dlna.DlnaBrowserScreen(
-                                onPlay = { key -> playOnSelectedTarget(Destinations.player(key)) },
+                                onPlay = { key, queue -> playOnSelectedTarget(Destinations.player(key, collectionId = queue)) },
                                 onManage = { navController.navigate(Destinations.DLNA) },
                                 onBack = ::focusSidebar,
                             )

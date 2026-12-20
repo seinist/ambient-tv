@@ -9,6 +9,7 @@ import com.ambient.tv.data.repository.fetchAllMediaPages
 import com.ambient.tv.domain.model.LibraryRecommendation
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.domain.model.VideoNeighbors
 import com.ambient.tv.domain.model.MediaTag
 import com.ambient.tv.domain.model.PlaybackSegment
 import com.ambient.tv.domain.model.PlexServerIdentity
@@ -353,7 +354,11 @@ abstract class MediaBrowserRepository(
         }
     }
 
-    override suspend fun getNextEpisode(ratingKey: String): Result<MediaItem?> = nextSibling(ratingKey, "episode")
+    override suspend fun getEpisodeNeighbors(ratingKey: String): Result<VideoNeighbors> = suspendResult {
+        val current = cachedMediaItem(ratingKey) ?: getMetadataFast(ratingKey).getOrThrow()
+        val parent = current?.parentRatingKey ?: return@suspendResult VideoNeighbors()
+        VideoNeighbors.episodes(getChildren(parent).getOrThrow(), ratingKey)
+    }
     override suspend fun getNextTrack(ratingKey: String): Result<MediaItem?> = nextSibling(ratingKey, "track")
 
     private suspend fun nextSibling(ratingKey: String, type: String): Result<MediaItem?> = suspendResult {

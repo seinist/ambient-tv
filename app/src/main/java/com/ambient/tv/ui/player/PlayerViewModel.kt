@@ -22,6 +22,7 @@ import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.data.jellyfin.JellyfinBackend
 import com.ambient.tv.data.emby.EmbyBackend
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.domain.model.VideoNeighbors
 import com.ambient.tv.domain.model.MediaTrack
 import com.ambient.tv.domain.model.MediaTrackType
 import com.ambient.tv.domain.playback.PlaybackMode
@@ -117,6 +118,7 @@ sealed interface PlayerUiState {
         val item: MediaItem? = null,
         val sourceAccessIdentity: String? = null,
         val forceMpvSoftware: Boolean = false,
+        val previousVideoKey: String? = null,
     ) : PlayerUiState {
         val nextStackPart: Int? get() = MediaVersionSelection.nextPart(item?.mediaVersions.orEmpty(), selectedVersionIndex)
         val nextVideoItem: MediaItem? get() = nextEpisode ?: nextCollectionItem
@@ -180,14 +182,16 @@ class PlayerViewModel @Inject constructor(
     private var requestSourceIdentity = playbackAvailability.mediaIdentity(ratingKey)
     private var mediaIndex: Int = savedStateHandle.get<String>("mediaIndex")?.toIntOrNull() ?: 0
     /** Set only by a tap/OK on a specific version row; ordinary Play keeps Auto. */
-    private val explicitVersion = savedStateHandle.get<Boolean>("explicitVersion") == true
-    private val versionSourceKey = savedStateHandle.get<String>("versionSourceKey")?.takeIf { it.isNotBlank() }
-    private val versionSourceIndex = savedStateHandle.get<Int>("versionSourceIndex")?.takeIf { it >= 0 }
-    private val versionSourceId = savedStateHandle.get<String>("versionSourceId")?.takeIf { it.isNotBlank() }
+    private val explicitVersion get() = savedStateHandle.get<Boolean>("explicitVersion") == true
+    private val versionSourceKey get() = savedStateHandle.get<String>("versionSourceKey")?.takeIf { it.isNotBlank() }
+    private val versionSourceIndex get() = savedStateHandle.get<Int>("versionSourceIndex")?.takeIf { it >= 0 }
+    private val versionSourceId get() = savedStateHandle.get<String>("versionSourceId")?.takeIf { it.isNotBlank() }
     private var restartFromBeginning: Boolean = savedStateHandle.get<Boolean>("restart") ?: false
     private val savedResumeRequest = SavedResumeRequest()
     private val collectionId: String? = savedStateHandle.get<String>("collectionId")?.takeIf { it.isNotBlank() }
     private val collectionSort: String? = savedStateHandle.get<String>("collectionSort")?.takeIf { it.isNotBlank() }
+    private val folderVideos = FolderVideoQueue.find(collectionId)
+    val hasFolderVideos get() = folderVideos != null
     val reopenRoute get() = com.ambient.tv.ui.navigation.Destinations.player(
         ratingKey,
         mediaIndex,
@@ -380,6 +384,20 @@ class PlayerViewModel @Inject constructor(
         advance(current, nextId, null)
     }
 
+    fun swipeFolderVideo(currentId: String, direction: Int) {
+        val current = _uiState.value as? PlayerUiState.Ready ?: return
+        if (changingItem || current.requestedRatingKey != currentId || ratingKey != currentId) return
+        val target = folderVideos?.neighbor(currentId, direction) ?: return
+        advance(current, target, null)
+    }
+
+    fun playPrevious(previousId: String) {
+        val current = _uiState.value as? PlayerUiState.Ready ?: return
+        if (changingItem || current.requestedRatingKey != ratingKey || previousId == ratingKey ||
+            previousId.isBlank() || current.previousVideoKey != previousId) return
+        advance(current, previousId, null)
+    }
+
     fun playNextPart(): Boolean {
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
         val next = current.nextStackPart ?: return false
@@ -405,6 +423,13 @@ class PlayerViewModel @Inject constructor(
         mediaIndex = 0
         restartFromBeginning = false
         savedResumeRequest.skip()
+        // The version picked in Details identifies a file of the outgoing title only.
+        if (part == null && explicitVersion) {
+            savedStateHandle["explicitVersion"] = false
+            savedStateHandle.remove<String>("versionSourceKey")
+            savedStateHandle.remove<Int>("versionSourceIndex")
+            savedStateHandle.remove<String>("versionSourceId")
+        }
         savedStateHandle["ratingKey"] = nextId
         savedStateHandle["mediaIndex"] = "0"
         savedStateHandle["restart"] = false
@@ -873,32 +898,24 @@ class PlayerViewModel @Inject constructor(
         successorsJob?.cancel()
         val ratingKey = ratingKey
         successorsJob = viewModelScope.launch {
-            val nextEpisode = if (item.type == "episode") {
-                mediaRepository.getNextEpisode(ratingKey).getOrNull()
-            } else null
-            val moreParts = (_uiState.value as? PlayerUiState.Ready)?.nextStackPart != null
-            val nextCollectionItem = if (item.type == "movie" && !moreParts && collectionId != null) {
-                val collectionItems = mediaRepository.getItemsByCollection(collectionId).getOrDefault(emptyList())
-                    .filter { it.type == "movie" }
-                    .let { items ->
-                        when (collectionSort?.uppercase()) {
-                            "YEAR" -> items.sortedWith(compareByDescending<MediaItem> { it.year ?: 0 }.thenBy { it.title.lowercase() })
-                            // A browse page's own order (X): the next card is the next clip.
-                            "QUEUE" -> items
-                            else -> items.sortedBy { it.title.lowercase() }
-                        }
-                    }
-                val currentPosition = collectionItems.indexOfFirst { ratingKey in it.allRatingKeys }
-                if (currentPosition >= 0) collectionItems.getOrNull(currentPosition + 1) else null
-            } else null
+            val neighbors = when {
+                item.type == "episode" -> mediaRepository.getEpisodeNeighbors(ratingKey).getOrNull()
+                item.type == "movie" && collectionId != null && !FolderVideoQueue.owns(collectionId) -> VideoNeighbors.collection(
+                    mediaRepository.getItemsByCollection(collectionId).getOrDefault(emptyList()), ratingKey, collectionSort,
+                )
+                else -> null
+            }
             val nextAudioTrack = if (item.type in setOf("track", "audio")) {
                 mediaRepository.getNextTrack(ratingKey).getOrNull()
             } else null
+            currentCoroutineContext().ensureActive()
+            if (this@PlayerViewModel.ratingKey != ratingKey) return@launch
             _uiState.update { current ->
                 if (current is PlayerUiState.Ready && current.requestedRatingKey == ratingKey) current.copy(
                     successorsLoading = false,
-                    nextEpisode = nextEpisode,
-                    nextCollectionItem = nextCollectionItem,
+                    previousVideoKey = neighbors?.previousKey?.takeUnless { it == ratingKey || it.isBlank() },
+                    nextEpisode = neighbors?.next?.takeIf { item.type == "episode" },
+                    nextCollectionItem = neighbors?.next?.takeIf { item.type == "movie" && current.nextStackPart == null },
                     nextAudioTrack = nextAudioTrack,
                 ) else current
             }

@@ -23,6 +23,7 @@ import com.ambient.tv.domain.model.ArtworkKind
 import com.ambient.tv.domain.model.LibraryRecommendation
 import com.ambient.tv.domain.model.LibrarySection
 import com.ambient.tv.domain.model.MediaItem
+import com.ambient.tv.domain.model.VideoNeighbors
 import com.ambient.tv.domain.model.MediaTrack
 import com.ambient.tv.domain.model.MediaTrackType
 import com.ambient.tv.domain.model.MediaVersion
@@ -683,16 +684,23 @@ class MyMediaRepository @Inject constructor(
         }
     }
 
-    override suspend fun getNextEpisode(ratingKey: String): Result<MediaItem?> = suspendResult {
-        val parsed = MyMediaKeys.parse(ratingKey)?.takeIf { it.kind == MyMediaKeys.Kind.EPISODE } ?: return@suspendResult null
+    override suspend fun getEpisodeNeighbors(ratingKey: String): Result<VideoNeighbors> = suspendResult {
+        val parsed = MyMediaKeys.parse(ratingKey)?.takeIf { it.kind == MyMediaKeys.Kind.EPISODE } ?: return@suspendResult VideoNeighbors()
         db.read { database ->
             val current = database.first("SELECT show_id, season_no, episode_no, COALESCE(episode_end, episode_no) FROM episode WHERE id=?", args(parsed.id)) {
                 listOf(it.getLong(0), it.getLong(1), it.getLong(2), it.getLong(3))
-            } ?: return@read null
-            val (showId, season, _, last) = current
-            episodes(database, """e.show_id=? AND e.file_id IS NOT NULL AND e.file_id<>(SELECT COALESCE(file_id, -1) FROM episode WHERE id=?)
+            } ?: return@read VideoNeighbors()
+            val (showId, season, first, last) = current
+            // A multi-episode file is one playback target. Do not cross into specials from a regular season.
+            val previous = database.longValue("""SELECT e.id FROM episode e
+                WHERE e.show_id=? AND e.file_id IS NOT NULL AND e.file_id<>(SELECT COALESCE(file_id, -1) FROM episode WHERE id=?)
+                AND (e.season_no<? OR (e.season_no=? AND COALESCE(e.episode_end, e.episode_no)<?))
+                AND (e.season_no>0 OR ?=0) ORDER BY e.season_no DESC, e.episode_no DESC, e.id DESC LIMIT 1""",
+                args(showId, parsed.id, season, season, first, season))
+            val next = episodes(database, """e.show_id=? AND e.file_id IS NOT NULL AND e.file_id<>(SELECT COALESCE(file_id, -1) FROM episode WHERE id=?)
                 AND (e.season_no>? OR (e.season_no=? AND e.episode_no>?)) AND (e.season_no>0 OR ?=0)""",
                 args(showId, parsed.id, season, season, last, season), "CASE WHEN e.season_no=0 THEN 1 ELSE 0 END, e.season_no, e.episode_no", 1).firstOrNull()
+            VideoNeighbors(previous?.let(MyMediaKeys::episode), next)
         }
     }
 
