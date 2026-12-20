@@ -105,7 +105,11 @@ internal fun PlaybackProfileControls(
     val metadata = LocalPlaybackMetadata.current
     // A renderer switch or restart drops the handle (and the resolution) for a moment: keep the
     // last ones so the buttons stay in place (and keep focus), marked as switching.
-    val liveHandle = BackgroundPlaybackSession.activeHandle()?.takeIf { playbackProfileRenderer(it) != null }
+    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+    val availability = rememberPlayerRendererAvailability(metadata)
+    val liveHandle = BackgroundPlaybackSession.activeHandle()?.takeIf {
+        !snapshot.replacingSource && (sameVideoSettingsPlayback(metadata, snapshot.metadata) || (metadata == null && snapshot.metadata == null)) && playbackProfileRenderer(it) != null
+    }
     val titleKey = TitleVideoSettingsStore.key(metadata)
     val lastValues = remember(titleKey) { arrayOfNulls<Any>(2) }
     val handleState = stickyDuringRestart(liveHandle, lastValues[0] as? PlaybackHandle)
@@ -125,6 +129,7 @@ internal fun PlaybackProfileControls(
         return
     }
     SettingsHint(playbackProfileScopeSummary())
+    if (!switching) playbackProfileRenderer(handle)?.let { ImageHint(stringResource(R.string.profile_actual_renderer, rendererLabel(it))) }
     val liveResolutionKey = if (switching) null else ResolutionVideoProfileStore.key(metadata, handle)
     // The new engine reports the video size shortly after it starts; if it never does, stop waiting.
     var resolutionWaitOver by remember(titleKey, liveHandle) { mutableStateOf(false) }
@@ -154,7 +159,7 @@ internal fun PlaybackProfileControls(
     val resolution = appliedResolutionKey?.let { videoImagePreferences(context).resolutionVideoProfiles[it] }
     fun perform(message: Int? = null, action: () -> Unit) {
         // The old engine is gone while switching; the buttons ignore clicks until the new one runs.
-        if (pending) return
+        if (pending || !profileHandleCurrent(metadata, handle)) return
         try {
             action()
             revision++
@@ -187,7 +192,7 @@ internal fun PlaybackProfileControls(
 
     // The cascade, narrow to broad: video, season, series, collection, width, global. Per setting the
     // first layer that holds a value wins; each row names what it currently supplies.
-    val origins = videoSettingOrigins(scopes, resolution)
+    val origins = videoSettingOrigins(scopes, resolution, if (switching) "pending" else playbackProfileRenderer(handle), availability, live)
     val originParts = listOf(
         origins.renderer to stringResource(R.string.settings_playback_overview_renderer),
         origins.picture to stringResource(R.string.saved_profiles_part_picture),
@@ -212,9 +217,9 @@ internal fun PlaybackProfileControls(
             val name = if (live && layer.scope == VideoSettingsScope.TITLE) stringResource(R.string.playback_scope_channel)
                 else videoScopeLabel(layer, episode, movie)
             val stored = value?.takeUnless { it.isEmpty }
-            val summary = stored?.let { com.ambient.tv.ui.settings.entrySummary(com.ambient.tv.ui.settings.settingsEntry(
+            val summary = stored?.let { profileEntrySummary(com.ambient.tv.ui.settings.settingsEntry(
                 com.ambient.tv.ui.settings.SavedProfileCategory.TITLE, com.ambient.tv.ui.settings.SavedProfileStore.TITLE,
-                layer.key, null, name, it)) }?.ifBlank { null } ?: stringResource(R.string.playback_profile_not_saved)
+                layer.key, null, name, it), availability) }?.ifBlank { null } ?: stringResource(R.string.playback_profile_not_saved)
             val active = (target?.key ?: titleKey) == layer.key
             ProfileRow(name, summary, supplies(layer.scope.origin)) {
                 if (selectable) ProfileButton(
@@ -250,7 +255,7 @@ internal fun PlaybackProfileControls(
         },
         summary = when {
             label == null -> stringResource(R.string.playback_profile_resolution_unavailable)
-            else -> resolution?.let { profileSummary(resolutionKey, it) } ?: stringResource(R.string.playback_profile_not_saved)
+            else -> resolution?.let { profileSummary(resolutionKey, it, availability) } ?: stringResource(R.string.playback_profile_not_saved)
         },
         supplies = supplies(VideoSettingOrigin.RESOLUTION),
     ) {
@@ -260,9 +265,18 @@ internal fun PlaybackProfileControls(
             }
         }, focusId = "width:save", description = "$includesHint $cascadeHint")
         ProfileButton(text = stringResource(R.string.playback_profile_load), enabled = resolution != null, onClick = {
-            perform(R.string.playback_profile_loaded) {
-                TitleVideoSettingsStore.clearProfileOverrides(context, metadata)
-                apply(null, resolution)
+            perform {
+                val available = currentPlayerRendererAvailability(metadata)
+                val requested = requestedProfileRenderer(context, metadata, null, resolution)
+                // Do not discard narrower saved renderer preferences in order to load an
+                // incompatible width renderer; compatible fields can still be applied.
+                if (available.canSelect(requested)) TitleVideoSettingsStore.clearProfileOverrides(context, metadata)
+                val outcome = apply(null, resolution)
+                profileNotice(when (outcome) {
+                    ProfileApplication.PARTIAL -> R.string.profile_renderer_unavailable
+                    ProfileApplication.SWITCH_REQUESTED -> R.string.profile_renderer_switch_requested
+                    ProfileApplication.APPLIED -> R.string.playback_profile_loaded
+                })
             }
         }, focusId = "width:load", description = cascadeHint)
         // Live TV only resets its own preset; an inherited general width preset is managed in Settings.
@@ -277,7 +291,7 @@ internal fun PlaybackProfileControls(
 
     // Global fallback (the playback settings); edited in Settings, here only replaced by the running setup.
     ProfileRow(stringResource(R.string.saved_profiles_default_title),
-        ResolutionVideoProfileStore.global(context)?.let { profileSummary("all", it) } ?: stringResource(R.string.playback_profile_global_plain),
+        ResolutionVideoProfileStore.global(context)?.let { profileSummary("all", it, availability) } ?: stringResource(R.string.playback_profile_global_plain),
         supplies(VideoSettingOrigin.DEFAULT)) {
         ProfileButton(text = stringResource(R.string.playback_profile_save_all), onClick = {
             perform(R.string.playback_profile_saved_all) {
@@ -332,10 +346,20 @@ internal fun playbackProfileScopeSummary(): String {
 }
 
 @Composable
-private fun profileSummary(key: String, profile: ResolutionVideoProfile): String =
-    com.ambient.tv.ui.settings.entrySummary(com.ambient.tv.ui.settings.savedProfileEntries(
+private fun profileSummary(key: String, profile: ResolutionVideoProfile, availability: RendererAvailability): String =
+    profileEntrySummary(com.ambient.tv.ui.settings.savedProfileEntries(
         if (key == "all") emptyMap() else mapOf(key.removePrefix("live:") to profile), emptyMap(), emptyMap(),
-        global = profile.takeIf { key == "all" }).firstOrNull() ?: return "")
+        global = profile.takeIf { key == "all" }).firstOrNull() ?: return "", availability)
+
+@Composable
+private fun profileEntrySummary(entry: com.ambient.tv.ui.settings.SavedProfileEntry, availability: RendererAvailability): String {
+    val renderer = entry.renderer
+    if (renderer == null || availability.canSelect(renderer)) return com.ambient.tv.ui.settings.entrySummary(entry)
+    val remaining = com.ambient.tv.ui.settings.entrySummary(entry.copy(renderer = null,
+        parts = entry.parts.filterNot { it == com.ambient.tv.ui.settings.SavedProfilePart.RENDERER }))
+    val unavailable = stringResource(R.string.profile_saved_renderer_unavailable, rendererLabel(renderer))
+    return listOf(unavailable, remaining).filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 @Composable
 private fun videoScopeLabel(layer: VideoScopeLayer, episode: Boolean, movie: Boolean): String = when (layer.scope) {
@@ -389,10 +413,13 @@ internal fun ActivePlaybackProfileBadge(section: String? = null) {
     val revision by TitleVideoSettingsStore.revision.collectAsState()
     val layers = remember(context, metadata, revision) { TitleVideoSettingsStore.layerValues(context, metadata) }
     val widthKey = remember(context, metadata, revision) { ResolutionVideoProfileStore.matchedKey(context, metadata) }
-    val origins = remember(layers, widthKey) {
-        // Without a matching width preset the general one fills in: that is the default, not a profile.
-        videoSettingOrigins(layers, widthKey?.let { ResolutionVideoProfileStore.load(context, metadata) })
-    }
+    val availability = rememberPlayerRendererAvailability(metadata)
+    val snapshot by BackgroundPlaybackSession.snapshot.collectAsState()
+    val handle = BackgroundPlaybackSession.activeHandle()?.takeIf { profileHandleCurrent(metadata, it) } ?: return
+    val activeBackend = playbackProfileRenderer(handle) ?: return
+    if (snapshot.replacingSource) return
+    val origins = videoSettingOrigins(layers, widthKey?.let { ResolutionVideoProfileStore.load(context, metadata) },
+        activeBackend, availability, metadata.isLive)
     val parts = if (section != null) listOf(videoSectionOrigin(section, origins) to null)
         else listOf(
             origins.renderer to stringResource(R.string.settings_playback_overview_renderer),
@@ -438,7 +465,22 @@ internal fun ActivePlaybackProfileBadge(section: String? = null) {
 }
 
 
-/** Applies a title and a width profile to the running player; a renderer change restarts it. */
+internal enum class ProfileApplication { APPLIED, PARTIAL, SWITCH_REQUESTED }
+
+private fun profileHandleCurrent(metadata: PlaybackMetadata?, handle: PlaybackHandle): Boolean {
+    val snapshot = BackgroundPlaybackSession.snapshot.value
+    return BackgroundPlaybackSession.owns(handle) && !snapshot.replacingSource &&
+        (sameVideoSettingsPlayback(metadata, snapshot.metadata) || (metadata == null && snapshot.metadata == null))
+}
+
+private fun requestedProfileRenderer(context: Context, metadata: PlaybackMetadata?, title: TitleVideoSettings?, resolution: ResolutionVideoProfile?): String {
+    val preferences = videoImagePreferences(context)
+    return title?.rendererKey
+        ?: resolution?.rendererKey?.takeUnless { metadata?.isLive == true && it == "auto" }
+        ?: if (metadata?.isLive == true) preferences.tvheadendPlaybackBackendKey else preferences.playbackBackendKey
+}
+
+/** Validate at the action boundary as runtime format or module availability can change. */
 internal fun applyStoredPlaybackProfiles(
     context: Context,
     metadata: PlaybackMetadata?,
@@ -446,18 +488,22 @@ internal fun applyStoredPlaybackProfiles(
     titleProfile: TitleVideoSettings?,
     resolutionProfile: ResolutionVideoProfile?,
     onRendererSelected: ((String, Boolean) -> Unit)?,
-) {
-    val preferences = videoImagePreferences(context)
-    // Live profiles: "auto" inherits the Tvheadend default like an unset player (liveRendererOrDefault).
-    val renderer = titleProfile?.rendererKey
-        ?: resolutionProfile?.rendererKey?.takeUnless { metadata?.isLive == true && it == "auto" }
-        ?: if (metadata?.isLive == true) preferences.tvheadendPlaybackBackendKey else preferences.playbackBackendKey
-    // A renderer change restarts through the existing backend selection mechanism.
-    if (com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(renderer).key != playbackProfileRenderer(handle)) {
-        check(onRendererSelected != null)
-        applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
+): ProfileApplication {
+    check(profileHandleCurrent(metadata, handle))
+    val renderer = requestedProfileRenderer(context, metadata, titleProfile, resolutionProfile)
+    val availability = currentPlayerRendererAvailability(metadata)
+    val active = playbackProfileRenderer(handle)
+    val compatible = availability.canSelect(renderer)
+    applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
+    // Auto is a source policy, not an instruction to force Media3 onto a working session.
+    if (!compatible) return ProfileApplication.PARTIAL
+    if (renderer != "auto" && renderer != active) {
+        if (onRendererSelected == null || !profileHandleCurrent(metadata, handle) ||
+            !currentPlayerRendererAvailability(metadata).canSelect(renderer)) return ProfileApplication.PARTIAL
         TitleVideoSettingsStore.withSessionRendererSelection { onRendererSelected(renderer, false) }
-    } else applyPlaybackProfile(context, metadata, handle, titleProfile, resolutionProfile)
+        return ProfileApplication.SWITCH_REQUESTED
+    }
+    return ProfileApplication.APPLIED
 }
 
 /** Layers (video … width) holding saved values for the playing title; the playback settings list names the count. */
@@ -492,7 +538,7 @@ internal fun rememberTitleSettingsStored(): Boolean {
  */
 internal fun resetTitlePlaybackSettings(context: Context, metadata: PlaybackMetadata?, onRendererSelected: ((String, Boolean) -> Unit)?) {
     val handle = BackgroundPlaybackSession.activeHandle()?.takeIf { playbackProfileRenderer(it) != null }
-    if (handle == null) { profileNotice(R.string.playback_profile_failed, error = true); return }
+    if (handle == null || !profileHandleCurrent(metadata, handle)) { profileNotice(R.string.playback_profile_failed, error = true); return }
     try {
         TitleVideoSettingsStore.forget(context, metadata)
         applyStoredPlaybackProfiles(context, metadata, handle, TitleVideoSettingsStore.load(context, metadata),

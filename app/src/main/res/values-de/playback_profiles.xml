@@ -35,4 +35,8 @@
     <string name="playback_profile_cascade_hint">Die oberste Ebene mit einer gespeicherten Einstellung hat Vorrang.</string>
     <string name="playback_profile_supplies">Aktives Profil: %1$s</string>
     <string name="playback_profile_global_plain">Wiedergabeeinstellungen</string>
+    <string name="profile_actual_renderer">Aktiver Renderer: %1$s</string>
+    <string name="profile_saved_renderer_unavailable">Gespeichert: %1$s (für dieses Video nicht verfügbar)</string>
+    <string name="profile_renderer_unavailable">Kompatible Einstellungen angewendet; gespeicherter Renderer nicht verfügbar.</string>
+    <string name="profile_renderer_switch_requested">Rendererwechsel angefordert.</string>
 </resources>
