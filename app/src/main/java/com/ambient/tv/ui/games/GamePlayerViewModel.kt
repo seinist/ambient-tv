@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ambient.tv.data.files.FileStore
+import com.ambient.tv.diagnostics.DiagnosticLog
 import com.ambient.tv.games.GameBiosManager
 import com.ambient.tv.games.GameBiosStatus
 import com.ambient.tv.games.GameCore
@@ -161,7 +162,7 @@ class GamePlayerViewModel @Inject constructor(
                     throw cancelled
                 } catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
-                    if (job === operation) mutable.value = GameUiState.Failed(GameFailure.START, error.message)
+                    if (job === operation) publishLaunchState(GameUiState.Failed(GameFailure.START, error.message), error)
                 } finally {
                     // A terminal failure needs no mounted source; retry will prepare it anew.
                     if (job === operation && mutable.value is GameUiState.Failed) {
@@ -213,14 +214,17 @@ class GamePlayerViewModel @Inject constructor(
         return true
     }
 
-    private suspend fun publishLaunchState(value: GameUiState) {
+    private suspend fun publishLaunchState(value: GameUiState, error: Exception? = null) {
         currentCoroutineContext().ensureActive()
+        if (value is GameUiState.Failed) DiagnosticLog.warn("games",
+            "Game launch failed reason=${value.reason} system=${prepared?.system?.id ?: assignedSystem ?: "unknown"}", error)
         mutable.value = value
     }
 
     private fun load() {
         val progress = launchProgress.begin(GameUiState.Preparing(null))
         launchOperation operation@{
+            DiagnosticLog.info("games", "Game player preparing system=${assignedSystem ?: "auto"} remote=$remote forceCache=$forceCache")
             prepared?.close()
             prepared = null
             directFailed = false
@@ -234,9 +238,9 @@ class GamePlayerViewModel @Inject constructor(
                 kotlinx.coroutines.runInterruptible(Dispatchers.IO) { gameNativeSessions.awaitClosed() }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 progress.close()
-                publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
+                publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION), error)
                 return@operation
             }
             val loadedGame = try {
@@ -249,14 +253,14 @@ class GamePlayerViewModel @Inject constructor(
                 }
             } catch (error: GameDirectUnavailableException) {
                 directFailed = true
-                publishLaunchState(GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message))
+                publishLaunchState(GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message), error)
                 return@operation
             } catch (error: UnknownGameException) {
-                publishLaunchState(GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name)); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.UNKNOWN_SYSTEM, error.name), error); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                publishLaunchState(GameUiState.Failed(GameFailure.NOT_FOUND, error.message)); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.NOT_FOUND, error.message), error); return@operation
             }
             // Keep ownership of any mounted ROM while resolving the very same offline title
             // projection used by the game grid. Never reopen the source or scrape on launch.
@@ -274,6 +278,7 @@ class GamePlayerViewModel @Inject constructor(
             }
             val game = loadedGame.copy(title = displayTitle?.takeIf(String::isNotBlank) ?: loadedGame.title)
             prepared = game
+            DiagnosticLog.info("games", "Game content prepared system=${game.system.id} direct=${game.direct} extension=${GameSystems.extension(game.file.name)} engine=${game.system.directoryContent}")
             directFailed = game.direct
             val abi = cores.abi ?: run { publishLaunchState(GameUiState.Failed(GameFailure.NO_ABI)); return@operation }
             val settings = GameSettings.state
@@ -311,15 +316,23 @@ class GamePlayerViewModel @Inject constructor(
                     else cores.resolvePreferredSource(candidate, source)
                 }
             } catch (error: GameCoreIncompatibleException) {
-                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message), error)
                 return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message))
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message), error)
                 return@operation
             }
             val chosen = resolution.core
+            val decision = when (resolution) {
+                is GameCoreLaunchResolution.Ready -> "ready:${resolution.source.key}"
+                is GameCoreLaunchResolution.Consent -> "consent"
+                is GameCoreLaunchResolution.NoAbi -> "no-abi"
+                is GameCoreLaunchResolution.Incompatible -> "incompatible"
+                is GameCoreLaunchResolution.MissingFirmware -> "missing-firmware"
+            }
+            DiagnosticLog.info("games", "Game core resolved system=${game.system.id} core=${chosen.id} abi=$abi decision=$decision")
             // A Vulkan-only core (e.g. Cemu) cannot start without Vulkan 1.1: say so instead of failing in the core.
             if (chosen.requiresVulkan && !deviceGameVulkan) {
                 com.ambient.tv.diagnostics.DiagnosticLog.warn("games", "core=${chosen.id} needs Vulkan 1.1; device has none")
@@ -386,11 +399,11 @@ class GamePlayerViewModel @Inject constructor(
                 publishLaunchState(GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty()))
                 return@operation
             } catch (error: GameCoreIncompatibleException) {
-                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message)); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message), error); return@operation
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message)); return@operation
+                publishLaunchState(GameUiState.Failed(GameFailure.CORE_DOWNLOAD, error.message), error); return@operation
             }
             start(game, chosen, file, source)
         }
@@ -410,8 +423,8 @@ class GamePlayerViewModel @Inject constructor(
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
-        } catch (_: Exception) {
-            publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION))
+        } catch (error: Exception) {
+            publishLaunchState(GameUiState.Failed(GameFailure.PREVIOUS_SESSION), error)
             return
         }
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
@@ -420,7 +433,7 @@ class GamePlayerViewModel @Inject constructor(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message))
+            publishLaunchState(GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, error.message), error)
             return
         }
         val fresh = startFresh
@@ -517,11 +530,15 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     /** The core failed to load or crashed while starting. */
-    fun failed(detail: String?) {
+    fun failed(session: GameSession, detail: String?) {
+        if ((mutable.value as? GameUiState.Ready)?.session !== session) return
+        DiagnosticLog.warn("games", "Game native launch failed system=${session.game.system.id} core=${session.core.id}")
         mutable.value = GameUiState.Failed(GameFailure.START, detail)
     }
 
-    internal fun previousSessionUnavailable() {
+    internal fun previousSessionUnavailable(session: GameSession) {
+        if ((mutable.value as? GameUiState.Ready)?.session !== session) return
+        DiagnosticLog.warn("games", "Game native session unavailable system=${session.game.system.id} core=${session.core.id}")
         mutable.value = GameUiState.Failed(GameFailure.PREVIOUS_SESSION)
     }
 
