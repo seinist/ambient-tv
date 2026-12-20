@@ -2,11 +2,13 @@ package com.ambient.tv.ui.navigation
 
 import com.ambient.tv.data.files.FileKeys
 import com.ambient.tv.data.files.FileSource
+import com.ambient.tv.data.files.ManagedGameContentSource
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.MediaSelectionPreferences
 import com.ambient.tv.data.local.TokenStore
 import com.ambient.tv.games.GameCoreExperiment
 import com.ambient.tv.games.library.LibraryGame
+import com.ambient.tv.diagnostics.DiagnosticLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,6 +36,11 @@ internal fun gameSelectionSource(
     fileId: String,
 ): GameSelectionSource? {
     val sourceId = runCatching { FileKeys.parse(fileId).first }.getOrNull() ?: return null
+    // Installed catalogue packages are app-owned, not configurable Files sources. Their
+    // identity is stable across preference edits, and no credentials or WOL are involved.
+    // Catalog refresh still validates the particular game before every eventual launch.
+    if (sourceId == ManagedGameContentSource.ID)
+        return GameSelectionSource(ManagedGameContentSource.source, ManagedGameContentSource.ID)
     return synchronized(preferences.fileSourceLock) {
         // Games-only folders deliberately remain playable when Files is hidden or disabled.
         val source = preferences.fileSources.firstOrNull { it.id == sourceId } ?: return@synchronized null
@@ -128,6 +135,7 @@ internal class GameSelectionCoordinator(
         cancel()
         val request = Request(fileId, origin(), currentSource, normalizedBehavior, fresh, experiment, allowInitialWake = allowInitialWake)
         active = request
+        DiagnosticLog.info("games", "Game selection behavior=$normalizedBehavior source=${currentSource?.source?.kind ?: "missing"} fresh=$fresh experiment=${experiment != null}")
         mutable.value = GameSelectionUiState(GameSelectionPhase.RESOLVING)
         job = scope.launch {
             try {
@@ -138,7 +146,7 @@ internal class GameSelectionCoordinator(
                     else -> finish(request) { openDetails(game) }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE) }
+            catch (error: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE, "selection", error) }
         }
     }
 
@@ -163,7 +171,7 @@ internal class GameSelectionCoordinator(
         job = scope.launch {
             try { prepare(request, allowWake) }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE) }
+            catch (error: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE, "retry", error) }
         }
     }
 
@@ -177,13 +185,14 @@ internal class GameSelectionCoordinator(
                 val game = refresh(request) ?: return@launch
                 finish(request) { openDetails(game) }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE) }
+            catch (error: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE, "details", error) }
         }
     }
 
     private fun current(request: Request): Boolean {
         if (active !== request) return false
         if (request.origin == origin() && request.source == source(request.fileId)) return true
+        DiagnosticLog.info("games", "Game selection retired: destination or source changed")
         cancel()
         return false
     }
@@ -193,7 +202,11 @@ internal class GameSelectionCoordinator(
             phase, request.game, request.source?.source?.name.orEmpty(), failure)
     }
 
-    private fun fail(request: Request, reason: GameSelectionFailure) = show(request, GameSelectionPhase.FAILED, reason)
+    private fun fail(request: Request, reason: GameSelectionFailure, stage: String = "catalog", error: Exception? = null) {
+        if (!current(request)) return
+        DiagnosticLog.warn("games", "Game selection failed stage=$stage reason=$reason system=${request.game?.systemId ?: "unknown"} source=${request.source?.source?.kind ?: "missing"}", error)
+        show(request, GameSelectionPhase.FAILED, reason)
+    }
 
     private suspend fun refresh(request: Request): LibraryGame? {
         if (!current(request)) return null
@@ -214,10 +227,10 @@ internal class GameSelectionCoordinator(
 
     private suspend fun prepare(request: Request, allowWake: Boolean, selected: LibraryGame? = null) {
         val game = selected ?: refresh(request) ?: return
-        if (!playbackAvailable()) { fail(request, GameSelectionFailure.UNAVAILABLE); return }
+        if (!playbackAvailable()) { fail(request, GameSelectionFailure.UNAVAILABLE, "frontend"); return }
         if (!current(request)) return
         if (request.source == null || request.source.source.id != game.sourceId) {
-            fail(request, GameSelectionFailure.UNAVAILABLE)
+            fail(request, GameSelectionFailure.UNAVAILABLE, "source")
             return
         }
         show(request, GameSelectionPhase.CHECKING)
@@ -232,12 +245,13 @@ internal class GameSelectionCoordinator(
             val awake = wake(game.sourceId)
             if (refresh(request) == null) return
             if (!awake) {
-                fail(request, GameSelectionFailure.UNAVAILABLE)
+                fail(request, GameSelectionFailure.UNAVAILABLE, "wake")
                 return
             }
         }
         show(request, GameSelectionPhase.LAUNCHING)
         if (!current(request)) return
+        DiagnosticLog.info("games", "Game launch admitted system=${game.systemId} source=${request.source.source.kind}")
         val experiment = request.experiment
         if (experiment != null) {
             val start = launchExperiment ?: return fail(request, GameSelectionFailure.UNAVAILABLE)
@@ -256,15 +270,19 @@ internal class GameSelectionCoordinator(
             try {
                 if (refresh(request) != null) finish(request, navigate)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE) }
+            catch (error: Exception) { fail(request, GameSelectionFailure.UNAVAILABLE, "navigation", error) }
             finally { request.completing = false }
         }
     }
 
     private fun finish(request: Request, action: () -> Unit) {
         if (!current(request)) return
-        active = null
-        mutable.value = null
+        // Keep ownership until the callback has actually succeeded. A thrown navigation
+        // error must leave an actionable failure rather than silently clearing the dialog.
         action()
+        if (active === request) {
+            active = null
+            mutable.value = null
+        }
     }
 }
