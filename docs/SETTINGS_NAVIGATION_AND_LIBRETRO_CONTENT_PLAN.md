@@ -1,6 +1,14 @@
 # Settings navigation and downloadable game content
 
-Status: implementation proposal. No runtime changes in this planning PR.
+Status: implementation delivered in this draft PR; full Android CI and device acceptance remain release gates.
+
+Implementation snapshot:
+- Settings history records activation origin and restores stable opener identity; Games, embedded library manager, Moonlight and My Media use nested ownership and contextual paths.
+- Presets are resolved against current renderer availability; the panel distinguishes saved preference from effective selection.
+- Optional processing monitoring supports Auto, Warn and Off. Hard-stall recovery retains the user configuration, scopes a temporary bypass to matching media/renderer/settings, and provides visible retry; explicit Reduce remains an interaction.
+- Bundled catalogue currently offers 153 exact, hash-verified upstream archives across 34 systems; the complete 573-entry inventory is tracked separately in `LIBRETRO_CONTENT_INVENTORY.json`. Excluded entries are classified there: 330 lack a compatible core, 45 need license review, 37 need content review, 3 need layout review, 2 require different cores, 2 have alternative layouts, and 1 requires user data. These are not advertised as downloadable games. This is not yet a claim that every eligible upstream package has been integrated.
+- The package updater verifies signed metadata; publishing a signed index is a separate workflow requiring configured release credentials. No game bytes are bundled in the APK.
+- Catalogue validation and isolated JVM content-policy tests passed. A full local Android build is unavailable in this environment, and UI/input, playback, native-core and actual device launch acceptance must be validated separately.
 
 Baseline: main at `e3c380243ab39d68618fe48ed1988ddd8eaf2b2d`. Static audit of the existing navigation, library and core paths plus upstream catalogue research on 2026-12-19. Hardware reproduction and archive inspection are implementation tasks.
 
@@ -235,4 +243,4 @@ Static inspection confirms the display/apply mismatch; reproducing the user-visi
 - With saved heavy filters, demonstrate temporary bypass, correct configured/effective panel and stats, retry, deliberate reduction/save vs session-only reduction, continuation, reset of remembered acceptance, and successful next-title application. Preserve settings across restart, renderer switches and title/scope changes. Capability-incompatible filters stay unavailable for the correct reason, not attributed to the watchdog. A retry in one title must never alter another title's saved values or recovery status.
 - Exercise slow GPU, dropped frames, native stall, repeated retry failure, adaptive HDR/DV, seek/pause/resume, SVP warm-up, source switch, background/recreation and clean release. Unit-test pure policy and recovery state transitions, repository/backup serialization and no mutation on automatic recovery; integration-test renderer wiring, dialog/OSD, stale generations and persisted legacy marker migration; validate actual filter application and failure recovery on phone and TV devices across the affected renderer/source combinations. Full CI and final audit before release.
 
-This document is the plan for future implementation. The planning PR does not modify Settings behavior or playback, download any game archives or execute engines.
+The preceding sections retain the original audit and acceptance requirements for tracking implementation and remaining validation; see the implementation snapshot above.

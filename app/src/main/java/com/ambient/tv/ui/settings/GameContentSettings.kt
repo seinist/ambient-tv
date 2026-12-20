@@ -74,7 +74,7 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
     val current = manifest
     pending?.let { p ->
         val dependencies = current?.let { GameContentPolicy.ordered(it, p.id) }.orEmpty()
-        val downloadBytes = dependencies.filterNot { it.id in installed }.sumOf { it.bytes }
+        val downloadBytes = dependencies.sumOf { it.bytes }
         AppDialog(
             onDismiss = { pending = null },
             title = p.title,

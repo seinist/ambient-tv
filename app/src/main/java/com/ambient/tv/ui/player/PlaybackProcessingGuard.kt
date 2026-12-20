@@ -111,21 +111,22 @@ internal object PlaybackProcessingGuard {
         }
 
         fun media3Options(url: String?, options: Media3ImageOptions): Media3ImageOptions {
-            val fields = bypass(url, media3HeavyFields(options))
+            val fields = bypass(url, if (options.enabled) media3HeavyFields(options) else emptyMap())
             return if (fields.isEmpty()) options else json.decodeFromJsonElement(Media3ImageOptions.serializer(),
                 withoutFields(json.encodeToJsonElement(Media3ImageOptions.serializer(), options).jsonObject,
                     json.encodeToJsonElement(Media3ImageOptions.serializer(), Media3ImageOptions()).jsonObject, fields)).withProcessingFromChoices()
         }
 
         /** Record before applying native/effect work, not after it has already blocked. */
-        fun arm(url: String?, fields: Map<String, String>) = synchronized(PlaybackProcessingGuard) {
-            if (fields.isEmpty()) { disarm(); return@synchronized }
+        fun arm(url: String?, fields: Map<String, String>): Boolean = synchronized(PlaybackProcessingGuard) {
+            if (fields.isEmpty()) { disarm(); return@synchronized false }
             val media = mediaKey(url)
             val existing = armed
-            if (existing?.owner === this && existing.record.media == media && existing.record.fields == fields) return@synchronized
+            if (existing?.owner === this && existing.record.media == media && existing.record.fields == fields) return@synchronized false
             val record = Recovery(backend, media, fields, System.currentTimeMillis(), false)
             armed = Armed(this, record)
             write(context, "", record, process)
+            true
         }
 
         fun disarm() = synchronized(PlaybackProcessingGuard) {
@@ -145,7 +146,14 @@ internal object PlaybackProcessingGuard {
         }
 
         /** Explicit retry; next options application uses the original configured values. */
-        fun retry() = synchronized(PlaybackProcessingGuard) { _status.value = null }
+        fun retry() = synchronized(PlaybackProcessingGuard) {
+            val candidate = pending
+            if (candidate?.matches(backend, lastMedia, requested) == true) {
+                pending = null
+                clearPending(context)
+            }
+            _status.value = null
+        }
     }
 
     private fun withoutFields(current: JsonObject, defaults: JsonObject, fields: Map<String, String>): JsonObject =
@@ -162,7 +170,7 @@ internal object PlaybackProcessingGuard {
         if (prefs.getString("process", null) == process) return
         val record = read(context, "")
         clearMarker(context)
-        if (record != null) {
+        if (record != null && System.currentTimeMillis() - record.at in 0..MAX_AGE_MS) {
             val recovery = record.copy(at = System.currentTimeMillis())
             if (recovery.media.isNotEmpty()) {
                 pending = recovery

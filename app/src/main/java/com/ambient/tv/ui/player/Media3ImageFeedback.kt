@@ -23,6 +23,7 @@ internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, sh
     if (!processing.options.enabled) return
     if (processing.effectsFailed) {
         ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_media3_effects_failed))
+        com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.processing_retry), processing::retryProcessingGuard)
         return
     }
     processing.sourceRestriction?.let {

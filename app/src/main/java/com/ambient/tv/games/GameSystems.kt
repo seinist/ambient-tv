@@ -709,6 +709,8 @@ object GameSystems {
     private val assignedOnlyFormats = mapOf(
         // Official OpenLara demo launches a level rather than TITLE.PHD. Restrict to assigned engine folders.
         "psx" to setOf("tombraider"), "phd" to setOf("tombraider"),
+        // Guest executables from the official PSP/Wii homebrew catalogue, never Android host code.
+        "elf" to setOf("psp"), "dol" to setOf("wii"),
         "rom" to setOf("intellivision", "jaguar", "colecovision", "msx", "a800"),
         // Floppy and hard-disk images of a DOS installation (Hatari also mounts VHD hard disks).
         "img" to setOf("dos", "x68000"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),

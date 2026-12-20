@@ -41,6 +41,7 @@ import com.ambient.tv.ui.player.VideoPresentationTarget
 import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 
 import kotlinx.coroutines.android.asCoroutineDispatcher
 
@@ -956,6 +957,17 @@ internal class MpvPlaybackEngine(
         startEventPump()
         updateImageOptions(imageOptions)
         applyAudioOptions()
+        imageScope.launch {
+            videoImagePreferences(context).keyChanges().collect { key ->
+                if (key == null || key == "filter_watchdog_mode") {
+                    if (released || retiringNative) return@collect
+                    val mode = videoImagePreferences(context).filterWatchdogMode
+                    if (mode != "auto" && renderOverloaded) { dismissRenderOverload(); play() }
+                    renderCheckSignature = null
+                    armRenderCheck()
+                }
+            }
+        }
         } catch (failure: Throwable) {
             // A constructor exception otherwise loses the only reference to the native handle.
             runBestEffort { imageScope.cancel() }
@@ -1806,10 +1818,12 @@ internal class MpvPlaybackEngine(
         conversionSampleStarted = 0L
         // Arm before native commands or shader loading can block the owner thread.
         val heavyProcessing = com.ambient.tv.ui.player.PlaybackProcessingGuard.mpvHeavyFields(o, listOf("configured"))
-        processingGuard.arm(url, heavyProcessing)
-        processingGuardJob?.cancel()
-        processingGuardJob = null
-        if (heavyProcessing.isNotEmpty()) armProcessingGuardRelease()
+        val newGuard = processingGuard.arm(url, heavyProcessing)
+        if (newGuard || heavyProcessing.isEmpty()) {
+            processingGuardJob?.cancel()
+            processingGuardJob = null
+        }
+        if (newGuard) armProcessingGuardRelease()
         val warnings = mutableListOf<String>()
         fun property(name: String, value: String, fallback: String? = null) {
             // Keep the latest user choice for restoration without replacing conversion's curve.
@@ -2279,8 +2293,8 @@ internal class MpvPlaybackEngine(
 
     /**
      * Same path for dropped frames, native cost, and plex-svp bypass_reason:
-     * pause and show the render-overload dialog. Quality is rewritten to the
-     * lighter preset that held, including saved settings. Other modes still
+     * pause and show the render-overload dialog. Quality can use the
+     * lighter preset that held without changing the saved selection. Other modes still
      * drop SVP for the session.
      */
     private fun engageRenderOverload(
@@ -2316,7 +2330,7 @@ internal class MpvPlaybackEngine(
             })
     }
 
-    /** Quality steps to the preset that held (saved too); other modes drop SVP for the session. */
+    /** Quality steps to the preset that held for this playback only. */
     private fun reduceSvpAfterOverload() {
         if ("plex-svp" !in activeCpuImageFilters) return
         if (trySvpAutoLight("render-overload")) return
@@ -2347,15 +2361,8 @@ internal class MpvPlaybackEngine(
         return true
     }
 
-    /** Store and announce the lighter preset instead of leaving quality selected. */
+    /** Preserve the selected SVP mode; use the verified probe mode only for this playback. */
     private fun rememberSurvivedSvpLevel() {
-        val preferences = videoImagePreferences(context)
-        val update = mpvSvpLevelAfterHeavyFailure(
-            live = imageOptions,
-            stored = preferences.mpvImageOptions,
-            survivedMode = MPV_SVP_PROBE_MODE,
-            saveImageDefaults = saveImageDefaults,
-        ) ?: return
         svpQualityMemoryKey(budgetedImageOptions(imageOptions)).let { key ->
             SvpSessionMemory.forgetQuality(key)
             if (key != null) videoImagePreferences(context).let {
@@ -2364,9 +2371,8 @@ internal class MpvPlaybackEngine(
         }
         svpQualityProbeFailed = true
         svpQualityCleared = false
-        if (update.persisted) preferences.mpvImageOptions = update.stored
-        updateImageOptions(update.live)
-        val level = context.getString(com.ambient.tv.ui.player.svpModeLabelRes(update.live.svpMode))
+        updateImageOptions(imageOptions)
+        val level = context.getString(com.ambient.tv.ui.player.svpModeLabelRes(MPV_SVP_PROBE_MODE))
         com.ambient.tv.notifications.AppNotifications.post(
             com.ambient.tv.notifications.AppNotice(
                 key = "playback:svp-level",
@@ -2398,18 +2404,17 @@ internal class MpvPlaybackEngine(
             storedDeinterlaceMode = preferences.tvheadendDeinterlaceModeKey,
             storedDeinterlaceFilter = preferences.tvheadendMpvDeinterlaceFilterKey,
             steppedFromNnedi = deinterlaceSteppedFromNnedi,
-            allowDeinterlacePersist = !reduced,
+            allowDeinterlacePersist = false,
             liveImage = imageOptions,
             storedImage = preferences.mpvImageOptions,
             // An overloaded EWA kernel steps to Lanczos like a heavy shader upscaler.
             heavyScalerLoaded = mpvHeavyScalerLoaded(effective.scaler, loadedShaderKeys) || effective.scaler.startsWith("ewa_"),
-            saveImageDefaults = saveImageDefaults && !reduced,
+            saveImageDefaults = false,
         )
     }
 
     private fun fallbackHeavyProcessing(): Boolean {
         val step = heavyProcessingStep() ?: return false
-        val preferences = videoImagePreferences(context)
         deinterlaceUpdateJob?.cancel()
         when (step) {
             is MpvHeavyBackoff.Deinterlace -> {
@@ -2431,7 +2436,6 @@ internal class MpvPlaybackEngine(
             }
             is MpvHeavyBackoff.Upscaler -> {
                 val update = step.update
-                if (update.persisted) preferences.mpvImageOptions = update.stored
                 // Lanczos drops the luma shader. applyImageOptions then clears copy-back
                 // unless deinterlace, a CPU filter, or another copy-back shader still needs it.
                 updateImageOptions(update.live)

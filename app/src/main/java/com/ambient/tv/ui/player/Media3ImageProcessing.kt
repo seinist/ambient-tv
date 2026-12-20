@@ -5,6 +5,12 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.os.Build
 import android.os.Handler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.media3.common.C
 import androidx.media3.common.Effect
@@ -100,6 +106,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     internal val processingGuard = PlaybackProcessingGuard.Session(context, "media3")
     private val playerRef = WeakReference(player)
     private val handler = Handler(player.applicationLooper)
+    private val watchdogScope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher("media3-watchdog"))
     private var reducedEffects = reducedVideoEffects(context)
     private var format: Format? = player.videoFormat
     private val renderGeometry = Media3RenderGeometry()
@@ -324,6 +331,21 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
 
     init {
         player.addAnalyticsListener(analyticsListener)
+        watchdogScope.launch {
+            videoImagePreferences(appContext).keyChanges().collect { key ->
+                if (key == null || key == "filter_watchdog_mode") {
+                    if (released) return@collect
+                    if (videoImagePreferences(appContext).filterWatchdogMode != "auto" && renderOverloaded) {
+                        renderOverloaded = false
+                        playerRef.get()?.play()
+                    }
+                    settledSignature = null
+                    resetRenderSample()
+                    renderWatchdog.update(false)
+                    refreshRenderWatchdog()
+                }
+            }
+        }
         scheduleUpdate()
     }
 
@@ -347,6 +369,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private fun releaseFrom(player: ExoPlayer) {
         if (released) return
         released = true
+        watchdogScope.cancel()
         processingGuard.disarm()
         renderWatchdog.close()
         resetRenderSample()
@@ -493,7 +516,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         // not recreate shaders, pools or decoder output. Stats/budget still update above.
         if (signature == applied) return
         val scaler = stages.firstNotNullOfOrNull { (it as? Media3Stage.Scale)?.scaler }
-        processingGuard.arm(mediaKey, if (enabled && fused.isNotEmpty()) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
+        val newGuard = processingGuard.arm(mediaKey, if (enabled && fused.isNotEmpty()) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
         val effects = fused.map {
             media3BindEffectPrecision(media3Effect(it.stage, outputWidth, outputHeight, it.gamma), halfFloat)
         }
@@ -511,7 +534,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             Media3ChainTransition.UPDATE -> player.setVideoEffects(effects)
         }
         effectsActive = enabled && effects.isNotEmpty()
-        if (effectsActive) armProcessingGuardRelease() else handler.removeCallbacks(processingGuardRelease)
+        if (newGuard) armProcessingGuardRelease()
+        else if (!effectsActive) handler.removeCallbacks(processingGuardRelease)
         scalerInChain = scaler
         integratedSharpening = when {
             !effectsActive -> null

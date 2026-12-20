@@ -92,6 +92,8 @@ internal class GameContentInstaller @Inject constructor(
     suspend fun install(manifest: GameContentManifest, id: String, progress: (Float?) -> Unit) = transfer.withLock {
         withContext(Dispatchers.IO) {
             GameContentPolicy.validate(manifest)
+            check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before installing content" }
+            cleanAbandonedStages()
             for (p in GameContentPolicy.ordered(manifest, id)) {
                 currentCoroutineContext().ensureActive()
                 require(compatible(p)) { "No compatible core ABI for ${p.title}" }
@@ -101,12 +103,20 @@ internal class GameContentInstaller @Inject constructor(
         }
     }
 
-    private fun intact(p: GameContentPackage): Boolean {
+    private suspend fun intact(p: GameContentPackage): Boolean {
+        val coroutine = currentCoroutineContext()
         val base = if (p.kind == "playable") File(root, "${p.system}/${p.id}") else storage.systemDirectory
         return p.files.all { member ->
             val file = File(base, member.path)
-            file.isFile && file.length() == member.bytes && hashFile(file) == member.sha256
+            file.isFile && file.length() == member.bytes && hashFile(file) { coroutine.ensureActive() } == member.sha256
         }
+    }
+
+    /** Interrupted staging directories are not games; discard only known transaction remnants. */
+    private fun cleanAbandonedStages() {
+        work.listFiles().orEmpty().filter {
+            it.isDirectory && (it.name.startsWith("removed-") || runCatching { UUID.fromString(it.name).toString() == it.name }.getOrDefault(false))
+        }.forEach { it.deleteRecursively() }
     }
 
     private suspend fun installOne(p: GameContentPackage, progress: (Float?) -> Unit) {
@@ -195,11 +205,14 @@ internal class GameContentInstaller @Inject constructor(
     suspend fun uninstall(p: GameContentPackage) = transfer.withLock {
         withContext(Dispatchers.IO) {
             require(p.kind == "playable") // shared system data may be owned by users or other cores
+            cleanAbandonedStages()
             GameContentPolicy.validate(GameContentManifest(1, listOf(p.copy(dependencies = emptyList()))))
             ManagedGameContentSource.storageLock.withLock {
                 library.withContentStorageUpdate {
                     check(!com.ambient.tv.ui.gamepad.GameInputRouting.active)
                     val target = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
+                    // Remove an unpublished prior tree as well, so uninstall cannot resurrect it.
+                    File(work, "previous-${p.system}-${p.id}").deleteRecursively()
                     if (target.exists()) {
                         work.mkdirs(); val removed = File(work, "removed-${UUID.randomUUID()}")
                         Files.move(target.toPath(), removed.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -226,9 +239,9 @@ internal class GameContentInstaller @Inject constructor(
         }
         require(total == length && hex(digest.digest()) == expected) { "Content integrity verification failed" }
     }
-    private fun hashFile(file: File): String {
+    private fun hashFile(file: File, active: () -> Unit = {}): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
+        file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { active(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
         return hex(digest.digest())
     }
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }

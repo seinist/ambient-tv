@@ -805,8 +805,9 @@
       "systems": [
         "dos"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "keen1-shareware"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/DOS/Commander%20Keen%204%20-%20Secret%20of%20the%20Oracle%20%281991%29.zip",
@@ -814,8 +815,9 @@
       "systems": [
         "dos"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "keen4-shareware"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/DOS/Raptor%20-%20Call%20of%20the%20Shadows%20%281999%29.zip",
@@ -823,8 +825,9 @@
       "systems": [
         "dos"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "raptor-shareware"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/DOS/Wolfenstein%203D%20%281991%29.zip",
@@ -832,8 +835,9 @@
       "systems": [
         "dos"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wolf3d-dos-shareware"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Dinothawr/Dinothawr.zip",
@@ -2607,8 +2611,9 @@
       "systems": [
         "pce"
       ],
-      "status": "layout-review",
-      "reason": "unsafe payload"
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "pce-240p-hucard"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/240pTestSuite-PCE_TG16-SuperCDROM-latest.zip",
@@ -2813,8 +2818,9 @@
         "gamecube",
         "wii"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gamecube-240p"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/240pTestSuite-Wii-latest.zip",
@@ -2823,8 +2829,9 @@
         "gamecube",
         "wii"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wii-240p"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/Super%20Methane%20Brothers.zip",
@@ -2833,8 +2840,9 @@
         "gamecube",
         "wii"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gamecube-super-methane"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/VC_Test_v1.2.zip",
@@ -2843,8 +2851,9 @@
         "gamecube",
         "wii"
       ],
-      "status": "review-required",
-      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wii-vc-test"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%203DS/Bottomless%20Block%20Barrage.3ds",
@@ -3159,8 +3168,9 @@
       "systems": [
         "snes"
       ],
-      "status": "layout-review",
-      "reason": "no unique launch file"
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "snes-240p"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/KeepingSNESalive.sfc",
@@ -3493,8 +3503,9 @@
       "systems": [
         "psp"
       ],
-      "status": "layout-review",
-      "reason": "no unique launch file"
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "psp-cubetest"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation/240pTestSuitePS1-EMU.zip",
@@ -3538,8 +3549,9 @@
       "systems": [
         "tic80"
       ],
-      "status": "layout-review",
-      "reason": "no unique launch file"
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-bunnymark"
     },
     {
       "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Candy%20Rain.tic",
@@ -4530,8 +4542,9 @@
         "gamecube",
         "wii"
       ],
-      "status": "resource-review",
-      "reason": "Additional system data needs core-specific and license review."
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "dolphin-data"
     },
     {
       "url": "https://buildbot.libretro.com/assets/system/ECWolf.zip",

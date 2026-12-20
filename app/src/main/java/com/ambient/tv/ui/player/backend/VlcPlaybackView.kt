@@ -68,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
@@ -429,7 +430,7 @@ class VlcPlaybackController(
         com.ambient.tv.BuildConfig.VLC_SVP &&
         SvpNative.residentOutputsOrNull() != null && VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }
     private fun effectiveImage(): VlcImageOptions = vlcOptionsForNativeHdr(
-        effectiveVlcImageOptions(imageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute())
+        effectiveVlcImageOptions(if (imageProcessingFallback) imageOptions.copy(softwareProcessing = false) else imageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute())
         .let { if (it.svpMode != "off" && !vlcSvpApplies(measuredSourceFps, svpOutputFps(svpDisplayFps(context), it.svp), it.svp, measuredSourceSize?.first, measuredSourceSize?.second)) it.copy(svpMode = "off") else it }
     /** Source frame rate of the video track once known; SVP is bypassed when it already meets the target. */
     private var measuredSourceFps: Double? = null
@@ -1037,10 +1038,8 @@ class VlcPlaybackController(
                         // the normal hardware path; a persistent source error still reaches the UI.
                         imageProcessingFallback = true
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (!released) updateImageOptions(
-                                imageOptions.copy(softwareProcessing = false),
+                            if (!released) refreshEffectiveOverrides(
                                 preservePosition = pendingRestorePositionMs != null || player.isSeekable,
-                                automaticFallback = true,
                             )
                         }
                     } else if (!streamOpenRetried) {
@@ -1155,6 +1154,18 @@ class VlcPlaybackController(
         audioSession.routeDeviceChanged = { _, _ -> restartAudio() }
         audioSession.startRouteMonitoring(context)
         player.setVideoTrackEnabled(false)
+        hdrSceneScope.launch {
+            videoImagePreferences(context).keyChanges().collect { key ->
+                if (key == null || key == "filter_watchdog_mode") {
+                    if (released) return@collect
+                    if (videoImagePreferences(context).filterWatchdogMode != "auto" && renderOverloaded) {
+                        dismissRenderOverload()
+                        play()
+                    }
+                    armRenderCheck()
+                }
+            }
+        }
         // Creating a Vulkan surface temporarily connects its native window. Probe
         // it before VLC starts, never while another renderer owns the same window.
         if (!vulkanOutput) android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -2189,10 +2200,11 @@ class VlcPlaybackController(
         automaticFallback: Boolean = false,
     ) {
         val safe = options.normalized()
+        val retryFallback = imageProcessingFallback && !automaticFallback
         if (!automaticFallback) imageProcessingFallback = false
         if (!automaticFallback && (safe.svp.hardwareResident != imageOptions.svp.hardwareResident ||
                 safe.frameTransport != imageOptions.frameTransport)) residentRejected = false
-        if (released || safe == imageOptions) return
+        if (released || safe == imageOptions && !retryFallback) return
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         imageOptions = safe
         if (preserveHdrSource && !svpStaticHdrResident(sourceHdrStandard) && !combinedHdrResidentRoute()) return
@@ -2200,6 +2212,12 @@ class VlcPlaybackController(
         val resumePlaying = requestedPlayIntent()
         rememberTrackSelection()
         restartAfterStop(resumePosition, resumePlaying)
+    }
+
+    internal fun retryProcessingFallback() {
+        if (released || !imageProcessingFallback) return
+        imageProcessingFallback = false
+        refreshEffectiveOverrides(preservePosition = !liveStream)
     }
 
     /** Re-open media so Sparsam effective overrides (or leaving Low) take effect without changing prefs. */

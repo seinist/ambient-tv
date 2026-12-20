@@ -636,7 +636,10 @@ private fun VlcVideoGroups(
         PlaybackScopeHint(playbackProfileScopeSummary())
         MpvFrameTransportChoice(options.frameTransport, vlc = true) { change(options.copy(frameTransport = it)) }
     }
-    if (section == "filters" && controller.imageProcessingFallback) ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
+    if (section in setOf("filters", "scaling") && controller.imageProcessingFallback) {
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_vlc_fallback))
+        com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.processing_retry), controller::retryProcessingFallback)
+    }
 }
 
 /**

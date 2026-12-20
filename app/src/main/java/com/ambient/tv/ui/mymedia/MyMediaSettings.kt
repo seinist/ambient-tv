@@ -168,8 +168,8 @@ private fun RootPage(
     if (state.libraries.isEmpty()) {
         Text(stringResource(R.string.my_media_intro), style = MaterialTheme.typography.bodyMedium)
         SettingsActionRow {
-            TvActionButton(stringResource(R.string.my_media_kodi_import), { open(MyMediaPage.Kodi) }, prominent = true)
-            TvActionButton(stringResource(R.string.my_media_add_folder), { open(MyMediaPage.AddFolder(null)) }, icon = Icons.Filled.CreateNewFolder)
+            com.ambient.tv.ui.settings.SettingsReturnActionButton("mymedia:kodi", stringResource(R.string.my_media_kodi_import), { open(MyMediaPage.Kodi) }, prominent = true)
+            com.ambient.tv.ui.settings.SettingsReturnActionButton("mymedia:add", stringResource(R.string.my_media_add_folder), { open(MyMediaPage.AddFolder(null)) }, icon = Icons.Filled.CreateNewFolder)
         }
         SettingsHint(stringResource(R.string.my_media_naming_hint))
         return
@@ -304,7 +304,7 @@ private fun LibraryPage(library: Library, state: MyMediaSettingsState, model: My
         }
     }
     SettingsActionRow {
-        TvActionButton(stringResource(R.string.my_media_add_folder), { open(MyMediaPage.AddFolder(library.id)) }, icon = Icons.Filled.CreateNewFolder)
+        com.ambient.tv.ui.settings.SettingsReturnActionButton("mymedia:add:${library.id}", stringResource(R.string.my_media_add_folder), { open(MyMediaPage.AddFolder(library.id)) }, icon = Icons.Filled.CreateNewFolder)
         TvActionButton(stringResource(R.string.my_media_update_now), { model.updateNow(library.id) }, icon = Icons.Filled.Refresh, enabled = !state.work.running)
         TvActionButton(stringResource(R.string.my_media_library_remove), { confirmRemove = true }, icon = Icons.Filled.Delete)
     }

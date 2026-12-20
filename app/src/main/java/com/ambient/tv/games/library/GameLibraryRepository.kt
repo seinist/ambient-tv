@@ -408,6 +408,7 @@ class GameLibraryRepository @Inject constructor(
         val present = validFolders(preferences.decodeGameLibraryFolders(configuration.folderJson))
         val before = present.firstOrNull { it.id == id } ?: throw IOException("Folder was removed")
         if (before.systemId == systemId) return@catalog before
+        require(before.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID) { "Managed content cannot be reassigned" }
         require(present.none { it.id != id && it.sourceId == before.sourceId &&
             it.path == before.path && it.systemId == systemId }) { "This folder is already assigned" }
         val updated = before.copy(systemId = systemId)
@@ -508,7 +509,7 @@ class GameLibraryRepository @Inject constructor(
     fun setAlsoShowInFiles(id: String, visible: Boolean) {
         synchronized(preferences.fileSourceLock) {
             val existing = folders()
-            if (existing.none { it.id == id }) return
+            if (existing.none { it.id == id && it.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID }) return
             preferences.gameLibraryFolders = existing.map {
                 if (it.id == id) it.copy(alsoShowInFiles = visible) else it
             }
@@ -522,6 +523,7 @@ class GameLibraryRepository @Inject constructor(
         val (unindexedChoices, expected) = withCurrentCatalogPreferences(configuration.revision) {
             val current = folders()
             val removed = current.firstOrNull { it.id == id }
+            require(removed?.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID) { "Remove managed packages from the content catalogue" }
             val remaining = current.filterNot { it.id == id }
             // Imported explicit choices may exist before this device has scanned the ROM.
             // Retire only choices no longer covered by another assignment.
