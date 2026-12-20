@@ -41,7 +41,13 @@ object MpvBackendAvailability {
                 MpvNativeBridge.nativeVersion().isNotBlank()
             }.onFailure { timber.log.Timber.e(it, "MPV native runtime could not be loaded") }.getOrDefault(false)
         }
-        if (available) MpvNativeFeatures.probe()
+        if (available) {
+            MpvNativeFeatures.probe()
+            // An older downloaded mpv module lacks the sampler: the snapshot then stays /proc-only.
+            com.ambient.tv.diagnostics.NativeThreadSnapshot.stackSampler = { tids, names ->
+                runCatching { MpvNativeBridge.nativeThreadStacks(tids, names) }.getOrNull()
+            }
+        }
         nativeStatus = available
         com.ambient.tv.modules.SystemModuleAvailability.reportProbe(com.ambient.tv.modules.SystemModule.MPV, externalLoaded, available && MpvNativeBridge.rendererImplemented)
         return available

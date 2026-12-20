@@ -64,7 +64,7 @@ internal object VlcNativeRetirement {
         }.getOrDefault(emptyList())
         threads.forEach { timber.log.Timber.w(it) }
         // Java stacks end at the JNI call; where the native threads wait shows what libVLC waits on.
-        val native = com.ambient.tv.diagnostics.NativeThreadSnapshot.capture()
+        val native = com.ambient.tv.diagnostics.NativeThreadSnapshot.capture(stacks = true)
         timber.log.Timber.w("VLC %s hang, %s", operation, native)
         // libVLC's own last lines: what the stop was waiting for (in full once a hang armed it).
         val libVlcLines = VlcStopTrace.recentNativeLines()
