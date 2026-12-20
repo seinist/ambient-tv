@@ -286,14 +286,19 @@ class AppPreferences @Inject constructor(
 
     internal fun decodeGameLibraryFolders(raw: String): List<com.ambient.tv.games.library.GameLibraryFolder> =
         runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(raw) }
-            .getOrDefault(emptyList()).take(200)
+            .getOrDefault(emptyList()).let(::boundedGameLibraryFolders)
+
+    private fun boundedGameLibraryFolders(values: List<com.ambient.tv.games.library.GameLibraryFolder>) =
+        values.filter { it.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID }.take(200) +
+            values.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID &&
+                com.ambient.tv.games.GameSystems.byId(it.systemId) != null && it.path == it.systemId }.distinctBy { it.systemId }
 
     /** Game collections refer to existing FileSource IDs: never duplicate NAS logins/WOL. */
     var gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>
         get() = runCatching { decodeGameLibraryFolders(prefs.getString("game_library_folders", "[]") ?: "[]") }
             .getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
-            prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+            prefs.edit { putString("game_library_folders", json.encodeToString(boundedGameLibraryFolders(value))) }
         }
 
     internal fun decodeFileSources(raw: String): List<com.ambient.tv.data.files.FileSource> = runCatching {
@@ -324,8 +329,8 @@ class AppPreferences @Inject constructor(
             }.getOrNull()?.filter { it.entry.sourceId in reusable }?.take(500) else null
             // ROM directory assignments must not follow an ID to a different NAS/share/root.
             // Full backup imports restore their validated folder links after the source list.
-            val retainedGames = gameLibraryFolders.filter { it.sourceId in reusable }
-            val retainedGameOverrides = gameLibraryOverrides.filter { it.sourceId in reusable }
+            val retainedGames = gameLibraryFolders.filter { it.sourceId in reusable || it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
+            val retainedGameOverrides = gameLibraryOverrides.filter { it.sourceId in reusable || it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
             prefs.edit {
                 putString("file_sources", json.encodeToString(next))
                 // Atomic with the source list: queued row writes carry the old scope and are
@@ -1310,6 +1315,11 @@ class AppPreferences @Inject constructor(
     var frameDropTestSeconds: Int
         get() = prefs.getInt("frame_drop_test_seconds", 0).let { if (it in 2..60) it else 0 }
         set(value) = prefs.edit { putInt("frame_drop_test_seconds", if (value in 2..60) value else 0) }
+
+    /** Optional render overload monitoring, independent of hard native hang recovery. */
+    var filterWatchdogMode: String
+        get() = prefs.getString("filter_watchdog_mode", "auto")?.takeIf { it in setOf("auto", "warn", "off") } ?: "auto"
+        set(value) = prefs.edit { putString("filter_watchdog_mode", value.takeIf { it in setOf("auto", "warn", "off") } ?: "auto") }
 
     /** The frame-drop overlay shows its history graph instead of the compact bar. */
     var frameDropOverlayHistory: Boolean by booleanPref("frame_drop_overlay_history", false)

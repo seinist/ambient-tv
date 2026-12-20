@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_filter_watchdog">Filter-Watchdog</string>
+    <string name="settings_filter_watchdog_hint">Überwacht die Renderleistung. Aus deaktiviert optionale Leistungsprüfungen, nicht den Absturzschutz.</string>
+    <string name="filter_watchdog_warn">Nur warnen</string>
+    <string name="notice_filter_overload">%1$s: Rendering überlastet. Deine Filtereinstellungen bleiben unverändert.</string>
+    <string name="notice_processing_bypassed">%1$s nach unterbrochener Wiedergabe vorübergehend ausgesetzt. Gespeicherte Filter bleiben unverändert.</string>
+    <string name="notice_processing_interrupted">Wiedergabe mit %1$s wurde unterbrochen. Gespeicherte Filter bleiben unverändert.</string>
+    <string name="processing_retry">Gespeicherte Filter erneut anwenden</string>
+</resources>

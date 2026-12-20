@@ -35,4 +35,8 @@
     <string name="playback_profile_cascade_hint">The highest level with a saved setting takes precedence.</string>
     <string name="playback_profile_supplies">Active profile: %1$s</string>
     <string name="playback_profile_global_plain">Playback settings</string>
+    <string name="profile_actual_renderer">Current renderer: %1$s</string>
+    <string name="profile_saved_renderer_unavailable">Saved: %1$s (unavailable for this video)</string>
+    <string name="profile_renderer_unavailable">Compatible settings applied; saved renderer is unavailable.</string>
+    <string name="profile_renderer_switch_requested">Renderer switch requested.</string>
 </resources>

@@ -89,4 +89,25 @@ class SettingsViewHistoryTest {
         assertEquals(listOf(overview), decodeSettingsHistory(broken))
         assertTrue(decodeSettingsHistory("garbage").isEmpty())
     }
+    @Test fun historyKeepsTheSpecificCrossPageOpenerAndDecodesOldRecords() {
+        val anchored = plex.copy(openerKey = "plex:wake:server-2", openerItem = "plex:server-2")
+        assertEquals(listOf(anchored), decodeSettingsHistory(encodeSettingsHistory(listOf(anchored))))
+        val legacy = listOf("SYSTEMS", "PLEX", "0", "0", "0", "1", "").joinToString("\u001f")
+        assertEquals(listOf(plex), decodeSettingsHistory(legacy))
+    }
+
+    @Test fun disposingPreviousNestedOwnerKeepsNewBackHandler() {
+        val state = SettingsNestedBackState()
+        val old = Any()
+        val new = Any()
+        var calls = 0
+        state.register(old, listOf("old")) { error("retired") }
+        state.register(new, listOf("new")) { calls++ }
+        state.unregister(old)
+        state.onBack?.invoke()
+        assertEquals(1, calls)
+        assertEquals(listOf("new"), state.path)
+        state.unregister(new)
+        assertEquals(null, state.onBack)
+    }
 }

@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">알림만</string>
+    <string name="games_content_confirm">종속 항목을 포함해 최대 %1$.1f MiB를 다운로드합니다. 설치 전에 라이선스를 확인하세요.</string>
+    <string name="games_content_empty">일치하는 검증된 패키지가 없습니다.</string>
+    <string name="games_content_hint">호환 코어용 검토된 패키지를 다운로드합니다. 게임은 라이브러리에 표시되며 지원 파일은 별도로 설치됩니다.</string>
+    <string name="games_content_install">설치</string>
+    <string name="games_content_installed">설치됨</string>
+    <string name="games_content_playable">플레이 가능한 콘텐츠</string>
+    <string name="games_content_progress">다운로드 중: %1$d%%</string>
+    <string name="games_content_refresh">서명된 카탈로그 업데이트</string>
+    <string name="games_content_remove">패키지 제거</string>
+    <string name="games_content_remove_hint">다운로드한 게임 데이터를 제거할까요? 공유 시스템 파일과 저장 게임은 유지됩니다.</string>
+    <string name="games_content_search">패키지 또는 코어 검색</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">시스템 데이터</string>
+    <string name="games_content_title">Libretro 게임 및 시스템 패키지</string>
+    <string name="games_content_upstream">Libretro에서 직접 다운로드합니다. 각 패키지에는 자체 라이선스가 있으며 상업용 게임의 소유권은 부여되지 않습니다.</string>
+    <string name="games_content_working">데이터 로딩 또는 검증 중…</string>
+    <string name="notice_filter_overload">%1$s: 렌더링 과부하입니다. 필터 설정은 변경되지 않았습니다.</string>
+    <string name="notice_processing_bypassed">재생 중단 후 %1$s을(를) 일시적으로 우회합니다. 저장된 필터는 변경되지 않았습니다.</string>
+    <string name="notice_processing_interrupted">이전 재생이 %1$s 사용 중 중단되었습니다. 저장된 필터는 변경되지 않았습니다.</string>
+    <string name="processing_retry">저장된 필터 다시 시도</string>
+    <string name="profile_actual_renderer">현재 렌더러: %1$s</string>
+    <string name="profile_renderer_switch_requested">렌더러 전환을 요청했습니다.</string>
+    <string name="profile_renderer_unavailable">호환 설정을 적용했습니다. 저장된 렌더러는 사용할 수 없습니다.</string>
+    <string name="profile_saved_renderer_unavailable">저장됨: %1$s (이 동영상에서 사용 불가)</string>
+    <string name="settings_filter_watchdog">필터 감시</string>
+    <string name="settings_filter_watchdog_hint">렌더링 성능을 감시합니다. 끄면 선택적 성능 검사만 중지하며 심각한 충돌 복구는 유지됩니다.</string>
+    <string name="games_content_repair">검증 / 복구</string>
+</resources>

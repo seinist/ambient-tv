@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan folosește rezoluția ecranului. Cu alte ieșiri GPU, rezoluția depinde de dispozitiv și de procesarea imaginii.</string>
     <string name="renderer_render_resolution_panel_hint">Filtre de imagine și scalare la rezoluția ecranului.</string>
     <string name="renderer_render_resolution_ui_hint">Filtre de imagine și scalare la rezoluția interfeței aplicației.</string>
-    <string name="renderer_render_resolution_video_hint">Aplicația procesează imaginea la rezoluția videoclipului, iar televizorul o mărește pe ecran. Economisește vizibil performanța dispozitivului. Subtitrările arată puțin mai puțin clare. Disponibil doar cu playerul MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Cu procesarea GPU activă, MPV și Media3 redau la rezoluția videoclipului, fără a depăși rezoluția ecranului. Ecranul realizează scalarea. Astfel se reduce sarcina GPU; subtitrările integrate în imagine de MPV pot fi puțin mai neclare. Ieșirea directă a decodorului rămâne neschimbată.</string>
     <string name="renderer_sdr_curve_auto_hint">Alege Gamma 2.2 când este detectată ieșire HDR; altfel BT.1886.</string>
     <string name="renderer_sdr_curve_bt1886_hint">Folosește curba fixă BT.1886 pentru ieșirea SDR, indiferent de modul ecranului detectat.</string>
     <string name="renderer_sdr_curve_gamma22_hint">Folosește curba fixă Gamma 2.2 pentru ieșirea SDR, indiferent de modul ecranului detectat.</string>

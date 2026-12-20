@@ -111,6 +111,7 @@ data class SettingsBackup(
     val performanceModeKey: String = "auto",
     val uiPerformanceModeKey: String? = null,
     val playbackPerformanceModeKey: String? = null,
+    /** Historical integer slot: FilterWatchdogSettings decodes both legacy and new values. */
     val frameDropTestSeconds: Int = 0,
     val homeBackgroundEverywhere: Boolean = false,
     val focusArtworkBackdrop: Boolean = true,
@@ -665,6 +666,7 @@ class SettingsBackupManager @Inject constructor(
                     lyricsVisible = preferences.lyricsVisible,
                     lyricsOnlineEnabled = preferences.lyricsOnlineEnabled,
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
+                    filterWatchdogMode = preferences.filterWatchdogMode,
                     performanceOsdEnabled = preferences.performanceOsdEnabled,
                     performanceOsdMode = preferences.performanceOsdMode,
                     performanceOsdLevel = preferences.performanceOsdLevel,
@@ -888,10 +890,10 @@ class SettingsBackupManager @Inject constructor(
             // between the source replacement and the portable override write.
             val restoredSourceIds = fileSources.mapTo(hashSetOf()) { it.id }
             backup.extras?.portable?.gameLibraryFolders?.let { folders ->
-                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds }
+                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds } + preferences.gameLibraryFolders.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
             }
             backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
-                preferences.gameLibraryOverrides = overrides.filter { it.sourceId in restoredSourceIds }.takeLast(5000)
+                preferences.gameLibraryOverrides = (overrides.filter { it.sourceId in restoredSourceIds } + preferences.gameLibraryOverrides.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }).takeLast(5000)
             }
             preferences.filesEnabled = backup.filesEnabled
             fileSources.filter { it.usesPassword }.forEach { source ->
@@ -1056,7 +1058,10 @@ class SettingsBackupManager @Inject constructor(
         if (backup.schemaVersion >= 49) {
             preferences.uiPerformanceModeKey = backup.uiPerformanceModeKey
             preferences.playbackPerformanceModeKey = backup.playbackPerformanceModeKey
-            preferences.frameDropTestSeconds = backup.frameDropTestSeconds
+            val watchdog = FilterWatchdogSettings.fromBackupValue(backup.frameDropTestSeconds)
+            preferences.frameDropTestSeconds = watchdog.seconds
+            // Accept the short-lived draft encoding, without treating old backups as a mode reset.
+            if (backup.frameDropTestSeconds < 0 && watchdog.mode != "auto") preferences.filterWatchdogMode = watchdog.mode
         }
         preferences.homeBackgroundEverywhere = backup.homeBackgroundEverywhere
         preferences.focusArtworkBackdrop = backup.focusArtworkBackdrop
@@ -1318,6 +1323,7 @@ class SettingsBackupManager @Inject constructor(
                 .onFailure { timber.log.Timber.w(it, "My Media backup not restored") }
         }
         extras?.portable?.let { settings ->
+            settings.filterWatchdogMode?.let { preferences.filterWatchdogMode = it }
             settings.allContinueSystems?.let { preferences.allContinueSystems = it }
             settings.filterBarShown?.let { preferences.filterBarShown = it }
             settings.launcherIntegrationEnabled?.let { preferences.launcherIntegrationEnabled = it }

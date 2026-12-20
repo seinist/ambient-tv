@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Solo avisar</string>
+    <string name="games_content_confirm">Descargar hasta %1$.1f MiB con dependencias. Revisa las licencias antes de instalar.</string>
+    <string name="games_content_empty">No hay paquetes verificados que coincidan.</string>
+    <string name="games_content_hint">Descarga paquetes revisados para núcleos compatibles. Los juegos aparecen en la biblioteca; los datos auxiliares se instalan por separado.</string>
+    <string name="games_content_install">Instalar</string>
+    <string name="games_content_installed">Instalado</string>
+    <string name="games_content_playable">Contenido jugable</string>
+    <string name="games_content_progress">Descargando: %1$d%%</string>
+    <string name="games_content_refresh">Actualizar catálogo firmado</string>
+    <string name="games_content_remove">Eliminar paquete</string>
+    <string name="games_content_remove_hint">¿Eliminar los datos del juego descargado? Se conservan los datos compartidos del sistema y las partidas guardadas.</string>
+    <string name="games_content_search">Buscar paquetes o núcleos</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Datos del sistema</string>
+    <string name="games_content_title">Paquetes de juegos y sistema Libretro</string>
+    <string name="games_content_upstream">Descargas directas de Libretro. Cada paquete tiene su licencia; no se adquieren derechos sobre juegos comerciales.</string>
+    <string name="games_content_working">Cargando o verificando datos…</string>
+    <string name="notice_filter_overload">%1$s: renderizado sobrecargado. Tus ajustes de filtros no han cambiado.</string>
+    <string name="notice_processing_bypassed">%1$s se omite temporalmente tras interrumpirse la reproducción. Se conservan tus filtros guardados.</string>
+    <string name="notice_processing_interrupted">La reproducción anterior se interrumpió con %1$s. Se conservan tus filtros guardados.</string>
+    <string name="processing_retry">Volver a probar filtros guardados</string>
+    <string name="profile_actual_renderer">Renderizador actual: %1$s</string>
+    <string name="profile_renderer_switch_requested">Cambio de renderizador solicitado.</string>
+    <string name="profile_renderer_unavailable">Se aplicaron ajustes compatibles; el renderizador guardado no está disponible.</string>
+    <string name="profile_saved_renderer_unavailable">Guardado: %1$s (no disponible para este vídeo)</string>
+    <string name="settings_filter_watchdog">Supervisor de filtros</string>
+    <string name="settings_filter_watchdog_hint">Supervisa el rendimiento del renderizado. Desactivarlo omite comprobaciones opcionales, no la recuperación de fallos graves.</string>
+    <string name="games_content_repair">Verificar / reparar</string>
+</resources>

@@ -135,6 +135,7 @@ fun GameLibraryScreen(
     modifier: Modifier = Modifier,
     startNameDatabases: Boolean = false,
     focusSettingsContent: () -> Unit = {},
+    embeddedRootHandlesBack: Boolean = true,
 ) {
     val state by model.state.collectAsState()
     val managing = startManaging || embeddedManager
@@ -196,12 +197,47 @@ fun GameLibraryScreen(
         }
     }
     val settingsBack = com.ambient.tv.ui.settings.LocalSettingsNestedBack.current
+    val rowReturn = com.ambient.tv.ui.settings.LocalSettingsRowReturn.current
+    val managerStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val managerReturnKeys by rememberSaveable(stateSaver = gameBrowseFocusIdsSaver) { mutableStateOf(hashMapOf<String, String>()) }
+    val managerViewKey = listOf(managerPage.name, selectedFolderId.orEmpty(), choosingSystem.toString(),
+        choosingDatSystem.toString(), choosingNameDatabase.toString(), state.selectedSource?.id.orEmpty(),
+        state.browsedPaths.lastOrNull()?.first.orEmpty()).joinToString("|")
+    fun recordManagerOpener() {
+        rowReturn?.takeActivation()?.key?.let {
+            managerReturnKeys[managerViewKey] = it
+            if (managerReturnKeys.size > 32) {
+                val evicted = managerReturnKeys.keys.firstOrNull { key -> key != managerViewKey }
+                if (evicted != null) {
+                    managerReturnKeys.remove(evicted)
+                    managerStates.removeState(evicted)
+                }
+            }
+        }
+    }
     if (embeddedManager) {
-        SideEffect { settingsBack?.onBack = ::handleBack }
-        DisposableEffect(settingsBack) { onDispose { settingsBack?.onBack = null } }
-        LaunchedEffect(managerPage, choosingSystem, choosingDatSystem, choosingNameDatabase,
-            state.selectedSource?.id, state.browsedPaths.lastOrNull()?.first) {
-            if (!handheld) { withFrameNanos { }; focusSettingsContent() }
+        val managerPath = com.ambient.tv.ui.settings.LocalSettingsAncestorPath.current + when (managerPage) {
+            GameLibraryManagerPage.HOME -> emptyList()
+            GameLibraryManagerPage.ADD -> listOf(stringResource(R.string.game_library_add_folder))
+            GameLibraryManagerPage.SOURCES -> listOf(stringResource(R.string.game_library_sources_manage))
+            GameLibraryManagerPage.FOLDER -> listOfNotNull(state.folders.firstOrNull { it.id == selectedFolderId }?.path)
+        } + listOfNotNull(state.selectedSource?.name) + state.browsedPaths.drop(1).map { it.second } +
+            listOfNotNull(
+                if (choosingSystem) stringResource(R.string.game_library_select_system) else null,
+                if (choosingDatSystem) stringResource(R.string.game_library_dat_system) else null,
+                if (choosingNameDatabase) stringResource(R.string.game_name_databases_manage) else null,
+                if (metadataSettingsOpen) stringResource(R.string.games_settings_metadata_heading) else null,
+            )
+        val managerOwnsBack = embeddedRootHandlesBack || removing != null || metadataSettingsOpen ||
+            controls.showOptions || choosingDatSystem || choosingNameDatabase || choosingSystem ||
+            state.selectedSource != null || managerPage != GameLibraryManagerPage.HOME
+        com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(settingsBack, managerPath,
+            active = managerOwnsBack, showPathWhenInactive = true, back = ::handleBack)
+        LaunchedEffect(managerViewKey, state.browsing) {
+            if (!handheld && !state.browsing) {
+                withFrameNanos { }
+                if (rowReturn?.restore(managerReturnKeys[managerViewKey]) != true) focusSettingsContent()
+            }
         }
     } else BackHandler { handleBack() }
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
@@ -380,14 +416,15 @@ fun GameLibraryScreen(
                     GameNameDatabasePage(state, onLoad = model::loadNameDatabases,
                         onRemove = model::removeNameDatabases, onCancel = model::cancelScan)
                 } else {
+                    managerStates.SaveableStateProvider(managerViewKey) {
                     GameFolderManager(
                         state = state, choosingSystem = choosingSystem,
                         managerPage = managerPage, selectedFolderId = selectedFolderId,
-                        onManagerPage = { managerPage = it },
-                        onOpenFolder = { selectedFolderId = it.id; managerPage = GameLibraryManagerPage.FOLDER },
-                        onChooseSystem = { choosingSystem = it },
-                        onSelectSource = model::selectSource,
-                        onEnter = model::enterFolder,
+                        onManagerPage = { recordManagerOpener(); managerPage = it },
+                        onOpenFolder = { recordManagerOpener(); selectedFolderId = it.id; managerPage = GameLibraryManagerPage.FOLDER },
+                        onChooseSystem = { recordManagerOpener(); choosingSystem = it },
+                        onSelectSource = { recordManagerOpener(); model.selectSource(it) },
+                        onEnter = { recordManagerOpener(); model.enterFolder(it) },
                         onAdd = { system ->
                             val reassignId = reassignFolderId
                             if (reassignId != null) {
@@ -402,7 +439,7 @@ fun GameLibraryScreen(
                                 selectedFolderId = null
                             }
                         },
-                        onChangeSystem = { reassignFolderId = it.id; choosingSystem = true },
+                        onChangeSystem = { recordManagerOpener(); reassignFolderId = it.id; choosingSystem = true },
                         onRemove = { removing = it },
                         onScan = model::scanFolder,
                         onEnrich = model::enrichFolder,
@@ -412,14 +449,15 @@ fun GameLibraryScreen(
                         onAddNetwork = {
                             networkEditor = FileSource(name = "Retro NAS", kind = "smb", showInFiles = false)
                         },
-                        onImportDat = { choosingDatSystem = true },
+                        onImportDat = { recordManagerOpener(); choosingDatSystem = true },
                         onLoadNameDatabases = {
+                            recordManagerOpener()
                             choosingNameDatabase = true
                             model.refreshNameCatalogs()
                         },
                         onMetadataSettings = { metadataSettingsOpen = true },
-                        onOpenSystemsSettings = { onOpenGameSettings("systems") },
-                        onOpenAllSettings = { onOpenGameSettings("home") },
+                        onOpenSystemsSettings = { recordManagerOpener(); onOpenGameSettings("systems") },
+                        onOpenAllSettings = { recordManagerOpener(); onOpenGameSettings("home") },
                         metadataSettingsModifier = Modifier.focusRequester(metadataSettingsFocus),
                         onEditSource = { source -> networkEditor = source },
                         onWake = model::wakeCurrentSource,
@@ -429,6 +467,7 @@ fun GameLibraryScreen(
                         },
                         onCloseSource = model::closePicker,
                     )
+                    }
                 }
             }
         }
@@ -859,7 +898,8 @@ private fun GameFolderManager(
                     item {
                         Text((GameSystems.byId(folder.systemId)?.shortName ?: stringResource(R.string.game_library_auto)) +
                             " · " + folder.path, style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                        Text(state.sources.firstOrNull { it.id == folder.sourceId }?.name
+                        Text(if (folder.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID)
+                            stringResource(R.string.games_content_title) else state.sources.firstOrNull { it.id == folder.sourceId }?.name
                             ?: stringResource(R.string.game_folder_fallback),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -887,6 +927,7 @@ private fun GameFolderManager(
                                 icon = Icons.Filled.Image)
                         }
                     }
+                    if (folder.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID) {
                     item {
                         com.ambient.tv.ui.common.SettingsNavigationRow(
                             title = stringResource(R.string.game_library_change_system),
@@ -913,6 +954,9 @@ private fun GameFolderManager(
                     if (folder.id in state.removingFolders) item {
                         Text(stringResource(R.string.game_folder_removing), style = MaterialTheme.typography.bodySmall)
                     }
+                    } else item {
+                        com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.games_content_hint))
+                    }
                 }
             }
             managerPage == GameLibraryManagerPage.ADD -> {
@@ -930,7 +974,7 @@ private fun GameFolderManager(
                         stringResource(R.string.game_library_choose_source)) }
                     items(state.sources, key = { "source-select:" + it.id }) { entry ->
                         com.ambient.tv.ui.common.SettingsNavigationRow(
-                            title = entry.name, summary = entry.kind.uppercase(),
+                            title = entry.name, returnKey = "game-source:${entry.id}", summary = entry.kind.uppercase(),
                             onClick = { onSelectSource(entry) }, icon = Icons.Filled.Folder)
                     }
                     item { com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.game_library_add_network_hint)) }
@@ -946,7 +990,7 @@ private fun GameFolderManager(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             com.ambient.tv.ui.common.SettingsNavigationRow(
-                                title = entry.name,
+                                title = entry.name, returnKey = "game-source:${entry.id}",
                                 summary = entry.kind.uppercase() + " · " + stringResource(if (entry.showInFiles)
                                     R.string.game_library_source_files_games else R.string.game_library_source_games_only),
                                 onClick = { onSelectSource(entry) }, icon = Icons.Filled.Folder,
@@ -1001,8 +1045,9 @@ private fun GameFolderManager(
                         com.ambient.tv.ui.common.SettingsNavigationRow(
                             title = (GameSystems.byId(assigned.systemId)?.shortName
                                 ?: stringResource(R.string.game_library_auto)) + " · " + assigned.path,
-                            summary = origin?.name ?: stringResource(R.string.game_folder_fallback),
-                            onClick = { onOpenFolder(assigned) }, icon = Icons.Filled.Folder)
+                            summary = if (assigned.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID)
+                                stringResource(R.string.games_content_title) else origin?.name ?: stringResource(R.string.game_folder_fallback),
+                            returnKey = "game-folder:${assigned.id}", onClick = { onOpenFolder(assigned) }, icon = Icons.Filled.Folder)
                     }
                 }
             }
@@ -1012,7 +1057,7 @@ private fun GameFolderManager(
     Text(source.name + " / " + state.browsedPaths.joinToString("/") { it.second },
         style = MaterialTheme.typography.titleSmall, maxLines = 2)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TvActionButton(stringResource(R.string.game_library_use_folder),
+        com.ambient.tv.ui.settings.SettingsReturnActionButton("game-use-folder", stringResource(R.string.game_library_use_folder),
             onClick = { onChooseSystem(true) }, icon = Icons.Filled.Check)
         TvActionButton(stringResource(R.string.game_library_back),
             onClick = onCloseSource, icon = Icons.AutoMirrored.Filled.ArrowBack)
@@ -1027,7 +1072,7 @@ private fun GameFolderManager(
     TvLazyColumn(modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(state.directoryEntries, key = { it.id }) { folder ->
-            com.ambient.tv.ui.common.SettingsNavigationRow(title = folder.name, onClick = { onEnter(folder) }, icon = Icons.Filled.Folder)
+            com.ambient.tv.ui.common.SettingsNavigationRow(title = folder.name, returnKey = "game-path:${folder.id}", onClick = { onEnter(folder) }, icon = Icons.Filled.Folder)
         }
     }
 }

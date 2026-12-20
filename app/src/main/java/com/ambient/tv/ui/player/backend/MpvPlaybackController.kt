@@ -56,6 +56,7 @@ class MpvPlaybackController(
     private val worker = Handler(thread.looper)
     private var engine: MpvPlaybackEngine? = null // owner thread only
     // Declared before the owner thread can start and construct the engine.
+    internal val processingGuard = com.ambient.tv.ui.player.PlaybackProcessingGuard.Session(context, "mpv")
     private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
     private var ownedSurface: Surface? = null // independent Surface reference; owner thread only
     private var ownedHdrSurfaceGeneration: Long? = null // owner thread, set only after native attach
@@ -156,9 +157,8 @@ class MpvPlaybackController(
                     com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
                         "MPV unresponsive, " + com.ambient.tv.diagnostics.NativeThreadSnapshot.capture(stacks = true))
                 }, "mpv-stall-snapshot").start()
-                // Heavy picture processing that stalls the player is reset for every later
-                // start now, even if this player still closes cleanly afterwards.
-                com.ambient.tv.ui.player.PlaybackProcessingGuard.onPlayerStalled(context, "mpv")
+                // Preserve user preferences; a matching retry can use temporary safe processing.
+                processingGuard.stalled()
                 // A freeze while the zero-copy route plays: later starts of this format use
                 // copy-back (still hardware). Opening stalls can be the network, not the route.
                 if (!openingPhase) ownerStep.zeroCopyFormat?.let { format ->
@@ -231,7 +231,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs, processingGuard)
             ownerStep.mark("initialize:first_sample")
             sample()
         }
@@ -405,6 +405,10 @@ class MpvPlaybackController(
             target.restoringAudioSelection = restore != null
             target.command("restore-selection") { restore?.let(::restoreOutputRestartState) }
         }
+    }
+
+    internal fun retryProcessingGuard() {
+        command("retry-processing") { processingGuard.retry(); updateImageOptions(imageOptions) }
     }
 
     fun updateImageOptions(options: MpvImageOptions) {

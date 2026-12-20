@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Tylko powiadomienie</string>
+    <string name="games_content_confirm">Pobierz do %1$.1f MiB wraz z zależnościami. Przed instalacją sprawdź licencje.</string>
+    <string name="games_content_empty">Brak pasujących zweryfikowanych pakietów.</string>
+    <string name="games_content_hint">Pobieraj sprawdzone pakiety dla zgodnych rdzeni. Gry pojawiają się w bibliotece; pliki pomocnicze są instalowane oddzielnie.</string>
+    <string name="games_content_install">Zainstaluj</string>
+    <string name="games_content_installed">Zainstalowano</string>
+    <string name="games_content_playable">Zawartość do grania</string>
+    <string name="games_content_progress">Pobieranie: %1$d%%</string>
+    <string name="games_content_refresh">Zaktualizuj podpisany katalog</string>
+    <string name="games_content_remove">Usuń pakiet</string>
+    <string name="games_content_remove_hint">Usunąć pobrane dane gry? Współdzielone pliki systemowe i zapisy pozostaną.</string>
+    <string name="games_content_search">Szukaj pakietów lub rdzeni</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Dane systemowe</string>
+    <string name="games_content_title">Pakiety gier i systemu Libretro</string>
+    <string name="games_content_upstream">Pobieranie bezpośrednio z Libretro. Każdy pakiet ma własną licencję; nie uzyskujesz praw do gier komercyjnych.</string>
+    <string name="games_content_working">Wczytywanie lub weryfikacja danych…</string>
+    <string name="notice_filter_overload">%1$s: przeciążenie renderowania. Ustawienia filtrów pozostają bez zmian.</string>
+    <string name="notice_processing_bypassed">Tymczasowo pominięto %1$s po przerwaniu odtwarzania. Zapisane filtry pozostają bez zmian.</string>
+    <string name="notice_processing_interrupted">Poprzednie odtwarzanie przerwano z %1$s. Zapisane filtry pozostają bez zmian.</string>
+    <string name="processing_retry">Ponów zapisane filtry</string>
+    <string name="profile_actual_renderer">Bieżący renderer: %1$s</string>
+    <string name="profile_renderer_switch_requested">Zażądano zmiany renderera.</string>
+    <string name="profile_renderer_unavailable">Zastosowano zgodne ustawienia; zapisany renderer jest niedostępny.</string>
+    <string name="profile_saved_renderer_unavailable">Zapisano: %1$s (niedostępny dla tego filmu)</string>
+    <string name="settings_filter_watchdog">Nadzór filtrów</string>
+    <string name="settings_filter_watchdog_hint">Monitoruje wydajność renderowania. Wyłączenie pomija opcjonalne kontrole, nie odzyskiwanie po poważnej awarii.</string>
+    <string name="games_content_repair">Sprawdź / napraw</string>
+</resources>

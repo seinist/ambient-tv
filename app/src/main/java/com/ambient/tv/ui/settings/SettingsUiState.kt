@@ -1,5 +1,6 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.data.local.FilterWatchdogSettings
 import com.ambient.tv.data.local.*
 import com.ambient.tv.domain.model.*
 import com.ambient.tv.ui.performance.PerformanceProbeTarget
@@ -214,7 +215,7 @@ data class SettingsUiState(
     val performanceModeKey: String = "auto",
     val uiPerformanceModeKey: String = "auto",
     val playbackPerformanceModeKey: String = "auto",
-    val frameDropTestSeconds: Int = 0,
+    val filterWatchdog: FilterWatchdogSettings = FilterWatchdogSettings(),
     /** Non-null while a hidden performance check is running. Not a draft value. */
     val performanceProbe: PerformanceProbeTarget? = null,
     val homeBackgroundEverywhere: Boolean = false,
@@ -341,6 +342,8 @@ data class SettingsUiState(
     val screensaverPhotoAlbumKey: String = "",
     val screensaverPhotoAlbumTitle: String = "",
 ) {
+    val frameDropTestSeconds: Int get() = filterWatchdog.seconds
+    val filterWatchdogMode: String get() = filterWatchdog.mode
     val uiScale: Float get() = uiDisplay.scale
     val uiRenderResolutionKey: String get() = uiDisplay.renderResolutionKey
     val mousePointerHideSeconds: Int get() = uiDisplay.mousePointerHideSeconds
@@ -457,6 +460,7 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     uiPerformanceModeKey,
     playbackPerformanceModeKey,
     frameDropTestSeconds,
+    filterWatchdogMode,
     homeBackgroundEverywhere,
     focusArtworkBackdrop,
     homeHeroStyleKey,
@@ -660,7 +664,10 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     performanceModeKey = if (draft.performanceModeKey != baseline.performanceModeKey) draft.performanceModeKey else stored.performanceModeKey,
     uiPerformanceModeKey = if (draft.uiPerformanceModeKey != baseline.uiPerformanceModeKey) draft.uiPerformanceModeKey else stored.uiPerformanceModeKey,
     playbackPerformanceModeKey = if (draft.playbackPerformanceModeKey != baseline.playbackPerformanceModeKey) draft.playbackPerformanceModeKey else stored.playbackPerformanceModeKey,
-    frameDropTestSeconds = if (draft.frameDropTestSeconds != baseline.frameDropTestSeconds) draft.frameDropTestSeconds else stored.frameDropTestSeconds,
+    filterWatchdog = FilterWatchdogSettings(
+        seconds = if (draft.frameDropTestSeconds != baseline.frameDropTestSeconds) draft.frameDropTestSeconds else stored.frameDropTestSeconds,
+        mode = if (draft.filterWatchdogMode != baseline.filterWatchdogMode) draft.filterWatchdogMode else stored.filterWatchdogMode,
+    ),
     homeBackgroundEverywhere = if (draft.homeBackgroundEverywhere != baseline.homeBackgroundEverywhere) draft.homeBackgroundEverywhere else stored.homeBackgroundEverywhere,
     focusArtworkBackdrop = if (draft.focusArtworkBackdrop != baseline.focusArtworkBackdrop) draft.focusArtworkBackdrop else stored.focusArtworkBackdrop,
     homeHeroStyleKey = if (draft.homeHeroStyleKey != baseline.homeHeroStyleKey) draft.homeHeroStyleKey else stored.homeHeroStyleKey,

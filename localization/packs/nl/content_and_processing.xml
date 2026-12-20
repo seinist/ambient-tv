@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Alleen melden</string>
+    <string name="games_content_confirm">Download maximaal %1$.1f MiB inclusief afhankelijkheden. Controleer de licenties vóór installatie.</string>
+    <string name="games_content_empty">Geen passende geverifieerde pakketten.</string>
+    <string name="games_content_hint">Download gecontroleerde pakketten voor compatibele cores. Games verschijnen in de bibliotheek; hulpbestanden worden apart geïnstalleerd.</string>
+    <string name="games_content_install">Installeren</string>
+    <string name="games_content_installed">Geïnstalleerd</string>
+    <string name="games_content_playable">Speelbare inhoud</string>
+    <string name="games_content_progress">Downloaden: %1$d%%</string>
+    <string name="games_content_refresh">Ondertekende catalogus bijwerken</string>
+    <string name="games_content_remove">Pakket verwijderen</string>
+    <string name="games_content_remove_hint">Gedownloade spelgegevens verwijderen? Gedeelde systeembestanden en opgeslagen spellen blijven behouden.</string>
+    <string name="games_content_search">Zoek pakketten of cores</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Systeemgegevens</string>
+    <string name="games_content_title">Libretro-spel- en systeempakketten</string>
+    <string name="games_content_upstream">Downloads rechtstreeks van Libretro. Elk pakket heeft zijn eigen licentie; er worden geen rechten op commerciële games verleend.</string>
+    <string name="games_content_working">Gegevens laden of verifiëren…</string>
+    <string name="notice_filter_overload">%1$s: rendering overbelast. Je filterinstellingen blijven ongewijzigd.</string>
+    <string name="notice_processing_bypassed">%1$s tijdelijk overgeslagen na onderbroken weergave. Je opgeslagen filters blijven ongewijzigd.</string>
+    <string name="notice_processing_interrupted">De vorige weergave werd onderbroken met %1$s. Je opgeslagen filters blijven ongewijzigd.</string>
+    <string name="processing_retry">Opgeslagen filters opnieuw proberen</string>
+    <string name="profile_actual_renderer">Huidige renderer: %1$s</string>
+    <string name="profile_renderer_switch_requested">Rendererwissel aangevraagd.</string>
+    <string name="profile_renderer_unavailable">Compatibele instellingen toegepast; opgeslagen renderer niet beschikbaar.</string>
+    <string name="profile_saved_renderer_unavailable">Opgeslagen: %1$s (niet beschikbaar voor deze video)</string>
+    <string name="settings_filter_watchdog">Filterbewaking</string>
+    <string name="settings_filter_watchdog_hint">Bewaakt de renderprestaties. Uitschakelen stopt optionele controles, niet het herstel na ernstige crashes.</string>
+    <string name="games_content_repair">Verifiëren / herstellen</string>
+</resources>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Только уведомлять</string>
+    <string name="games_content_confirm">Загрузить до %1$.1f MiB с зависимостями. Перед установкой проверьте лицензии.</string>
+    <string name="games_content_empty">Нет подходящих проверенных пакетов.</string>
+    <string name="games_content_hint">Загружайте проверенные пакеты для совместимых ядер. Игры появятся в библиотеке; вспомогательные файлы устанавливаются отдельно.</string>
+    <string name="games_content_install">Установить</string>
+    <string name="games_content_installed">Установлено</string>
+    <string name="games_content_playable">Игровой контент</string>
+    <string name="games_content_progress">Загрузка: %1$d%%</string>
+    <string name="games_content_refresh">Обновить подписанный каталог</string>
+    <string name="games_content_remove">Удалить пакет</string>
+    <string name="games_content_remove_hint">Удалить загруженные данные игры? Общие системные файлы и сохранения останутся.</string>
+    <string name="games_content_search">Поиск пакетов или ядер</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Системные данные</string>
+    <string name="games_content_title">Игровые и системные пакеты Libretro</string>
+    <string name="games_content_upstream">Загрузка напрямую из Libretro. У каждого пакета своя лицензия; права на коммерческие игры не предоставляются.</string>
+    <string name="games_content_working">Загрузка или проверка данных…</string>
+    <string name="notice_filter_overload">%1$s: перегрузка рендеринга. Настройки фильтров не изменены.</string>
+    <string name="notice_processing_bypassed">%1$s временно отключён после прерывания воспроизведения. Сохранённые фильтры не изменены.</string>
+    <string name="notice_processing_interrupted">Предыдущее воспроизведение прервано с %1$s. Сохранённые фильтры не изменены.</string>
+    <string name="processing_retry">Повторно применить сохранённые фильтры</string>
+    <string name="profile_actual_renderer">Текущий рендерер: %1$s</string>
+    <string name="profile_renderer_switch_requested">Запрошена смена рендерера.</string>
+    <string name="profile_renderer_unavailable">Совместимые настройки применены; сохранённый рендерер недоступен.</string>
+    <string name="profile_saved_renderer_unavailable">Сохранено: %1$s (недоступно для этого видео)</string>
+    <string name="settings_filter_watchdog">Контроль фильтров</string>
+    <string name="settings_filter_watchdog_hint">Контролирует производительность рендеринга. Отключает необязательные проверки, но не восстановление после серьёзных сбоев.</string>
+    <string name="games_content_repair">Проверить / восстановить</string>
+</resources>

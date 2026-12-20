@@ -47,9 +47,25 @@ fun MoonlightSettingsSection(
     var page by rememberSaveable { mutableStateOf("root") }
     var profileHostId by rememberSaveable { mutableStateOf("") }
     val parentBack = LocalSettingsNestedBack.current
-    fun back() { page = "root" }
-    SideEffect { parentBack?.onBack = if (page == "root") null else { { back() } } }
-    DisposableEffect(parentBack) { onDispose { parentBack?.onBack = null } }
+    val rowReturn = com.ambient.tv.ui.settings.LocalSettingsRowReturn.current
+    var opener by rememberSaveable { mutableStateOf<String?>(null) }
+    var restoring by rememberSaveable { mutableStateOf(false) }
+    fun open(target: String) { opener = rowReturn?.takeActivation()?.key; page = target }
+    fun back() { page = "root"; restoring = true }
+    val path = when (page) {
+        "hosts" -> listOf(stringResource(R.string.moonlight_hosts))
+        "quality" -> listOf(stringResource(R.string.moonlight_quality_title))
+        "display" -> listOf(stringResource(R.string.moonlight_display_title))
+        else -> emptyList()
+    }
+    com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(parentBack, path, active = state.enabled && page != "root", back = ::back)
+    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    androidx.compose.runtime.LaunchedEffect(page, restoring) {
+        if (page == "root" && restoring) {
+            if (!handheld) rowReturn?.restore(opener)
+            restoring = false
+        }
+    }
     var forgetHost by remember { mutableStateOf<MoonlightHost?>(null) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     var hostname by rememberSaveable { mutableStateOf("") }
@@ -65,9 +81,9 @@ fun MoonlightSettingsSection(
             com.ambient.tv.ui.common.LocalNetworkPermissionSetting()
             Text(stringResource(if (state.nativeAvailable) R.string.moonlight_native_notice else R.string.moonlight_experimental_notice),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SettingsNavigationRow(title = stringResource(R.string.moonlight_hosts), onClick = { page = "hosts" })
-            SettingsNavigationRow(title = stringResource(R.string.moonlight_quality_title), onClick = { page = "quality" })
-            SettingsNavigationRow(title = stringResource(R.string.moonlight_display_title), onClick = { page = "display" })
+            SettingsNavigationRow(title = stringResource(R.string.moonlight_hosts), returnKey = "moonlight:hosts", onClick = { open("hosts") })
+            SettingsNavigationRow(title = stringResource(R.string.moonlight_quality_title), returnKey = "moonlight:quality", onClick = { open("quality") })
+            SettingsNavigationRow(title = stringResource(R.string.moonlight_display_title), returnKey = "moonlight:display", onClick = { open("display") })
             return@Column
         }
         TvActionButton(stringResource(R.string.back), { back() })

@@ -142,6 +142,23 @@ class GameLibraryRepositoryQueryTest {
                 if (favorite) 1 else 0, played, manual, verified, 2, 7, "12345678", 1))
     }
 
+    @Test fun managedVirtualSourceContributesToProjectionOnlyWhenConfigured() = runBlocking {
+        seed("one")
+        val library = repository()
+        suspend fun assertSignature(expectedSources: List<String>) {
+            val snapshot = library.browseSnapshot(GameLibraryQuery())
+            val revision = snapshot.revision
+            val expected = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
+                revision.folders, revision.overrides, revision.sourceScopes) + expectedSources.sorted())
+            raw().use { assertEquals(expected, GameLibraryQueryIndex.signature(it)) }
+        }
+        assertSignature(listOf("nas"))
+        val managed = library.ensureContentFolder("doom")
+        assertSignature(listOf("nas", managed.sourceId))
+        preferences.gameLibraryFolders = listOf(root, child)
+        assertSignature(listOf("nas"))
+    }
+
     @Test fun configurationRetiredDuringIndexCaptureIsNotStampedOrPublished() = runBlocking {
         seed("one")
         val original = GamePortableState("nas", "Games/SNES/one.sfc", title = "Before", favorite = false)

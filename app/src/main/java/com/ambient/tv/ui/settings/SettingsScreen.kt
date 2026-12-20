@@ -987,7 +987,15 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            if (rows("test-duration")) item(key = "playback:test-duration") {
+                            item(key = "playback:filter-watchdog") {
+                                SettingsSelect(label = stringResource(R.string.settings_filter_watchdog),
+                                    description = stringResource(R.string.settings_filter_watchdog_hint),
+                                    options = listOf("auto" to R.string.player_automatic, "warn" to R.string.filter_watchdog_warn, "off" to R.string.player_off).map { (mode, label) ->
+                                        SettingsSelectOption(text = stringResource(label), selected = uiState.filterWatchdogMode == mode,
+                                            onClick = { viewModel.onFilterWatchdogModeChanged(mode) })
+                                    })
+                            }
+                            if (rows("test-duration") && uiState.filterWatchdogMode != "off") item(key = "playback:test-duration") {
                                 SettingsSelect(label = stringResource(R.string.settings_frame_drop_duration), description = stringResource(R.string.settings_frame_drop_duration_hint), options = listOf(0, 2, 5, 6, 10, 15, 30, 60).map { seconds ->
                                     SettingsSelectOption(
                                         text = if (seconds == 0) stringResource(R.string.player_automatic) else stringResource(R.string.unit_seconds, seconds),

@@ -58,5 +58,5 @@
     <string name="pq_test_open">Testar as configurações de imagem da TV</string>
     <string name="pq_test_open_hint">Mostra uma imagem de teste em movimento. Use-a para verificar se a nitidez, a redução de ruído e a suavização de movimento da sua TV também se aplicam às imagens que o próprio app prepara.</string>
     <string name="pq_test_video_unsupported">Este dispositivo não suporta a visualização “vídeo normal”. Pressione OK para trocar para a outra visualização.</string>
-    <string name="renderer_render_resolution_video_hint">O app processa a imagem na resolução do vídeo e a TV a amplia para a tela. Isso economiza bastante desempenho do dispositivo. As legendas ficam um pouco menos nítidas. Disponível só com o player MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Com o processamento por GPU ativo, MPV e Media3 renderizam na resolução do vídeo, limitada à resolução da tela. A tela faz o redimensionamento. Isso reduz o trabalho da GPU; as legendas incorporadas à imagem pelo MPV podem ficar um pouco menos nítidas. A saída direta do decodificador não muda.</string>
 </resources>

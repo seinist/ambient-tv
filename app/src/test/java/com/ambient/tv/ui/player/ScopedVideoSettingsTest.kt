@@ -92,4 +92,17 @@ class ScopedVideoSettingsTest {
         assertTrue(TitleVideoSettings.isScopedKey(scopedVideoKey("series", "plex", "srv", "1")))
         assertFalse(TitleVideoSettings.isScopedKey("plex:42"))
     }
+    @org.junit.Test fun incompatibleSavedRendererDoesNotClaimActiveProfile() {
+        val layers = listOf(VideoScopeLayer(VideoSettingsScope.TITLE, "title") to
+            com.ambient.tv.data.local.TitleVideoSettings(rendererKey = "mpv", mpv = com.ambient.tv.data.local.MpvImageOptions()))
+        val profile = com.ambient.tv.data.local.ResolutionVideoProfile("vlc", media3 = com.ambient.tv.data.local.Media3ImageOptions())
+        val available = RendererAvailability(dolbyVision = true, mpvAvailable = true)
+        val origins = videoSettingOrigins(layers, profile, "media3", available)
+        org.junit.Assert.assertEquals(VideoSettingOrigin.DEFAULT, origins.renderer)
+        org.junit.Assert.assertEquals(VideoSettingOrigin.RESOLUTION, origins.picture)
+        org.junit.Assert.assertEquals("mpv", layers[0].second.rendererKey)
+        val compatible = videoSettingOrigins(layers, profile, "mpv", available.copy(dolbyVision = false))
+        org.junit.Assert.assertEquals(VideoSettingOrigin.TITLE, compatible.renderer)
+        org.junit.Assert.assertEquals(VideoSettingOrigin.TITLE, compatible.picture)
+    }
 }

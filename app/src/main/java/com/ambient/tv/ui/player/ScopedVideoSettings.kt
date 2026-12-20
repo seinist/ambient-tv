@@ -55,6 +55,7 @@ internal fun mergeVideoScopes(values: List<TitleVideoSettings?>): TitleVideoSett
 
 internal fun videoSettingOrigins(
     layers: List<Pair<VideoScopeLayer, TitleVideoSettings?>>, resolution: ResolutionVideoProfile?,
+    activeBackend: String? = null, availability: RendererAvailability? = null, live: Boolean = false,
 ): VideoSettingOrigins {
     fun origin(inLayer: (TitleVideoSettings) -> Boolean, inResolution: (ResolutionVideoProfile) -> Boolean): VideoSettingOrigin {
         val layer = layers.firstOrNull { (_, value) -> value != null && inLayer(value) }?.first
@@ -66,14 +67,21 @@ internal fun videoSettingOrigins(
         }
         return if (resolution != null && inResolution(resolution)) VideoSettingOrigin.RESOLUTION else VideoSettingOrigin.DEFAULT
     }
+    val savedRenderer = layers.firstNotNullOfOrNull { it.second?.rendererKey }
+        ?: resolution?.rendererKey?.takeUnless { live && it == "auto" }
+    val rendererOrigin = origin({ it.rendererKey != null }, { !live || it.rendererKey != "auto" })
+    fun mpv() = activeBackend == null || activeBackend == "mpv"
+    fun vlc() = activeBackend == null || activeBackend == "vlc"
+    fun media3() = activeBackend == null || activeBackend == "media3"
     return VideoSettingOrigins(
-        renderer = origin({ it.rendererKey != null }, { true }),
-        picture = origin({ it.mpv != null || it.vlc != null || it.media3 != null }, { it.mpv != null || it.vlc != null || it.media3 != null }),
+        renderer = if (availability == null || (savedRenderer == activeBackend && savedRenderer != null && availability.canSelect(savedRenderer))) rendererOrigin else VideoSettingOrigin.DEFAULT,
+        picture = origin({ mpv() && it.mpv != null || vlc() && it.vlc != null || media3() && it.media3 != null },
+            { mpv() && it.mpv != null || vlc() && it.vlc != null || media3() && it.media3 != null }),
         deinterlace = origin(
-            { it.mpvDeinterlaceMode != null || it.mpvDeinterlaceFilter != null || it.vlcDeinterlaceMode != null || it.vlcDeinterlaceFilter != null },
-            { it.mpvDeinterlaceMode != null || it.mpvDeinterlaceFilter != null || it.vlcDeinterlaceMode != null || it.vlcDeinterlaceFilter != null }),
-        output = origin({ it.mpvOutput != null || it.mpvDecoder != null || it.vlcOutput != null },
-            { it.mpvOutput != null || it.mpvDecoder != null || it.vlcOutput != null }),
+            { mpv() && (it.mpvDeinterlaceMode != null || it.mpvDeinterlaceFilter != null) || vlc() && (it.vlcDeinterlaceMode != null || it.vlcDeinterlaceFilter != null) },
+            { mpv() && (it.mpvDeinterlaceMode != null || it.mpvDeinterlaceFilter != null) || vlc() && (it.vlcDeinterlaceMode != null || it.vlcDeinterlaceFilter != null) }),
+        output = origin({ mpv() && (it.mpvOutput != null || it.mpvDecoder != null) || vlc() && it.vlcOutput != null },
+            { mpv() && (it.mpvOutput != null || it.mpvDecoder != null) || vlc() && it.vlcOutput != null }),
         audio = origin({ it.audio != null }, { it.audio != null }),
         delay = origin({ it.audioDelayMs != null || it.subtitleDelayMs != null }, { false }),
     )

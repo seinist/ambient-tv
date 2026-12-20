@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Solo notifica</string>
+    <string name="games_content_confirm">Scarica fino a %1$.1f MiB incluse le dipendenze. Controlla le licenze prima di installare.</string>
+    <string name="games_content_empty">Nessun pacchetto verificato corrispondente.</string>
+    <string name="games_content_hint">Scarica pacchetti esaminati per i core compatibili. I giochi appaiono nella libreria; i file ausiliari vengono installati separatamente.</string>
+    <string name="games_content_install">Installa</string>
+    <string name="games_content_installed">Installato</string>
+    <string name="games_content_playable">Contenuto giocabile</string>
+    <string name="games_content_progress">Download in corso: %1$d%%</string>
+    <string name="games_content_refresh">Aggiorna catalogo firmato</string>
+    <string name="games_content_remove">Rimuovi pacchetto</string>
+    <string name="games_content_remove_hint">Rimuovere i dati del gioco scaricato? I file di sistema condivisi e i salvataggi restano.</string>
+    <string name="games_content_search">Cerca pacchetti o core</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Dati di sistema</string>
+    <string name="games_content_title">Pacchetti giochi e sistema Libretro</string>
+    <string name="games_content_upstream">Download diretti da Libretro. Ogni pacchetto ha la propria licenza; non si acquisiscono diritti sui giochi commerciali.</string>
+    <string name="games_content_working">Caricamento o verifica dei dati…</string>
+    <string name="notice_filter_overload">%1$s: rendering sovraccarico. Le impostazioni dei filtri restano invariate.</string>
+    <string name="notice_processing_bypassed">%1$s escluso temporaneamente dopo un’interruzione della riproduzione. I filtri salvati restano invariati.</string>
+    <string name="notice_processing_interrupted">La riproduzione precedente è stata interrotta con %1$s. I filtri salvati restano invariati.</string>
+    <string name="processing_retry">Riprova i filtri salvati</string>
+    <string name="profile_actual_renderer">Renderer attuale: %1$s</string>
+    <string name="profile_renderer_switch_requested">Cambio di renderer richiesto.</string>
+    <string name="profile_renderer_unavailable">Impostazioni compatibili applicate; renderer salvato non disponibile.</string>
+    <string name="profile_saved_renderer_unavailable">Salvato: %1$s (non disponibile per questo video)</string>
+    <string name="settings_filter_watchdog">Monitor dei filtri</string>
+    <string name="settings_filter_watchdog_hint">Monitora le prestazioni di rendering. Disattivarlo elimina i controlli facoltativi, non il recupero da arresti anomali.</string>
+    <string name="games_content_repair">Verifica / ripara</string>
+</resources>

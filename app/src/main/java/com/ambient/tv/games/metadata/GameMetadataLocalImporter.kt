@@ -57,11 +57,11 @@ class GameMetadataLocalImporter @Inject constructor(
 ) {
     suspend fun importFolder(folderId: String, systemId: String? = null, onProgress: () -> Unit = {}) {
         val folder = library.folders().firstOrNull { it.id == folderId } ?: return
-        val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return
+        val source = files.gameSources().firstOrNull { it.id == folder.sourceId } ?: return
         val originToken = library.folderToken(folderId) ?: return
         // Do not pair an old folder snapshot with a token from a concurrent edit.
         if (library.folders().none { it == folder }) return
-        val sourceCurrent = { files.sources().any { it.id == source.id && it.sameAccessIdentity(source) } }
+        val sourceCurrent = { files.gameSources().any { it.id == source.id && it.sameAccessIdentity(source) } }
         if (!sourceCurrent()) return
         withNfsScanCancellation(source.kind == "nfs") { nfsOwner ->
             access.gameScanSession(source, nfsOwner).use { session ->

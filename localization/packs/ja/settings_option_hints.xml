@@ -58,5 +58,5 @@
     <string name="pq_test_open">テレビの画質設定をテスト</string>
     <string name="pq_test_open_hint">動くテスト画像を表示します。テレビのシャープネス、ノイズリダクション、動き補間が、アプリ自身が処理した映像にも効くかを確認できます。</string>
     <string name="pq_test_video_unsupported">このデバイスは「通常の動画」表示に対応していません。OK を押してもう一方の表示に切り替えてください。</string>
-    <string name="renderer_render_resolution_video_hint">アプリは動画の解像度で映像を処理し、テレビが画面サイズに拡大します。デバイスの負荷を大きく減らせます。字幕は少しシャープさが落ちます。MPV プレーヤーでのみ利用できます。</string>
+    <string name="renderer_render_resolution_video_hint">GPU 処理が有効な場合、MPV と Media3 は動画の解像度（最大でディスプレイの解像度）で描画します。拡大はディスプレイが行います。GPU の負荷を軽減できますが、MPV が映像に描画する字幕はややぼやける場合があります。デコーダーの直接出力は変わりません。</string>
 </resources>

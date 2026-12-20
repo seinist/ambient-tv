@@ -1,0 +1,19 @@
+<resources>
+    <string name="games_content_title">Libretro game &amp; system packages</string>
+    <string name="games_content_hint">Download reviewed packages for supported cores. Playable content appears in the game library; support files are installed separately.</string>
+    <string name="games_content_upstream">Downloads come directly from Libretro. Each package has its own license; no commercial game ownership is provided.</string>
+    <string name="games_content_search">Search packages or cores</string>
+    <string name="games_content_refresh">Update signed catalogue</string>
+    <string name="games_content_progress">Downloading: %1$d%%</string>
+    <string name="games_content_working">Loading or verifying data…</string>
+    <string name="games_content_empty">No matching verified packages.</string>
+    <string name="games_content_confirm">Download up to %1$.1f MiB including dependencies. Review the licenses before installing.</string>
+    <string name="games_content_remove_hint">Remove the downloaded game data? Shared system files and saved games remain.</string>
+    <string name="games_content_install">Install</string>
+    <string name="games_content_remove">Remove package</string>
+    <string name="games_content_support">System data</string>
+    <string name="games_content_playable">Playable content</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_installed">Installed</string>
+    <string name="games_content_repair">Verify / repair</string>
+</resources>

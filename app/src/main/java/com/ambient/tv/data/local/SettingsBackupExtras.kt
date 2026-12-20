@@ -43,6 +43,8 @@ data class PortableSettingsExtras(
     val lyricsVisible: Boolean? = null,
     val lyricsOnlineEnabled: Boolean? = null,
     val frameDropOverlayHistory: Boolean? = null,
+    /** Null in older exports preserves the receiver’s watchdog policy. */
+    val filterWatchdogMode: String? = null,
     val performanceOsdEnabled: Boolean? = null,
     val performanceOsdMode: Int? = null,
     val performanceOsdLevel: Int? = null,

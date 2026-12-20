@@ -58,5 +58,5 @@
     <string name="pq_test_open">測試電視畫質設定</string>
     <string name="pq_test_open_hint">顯示動態測試畫面。可用來檢查電視的銳利度、降噪和動態平滑是否也作用於應用程式自行處理的畫面。</string>
     <string name="pq_test_video_unsupported">此裝置不支援「一般影片」檢視。按確定切換到另一檢視。</string>
-    <string name="renderer_render_resolution_video_hint">應用程式以影片解析度處理畫面，由電視放大至全螢幕。這能顯著節省裝置效能。字幕會略微不夠清晰。僅適用於 MPV 播放器。</string>
+    <string name="renderer_render_resolution_video_hint">啟用 GPU 處理時，MPV 和 Media3 以影片解析度算繪，但不超過螢幕解析度。由顯示裝置負責放大。這可降低 GPU 負載；MPV 算繪到畫面中的字幕可能略微不夠清晰。解碼器直接輸出不受影響。</string>
 </resources>

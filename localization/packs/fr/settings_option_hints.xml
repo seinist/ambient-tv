@@ -58,5 +58,5 @@
     <string name="pq_test_open">Tester les réglages d’image du téléviseur</string>
     <string name="pq_test_open_hint">Affiche une image de test animée. Elle permet de vérifier si la netteté, la réduction du bruit et le lissage des mouvements de votre téléviseur s’appliquent aussi aux images que l’app prépare elle-même.</string>
     <string name="pq_test_video_unsupported">Cet appareil ne prend pas en charge la vue « vidéo normale ». Appuyez sur OK pour passer à l’autre vue.</string>
-    <string name="renderer_render_resolution_video_hint">L’app traite l’image à la résolution de la vidéo et le téléviseur l’agrandit à la taille de l’écran. Cela économise nettement les performances de l’appareil. Les sous-titres paraissent un peu moins nets. Disponible uniquement avec le lecteur MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Lorsque le traitement GPU est actif, MPV et Media3 calculent l’image à la résolution de la vidéo, sans dépasser celle de l’écran. L’écran se charge de la mise à l’échelle. Cela réduit la charge du GPU ; les sous-titres intégrés à l’image par MPV peuvent être légèrement moins nets. La sortie directe du décodeur reste inchangée.</string>
 </resources>

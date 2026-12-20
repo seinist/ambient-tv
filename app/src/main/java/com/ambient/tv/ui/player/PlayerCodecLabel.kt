@@ -18,6 +18,7 @@ private fun compactKnownCodec(value: String): String? {
 }
 
 private val codecLabels = listOf(
+    "(?:dolby-vision|dolby vision|dvhe|dvh1|dvav|dva1)" to "DV",
     "(?:hevc|h[ .]?265|hvc1|hev1|mpeg-h|high efficiency video coding)" to "HEVC",
     "(?:h[ .]?264|avc1?|advanced video coding|mpeg-4 avc)" to "H.264",
     "(?:av01|av1|aomedia video 1)" to "AV1",

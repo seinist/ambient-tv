@@ -105,6 +105,23 @@ class Media3SurfaceResolutionControllerTest {
         assertEquals(1920 to 1080, targets.last())
     }
 
+    @Test fun retainedSinkWithKnownSourceFollowsVideoNotLogicalWindow() {
+        val viewport = hostedViewport(UiRenderViewport(960, 540, 1920, 1080))
+        val view = newSurface(960, 540)
+        changePhysicalMode(checkNotNull(view.display), 3840, 2160)
+        settleViewport(viewport, 960, 540)
+        val targets = mutableListOf<Pair<Int, Int>?>()
+        val controller = controller(view, targets)
+        controller.update(outputPolicy(resolutionKey = "panel", gpuPipelineInitialized = true))
+        controller.update(outputPolicy(processingEnabled = false, gpuPipelineInitialized = true,
+            sourceSize = 1280 to 720))
+        assertEquals(1280 to 720, view.recording.fixedRequests.last())
+        controller.update(outputPolicy(processingEnabled = false, gpuPipelineInitialized = true,
+            sourceSize = 3840 to 2160))
+        assertEquals(3840 to 2160, view.recording.fixedRequests.last())
+        assertEquals(3840 to 2160, targets.last())
+    }
+
     @Test fun retainedEmptySinkUsesWindowBufferWhileScalerPreviewStaysAtPanel() {
         val source = hostedViewport(UiRenderViewport(960, 540, 1920, 1080))
         val view = newSurface(960, 540)
@@ -362,6 +379,7 @@ class Media3SurfaceResolutionControllerTest {
         effectsFailed: Boolean = false,
         sdrEffectsAllowed: Boolean = true,
         gpuPipelineInitialized: Boolean = false,
+        sourceSize: Pair<Int, Int>? = null,
     ) = media3SurfaceResolutionPolicy(
         resolutionKey = resolutionKey,
         lowEndDevice = false,
@@ -371,6 +389,7 @@ class Media3SurfaceResolutionControllerTest {
         reducedEffects = reducedEffects,
         effectsFailed = effectsFailed,
         gpuPipelineInitialized = gpuPipelineInitialized,
+        sourceSize = sourceSize,
     )
 
     private fun ownedController(view: SurfaceView, owner: Any, geometry: Media3RenderGeometry) =

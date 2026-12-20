@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Chỉ thông báo</string>
+    <string name="games_content_confirm">Tải xuống tối đa %1$.1f MiB gồm các phần phụ thuộc. Xem giấy phép trước khi cài đặt.</string>
+    <string name="games_content_empty">Không có gói đã xác minh phù hợp.</string>
+    <string name="games_content_hint">Tải các gói đã xem xét cho lõi tương thích. Trò chơi xuất hiện trong thư viện; tệp hỗ trợ được cài riêng.</string>
+    <string name="games_content_install">Cài đặt</string>
+    <string name="games_content_installed">Đã cài đặt</string>
+    <string name="games_content_playable">Nội dung có thể chơi</string>
+    <string name="games_content_progress">Đang tải: %1$d%%</string>
+    <string name="games_content_refresh">Cập nhật danh mục đã ký</string>
+    <string name="games_content_remove">Gỡ gói</string>
+    <string name="games_content_remove_hint">Gỡ dữ liệu trò chơi đã tải? Tệp hệ thống dùng chung và bản lưu vẫn được giữ.</string>
+    <string name="games_content_search">Tìm gói hoặc lõi</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Dữ liệu hệ thống</string>
+    <string name="games_content_title">Gói trò chơi và hệ thống Libretro</string>
+    <string name="games_content_upstream">Tải trực tiếp từ Libretro. Mỗi gói có giấy phép riêng; không cấp quyền sở hữu trò chơi thương mại.</string>
+    <string name="games_content_working">Đang tải hoặc xác minh dữ liệu…</string>
+    <string name="notice_filter_overload">%1$s: kết xuất quá tải. Cài đặt bộ lọc không thay đổi.</string>
+    <string name="notice_processing_bypassed">Tạm thời bỏ qua %1$s sau khi phát bị gián đoạn. Bộ lọc đã lưu không thay đổi.</string>
+    <string name="notice_processing_interrupted">Lần phát trước bị gián đoạn với %1$s. Bộ lọc đã lưu không thay đổi.</string>
+    <string name="processing_retry">Thử lại bộ lọc đã lưu</string>
+    <string name="profile_actual_renderer">Trình kết xuất hiện tại: %1$s</string>
+    <string name="profile_renderer_switch_requested">Đã yêu cầu đổi trình kết xuất.</string>
+    <string name="profile_renderer_unavailable">Đã áp dụng cài đặt tương thích; trình kết xuất đã lưu không khả dụng.</string>
+    <string name="profile_saved_renderer_unavailable">Đã lưu: %1$s (không khả dụng cho video này)</string>
+    <string name="settings_filter_watchdog">Giám sát bộ lọc</string>
+    <string name="settings_filter_watchdog_hint">Giám sát hiệu suất kết xuất. Tắt chỉ vô hiệu hóa kiểm tra tùy chọn, không tắt khôi phục sau lỗi nghiêm trọng.</string>
+    <string name="games_content_repair">Xác minh / sửa chữa</string>
+</resources>

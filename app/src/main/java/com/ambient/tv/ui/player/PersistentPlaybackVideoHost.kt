@@ -119,10 +119,12 @@ fun Media3VideoSurface(
         lowEndDevice = performance.lowEndDevice,
         gpuEffectsSupported = processing.gpuEffectsSupported,
         sdrEffectsAllowed = processing.sdrEffectsAllowed,
-        processingEnabled = processing.options.enabled,
+        processingEnabled = processing.rendererScalingRequested,
         reducedEffects = performance.gateExpensiveVideoVisuals,
         effectsFailed = processing.effectsFailed,
         gpuPipelineInitialized = processing.gpuPipelineInitialized,
+        explicitUpscaler = processing.explicitUpscalerRequested,
+        sourceSize = processing.sourceRenderSize,
     )
     AndroidView(
         factory = { context ->

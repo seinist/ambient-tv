@@ -363,3 +363,14 @@ internal fun toneMappingChoices(): List<Pair<String, String>> = VideoImageCatalo
         else -> key
     }
 }
+
+/** Protection feedback is tied to the running engine, not a stored profile. */
+@Composable
+internal fun ProcessingGuardControls(guard: PlaybackProcessingGuard.Session, onRetry: () -> Unit) {
+    val status by guard.status.collectAsState()
+    status?.let { record ->
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING,
+            stringResource(R.string.notice_processing_bypassed, record.names))
+        com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.processing_retry), onRetry)
+    }
+}

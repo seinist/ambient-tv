@@ -67,7 +67,7 @@ data class FileSource(
             (kind != FileKinds.SMB || smbVersion == other.smbVersion && encrypt == other.encrypt)
 
     fun validated(): FileSource {
-        require(id.matches(Regex("[a-zA-Z0-9-]{1,80}")))
+        require(id != ManagedGameContentSource.ID && id.matches(Regex("[a-zA-Z0-9-]{1,80}")))
         require(name.isNotBlank() && name.length <= 160)
         require(kind in FileKinds.ALL)
         require(!wireGuard || kind != "local")

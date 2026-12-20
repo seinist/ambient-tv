@@ -1,0 +1,4660 @@
+{
+  "snapshot": "2026-12-20",
+  "entries": [
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Arcade/Alien%20Arena.zip",
+      "group": "Arcade",
+      "systems": [
+        "arcade"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Arduous/demo.hex",
+      "group": "Arduous",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Atari%20-%202600/Sheep%20It%20Up.zip",
+      "group": "Atari - 2600",
+      "systems": [
+        "a2600"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "a2600-sheep-it-up-f8028942"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Bandai%20-%20WonderSwan%20Color/swandriving.wsc",
+      "group": "Bandai - WonderSwan Color",
+      "systems": [
+        "wswan"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wswan-swandriving-1f85865a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/1dcell.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/8ceattourny_d1.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/8ceattourny_d2.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/8ceattourny_d3.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/BadKaiJuJu.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/DVN8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/OctoPartyMix.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/RPS.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/anEveningToDieFor.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/applejak.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/binding.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/blackrainbow.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/br8kout.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/bulb.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/businessiscontagious.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/carbon8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/caveexplorer.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/chickenScratch.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/chipcross.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/chipquarium.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/chipwar.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/civiliz8n.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/danm8ku.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/dodge.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/down8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/eaty.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/expedition.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/flightrunner.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/flutterby.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/fuse.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/garlicscape.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/ghostEscape.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/glitchGhost.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/gradsim.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/horseWorldOnline.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/horseyJump.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-1.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-2.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-3.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-4.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-5.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/jub8-6.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/keshaWasBiird.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/keshaWasBird.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/keshaWasNiiinja.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/knight.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/masquer8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/mastermind.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/mini-lights-out.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/mondrian.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/nokiatemplate.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octoachip8story.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octogon.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam1title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam2title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam3title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam4title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam5title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam6title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam7title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octojam8title.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octoma.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octopaint.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octopeg.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octorancher.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/octovore.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/ordinaryidlegarden.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/outlaw.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/petdog.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/piper.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/pumpkindressup.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/redOctober.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/rockto.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/sens8tion.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/sk8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/skyward.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/slipperyslope.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/snake.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/snek.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/spacejam.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/spaceracer.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/spockpaperscissors.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/squad.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/sub8.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/superOctoTrackXO.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/superneatboy.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/supersquare.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/sweetcopter.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/t8nks.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/tank.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/tombstontipp.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/trucksimul8or.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/turnover77.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/ultimatetictactoe.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/CHIP-8/wonkypong.ch8",
+      "group": "CHIP-8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Cannonball/CannonBall.zip",
+      "group": "Cannonball",
+      "systems": [
+        "cannonball"
+      ],
+      "status": "requires-user-data",
+      "reason": "Engine requires user-owned OutRun ROM set, no standalone game."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Cave%20Story/Cave%20Story%20%28En%29.zip",
+      "group": "Cave Story",
+      "systems": [
+        "cavestory"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "cave-story-en"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/Bunnymark.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/FloppyBird.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/GameOfLife.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/JSTest.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/Launcher.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/NyanCat.chailove",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ChaiLove/Snake.chai",
+      "group": "ChaiLove",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Coleco%20-%20Colecovision/Bruce%27s%20Controller%20Tester%20%28v1.0_2004%29.zip",
+      "group": "Coleco - Colecovision",
+      "systems": [
+        "colecovision"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "colecovision-bruce-s-controller-tester-v1-0-2004-6771d874"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOOM/Doom%20%28Shareware%29.zip",
+      "group": "DOOM",
+      "systems": [
+        "doom"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "doom-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOOM/prboom.wad",
+      "group": "DOOM",
+      "systems": [
+        "doom"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOS/Commander%20Keen%201%20-%20Marooned%20on%20Mars%20%281990%29.zip",
+      "group": "DOS",
+      "systems": [
+        "dos"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "keen1-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOS/Commander%20Keen%204%20-%20Secret%20of%20the%20Oracle%20%281991%29.zip",
+      "group": "DOS",
+      "systems": [
+        "dos"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "keen4-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOS/Raptor%20-%20Call%20of%20the%20Shadows%20%281999%29.zip",
+      "group": "DOS",
+      "systems": [
+        "dos"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "raptor-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/DOS/Wolfenstein%203D%20%281991%29.zip",
+      "group": "DOS",
+      "systems": [
+        "dos"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wolf3d-dos-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Dinothawr/Dinothawr.zip",
+      "group": "Dinothawr",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Dinothawr/Sokoban.zip",
+      "group": "Dinothawr",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/EasyRPG/wildmidi.zip",
+      "group": "EasyRPG",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/3D%20Crazy%20Coaster%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/3D%20Mine%20Storm%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/3D%20Narrow%20Escape%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/AnimAction%20-%20Advanced%20Animation%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Armor..Attack%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Art%20Master%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Bedlam%20%28USA%20Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Berzerk%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Blitz%20-%20Action%20Football%20%28USA%20Europe%29%20%280F11CE0C%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Blitz%20-%20Action%20Football%20%28USA%20Europe%29%20%28881B27C5%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Clean%20Sweep%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Cosmic%20Chasm%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Dark%20Tower%20%28USA%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Engine%20Analyzer%20%28USA%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Fortress%20of%20Narzod%20%28USA%20Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Heads-Up%20-%20Action%20Soccer%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/HyperChase%20-%20Auto%20Race%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Mail%20Plane%20%28USA%29%20%28Proto%29%20%2805838962%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Mail%20Plane%20%28USA%29%20%28Proto%29%20%28DA1AC0DB%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Melody%20Master%20-%20Music%20Composition%20and%20Entertainment%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Mine%20Storm%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Mine%20Storm%20II%20%28USA%29%20%28Rev%202%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Mr.%20Boston%20Clean%20Sweep%20%28Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Pitcher%27s%20Duel%20%28USA%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Polar%20Rescue%20%28USA%29%20%28Beta%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Polar%20Rescue%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Pole%20Position%20%28USA%29%20%28A00ED3D6%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Pole%20Position%20%28USA%29%20%28C10F37D8%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/RA%2BA%20Spectrum%20I%2B%20Stress%20Tester%20%28USA%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Rip%20Off%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Scramble%20%28USA%20Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Sledge%203D%20%28USA%29%20%28Sample%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Solar%20Quest%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Space%20Wars%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Spike%20%28USA%20Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Spin%20ball%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Star%20Castle%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Star%20Ship%20%28Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Star%20Trek%20-%20The%20Motion%20Picture%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/StarHawk%20%28World%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Test%20Cartridge%20%28USA%29%20%28Rev%204%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/Tour%20De%20France%20%28USA%29%20%28Proto%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/WebWarp%20%28Europe%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/GCE%20-%20Vectrex/WebWars%20%28USA%29.zip",
+      "group": "GCE - Vectrex",
+      "systems": [
+        "vectrex"
+      ],
+      "status": "license-review",
+      "reason": "Original legacy ROMs: redistribution/download rights and exact core set need review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Armor%20Battle%20%28Mattel%20Electronics%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Banana%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Baseball%20%28VTech%2C%20Explorer%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Bomb%20Fight%20%28VTech%2C%20Mini%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Caccia%20al%20Ladro%20%28VTech%2C%20Mini%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Cessate%20il%20Fuoco%20%28VTech%2C%20Mini%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Chicky%20Woggy%20%28VTech%2C%20Arcade%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Chicky%20Woggy%20%28VTech%2C%20Electronic%20Tini-Arcade%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Condor%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Crazy%20Chewy%20%28VTech%2C%20Electronic%20Tini-Arcade%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Defendo%20%28VTech%2C%20Explorer%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Angler%20%28Gakken%2C%20LCD%20Card%20Game%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20%28Coleco%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20%28Nintendo%2C%20Multi%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20Circus%20%28Nintendo%2C%20Panorama%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20II%20%28Nintendo%2C%20Multi%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20Jr.%20%28Coleco%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20Jr.%20%28Nintendo%2C%20Panorama%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Donkey%20Kong%20Jr.%20%28Nintendo%2C%20Table%20Top%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Dungeons%20%26%20Dragons%20Computer%20Fantasy%20Game%20%28Mattel%20Electronics%2C%20Arcade%20Action%20Series%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Egg%20%28Nintendo%2C%20Wide%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Engine%20Room%20%28VTech%2C%20Explorer%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Escape%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Explorers%20of%20Space%20%28Elektronika%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Fowling%20%28Elektronika%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Frog%20Boaster%20%28Elektronika%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Galaxy%20II%20%28Epoch%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Grab%20Man%20%28unknown%20manufacturer%2C%20Game%20%26%20Time%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Hippo%20Teeth%20%28VTech%2C%20Mini%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Hippo%20Teeth%20%28VTech%2C%20Sporty%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Hot%20Line%20%28VTech%2C%20Mini%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Hot%20Line%20%28VTech%2C%20Sporty%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Las%20Vegas%20%28Bandai%2C%20LCD%20Game%20Digital%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Lifeboat%20%28Nintendo%2C%20Multi%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Mario%20Bros.%20%28Nintendo%2C%20Multi%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Mario%27s%20Bombs%20Away%20%28Nintendo%2C%20Panorama%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Mickey%20Mouse%20%28Nintendo%2C%20Panorama%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Mickey%20Mouse%20%28Nintendo%2C%20Wide%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Monkey%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Monkey%20Jump%20%28VTech%2C%20Arcade%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Motor%20Cross%20%28Queentex%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Pac%20Man%20%28Tomytronic%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Pancake%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Parachute%20%28Nintendo%2C%20Wide%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Penguin%20Land%20%28Bandai%2C%20LSI%20Game%20Double%20Play%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Pirate%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Roller%20Coaster%20%28VTech%2C%20Explorer%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Safari%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Sleep%20Walker%20%28VTech%2C%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Snoopy%20%28Nintendo%2C%20Panorama%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Snoopy%20%28Nintendo%2C%20Table%20Top%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Snoopy%20Tennis%20%28Nintendo%2C%20Wide%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Sub%20Chase%20%28Mattel%20Electronics%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Tennis%20Menace%20%28VTech%2C%20Sporty%20Time%20%26%20Fun%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Tom%20%26%20Jerry%20Popper%20%28Gakken%2C%20LCD%20Card%20Game%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Towering%20Rescue%20%28Gakken%2C%20LCD%20Card%20Game%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Tron%20%28Tomytronic%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Turtle%20Bridge%20%28Nintendo%2C%20Wide%20Screen%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Handheld%20Electronic%20Game/Wild%20Man%20Jump%20%28VTech%2C%20Electronic%20Tini-Arcade%29.zip",
+      "group": "Handheld Electronic Game",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/CRT_Test_Pattern_Indian_Head.png",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/CRT_Test_Pattern_PAL.png",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/CRT_Test_Pattern_SMPTE.png",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/Malatya.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/Poturge.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/drowning%20invader.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/flames.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/hi.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/invader-on-my-hand.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/invader-with-friends.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/iskelet.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/jellyvader.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Images/lines.jpg",
+      "group": "Images",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Jump%20%27n%20Bump/Jump%20%27n%20Bump%20Levels.zip",
+      "group": "Jump 'n Bump",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Air_Racer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Alice.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Animator.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Arkanoid.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/BEAM_RUNNER.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/BG_Designer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Banana_Joe.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Battleship.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Bitmon_2.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Boulder_Dash_NX.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/BrainFck_IDE.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/CHIP8.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Char_Designer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Chicken_Blaster.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Cow_Dodge.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/DashArena.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Demo.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Dive_In_The_Depths.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Dumb_Difficult_Platformer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Dungeon_of_Doom.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/EPAINT.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Epic_Walk.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Epic_Walk_II.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Epsilon.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Fatty_Patty.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Fizz_Buzz.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Flat_Eric.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/FreeSkate.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Garden_Runner.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Gfx_Designer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Gold_Rush_Rails.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Gravity.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Gut_Runner.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Icloud_Have_Mercy.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Infiltrator.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Knight_Game.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Kombat_Arkade.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/L-Tron.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/LLAFTIP.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Lose_Your_Marbles.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/LowRes%20Sports%20100m%20Sprint.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/LowRes_Adventure.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/LowRes_Galaxy_2.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Lowres_Fight.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Lowtris.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/MANAWORLD.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Mario_Engine.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Memory_Battle.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Memory_Rogue.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Music.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Music_And_Grafix.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/My_Block_Notes.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/NX_Bowling.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Natac_Island.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Nature_Quest.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Orbital_Swing.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Pacman_Dungeon_Adventure.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Path_Editor.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Poink.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Pokemon_Red.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/PranXter_Puzzle_Challenge.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Puzzle_This.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Rewind_Journey.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/SHOE_OR_SHOE.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Shuttle.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Simple_Shooter_NX.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Simplistic_Game.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/SoundPad_SoundEdition.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Sound_Composer.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Soundpad_Track_Edition.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Space_Harrier_Intent.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Star_Scroller.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Star_Warp.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Stretchy_Text.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Super_Smash_Bros_LowRes.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Survive_2.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Tennis.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Terror_n_taxes.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Tetris_Puzzler.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/The_Forgotten_Treasure.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/The_Landscape.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Thunderation.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Tic_Tac_Toe_Games.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Toddl_Balls.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Wolf_3D_Demo.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/Zombie_Shooter.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/amaziograph.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/candy.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/freecell.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/ice_and_fire.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/lastbullet.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/lode_runner.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/lowresnx.dat",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/micro_arranger_nx.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/micro_machines.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/othello.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/pill.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/pitman.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/tennis_flp.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/test_drive.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/LowResNX/twenty.nx",
+      "group": "LowResNX",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/BIOS%20Check.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Bobble.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Deep%20Dungeon.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Game%20of%20Life.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/In%20Your%20Face%20City%20Trains.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Onion%20Kidd.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Platformer.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Pong.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Sienna.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Snake.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Spaceship.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Tactics.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Tetris.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Lutro/Vespa.lutro",
+      "group": "Lutro",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Mattel%20-%20Intellivision/4-Tris.zip",
+      "group": "Mattel - Intellivision",
+      "systems": [
+        "intellivision"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "intellivision-4-tris-723c03e7"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/MicroW8/Platformer.uw8",
+      "group": "MicroW8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/MicroW8/skipahead.uw8",
+      "group": "MicroW8",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/240pTestSuite-PCE_TG16-CDROM-latest.zip",
+      "group": "NEC - PC Engine - TurboGrafx 16",
+      "systems": [
+        "pce"
+      ],
+      "status": "layout-review",
+      "reason": "no unique launch file"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/240pTestSuite-PCE_TG16-HuCard-latest.zip",
+      "group": "NEC - PC Engine - TurboGrafx 16",
+      "systems": [
+        "pce"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "pce-240p-hucard"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/240pTestSuite-PCE_TG16-SuperCDROM-latest.zip",
+      "group": "NEC - PC Engine - TurboGrafx 16",
+      "systems": [
+        "pce"
+      ],
+      "status": "layout-review",
+      "reason": "no unique launch file"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/Flappy%20Bird.zip",
+      "group": "NEC - PC Engine - TurboGrafx 16",
+      "systems": [
+        "pce"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "pce-flappy-bird-229ae337"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20-%20TurboGrafx%2016/PadTest.pce",
+      "group": "NEC - PC Engine - TurboGrafx 16",
+      "systems": [
+        "pce"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "pce-padtest-d54114d9"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20SuperGrafx/240pTestSuite-PCE_TG16-CDROM-latest.zip",
+      "group": "NEC - PC Engine SuperGrafx",
+      "systems": [
+        "pce"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20SuperGrafx/240pTestSuite-PCE_TG16-HuCard-latest.zip",
+      "group": "NEC - PC Engine SuperGrafx",
+      "systems": [
+        "pce"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20SuperGrafx/240pTestSuite-PCE_TG16-SuperCDROM-latest.zip",
+      "group": "NEC - PC Engine SuperGrafx",
+      "systems": [
+        "pce"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20SuperGrafx/Flappy%20Bird.zip",
+      "group": "NEC - PC Engine SuperGrafx",
+      "systems": [
+        "pce"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/NEC%20-%20PC%20Engine%20SuperGrafx/PadTest.pce",
+      "group": "NEC - PC Engine SuperGrafx",
+      "systems": [
+        "pce"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/Celeste%20Classic%20%28v1.0%29.zip",
+      "group": "Nintendo - GameBoy Advance",
+      "systems": [
+        "gba"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gba-celeste-classic-v1-0-04e1f76e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy%20Advance/GBAUtilityTools.zip",
+      "group": "Nintendo - GameBoy Advance",
+      "systems": [
+        "gba"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gba-gbautilitytools-193d6301"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Deadeus.gb",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Gunman%20Clive%20%28USA%29%20%28Demo%29.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gb-gunman-clive-usa-demo-7d38dc70"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Infinity%20%28USA%29%20%28Preview%29.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gb-infinity-usa-preview-67b72219"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/KaijuFeeder.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Mona%20And%20The%20Witch%20Hat.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/PolkaSheep.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Pretty%20Princess%27%20Castle%20Escape.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Sheep%20It%20Up.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Super%20Princess%202092%20Exodus.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/Tobu%20Tobu%20Girl.zip",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameBoy/demo.gb",
+      "group": "Nintendo - GameBoy",
+      "systems": [
+        "gb"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gb-demo-41e2861a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/240pTestSuite-GameCube-latest.zip",
+      "group": "Nintendo - GameCube - Wii",
+      "systems": [
+        "gamecube",
+        "wii"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gamecube-240p"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/240pTestSuite-Wii-latest.zip",
+      "group": "Nintendo - GameCube - Wii",
+      "systems": [
+        "gamecube",
+        "wii"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wii-240p"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/Super%20Methane%20Brothers.zip",
+      "group": "Nintendo - GameCube - Wii",
+      "systems": [
+        "gamecube",
+        "wii"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "gamecube-super-methane"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20GameCube%20-%20Wii/VC_Test_v1.2.zip",
+      "group": "Nintendo - GameCube - Wii",
+      "systems": [
+        "gamecube",
+        "wii"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wii-vc-test"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%203DS/Bottomless%20Block%20Barrage.3ds",
+      "group": "Nintendo - Nintendo 3DS",
+      "systems": [
+        "n3ds"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "n3ds-bottomless-block-barrage-284ce68e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/Flappy%20Bird.zip",
+      "group": "Nintendo - Nintendo 64",
+      "systems": [
+        "n64"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "n64-flappy-bird-d80b3e02"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/N64probe%20%28Button%20Test%29%20by%20MooglyGuy%20%28PD%29.z64",
+      "group": "Nintendo - Nintendo 64",
+      "systems": [
+        "n64"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "n64-n64probe-button-test-by-mooglyguy-pd-044927bb"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/N64probe%20by%20MooglyGuy%20%28PD%29.z64",
+      "group": "Nintendo - Nintendo 64",
+      "systems": [
+        "n64"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "n64-n64probe-by-mooglyguy-pd-83c04c0b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%2064/n64_controller_test.zip",
+      "group": "Nintendo - Nintendo 64",
+      "systems": [
+        "n64"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "n64-n64-controller-test-991f9ee6"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/240p%20Test%20Suite.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-240p-test-suite-2da60e9a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Alter%20Ego.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-alter-ego-333b21de"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Bobl%20%28v1.1%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-bobl-v1-1-29527901"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Chrono%20Knight.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Concentration%20Room%20%28v0.02a%29.zip",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Curse%20of%20the%20Shadow%20%28Prototype%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-curse-of-the-shadow-prototype-f9e7c2d5"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Forgotten%20In%20Time%20%28Demo%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-forgotten-in-time-demo-42800009"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Indivisible.zip",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/LJ65.zip",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/NTSC%20Chroma%20Luma%20Crosstalk%20Test.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-ntsc-chroma-luma-crosstalk-test-04ff4134"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Nova%20the%20Squirrel.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-nova-the-squirrel-4d26ca23"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Odyssey%201156%20demo.NES",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-odyssey-1156-demo-0bc518f7"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/PROTO%20DERE.zip",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Project%20DART%20%28v1.0%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Rumblefest%2089.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Shadow%20Animus.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Spacegulls%20%28v1.1%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Bat%20Puncher%20%28Demo%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-super-bat-puncher-demo-085b0a92"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Tilt%20Bro%20%28Europe%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-super-tilt-bro-europe-d4b17f33"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Super%20Tilt%20Bro%20%28USA%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-super-tilt-bro-usa-3d051acb"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Teletime%20%28Homebrew%29.zip",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-teletime-homebrew-5df88f7e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/The%20Drunk%20Time%20Traveler%27s%20Fiancee.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/The%20Tower%20of%20Turmoil%20%28v1.03%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Thelassophobe%20%28Demo%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "nes-thelassophobe-demo-7aab05d8"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/Twin%20Dragons.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Nintendo%20Entertainment%20System/What%20Remains%20%28v1.0.2%29.nes",
+      "group": "Nintendo - Nintendo Entertainment System",
+      "systems": [
+        "nes"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Pokemon%20Mini/Touhou%20-%20Bad%20Apple.zip",
+      "group": "Nintendo - Pokemon Mini",
+      "systems": [
+        "pokemini"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "pokemini-touhou-bad-apple-b8f7d7ed"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/240pTestSuite-SNES-latest.zip",
+      "group": "Nintendo - Super Nintendo Entertainment System",
+      "systems": [
+        "snes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "snes-240p"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/KeepingSNESalive.sfc",
+      "group": "Nintendo - Super Nintendo Entertainment System",
+      "systems": [
+        "snes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "snes-keepingsnesalive-9bb91772"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/N-Warp%20Daisakusen%20%28Europe%29.zip",
+      "group": "Nintendo - Super Nintendo Entertainment System",
+      "systems": [
+        "snes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "snes-n-warp-daisakusen-europe-b70edd87"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/Super%20Boss%20Gaiden%20%28Japan%29.zip",
+      "group": "Nintendo - Super Nintendo Entertainment System",
+      "systems": [
+        "snes"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "snes-super-boss-gaiden-japan-b8afe29f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/Ballface.vb",
+      "group": "Nintendo - Virtual Boy",
+      "systems": [
+        "vb"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "vb-ballface-ec93e22a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Nintendo%20-%20Virtual%20Boy/VB%20Racing%20%28FlashBoy%20Version%29%20%28PVBCC%29.vb",
+      "group": "Nintendo - Virtual Boy",
+      "systems": [
+        "vb"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "vb-vb-racing-flashboy-version-pvbcc-fb173a24"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/PocketCDG/Weatherly%20-%20Danny%20Boy.zip",
+      "group": "PocketCDG",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/PuzzleScript/Simple%20Block%20Pushing%20Game.pz",
+      "group": "PuzzleScript",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Quake%20II/Quake%20II%20%28Demo%29.zip",
+      "group": "Quake II",
+      "systems": [
+        "quake2"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "quake2-demo"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Quake/Quake%20%28Shareware%29.zip",
+      "group": "Quake",
+      "systems": [
+        "quake"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "quake-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Quake/quake-colored-lighting-pack.zip",
+      "group": "Quake",
+      "systems": [
+        "quake"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Rick%20Dangerous/Rick%20Dangerous.zip",
+      "group": "Rick Dangerous",
+      "systems": [
+        "rickdangerous"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "xrick-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/SNK%20-%20Neo%20Geo%20Pocket/Gears%20of%20Fate.zip",
+      "group": "SNK - Neo Geo Pocket",
+      "systems": [
+        "ngp"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "ngp-gears-of-fate-47811270"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/ScummVM/Hi-Res%20Adventure%201%20-%20Mystery%20House.zip",
+      "group": "ScummVM",
+      "systems": [
+        "scummvm"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "mystery-house"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/240pTestSuite-Dreamcast-latest.zip",
+      "group": "Sega - Dreamcast",
+      "systems": [
+        "dreamcast"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "dreamcast-240ptestsuite-dreamcast-latest-c52adc71"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/ControllerTest-DJ.cdi",
+      "group": "Sega - Dreamcast",
+      "systems": [
+        "dreamcast"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "dreamcast-controllertest-dj-845b1441"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Dreamcast/Volgarr%20the%20Viking.zip",
+      "group": "Sega - Dreamcast",
+      "systems": [
+        "dreamcast"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "dreamcast-volgarr-the-viking-bbaeeef7"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Game%20Gear/ButtonTest.zip",
+      "group": "Sega - Game Gear",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-buttontest-44f37a36"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Master%20System%20-%20Mark%20III/Genesis%206%20Button%20Controller%20Test%20by%20Charles%20MacDonald%20%28PD%29.sms",
+      "group": "Sega - Master System - Mark III",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-genesis-6-button-controller-test-by-charles-m-86471be4"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/240pTestSuite-MD_Genesis-latest.zip",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-240ptestsuite-md-genesis-latest-cfa3f234"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/240pTestSuite-Sega_Mega_CD-latest.zip",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "layout-review",
+      "reason": "no unique launch file"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/30YearsOfNintendont.zip",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Break%20An%20Egg.md",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Cave%20Story%20%28v0.7.0%29.zip",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-cave-story-v0-7-0-b638d5ee"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Downforce%20%28USA%29%20%28Demo%29.zip",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-downforce-usa-demo-d3e80e49"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/FoxLand_Demo.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-foxland-demo-b665ee50"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/POLYGAMe_SMD_controller_test%202.0.md",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-polygame-smd-controller-test-2-0-eff764f7"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Thunder%20Paw%20Demo.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-thunder-paw-demo-0fdb5b8b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/Ultimate%20Tetris.md",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/aepd.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/glufPD.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "megadrive-glufpd-cd9c7c15"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/gravibots.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/ot12.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Mega%20Drive%20-%20Genesis/tourmaline.bin",
+      "group": "Sega - Mega Drive - Genesis",
+      "systems": [
+        "megadrive"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sega%20-%20Saturn/demo.zip",
+      "group": "Sega - Saturn",
+      "systems": [
+        "saturn"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "saturn-demo-b7099623"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation%20Portable/Cube%20Test.zip",
+      "group": "Sony - PlayStation Portable",
+      "systems": [
+        "psp"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "psp-cubetest"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation/240pTestSuitePS1-EMU.zip",
+      "group": "Sony - PlayStation",
+      "systems": [
+        "psx"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "psx-240ptestsuiteps1-emu-35a346ee"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Sony%20-%20PlayStation/PSXTEST.EXE",
+      "group": "Sony - PlayStation",
+      "systems": [
+        "psx"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Super%20Bros%20War/Super%20Cat%20Wars%20LITE.zip",
+      "group": "Super Bros War",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/8%20Bit%20Panda.zip",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-8-bit-panda-1bee3f57"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Bunnymark.zip",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-bunnymark"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Candy%20Rain.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-candy-rain-5e74856b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Dangerous%20Dave.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-dangerous-dave-79975b99"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Doors%20of%20Doom.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-doors-of-doom-c649d77b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Oseo.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-oseo-060c801e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Secret%20Agents.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-secret-agents-4fd1d322"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Shadow%20Over%20the%20Twelve%20Lands.zip",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-shadow-over-the-twelve-lands-5f5cc39f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Stele.zip",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-stele-58a8e5ca"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Touhou%20-%20Bad%20Apple.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-touhou-bad-apple-55f48e7f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Turns%20of%20War.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-turns-of-war-3a2b41a5"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/TIC-80/Warm%20Wheels.tic",
+      "group": "TIC-80",
+      "systems": [
+        "tic80"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tic80-warm-wheels-35cb3750"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Tomb%20Raider/Tomb%20Raider%20%28Demo%29.zip",
+      "group": "Tomb Raider",
+      "systems": [
+        "tombraider"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "tomb-raider-demo"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Utilities/MAME-bezel-converter_Win64.zip",
+      "group": "Utilities",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Utilities/OverlayEditor_Win64.zip",
+      "group": "Utilities",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Uzebox/BABTOWER.UZE",
+      "group": "Uzebox",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Uzebox/BUDDHA.uze",
+      "group": "Uzebox",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/breakout.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/fallen.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/lines.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/mars.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/paint.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/pong.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/pong2.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/pong3.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/spritetest.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/VaporSpec/tetris.vaporbin",
+      "group": "VaporSpec",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/Big%20Buck%20Bunny%20Trailer%20400p.ogg",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/Blueberry.mp4",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/FACE%20_%20FACE.mp4",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/RA_80s_Intro_1080p_24.mkv",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/Sphere.mp4",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Video/intro1.mov",
+      "group": "Video",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/2048.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/Basic%20Platformer.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/Fierce%20Soldier.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/Mahjong.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/MineSweeper.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/Simple%20Tennis.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Vircon32/Vitris.v32",
+      "group": "Vircon32",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/2048.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-2048-aed83fb5"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Antcopter.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-antcopter-8d1640a8"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Assemblio.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-assemblio-38c6cdf7"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Big%20Space%20Iron.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-big-space-iron-6cc07c3f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Dodgeball.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-dodgeball-1eeb876a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Don%27t%20Smash%20Into%20Obstacles.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-don-t-smash-into-obstacles-2605b891"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Endless%20Runner.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-endless-runner-6b6a82b8"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Explore%20the%20Grotto.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-explore-the-grotto-b8810871"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Fool%27s%20Paradise.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-fool-s-paradise-5f77a811"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Future%20Avoid.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-future-avoid-b8d64d60"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Game%20of%20Life.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-game-of-life-e1613a67"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/HAMMER%20JOE.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-hammer-joe-e5e586e0"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Hills%20in%20the%20Moonlight.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-hills-in-the-moonlight-c08fabab"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Image%20Carousel.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-image-carousel-68737772"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lake%20Shooter.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-lake-shooter-0503a564"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lime%20Volleyball.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-lime-volleyball-c08183a8"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lingword.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-lingword-bcb41c97"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Lumber%20Night.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-lumber-night-766bb66d"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/MIKU-15.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-miku-15-ce7a45ae"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Match3.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-match3-023083a2"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Maze.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-maze-e389fb8e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Meteoroids.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-meteoroids-3b728e27"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Micro%20Quest.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-micro-quest-73bc499b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Mind%20Palace.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-mind-palace-6769cac6"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Minesweeper.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-minesweeper-6d5cd055"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Mouse%20Demo.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-mouse-demo-a961e33b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Nyan%20Cat.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-nyan-cat-be164772"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/PID%20Controller.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-pid-controller-0d13272f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Palette%20Previewer.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-palette-previewer-4e2412b6"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Piano.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-piano-4238d53e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pl_tfarmer.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-pl-tfarmer-96c2dc05"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Plasma%20Cube.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-plasma-cube-4f4be69a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Platformer%20Test.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-platformer-test-81e03d9a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pocket%20Dust.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-pocket-dust-01963056"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Pong.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-pong-0ecb5112"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Presents%20to%20the%20Metal.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-presents-to-the-metal-bf56ca81"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Projectron.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-projectron-c2546168"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Puyo.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-puyo-d187a6da"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Racer.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-racer-87ff366c"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Raw%20Assembly%20Test.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-raw-assembly-test-54f87e3b"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Rolly%20Dango.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-rolly-dango-1748b270"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Simple%20Rocket.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-simple-rocket-2b5dff2f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Skip%20Ahead.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-skip-ahead-9e63d95e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Smash%20Sugar%20Parallelepipeds.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-smash-sugar-parallelepipeds-1ec11940"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Snake.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-snake-ad99c8ac"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Sokoban.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-sokoban-eee44e3c"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Sound%20Demo.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-sound-demo-76a1fa9f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Space%20Delivery.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-space-delivery-c3ae7012"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Space%20Kommand.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-space-kommand-d5d2e197"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Spunky.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-spunky-0a3b060e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/TO%20THE%20CORE.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-to-the-core-122f8a2a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Tail%20Gunner.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-tail-gunner-3c0b0f9a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/The%20Legend%20of%20GEML_%20Awakening.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-the-legend-of-geml-awakening-bb1b3397"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Tic%20Tac%20Toe.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-tic-tac-toe-663e483d"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/WLOKU.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wloku-dbe0021f"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wasm%20Wars.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wasm-wars-8f6889d4"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Watris.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-watris-02bd958a"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wired.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wired-6409379d"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wormhole.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wormhole-65020286"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/Wumpus%20Hunt.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wumpus-hunt-2b02e2d9"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/You%20Will%20Return.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-you-will-return-42d8a41c"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/ZxZ.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-zxz-2e14962e"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/WASM-4/wasm4nia.zip",
+      "group": "WASM-4",
+      "systems": [
+        "wasm4"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wasm4-wasm4nia-26a842c9"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/Spear%20of%20Destiny%20%28Shareware%29.zip",
+      "group": "Wolfenstein 3D",
+      "systems": [
+        "wolf3d"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "spear-of-destiny-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/Wolfenstein%203D%20v1.4%20%28Shareware%29.zip",
+      "group": "Wolfenstein 3D",
+      "systems": [
+        "wolf3d"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "wolfenstein-shareware"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/ecwolf.pk3",
+      "group": "Wolfenstein 3D",
+      "systems": [
+        "wolf3d"
+      ],
+      "status": "review-required",
+      "reason": "Potentially compatible; requires license, package layout, core and launch review."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/Cannonball%20%28ROMs%20Required%29.zip",
+      "group": "system",
+      "systems": [
+        "cannonball"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "cannonball-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/Dinothawr.zip",
+      "group": "system",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/DirkSimple.zip",
+      "group": "system",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/Dolphin.zip",
+      "group": "system",
+      "systems": [
+        "gamecube",
+        "wii"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "dolphin-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/ECWolf.zip",
+      "group": "system",
+      "systems": [
+        "wolf3d"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "ecwolf-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/FinalBurn%20Neo%20%28hiscore%29.zip",
+      "group": "system",
+      "systems": [
+        "arcade"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "fbneo-hiscore"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/LRPS2.zip",
+      "group": "system",
+      "systems": [
+        "ps2"
+      ],
+      "status": "different-core",
+      "reason": "System files target LRPS2 or blueMSX, not the registered Ambient core."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/MAME%202003-Plus.zip",
+      "group": "system",
+      "systems": [
+        "arcade"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "mame2003plus-system"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/MAME%202003.zip",
+      "group": "system",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/NXEngine%20%28Cave%20Story%29.zip",
+      "group": "system",
+      "systems": [
+        "cavestory"
+      ],
+      "status": "alternative-layout",
+      "reason": "Equivalent playable data offered from the content directory; distinct system layout not required by managed launch."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip",
+      "group": "system",
+      "systems": [
+        "psp"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "ppsspp-system"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/PrBoom.zip",
+      "group": "system",
+      "systems": [
+        "doom"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "prboom-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/QEMU.zip",
+      "group": "system",
+      "systems": [],
+      "status": "no-compatible-core",
+      "reason": "No corresponding registered compatible core for this upstream package."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/ScummVM.zip",
+      "group": "system",
+      "systems": [
+        "scummvm"
+      ],
+      "status": "offered",
+      "reason": "Exact archive and selected member hashes, registered core and launch layout; runtime qualification pending.",
+      "id": "scummvm-data"
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/XRick%20%28Rick%20Dangerous%29.zip",
+      "group": "system",
+      "systems": [
+        "rickdangerous"
+      ],
+      "status": "alternative-layout",
+      "reason": "Equivalent playable data offered from the content directory; distinct system layout not required by managed launch."
+    },
+    {
+      "url": "https://buildbot.libretro.com/assets/system/blueMSX.zip",
+      "group": "system",
+      "systems": [
+        "msx"
+      ],
+      "status": "different-core",
+      "reason": "System files target LRPS2 or blueMSX, not the registered Ambient core."
+    }
+  ]
+}

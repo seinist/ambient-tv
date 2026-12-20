@@ -46,3 +46,14 @@ internal fun media3NeedsDownscaling(
     val factor = minOf(outputWidth.toDouble() / sourceWidth, outputHeight.toDouble() / sourceHeight)
     return factor < 0.99
 }
+
+
+/** Source rectangle after sample-aspect and rotation correction, before display scaling. */
+internal fun media3SourceRenderSize(
+    width: Int, height: Int, pixelWidthHeightRatio: Float = 1f, rotationDegrees: Int = 0,
+): Pair<Int, Int>? {
+    if (width <= 0 || height <= 0 || !pixelWidthHeightRatio.isFinite() || pixelWidthHeightRatio <= 0f) return null
+    val corrected = (width.toDouble() * pixelWidthHeightRatio).coerceIn(1.0, Int.MAX_VALUE.toDouble())
+    val correctedWidth = kotlin.math.round(corrected).toInt()
+    return if (rotationDegrees % 180 != 0) height to correctedWidth else correctedWidth to height
+}

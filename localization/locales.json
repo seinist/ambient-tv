@@ -276,7 +276,8 @@
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -601,7 +602,8 @@
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_presets",
         "string/shadertoy_resolution_auto_current",
-        "string/shadertoy_source_microphone"
+        "string/shadertoy_source_microphone",
+        "string/games_content_size"
       ]
     },
     {
@@ -884,7 +886,8 @@
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -1202,7 +1205,8 @@
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -1450,7 +1454,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -1823,7 +1828,8 @@
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
         "string/shadertoy_resolution_auto_current",
-        "string/shadertoy_sort_hot"
+        "string/shadertoy_sort_hot",
+        "string/games_content_size"
       ]
     },
     {
@@ -1993,7 +1999,8 @@
         "string/x_title",
         "string/kodi_state_label",
         "string/kodi_summary_backup",
-        "string/settings_audio_visualizer_shadertoy"
+        "string/settings_audio_visualizer_shadertoy",
+        "string/games_content_size"
       ]
     },
     {
@@ -2200,7 +2207,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -2362,7 +2370,8 @@
         "string/x_title",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -2524,7 +2533,8 @@
         "string/x_title",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -2679,7 +2689,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -2849,7 +2860,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -3011,7 +3023,8 @@
         "string/x_title",
         "string/kodi_state_label",
         "string/kodi_summary_backup",
-        "string/settings_audio_visualizer_shadertoy"
+        "string/settings_audio_visualizer_shadertoy",
+        "string/games_content_size"
       ]
     },
     {
@@ -3184,7 +3197,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -3507,7 +3521,8 @@
         "string/kodi_summary_backup",
         "string/my_media_episode_title",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -3785,7 +3800,8 @@
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
         "string/shadertoy_presets",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -4039,7 +4055,8 @@
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -4367,7 +4384,8 @@
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -4581,7 +4599,8 @@
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
-        "string/shadertoy_resolution_auto_current"
+        "string/shadertoy_resolution_auto_current",
+        "string/games_content_size"
       ]
     },
     {
@@ -4771,7 +4790,8 @@
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
         "string/shadertoy_fps_value",
-        "string/shadertoy_presets"
+        "string/shadertoy_presets",
+        "string/games_content_size"
       ]
     },
     {
@@ -4993,7 +5013,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     },
     {
@@ -5180,7 +5201,8 @@
         "string/kodi_state_label",
         "string/kodi_summary_backup",
         "string/settings_audio_visualizer_shadertoy",
-        "string/shadertoy_fps_value"
+        "string/shadertoy_fps_value",
+        "string/games_content_size"
       ]
     }
   ]

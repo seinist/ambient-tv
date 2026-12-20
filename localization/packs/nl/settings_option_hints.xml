@@ -58,5 +58,5 @@
     <string name="pq_test_open">Beeldinstellingen van de tv testen</string>
     <string name="pq_test_open_hint">Toont een bewegend testbeeld. Hiermee controleer je of de scherpte, ruisonderdrukking en bewegingsvloeiing van je tv ook gelden voor beelden die de app zelf voorbereidt.</string>
     <string name="pq_test_video_unsupported">Dit apparaat ondersteunt de weergave ‘gewone video’ niet. Druk op OK om naar de andere weergave te wisselen.</string>
-    <string name="renderer_render_resolution_video_hint">De app verwerkt het beeld op de resolutie van de video en de tv vergroot het tot schermgrootte. Dat spaart merkbaar prestaties van het apparaat. Ondertitels zien er iets minder scherp uit. Alleen beschikbaar met de MPV-speler.</string>
+    <string name="renderer_render_resolution_video_hint">Bij actieve GPU-verwerking renderen MPV en Media3 op de videoresolutie, maximaal de schermresolutie. Het scherm verzorgt de opschaling. Dit verlaagt de GPU-belasting; ondertitels die MPV in het beeld rendert kunnen iets minder scherp zijn. De directe decoderuitvoer blijft ongewijzigd.</string>
 </resources>

@@ -1149,8 +1149,8 @@ private fun PlayerControlsOverlay(
                     listOfNotNull(
                         if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
                         format.frameRate.takeIf { it > 0f }?.let { "%.3f fps".format(java.util.Locale.US, it) },
-                        state.videoCodec?.takeIf { it.isNotBlank() }?.let(::friendlyCodec),
-                        state.videoBitDepth?.takeIf { it > 0 }?.let { "$it-bit" },
+                        (format.sampleMimeType ?: state.videoCodec)?.takeIf { it.isNotBlank() }?.let(::playerCodecLabel),
+                        (format.colorInfo?.lumaBitdepth?.takeIf { it > 0 } ?: state.videoBitDepth?.takeIf { it > 0 })?.let { "$it-bit" },
                     ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.player_video) to it) }
                     formatNerdBitrate(format.bitrate.takeIf { it > 0 }?.toLong())?.let { add(stringResource(R.string.player_nerd_video_bitrate) to it) }
                 }
@@ -1167,7 +1167,7 @@ private fun PlayerControlsOverlay(
                 nerdStats.averageVideoProcessingOffsetUs?.let { add(stringResource(R.string.player_nerd_frame_processing_offset) to "%.2f ms".format(java.util.Locale.US, it / 1000.0)) }
                 runtime.audioFormat?.let { format ->
                     listOfNotNull(
-                        state.audioCodec?.takeIf { it.isNotBlank() }?.let(::friendlyCodec),
+                        (format.sampleMimeType ?: state.audioCodec)?.takeIf { it.isNotBlank() }?.let(::playerCodecLabel),
                         format.channelCount.takeIf { it > 0 }?.let(::formatChannelCount),
                         format.sampleRate.takeIf { it > 0 }?.let { "%.1f kHz".format(java.util.Locale.US, it / 1000.0) },
                     ).joinToString(" · ").takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.player_audio) to it) }
@@ -1688,6 +1688,7 @@ private fun PlayerSidePanel(
 @Composable
 private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, runtime: Media3UiRuntime) {
     val badges: @Composable RowScope.() -> Unit = {
+        PlayerMediaFlag(Icons.Filled.Movie, "Media3", emphasized = true)
         val modeLabel = when (state.playbackMode) {
             PlaybackMode.DIRECT_PLAY -> "DIRECT"
             PlaybackMode.DIRECT_STREAM -> "STREAM"
@@ -1704,21 +1705,19 @@ private fun PlaybackMediaFlags(state: PlayerUiState.Ready, player: ExoPlayer, ru
         )
         PlaybackRateBadge(hasVideo = format != null, nominalFps = format?.frameRate?.toDouble(),
             audioFallbackBits = runtime.audioFormat?.bitrate?.toLong())
-        state.videoCodec?.takeIf { it.isNotBlank() }?.let { PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it)) }
-        state.audioCodec?.takeIf { it.isNotBlank() }?.let { codec ->
+        (format?.sampleMimeType ?: state.videoCodec)?.takeIf { it.isNotBlank() }?.let {
+            PlayerMediaFlag(Icons.Filled.Movie, playerCodecLabel(it))
+        }
+        (runtime.audioFormat?.sampleMimeType ?: state.audioCodec)?.takeIf { it.isNotBlank() }?.let { codec ->
             val channels = runtime.audioFormat?.channelCount?.takeIf { it > 0 }?.let(::formatChannelCount)
             PlayerMediaFlag(Icons.AutoMirrored.Filled.VolumeUp, listOfNotNull(playerCodecLabel(codec), channels).joinToString(" "))
         }
         audioOutputBadge(Media3AudioProcessing.session(player), state.serverAudioConversionCodec)
             ?.let { PlayerMediaFlag(Icons.AutoMirrored.Filled.VolumeUp, it) }
     }
-    // All engines use the same swipeable viewport on phones. Preserve Media3's
-    // existing non-scrolling TV row instead of changing TV playback chrome.
-    if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
-        PlayerTechBadgeRow(content = badges)
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = badges)
-    }
+    // Actual renderer and playback mode are different information. Keep both visible
+    // in the same overflow-safe phone/TV viewport as MPV and VLC.
+    PlayerTechBadgeRow(content = badges)
 }
 
 @Composable

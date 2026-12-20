@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">仅通知</string>
+    <string name="games_content_confirm">下载最多 %1$.1f MiB（含依赖项）。安装前请查看许可证。</string>
+    <string name="games_content_empty">没有匹配的已验证软件包。</string>
+    <string name="games_content_hint">下载适用于兼容核心的已审核软件包。游戏显示在游戏库中，辅助文件单独安装。</string>
+    <string name="games_content_install">安装</string>
+    <string name="games_content_installed">已安装</string>
+    <string name="games_content_playable">可玩内容</string>
+    <string name="games_content_progress">正在下载：%1$d%%</string>
+    <string name="games_content_refresh">更新签名目录</string>
+    <string name="games_content_remove">移除软件包</string>
+    <string name="games_content_remove_hint">移除已下载的游戏数据？共享系统文件和游戏存档将保留。</string>
+    <string name="games_content_search">搜索软件包或核心</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">系统数据</string>
+    <string name="games_content_title">Libretro 游戏和系统软件包</string>
+    <string name="games_content_upstream">直接从 Libretro 下载。每个软件包有自己的许可，不授予商业游戏的所有权。</string>
+    <string name="games_content_working">正在加载或验证数据…</string>
+    <string name="notice_filter_overload">%1$s：渲染过载。滤镜设置保持不变。</string>
+    <string name="notice_processing_bypassed">播放中断后暂时绕过 %1$s。已保存的滤镜保持不变。</string>
+    <string name="notice_processing_interrupted">上次播放使用 %1$s 时中断。已保存的滤镜保持不变。</string>
+    <string name="processing_retry">重试已保存的滤镜</string>
+    <string name="profile_actual_renderer">当前渲染器：%1$s</string>
+    <string name="profile_renderer_switch_requested">已请求切换渲染器。</string>
+    <string name="profile_renderer_unavailable">已应用兼容设置；保存的渲染器不可用。</string>
+    <string name="profile_saved_renderer_unavailable">已保存：%1$s（此视频不可用）</string>
+    <string name="settings_filter_watchdog">滤镜监控</string>
+    <string name="settings_filter_watchdog_hint">监控渲染性能。关闭仅停用可选性能检查，不影响严重崩溃后的恢复。</string>
+    <string name="games_content_repair">验证 / 修复</string>
+</resources>

@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">Μόνο ειδοποίηση</string>
+    <string name="games_content_confirm">Λήψη έως %1$.1f MiB μαζί με τις εξαρτήσεις. Ελέγξτε τις άδειες πριν την εγκατάσταση.</string>
+    <string name="games_content_empty">Δεν βρέθηκαν αντίστοιχα επαληθευμένα πακέτα.</string>
+    <string name="games_content_hint">Λήψη ελεγμένων πακέτων για συμβατούς πυρήνες. Τα παιχνίδια εμφανίζονται στη βιβλιοθήκη· τα βοηθητικά αρχεία εγκαθίστανται χωριστά.</string>
+    <string name="games_content_install">Εγκατάσταση</string>
+    <string name="games_content_installed">Εγκαταστάθηκε</string>
+    <string name="games_content_playable">Περιεχόμενο για παιχνίδι</string>
+    <string name="games_content_progress">Λήψη: %1$d%%</string>
+    <string name="games_content_refresh">Ενημέρωση υπογεγραμμένου καταλόγου</string>
+    <string name="games_content_remove">Αφαίρεση πακέτου</string>
+    <string name="games_content_remove_hint">Να αφαιρεθούν τα ληφθέντα δεδομένα παιχνιδιού; Τα κοινόχρηστα αρχεία συστήματος και οι αποθηκεύσεις διατηρούνται.</string>
+    <string name="games_content_search">Αναζήτηση πακέτων ή πυρήνων</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">Δεδομένα συστήματος</string>
+    <string name="games_content_title">Πακέτα παιχνιδιών και συστήματος Libretro</string>
+    <string name="games_content_upstream">Λήψεις απευθείας από το Libretro. Κάθε πακέτο έχει δική του άδεια· δεν παραχωρούνται δικαιώματα σε εμπορικά παιχνίδια.</string>
+    <string name="games_content_working">Φόρτωση ή επαλήθευση δεδομένων…</string>
+    <string name="notice_filter_overload">%1$s: υπερφόρτωση απόδοσης γραφικών. Οι ρυθμίσεις φίλτρων δεν άλλαξαν.</string>
+    <string name="notice_processing_bypassed">Προσωρινή παράκαμψη του %1$s μετά από διακοπή αναπαραγωγής. Τα αποθηκευμένα φίλτρα δεν άλλαξαν.</string>
+    <string name="notice_processing_interrupted">Η προηγούμενη αναπαραγωγή διακόπηκε με %1$s. Τα αποθηκευμένα φίλτρα δεν άλλαξαν.</string>
+    <string name="processing_retry">Νέα δοκιμή αποθηκευμένων φίλτρων</string>
+    <string name="profile_actual_renderer">Τρέχουσα μηχανή απόδοσης: %1$s</string>
+    <string name="profile_renderer_switch_requested">Ζητήθηκε αλλαγή μηχανής απόδοσης.</string>
+    <string name="profile_renderer_unavailable">Εφαρμόστηκαν συμβατές ρυθμίσεις· η αποθηκευμένη μηχανή απόδοσης δεν είναι διαθέσιμη.</string>
+    <string name="profile_saved_renderer_unavailable">Αποθηκευμένο: %1$s (μη διαθέσιμο για αυτό το βίντεο)</string>
+    <string name="settings_filter_watchdog">Επιτήρηση φίλτρων</string>
+    <string name="settings_filter_watchdog_hint">Παρακολουθεί την απόδοση γραφικών. Η απενεργοποίηση σταματά τους προαιρετικούς ελέγχους, όχι την ανάκτηση από σοβαρή κατάρρευση.</string>
+    <string name="games_content_repair">Επαλήθευση / επισκευή</string>
+</resources>

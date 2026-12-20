@@ -220,6 +220,9 @@ internal fun SettingsHub(
     val dialogFocus = remember { FocusRequester() }
     val states = rememberSaveableStateHolder()
     val nestedBack = remember { SettingsNestedBackState() }
+    val rowReturn = remember { SettingsRowReturn() }
+    var restoredRow by rememberSaveable { mutableStateOf<String?>(null) }
+    var restoredItem by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val uiSounds = LocalUiSoundPlayer.current
@@ -325,8 +328,8 @@ internal fun SettingsHub(
         areaOpen = !handheld || handheldAreaOpen,
     )
     /** Called before every change of view; Back returns along these steps. */
-    fun recordView(next: SettingsViewEntry) {
-        val current = currentView()
+    fun recordView(next: SettingsViewEntry, anchor: SettingsRowAnchor? = null) {
+        val current = currentView().copy(openerKey = anchor?.key, openerItem = anchor?.item)
         historyCode = encodeSettingsHistory(settingsHistoryPush(decodeSettingsHistory(historyCode), current, next))
     }
     fun dismissExitDialog() {
@@ -350,14 +353,14 @@ internal fun SettingsHub(
     // A merged page opened by link or search: its host lands on that section ("<host>|<key>").
     var mergedLanding by rememberSaveable { mutableStateOf<String?>(null) }
     fun openPage(target: SettingsCategory, fromLink: Boolean = false, fromOverview: Boolean = false) {
-        nestedBack.onBack = null
         val resolved = when {
             target == SettingsCategory.ADVANCED -> SettingsCategory.SPOTIFY
             !handheld && target == SettingsCategory.TRANSFER -> SettingsCategory.COMPANION
             else -> settingsPageHost(target)
         }
         if (!pageAvailable(resolved)) return
-        recordView(SettingsViewEntry(resolved.area, resolved))
+        nestedBack.clear()
+        recordView(SettingsViewEntry(resolved.area, resolved), if (fromLink) rowReturn.takeActivation() else null)
         mergedLanding = target.mergedInto()?.let { host -> host.name + "|" + settingsMergedSectionKey(target) }
         searchLandingQuery = query.takeIf { !fromLink && search && it.isNotBlank() }
         returnToSearch = !fromLink && search
@@ -667,9 +670,11 @@ internal fun SettingsHub(
 
     /** Shows [entry] again as it was left; its own state (scroll, tabs) comes back with it. */
     fun restoreView(entry: SettingsViewEntry) {
+        restoredRow = entry.openerKey
+        restoredItem = entry.openerItem
         val leaving = page
         val leavingCatalog = addingSystems && leaving == null
-        nestedBack.onBack = null
+        nestedBack.clear()
         // A view shown again does not repeat a landing (search hit, link or merged section).
         mergedLanding = null
         searchLandingQuery = null
@@ -743,7 +748,8 @@ internal fun SettingsHub(
     // Back walks the views opened in Settings in reverse; at the start of that path it moves to
     // a parent level (the settings menu), or exits a direct shortcut to its caller.
     fun goBack() {
-        nestedBack.onBack?.let { it(); return }
+        if (parking) return
+        if (handheld || !areaMenu) nestedBack.onBack?.let { it(); return }
         // Television: Back in the menu's top level (the list of areas) leaves Settings for the
         // previous view, as Back leaves the app menu – whatever page stands beside the menu.
         if (!parking && !handheld && areaMenu && railArea == null && !search && !addingSystems) {
@@ -950,13 +956,13 @@ internal fun SettingsHub(
                 // The open page's icon, otherwise the settings gear.
                 Icon(page?.let { settingsCategoryIcon(it) } ?: Icons.Filled.Settings, null, Modifier.size(32.dp))
                 SettingsShellTitle(
-                    title = page?.let { settingsCategoryTitle(it) } ?: stringResource(when {
+                    title = nestedBack.path.lastOrNull()?.takeIf { page != null } ?: page?.let { settingsCategoryTitle(it) } ?: stringResource(when {
                         addingSystems -> R.string.settings_add_system
                         search -> R.string.action_search
                         else -> R.string.settings_title
                     }),
                     path = when {
-                        page != null -> listOf(root, stringResource(area.titleRes), settingsCategoryTitle(page!!)).joinToString(" › ")
+                        page != null -> (listOf(root, stringResource(area.titleRes), settingsCategoryTitle(page!!)) + nestedBack.path).joinToString(" › ")
                         addingSystems -> listOf(root, stringResource(area.titleRes), stringResource(R.string.settings_add_system)).joinToString(" › ")
                         search -> root
                         else -> stringResource(area.titleRes)
@@ -1595,6 +1601,7 @@ internal fun SettingsHub(
                                 ?: mergedLanding?.takeIf { it.substringBefore('|') == current.name }?.substringAfter('|')
                             CompositionLocalProvider(
                                 LocalSettingsNestedBack provides nestedBack,
+                                LocalSettingsRowReturn provides rowReturn,
                                 LocalSettingsSearchLanding provides pageSearchLanding.accept(landingQuery),
                                 LocalSettingsItemIndex provides itemIndex,
                                 com.ambient.tv.ui.common.LocalSettingsPresentation provides com.ambient.tv.ui.common.SettingsPresentation.Page,
@@ -1624,7 +1631,9 @@ internal fun SettingsHub(
                                     snapshotFlow { listState.layoutInfo.totalItemsCount > 0 }.first { it }
                                 }
                                 // Consume an external stable item anchor once, without restarting page focus.
-                                val targetKey = externalItemKey ?: landingQuery?.let {
+                                val returnRow = restoredRow
+                                val returnItem = restoredItem
+                                val targetKey = returnItem ?: externalItemKey ?: landingQuery?.let {
                                     if (current == SettingsCategory.WAKE) viewModel.wakeTargetKey(state, it)
                                     else settingsSearchTargetKey(current, it)
                                 }
@@ -1633,11 +1642,14 @@ internal fun SettingsHub(
                                 // A row in a closed section of a playback page: open that section first.
                                 if (itemIndex.revealFolded(targetKey)) repeat(3) { withFrameNanos { } }
                                 val scrollTo = itemIndex.landingPosition(
-                                    targetKey, requested = landingQuery != null || externalItemKey != null,
+                                    targetKey, requested = landingQuery != null || externalItemKey != null || returnItem != null,
                                 )
-                                if (scrollTo != null && scrollTo < listState.layoutInfo.totalItemsCount) {
+                                if (scrollTo != null && scrollTo < listState.layoutInfo.totalItemsCount &&
+                                    (returnItem == null || listState.layoutInfo.visibleItemsInfo.none { it.key == returnItem })) {
                                     listState.scrollToItem(scrollTo)
                                 }
+                                restoredRow = null
+                                restoredItem = null
                                 if (handheld) {
                                     if (landingQuery != null) searchLandingQuery = null
                                     if (externalItemKey != null) { shortcutItemKey = null; mergedLanding = null }
@@ -1648,7 +1660,7 @@ internal fun SettingsHub(
                                 val wakeGroup = targetKey?.takeIf {
                                     current == SettingsCategory.WAKE && it.startsWith("wake-group:")
                                 }?.removePrefix("wake-group:")
-                                var focusedMac = false
+                                var focusedMac = rowReturn.restore(returnRow)
                                 if (wakeGroup != null) {
                                     repeat(16) {
                                         if (!focusedMac) {

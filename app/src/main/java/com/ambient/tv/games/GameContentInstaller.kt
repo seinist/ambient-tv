@@ -1,0 +1,248 @@
+package com.ambient.tv.games
+
+import android.content.Context
+import com.ambient.tv.BuildConfig
+import com.ambient.tv.data.files.ManagedGameContentSource
+import com.ambient.tv.games.library.GameLibraryRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Explicit downloads only; no boot polling or untrusted HTML execution on the television. */
+@Singleton
+internal class GameContentInstaller @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val library: GameLibraryRepository,
+    private val storage: GameStorage,
+    private val cores: GameCoreManager,
+) {
+    private val transfer = Mutex()
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
+    // GitHub redirects the signed catalogue assets to its CDN. No credentials are attached.
+    private val metadataHttp = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val root get() = ManagedGameContentSource.root(context)
+    private val work get() = File(context.filesDir, "games/content-work")
+    private val receipts get() = File(context.filesDir, "games/content-receipts")
+    private val signedCache get() = File(context.filesDir, "games/content-catalogue")
+
+    suspend fun catalogue(refresh: Boolean = false): GameContentManifest = withContext(Dispatchers.IO) {
+        fun fallback(): GameContentManifest = context.assets.open("libretro-content.json").use { input ->
+            GameContentPolicy.decode(input.readBytes())
+        }
+        fun authenticated(data: ByteArray, sig: ByteArray): GameContentManifest {
+            require(verifyCoreChannelSignature(data, sig, BuildConfig.CORES_PUBLIC_KEY)) { "Content manifest signature invalid" }
+            return GameContentPolicy.decode(data)
+        }
+        val manifest = File(signedCache, "manifest.json")
+        val signature = File(signedCache, "manifest.sig")
+        val bundled = fallback()
+        val cached = if (manifest.isFile && signature.isFile && manifest.length() <= GameContentPolicy.MAX_MANIFEST && signature.length() <= 512)
+            runCatching { authenticated(manifest.readBytes(), signature.readBytes()) }.getOrNull() else null
+        if (refresh) {
+            require(BuildConfig.CORES_REPO.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")) && BuildConfig.CORES_PUBLIC_KEY.isNotBlank()) {
+                "Signed content channel unavailable"
+            }
+            val url = "https://github.com/${BuildConfig.CORES_REPO}/releases/download/game-content-index/"
+            val bytes = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.json").build()), GameContentPolicy.MAX_MANIFEST, false)
+            val sig = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.sig").build()), 512, false)
+            val result = authenticated(bytes, sig)
+            require(result.revision >= maxOf(bundled.revision, cached?.revision ?: 0L)) { "Content manifest is older than the installed catalogue" }
+            signedCache.mkdirs(); manifest.writeBytes(bytes); signature.writeBytes(sig)
+            return@withContext result
+        }
+        cached?.takeIf { it.revision >= bundled.revision } ?: bundled
+    }
+
+    fun compatible(p: GameContentPackage): Boolean {
+        val abi = cores.abi ?: return false
+        return GameSystems.byId(p.system)?.cores.orEmpty().any { it.id in p.cores &&
+            (it.supportedAbis.isEmpty() || abi in it.supportedAbis) }
+    }
+
+    fun installed(p: GameContentPackage): Boolean = if (p.kind == "playable") {
+        val receipt = File(root, "${p.system}/${p.id}/${ManagedGameContentSource.RECEIPT}")
+        receipt.isFile && receipt.length() in 1..8192 && runCatching { receipt.readLines().getOrNull(1) == p.sha256 &&
+            File(root, "${p.system}/${p.id}/${p.launch}").isFile && present(p, File(root, "${p.system}/${p.id}")) }.getOrDefault(false)
+    } else runCatching { File(receipts, p.id).takeIf { it.isFile && it.length() < 128 }?.readText() == p.sha256 &&
+        present(p, storage.systemDirectory) }.getOrDefault(false)
+
+    private fun present(p: GameContentPackage, base: File) = p.files.all {
+        val file = File(base, it.path)
+        file.isFile && file.length() == it.bytes
+    }
+
+    suspend fun install(manifest: GameContentManifest, id: String, progress: (Float?) -> Unit) = transfer.withLock {
+        withContext(Dispatchers.IO) {
+            GameContentPolicy.validate(manifest)
+            check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before installing content" }
+            cleanAbandonedStages()
+            for (p in GameContentPolicy.ordered(manifest, id)) {
+                currentCoroutineContext().ensureActive()
+                require(compatible(p)) { "No compatible core ABI for ${p.title}" }
+                if (!installed(p) || !intact(p)) installOne(p, progress)
+                if (p.kind == "playable") library.scan(library.ensureContentFolder(p.system).id)
+            }
+        }
+    }
+
+    private suspend fun intact(p: GameContentPackage): Boolean {
+        val coroutine = currentCoroutineContext()
+        val base = if (p.kind == "playable") File(root, "${p.system}/${p.id}") else storage.systemDirectory
+        return p.files.all { member ->
+            val file = File(base, member.path)
+            file.isFile && file.length() == member.bytes && hashFile(file) { coroutine.ensureActive() } == member.sha256
+        }
+    }
+
+    /** Interrupted staging directories are not games; discard only known transaction remnants. */
+    private fun cleanAbandonedStages() {
+        work.listFiles().orEmpty().filter {
+            it.isDirectory && (it.name.startsWith("removed-") || runCatching { UUID.fromString(it.name).toString() == it.name }.getOrDefault(false))
+        }.forEach { it.deleteRecursively() }
+    }
+
+    private suspend fun installOne(p: GameContentPackage, progress: (Float?) -> Unit) {
+        work.mkdirs()
+        require(work.usableSpace > p.bytes + p.files.sumOf { it.bytes } + 16 * 1024 * 1024L) { "Not enough storage" }
+        val stage = File(work, UUID.randomUUID().toString()).also { check(it.mkdir()) }
+        try {
+            val archive = File(stage, "archive")
+            awaitCoreHttpResponse(http.newCall(Request.Builder().url(p.url).build())) { response, checkActive ->
+                requireCompleteCoreMetadataResponse(response.code, response.header("Content-Range"))
+                val body = response.body
+                require(body.contentLength() == -1L || body.contentLength() == p.bytes) { "Content size changed" }
+                var lastPercent = -1
+                body.byteStream().use { input -> copyChecked(input, archive, p.bytes, p.sha256, checkActive) { n ->
+                    val percent = (n * 100 / p.bytes).toInt()
+                    if (percent != lastPercent) { lastPercent = percent; progress(percent / 100f) }
+                } }
+            }
+            progress(null)
+            val output = File(stage, "payload")
+            val paths = GameArchivePaths(output)
+            val coroutine = currentCoroutineContext()
+            if (p.archive == "raw") {
+                val part = p.files.single()
+                archive.inputStream().use { copyChecked(it, paths.file(part.path), part.bytes, part.sha256, { coroutine.ensureActive() }) }
+            } else ZipFile(archive).use { zip ->
+                val entries = zip.entries().asSequence().take(16385).toList()
+                require(entries.size <= 16384 && entries.map { it.name }.distinct().size == entries.size) { "Invalid ZIP entries" }
+                val byName = entries.associateBy { it.name }
+                p.files.forEach { part ->
+                    val entry = requireNotNull(byName[part.member]) { "Required content missing" }
+                    require(!entry.isDirectory && entry.size == part.bytes)
+                    zip.getInputStream(entry).use { copyChecked(it, paths.file(part.path), part.bytes, part.sha256, { coroutine.ensureActive() }) }
+                }
+            }
+            coroutine.ensureActive()
+            ManagedGameContentSource.storageLock.withLock {
+                library.withContentStorageUpdate {
+                    check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before installing content" }
+                    if (p.kind == "playable") publishGame(p, output) else publishSupport(p, output)
+                }
+            }
+        } finally { stage.deleteRecursively() }
+    }
+
+    private fun publishGame(p: GameContentPackage, output: File) {
+        val target = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
+        require(target.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        // A package can be repaired/replaced, but the prior complete tree remains until publish.
+        File(output, ManagedGameContentSource.RECEIPT).writeText("${p.launch}\n${p.sha256}\n${p.title.replace('\n', ' ')}\n")
+        val previous = File(work, "previous-${p.system}-${p.id}")
+        if (previous.exists()) {
+            if (!target.exists()) Files.move(previous.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            else check(previous.deleteRecursively())
+        }
+        if (target.exists()) Files.move(target.toPath(), previous.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        try { Files.move(output.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE) }
+        catch (failure: Exception) {
+            if (previous.exists()) Files.move(previous.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            throw failure
+        }
+        previous.deleteRecursively()
+    }
+
+    private fun publishSupport(p: GameContentPackage, output: File) {
+        val base = storage.systemDirectory.canonicalFile
+        val targets = p.files.map { member ->
+            val target = File(base, member.path).absoluteFile
+            require(target.canonicalFile == target && target.path.startsWith(base.path + File.separator))
+            require(!target.exists() || (target.isFile && target.length() == member.bytes && hashFile(target) == member.sha256)) { "Existing system file differs: ${member.path}" }
+            File(output, member.path) to target
+        }
+        val added = mutableListOf<File>()
+        try {
+            targets.forEach { (from, target) ->
+                if (!target.exists()) {
+                    require(target.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+                    Files.move(from.toPath(), target.toPath()) // never replace an existing BIOS or user resource
+                    added += target
+                }
+            }
+            receipts.mkdirs(); File(receipts, p.id).writeText(p.sha256)
+        } catch (failure: Exception) { added.forEach { it.delete() }; throw failure }
+    }
+
+    suspend fun uninstall(p: GameContentPackage) = transfer.withLock {
+        withContext(Dispatchers.IO) {
+            require(p.kind == "playable") // shared system data may be owned by users or other cores
+            cleanAbandonedStages()
+            GameContentPolicy.validate(GameContentManifest(1, listOf(p.copy(dependencies = emptyList()))))
+            ManagedGameContentSource.storageLock.withLock {
+                library.withContentStorageUpdate {
+                    check(!com.ambient.tv.ui.gamepad.GameInputRouting.active)
+                    val target = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
+                    // Remove an unpublished prior tree as well, so uninstall cannot resurrect it.
+                    File(work, "previous-${p.system}-${p.id}").deleteRecursively()
+                    if (target.exists()) {
+                        work.mkdirs(); val removed = File(work, "removed-${UUID.randomUUID()}")
+                        Files.move(target.toPath(), removed.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                        removed.deleteRecursively()
+                    }
+                }
+            }
+            library.scan(library.ensureContentFolder(p.system).id)
+        }
+    }
+
+    private fun copyChecked(input: InputStream, target: File, length: Long, expected: String,
+                            active: () -> Unit, progress: (Long) -> Unit = {}) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        target.outputStream().use { out ->
+            while (true) {
+                active(); val n = input.read(buffer)
+                if (n < 0) break
+                total += n; if (total > length) throw IOException("Content exceeds signed size")
+                out.write(buffer, 0, n); digest.update(buffer, 0, n); progress(total)
+            }
+        }
+        require(total == length && hex(digest.digest()) == expected) { "Content integrity verification failed" }
+    }
+    private fun hashFile(file: File, active: () -> Unit = {}): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { active(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
+        return hex(digest.digest())
+    }
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
+}

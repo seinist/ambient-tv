@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,7 +24,7 @@ class Media3SurfaceResolutionPolicyTest {
             assertEquals(Media3SurfaceResolutionPolicy(false, false),
                 policy(resolutionKey = "ui", processingEnabled = enabled))
             val auto = policy(resolutionKey = "auto", lowEndDevice = true, processingEnabled = enabled)
-            assertEquals(VideoRenderTargetMode.WINDOW, auto.targetMode)
+            assertEquals(VideoRenderTargetMode.DISPLAY, auto.targetMode)
             assertEquals(if (enabled) VideoRenderTargetMode.WINDOW else VideoRenderTargetMode.UI,
                 auto.bufferTargetMode)
             assertEquals(enabled, auto.fixSurfaceSize)
@@ -44,7 +45,7 @@ class Media3SurfaceResolutionPolicyTest {
             policy(resolutionKey = "auto", lowEndDevice = true, effectsFailed = true),
         )
         for (policy in blocked) {
-            assertEquals(VideoRenderTargetMode.WINDOW, policy.targetMode)
+            assertEquals(VideoRenderTargetMode.DISPLAY, policy.targetMode)
             assertFalse(policy.fixesBuffer(uiScaled = true))
         }
         assertFalse(policy(resolutionKey = "ui").fixesBuffer(uiScaled = true))
@@ -172,6 +173,46 @@ class Media3SurfaceResolutionPolicyTest {
         assertFalse(media3NeedsUpscaling(3840, 2160, target.first, target.second, rotationDegrees = 90))
     }
 
+    @Test fun deliberateUpscalerCanUsePhysicalPanelOnLowEndButSafetyRestrictionsWin() {
+        val active = policy(resolutionKey = "auto", lowEndDevice = true, explicitUpscaler = true)
+        assertEquals(VideoRenderTargetMode.DISPLAY, active.bufferTargetMode)
+        assertTrue(active.fixesBuffer(uiScaled = false))
+        for (blocked in listOf(
+            policy(resolutionKey = "auto", lowEndDevice = true, explicitUpscaler = true, sdrEffectsAllowed = false),
+            policy(resolutionKey = "auto", lowEndDevice = true, explicitUpscaler = true, reducedEffects = true),
+            policy(resolutionKey = "auto", lowEndDevice = true, explicitUpscaler = true, effectsFailed = true),
+            policy(resolutionKey = "auto", lowEndDevice = true, explicitUpscaler = true, gpuEffectsSupported = false),
+        )) assertFalse(blocked.fixSurfaceSize)
+        assertEquals(VideoRenderTargetMode.UI,
+            policy(resolutionKey = "ui", lowEndDevice = true, explicitUpscaler = true).bufferTargetMode)
+    }
+
+    @Test fun retainedGpuWithoutEffectsUsesSourceResolutionInsteadOfTheLogicalWindow() {
+        for (size in listOf(1280 to 720, 1920 to 1080, 3840 to 2160)) {
+            val retained = policy(resolutionKey = "auto", processingEnabled = false,
+                gpuPipelineInitialized = true, sourceSize = size)
+            assertEquals(VideoRenderTargetMode.VIDEO, retained.bufferTargetMode)
+            assertEquals(size, retained.sourceSize)
+            assertTrue(retained.fixesBuffer(uiScaled = false))
+            assertEquals(size, sourceVideoRenderSize(3840, 2160, size.first, size.second))
+            val direct = policy(resolutionKey = "auto", processingEnabled = false, sourceSize = size)
+            assertFalse(direct.fixSurfaceSize)
+            assertEquals(VideoRenderTargetMode.UI, direct.bufferTargetMode)
+        }
+    }
+
+    @Test fun explicitVideoResolutionRespectsSourceAspectOrientationAndPhysicalCap() {
+        val source = media3SourceRenderSize(720, 576, 16f / 15f, 90)
+        assertEquals(576 to 768, source)
+        val active = policy(resolutionKey = "video", explicitUpscaler = true, sourceSize = source)
+        assertEquals(VideoRenderTargetMode.VIDEO, active.targetMode)
+        assertEquals(VideoRenderTargetMode.VIDEO, active.bufferTargetMode)
+        assertTrue(active.fixesBuffer(uiScaled = false))
+        assertEquals(1920 to 1080, sourceVideoRenderSize(1920, 1080, 3840, 2160))
+        assertNull(media3SourceRenderSize(0, 1080))
+        assertNull(media3SourceRenderSize(1920, 1080, Float.NaN))
+    }
+
     private fun policy(
         resolutionKey: String = "panel",
         lowEndDevice: Boolean = false,
@@ -181,6 +222,8 @@ class Media3SurfaceResolutionPolicyTest {
         reducedEffects: Boolean = false,
         effectsFailed: Boolean = false,
         gpuPipelineInitialized: Boolean = false,
+        explicitUpscaler: Boolean = false,
+        sourceSize: Pair<Int, Int>? = null,
     ) = media3SurfaceResolutionPolicy(
         resolutionKey = resolutionKey,
         lowEndDevice = lowEndDevice,
@@ -190,5 +233,7 @@ class Media3SurfaceResolutionPolicyTest {
         reducedEffects = reducedEffects,
         effectsFailed = effectsFailed,
         gpuPipelineInitialized = gpuPipelineInitialized,
+        explicitUpscaler = explicitUpscaler,
+        sourceSize = sourceSize,
     )
 }

@@ -1,0 +1,19 @@
+<resources>
+    <string name="games_content_title">Libretro-Spiel- &amp; Systempakete</string>
+    <string name="games_content_hint">Geprüfte Pakete für unterstützte Cores herunterladen. Spielbare Inhalte erscheinen in der Spielebibliothek; Systemdateien werden separat installiert.</string>
+    <string name="games_content_upstream">Downloads erfolgen direkt von Libretro. Für jedes Paket gilt seine eigene Lizenz; der Download vermittelt keine Rechte an kommerziellen Spielen.</string>
+    <string name="games_content_search">Pakete oder Cores suchen</string>
+    <string name="games_content_refresh">Signierten Katalog aktualisieren</string>
+    <string name="games_content_progress">Download: %1$d%%</string>
+    <string name="games_content_working">Daten werden geladen oder geprüft…</string>
+    <string name="games_content_empty">Keine passenden geprüften Pakete.</string>
+    <string name="games_content_confirm">Bis zu %1$.1f MiB einschließlich Abhängigkeiten herunterladen. Vor der Installation die Lizenzen prüfen.</string>
+    <string name="games_content_remove_hint">Heruntergeladene Spieldaten entfernen? Gemeinsame Systemdateien und Spielstände bleiben erhalten.</string>
+    <string name="games_content_install">Installieren</string>
+    <string name="games_content_remove">Paket entfernen</string>
+    <string name="games_content_support">Systemdaten</string>
+    <string name="games_content_playable">Spielbarer Inhalt</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_installed">Installiert</string>
+    <string name="games_content_repair">Prüfen / reparieren</string>
+</resources>

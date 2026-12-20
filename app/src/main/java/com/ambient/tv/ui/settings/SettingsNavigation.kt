@@ -1,6 +1,6 @@
 package com.ambient.tv.ui.settings
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.*
 import com.ambient.tv.R
 import java.util.Locale
 
@@ -20,7 +20,7 @@ internal fun settingsShortcutWakeTarget(key: String?): String? {
 internal fun settingsShortcutGamesTarget(key: String?): String? {
     if (settingsShortcutCategory(key) != SettingsCategory.GAMES) return null
     return key?.substringAfter(':', missingDelimiterValue = "")?.lowercase(Locale.ROOT)
-        ?.takeIf { it in setOf("home", "library", "systems", "metadata", "controls", "play", "storage") }
+        ?.takeIf { it in setOf("home", "library", "systems", "metadata", "controls", "play", "storage", "content") }
 }
 
 /** A small, explicit allowlist of stable lazy-list anchors for external Settings shortcuts.
@@ -440,8 +440,40 @@ internal fun hasWakeProfilePicker(state: SettingsUiState): Boolean =
 
 /** A nested settings view intercepts Back before its parent category or caller is left. */
 internal class SettingsNestedBackState {
+    private var owner: Any? = null
     var onBack: (() -> Unit)? = null
+        private set
+    var path by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun register(owner: Any, path: List<String>, onBack: (() -> Unit)?) {
+        this.owner = owner
+        this.path = path
+        this.onBack = onBack
+    }
+    fun unregister(owner: Any) { if (this.owner === owner) clear() }
+    fun clear() { owner = null; path = emptyList(); onBack = null }
 }
+
+/** An outgoing page may only remove its own handler, not a newly mounted destination. */
+@Composable
+internal fun RegisterSettingsNestedRoute(
+    state: SettingsNestedBackState?, path: List<String>, active: Boolean = path.isNotEmpty(),
+    showPathWhenInactive: Boolean = false, back: () -> Unit,
+) {
+    val owner = remember { Any() }
+    val latestBack by rememberUpdatedState(back)
+    SideEffect {
+        when {
+            active -> state?.register(owner, path) { latestBack() }
+            showPathWhenInactive && path.isNotEmpty() -> state?.register(owner, path, null)
+            else -> state?.unregister(owner)
+        }
+    }
+    DisposableEffect(state, owner) { onDispose { state?.unregister(owner) } }
+}
+
+internal val LocalSettingsAncestorPath = staticCompositionLocalOf<List<String>> { emptyList() }
 
 internal val LocalSettingsNestedBack = staticCompositionLocalOf<SettingsNestedBackState?> { null }
 
@@ -458,6 +490,8 @@ internal data class SettingsViewEntry(
     val directEntry: Boolean = false,
     /** Phone: an area's pages are open (false: the list of areas, which stands in for the overview). */
     val areaOpen: Boolean = true,
+    val openerKey: String? = null,
+    val openerItem: String? = null,
 ) {
     /** The same view, whatever its scroll position, query or origin. */
     fun sameView(other: SettingsViewEntry): Boolean = when {
@@ -498,16 +532,19 @@ internal fun encodeSettingsHistory(history: List<SettingsViewEntry>): String = h
         if (entry.search) "1" else "0", if (entry.addingSystems) "1" else "0",
         if (entry.directEntry) "1" else "0", if (entry.areaOpen) "1" else "0",
         entry.query.filterNot { it == HISTORY_FIELD || it == HISTORY_RECORD },
+        entry.openerKey.orEmpty().filterNot { it == HISTORY_FIELD || it == HISTORY_RECORD }.take(300),
+        entry.openerItem.orEmpty().filterNot { it == HISTORY_FIELD || it == HISTORY_RECORD }.take(300),
     ).joinToString(HISTORY_FIELD.toString())
 }
 
 /** Entries naming an area or page this build no longer has are dropped. */
 internal fun decodeSettingsHistory(code: String): List<SettingsViewEntry> =
     if (code.isEmpty()) emptyList() else code.split(HISTORY_RECORD).mapNotNull { record ->
-        val fields = record.split(HISTORY_FIELD, limit = 7)
-        if (fields.size != 7) return@mapNotNull null
+        val fields = record.split(HISTORY_FIELD, limit = 9)
+        if (fields.size != 7 && fields.size != 9) return@mapNotNull null
         val area = SettingsArea.entries.firstOrNull { it.name == fields[0] } ?: return@mapNotNull null
         val page = if (fields[1].isEmpty()) null else SettingsCategory.entries.firstOrNull { it.name == fields[1] } ?: return@mapNotNull null
         SettingsViewEntry(area, page, search = fields[2] == "1", query = fields[6], addingSystems = fields[3] == "1",
-            directEntry = fields[4] == "1", areaOpen = fields[5] == "1")
+            directEntry = fields[4] == "1", areaOpen = fields[5] == "1",
+            openerKey = fields.getOrNull(7)?.ifBlank { null }, openerItem = fields.getOrNull(8)?.ifBlank { null })
     }

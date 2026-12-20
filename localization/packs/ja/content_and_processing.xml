@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">通知のみ</string>
+    <string name="games_content_confirm">依存関係を含め最大 %1$.1f MiB をダウンロードします。インストール前にライセンスを確認してください。</string>
+    <string name="games_content_empty">一致する検証済みパッケージはありません。</string>
+    <string name="games_content_hint">対応コア用の確認済みパッケージをダウンロードします。ゲームはライブラリに表示され、補助ファイルは別途インストールされます。</string>
+    <string name="games_content_install">インストール</string>
+    <string name="games_content_installed">インストール済み</string>
+    <string name="games_content_playable">プレイ可能なコンテンツ</string>
+    <string name="games_content_progress">ダウンロード中：%1$d%%</string>
+    <string name="games_content_refresh">署名済みカタログを更新</string>
+    <string name="games_content_remove">パッケージを削除</string>
+    <string name="games_content_remove_hint">ダウンロードしたゲームデータを削除しますか？共有システムファイルとセーブデータは残ります。</string>
+    <string name="games_content_search">パッケージまたはコアを検索</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">システムデータ</string>
+    <string name="games_content_title">Libretro ゲーム・システムパッケージ</string>
+    <string name="games_content_upstream">Libretro から直接ダウンロードします。各パッケージには個別のライセンスがあり、商用ゲームの所有権は付与されません。</string>
+    <string name="games_content_working">データの読み込みまたは検証中…</string>
+    <string name="notice_filter_overload">%1$s：レンダリングが過負荷です。フィルター設定は変更されていません。</string>
+    <string name="notice_processing_bypassed">再生中断後、%1$s を一時的にスキップしています。保存済みフィルターは変更されていません。</string>
+    <string name="notice_processing_interrupted">前回の再生は %1$s の使用中に中断されました。保存済みフィルターは変更されていません。</string>
+    <string name="processing_retry">保存済みフィルターを再試行</string>
+    <string name="profile_actual_renderer">現在のレンダラー：%1$s</string>
+    <string name="profile_renderer_switch_requested">レンダラーの切り替えを要求しました。</string>
+    <string name="profile_renderer_unavailable">互換性のある設定を適用しました。保存済みレンダラーは利用できません。</string>
+    <string name="profile_saved_renderer_unavailable">保存済み：%1$s（この動画では利用不可）</string>
+    <string name="settings_filter_watchdog">フィルター監視</string>
+    <string name="settings_filter_watchdog_hint">レンダリング性能を監視します。オフでは任意の性能チェックを停止しますが、重大なクラッシュからの復旧は停止しません。</string>
+    <string name="games_content_repair">検証 / 修復</string>
+</resources>

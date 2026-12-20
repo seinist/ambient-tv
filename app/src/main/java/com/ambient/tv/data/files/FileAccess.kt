@@ -40,7 +40,7 @@ class FileAccess @Inject constructor(
         runInterruptible(Dispatchers.IO) { observe(source, action) }
 
     private fun <T> observe(source: FileSource, action: () -> T): T {
-        val check = if (source.kind == "local") null else hosts.beginEndpoint("files:${source.id}", source.host, source.port)
+        val check = if (source.kind == "local" || ManagedGameContentSource.owns(source)) null else hosts.beginEndpoint("files:${source.id}", source.host, source.port)
         try {
             return action().also { hosts.online(check) }
         } catch (error: java.io.IOException) {
@@ -106,7 +106,7 @@ class FileAccess @Inject constructor(
                         else -> openSource(source, path)
                     }
                 }
-                if (source.kind == "local") return media
+                if (source.kind == "local" || ManagedGameContentSource.owns(source)) return media
                 val binding = hosts.beginEndpoint("files:${source.id}", source.host, source.port)
                 return object : SeekableMedia {
                     override val size: Long = media.size
@@ -135,9 +135,11 @@ class FileAccess @Inject constructor(
     }
 
     private fun smb(source: FileSource): SmbProtocol = if (source.smbVersion == 1) smb1 else smb2
+    internal fun managedGameLaunchPaths(system: String) = ManagedGameContentSource.launchPaths(context, system)
     fun root(source: FileSource): String = if (source.kind == "local") DocumentsContract.getTreeDocumentId(Uri.parse(source.treeUri)) else ""
     fun uri(source: FileSource, path: String): Uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(source.treeUri), path)
     internal suspend fun list(source: FileSource, path: String, limit: Int = 300, accept: (FileEntry) -> Boolean = FileEntry::playable): FileListing {
+        if (ManagedGameContentSource.owns(source)) return runInterruptible(Dispatchers.IO) { ManagedGameContentSource.list(context, path, limit, accept) }
         prepare(source)
         return observedIO(source) {
         val listing = if (source.kind == "smb") smb(source).list(source, path, store.password(source), limit, accept) else if (source.kind == "nfs") nfs.list(source, path, limit, accept)
@@ -173,6 +175,7 @@ class FileAccess @Inject constructor(
     }
     /** Brings up the WireGuard route (if this source uses it), then wakes the NAS when configured. */
     suspend fun prepare(source: FileSource) {
+        if (ManagedGameContentSource.owns(source)) return
         wireGuardRoute.ensureForFileSource(source).getOrElse { throw WireGuardUnavailableException(it.message) }
         if (kotlinx.coroutines.currentCoroutineContext()[com.ambient.tv.data.browse.PlaybackAccessProbe.Key] == null)
             wake.ensureAwake(source)
@@ -182,6 +185,7 @@ class FileAccess @Inject constructor(
     suspend fun testWebDav(source: FileSource, password: String) = observedIO(source) { webdav.test(source, password) }
     suspend fun testSftp(source: FileSource, password: String, privateKey: String) = observedIO(source) { sftp.test(source, password, privateKey) }
     suspend fun stat(source: FileSource, path: String): FileEntry {
+        if (ManagedGameContentSource.owns(source)) return runInterruptible(Dispatchers.IO) { ManagedGameContentSource.stat(context, path) }
         prepare(source)
         return observedIO(source) {
         if (source.kind == "smb") smb(source).stat(source, path, store.password(source)) else if (source.kind == "nfs") nfs.stat(source, path)
@@ -197,7 +201,7 @@ class FileAccess @Inject constructor(
     /** Called only by the bridge's bounded IO workers. A new read handle belongs to one request. */
     fun open(source: FileSource, path: String): SeekableMedia {
         val media = observe(source) { openSource(source, path) }
-        if (source.kind == "local") return media
+        if (source.kind == "local" || ManagedGameContentSource.owns(source)) return media
         val binding = hosts.beginEndpoint("files:${source.id}", source.host, source.port)
         return object : SeekableMedia {
             override val size get() = media.size
@@ -214,6 +218,7 @@ class FileAccess @Inject constructor(
     }
 
     private fun openSource(source: FileSource, path: String): SeekableMedia {
+        if (ManagedGameContentSource.owns(source)) return ManagedGameContentSource.open(context, path)
         store.withCurrentSource(source) { Unit }
         if (source.kind == "smb") return smb(source).open(source, path, store.password(source))
         if (source.kind == "nfs") return nfs.open(source, path)

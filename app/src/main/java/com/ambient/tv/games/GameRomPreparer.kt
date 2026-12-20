@@ -75,8 +75,11 @@ class GameRomPreparer @Inject constructor(
                 cacheMutex.withLock {
                     val lease = cacheReservations.reserve(sha1(fileId))
                     acquired = lease
-                    prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
-                        .copy(cacheLease = lease).also { ready = it }
+                    val managed = runCatching { FileKeys.parse(fileId).first == com.ambient.tv.data.files.ManagedGameContentSource.ID }.getOrDefault(false)
+                    val prepared = if (managed) com.ambient.tv.data.files.ManagedGameContentSource.storageLock.withLock {
+                        prepareInternal(fileId, onProgress, true, systemOverride, coreOverride)
+                    } else prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
+                    prepared.copy(cacheLease = lease).also { ready = it }
                 }
             }
         } catch (failure: Throwable) {
@@ -90,7 +93,7 @@ class GameRomPreparer @Inject constructor(
         // A RomM game is downloaded from its server into the same cache (see materialize).
         if (com.ambient.tv.romm.RommKeys.owns(fileId)) return remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
-        val source = store.sources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
+        val source = store.gameSources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
         access.prepare(source)
         val entry = access.stat(source, path)
         val key = sha1(fileId)

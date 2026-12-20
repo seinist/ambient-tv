@@ -1,0 +1,50 @@
+name: Verified Libretro content catalogue
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/assets/libretro-content.json'
+      - 'docs/LIBRETRO_CONTENT_INVENTORY.json'
+      - 'scripts/check_game_content_catalogue.py'
+      - '.github/workflows/game-content-index.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_game_content_catalogue.py
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Sign and publish catalogue metadata only
+        env:
+          SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$dir/key.pem"
+          cp app/src/main/assets/libretro-content.json "$dir/manifest.json"
+          openssl dgst -sha256 -sign "$dir/key.pem" -out "$dir/manifest.sig" "$dir/manifest.json"
+          openssl dgst -sha256 -verify cores/signing-public.pem -signature "$dir/manifest.sig" "$dir/manifest.json"
+          tag=game-content-index
+          if gh release view "$tag" >/dev/null 2>&1; then
+            mkdir "$dir/previous"
+            gh release download "$tag" --pattern 'manifest.*' --dir "$dir/previous"
+            openssl dgst -sha256 -verify cores/signing-public.pem -signature "$dir/previous/manifest.sig" "$dir/previous/manifest.json"
+            if cmp -s "$dir/manifest.json" "$dir/previous/manifest.json"; then exit 0; fi
+            test "$(jq -r .revision "$dir/manifest.json")" -gt "$(jq -r .revision "$dir/previous/manifest.json")"
+            gh release upload "$tag" "$dir/manifest.json" "$dir/manifest.sig" --clobber
+          else
+            gh release create "$tag" "$dir/manifest.json" "$dir/manifest.sig" --target "$GITHUB_SHA" --prerelease --title "Verified Libretro content catalogue" --notes "Signed metadata only. Content downloads remain with the upstream Libretro server."
+          fi

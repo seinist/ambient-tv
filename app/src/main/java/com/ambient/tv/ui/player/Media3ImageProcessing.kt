@@ -5,6 +5,12 @@ package com.ambient.tv.ui.player
 import android.content.Context
 import android.os.Build
 import android.os.Handler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.media3.common.C
 import androidx.media3.common.Effect
@@ -97,10 +103,16 @@ private const val MEDIA3_RENDER_WARMUP_SECONDS = 3
 internal class Media3ImageProcessing private constructor(context: Context, player: ExoPlayer) {
     val gpuEffectsSupported = media3GpuEffectsSupported(Build.MANUFACTURER, Build.VERSION.SDK_INT)
     private val appContext = context.applicationContext
+    internal val processingGuard = PlaybackProcessingGuard.Session(context, "media3")
     private val playerRef = WeakReference(player)
     private val handler = Handler(player.applicationLooper)
+    private val watchdogScope = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher("media3-watchdog"))
     private var reducedEffects = reducedVideoEffects(context)
     private var format: Format? = player.videoFormat
+    var sourceRenderSize by mutableStateOf(format?.let {
+        media3SourceRenderSize(it.width, it.height, it.pixelWidthHeightRatio, it.rotationDegrees)
+    })
+        private set
     private val renderGeometry = Media3RenderGeometry()
     // Shader destinations and GPU budgets always use the confirmed surface, never a prediction.
     private val outputWidth: Int get() = renderGeometry.confirmedSurface?.first ?: 0
@@ -141,6 +153,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     /** Preserve the display resolution as soon as the eligible processing path is requested. */
     var rendererScalingRequested by mutableStateOf(false)
         private set
+    var explicitUpscalerRequested by mutableStateOf(false)
+        private set
     var scaleRelation by mutableStateOf(VideoScaleRelation.UNKNOWN)
         private set
     /** Deband, sharpening or a heavy scaler is configured but skipped: the video is above the GPU budget. */
@@ -154,7 +168,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     /** The scaler which really provides sharpening; a requested NIS fallback does not count. */
     var integratedSharpening by mutableStateOf<String?>(null)
         private set
-    // Media3 1.4.1 retains its video sink after setVideoEffects(emptyList()). Do not describe
+    // Media3 retains its video sink after setVideoEffects(emptyList()). Do not describe
     // an empty chain as direct output: direct output returns with the next player instance.
     var gpuPipelineInitialized by mutableStateOf(false)
         private set
@@ -246,7 +260,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             renderCheckSignature = signature
             resetRenderSample()
         }
-        val sample = media3ShouldSampleRender(signature, settledSignature,
+        val sample = videoImagePreferences(appContext).filterWatchdogMode != "off" && media3ShouldSampleRender(signature, settledSignature,
             overloadContinueSignature, renderOverloaded) && player.isPlaying
         if (!sample) resetRenderSample()
         renderWatchdog.update(sample)
@@ -259,7 +273,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private fun checkRender() {
         val player = playerRef.get() ?: return
         val signature = renderCheckSignature
-        if (!media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
+        if (videoImagePreferences(appContext).filterWatchdogMode == "off" || !media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
             !player.isPlaying || PlaybackOutputTransition.active() ||
             // Another speed drops output buffers by design; that is no overload.
             !com.ambient.tv.ui.player.backend.renderSampleSpeedNormal(player.playbackParameters.speed.toDouble())) {
@@ -287,6 +301,10 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
             "Media3 render overload: $droppedInSample dropped / $renderedInSample rendered in ${sampleSeconds.toInt()} s with $signature")
         overloadDropPercent = frameDropPercent(droppedInSample, (droppedInSample + renderedInSample).toDouble())
+        when (videoImagePreferences(appContext).filterWatchdogMode) {
+            "off" -> return
+            "warn" -> { settledSignature = signature; postFilterWatchdogWarning("Media3"); return }
+        }
         player.pause()
         renderOverloaded = true
     }
@@ -310,6 +328,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, inputFormat: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
             if (released) return
             format = inputFormat
+            sourceRenderSize = media3SourceRenderSize(inputFormat.width, inputFormat.height,
+                inputFormat.pixelWidthHeightRatio, inputFormat.rotationDegrees)
             scheduleUpdate()
         }
         override fun onSurfaceSizeChanged(eventTime: AnalyticsListener.EventTime, width: Int, height: Int) {
@@ -319,6 +339,21 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
 
     init {
         player.addAnalyticsListener(analyticsListener)
+        watchdogScope.launch {
+            videoImagePreferences(appContext).keyChanges().collect { key ->
+                if (key == null || key == "filter_watchdog_mode") {
+                    if (released) return@collect
+                    if (videoImagePreferences(appContext).filterWatchdogMode != "auto" && renderOverloaded) {
+                        renderOverloaded = false
+                        playerRef.get()?.play()
+                    }
+                    settledSignature = null
+                    resetRenderSample()
+                    renderWatchdog.update(false)
+                    refreshRenderWatchdog()
+                }
+            }
+        }
         scheduleUpdate()
     }
 
@@ -328,7 +363,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         override fun run() {
             if (released) return
             if (playerRef.get()?.isPlaying == true) processingGuardPlayed++
-            if (processingGuardPlayed >= 10) PlaybackProcessingGuard.disarm(appContext, "media3")
+            if (processingGuardPlayed >= 10) processingGuard.disarm()
             else handler.postDelayed(this, 1_000L)
         }
     }
@@ -342,7 +377,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private fun releaseFrom(player: ExoPlayer) {
         if (released) return
         released = true
-        PlaybackProcessingGuard.disarm(appContext, "media3")
+        watchdogScope.cancel()
+        processingGuard.disarm()
         renderWatchdog.close()
         resetRenderSample()
         chainPlanning.clear()
@@ -377,6 +413,13 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         !gpuEffectsSupported && options.enabled -> "Direct · GPU effects bypassed on Shield Android 11"
         options.enabled -> "Direct · waiting for eligible SDR track"
         else -> "Direct · effects disabled"
+    }
+
+    internal fun retryProcessingGuard() {
+        processingGuard.retry()
+        effectsFailed = false
+        userChangePending = true
+        scheduleUpdate()
     }
 
     fun updateOptions(value: Media3ImageOptions) {
@@ -445,11 +488,13 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
                 }
             } ?: VideoScaleRelation.UNKNOWN
         // Sparsam disables the effect chain without clearing saved preferences.
-        val gated = effectiveMedia3ImageOptions(options, reducedEffects)
+        val mediaKey = player.currentMediaItem?.localConfiguration?.uri?.toString()
+        val gated = processingGuard.media3Options(mediaKey, effectiveMedia3ImageOptions(options, reducedEffects))
         val enabled = gpuEffectsSupported && !effectsFailed && gated.enabled && sdrEffectsAllowed
         // This must not wait for a Scale stage: the display matcher could otherwise switch to
         // the source's 1080p mode before the 4K surface makes that very stage available.
         rendererScalingRequested = enabled
+        explicitUpscalerRequested = enabled && gated.scaler != "bilinear"
         // Player release clears the playlist. Never revive a stopped/released session.
         if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) return
         // Admission is deliberately evaluated above, even on a cache hit: the same
@@ -480,6 +525,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         // not recreate shaders, pools or decoder output. Stats/budget still update above.
         if (signature == applied) return
         val scaler = stages.firstNotNullOfOrNull { (it as? Media3Stage.Scale)?.scaler }
+        val newGuard = processingGuard.arm(mediaKey, if (enabled && fused.isNotEmpty()) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
         val effects = fused.map {
             media3BindEffectPrecision(media3Effect(it.stage, outputWidth, outputHeight, it.gamma), halfFloat)
         }
@@ -497,9 +543,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             Media3ChainTransition.UPDATE -> player.setVideoEffects(effects)
         }
         effectsActive = enabled && effects.isNotEmpty()
-        // A GPU effect chain that stalls the device must not lock the app on every later start.
-        PlaybackProcessingGuard.arm(appContext, "media3", if (effectsActive) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
-        if (effectsActive) armProcessingGuardRelease() else handler.removeCallbacks(processingGuardRelease)
+        if (newGuard) armProcessingGuardRelease()
+        else if (!effectsActive) handler.removeCallbacks(processingGuardRelease)
         scalerInChain = scaler
         integratedSharpening = when {
             !effectsActive -> null
@@ -521,11 +566,12 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             "Media3 effects failed (${appliedStages.joinToString { media3StageSummary(it) }}); continuing without them", error)
         effectsFailed = true
         rendererScalingRequested = false
+        explicitUpscalerRequested = false
         applied = media3EffectiveChainKey(emptyList(), outputWidth, outputHeight, false)
         appliedStages = emptyList()
         restartWithEffects(player, emptyList())
         effectsActive = false
-        PlaybackProcessingGuard.disarm(appContext, "media3")
+        processingGuard.disarm()
         scalerInChain = null
         integratedSharpening = null
         filterBudgetExclusions = emptyList()

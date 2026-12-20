@@ -35,6 +35,15 @@ class GamesSettingsNavigationTest {
         assertEquals(null, settingsShortcutGamesTarget("games:not-a-page"))
     }
 
+    @Test fun directSearchAndShortcutReturnToActualCallerAfterNestedHistory() {
+        for (page in listOf(GamesSettingsPage.LIBRARY, GamesSettingsPage.SYSTEMS, GamesSettingsPage.CONTENT)) {
+            assertEquals(false, gamesSettingsOwnsBack(page, hasHistory = false, directLanding = true))
+            assertEquals(true, gamesSettingsOwnsBack(page, hasHistory = true, directLanding = true))
+            assertEquals(true, gamesSettingsOwnsBack(page, hasHistory = false, directLanding = false))
+        }
+        assertEquals(false, gamesSettingsOwnsBack(GamesSettingsPage.HOME, hasHistory = false, directLanding = false))
+    }
+
     @Test fun categoriesReturnToGamesOverview() {
         for (page in listOf(GamesSettingsPage.LIBRARY, GamesSettingsPage.SYSTEMS, GamesSettingsPage.METADATA,
                 GamesSettingsPage.CONTROLS, GamesSettingsPage.PLAY, GamesSettingsPage.STORAGE)) {

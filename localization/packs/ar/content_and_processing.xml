@@ -1,0 +1,30 @@
+<resources>
+    <string name="filter_watchdog_warn">إشعار فقط</string>
+    <string name="games_content_confirm">تنزيل ما يصل إلى %1$.1f MiB مع التبعيات. راجع التراخيص قبل التثبيت.</string>
+    <string name="games_content_empty">لا توجد حزم متحققة مطابقة.</string>
+    <string name="games_content_hint">نزّل الحزم التي تمت مراجعتها للأنوية المتوافقة. تظهر الألعاب في المكتبة وتُثبّت الملفات المساعدة بشكل منفصل.</string>
+    <string name="games_content_install">تثبيت</string>
+    <string name="games_content_installed">مثبّت</string>
+    <string name="games_content_playable">محتوى قابل للعب</string>
+    <string name="games_content_progress">جارٍ التنزيل: %1$d%%</string>
+    <string name="games_content_refresh">تحديث الفهرس الموقّع</string>
+    <string name="games_content_remove">إزالة الحزمة</string>
+    <string name="games_content_remove_hint">هل تريد إزالة بيانات اللعبة المنزّلة؟ تبقى ملفات النظام المشتركة والألعاب المحفوظة.</string>
+    <string name="games_content_search">البحث عن الحزم أو الأنوية</string>
+    <string name="games_content_size">%1$.1f MiB</string>
+    <string name="games_content_support">بيانات النظام</string>
+    <string name="games_content_title">حزم ألعاب ونظام Libretro</string>
+    <string name="games_content_upstream">التنزيل مباشرة من Libretro. لكل حزمة ترخيصها الخاص؛ لا تُمنح ملكية الألعاب التجارية.</string>
+    <string name="games_content_working">جارٍ تحميل البيانات أو التحقق منها…</string>
+    <string name="notice_filter_overload">%1$s: حمل زائد على التصيير. إعدادات المرشحات لم تتغير.</string>
+    <string name="notice_processing_bypassed">تجاوز %1$s مؤقتًا بعد انقطاع التشغيل. المرشحات المحفوظة لم تتغير.</string>
+    <string name="notice_processing_interrupted">انقطع التشغيل السابق أثناء استخدام %1$s. المرشحات المحفوظة لم تتغير.</string>
+    <string name="processing_retry">إعادة تجربة المرشحات المحفوظة</string>
+    <string name="profile_actual_renderer">المصيّر الحالي: %1$s</string>
+    <string name="profile_renderer_switch_requested">تم طلب تبديل المصيّر.</string>
+    <string name="profile_renderer_unavailable">طُبّقت الإعدادات المتوافقة؛ المصيّر المحفوظ غير متاح.</string>
+    <string name="profile_saved_renderer_unavailable">المحفوظ: %1$s (غير متاح لهذا الفيديو)</string>
+    <string name="settings_filter_watchdog">مراقبة المرشحات</string>
+    <string name="settings_filter_watchdog_hint">تراقب أداء التصيير. الإيقاف يعطّل فحوص الأداء الاختيارية لا التعافي من الأعطال الجسيمة.</string>
+    <string name="games_content_repair">تحقق / إصلاح</string>
+</resources>
