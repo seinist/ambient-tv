@@ -890,7 +890,7 @@ class SettingsBackupManager @Inject constructor(
             // between the source replacement and the portable override write.
             val restoredSourceIds = fileSources.mapTo(hashSetOf()) { it.id }
             backup.extras?.portable?.gameLibraryFolders?.let { folders ->
-                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds }
+                preferences.gameLibraryFolders = folders.filter { it.sourceId in restoredSourceIds } + preferences.gameLibraryFolders.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }
             }
             backup.extras?.portable?.gameLibraryOverrides?.let { overrides ->
                 preferences.gameLibraryOverrides = overrides.filter { it.sourceId in restoredSourceIds }.takeLast(5000)

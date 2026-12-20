@@ -53,7 +53,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 /** Settings/Games is a small destination hub, not one long list of every installed core. */
 internal enum class GamesSettingsPage {
     HOME, LIBRARY, METADATA, SYSTEMS, SYSTEM, CORE, ALL_CORES, CONTROLS, PLAY, ACHIEVEMENTS,
-    STORAGE, SHADERS, SYSTEM_FILES, CACHE, BIOS,
+    STORAGE, SHADERS, SYSTEM_FILES, CACHE, BIOS, CONTENT,
 }
 
 /** Search keeps niche settings discoverable without filling the overview with technical rows. */
@@ -62,6 +62,7 @@ internal fun gamesSettingsPageForSearch(query: String): GamesSettingsPage? {
     return when {
         q == "home" -> GamesSettingsPage.HOME
         q == "library" || listOf("spielebibliothek", "spieleordner", "game library", "game folder", "rom folder").any { it in q } -> GamesSettingsPage.LIBRARY
+        q == "content" || listOf("spielpaket", "game pack", "content pack", "libretro content", "shareware", "spieldaten").any { it in q } -> GamesSettingsPage.CONTENT
         q == "systems" -> GamesSettingsPage.SYSTEMS
         q == "metadata" -> GamesSettingsPage.METADATA
         q == "controls" -> GamesSettingsPage.CONTROLS
@@ -234,6 +235,7 @@ internal fun GamesSettingsScreen(
         GamesSettingsPage.SYSTEM -> systemId?.let(GameSystems::byId)?.name.orEmpty()
         GamesSettingsPage.CORE -> GameSystems.cores.firstOrNull { it.id == coreId }?.name.orEmpty()
         else -> stringResource(when (destination) {
+            GamesSettingsPage.CONTENT -> R.string.games_content_title
             GamesSettingsPage.LIBRARY -> R.string.games_settings_library_heading
             GamesSettingsPage.METADATA -> R.string.games_settings_metadata_heading
             GamesSettingsPage.SYSTEMS -> R.string.games_settings_systems_heading
@@ -279,6 +281,10 @@ internal fun GamesSettingsScreen(
                 focusSettingsContent = focusContent,
             )
             }
+            return@SaveableStateProvider
+        }
+        if (page == GamesSettingsPage.CONTENT) {
+            GameContentSettings(modifier, breadcrumb, focusContent)
             return@SaveableStateProvider
         }
         val listState = rememberLazyListState()
@@ -332,6 +338,7 @@ internal fun GamesSettingsScreen(
                     GamesSettingsPage.SYSTEM_FILES -> stringResource(R.string.games_system_files)
                     GamesSettingsPage.CACHE -> stringResource(R.string.games_cache)
                     GamesSettingsPage.BIOS -> stringResource(R.string.games_bios)
+                    GamesSettingsPage.CONTENT -> stringResource(R.string.games_content_title)
                     GamesSettingsPage.LIBRARY -> stringResource(R.string.games_settings_library_heading)
                     GamesSettingsPage.HOME -> ""
                 }
@@ -339,7 +346,7 @@ internal fun GamesSettingsScreen(
             }
 
             when (page) {
-                GamesSettingsPage.LIBRARY -> Unit // rendered above, without nesting two lazy lists
+                GamesSettingsPage.LIBRARY, GamesSettingsPage.CONTENT -> Unit // rendered above, without nesting two lazy lists
                 GamesSettingsPage.HOME -> {
                     item(key = "games-library") {
                         SettingsNavigationRow(
@@ -348,6 +355,15 @@ internal fun GamesSettingsScreen(
                             summary = stringResource(R.string.games_settings_library_summary),
                             icon = Icons.Filled.Folder,
                             onClick = { openRoot(GamesSettingsPage.LIBRARY, opener = "games-library") },
+                        )
+                    }
+                    item(key = "games-content") {
+                        SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-content"),
+                            title = stringResource(R.string.games_content_title),
+                            summary = stringResource(R.string.games_content_hint),
+                            icon = Icons.Filled.SportsEsports,
+                            onClick = { openRoot(GamesSettingsPage.CONTENT, opener = "games-content") },
                         )
                     }
                     item(key = "games-metadata") {

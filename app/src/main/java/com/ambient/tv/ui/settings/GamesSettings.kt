@@ -72,6 +72,7 @@ internal interface GamesSettingsEntryPoint {
     fun shaderChannel(): com.ambient.tv.games.GameShaderPackChannel
     fun library(): com.ambient.tv.games.library.GameLibraryRepository
     fun metadata(): com.ambient.tv.games.metadata.GameMetadataSettings
+    fun contentInstaller(): com.ambient.tv.games.GameContentInstaller
     fun packageUpdates(): com.ambient.tv.games.GamePackageUpdates
 }
 

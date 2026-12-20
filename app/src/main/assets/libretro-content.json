@@ -1,0 +1,4479 @@
+{
+  "schema": 1,
+  "packages": [
+    {
+      "id": "prboom-data",
+      "title": "PrBoom engine data",
+      "system": "doom",
+      "cores": [
+        "prboom"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/PrBoom.zip",
+      "sha256": "1ef8e72e51b56ba3f3d9042dae8a2377c7071a07f877ea9f7f396e6b3fc7f7d1",
+      "bytes": 45018,
+      "license": "Libretro core system resource (upstream archive)",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "prboom.wad",
+          "path": "prboom.wad",
+          "bytes": 143312,
+          "sha256": "b4dd3642932193cc42bca0ee98bf30004888ca4850d69e85023b8baacfba1d1d"
+        }
+      ]
+    },
+    {
+      "id": "doom-shareware",
+      "title": "Doom (Shareware)",
+      "system": "doom",
+      "cores": [
+        "prboom"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/DOOM/Doom%20%28Shareware%29.zip",
+      "sha256": "fc457ee786736dbc05a4a721fce0801507fc313748e091127cd9e04343930f3a",
+      "bytes": 1878051,
+      "license": "Shareware edition from the official Libretro content downloader; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/DOOM/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Doom/doom1.wad",
+          "path": "doom1.wad",
+          "bytes": 4196020,
+          "sha256": "1d7d43be501e67d927e415e0b8f3e29c3bf33075e859721816f652a526cac771"
+        }
+      ],
+      "launch": "doom1.wad",
+      "dependencies": [
+        "prboom-data"
+      ]
+    },
+    {
+      "id": "quake-shareware",
+      "title": "Quake (Shareware)",
+      "system": "quake",
+      "cores": [
+        "tyrquake"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Quake/Quake%20%28Shareware%29.zip",
+      "sha256": "54b818ad098f7242805a5585cbbfc897124f606e482ce7654707a04a42d6a701",
+      "bytes": 8046708,
+      "license": "Shareware edition from the official Libretro content downloader; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Quake/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Quake/PAK0.PAK",
+          "path": "id1/pak0.pak",
+          "bytes": 18689235,
+          "sha256": "35a9c55e5e5a284a159ad2a62e0e8def23d829561fe2f54eb402dbc0a9a946af"
+        }
+      ],
+      "launch": "id1/pak0.pak"
+    },
+    {
+      "id": "quake2-demo",
+      "title": "Quake II (Demo)",
+      "system": "quake2",
+      "cores": [
+        "vitaquake2"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Quake%20II/Quake%20II%20%28Demo%29.zip",
+      "sha256": "80c5bb70988cf5c6de2ffdc73244cf3b9f93b34d154c6ce078ec7413a2c00f4b",
+      "bytes": 35067259,
+      "license": "Demo edition from the official Libretro content downloader; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Quake%20II/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Q2demo/baseq2/pak0.pak",
+          "path": "baseq2/pak0.pak",
+          "bytes": 49951322,
+          "sha256": "cae257182f34d3913f3d663e1d7cf865d668feda6af393d4ecf3e9e408b48d09"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/athena.pcx",
+          "path": "baseq2/players/female/athena.pcx",
+          "bytes": 50156,
+          "sha256": "075041ac8a678c172645f3b258b07947bc27fc9da06f1c4e3557d5f4e3a63011"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/athena_i.pcx",
+          "path": "baseq2/players/female/athena_i.pcx",
+          "bytes": 1921,
+          "sha256": "1d6238f311b08dbb079625f3b0d6296662782295f7e6829a9dcfb0fa917b69a1"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/brianna.pcx",
+          "path": "baseq2/players/female/brianna.pcx",
+          "bytes": 50897,
+          "sha256": "a019afc977be5e87ac69090db58d9b74f59d4d4c6bc42c554fd035bfd58d6f25"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/brianna_i.pcx",
+          "path": "baseq2/players/female/brianna_i.pcx",
+          "bytes": 1968,
+          "sha256": "9fa1ad64dafea4ddd1c47370c9f319d3abbfbdbc9d77294657b36dfa3e9371fa"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/cobalt.pcx",
+          "path": "baseq2/players/female/cobalt.pcx",
+          "bytes": 50813,
+          "sha256": "e20ee5c242afea390262e960770a819cce00dcf35a83a31c53d9acf8aa6d51a9"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/cobalt_i.pcx",
+          "path": "baseq2/players/female/cobalt_i.pcx",
+          "bytes": 1940,
+          "sha256": "416c30e3d6b11f6830dfdb654bf66062923e9119d2a557d82b80ef68b4eff0b9"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/doomgal.pcx",
+          "path": "baseq2/players/female/doomgal.pcx",
+          "bytes": 36277,
+          "sha256": "f39763003636184915c9b7962d3a1e3c08bef1bd73f0e7fec1873319408f35f1"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/doomgal_i.pcx",
+          "path": "baseq2/players/female/doomgal_i.pcx",
+          "bytes": 1803,
+          "sha256": "b60b2d95fe8ca107af4cbad9959101b051e9ef830ff8ed52aadae234b3f0e1d8"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/ensign.pcx",
+          "path": "baseq2/players/female/ensign.pcx",
+          "bytes": 52745,
+          "sha256": "33f4ddb4177d7f75588a9e4265a74cc1343776dc8cf7032f012752486338f799"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/ensign_i.pcx",
+          "path": "baseq2/players/female/ensign_i.pcx",
+          "bytes": 1971,
+          "sha256": "f03ebf50a0ec7912b2a018bc756d44997ddca456b90635b2f309fa231d413173"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/jezebel.pcx",
+          "path": "baseq2/players/female/jezebel.pcx",
+          "bytes": 51062,
+          "sha256": "114ee04bf45b051f9b987ced7511947fcc057f8be0f39e6d73a74d552db20a18"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/jezebel_i.pcx",
+          "path": "baseq2/players/female/jezebel_i.pcx",
+          "bytes": 1950,
+          "sha256": "7affd109db8199f3f27333ec6d9ba9d2d07078d41b88d57e8836937651e3f08c"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/jungle.pcx",
+          "path": "baseq2/players/female/jungle.pcx",
+          "bytes": 61037,
+          "sha256": "e0e3f907673b56636318b59da0444c79bab06b26032e50501a7870f54d34516f"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/jungle_i.pcx",
+          "path": "baseq2/players/female/jungle_i.pcx",
+          "bytes": 2118,
+          "sha256": "d98f535729ae7a48cab10158d04534b3900d8c9ced42fc3605e27de84965b055"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/lotus.pcx",
+          "path": "baseq2/players/female/lotus.pcx",
+          "bytes": 54147,
+          "sha256": "9ac419fd4ee7253b904b1ff950aecc3e0cdfb91e80c1f518aecd86a39ca93e76"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/lotus_i.pcx",
+          "path": "baseq2/players/female/lotus_i.pcx",
+          "bytes": 2021,
+          "sha256": "8e34dec260dd8e4cf87461f36ef670fdce4d804cf225fc7ce5ca59e48413a046"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/stiletto.pcx",
+          "path": "baseq2/players/female/stiletto.pcx",
+          "bytes": 54074,
+          "sha256": "e91b478c14ce22f76f024282e53011304ba89b7d81d3f81e9b3b485357781e4a"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/stiletto_i.pcx",
+          "path": "baseq2/players/female/stiletto_i.pcx",
+          "bytes": 2040,
+          "sha256": "fd3da92630f94316eb796b0daaa523a7c05ff08a67fadef28f2a11f6ce016a3e"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/tris.md2",
+          "path": "baseq2/players/female/tris.md2",
+          "bytes": 275632,
+          "sha256": "d6f97d6003b65fb770b8d739cd6235d297898353127b90c50f99d676c553cc2d"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/venus.pcx",
+          "path": "baseq2/players/female/venus.pcx",
+          "bytes": 50891,
+          "sha256": "25524c0716fdb696c736ab76d16a6df9638728d4a5da7527721aad980aff28e2"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/venus_i.pcx",
+          "path": "baseq2/players/female/venus_i.pcx",
+          "bytes": 1963,
+          "sha256": "df08c7f236218621184251cb5d3dd44797740aa5d10121430f76d35137ba050f"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/voodoo.pcx",
+          "path": "baseq2/players/female/voodoo.pcx",
+          "bytes": 51033,
+          "sha256": "2e6d2b92762e917b18190faeb538512eb112e549aff8903e87133b7f661f43a6"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/voodoo_i.pcx",
+          "path": "baseq2/players/female/voodoo_i.pcx",
+          "bytes": 1970,
+          "sha256": "7082007061f0451286bc3e777f29902585e99c3f970ab3e969dba724d63d2c4b"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/weapon.md2",
+          "path": "baseq2/players/female/weapon.md2",
+          "bytes": 38912,
+          "sha256": "ce0c9f5e4431302be3b7abbfdbd4ecc96f3e8015ff5c59083c5162b47c2af44f"
+        },
+        {
+          "member": "Q2demo/baseq2/players/female/weapon.pcx",
+          "path": "baseq2/players/female/weapon.pcx",
+          "bytes": 9089,
+          "sha256": "ce8278dff1343e5845f4d380341746c6dcf04916e9b52ab66d7059af1b65bed9"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/cipher.pcx",
+          "path": "baseq2/players/male/cipher.pcx",
+          "bytes": 56554,
+          "sha256": "1e15a0dc1dbd0c39ebb57365ef464cb56ab427ba95281b1e2b2dbe3b3df99359"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/cipher_i.pcx",
+          "path": "baseq2/players/male/cipher_i.pcx",
+          "bytes": 1940,
+          "sha256": "18149b9692116476561c57f6fb064ae3f312f4c04c707a62817cded2ff2a7249"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/claymore.pcx",
+          "path": "baseq2/players/male/claymore.pcx",
+          "bytes": 56727,
+          "sha256": "bbc4710edf4c8d894e4f1d1e371b5f1fba9edf852f1f22a3f9eaa0dde81fdef3"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/claymore_i.pcx",
+          "path": "baseq2/players/male/claymore_i.pcx",
+          "bytes": 1939,
+          "sha256": "f61fc2abfefab3db70a336fbe78fa58c623f6bb2a765d300534dd9a13947895e"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/flak.pcx",
+          "path": "baseq2/players/male/flak.pcx",
+          "bytes": 56636,
+          "sha256": "f336a8247429a2afaf1c1f3bc33f856d3a526e50b0f630ff46d9c5d7ab6ef5ec"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/flak_i.pcx",
+          "path": "baseq2/players/male/flak_i.pcx",
+          "bytes": 1971,
+          "sha256": "c66a0d4e98a123cba6c27672298446aa8a39ad00e9070c92a03ff1c93718b412"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/grunt.pcx",
+          "path": "baseq2/players/male/grunt.pcx",
+          "bytes": 58004,
+          "sha256": "4cc63f1c2a4c04ece2ec3f11c2b941ba90a099528ad3d1ef5c6948778535db36"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/grunt_i.pcx",
+          "path": "baseq2/players/male/grunt_i.pcx",
+          "bytes": 1967,
+          "sha256": "7448a9a3f61fcff7b2819b56957ea5ac54c65f316e14df33002a2024aff529d2"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/howitzer.pcx",
+          "path": "baseq2/players/male/howitzer.pcx",
+          "bytes": 59655,
+          "sha256": "2e5e3a4c4f074b64424afdbc3843446a85cc9dc4272657d6dc530d3e6ad26143"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/howitzer_i.pcx",
+          "path": "baseq2/players/male/howitzer_i.pcx",
+          "bytes": 1979,
+          "sha256": "fc4487f1a3a9cb9c6dd7db68aa58aaa82684469313f1dc00b5123cd9a920d38c"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/major.pcx",
+          "path": "baseq2/players/male/major.pcx",
+          "bytes": 58158,
+          "sha256": "921404b0153c16c1f71f9e606c4f21ddd031dc9dfcd5f271dc2c82cc64cdbb61"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/major_i.pcx",
+          "path": "baseq2/players/male/major_i.pcx",
+          "bytes": 1971,
+          "sha256": "1a687f5b7796ab893a379d1f27611a6c3996785fe7597e884f7357663f3f3157"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/nightops.pcx",
+          "path": "baseq2/players/male/nightops.pcx",
+          "bytes": 57938,
+          "sha256": "d8871e3ccb78892bca1dbe3abf2e6e3aa1b0c021c9f4ee8d0fbf04dcbad07c99"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/nightops_i.pcx",
+          "path": "baseq2/players/male/nightops_i.pcx",
+          "bytes": 1976,
+          "sha256": "8e0e5ad5855ede9ecf7133065192b65f9d58dcc51188393fb9e198f5310d09a6"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/pointman.pcx",
+          "path": "baseq2/players/male/pointman.pcx",
+          "bytes": 58619,
+          "sha256": "64e0fab69db2ba973d2c04e915b725ec797c4a0d89606b406fe5587a905ad7ca"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/pointman_i.pcx",
+          "path": "baseq2/players/male/pointman_i.pcx",
+          "bytes": 1956,
+          "sha256": "6c46d6cd704d25d180bed3e59176eee646fffe9e67bfc86830681dc9e22d61f3"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/psycho.pcx",
+          "path": "baseq2/players/male/psycho.pcx",
+          "bytes": 56607,
+          "sha256": "28167f289410d515d78d56af266a254289ddb81e961246c322c33ca365af4749"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/psycho_i.pcx",
+          "path": "baseq2/players/male/psycho_i.pcx",
+          "bytes": 1937,
+          "sha256": "abcd5ec1a6dd6052d69aeedfcfcc263b1b3df3568595161f19d633e0229269a9"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/rampage.pcx",
+          "path": "baseq2/players/male/rampage.pcx",
+          "bytes": 56685,
+          "sha256": "41c24764598912dfc69200497795af752ed5eefdd431587380f817154dc80c66"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/rampage_i.pcx",
+          "path": "baseq2/players/male/rampage_i.pcx",
+          "bytes": 1936,
+          "sha256": "b7039897fe52468b216826f0806048b729e94445494990994680dec577a45a13"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/razor.pcx",
+          "path": "baseq2/players/male/razor.pcx",
+          "bytes": 56767,
+          "sha256": "62be986f0e9aa2a9f16c19e507f07c4552c5f5f05d8593587c7cc90bac223329"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/razor_i.pcx",
+          "path": "baseq2/players/male/razor_i.pcx",
+          "bytes": 1924,
+          "sha256": "144d13aa4a8855aadee3b1a9adf704a4c959146417b9ea06f4b09a1c90cbfb89"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/recon.pcx",
+          "path": "baseq2/players/male/recon.pcx",
+          "bytes": 56672,
+          "sha256": "4b02b8e9cae2d1fca16266a1ad60885734b8f261079373bd1d8a73165b1eb3fe"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/recon_i.pcx",
+          "path": "baseq2/players/male/recon_i.pcx",
+          "bytes": 1936,
+          "sha256": "5f29ddee0c3425c8e7a959b7162d18f326f4514e53e36530d49b0e21b430c0ec"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/scout.pcx",
+          "path": "baseq2/players/male/scout.pcx",
+          "bytes": 57298,
+          "sha256": "28f3b27ad941c38447a38b7e48431298ed5afbfc2d01a9a29683f218b02f48a7"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/scout_i.pcx",
+          "path": "baseq2/players/male/scout_i.pcx",
+          "bytes": 1959,
+          "sha256": "3c9fa0fc770fa7509aeb3229cab0af6ec98df41959fd524e61a60fdedae43e7b"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/skin.pcx",
+          "path": "baseq2/players/male/skin.pcx",
+          "bytes": 64705,
+          "sha256": "e45e56bd37dc8bddb313200e568370b15b82225a31e355729e318d6780b450c4"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/sniper.pcx",
+          "path": "baseq2/players/male/sniper.pcx",
+          "bytes": 61661,
+          "sha256": "ce3d924ea2e2609a931b95d80a9a21272fcd57247f57f5b005b81b163a9ff09c"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/sniper_i.pcx",
+          "path": "baseq2/players/male/sniper_i.pcx",
+          "bytes": 2109,
+          "sha256": "aa505237bf15e3aabbd947894d8ae7926cc6e6e93196beec30b7105c5c972ebe"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/tris.md2",
+          "path": "baseq2/players/male/tris.md2",
+          "bytes": 278592,
+          "sha256": "0274ef54e1cf31ff39ab8a21e133ddf709f1b595e4008c5b9a5c234ed211dbf4"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/viper.pcx",
+          "path": "baseq2/players/male/viper.pcx",
+          "bytes": 56334,
+          "sha256": "b31427cc95fb1f899701e0c7e0b3588f28adeec55ff4811de7750191ee2ed9f8"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/viper_i.pcx",
+          "path": "baseq2/players/male/viper_i.pcx",
+          "bytes": 1925,
+          "sha256": "9f044c21fe9353823cb08fc0da6affd224c6b7ef1596935190a475a4b0fbb4ef"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/weapon.md2",
+          "path": "baseq2/players/male/weapon.md2",
+          "bytes": 38912,
+          "sha256": "b1d3c78722594d99d40d650914c4f9bfed27e34d210743b99576d299e4b700c7"
+        },
+        {
+          "member": "Q2demo/baseq2/players/male/weapon.pcx",
+          "path": "baseq2/players/male/weapon.pcx",
+          "bytes": 9089,
+          "sha256": "ce8278dff1343e5845f4d380341746c6dcf04916e9b52ab66d7059af1b65bed9"
+        }
+      ],
+      "launch": "baseq2/pak0.pak"
+    },
+    {
+      "id": "cave-story-en",
+      "title": "Cave Story (English)",
+      "system": "cavestory",
+      "cores": [
+        "nxengine"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Cave%20Story/Cave%20Story%20%28En%29.zip",
+      "sha256": "b8e1b4ed667a6b075811abc52e468ef3c534e7e24e2ef0bc44d8ff95999c83fd",
+      "bytes": 1156179,
+      "license": "Freeware (Studio Pixel / Aeon Genesis; see included Readme.txt). Doukutsu.exe is engine data only.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Cave%20Story/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Cave Story (en)/Config.dat",
+          "path": "Config.dat",
+          "bytes": 148,
+          "sha256": "fc96e30dc4c56125fb010ff174dc5838e8621c42987e974c8d456baa064cfb6e"
+        },
+        {
+          "member": "Cave Story (en)/data/Arms.pbm",
+          "path": "data/Arms.pbm",
+          "bytes": 32126,
+          "sha256": "205e275607749b946a304f3cc9aadd71870aaff43e1c7fd8b86fd2caac44e791"
+        },
+        {
+          "member": "Cave Story (en)/data/ArmsImage.pbm",
+          "path": "data/ArmsImage.pbm",
+          "bytes": 2174,
+          "sha256": "3b6860e0e0a77836937cccb3bfec1a687f3500170093f5687153f6169f4373de"
+        },
+        {
+          "member": "Cave Story (en)/data/ArmsItem.tsc",
+          "path": "data/ArmsItem.tsc",
+          "bytes": 9305,
+          "sha256": "c7f08831795c4dbcb5ca74c74897e0f6cbcdcb57d13a10e69002ea9c82ba0796"
+        },
+        {
+          "member": "Cave Story (en)/data/bk0.pbm",
+          "path": "data/bk0.pbm",
+          "bytes": 582,
+          "sha256": "a73dab13480d75b20cc6ff182246ba28913d176a37151ac38818d2c4436cc814"
+        },
+        {
+          "member": "Cave Story (en)/data/bkBlack.pbm",
+          "path": "data/bkBlack.pbm",
+          "bytes": 582,
+          "sha256": "bacc18a02df484d2785d94ea868eba1be5f3723eff359cb30655b19a7675e1ed"
+        },
+        {
+          "member": "Cave Story (en)/data/bkBlue.pbm",
+          "path": "data/bkBlue.pbm",
+          "bytes": 2174,
+          "sha256": "c14276cddcb2c264108ff08833b4b5ded8c60eb981fc368e09559a6fa1fb5c47"
+        },
+        {
+          "member": "Cave Story (en)/data/bkFall.pbm",
+          "path": "data/bkFall.pbm",
+          "bytes": 582,
+          "sha256": "efd190899416fbe1c21171dac8f630593ed4845a12b5619f678bee21bfc0326e"
+        },
+        {
+          "member": "Cave Story (en)/data/bkFog.pbm",
+          "path": "data/bkFog.pbm",
+          "bytes": 38526,
+          "sha256": "14217abad539683a9135c38744e2aef448f29d18974f5b2e4dec6939cddd0e2e"
+        },
+        {
+          "member": "Cave Story (en)/data/bkGard.pbm",
+          "path": "data/bkGard.pbm",
+          "bytes": 1662,
+          "sha256": "cb64e85806b9c806f2e749eca9ac0fbbf9ea60d7810a61242333fa23007a689e"
+        },
+        {
+          "member": "Cave Story (en)/data/bkGray.pbm",
+          "path": "data/bkGray.pbm",
+          "bytes": 2174,
+          "sha256": "dd91eed36856f57df431dcafb6b601a6c01273501f3ad08c0d4b9f927e7dbe2e"
+        },
+        {
+          "member": "Cave Story (en)/data/bkGreen.pbm",
+          "path": "data/bkGreen.pbm",
+          "bytes": 2174,
+          "sha256": "1d611be08d15d7a3410cc51ba5eea72edb915bb06995ed2d8a3acbe4caa5a9fe"
+        },
+        {
+          "member": "Cave Story (en)/data/bkMaze.pbm",
+          "path": "data/bkMaze.pbm",
+          "bytes": 2174,
+          "sha256": "d6d9a2b66d3dfca9d7c1f5e5fac98541aa88d8edd35c731738a12cab88501716"
+        },
+        {
+          "member": "Cave Story (en)/data/bkMoon.pbm",
+          "path": "data/bkMoon.pbm",
+          "bytes": 38526,
+          "sha256": "1d5e3e7959e7f87bab1af04aa6881873309cf984911e591016b2baeb2738ca27"
+        },
+        {
+          "member": "Cave Story (en)/data/bkRed.pbm",
+          "path": "data/bkRed.pbm",
+          "bytes": 638,
+          "sha256": "884ed41bec730f5a7f2b69af92dd5afb88ce6280b581ce58e749072fa02b6e3d"
+        },
+        {
+          "member": "Cave Story (en)/data/bkWater.pbm",
+          "path": "data/bkWater.pbm",
+          "bytes": 894,
+          "sha256": "45c8b02de19804d723446e6b697b4f25b0c402251284a6025790a9b381090ba7"
+        },
+        {
+          "member": "Cave Story (en)/data/Bullet.pbm",
+          "path": "data/Bullet.pbm",
+          "bytes": 28286,
+          "sha256": "f6854e74d8880a0bfb1cc26352308a685af25e8673c3cba43221764dd24f3543"
+        },
+        {
+          "member": "Cave Story (en)/data/Caret.pbm",
+          "path": "data/Caret.pbm",
+          "bytes": 38526,
+          "sha256": "86a87b6afe943400d98d83dde0d4fb1a7c1f9d1895f4a14edac0bfc6b7719d59"
+        },
+        {
+          "member": "Cave Story (en)/data/casts.pbm",
+          "path": "data/casts.pbm",
+          "bytes": 77886,
+          "sha256": "c279f1ff2fe1f3cf15e55cc24fd38eba31d1fbd5f042e04bc7e516f6b07b4f33"
+        },
+        {
+          "member": "Cave Story (en)/data/Credit.tsc",
+          "path": "data/Credit.tsc",
+          "bytes": 7571,
+          "sha256": "a59b7e75ec0a8dc6ddf7c4732696f0c99c5746074f1cbc40380f5fa09c8cf9d7"
+        },
+        {
+          "member": "Cave Story (en)/data/Face.pbm",
+          "path": "data/Face.pbm",
+          "bytes": 70206,
+          "sha256": "39e65aa651810326f444e46188eb7d2f267099011c5e95c7d130d68dc485f016"
+        },
+        {
+          "member": "Cave Story (en)/data/Fade.pbm",
+          "path": "data/Fade.pbm",
+          "bytes": 1094,
+          "sha256": "d452bb4ee1e792c4f68faebfdbd8a472cb580cf2ac5890af22ee9a4c17cb9782"
+        },
+        {
+          "member": "Cave Story (en)/data/Head.tsc",
+          "path": "data/Head.tsc",
+          "bytes": 1461,
+          "sha256": "df105de490b69d0c41802e7f13e214fb83408cba51cc21d8205ac4b20856c8af"
+        },
+        {
+          "member": "Cave Story (en)/data/ItemImage.pbm",
+          "path": "data/ItemImage.pbm",
+          "bytes": 16510,
+          "sha256": "7c7783331dc2739272f829999b0e579249b1c666fa79c060025c4d59cf2448b2"
+        },
+        {
+          "member": "Cave Story (en)/data/Loading.pbm",
+          "path": "data/Loading.pbm",
+          "bytes": 134,
+          "sha256": "d40c3902567a35077dc49fae1e6e62d7a1a61a20463b3b2df92f5ac2d74441b5"
+        },
+        {
+          "member": "Cave Story (en)/data/MyChar.pbm",
+          "path": "data/MyChar.pbm",
+          "bytes": 6526,
+          "sha256": "2d2d3197856bb0cfd04661a184285ffdd57fd81e9a23bae06cb5727582ebc37c"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/Npc0.pbm",
+          "path": "data/Npc/Npc0.pbm",
+          "bytes": 638,
+          "sha256": "d8a2a6d6d99357975055f31816b675a5b9e023f39511e2d6a21f74eed8c303cd"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcAlmo1.pbm",
+          "path": "data/Npc/NpcAlmo1.pbm",
+          "bytes": 38526,
+          "sha256": "8f97a244cf8d3f1c5c1cd235a58c8945b8d7bab1f3163e8bb9605639e38732c9"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcAlmo2.pbm",
+          "path": "data/Npc/NpcAlmo2.pbm",
+          "bytes": 38526,
+          "sha256": "9f2a9c015dfd5e3c5624ee1aa512e8aa17cd3a3a77cf8de027ba0e0f69748a44"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcBallos.pbm",
+          "path": "data/Npc/NpcBallos.pbm",
+          "bytes": 38526,
+          "sha256": "9e6dd15069418740ec153bf1ae4b416fad12eacc3b152d65fd236e0d38d082d8"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcBllg.pbm",
+          "path": "data/Npc/NpcBllg.pbm",
+          "bytes": 15486,
+          "sha256": "c78228ad02aa217df283ec27f7130ae7f939a4a2e667e5ce1c20ef7d60a079e8"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcCemet.pbm",
+          "path": "data/Npc/NpcCemet.pbm",
+          "bytes": 18046,
+          "sha256": "c89145efad7d560f88afe8f170bb20e1cd1f394d16212e108a42643906228c91"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcCent.pbm",
+          "path": "data/Npc/NpcCent.pbm",
+          "bytes": 30846,
+          "sha256": "3ba00f65e1a67674b096a5af11e5a6c53eda018f4779c6e33773894c45ab95d9"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcCurly.pbm",
+          "path": "data/Npc/NpcCurly.pbm",
+          "bytes": 10366,
+          "sha256": "3a9ea16bda9d37ce7bfb1d8060ba78740ba2b179ed81f438c6535cce55e8af77"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcDark.pbm",
+          "path": "data/Npc/NpcDark.pbm",
+          "bytes": 5246,
+          "sha256": "5a3b2f7d400e36db535a30ee7257a7c80a00b8837b0d6ec87b5366c9ac8a57cc"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcDr.pbm",
+          "path": "data/Npc/NpcDr.pbm",
+          "bytes": 38526,
+          "sha256": "bf97b39e1da6371d5a7ecdddb7c533b9ecf97c90fd67f0e7e8944693f0a6803e"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcEggs1.pbm",
+          "path": "data/Npc/NpcEggs1.pbm",
+          "bytes": 18046,
+          "sha256": "814f9c74407c5cdc9feec56efd6bb917bcb30c775d60c4e918499da87c287a7d"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcEggs2.pbm",
+          "path": "data/Npc/NpcEggs2.pbm",
+          "bytes": 20606,
+          "sha256": "9d20fa39802fa77d45f634b8ce3bca9f41b728817f159230e45c8131099c7a3d"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcFrog.pbm",
+          "path": "data/Npc/NpcFrog.pbm",
+          "bytes": 38526,
+          "sha256": "6041972b7811c987dc7d00a4c144af30ba85543b29fe4e385d0703405e54b977"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcGuest.pbm",
+          "path": "data/Npc/NpcGuest.pbm",
+          "bytes": 59966,
+          "sha256": "e8e154ffe216f2ebfacf2d3a51553d2bb90210e06b6c976f771e882ce52050c4"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcHell.pbm",
+          "path": "data/Npc/NpcHell.pbm",
+          "bytes": 25726,
+          "sha256": "2e5d17539d8972fd52ef2859e3d77e2e9408c4fc6e5c9133ae89b7ee1ae5f4be"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcHeri.pbm",
+          "path": "data/Npc/NpcHeri.pbm",
+          "bytes": 20606,
+          "sha256": "87ee664d80fe1f262b070ca7e3c6c9445c9aeb6397610d90e8ea5db38d972b59"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcIronH.pbm",
+          "path": "data/Npc/NpcIronH.pbm",
+          "bytes": 11646,
+          "sha256": "ef48f6177a34b7a356815bd247401e45a89d41ee7e1decc35609b55e18d14efd"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcIsland.pbm",
+          "path": "data/Npc/NpcIsland.pbm",
+          "bytes": 12926,
+          "sha256": "fdf13b26a9fc629b672349b5bd2863a6ee19cfdc13c4e655b9199dd2cde74533"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcKings.pbm",
+          "path": "data/Npc/NpcKings.pbm",
+          "bytes": 2430,
+          "sha256": "b9ddd142acf463f46d90cd46e4a2cbf926bbd6619bd052221005ba70ffb4e546"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcMaze.pbm",
+          "path": "data/Npc/NpcMaze.pbm",
+          "bytes": 30846,
+          "sha256": "4ff5f93ebcd2a0ecedd99d4d8f78f8d7964a9c20b4e90a700855b371a989d82b"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcMiza.pbm",
+          "path": "data/Npc/NpcMiza.pbm",
+          "bytes": 38526,
+          "sha256": "47a0ace2afac9e0ae2b86c51c11dad11b877411f1d18d103bb1ed9c253ac21a0"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcMoon.pbm",
+          "path": "data/Npc/NpcMoon.pbm",
+          "bytes": 20606,
+          "sha256": "ba53e5e5f115d1318896e451194a997308aa09cf97c863ebbe96298958825c6a"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcOmg.pbm",
+          "path": "data/Npc/NpcOmg.pbm",
+          "bytes": 19326,
+          "sha256": "ca50d67b3f114439af831c9ee60c6886faaf7551c47e96933f57ec98e130f0c8"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcPlant.pbm",
+          "path": "data/Npc/NpcPlant.pbm",
+          "bytes": 7806,
+          "sha256": "7c3e98612c640916507705e5f522e638da2c1edb3f435d2b711e1870beacf84b"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcPress.pbm",
+          "path": "data/Npc/NpcPress.pbm",
+          "bytes": 38526,
+          "sha256": "ceb315104797fb616f20ab392b5a79bddbbbff7e89a1a75f69922a7befa85ba0"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcPriest.pbm",
+          "path": "data/Npc/NpcPriest.pbm",
+          "bytes": 38526,
+          "sha256": "06c9a2d53e06b6ca29be8e3b9857ff0c86f4a3d6eadbd9403d2c61b68bc1ab4d"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcRavil.pbm",
+          "path": "data/Npc/NpcRavil.pbm",
+          "bytes": 27006,
+          "sha256": "72675f503c225fdc74001e3bcb785f24a3d088eb9ecc97005a9621a818b11aef"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcRed.pbm",
+          "path": "data/Npc/NpcRed.pbm",
+          "bytes": 23166,
+          "sha256": "a02e1e35f9ea369e0d9b70d2dfa04fec467422ccf3e8884eaf5394e018ac5b95"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcRegu.pbm",
+          "path": "data/Npc/NpcRegu.pbm",
+          "bytes": 77886,
+          "sha256": "a89ab0e586230644be7f1eb7b199b5959ea9e64ba8187da8a9cc7875b9acb426"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcSand.pbm",
+          "path": "data/Npc/NpcSand.pbm",
+          "bytes": 28286,
+          "sha256": "b85dfd2eb2cef6f9b44bc358f8bd15855093649f92ad0ea6f3b7f94a092351b2"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcStream.pbm",
+          "path": "data/Npc/NpcStream.pbm",
+          "bytes": 1150,
+          "sha256": "1b5c28fb48ae631dcac09a85473c7fa6e76609bca31b4c97498f60e3632f7ab9"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcSym.pbm",
+          "path": "data/Npc/NpcSym.pbm",
+          "bytes": 38526,
+          "sha256": "8d42320ad1a21f26fd2c519cea873ad722ba9237fa81baf439d652dae04de1c9"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcToro.pbm",
+          "path": "data/Npc/NpcToro.pbm",
+          "bytes": 23162,
+          "sha256": "3194afbce98e15e9379849bcb3794b847112aa701d6943263cc47774da191863"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcTwinD.pbm",
+          "path": "data/Npc/NpcTwinD.pbm",
+          "bytes": 23166,
+          "sha256": "156a8b12a09d1304fc122fd72275b4aa42c9310c213ec8b3596f8b54348e400b"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcWeed.pbm",
+          "path": "data/Npc/NpcWeed.pbm",
+          "bytes": 38526,
+          "sha256": "43318342da68204b70a4bb7a26c39d9544f6bc8ef5f2f26e9d4c9284991d29e2"
+        },
+        {
+          "member": "Cave Story (en)/data/Npc/NpcX.pbm",
+          "path": "data/Npc/NpcX.pbm",
+          "bytes": 38526,
+          "sha256": "cfdef076e6b5f7ff60022f534968ea18f235291eb211d2229327edf76985615b"
+        },
+        {
+          "member": "Cave Story (en)/data/npc.tbl",
+          "path": "data/npc.tbl",
+          "bytes": 8664,
+          "sha256": "75b38bb4ab57b50bfc6c3ba77fe670a2eb67301f425aefe96bb1ed87c2b9e2db"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/0.pxa",
+          "path": "data/Stage/0.pxa",
+          "bytes": 256,
+          "sha256": "2cd8fd7a99c3a67b877f6d55e15633f380696f678ffb4411fb998220468578fe"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/0.pxe",
+          "path": "data/Stage/0.pxe",
+          "bytes": 200,
+          "sha256": "8a33ef2220db51636053a23b60d3395ef9d018ca3bd7accfab453f7f32db9abe"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/0.pxm",
+          "path": "data/Stage/0.pxm",
+          "bytes": 428,
+          "sha256": "d356ad68f314d600ab4746ebd5a37d14e656d0ff87fbbba23b8142d5615c162b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/0.tsc",
+          "path": "data/Stage/0.tsc",
+          "bytes": 2768,
+          "sha256": "ebe2166688722ebf588a0e0abf4d3c61d32fe362641876504562dfdb4912acd3"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/555.pxe",
+          "path": "data/Stage/555.pxe",
+          "bytes": 8,
+          "sha256": "899a2e09a4e8b51216a5d9f8f23ec7f42e1907881be3c2ff67c8daaadb0e17e2"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Almond.pxa",
+          "path": "data/Stage/Almond.pxa",
+          "bytes": 256,
+          "sha256": "a8495bd0fa261d0cc2be76f72aef0ac0eefc84ddda4e4dc8ca8474c8ca3a7c6e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Almond.pxe",
+          "path": "data/Stage/Almond.pxe",
+          "bytes": 452,
+          "sha256": "e41d608ec89d46c84434960dbea4b0f2103fb5120f9274f1a55bcb709bb0ae9b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Almond.pxm",
+          "path": "data/Stage/Almond.pxm",
+          "bytes": 2408,
+          "sha256": "6c95fe73458e02f351e29d435142c8d77a7112d17d7ad1d01a465869782f8ddb"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Almond.tsc",
+          "path": "data/Stage/Almond.tsc",
+          "bytes": 6388,
+          "sha256": "3f13be92481309d015e21486bd35b5b874a603ff1165beedcef1171855de22ba"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo1.pxe",
+          "path": "data/Stage/Ballo1.pxe",
+          "bytes": 176,
+          "sha256": "906e868b66aeea8d55fa4707b5a88ae426d46abf3507b76ba71a500d3d609353"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo1.pxm",
+          "path": "data/Stage/Ballo1.pxm",
+          "bytes": 1128,
+          "sha256": "e016851155f3d402349ad8bf8660c34cffa3a889eee03b7b9ed2b2ccb1ed855b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo1.tsc",
+          "path": "data/Stage/Ballo1.tsc",
+          "bytes": 1570,
+          "sha256": "d43572e22aafa4fcddf01732b6c444ebde912fca9b8b52827f71546515b4e540"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo2.pxe",
+          "path": "data/Stage/Ballo2.pxe",
+          "bytes": 92,
+          "sha256": "49b3ef515019b4c091a2c59c692952533f3b51608e8568f60f3d288e8a5ea9c8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo2.pxm",
+          "path": "data/Stage/Ballo2.pxm",
+          "bytes": 1604,
+          "sha256": "7e724f34f605f5877355b54765fe7eb0cec3f2ca03ed9f85f3ebd07af3d46444"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ballo2.tsc",
+          "path": "data/Stage/Ballo2.tsc",
+          "bytes": 1706,
+          "sha256": "00752818e745ac69e3f94adcff49da75d980d9f236bb2d1ab5ad84212b1f3d1d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Barr.pxa",
+          "path": "data/Stage/Barr.pxa",
+          "bytes": 256,
+          "sha256": "657aa1614265a1eebbe630a3c5d25324dd02ce4cea00f4a4014c245e4dafabda"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Barr.pxe",
+          "path": "data/Stage/Barr.pxe",
+          "bytes": 164,
+          "sha256": "6ba030f69811993da78e749beae50b7a75fc0708ffd9df18e9032c10a373d45e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Barr.pxm",
+          "path": "data/Stage/Barr.pxm",
+          "bytes": 344,
+          "sha256": "8d467fbb355462604f7f1f0690c1cd7b736107e6862d7b8e57317a636653b5e1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Barr.tsc",
+          "path": "data/Stage/Barr.tsc",
+          "bytes": 3272,
+          "sha256": "7b8e3584beb5fe7f12089b75baec8ab8f342cc34d52d4396704d170cbf3ad96c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny1.pxe",
+          "path": "data/Stage/Blcny1.pxe",
+          "bytes": 536,
+          "sha256": "d0fd1e857c9c4525b4ca96350d0278bc41dbe91ec6f2710f682ece8822c97318"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny1.pxm",
+          "path": "data/Stage/Blcny1.pxm",
+          "bytes": 9608,
+          "sha256": "0a300b21538ee6e6b4933fff468f2e162ba2a527338097b56926ac8ffe7d9c28"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny1.tsc",
+          "path": "data/Stage/Blcny1.tsc",
+          "bytes": 1070,
+          "sha256": "a8e991f5562e7bc69f9640510c6a15b1cd92fa6fd6f9eb660851adee1f3d07f9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny2.pxe",
+          "path": "data/Stage/Blcny2.pxe",
+          "bytes": 344,
+          "sha256": "64e79cf4943c246603414f4c762450a357394adb4a369549c2fee4ee377dd830"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny2.pxm",
+          "path": "data/Stage/Blcny2.pxm",
+          "bytes": 9608,
+          "sha256": "15a15e91ba48d71022b17c979908d86ecfadb2d2a0e76517abef2d7ce9f7055e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Blcny2.tsc",
+          "path": "data/Stage/Blcny2.tsc",
+          "bytes": 2890,
+          "sha256": "17c868b8d9a2db07910afb800a189eece7e3f413608c935781cd99eeb6ace458"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cave.pxa",
+          "path": "data/Stage/Cave.pxa",
+          "bytes": 256,
+          "sha256": "6e3a378d384bc4f74a9d771874f495e11e6bff91844512279fd3277272d7b134"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cave.pxe",
+          "path": "data/Stage/Cave.pxe",
+          "bytes": 1064,
+          "sha256": "5dc5a46b4f462a46eea3e090b589c406ac9c575da0b195da8094f6029405bd1f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cave.pxm",
+          "path": "data/Stage/Cave.pxm",
+          "bytes": 2708,
+          "sha256": "d9a33bbb29319aaa7d661b15cf24c9f64582af001c73d84d560fcbb1c24683ef"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cave.tsc",
+          "path": "data/Stage/Cave.tsc",
+          "bytes": 788,
+          "sha256": "8f625ba4f19dde37822db244d6e39b0febc9aa2a3d27c79ec29bd6d816c54250"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cemet.pxe",
+          "path": "data/Stage/Cemet.pxe",
+          "bytes": 272,
+          "sha256": "cbfe1cb750dd55da2b964f1b758c111c58603bfb72cefe1e34a48cfa1a196f4b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cemet.pxm",
+          "path": "data/Stage/Cemet.pxm",
+          "bytes": 808,
+          "sha256": "dd5216bd68fc27322be58f18e91eb05a1f86f9753c11cadd42f581a6b15ff904"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cemet.tsc",
+          "path": "data/Stage/Cemet.tsc",
+          "bytes": 847,
+          "sha256": "794faaa06349cee0c24771c06697fddc86bced779f4613da2ce1f00fc471d024"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cent.pxa",
+          "path": "data/Stage/Cent.pxa",
+          "bytes": 256,
+          "sha256": "9f7d7c93fcfddf8b6ad76e8ce02f873476c2661fc3a777262676fa3dc2eb99a4"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cent.pxe",
+          "path": "data/Stage/Cent.pxe",
+          "bytes": 1748,
+          "sha256": "8a8c1688a0a8bb836d81e01ad7c594fe98aab1a63b0156ba139a425e862947bd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cent.pxm",
+          "path": "data/Stage/Cent.pxm",
+          "bytes": 14408,
+          "sha256": "499d3bbd481198cb9fbfa7157552422cea6c1091d3284819316f9a25631ef1ab"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cent.tsc",
+          "path": "data/Stage/Cent.tsc",
+          "bytes": 9748,
+          "sha256": "8318526c6e5367ea6d9e558ac5d49085164583355a8002bf69339a86bdc2be77"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CentW.pxe",
+          "path": "data/Stage/CentW.pxe",
+          "bytes": 152,
+          "sha256": "d8dce2f1384afe12c40aa46387d3c3175d0e7edec5d176224fa812c8e1d1d135"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CentW.pxm",
+          "path": "data/Stage/CentW.pxm",
+          "bytes": 344,
+          "sha256": "1b6849bbb8ef987adbe756ad53b224cf4e180fab3ba372f3017f594e7d112252"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CentW.tsc",
+          "path": "data/Stage/CentW.tsc",
+          "bytes": 967,
+          "sha256": "616ffac058b827e0e13de039c20fb303126637ffd50b63bf9dc92971bb62fbca"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Chako.pxe",
+          "path": "data/Stage/Chako.pxe",
+          "bytes": 116,
+          "sha256": "95e1d67fe6cf41df310750c97daeaa9480858e391ff0413c894889b6a1779715"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Chako.pxm",
+          "path": "data/Stage/Chako.pxm",
+          "bytes": 344,
+          "sha256": "f6b59b9cd52b19f8e9c8fec52c4d0d70c3823f1dc3a28829e2be4d8725cf10be"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Chako.tsc",
+          "path": "data/Stage/Chako.tsc",
+          "bytes": 1723,
+          "sha256": "25930d1f162d85541b8c86e7e13e043bf622612e256451a46cff52da7512ff2f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Clock.pxe",
+          "path": "data/Stage/Clock.pxe",
+          "bytes": 56,
+          "sha256": "218bd1e64eb1974bf2c50b7956b56ba3d548ea9ee31f9bd154aa8b6e00c2d4b7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Clock.pxm",
+          "path": "data/Stage/Clock.pxm",
+          "bytes": 344,
+          "sha256": "d82d938f4d460d80480ddbb15854092eb728fc580d6e544a51aa642181b5670f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Clock.tsc",
+          "path": "data/Stage/Clock.tsc",
+          "bytes": 595,
+          "sha256": "12089a0d31a04c30eadf561bee61291641f650a6fbffe46dd226eab6e3b77a0f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Comu.pxe",
+          "path": "data/Stage/Comu.pxe",
+          "bytes": 152,
+          "sha256": "a55a76a80ff86d26fc729357f4559bbd0a8824182794dca68f30d5989f144be7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Comu.pxm",
+          "path": "data/Stage/Comu.pxm",
+          "bytes": 344,
+          "sha256": "18af438bbf1cbb6cf2e8ff204ecdb4a2438194dcbe0d04cc8077619c6b6e504a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Comu.tsc",
+          "path": "data/Stage/Comu.tsc",
+          "bytes": 2052,
+          "sha256": "ff5cf9c5832f1d559d467398ac320459bd41ec201fa71632380406c0d60e5ef1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cook.pxm",
+          "path": "data/Stage/Cook.pxm",
+          "bytes": 344,
+          "sha256": "81728a7111d282be46315737e47fda5c49dd347452c7923a58eb1b27249157bd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu.pxe",
+          "path": "data/Stage/Cthu.pxe",
+          "bytes": 116,
+          "sha256": "065dd8c45836a93d376ee3121be3b13fb5994ca3259a5305031d3b32343a3942"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu.pxm",
+          "path": "data/Stage/Cthu.pxm",
+          "bytes": 344,
+          "sha256": "2940369c86c208fe080cddd5835875efcad2f42dd1f4910dd3370872be90121b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu.tsc",
+          "path": "data/Stage/Cthu.tsc",
+          "bytes": 579,
+          "sha256": "28a5ac1e3ca5655da98870d27e98d1c387cb5e2ca5b21b5eb515a89f9e32ea7e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu2.pxe",
+          "path": "data/Stage/Cthu2.pxe",
+          "bytes": 212,
+          "sha256": "300021578daebc29a0a7d0c27750a1d5efd75ada5eb4c89682197ca28cf23a86"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu2.pxm",
+          "path": "data/Stage/Cthu2.pxm",
+          "bytes": 344,
+          "sha256": "8ad026a9421f5e8739e24c26bdad38ad5d4011bbbf39380eb8aeb67e3b478706"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Cthu2.tsc",
+          "path": "data/Stage/Cthu2.tsc",
+          "bytes": 259,
+          "sha256": "a44661b782d67fcce3e2182103d841890982097b35a0dc541527c4620877fc45"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Curly.pxe",
+          "path": "data/Stage/Curly.pxe",
+          "bytes": 248,
+          "sha256": "97201f10d24b3e1b095547743e852e81ec465c03f478f426fc1f059dba3bb323"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Curly.pxm",
+          "path": "data/Stage/Curly.pxm",
+          "bytes": 344,
+          "sha256": "401778d59337d30cfdec9cc11c7b22ac3139912cee9770bf4fdaa8830388c9e5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Curly.tsc",
+          "path": "data/Stage/Curly.tsc",
+          "bytes": 4763,
+          "sha256": "af380d90c5d2c09a7a64e1c63abfef23d5cb7dacaeb6cd5decd33eff5d74c009"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CurlyS.pxe",
+          "path": "data/Stage/CurlyS.pxe",
+          "bytes": 116,
+          "sha256": "ab1f6dbbb06a790c1d62bd5fca6981f83330cd4161b6e58580662e04c7deddbd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CurlyS.pxm",
+          "path": "data/Stage/CurlyS.pxm",
+          "bytes": 344,
+          "sha256": "e615aeaffd06cc9d1e3c73e7bda7e792329abbd2d5f6735b8a0a76eda8392ae9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/CurlyS.tsc",
+          "path": "data/Stage/CurlyS.tsc",
+          "bytes": 616,
+          "sha256": "b6a6a3ad004394b872e66a11443bb7515657b35c9426e3dccd1bddbad2fff4a9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Dark.pxe",
+          "path": "data/Stage/Dark.pxe",
+          "bytes": 116,
+          "sha256": "bd0fef4dab58c6752274ceacfb091a55dd07c71d7d2ad963daf8b6189886aa2c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Dark.pxm",
+          "path": "data/Stage/Dark.pxm",
+          "bytes": 344,
+          "sha256": "85445b2b05895aeb261d1a90596bf07d15557be105ffe6fa0a84c7bd74708d34"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Dark.tsc",
+          "path": "data/Stage/Dark.tsc",
+          "bytes": 520,
+          "sha256": "d4d17aa5e20b37a6fd1c4284018b1967f80e3fe3259d9dbdcfb38112c455ab7c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Drain.pxe",
+          "path": "data/Stage/Drain.pxe",
+          "bytes": 188,
+          "sha256": "9f930701424d73df7c972d6f20b61d5743021c1e9c804645a2a8cd7a5efc62e0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Drain.pxm",
+          "path": "data/Stage/Drain.pxm",
+          "bytes": 344,
+          "sha256": "c1ad1f8556a648f231fbfee0ff1bced7059b33da5cbe872077dd057dd33e9d1c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Drain.tsc",
+          "path": "data/Stage/Drain.tsc",
+          "bytes": 1313,
+          "sha256": "38d281bcf4e0bd0c5b9cd073ef30e5cc32b6fb7bea1c76eaed65ac344dc5b4d1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd1.pxe",
+          "path": "data/Stage/EgEnd1.pxe",
+          "bytes": 104,
+          "sha256": "e6079265f750583fa7c7d1706cde21e19efe313c853b9acd5d0422bb6f9644fc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd1.pxm",
+          "path": "data/Stage/EgEnd1.pxm",
+          "bytes": 344,
+          "sha256": "f36f1279a65088f1f88a8f9cdd01d77cc4643b01ffda9ab81cefe9f97431f76b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd1.tsc",
+          "path": "data/Stage/EgEnd1.tsc",
+          "bytes": 226,
+          "sha256": "60c9e143f0c988549aa8379e21ee66dde661e6f9a6a022c5b358df01fe2ed3dd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd2.pxe",
+          "path": "data/Stage/EgEnd2.pxe",
+          "bytes": 104,
+          "sha256": "e6079265f750583fa7c7d1706cde21e19efe313c853b9acd5d0422bb6f9644fc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd2.pxm",
+          "path": "data/Stage/EgEnd2.pxm",
+          "bytes": 344,
+          "sha256": "f36f1279a65088f1f88a8f9cdd01d77cc4643b01ffda9ab81cefe9f97431f76b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EgEnd2.tsc",
+          "path": "data/Stage/EgEnd2.tsc",
+          "bytes": 226,
+          "sha256": "4a1560b87b0a1884b709a3c3e70943090c519b69131ffc27baf3bcdbfb65994e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg1.pxe",
+          "path": "data/Stage/Egg1.pxe",
+          "bytes": 44,
+          "sha256": "3d39233da0a5d0446bdd9f4dca347f91adc16f7d3df176bd870bf853043ccb6e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg1.pxm",
+          "path": "data/Stage/Egg1.pxm",
+          "bytes": 344,
+          "sha256": "40d9c116c64d7b275b675a18f7850da32089597f09e3c5a083023e044dbecfde"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg1.tsc",
+          "path": "data/Stage/Egg1.tsc",
+          "bytes": 458,
+          "sha256": "72b70682269e2bf5be888899be2eeaaa3c92d18b1294f73176e955863961921d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg6.pxe",
+          "path": "data/Stage/Egg6.pxe",
+          "bytes": 56,
+          "sha256": "99ae2928b5465867a5ca94ccc62900bc5e7ce1b99c4277e923251fa30a3d1eb5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg6.pxm",
+          "path": "data/Stage/Egg6.pxm",
+          "bytes": 344,
+          "sha256": "40d9c116c64d7b275b675a18f7850da32089597f09e3c5a083023e044dbecfde"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Egg6.tsc",
+          "path": "data/Stage/Egg6.tsc",
+          "bytes": 381,
+          "sha256": "0d73a545dc89901b6e35486767139aa8b539122530181ec7a77381a3a80daa67"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggIn.pxa",
+          "path": "data/Stage/EggIn.pxa",
+          "bytes": 256,
+          "sha256": "d2254f062f15511ead24e0b7a8585967ed3358c319dcd48bfb204be94bd57879"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR.pxe",
+          "path": "data/Stage/EggR.pxe",
+          "bytes": 392,
+          "sha256": "3c9728ca1371e7b9aab5c9551c5ecdb41cee67668da9cc4ac03e65d6fbfe5d93"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR.pxm",
+          "path": "data/Stage/EggR.pxm",
+          "bytes": 344,
+          "sha256": "46c26e901a2449747609ee9f48a85be62b7a41a1d25f92dedeeac9675fb2d491"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR.tsc",
+          "path": "data/Stage/EggR.tsc",
+          "bytes": 1767,
+          "sha256": "b69491f76fc9e89cc9a36e2693ce53bef2feacb806082ac5b5f16c4f322dce93"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR2.pxe",
+          "path": "data/Stage/EggR2.pxe",
+          "bytes": 200,
+          "sha256": "b0da961ed96d2ee62710bc39a26fefc6674ae375d8372efefb3a546673e2be19"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR2.pxm",
+          "path": "data/Stage/EggR2.pxm",
+          "bytes": 344,
+          "sha256": "32ec5a80f1687510d4170ef30e9a42a9092d75f46bf9702bfc5ce40a1f208e21"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggR2.tsc",
+          "path": "data/Stage/EggR2.tsc",
+          "bytes": 792,
+          "sha256": "ab121cf1fe51316dea45fb3fa18867c3cf38720b1fe4fd02c93b2243ff716156"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs.pxa",
+          "path": "data/Stage/Eggs.pxa",
+          "bytes": 256,
+          "sha256": "9decb4bd25bd82ce12a5489931c8c7298addf4de170b789b65fdc2bc900f1769"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs.pxe",
+          "path": "data/Stage/Eggs.pxe",
+          "bytes": 1280,
+          "sha256": "405af4b8dfe8bedb4b306b3e4515271718d89b84e77bad0b5d1f6dc5b0986342"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs.pxm",
+          "path": "data/Stage/Eggs.pxm",
+          "bytes": 4808,
+          "sha256": "beb024a655f5df28b0ee28b00f0067f57f5741ff69c543962622f7d1b8947f3a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs.tsc",
+          "path": "data/Stage/Eggs.tsc",
+          "bytes": 3040,
+          "sha256": "5880baadca17938332f5d6066fff41669f10625f49a21dad79fec95d3f8b34c9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs2.pxe",
+          "path": "data/Stage/Eggs2.pxe",
+          "bytes": 1232,
+          "sha256": "b21648fcc9ce3ee61370bb847d8bce54c117e48e20acf89817721dc598acc124"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs2.pxm",
+          "path": "data/Stage/Eggs2.pxm",
+          "bytes": 4808,
+          "sha256": "736e4967058d04fe35a4a2366aeee528e59a331b3fcb4bcdec05e29d211ccf93"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Eggs2.tsc",
+          "path": "data/Stage/Eggs2.tsc",
+          "bytes": 1341,
+          "sha256": "6ce3342d99406c0b7d1345386ed8ae85f95befad54ec827966d598b421d368c0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX.pxa",
+          "path": "data/Stage/EggX.pxa",
+          "bytes": 256,
+          "sha256": "dc9a8a0df4ef4e324bd69d05ec334d0ab1a189cc0a50575e474d74a9fd3ad825"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX.pxe",
+          "path": "data/Stage/EggX.pxe",
+          "bytes": 128,
+          "sha256": "5cfd0e0565682ac8749b50efacd8886d2329f1a4cee8634f57fbad8100f5089a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX.pxm",
+          "path": "data/Stage/EggX.pxm",
+          "bytes": 344,
+          "sha256": "1ad84e566c16760f0520e405df998752d9238666f3026917213252a7d1146def"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX.tsc",
+          "path": "data/Stage/EggX.tsc",
+          "bytes": 2500,
+          "sha256": "63967a6ff1cb12b5573079f0d8c0a2dcc7752852e891232134ec1e3445ed3483"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX2.pxe",
+          "path": "data/Stage/EggX2.pxe",
+          "bytes": 140,
+          "sha256": "2ccbd4a72965ba9e9c4e0d870377a0afa398a792c7fa14e12a4565a4a5e5df72"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX2.pxm",
+          "path": "data/Stage/EggX2.pxm",
+          "bytes": 344,
+          "sha256": "df190713aa0babf2c5fe278d02a5748d3b65b5b5413705c8ee9367302c90128e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/EggX2.tsc",
+          "path": "data/Stage/EggX2.tsc",
+          "bytes": 2722,
+          "sha256": "8fc5ccf49b3b85ea802573bfd0ee75bc5ce08d4c1c36d7f6666b33712b1f5aa8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Blcn.pxe",
+          "path": "data/Stage/e_Blcn.pxe",
+          "bytes": 20,
+          "sha256": "21e233741103d317d34cb39df0402545ebb772238196a99665773e1544333f93"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Blcn.pxm",
+          "path": "data/Stage/e_Blcn.pxm",
+          "bytes": 344,
+          "sha256": "b702957ae38030e65530cb9c599b945c0bad11cfa3203856f1787ad25db3e79a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Blcn.tsc",
+          "path": "data/Stage/e_Blcn.tsc",
+          "bytes": 272,
+          "sha256": "a9cb201e26a2763014130532e25564e9c7de9e9a8b1fd10317feec466cb0ade7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Ceme.pxe",
+          "path": "data/Stage/e_Ceme.pxe",
+          "bytes": 164,
+          "sha256": "53d98d417f0a0fa84aa9f4df0a5b56616cec08c2ec0d4b939dc58869df2d34ca"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Ceme.pxm",
+          "path": "data/Stage/e_Ceme.pxm",
+          "bytes": 344,
+          "sha256": "b409559282632f59ccb04ade1b727b37813900d0ee301d55a288a60c9a5e2e7f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Ceme.tsc",
+          "path": "data/Stage/e_Ceme.tsc",
+          "bytes": 233,
+          "sha256": "209a17363718f2e4f0b03d41406531750b541dc54d8c0b7778dd5e2a38add3aa"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Jenk.pxe",
+          "path": "data/Stage/e_Jenk.pxe",
+          "bytes": 116,
+          "sha256": "2b79b5436dcc55912fae6eeed50baa29e45dfa554fff4248835e47e05d9af71a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Jenk.pxm",
+          "path": "data/Stage/e_Jenk.pxm",
+          "bytes": 344,
+          "sha256": "7f79b94cfe01dd4148b5dcd58d6f3d59d29a64d81170743af0a39e17affdb2a1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Jenk.tsc",
+          "path": "data/Stage/e_Jenk.tsc",
+          "bytes": 388,
+          "sha256": "a2b91c78722d7d5985a8b6d5683a7302efe5c95d5ef230227b0de7edc34dc3ed"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Labo.pxe",
+          "path": "data/Stage/e_Labo.pxe",
+          "bytes": 116,
+          "sha256": "3dab92e282908335d560ee148ff530f06a987912b17d73528834e359642e0a33"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Labo.pxm",
+          "path": "data/Stage/e_Labo.pxm",
+          "bytes": 344,
+          "sha256": "107e5c6bd7ae185c1f1babff2430dd17ccb3ad23465f0fb868e9247024a6f118"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Labo.tsc",
+          "path": "data/Stage/e_Labo.tsc",
+          "bytes": 235,
+          "sha256": "2b3eed4ba4675dd03f538d027071955b1d634c28da9a85c841d394548cb512b0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Malc.pxe",
+          "path": "data/Stage/e_Malc.pxe",
+          "bytes": 92,
+          "sha256": "b883c70073ba89fcbce0212f884453f8d77e52eb14492c913d168ee4a48d02c4"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Malc.pxm",
+          "path": "data/Stage/e_Malc.pxm",
+          "bytes": 344,
+          "sha256": "5a78af3fe7e530d07e5a8339d37489f54c6ca76daadb826e343d185ffce4fb14"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Malc.tsc",
+          "path": "data/Stage/e_Malc.tsc",
+          "bytes": 377,
+          "sha256": "0072b8ecc772c64d94b4933c590b5da90aea40b6bbd7011791b0c20df156f9ff"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Maze.pxe",
+          "path": "data/Stage/e_Maze.pxe",
+          "bytes": 152,
+          "sha256": "ffbdcd60b690330d7c1a3995b65e93989254c74ef5190c6051ad69a11529cd2c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Maze.pxm",
+          "path": "data/Stage/e_Maze.pxm",
+          "bytes": 344,
+          "sha256": "4c6740a4ae416cfa8959e6e757ca10cd643ff3a2feebc17ac42a4e73ea0d8c25"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Maze.tsc",
+          "path": "data/Stage/e_Maze.tsc",
+          "bytes": 409,
+          "sha256": "5b12250a75cb0bb304edffd1457f199d141c5e6fe0cb5d77ccefb7fd3a16cefc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Sky.pxe",
+          "path": "data/Stage/e_Sky.pxe",
+          "bytes": 44,
+          "sha256": "4833d06cdeb3e1b35c8d741040e338cc83c93198a0c99a0b1c915fc2c36577d7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Sky.pxm",
+          "path": "data/Stage/e_Sky.pxm",
+          "bytes": 488,
+          "sha256": "fe7886ff99897838d82ebe2374bc78e37a522c16548cbbf8b632806a6b484bf7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/e_Sky.tsc",
+          "path": "data/Stage/e_Sky.tsc",
+          "bytes": 452,
+          "sha256": "64a612c97ba095d7798fb0825a189ade67b585035315f0b4391761d39d931fa3"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Fall.pxa",
+          "path": "data/Stage/Fall.pxa",
+          "bytes": 256,
+          "sha256": "5a777849c6b519f275a979776a0893db286e998d2b1d0a264d5065138deda86e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Fall.pxe",
+          "path": "data/Stage/Fall.pxe",
+          "bytes": 80,
+          "sha256": "1f65176cba36a686db004c3056641f70bd9d726f4900a1a5a4507b679537d979"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Fall.pxm",
+          "path": "data/Stage/Fall.pxm",
+          "bytes": 1208,
+          "sha256": "e87b00aae7ed4b063b4456d39663f040f8677718d4b03bdca24a927eb67dc754"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Fall.tsc",
+          "path": "data/Stage/Fall.tsc",
+          "bytes": 2703,
+          "sha256": "4e9e17aaa99a4709118821f684e723e077626c027542e846d8c58b277afd8bd1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Frog.pxe",
+          "path": "data/Stage/Frog.pxe",
+          "bytes": 152,
+          "sha256": "04bf7724c63d1bb3ee334a8aaed446f88e4dedd58d752cd5157fe9c7ac94eab0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Frog.pxm",
+          "path": "data/Stage/Frog.pxm",
+          "bytes": 428,
+          "sha256": "ebcab63fdcaa574d50f4d3b9a40b961eaad9f7fda5e716a1a45b829c88b10d6b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Frog.tsc",
+          "path": "data/Stage/Frog.tsc",
+          "bytes": 1525,
+          "sha256": "0026bddac92cea1fb38abbd877377f71a7142c30e93a238bc4d2fc3a8ec1aaa5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Gard.pxa",
+          "path": "data/Stage/Gard.pxa",
+          "bytes": 256,
+          "sha256": "860ce036c229349d55a59061db401abe8a07e01998fac36015e33d2e0d3cf2de"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Gard.pxe",
+          "path": "data/Stage/Gard.pxe",
+          "bytes": 200,
+          "sha256": "bcac81b5fc200f597ef28d4683a15f480d472ab716210c338d2cfc27e816e4e8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Gard.pxm",
+          "path": "data/Stage/Gard.pxm",
+          "bytes": 488,
+          "sha256": "933e1fb67f75b2aefcd178483b9d83ec96bd75fb468ff3e91fa13c3f57fbde9c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Gard.tsc",
+          "path": "data/Stage/Gard.tsc",
+          "bytes": 3611,
+          "sha256": "664338f3b4c4c85316a5135b55d622530791a53390904944b54e10b1e264ccbd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell.pxa",
+          "path": "data/Stage/Hell.pxa",
+          "bytes": 256,
+          "sha256": "24f4e647b77ce9ac836bdadb1670a01797be7338b46d1b72f8049af84cdf79b3"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell1.pxe",
+          "path": "data/Stage/Hell1.pxe",
+          "bytes": 644,
+          "sha256": "3d526bbf604bdfdeac81eff45e84394bec6c733cd5046070c653387a73bc2157"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell1.pxm",
+          "path": "data/Stage/Hell1.pxm",
+          "bytes": 2108,
+          "sha256": "4a049dfbba7d2d8224c43fa118dabe8b63df69aef164f0c8afd031a3ff1dfa76"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell1.tsc",
+          "path": "data/Stage/Hell1.tsc",
+          "bytes": 1394,
+          "sha256": "b354c2ca7a198ec0aa812f578eedf5b16ea89f86e9732ff402ef42eb51d14af9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell2.pxe",
+          "path": "data/Stage/Hell2.pxe",
+          "bytes": 536,
+          "sha256": "ece499656df9b68482ddf9c0c0d2863f3f54b5cbc9a108c77127ccb656ff7c78"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell2.pxm",
+          "path": "data/Stage/Hell2.pxm",
+          "bytes": 2568,
+          "sha256": "079c94ff7114f473b9bd354827fc0b6fc4ef072bde6e03c6734e0108219390b5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell2.tsc",
+          "path": "data/Stage/Hell2.tsc",
+          "bytes": 907,
+          "sha256": "486b69fd6bcab3720297c613ad889b19703a6324be1d3afc8b3d13e35b28d65b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell3.pxe",
+          "path": "data/Stage/Hell3.pxe",
+          "bytes": 1460,
+          "sha256": "137bb9514219040a3969cc0885e42eed3a5f5ee75600767abe8436878e9bd443"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell3.pxm",
+          "path": "data/Stage/Hell3.pxm",
+          "bytes": 2568,
+          "sha256": "49df5ad106205ffaf3cbc8c0fb1cdc3c032097de949938d1944cf2637536b756"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell3.tsc",
+          "path": "data/Stage/Hell3.tsc",
+          "bytes": 2643,
+          "sha256": "019da8dafc5b0807ae96b180a55f706c5642c4c49b23b90085a0c4eafabfa614"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell4.pxe",
+          "path": "data/Stage/Hell4.pxe",
+          "bytes": 92,
+          "sha256": "76b9456b65e3cb48fdba59127025efd8fc903feeee4b46e1783a662fa3d301a6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell4.pxm",
+          "path": "data/Stage/Hell4.pxm",
+          "bytes": 680,
+          "sha256": "e3ef337547350783113fecefd7ad6c7f2b4e77090159222568b521aff6074e7b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell4.tsc",
+          "path": "data/Stage/Hell4.tsc",
+          "bytes": 459,
+          "sha256": "5afa16e7012d05fd72ab42c76f457039345913881b348ad93fa8fff7c0b6bb8b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell42.pxe",
+          "path": "data/Stage/Hell42.pxe",
+          "bytes": 104,
+          "sha256": "c988ebbfb388ee6de54bd02d4593599089fe4f19b93abb96133b0913e7caae96"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell42.pxm",
+          "path": "data/Stage/Hell42.pxm",
+          "bytes": 680,
+          "sha256": "e3ef337547350783113fecefd7ad6c7f2b4e77090159222568b521aff6074e7b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Hell42.tsc",
+          "path": "data/Stage/Hell42.tsc",
+          "bytes": 1881,
+          "sha256": "0ba68e46b9e80f7add08a4026168c0b8695d789f0812c6dbe77f918ea4591988"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Island.pxe",
+          "path": "data/Stage/Island.pxe",
+          "bytes": 8,
+          "sha256": "899a2e09a4e8b51216a5d9f8f23ec7f42e1907881be3c2ff67c8daaadb0e17e2"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Island.pxm",
+          "path": "data/Stage/Island.pxm",
+          "bytes": 344,
+          "sha256": "da99ea1bffbc5bcef610ed02dc53f6ec9fa5609e8c7afbe60307e0dcf03479ef"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Island.tsc",
+          "path": "data/Stage/Island.tsc",
+          "bytes": 124,
+          "sha256": "ee598da900620b2ce75cbdef12f8cd5d0a18d779d629d856223c021e4e8d0851"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Itoh.pxe",
+          "path": "data/Stage/Itoh.pxe",
+          "bytes": 116,
+          "sha256": "0a74f9d647f77c7cf4c76dba408b28f261bf52d4262f5e2757e1da16b41131c5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Itoh.pxm",
+          "path": "data/Stage/Itoh.pxm",
+          "bytes": 344,
+          "sha256": "038544468f44fe359cb351d7dd35e4b7752a9aa571fbaaf8735ce6b948b3e7ca"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Itoh.tsc",
+          "path": "data/Stage/Itoh.tsc",
+          "bytes": 2014,
+          "sha256": "56f667434e098a3ca9cbd9e1ed6edd269c699a0883ff4d73180f9923d29190c0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail.pxa",
+          "path": "data/Stage/Jail.pxa",
+          "bytes": 256,
+          "sha256": "46fd1b5d346e1ae8336fc992ce454b044625c8d61d559e2ba8f87afeb56142ba"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail1.pxe",
+          "path": "data/Stage/Jail1.pxe",
+          "bytes": 152,
+          "sha256": "df39731cc557e58eafc4edcd6fb66e41015bc949f6bbab3e26070443da32274e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail1.pxm",
+          "path": "data/Stage/Jail1.pxm",
+          "bytes": 608,
+          "sha256": "0020a9b366174380b515b27daa26d35500ae7a36cdf3115f98492d72586c6bc6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail1.tsc",
+          "path": "data/Stage/Jail1.tsc",
+          "bytes": 1442,
+          "sha256": "d0d5f11ba569f12f53e39af64039d5df6c78df18a4bf02bcbf6234122679e72d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail2.pxe",
+          "path": "data/Stage/Jail2.pxe",
+          "bytes": 200,
+          "sha256": "1cbeaac0480860034e459634ec68de22341ef9745426a5fcceaba559479fa3dc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail2.pxm",
+          "path": "data/Stage/Jail2.pxm",
+          "bytes": 520,
+          "sha256": "c4932f1e3a4e04e96c880a0c53cf1584cd93018e4f09ca9ece27fe6dcd335639"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jail2.tsc",
+          "path": "data/Stage/Jail2.tsc",
+          "bytes": 1106,
+          "sha256": "8e07f4e4bd505cd8a99c4ce1e233a7d59d971b6271002577c1036c8f2fe7cdcd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka1.pxe",
+          "path": "data/Stage/Jenka1.pxe",
+          "bytes": 260,
+          "sha256": "0f817c2e500c6a1c6c7016cbd42d48479645cc7e7bb06dd7edbc8a5e433ea2e3"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka1.pxm",
+          "path": "data/Stage/Jenka1.pxm",
+          "bytes": 344,
+          "sha256": "e7a5d6b67e899f8c43b1fdde4034e59a43b1b4645922ad33ee6c2f76cab7467e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka1.tsc",
+          "path": "data/Stage/Jenka1.tsc",
+          "bytes": 5130,
+          "sha256": "da6974afa99dd945b6bfc833d74cc87e31720851678a3c60dcc3abb1b1c44c9f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka2.pxe",
+          "path": "data/Stage/Jenka2.pxe",
+          "bytes": 176,
+          "sha256": "3efd8c6807ca309bc08c2c25097034f486d3673dd4bc5aeeef76b5a9b7b9e10b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka2.pxm",
+          "path": "data/Stage/Jenka2.pxm",
+          "bytes": 344,
+          "sha256": "e7a5d6b67e899f8c43b1fdde4034e59a43b1b4645922ad33ee6c2f76cab7467e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Jenka2.tsc",
+          "path": "data/Stage/Jenka2.tsc",
+          "bytes": 1726,
+          "sha256": "5556ae4f4d6fe5b5cf78eb26f13539cda707f4b1f8f944559d53a116201c52b7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Kings.pxe",
+          "path": "data/Stage/Kings.pxe",
+          "bytes": 56,
+          "sha256": "59ad550b93888b403892a25d9af1d1aae868867009295035e1c8964d521e531f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Kings.pxm",
+          "path": "data/Stage/Kings.pxm",
+          "bytes": 344,
+          "sha256": "22d430b9ed2e4cfed1d2382b77a20160cf6bafbad09e772175cd5de8cfcf8cb7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Kings.tsc",
+          "path": "data/Stage/Kings.tsc",
+          "bytes": 359,
+          "sha256": "14fe57f6634dbdbb1d7cb6cc437d4c638b3c106de405eea3f8b7f8e0a7bd4ec7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Labo.pxa",
+          "path": "data/Stage/Labo.pxa",
+          "bytes": 256,
+          "sha256": "51e7cfbadca2279198a75253e83bd12a27c0842cb94f8ce9684ad14743bb39f8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Little.pxe",
+          "path": "data/Stage/Little.pxe",
+          "bytes": 116,
+          "sha256": "87961b913974d3fbced13b54195a00ae16c57c1b51fe1a87902ff3d7897ed66d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Little.pxm",
+          "path": "data/Stage/Little.pxm",
+          "bytes": 344,
+          "sha256": "abbe71902fb079082383e0737e363b7be2bb2a1e002071ddc1e105aa82dcf841"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Little.tsc",
+          "path": "data/Stage/Little.tsc",
+          "bytes": 1251,
+          "sha256": "ef93ebd72f254bdf8e23eaa505e6e3251e6e2f9dd8e219251b214b045a287c21"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Lounge.pxe",
+          "path": "data/Stage/Lounge.pxe",
+          "bytes": 200,
+          "sha256": "53b7a23ae1b7dbb689af344c7ddac6e2179a42fe3d08f3770515fc92ceedcfac"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Lounge.pxm",
+          "path": "data/Stage/Lounge.pxm",
+          "bytes": 488,
+          "sha256": "e6a14bcbf05a05ace7a97329b4d305da47f38ab3521ef9fc36f5c6d9a42e24b9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Lounge.tsc",
+          "path": "data/Stage/Lounge.tsc",
+          "bytes": 2053,
+          "sha256": "59a0c0a0478e1678e9c7337fd4080c980dc04994e811af81b2aa7985e199a0a2"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Malco.pxe",
+          "path": "data/Stage/Malco.pxe",
+          "bytes": 140,
+          "sha256": "5482fba6a9e3504aef7d4908d85155d297831759782e3638dfd0be8ab5f2263f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Malco.pxm",
+          "path": "data/Stage/Malco.pxm",
+          "bytes": 344,
+          "sha256": "d0fd998a4f2d99cb25c11613ecb9f893c4c743956a88489c6b8384dc727d7eba"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Malco.tsc",
+          "path": "data/Stage/Malco.tsc",
+          "bytes": 3896,
+          "sha256": "118e3884121eaa0c9647087d11d575dd7d462919e3e289294eb1fdf76555c3ac"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mapi.pxe",
+          "path": "data/Stage/Mapi.pxe",
+          "bytes": 140,
+          "sha256": "5e31a1fc6e619107263e6953a7e743f94cd443b09206186b559c8a7cffb0029b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mapi.pxm",
+          "path": "data/Stage/Mapi.pxm",
+          "bytes": 344,
+          "sha256": "34c8c5c70d6c87cd63512d948fb9527bc8a1f8944d074e12c8238af6ecf11651"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mapi.tsc",
+          "path": "data/Stage/Mapi.tsc",
+          "bytes": 1823,
+          "sha256": "f91672770268ccce9ba6b0647a8d29fe986ea26d38094b08e489e75d00d80b59"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Maze.pxa",
+          "path": "data/Stage/Maze.pxa",
+          "bytes": 256,
+          "sha256": "705629e6efb20ce7cb123d38510aece89e0a4fe7ac69ab988db38bf8ce2a7bc2"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeA.pxe",
+          "path": "data/Stage/MazeA.pxe",
+          "bytes": 212,
+          "sha256": "cd4dd81a086b8de30527fc862d6cd836782f4ef935b3b730872f8c4dc2611af6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeA.pxm",
+          "path": "data/Stage/MazeA.pxm",
+          "bytes": 520,
+          "sha256": "c6343d2a1d7001df59647bf78811c6e5436e1220fcbf153070fd7a4959444cdc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeA.tsc",
+          "path": "data/Stage/MazeA.tsc",
+          "bytes": 3131,
+          "sha256": "45d0b3cef045ce0c57c82fea4dfef94d6782e5136b86957800648f7cd668083d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeB.pxe",
+          "path": "data/Stage/MazeB.pxe",
+          "bytes": 200,
+          "sha256": "67fdf2f512d27ed2e50d9598f924647f1bc5a57736acdd129beebe34ec56bdca"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeB.pxm",
+          "path": "data/Stage/MazeB.pxm",
+          "bytes": 806,
+          "sha256": "e6254a5671ec697ef73291c1d1577c89f0617b6d9b7a1809ec8dfa0bacc03a13"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeB.tsc",
+          "path": "data/Stage/MazeB.tsc",
+          "bytes": 2268,
+          "sha256": "3fd0a74543be2a4f4a010365d0b8b8c079263d9c5caba0f6d05876700f038892"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeD.pxe",
+          "path": "data/Stage/MazeD.pxe",
+          "bytes": 80,
+          "sha256": "f20c2e0614992e05bc6db22375d1f0784ff92a8ffdb71f70f1128aa4a0781605"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeD.pxm",
+          "path": "data/Stage/MazeD.pxm",
+          "bytes": 344,
+          "sha256": "47b2e0cdfcbf9f06538537b5c94b6ab8862ff3c1e4f03971ccf552a2f31dffba"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeD.tsc",
+          "path": "data/Stage/MazeD.tsc",
+          "bytes": 592,
+          "sha256": "869063574b24c8d7f10bf489e5693093e45fac96a05db576769fe528f896997f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeH.pxe",
+          "path": "data/Stage/MazeH.pxe",
+          "bytes": 116,
+          "sha256": "4fd59da877e42c2268a38f445adb8a0c40c0d5154556b0ce78a8d479b31c806f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeH.pxm",
+          "path": "data/Stage/MazeH.pxm",
+          "bytes": 648,
+          "sha256": "e83d468f50a423b02eb5dcabd8d412bcd17d61096a7dbbe2b76d32506ff69a58"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeH.tsc",
+          "path": "data/Stage/MazeH.tsc",
+          "bytes": 320,
+          "sha256": "fd29170daa09c36d6451e6453b1ed78c9baaceb42c21c3fcb21155272754257a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeI.pxe",
+          "path": "data/Stage/MazeI.pxe",
+          "bytes": 464,
+          "sha256": "0a27e4a26266171c64e0236b1f2f0df01b00de8ec59b32356f1b31df4f39c220"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeI.pxm",
+          "path": "data/Stage/MazeI.pxm",
+          "bytes": 1758,
+          "sha256": "48dba945985c95d6a61691030612c179546549a80b793d54c0d269a1aa78468f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeI.tsc",
+          "path": "data/Stage/MazeI.tsc",
+          "bytes": 1507,
+          "sha256": "57c2a489e84d58a57636c12a1ab6282130f9486351ddb98b90c205dd5651eba9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeM.pxe",
+          "path": "data/Stage/MazeM.pxe",
+          "bytes": 1148,
+          "sha256": "c339d50ce5912d794352a97d9ee50351884673c1d8ef85615c0916ccfae84d83"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeM.pxm",
+          "path": "data/Stage/MazeM.pxm",
+          "bytes": 10728,
+          "sha256": "8c8ef30da0da49bb8e51a030e12c4ca4d8a64e9faa0177200296f0936cf21c81"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeM.tsc",
+          "path": "data/Stage/MazeM.tsc",
+          "bytes": 1121,
+          "sha256": "f0195252515858ee810e8ab0257888c76ece73d8e74900c7d5f53089b97e0e1d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeO.pxe",
+          "path": "data/Stage/MazeO.pxe",
+          "bytes": 188,
+          "sha256": "2efa74de7d1092b4292e080dd3c49c8d0264bd22a7ab3752ba66e4125e724d21"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeO.pxm",
+          "path": "data/Stage/MazeO.pxm",
+          "bytes": 344,
+          "sha256": "1be9df8082addf6b7787eaf551f82a014aed7cb08a815c095faa2876d1242bbd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeO.tsc",
+          "path": "data/Stage/MazeO.tsc",
+          "bytes": 3098,
+          "sha256": "648969b383ab1aeefe0ac2cefee6d41e51a1d4f58e3aa86c4f3d89a3510a7466"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeS.pxe",
+          "path": "data/Stage/MazeS.pxe",
+          "bytes": 224,
+          "sha256": "8bd41cfa88cc0689133dd9b764e5ceef39cbd98f96698f138fa7c97a22212c2b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeS.pxm",
+          "path": "data/Stage/MazeS.pxm",
+          "bytes": 449,
+          "sha256": "e4fade4ccc7c7337574897b86a0263b87b1d49b1df81ea64e4a871e4f7a462bf"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeS.tsc",
+          "path": "data/Stage/MazeS.tsc",
+          "bytes": 4354,
+          "sha256": "be76eefc69b62bae199354673cca4cfa376b0ebd521633547c26300dedcf9d69"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeW.pxe",
+          "path": "data/Stage/MazeW.pxe",
+          "bytes": 1016,
+          "sha256": "3a6631842bbc36db3fd01c1065cb07ab5e25101c5fd03150fe0c8404c4ca5da6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeW.pxm",
+          "path": "data/Stage/MazeW.pxm",
+          "bytes": 4008,
+          "sha256": "ff4e74bb477523d685ed43ded5e3b988e46a6473dccf3df8a0f6c65d6f7635ba"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MazeW.tsc",
+          "path": "data/Stage/MazeW.tsc",
+          "bytes": 1121,
+          "sha256": "da9c060f011365a995b355e37833477ce4bcbf5982dfdf1e36faa0ac9e97c6c9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MiBox.pxe",
+          "path": "data/Stage/MiBox.pxe",
+          "bytes": 68,
+          "sha256": "01ad4221b31302b71e5017bc6f9ad43d58079f0081b5eabe170924e61e48a23a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MiBox.pxm",
+          "path": "data/Stage/MiBox.pxm",
+          "bytes": 344,
+          "sha256": "91613f4a8885e6cf3e9fdf8d690c48c5be41422e04d4201c6cabf370c8e22d41"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/MiBox.tsc",
+          "path": "data/Stage/MiBox.tsc",
+          "bytes": 175,
+          "sha256": "aef63d8f131e309183865f28d6ff052c4441788924b2324f8a235e8d1ec67ea1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mimi.pxa",
+          "path": "data/Stage/Mimi.pxa",
+          "bytes": 256,
+          "sha256": "5da7a41f620f3c620e864c3513cc8d19f50547db78f58d223eccd99c5df091cf"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mimi.pxe",
+          "path": "data/Stage/Mimi.pxe",
+          "bytes": 476,
+          "sha256": "9294fbc0590712da669712766752567e305503eefad44feb7b9075faa02494ff"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mimi.pxm",
+          "path": "data/Stage/Mimi.pxm",
+          "bytes": 3608,
+          "sha256": "e370a35180c0ee94a1ab6980413ac1e5cfbfc81a2bb26c77af9b0439fd11755e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Mimi.tsc",
+          "path": "data/Stage/Mimi.tsc",
+          "bytes": 7106,
+          "sha256": "093fcd58d2f8d49b9958e79601d0158f2650d0f10d37f1b7e3fff84adb1eda90"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Momo.pxe",
+          "path": "data/Stage/Momo.pxe",
+          "bytes": 164,
+          "sha256": "f3dc0136bcce716d1e56d38a87cafd085f9b1451ea42210b8ba94be547708025"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Momo.pxm",
+          "path": "data/Stage/Momo.pxm",
+          "bytes": 344,
+          "sha256": "ab5de75a3260c40d496a88425ae16a9c29988f2862ebfd8aaef8276b791407ca"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Momo.tsc",
+          "path": "data/Stage/Momo.tsc",
+          "bytes": 4953,
+          "sha256": "59a81e84b10299b3bf5ee0abd8c470b05f38641a8a8c840bed9bdcee6e7321a8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/New.pxe",
+          "path": "data/Stage/New.pxe",
+          "bytes": 416,
+          "sha256": "04b0b3820410caa8a1ca3c5b7de6464c7633c1c51bc8a1de001376566a639c1f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Oside.pxa",
+          "path": "data/Stage/Oside.pxa",
+          "bytes": 256,
+          "sha256": "2bfc61360a564d54fa87294caa53034bc193efffcc7ceae129e34fe6f93fffe8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Oside.pxe",
+          "path": "data/Stage/Oside.pxe",
+          "bytes": 608,
+          "sha256": "6a9128ae2fae01e0e2e6eed690913f8734433d56b8fa22913c1065ae68302b76"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Oside.pxm",
+          "path": "data/Stage/Oside.pxm",
+          "bytes": 18008,
+          "sha256": "fdcdb5bbd24367fc2c7522c87294acea3a3f9a735f46b8a8a5207a62e37c4063"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Oside.tsc",
+          "path": "data/Stage/Oside.tsc",
+          "bytes": 1885,
+          "sha256": "cda8fea6e386a8f9552dc51cd1c6eb457df5e77c57363218036d2741f3ef4b32"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ostep.pxe",
+          "path": "data/Stage/Ostep.pxe",
+          "bytes": 116,
+          "sha256": "45540cfd8602ff934a7d3f0f23a24d135d9b47c752ac0c9a41fd32a5ab0fc88f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ostep.pxm",
+          "path": "data/Stage/Ostep.pxm",
+          "bytes": 968,
+          "sha256": "0653eb6e0ea256f427e890ca304b291a59f02e5d0ff5f2f68b6098d0f425a220"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ostep.tsc",
+          "path": "data/Stage/Ostep.tsc",
+          "bytes": 609,
+          "sha256": "de194bfd3b321d0f6700f70176a99b7255f308ec8202316c14947d99b45b8772"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens.pxa",
+          "path": "data/Stage/Pens.pxa",
+          "bytes": 256,
+          "sha256": "5b7513389e4c7e423d02896e466256ab4ab68382cec914a9af3025d0a22d4032"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens1.pxe",
+          "path": "data/Stage/Pens1.pxe",
+          "bytes": 416,
+          "sha256": "986d368d261f1e67f313e75e13118b5940f62b07734ca9727049807e78cc179a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens1.pxm",
+          "path": "data/Stage/Pens1.pxm",
+          "bytes": 344,
+          "sha256": "0647b9150036a28e0d75754503d6f9c46a0ddc8bd13bf3763a6e5819d676811e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens1.tsc",
+          "path": "data/Stage/Pens1.tsc",
+          "bytes": 8790,
+          "sha256": "c2aebc5aa6d75c88b75636797f82c228a7dbecc59cdde777bcf9c29b13e3ab7a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens2.pxe",
+          "path": "data/Stage/Pens2.pxe",
+          "bytes": 248,
+          "sha256": "605b37ad08044bdbe6b651f6ab941c84d94588a271e69bc022a88dc9fc0bbef6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens2.pxm",
+          "path": "data/Stage/Pens2.pxm",
+          "bytes": 344,
+          "sha256": "0647b9150036a28e0d75754503d6f9c46a0ddc8bd13bf3763a6e5819d676811e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pens2.tsc",
+          "path": "data/Stage/Pens2.tsc",
+          "bytes": 1764,
+          "sha256": "9ddd0c139d266cf185791dec3bfac543f5ab0ff592a9f0c5772c623f6b1de537"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pixel.pxe",
+          "path": "data/Stage/Pixel.pxe",
+          "bytes": 140,
+          "sha256": "5fc655359947d849cab61fb77b8e6b2143ffda4937ef35091748b0b23cbc7d09"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pixel.pxm",
+          "path": "data/Stage/Pixel.pxm",
+          "bytes": 344,
+          "sha256": "f23b0c6c4f4cbd1e77c60dbb0ca04c3124950d28380f60bcbc697da97f64152a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pixel.tsc",
+          "path": "data/Stage/Pixel.tsc",
+          "bytes": 2794,
+          "sha256": "4339f2435ee9f2a9f799bd8186733888a5c771414e6541b0ee7406efec3ee5d8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Plant.pxe",
+          "path": "data/Stage/Plant.pxe",
+          "bytes": 284,
+          "sha256": "6bb92dd64a0cf78c981b7c389660ba88493723f571ca2adfdac3020ca203984a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Plant.pxm",
+          "path": "data/Stage/Plant.pxm",
+          "bytes": 648,
+          "sha256": "272932f364869786c3ce1cd6b8d158667065c61ba3e08fa562ad8d914dab0dad"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Plant.tsc",
+          "path": "data/Stage/Plant.tsc",
+          "bytes": 1323,
+          "sha256": "2d6b1600e8a32164b8843ada2d2adddc8858cb0b1b2340a38e2607a59b376101"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pole.pxe",
+          "path": "data/Stage/Pole.pxe",
+          "bytes": 104,
+          "sha256": "6812a1556f4822cf7495e676d5b11936302406ca67d21f7f9bb07d47c23fa44f"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pole.pxm",
+          "path": "data/Stage/Pole.pxm",
+          "bytes": 344,
+          "sha256": "506ab3856805271902a065fadbc532754cf9574688b482213b09d728b4f0ecf1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pole.tsc",
+          "path": "data/Stage/Pole.tsc",
+          "bytes": 2540,
+          "sha256": "c7423daff407e861484722004dcd7345a43d7a3ae335a43bb8309b14218983cb"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pool.pxe",
+          "path": "data/Stage/Pool.pxe",
+          "bytes": 200,
+          "sha256": "fad56b82509d62084b0d0c780cdc2a55bd863b6549c9f52c7c886ff95b47ba6a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pool.pxm",
+          "path": "data/Stage/Pool.pxm",
+          "bytes": 808,
+          "sha256": "c7bb3cd025ff482abf778144fe70bdbbf3ee93aa0d7c7e3b43457dd2f2b9fb5e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Pool.tsc",
+          "path": "data/Stage/Pool.tsc",
+          "bytes": 1323,
+          "sha256": "02863014eac0d4499970c7b74619c19995ed718ac0fb9b41dbf793183454e201"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa1.pxe",
+          "path": "data/Stage/Prefa1.pxe",
+          "bytes": 56,
+          "sha256": "87073560e92e3ac9a678cdd447812544d6c0278aadaf3150d97978712450345b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa1.pxm",
+          "path": "data/Stage/Prefa1.pxm",
+          "bytes": 344,
+          "sha256": "6073d6f9fd11d0a3897c42627b954a403f0627d8206d4ce6b52275dbe92ea181"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa1.tsc",
+          "path": "data/Stage/Prefa1.tsc",
+          "bytes": 1005,
+          "sha256": "2b562fe935eeb6e4317166b50f6f66514e419ab2df5c52826c1220515f4de8d1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa2.pxe",
+          "path": "data/Stage/Prefa2.pxe",
+          "bytes": 80,
+          "sha256": "22bb541f7a92e577bb4c171f76e3ebb91465b8057a88c45bad93fdb1ddbf9859"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa2.pxm",
+          "path": "data/Stage/Prefa2.pxm",
+          "bytes": 344,
+          "sha256": "14990e3fc5ef6e22d948f7db1e9715b800f74fda5a05e45e56a7681081a0ad98"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prefa2.tsc",
+          "path": "data/Stage/Prefa2.tsc",
+          "bytes": 603,
+          "sha256": "4d5e869edc79528e3c76b984830323ea7035bd209d038bf3d0b3cc4b73b2e3f2"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso1.pxe",
+          "path": "data/Stage/Priso1.pxe",
+          "bytes": 1112,
+          "sha256": "f2710b5f2f1432b75b2aa8b85bdd72d4c8036cee64a48acf10a9dfa05402ee06"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso1.pxm",
+          "path": "data/Stage/Priso1.pxm",
+          "bytes": 6008,
+          "sha256": "175dce8661d074217cbe34d932fe4d2a11ec89bbab5861fabb3304fbb44565be"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso1.tsc",
+          "path": "data/Stage/Priso1.tsc",
+          "bytes": 417,
+          "sha256": "96334110306935fad4b22c6ca9935eb39355630ced33b807582ab62aec2ac8d7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso2.pxe",
+          "path": "data/Stage/Priso2.pxe",
+          "bytes": 1232,
+          "sha256": "328c7c371345d602be08d4ee4b955da3545b6e4c7c5ed09241c201014650379c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso2.pxm",
+          "path": "data/Stage/Priso2.pxm",
+          "bytes": 6008,
+          "sha256": "73e0b45798b79a1c0d727a4afed2a3326e6037a9f1a60b594c732f0ff02c81d7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Priso2.tsc",
+          "path": "data/Stage/Priso2.tsc",
+          "bytes": 945,
+          "sha256": "e7443ce80dd8d338a27922702cfa9458c8f7981daeb26dc1a6daf35d0bd62a5a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Prt0.pbm",
+          "path": "data/Stage/Prt0.pbm",
+          "bytes": 198,
+          "sha256": "07f7b2f36460cd6830abc477979fbb2abbe769dc3c618df345f27c59333b9f84"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtAlmond.pbm",
+          "path": "data/Stage/PrtAlmond.pbm",
+          "bytes": 12414,
+          "sha256": "a52203196eb5f1c4747fb9487ed20196791ed55edca3cfdc12e9c99b9052700b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtBarr.pbm",
+          "path": "data/Stage/PrtBarr.pbm",
+          "bytes": 11390,
+          "sha256": "91be663a27ab99f5e0a07cafbd79d1c38ed11cf0a3cf1ae39738c477c15c5b2b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtCave.pbm",
+          "path": "data/Stage/PrtCave.pbm",
+          "bytes": 10366,
+          "sha256": "a6afb91ad04f254addf69c0aafcedd8726eb371806e068686882e842154fbfeb"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtCent.pbm",
+          "path": "data/Stage/PrtCent.pbm",
+          "bytes": 16510,
+          "sha256": "761c3d571822107fb7c46c38640cf57a0ea347d1ac42fb009c8ebe23f8cd4203"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtEggIn.pbm",
+          "path": "data/Stage/PrtEggIn.pbm",
+          "bytes": 10366,
+          "sha256": "59ab0f07f74d9ba29df4e1e35b0e5a6aa24987b02bd9c23939992b6018451434"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtEggs.pbm",
+          "path": "data/Stage/PrtEggs.pbm",
+          "bytes": 30846,
+          "sha256": "81cb7cc2b7ae7dbef45e2fb7ab0b72cfa8ab45ba44e09021127bbb9fcb168b6b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtEggX.pbm",
+          "path": "data/Stage/PrtEggX.pbm",
+          "bytes": 30846,
+          "sha256": "0f05d42763a55a62d5743b422a715a3065eeef2eb8fa734da21ac935a7eb6dae"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtFall.pbm",
+          "path": "data/Stage/PrtFall.pbm",
+          "bytes": 16510,
+          "sha256": "2ee0759f307cb7c2b0a1fb77462fad412db91b3a0d3ffbb90cc7a35b379f05da"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtGard.pbm",
+          "path": "data/Stage/PrtGard.pbm",
+          "bytes": 12542,
+          "sha256": "5336167a46b56ddce883533206e8718418407e978bafeace7cbb52fe9fcbbb3d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtHell.pbm",
+          "path": "data/Stage/PrtHell.pbm",
+          "bytes": 30846,
+          "sha256": "fdf4ce2dd738db28b5580f0746b80c0889c11b260a4785532853705fe3644c8a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtJail.pbm",
+          "path": "data/Stage/PrtJail.pbm",
+          "bytes": 16510,
+          "sha256": "8b806d491257dff1c4e8ff46e01246e6867387cb9f9a68c8a2fcdf7b04f19f16"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtLabo.pbm",
+          "path": "data/Stage/PrtLabo.pbm",
+          "bytes": 4222,
+          "sha256": "54be9b950dbed1044be1c071a6a081e5dd9c381f41cc3cc861063c97d2459778"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtMaze.pbm",
+          "path": "data/Stage/PrtMaze.pbm",
+          "bytes": 20606,
+          "sha256": "8bf45ba7db3e5c94b8acf8061862ad6e8b074c4940e8a241dea0d3f0b8f5d4c5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtMimi.pbm",
+          "path": "data/Stage/PrtMimi.pbm",
+          "bytes": 20606,
+          "sha256": "347157e22d513e4c63d3704f33cef08a43baa4e4394f636bb1fa6e5d071d8dee"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtOside.pbm",
+          "path": "data/Stage/PrtOside.pbm",
+          "bytes": 8318,
+          "sha256": "3734018b91f3154002eef8b466b0705c2471f0db7aa6fde3ac4c6deefc6bab09"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtPens.pbm",
+          "path": "data/Stage/PrtPens.pbm",
+          "bytes": 8318,
+          "sha256": "c0149c300a44b464098fbbc3da5e17fc22e4aa4424ed3f63aeb17463269f5d36"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtRiver.pbm",
+          "path": "data/Stage/PrtRiver.pbm",
+          "bytes": 12414,
+          "sha256": "b0256b125e779ff6bb563d573cdae892f59a9b2fe51e3931f3abe07387ba7e03"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtSand.pbm",
+          "path": "data/Stage/PrtSand.pbm",
+          "bytes": 14462,
+          "sha256": "88455122351838c619bf72da4fef952a6ac40cebbe073987515511f87eebfb00"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtStore.pbm",
+          "path": "data/Stage/PrtStore.pbm",
+          "bytes": 14462,
+          "sha256": "7dab63edf2520aafbc768b1ca0372a18d5ac67fc481128d14927ce5bb08e2c6c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtWeed.pbm",
+          "path": "data/Stage/PrtWeed.pbm",
+          "bytes": 16510,
+          "sha256": "e841e962fe1f86d8d2ebaf65bfa2163b1628e5510520f283d7ac8b1c92ea49b8"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/PrtWhite.pbm",
+          "path": "data/Stage/PrtWhite.pbm",
+          "bytes": 30846,
+          "sha256": "9866834c7970db9776025e11daf04e2436fb801fe97951764985079c9cbfb7ce"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring1.pxe",
+          "path": "data/Stage/Ring1.pxe",
+          "bytes": 116,
+          "sha256": "74ad1e7272c3ac1506c65aa06b01e18232cff1bc72340bd91933511c6273adae"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring1.pxm",
+          "path": "data/Stage/Ring1.pxm",
+          "bytes": 648,
+          "sha256": "0963b9b8671a1fc3db20e6dc1a13d1364a19a5f49520095f14e3ecafc37056bd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring1.tsc",
+          "path": "data/Stage/Ring1.tsc",
+          "bytes": 2505,
+          "sha256": "79597c1a10c0234d1813e1b98f7852f9e6e197e23b76da72a88d0d4e09b0a88b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring2.pxe",
+          "path": "data/Stage/Ring2.pxe",
+          "bytes": 380,
+          "sha256": "f0af0ca14f70d48773eb8c5cea2bc3a3f4f814aed07deba37534e3f65b76e75a"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring2.pxm",
+          "path": "data/Stage/Ring2.pxm",
+          "bytes": 648,
+          "sha256": "de0ee4240a41109262ee2b40484767b7f5cfc080a50944655cd1af24621389c9"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring2.tsc",
+          "path": "data/Stage/Ring2.tsc",
+          "bytes": 4113,
+          "sha256": "6cb54ec3e43ec8a806e477c5f4a03cb0ea67f3e834e7ca5e4c39292360ff83d6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring3.pxe",
+          "path": "data/Stage/Ring3.pxe",
+          "bytes": 200,
+          "sha256": "bac547c8aca8beceeecd87e93663ca0f4916a3e947914d4c640e66122679dfa6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring3.pxm",
+          "path": "data/Stage/Ring3.pxm",
+          "bytes": 648,
+          "sha256": "b2f88f741cd3cfc33eb4a406e86f7b05b1ae96b201958f55916febca5ef006be"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Ring3.tsc",
+          "path": "data/Stage/Ring3.tsc",
+          "bytes": 3925,
+          "sha256": "b38ba22b4e28cc6ab7e5a7f359527559ebabe92835ac0fd7e5d16824e2070c6d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/River.pxa",
+          "path": "data/Stage/River.pxa",
+          "bytes": 256,
+          "sha256": "f81111e322dc9f5d510d0a491297a52548a2ac0ada2d74f7617d9307899852fd"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/River.pxe",
+          "path": "data/Stage/River.pxe",
+          "bytes": 1208,
+          "sha256": "993f784d8bbb4a33c81f596912374bcc658fe60ef40fcac5a000b10b11a9b771"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/River.pxm",
+          "path": "data/Stage/River.pxm",
+          "bytes": 7208,
+          "sha256": "75bfb15b036a841d77dea725d3242d0dcc54d428bb354cf26e6c68e61532257e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/River.tsc",
+          "path": "data/Stage/River.tsc",
+          "bytes": 719,
+          "sha256": "9d3c4e747f3902f04f21799f10e79c8984c706e02d24dfedac5f5e19f229b15b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Sand.pxa",
+          "path": "data/Stage/Sand.pxa",
+          "bytes": 256,
+          "sha256": "069a25acf855c97660ac8625fc36ba835d203ca0f68ec8ac82f6d79ee2ef9e97"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Sand.pxe",
+          "path": "data/Stage/Sand.pxe",
+          "bytes": 1952,
+          "sha256": "0d9a548e01f9e4385ab5a2195d7a94806bab56a4e0f8cc056b7e39708b7c68f0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Sand.pxm",
+          "path": "data/Stage/Sand.pxm",
+          "bytes": 12008,
+          "sha256": "6a3173ab058097169e93127617afb6c3ab3e05a56cf4897a6eb6bc6de65a1e16"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Sand.tsc",
+          "path": "data/Stage/Sand.tsc",
+          "bytes": 4029,
+          "sha256": "32e17792aa352e4e9b0da65acbd885393a56759a99394d402ee67b6584c614d5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/SandE.pxe",
+          "path": "data/Stage/SandE.pxe",
+          "bytes": 68,
+          "sha256": "cb2293242b008bcb92fd3e025debf0f3824fd5309ba9ba94b5b254b1a20ee150"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/SandE.pxm",
+          "path": "data/Stage/SandE.pxm",
+          "bytes": 1352,
+          "sha256": "1d14927963bcf167c40839d80b5d7b2ca5c723d0ac657b2052a171aeb3b209b7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/SandE.tsc",
+          "path": "data/Stage/SandE.tsc",
+          "bytes": 1187,
+          "sha256": "e66dd36c464f61b75ac5715e51363f28eede85585c71eff38cb365cc3336f1c6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Santa.pxe",
+          "path": "data/Stage/Santa.pxe",
+          "bytes": 140,
+          "sha256": "902f27a54099676fcce9b4a5e58cf99f6039c3fe98be6dbc2568f9c134216013"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Santa.pxm",
+          "path": "data/Stage/Santa.pxm",
+          "bytes": 344,
+          "sha256": "a6cfd25a0d0062e6e5c99a8e2a241064dfefde49c3d57bd4f0a4cafb52d36d22"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Santa.tsc",
+          "path": "data/Stage/Santa.tsc",
+          "bytes": 1634,
+          "sha256": "6cd78421911c7d0dc56989a4c637b0e2af451cc7033913507eb6c826676e52a5"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Shelt.pxa",
+          "path": "data/Stage/Shelt.pxa",
+          "bytes": 256,
+          "sha256": "0b5c388e4f81cbd47000efc7813b72faaabfbf48fe42d6fef3a6e94277be6164"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Shelt.pxe",
+          "path": "data/Stage/Shelt.pxe",
+          "bytes": 260,
+          "sha256": "a7344588297100760a042c405b380623e76aead0a2721c621141c2de057229ab"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Shelt.pxm",
+          "path": "data/Stage/Shelt.pxm",
+          "bytes": 344,
+          "sha256": "5d2c2f754053e24de290f60c10eca88ad984fc35ca8f1248f9c04afb81f0d72e"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Shelt.tsc",
+          "path": "data/Stage/Shelt.tsc",
+          "bytes": 5151,
+          "sha256": "297e6c597fbbc69d29dc36eb617edd575eda16149c2e74b2a30b4db12dc3191d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Start.pxe",
+          "path": "data/Stage/Start.pxe",
+          "bytes": 92,
+          "sha256": "cac2811235a4465e2cc3a32b7804dafb2fa80f5dcdd5c241a09f8d51c233f47b"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Start.pxm",
+          "path": "data/Stage/Start.pxm",
+          "bytes": 344,
+          "sha256": "e4e35b0ddd339a5c60b1cce2943316de9d1df730334793ba3a388d52d59cceff"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Start.tsc",
+          "path": "data/Stage/Start.tsc",
+          "bytes": 380,
+          "sha256": "a00ff3b9835f54d3e56f5cb9ebc75eaca25fad69712a788a1c082ea52c46628d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Statue.pxe",
+          "path": "data/Stage/Statue.pxe",
+          "bytes": 164,
+          "sha256": "cee7a12e23d24c9378f00fa8b25d8a68f3b29134cd97d68780a66f8279a74a4d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Statue.pxm",
+          "path": "data/Stage/Statue.pxm",
+          "bytes": 344,
+          "sha256": "49f1fc80b713f6ea7f53c57b4fe46a41ff98d1970476fe2e2ef40493f8ef424d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Statue.tsc",
+          "path": "data/Stage/Statue.tsc",
+          "bytes": 989,
+          "sha256": "49ccf1b0436085787557d22ec03e3728b0c76263be561689f9686847c411eda6"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Store.pxa",
+          "path": "data/Stage/Store.pxa",
+          "bytes": 256,
+          "sha256": "2b1b02917c7bced3b92bebdf357a5c7f62f4c8eca20e45bff74c6696618e521c"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Stream.pxe",
+          "path": "data/Stage/Stream.pxe",
+          "bytes": 380,
+          "sha256": "c8430282976e3a5892a47a5bd60b25aa2f4c4289770860c0711658688154f626"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Stream.pxm",
+          "path": "data/Stage/Stream.pxm",
+          "bytes": 1928,
+          "sha256": "cd4a59319eb62b965f181c670c4d33462534cd80230a781ed7aa673e7216b7b1"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Stream.tsc",
+          "path": "data/Stage/Stream.tsc",
+          "bytes": 690,
+          "sha256": "f99861dd45a02b57620ec531564a55ae6680d12334053b2d5cbdbb51bb4c3a94"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Weed.pxa",
+          "path": "data/Stage/Weed.pxa",
+          "bytes": 256,
+          "sha256": "a3fe4d481ffdabc5faac22fa5845e79e91a928859f144a0f01c0dee38d35c029"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Weed.pxe",
+          "path": "data/Stage/Weed.pxe",
+          "bytes": 2036,
+          "sha256": "9335dde9760ee745112e4055c76d602501dc46355625093e7c725bf2b9f0c604"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Weed.pxm",
+          "path": "data/Stage/Weed.pxm",
+          "bytes": 6448,
+          "sha256": "075e1dfa50ca7ce1dca95a62f7990f92604da80f559aceef663c002243493156"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/Weed.tsc",
+          "path": "data/Stage/Weed.tsc",
+          "bytes": 6550,
+          "sha256": "12fd0c80ba859e5bd9f727a946e556a27ee75340bdc750a44aa5bf374fbcde5d"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedB.pxe",
+          "path": "data/Stage/WeedB.pxe",
+          "bytes": 116,
+          "sha256": "a0bc060a87e16cde8c65c52faac27ba5e9076280f43ed97d8964e7234f8830df"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedB.pxm",
+          "path": "data/Stage/WeedB.pxm",
+          "bytes": 344,
+          "sha256": "519040087621fda6021c235d9f57db4d49958dc7bec7fe7845af524cd77147f7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedB.tsc",
+          "path": "data/Stage/WeedB.tsc",
+          "bytes": 639,
+          "sha256": "3c14e63d399db2636d130267376838f0112ec031fd70d6e1a65eff1b513e7c26"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedD.pxe",
+          "path": "data/Stage/WeedD.pxe",
+          "bytes": 68,
+          "sha256": "8431ebd6ee104bc4f860b30f594846b442a2187e00435026220b8190a448f1fc"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedD.pxm",
+          "path": "data/Stage/WeedD.pxm",
+          "bytes": 344,
+          "sha256": "763712282ff7635404ff04fb17dd31545151e2be99efc227b17e953a147388d0"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedD.tsc",
+          "path": "data/Stage/WeedD.tsc",
+          "bytes": 367,
+          "sha256": "05dd683d2c77ae8e5aa510865002e4e51565b19105a4026c35c188f7138274d7"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedS.pxe",
+          "path": "data/Stage/WeedS.pxe",
+          "bytes": 44,
+          "sha256": "2f670a5f2bd73703fa9c462ce97fd0efad90aeffd3b8ec761fb629d2fecb11ad"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedS.pxm",
+          "path": "data/Stage/WeedS.pxm",
+          "bytes": 344,
+          "sha256": "c185210063c2e605097eb6c484d198ae5bf33458d47f6464ca6121f4b7796a17"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/WeedS.tsc",
+          "path": "data/Stage/WeedS.tsc",
+          "bytes": 231,
+          "sha256": "951828b19c1776d12dd902702eefea99605457a1a8462173e0ce82558f1ff327"
+        },
+        {
+          "member": "Cave Story (en)/data/Stage/White.pxa",
+          "path": "data/Stage/White.pxa",
+          "bytes": 256,
+          "sha256": "5a62baed83fcddbcdb05fd7910368ce300e7077dbd01e1bb9c61b916bbb26a68"
+        },
+        {
+          "member": "Cave Story (en)/data/StageImage.pbm",
+          "path": "data/StageImage.pbm",
+          "bytes": 2174,
+          "sha256": "354fa1248db942e21a486c4a1e6bd18b3b0881fd1fe68708ff989ac4b13dadad"
+        },
+        {
+          "member": "Cave Story (en)/data/StageSelect.tsc",
+          "path": "data/StageSelect.tsc",
+          "bytes": 275,
+          "sha256": "4db55bda5698bde79697968861a9c1b2ba7682e1822d8a9e0fed45382a09024c"
+        },
+        {
+          "member": "Cave Story (en)/data/TextBox.pbm",
+          "path": "data/TextBox.pbm",
+          "bytes": 17982,
+          "sha256": "a2b2248a520e18308a3541d44430681be20877d36c9c4cc6866701115548fecc"
+        },
+        {
+          "member": "Cave Story (en)/data/Title.pbm",
+          "path": "data/Title.pbm",
+          "bytes": 7806,
+          "sha256": "81ece6bfb001b7df037f1d8e0bbba80961f3b61d7272c86e8cef376fe85b7565"
+        },
+        {
+          "member": "Cave Story (en)/Doukutsu.exe",
+          "path": "Doukutsu.exe",
+          "bytes": 1478656,
+          "sha256": "fa18379fe942ecb5fd69360ede81675ad6bb8b743bef2120305c4b439c732218"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Display.html",
+          "path": "Manual/Display.html",
+          "bytes": 801,
+          "sha256": "51705472386990ec2fb30fc2d30470a1df3aec80dca59a36f3c94bfe5773b2d6"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Ditch.html",
+          "path": "Manual/Ditch.html",
+          "bytes": 214,
+          "sha256": "1a0ba66c72d3d095db985b842fd966a18564d1c3d16abe078bd202ef87dc3652"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Ditch.png",
+          "path": "Manual/Ditch.png",
+          "bytes": 176,
+          "sha256": "95cfbff0b790b120499edf233193e8eb817ed886396e662b62eb84f56e95265c"
+        },
+        {
+          "member": "Cave Story (en)/Manual/DoukutsuL.html",
+          "path": "Manual/DoukutsuL.html",
+          "bytes": 956,
+          "sha256": "d3a2e6b20c8a45b3e159a1e8298e4c9be1fe74dd977012d3807d03d52b7d0f25"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Dummy.html",
+          "path": "Manual/Dummy.html",
+          "bytes": 257,
+          "sha256": "8d7ff7fa084e9f75caa39367e2f3b775a1256410fe5c5e3c7af73ec006766f72"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Enemy.png",
+          "path": "Manual/Enemy.png",
+          "bytes": 1122,
+          "sha256": "aa286fee8a8aa9da367ca8948cf890960ffa84afb4cda55f5bd0585471e1fee6"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Intro.html",
+          "path": "Manual/Intro.html",
+          "bytes": 781,
+          "sha256": "6de627d5e1e36624874b1e9dacc35f2bd34af9eb8069e93bdf987b3f42d04119"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Item.html",
+          "path": "Manual/Item.html",
+          "bytes": 1905,
+          "sha256": "42e229386dbb93e85ec9e14689c521b9bd9a1897f89153f507271a1ca3f9d55a"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemBox.png",
+          "path": "Manual/itemBox.png",
+          "bytes": 1106,
+          "sha256": "9d7e0404c5257689e88f04d6f6556efb88714545a844c05394665394c0bdbcd8"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemDisk.png",
+          "path": "Manual/itemDisk.png",
+          "bytes": 209,
+          "sha256": "3e7065e7156a63dc3df88cc28b930f387aac9936d72c0d532b073282d647863f"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemEnergy.png",
+          "path": "Manual/itemEnergy.png",
+          "bytes": 1038,
+          "sha256": "b83cdcd892eb83ff6821d60095c502da8749a2b695c0c5f2cd3dcee18ccf72cf"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemHeart.png",
+          "path": "Manual/itemHeart.png",
+          "bytes": 206,
+          "sha256": "988b989cf6e22249b6f9794d0b164de2c7ba40daf49c563925a38a81fc8c1705"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemMax.png",
+          "path": "Manual/itemMax.png",
+          "bytes": 1111,
+          "sha256": "f48dd535751380f2fdccbd5ae28f70af0f258cbf433d5eeb1b7958fa959e6f7d"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemMissile.png",
+          "path": "Manual/itemMissile.png",
+          "bytes": 215,
+          "sha256": "f4e2d730502974ef20f50b1f5e2e4eb2178e6ac1284d005425b1b643881bc5c8"
+        },
+        {
+          "member": "Cave Story (en)/Manual/itemServer.png",
+          "path": "Manual/itemServer.png",
+          "bytes": 1085,
+          "sha256": "c22fd9469209b05cfbdee367adfa5d9e9a99bbd347165cc4cab0e43b79ad82b6"
+        },
+        {
+          "member": "Cave Story (en)/Manual/KeyControl.html",
+          "path": "Manual/KeyControl.html",
+          "bytes": 1844,
+          "sha256": "d46c90bf36bb0f65c41f7dbc068f3d7ceac5966d6fc7fc4dc64d9b1e16024f24"
+        },
+        {
+          "member": "Cave Story (en)/Manual/mochiKey.png",
+          "path": "Manual/mochiKey.png",
+          "bytes": 955,
+          "sha256": "49caef4e1527cc8d17b07ba1897ea32d27be867fd70ce33c45a2124cee9b28d2"
+        },
+        {
+          "member": "Cave Story (en)/Manual/mochiMap.png",
+          "path": "Manual/mochiMap.png",
+          "bytes": 956,
+          "sha256": "7354e8970a8865d3209892d6fff286b88223bd168c7fdd00ad09b1ebfb6dc438"
+        },
+        {
+          "member": "Cave Story (en)/Manual/mochiRocket.png",
+          "path": "Manual/mochiRocket.png",
+          "bytes": 972,
+          "sha256": "99549b10d784d32dda57fe193dfb04bd08f750090b09b7de3665c8d8aa4679ef"
+        },
+        {
+          "member": "Cave Story (en)/Manual/MyChar.png",
+          "path": "Manual/MyChar.png",
+          "bytes": 1189,
+          "sha256": "8a9f523fc561b7a8c0a77311c1c94a84fc08906612776e76520334ad3c1294ce"
+        },
+        {
+          "member": "Cave Story (en)/Manual/naoku_curly.png",
+          "path": "Manual/naoku_curly.png",
+          "bytes": 10065,
+          "sha256": "35ddade3b88353097645e1d423fdad105d722664fa35aee7097ada2f4adc954c"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapAction.png",
+          "path": "Manual/snapAction.png",
+          "bytes": 17466,
+          "sha256": "04f184cf039d8890e0af589f4c191e1c36dc9c5121610da2125819d8da7067ea"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapDisplay.png",
+          "path": "Manual/snapDisplay.png",
+          "bytes": 11328,
+          "sha256": "f459a70f34ba96658c7efde402c7b3b2d66edce83e5dc123e4180ed7b2110c09"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapEscape.png",
+          "path": "Manual/snapEscape.png",
+          "bytes": 903,
+          "sha256": "73d6a280bb0e9aa76f591838e922332988369ffee8027d5365310a53c1c6f1ad"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapMochi.png",
+          "path": "Manual/snapMochi.png",
+          "bytes": 8293,
+          "sha256": "c47821747aab685da8fe2c9332a256a06a313f8b7d76c4d2bbe09c973aa58ac3"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapSave.png",
+          "path": "Manual/snapSave.png",
+          "bytes": 8736,
+          "sha256": "121af2b591e25d239ae59641b6a44879ea36808b61d8c589693929ca8e160bd9"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapTalk.png",
+          "path": "Manual/snapTalk.png",
+          "bytes": 9021,
+          "sha256": "f6a2e65e17102f95c5b81bdf43f20b90d566b11afd1a7da03dddd6107c8a2af0"
+        },
+        {
+          "member": "Cave Story (en)/Manual/snapTitle.png",
+          "path": "Manual/snapTitle.png",
+          "bytes": 2609,
+          "sha256": "ea504b4c68a443613257fc429ea78dcb5fb0376eff4a15264a0c6a1ee2abf341"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Status.png",
+          "path": "Manual/Status.png",
+          "bytes": 2382,
+          "sha256": "de43a4dc1a61ca19144353454ea8e79215567d76bf1bed5e33854e4f8d9767ca"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Thumbs.db",
+          "path": "Manual/Thumbs.db",
+          "bytes": 51712,
+          "sha256": "9166654d029758abcca30391e87bd1dbf294a085aaa22d4d6b49108d68c165fe"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Title.png",
+          "path": "Manual/Title.png",
+          "bytes": 414,
+          "sha256": "c7ff04a46bad103d28ca1b7b44f49804e333bed60faaf3d6cf0c01be51fb2d10"
+        },
+        {
+          "member": "Cave Story (en)/Manual/Troubleshooting.html",
+          "path": "Manual/Troubleshooting.html",
+          "bytes": 4484,
+          "sha256": "e5490c76b562212e0383453cd7dd3d5cd273fb2521bfdde35d0a0102152f3cd0"
+        },
+        {
+          "member": "Cave Story (en)/Manual.html",
+          "path": "Manual.html",
+          "bytes": 465,
+          "sha256": "011d833828659406d78b57b99e342139b361e592330c258f207939681daaa7e5"
+        },
+        {
+          "member": "Cave Story (en)/Readme.txt",
+          "path": "Readme.txt",
+          "bytes": 873,
+          "sha256": "e6cabb22f245389d7527ccd0e07e65ed84f933c884baad19300b06df5bc107e5"
+        }
+      ],
+      "launch": "Doukutsu.exe"
+    },
+    {
+      "id": "tomb-raider-demo",
+      "title": "Tomb Raider (Demo)",
+      "system": "tombraider",
+      "cores": [
+        "openlara"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Tomb%20Raider/Tomb%20Raider%20%28Demo%29.zip",
+      "sha256": "c305dee7f0b6ca71f80fd1d8d030a049569759b537a4d380a65cb9a938adca30",
+      "bytes": 4310331,
+      "license": "Demo edition from the official Libretro content downloader; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Tomb%20Raider/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Tomb Raider/LEVEL2.PSX",
+          "path": "DATA/LEVEL2.PSX",
+          "bytes": 1535734,
+          "sha256": "59b53ba9aa4a18c92a59eef8de799952d054a1c325cb0e708493cb294561e490"
+        },
+        {
+          "member": "Tomb Raider/05.ogg",
+          "path": "05.ogg",
+          "bytes": 1441501,
+          "sha256": "780113168753deadc4886a60a67888cd51d1fa2cde2d326f2b8eea2ee50b1199"
+        },
+        {
+          "member": "Tomb Raider/008.ogg",
+          "path": "008.ogg",
+          "bytes": 1806948,
+          "sha256": "1cde0ef886b921b7766b41651abbe822dfc484ce24ee755221d486cd072e98f6"
+        },
+        {
+          "member": "Tomb Raider/CUT1.PHD",
+          "path": "DATA/CUT1.PHD",
+          "bytes": 599840,
+          "sha256": "4d1f7e1a1b0577fbbcec711d4bd4dfce358178459382ba023278eb17f47816de"
+        }
+      ],
+      "launch": "DATA/LEVEL2.PSX"
+    },
+    {
+      "id": "mystery-house",
+      "title": "Mystery House",
+      "system": "scummvm",
+      "cores": [
+        "scummvm"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/ScummVM/Hi-Res%20Adventure%201%20-%20Mystery%20House.zip",
+      "sha256": "577ded60045b91113338b49aae6a46dea2c15e8789bde643544ef14825a76651",
+      "bytes": 59394,
+      "license": "Public-domain release according to the included README.txt.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/ScummVM/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Hi-Res Adventure 1 - Mystery House/Hi-Res Adventure 1 - Mystery House.scummvm",
+          "path": "Hi-Res Adventure 1 - Mystery House.scummvm",
+          "bytes": 7,
+          "sha256": "99d653c071b896fb36bfa974202997cef5d5791855d48db259bf96d8bc23421d"
+        },
+        {
+          "member": "Hi-Res Adventure 1 - Mystery House/MYSTHOUS.DSK",
+          "path": "MYSTHOUS.DSK",
+          "bytes": 143360,
+          "sha256": "5e94463cf131fd16db831dc360adcb02aaada491e8d8325d2b447051b1ea4771"
+        },
+        {
+          "member": "Hi-Res Adventure 1 - Mystery House/README.txt",
+          "path": "README.txt",
+          "bytes": 1745,
+          "sha256": "fecc588197dbe870c8dd4c9e84385cc1a846d5c1f7126e82b361823a71cd3f0d"
+        }
+      ],
+      "launch": "Hi-Res Adventure 1 - Mystery House.scummvm"
+    },
+    {
+      "id": "ecwolf-data",
+      "title": "ECWolf engine data",
+      "system": "wolf3d",
+      "cores": [
+        "ecwolf"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/ECWolf.zip",
+      "sha256": "a3b5885418f6996868313539fdb9fccbb19afb1e8dbbda502136cf28fdf651d7",
+      "bytes": 173151,
+      "license": "Libretro core system resource (upstream archive)",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "ecwolf.pk3",
+          "path": "ecwolf.pk3",
+          "bytes": 188448,
+          "sha256": "f3c85c3799bec9c8424bd889a1731584984a12a10a2e6b8816cd7f2c1f00415d"
+        }
+      ]
+    },
+    {
+      "id": "wolfenstein-shareware",
+      "title": "Wolfenstein 3D (Shareware)",
+      "system": "wolf3d",
+      "cores": [
+        "ecwolf"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/Wolfenstein%203D%20v1.4%20%28Shareware%29.zip",
+      "sha256": "ff3a9389adae12aae7571a1752ebdcf1d12c9a586e084887f571bb0e36a522c5",
+      "bytes": 681945,
+      "license": "Shareware; see included VENDOR.DOC and READ1ST.TXT.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/AUDIOHED.WL1",
+          "path": "AUDIOHED.WL1",
+          "bytes": 1156,
+          "sha256": "39351624ae6f8eef4b873e060c1a6f3e5ee7e81c4939c485275a89b145336338"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/AUDIOT.WL1",
+          "path": "AUDIOT.WL1",
+          "bytes": 132613,
+          "sha256": "1e2c9ae30398a14c61a4ddd39aabaa0dbcc984cc4924a3e51df75574c259cfb9"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/GAMEMAPS.WL1",
+          "path": "GAMEMAPS.WL1",
+          "bytes": 27425,
+          "sha256": "a6a6654b342f2c027bcb22bfce0a41f9fc0063b775e9e4da0c771970e53e11aa"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/MAPHEAD.WL1",
+          "path": "MAPHEAD.WL1",
+          "bytes": 402,
+          "sha256": "3458f661c9b875bca99ea22a7267771fad8f2a33c699ea732cf7c3322909bf8c"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/ORDER.FRM",
+          "path": "ORDER.FRM",
+          "bytes": 2564,
+          "sha256": "f9a6c53c8d2d9dee1f4a97372af6b1ccb8dc966018e597cf85cc769e59230e48"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/READ1ST.TXT",
+          "path": "READ1ST.TXT",
+          "bytes": 6090,
+          "sha256": "96ef9dcedf0f8c0de471012658085a797bcc2f060d9880b292bfdd77ce0a075d"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/VENDOR.DOC",
+          "path": "VENDOR.DOC",
+          "bytes": 1221,
+          "sha256": "b03a01d8d436aa301cabefee213de011275d07646fe3d3c11b88d2b18ca38351"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/VGADICT.WL1",
+          "path": "VGADICT.WL1",
+          "bytes": 1024,
+          "sha256": "59878fec65f033b00dbb1240317d1793f5858213dc8013b4d68f9ac8b45b0c80"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/VGAGRAPH.WL1",
+          "path": "VGAGRAPH.WL1",
+          "bytes": 326568,
+          "sha256": "d5176f843c53415132db199c19f38591eaf3cedd35a4f7eb2698c1865d83030d"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/VGAHEAD.WL1",
+          "path": "VGAHEAD.WL1",
+          "bytes": 471,
+          "sha256": "f4cc800dc8444373092d4eaa5d6ab59d63d23a510a9d38b73ca9b3dbb700d18b"
+        },
+        {
+          "member": "Wolfenstein 3D v1.4 (Shareware)/VSWAP.WL1",
+          "path": "VSWAP.WL1",
+          "bytes": 742912,
+          "sha256": "698f217257e2cbb951a4d110ba09140291f38d0121b3784d1d6be59c03a6b47b"
+        }
+      ],
+      "launch": "GAMEMAPS.WL1",
+      "dependencies": [
+        "ecwolf-data"
+      ]
+    },
+    {
+      "id": "spear-of-destiny-shareware",
+      "title": "Spear of Destiny (Shareware)",
+      "system": "wolf3d",
+      "cores": [
+        "ecwolf"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/Spear%20of%20Destiny%20%28Shareware%29.zip",
+      "sha256": "1f98a6673c836636a0bdc0ca5129ef8ddf9f1e935273c5e1b48fba5607afc8c1",
+      "bytes": 661387,
+      "license": "Shareware edition from the official Libretro content downloader; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Wolfenstein%203D/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Spear of Dentiny (Shareware)/AUDIOHED.SDM",
+          "path": "AUDIOHED.SDM",
+          "bytes": 1072,
+          "sha256": "47f3236be1544f51d1dd993a168eeaa22da672fdfa30fb6a57947167afec7d25"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/AUDIOT.SDM",
+          "path": "AUDIOT.SDM",
+          "bytes": 93412,
+          "sha256": "410cfca99bd4b17a229031134c5436fce2daeeed3708fc2d13aad3dc05d26d36"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/CONFIG.SDM",
+          "path": "CONFIG.SDM",
+          "bytes": 522,
+          "sha256": "df5658a3a971d237063062a9c61ad0f60df9c93f769200e994a35cab4cc21d03"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/GAMEMAPS.SDM",
+          "path": "GAMEMAPS.SDM",
+          "bytes": 5534,
+          "sha256": "93d6ae6ce7c9b9cbadee12003877f206432a197702dd63ef0fa8e27dafed2d77"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/MAPHEAD.SDM",
+          "path": "MAPHEAD.SDM",
+          "bytes": 402,
+          "sha256": "4df9b8f9999a7542ba1172ba91c153e42b345bd4fe3466f659c5613451d2ec87"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/SOD.DOC",
+          "path": "SOD.DOC",
+          "bytes": 6852,
+          "sha256": "bee5e8c7f81129fa4303d74279d77f67d1d328d5699aab767f60b1fb57900ce1"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/VGADICT.SDM",
+          "path": "VGADICT.SDM",
+          "bytes": 1024,
+          "sha256": "a80aa6ad4052114209db3961c81864a692172d9d86db4af1901e4b5178aa8ef3"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/VGAGRAPH.SDM",
+          "path": "VGAGRAPH.SDM",
+          "bytes": 305891,
+          "sha256": "718d69c4ff992b37bd1647cf7c16111023e69674a06e999d12847d0536ec434b"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/VGAHEAD.SDM",
+          "path": "VGAHEAD.SDM",
+          "bytes": 402,
+          "sha256": "776252326c47d82356d170ee7f03b8e96edbbc059fdd8167f21a21d2e8aa5148"
+        },
+        {
+          "member": "Spear of Dentiny (Shareware)/VSWAP.SDM",
+          "path": "VSWAP.SDM",
+          "bytes": 730624,
+          "sha256": "2312bcadc05bbcbfce24514ab3000a15a2979fa62db9075271b762823588074e"
+        }
+      ],
+      "launch": "GAMEMAPS.SDM",
+      "dependencies": [
+        "ecwolf-data"
+      ]
+    },
+    {
+      "id": "xrick-data",
+      "title": "Rick Dangerous (XRick data)",
+      "system": "rickdangerous",
+      "cores": [
+        "xrick"
+      ],
+      "kind": "playable",
+      "url": "https://buildbot.libretro.com/assets/cores/Rick%20Dangerous/Rick%20Dangerous.zip",
+      "sha256": "9b65fd91a6a9cf06d67ce17999484c3e8d12c2d45ca5eb48923370baee150dd3",
+      "bytes": 1456733,
+      "license": "Official Libretro XRick data archive; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/cores/Rick%20Dangerous/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "Rick Dangerous/data.zip",
+          "path": "data.zip",
+          "bytes": 1457440,
+          "sha256": "2a86458696e83eb924fc6c6fda3ca5d320ca90885bd6c2f32d121757ade389bb"
+        }
+      ],
+      "launch": "data.zip"
+    },
+    {
+      "id": "ppsspp-system",
+      "title": "PPSSPP system assets",
+      "system": "psp",
+      "cores": [
+        "ppsspp"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/PPSSPP.zip",
+      "sha256": "d810b1020a2772787e764dedaccbb7d77ec71a03b4ed2cf733dbb3f0c8e88a15",
+      "bytes": 10022001,
+      "license": "Upstream system resources; see included PPSSPP/LICENSE.TXT and component notices.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "PPSSPP/Inconsolata-Regular.ttf",
+          "path": "PPSSPP/Inconsolata-Regular.ttf",
+          "bytes": 101748,
+          "sha256": "e0267abf9d734e2b9f766f8cb7a496b552c57cdfeacfa0efdc5bfd21940ae145"
+        },
+        {
+          "member": "PPSSPP/LICENSE.TXT",
+          "path": "PPSSPP/LICENSE.TXT",
+          "bytes": 19740,
+          "sha256": "ff265754cbb2e0d3b674f90a79ef5bbaa1f7f1075aec9f5e241524520e5049fa"
+        },
+        {
+          "member": "PPSSPP/Roboto_Condensed-Bold.ttf",
+          "path": "PPSSPP/Roboto_Condensed-Bold.ttf",
+          "bytes": 146580,
+          "sha256": "da69d6f3193e279c892451c17f7e4926aecd4aeaf7300171ddb44c70551260ca"
+        },
+        {
+          "member": "PPSSPP/Roboto_Condensed-Italic.ttf",
+          "path": "PPSSPP/Roboto_Condensed-Italic.ttf",
+          "bytes": 152248,
+          "sha256": "9fe1c2390bbce960ebba517eec37659fdd1c7a59dd256da6274b5b4d88509575"
+        },
+        {
+          "member": "PPSSPP/Roboto_Condensed-Light.ttf",
+          "path": "PPSSPP/Roboto_Condensed-Light.ttf",
+          "bytes": 145952,
+          "sha256": "3f1a3f85852fafc3a198904f6efc1fce5ae1013775ac40da35bd52ec82d38e41"
+        },
+        {
+          "member": "PPSSPP/Roboto_Condensed-Regular.ttf",
+          "path": "PPSSPP/Roboto_Condensed-Regular.ttf",
+          "bytes": 145908,
+          "sha256": "d8e6f7c5a1356d41dd82b0c00219febd21c791cc5cd1ecf8a0323cbeafe6496c"
+        },
+        {
+          "member": "PPSSPP/Roboto_SemiCondensed-Bold.ttf",
+          "path": "PPSSPP/Roboto_SemiCondensed-Bold.ttf",
+          "bytes": 159828,
+          "sha256": "9546beff853a4463ca5580b94c08417c4ad93b764178fa693a57dd9724c62cc4"
+        },
+        {
+          "member": "PPSSPP/Roboto_SemiCondensed-Italic.ttf",
+          "path": "PPSSPP/Roboto_SemiCondensed-Italic.ttf",
+          "bytes": 165332,
+          "sha256": "a0be8c6896ca6a3cc80826ef4f1bb6bf1b76f70ac96e175ba14380e91b1d484d"
+        },
+        {
+          "member": "PPSSPP/Roboto_SemiCondensed-Light.ttf",
+          "path": "PPSSPP/Roboto_SemiCondensed-Light.ttf",
+          "bytes": 159264,
+          "sha256": "e66b579b05c6369013e6f1709403517d41b0c54126d1d7bbd000ad64b11602cd"
+        },
+        {
+          "member": "PPSSPP/Roboto_SemiCondensed-Regular.ttf",
+          "path": "PPSSPP/Roboto_SemiCondensed-Regular.ttf",
+          "bytes": 159088,
+          "sha256": "59a71a1b097ac011567ab34d8ae5e19c5ddd69eeadfdbf29c0a575ceb2cf70f3"
+        },
+        {
+          "member": "PPSSPP/adhoc-servers.json",
+          "path": "PPSSPP/adhoc-servers.json",
+          "bytes": 9334,
+          "sha256": "ba46e53f8d52eafcd0ec4183171d97d87b1010e71fef7ea04f12379849cc2a25"
+        },
+        {
+          "member": "PPSSPP/asciifont_atlas.meta",
+          "path": "PPSSPP/asciifont_atlas.meta",
+          "bytes": 7115,
+          "sha256": "92ab3d61d17e6fa2111a80bd75d89cc241f2a85461d0f3e58198f84adcf35c9c"
+        },
+        {
+          "member": "PPSSPP/asciifont_atlas.zim",
+          "path": "PPSSPP/asciifont_atlas.zim",
+          "bytes": 82980,
+          "sha256": "1020b3cc03eced719dceec715b547f849b5594c4b7085143eab50ed3e3d87afc"
+        },
+        {
+          "member": "PPSSPP/cheats.json",
+          "path": "PPSSPP/cheats.json",
+          "bytes": 207,
+          "sha256": "1a00056219c0a89778e94d7343a563279881b14feca4b2f9c49311d5ccff1ab4"
+        },
+        {
+          "member": "PPSSPP/compat.ini",
+          "path": "PPSSPP/compat.ini",
+          "bytes": 64371,
+          "sha256": "9f70737651e7c2ecb1b831b4ac7c7605cf6b22b304fc79de11e0318cae66f607"
+        },
+        {
+          "member": "PPSSPP/compatvr.ini",
+          "path": "PPSSPP/compatvr.ini",
+          "bytes": 24386,
+          "sha256": "b6b35eb7ad124bb464dd21b2abf3501d3783ed18974df4062e1dcbaab0c0799c"
+        },
+        {
+          "member": "PPSSPP/flash0/font/jpn0.pgf",
+          "path": "PPSSPP/flash0/font/jpn0.pgf",
+          "bytes": 4316284,
+          "sha256": "d363cec75fecfafd1511e370e48c748c30199c694b83a4026be34d799b192917"
+        },
+        {
+          "member": "PPSSPP/flash0/font/kr0.pgf",
+          "path": "PPSSPP/flash0/font/kr0.pgf",
+          "bytes": 1641624,
+          "sha256": "6b0b3a8be9e709d6af02223d077675e1530f9879f42656377a9d8d42e2614333"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn0.pgf",
+          "path": "PPSSPP/flash0/font/ltn0.pgf",
+          "bytes": 38236,
+          "sha256": "1184f16bc89bad1fea49093806784470281af54f279b57ef0378ce33e6603870"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn1.pgf",
+          "path": "PPSSPP/flash0/font/ltn1.pgf",
+          "bytes": 38124,
+          "sha256": "0cb72bdce33780b78596001fdc6842c244aac06e813fddf28e3437e4db45dd5b"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn10.pgf",
+          "path": "PPSSPP/flash0/font/ltn10.pgf",
+          "bytes": 31316,
+          "sha256": "ff8fcdebca739eaa81c07caabd78b3e3eafb89cac0e68caf7aaf7a2b25514e85"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn11.pgf",
+          "path": "PPSSPP/flash0/font/ltn11.pgf",
+          "bytes": 29072,
+          "sha256": "ebb94efd7d18143d6c6d54ae7aa5cc801d8c56dc7ca613c779cc60dc8b640a16"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn12.pgf",
+          "path": "PPSSPP/flash0/font/ltn12.pgf",
+          "bytes": 29756,
+          "sha256": "c71f3dee57b8a105a88791dd041a008adb918b14a3892a1b18ed6a63f721201a"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn13.pgf",
+          "path": "PPSSPP/flash0/font/ltn13.pgf",
+          "bytes": 29072,
+          "sha256": "25b0efa79cf1b6656b35356483ad2b1191626550d59b5943ed681e82b945bd73"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn14.pgf",
+          "path": "PPSSPP/flash0/font/ltn14.pgf",
+          "bytes": 31516,
+          "sha256": "bc2c9389ac33f120b4be4fd3efc467de12fd886ec147969a4309ea270ccc1da3"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn15.pgf",
+          "path": "PPSSPP/flash0/font/ltn15.pgf",
+          "bytes": 30232,
+          "sha256": "4ab43137ebed97d8bbec829b32d4b343f9895e0b14ec1c884c1b44dfa35d5204"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn2.pgf",
+          "path": "PPSSPP/flash0/font/ltn2.pgf",
+          "bytes": 40944,
+          "sha256": "ecfdfc8c7f1ee367dda81ff3177af626b5bf64014315ce0c389903c40964b4bf"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn3.pgf",
+          "path": "PPSSPP/flash0/font/ltn3.pgf",
+          "bytes": 40760,
+          "sha256": "82bf8f0b60fd7e513560b29c52f6c721ade05910a144704c17f78aba298d9b08"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn4.pgf",
+          "path": "PPSSPP/flash0/font/ltn4.pgf",
+          "bytes": 39484,
+          "sha256": "250babd8a242d7eaaa84284c78d5e2273b29e61d0d8c01b65414e3248d7c1164"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn5.pgf",
+          "path": "PPSSPP/flash0/font/ltn5.pgf",
+          "bytes": 39236,
+          "sha256": "e30b45662d37516c590ca070c831b44a6883587e223abd28082cb017623474f7"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn6.pgf",
+          "path": "PPSSPP/flash0/font/ltn6.pgf",
+          "bytes": 41920,
+          "sha256": "a0fb14123ceb1ef81cb230cbf0688de594d0725de234a2ad710cd9b89391c7e9"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn7.pgf",
+          "path": "PPSSPP/flash0/font/ltn7.pgf",
+          "bytes": 41696,
+          "sha256": "9a4d35eeeee93fe8b5434e8dff79dabf7bbd914ad0d6461fb60d36eb178bf2c8"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn8.pgf",
+          "path": "PPSSPP/flash0/font/ltn8.pgf",
+          "bytes": 29976,
+          "sha256": "c8620bdd244585bbf993a82903168f6ec8464d4cbcad238d4e0ca5623c1ba3c1"
+        },
+        {
+          "member": "PPSSPP/flash0/font/ltn9.pgf",
+          "path": "PPSSPP/flash0/font/ltn9.pgf",
+          "bytes": 27664,
+          "sha256": "e250f2782e0c72707ce16f73331e2604daa84c488c8b9c959e2296867c1710bf"
+        },
+        {
+          "member": "PPSSPP/font_atlas.meta",
+          "path": "PPSSPP/font_atlas.meta",
+          "bytes": 54676,
+          "sha256": "26a173366b420596279d69894384387e4867e66be73cedd1ee5cda5ec96a31fa"
+        },
+        {
+          "member": "PPSSPP/font_atlas.zim",
+          "path": "PPSSPP/font_atlas.zim",
+          "bytes": 1029864,
+          "sha256": "5929677cbfb28fd9040f6c16cf479d5ac54b205f5df180d100d3b1a210df0353"
+        },
+        {
+          "member": "PPSSPP/gamecontrollerdb.txt",
+          "path": "PPSSPP/gamecontrollerdb.txt",
+          "bytes": 611781,
+          "sha256": "4822747b1c7d4d13e38e6e2c0c1f55c3e14f84e246228b1935a72002b1eadd46"
+        },
+        {
+          "member": "PPSSPP/infra-dns.json",
+          "path": "PPSSPP/infra-dns.json",
+          "bytes": 17074,
+          "sha256": "ede65ffe82aeb3cd3ab42aabf84b576fbd23700797f9ed76001c4ee5ead0f79d"
+        },
+        {
+          "member": "PPSSPP/knownfuncs.ini",
+          "path": "PPSSPP/knownfuncs.ini",
+          "bytes": 11068,
+          "sha256": "62d8206027f13869fbd51b5ae2a73829dc38a787cc01252c03cd4f3767b96bbc"
+        },
+        {
+          "member": "PPSSPP/lang/README.md",
+          "path": "PPSSPP/lang/README.md",
+          "bytes": 1060,
+          "sha256": "5bce8cf4a2bd04da57dddfc2eacd27c9e01173baad2c1f3ed0d3a3859e4843d7"
+        },
+        {
+          "member": "PPSSPP/lang/ar_AE.ini",
+          "path": "PPSSPP/lang/ar_AE.ini",
+          "bytes": 128354,
+          "sha256": "9d515f7c4a4b31352244dfb1a4c7edc89d2bd6ce61edf604cfa1e3911c840da1"
+        },
+        {
+          "member": "PPSSPP/lang/az_AZ.ini",
+          "path": "PPSSPP/lang/az_AZ.ini",
+          "bytes": 98181,
+          "sha256": "f326011c46fcd9121634a7b5404a4cd602284622eb775f4cfb1f3f26b1854f65"
+        },
+        {
+          "member": "PPSSPP/lang/be_BY.ini",
+          "path": "PPSSPP/lang/be_BY.ini",
+          "bytes": 142039,
+          "sha256": "5da6b6737f101f5ab308a9884323c1377a5536d92d9e6b259124a13bf7bc5c48"
+        },
+        {
+          "member": "PPSSPP/lang/bg_BG.ini",
+          "path": "PPSSPP/lang/bg_BG.ini",
+          "bytes": 148359,
+          "sha256": "01573ae50599b255bad6a74fb4fb5b7f98fc86b31bfdfee5291a3d60d00d86f8"
+        },
+        {
+          "member": "PPSSPP/lang/ca_ES.ini",
+          "path": "PPSSPP/lang/ca_ES.ini",
+          "bytes": 111816,
+          "sha256": "bcac2f3976d4736d6423ff149a18052858d28639cf818ddd033b0123ea8f258a"
+        },
+        {
+          "member": "PPSSPP/lang/cz_CZ.ini",
+          "path": "PPSSPP/lang/cz_CZ.ini",
+          "bytes": 110772,
+          "sha256": "68df2c9ab5154750417fac1a6c49ac1b73b0595dc62d39fbdecdeebc00015c9d"
+        },
+        {
+          "member": "PPSSPP/lang/da_DK.ini",
+          "path": "PPSSPP/lang/da_DK.ini",
+          "bytes": 106737,
+          "sha256": "f3e65ac39415341041142cc0793d5c4db6b7016d8c1e627a0fa8cc114ddab750"
+        },
+        {
+          "member": "PPSSPP/lang/de_DE.ini",
+          "path": "PPSSPP/lang/de_DE.ini",
+          "bytes": 90982,
+          "sha256": "32f5b6ef5665d787d4934c0e2915cea0314fa391392d5d094011e824c59a517c"
+        },
+        {
+          "member": "PPSSPP/lang/dr_ID.ini",
+          "path": "PPSSPP/lang/dr_ID.ini",
+          "bytes": 81475,
+          "sha256": "455701fc15d4d0cf1351fb6ab572614bd90600eb7fd1ffa488cfbe38ff7e4e36"
+        },
+        {
+          "member": "PPSSPP/lang/en_US.ini",
+          "path": "PPSSPP/lang/en_US.ini",
+          "bytes": 81223,
+          "sha256": "dc0ec136500895885e7e5566dd8387f002f2274e29261227e78b3503f447008b"
+        },
+        {
+          "member": "PPSSPP/lang/es_ES.ini",
+          "path": "PPSSPP/lang/es_ES.ini",
+          "bytes": 99416,
+          "sha256": "d7700e57f461ddc883c65fcbfc1b8e19f47443d6b5f01f9f2ce4141844df2f3c"
+        },
+        {
+          "member": "PPSSPP/lang/es_LA.ini",
+          "path": "PPSSPP/lang/es_LA.ini",
+          "bytes": 101200,
+          "sha256": "d9004ea97b37b5b97a5b899290b81e681be6546097efe64908144abb32988f0a"
+        },
+        {
+          "member": "PPSSPP/lang/fa_IR.ini",
+          "path": "PPSSPP/lang/fa_IR.ini",
+          "bytes": 133881,
+          "sha256": "a892bf6ca4bc1aa8cc0a4660602692015ee8b92192b62470f1bc67fcbcedbaea"
+        },
+        {
+          "member": "PPSSPP/lang/fi_FI.ini",
+          "path": "PPSSPP/lang/fi_FI.ini",
+          "bytes": 102950,
+          "sha256": "e4b5a903607330cd3f8f65a8c3de0e2b663f95649cb89bfffcde0fe12bd04b04"
+        },
+        {
+          "member": "PPSSPP/lang/fr_FR.ini",
+          "path": "PPSSPP/lang/fr_FR.ini",
+          "bytes": 104270,
+          "sha256": "d967269287569402d1470cb93c298889291b6f2652357a159a354095c5817880"
+        },
+        {
+          "member": "PPSSPP/lang/gl_ES.ini",
+          "path": "PPSSPP/lang/gl_ES.ini",
+          "bytes": 113076,
+          "sha256": "fc7b3e17c59cca294be0b9e8a2e69c5e09b2d5878736fb1e1b5278803cb5aa08"
+        },
+        {
+          "member": "PPSSPP/lang/gr_EL.ini",
+          "path": "PPSSPP/lang/gr_EL.ini",
+          "bytes": 153861,
+          "sha256": "de7e8018135f0a315e67f0f9e4b5bea76cf834007d630d864723143dc3a0338f"
+        },
+        {
+          "member": "PPSSPP/lang/he_IL.ini",
+          "path": "PPSSPP/lang/he_IL.ini",
+          "bytes": 126948,
+          "sha256": "31f3c6555d7615e09fa77d4a9116c5965d84627fc4e81995e5a76797d72ba98d"
+        },
+        {
+          "member": "PPSSPP/lang/hr_HR.ini",
+          "path": "PPSSPP/lang/hr_HR.ini",
+          "bytes": 106884,
+          "sha256": "96103902a782dd454d73e11c9a0ef278bb464e640dfd2e274609786d19418da5"
+        },
+        {
+          "member": "PPSSPP/lang/hu_HU.ini",
+          "path": "PPSSPP/lang/hu_HU.ini",
+          "bytes": 102868,
+          "sha256": "8bae5e846a60d3dad94c47a08524f42aee2b0a38b0baee23bf7713f68d2d29c8"
+        },
+        {
+          "member": "PPSSPP/lang/id_ID.ini",
+          "path": "PPSSPP/lang/id_ID.ini",
+          "bytes": 94416,
+          "sha256": "babc5830db0c75f633a54a8897e1aa4991a081246075d0a4a7248f44343f0e97"
+        },
+        {
+          "member": "PPSSPP/lang/it_IT.ini",
+          "path": "PPSSPP/lang/it_IT.ini",
+          "bytes": 98521,
+          "sha256": "aefd0aea2137e6ab16ac43b06189cbdb8b9f6769c53792d96f37cdf395186bc1"
+        },
+        {
+          "member": "PPSSPP/lang/ja_JP.ini",
+          "path": "PPSSPP/lang/ja_JP.ini",
+          "bytes": 115677,
+          "sha256": "866f3fed6331b4d2997dc089a0b4e1122323a79857d6a7ebaca8f5d3548bde34"
+        },
+        {
+          "member": "PPSSPP/lang/jv_ID.ini",
+          "path": "PPSSPP/lang/jv_ID.ini",
+          "bytes": 82532,
+          "sha256": "12c86e50158676e3cff4757683066b8d55f84dd56d98eaf79f610cd8cb601f00"
+        },
+        {
+          "member": "PPSSPP/lang/km_KH.ini",
+          "path": "PPSSPP/lang/km_KH.ini",
+          "bytes": 137744,
+          "sha256": "db08815616a84fab35b7e996cd8501b1bc11dec3d98d7a3c3d548d323b9e8dde"
+        },
+        {
+          "member": "PPSSPP/lang/ko_KR.ini",
+          "path": "PPSSPP/lang/ko_KR.ini",
+          "bytes": 100355,
+          "sha256": "b82a71690bdab5ece564fe7d900855c2891adf4ae6122b02f7daf3c1967f05db"
+        },
+        {
+          "member": "PPSSPP/lang/ku_SO.ini",
+          "path": "PPSSPP/lang/ku_SO.ini",
+          "bytes": 87017,
+          "sha256": "9df77bfdfe5b8da33974e6bb212db9738abf6f540157436813b0a96c62208e7c"
+        },
+        {
+          "member": "PPSSPP/lang/lo_LA.ini",
+          "path": "PPSSPP/lang/lo_LA.ini",
+          "bytes": 101505,
+          "sha256": "3bb7369fd5c6c812e147b1c341d8a1c5aa2c2dacbf8f9a1fb64fc6a04f20b013"
+        },
+        {
+          "member": "PPSSPP/lang/lt-LT.ini",
+          "path": "PPSSPP/lang/lt-LT.ini",
+          "bytes": 116867,
+          "sha256": "d88ed1f825bde6888b17b8645456675a112e7bad6e16d00fdffaf3afcb6909c4"
+        },
+        {
+          "member": "PPSSPP/lang/ms_MY.ini",
+          "path": "PPSSPP/lang/ms_MY.ini",
+          "bytes": 94249,
+          "sha256": "aaec4da33be2eb588eddda52238cbd629d7bcc75b10f000f130f321f696ed060"
+        },
+        {
+          "member": "PPSSPP/lang/nl_NL.ini",
+          "path": "PPSSPP/lang/nl_NL.ini",
+          "bytes": 106947,
+          "sha256": "27408719063b688ff8e66d65b15a2065b94162c255b44535465ff2d786f0e11c"
+        },
+        {
+          "member": "PPSSPP/lang/nn_NO.ini",
+          "path": "PPSSPP/lang/nn_NO.ini",
+          "bytes": 92433,
+          "sha256": "93915117f49c04d7ade88a6a98c4bfef1c4d39751ee02a7ed323273bf661556b"
+        },
+        {
+          "member": "PPSSPP/lang/no_NO.ini",
+          "path": "PPSSPP/lang/no_NO.ini",
+          "bytes": 93718,
+          "sha256": "9ebdef9e2109a623636507ed74360e3b72f46a6b7d8e8b38a5ac0bc85fe13614"
+        },
+        {
+          "member": "PPSSPP/lang/pl_PL.ini",
+          "path": "PPSSPP/lang/pl_PL.ini",
+          "bytes": 98013,
+          "sha256": "01a2b058aad082d2ca6d04859da90c05be96f2519ffce1eb2ed89fcebee36fb4"
+        },
+        {
+          "member": "PPSSPP/lang/pt_BR.ini",
+          "path": "PPSSPP/lang/pt_BR.ini",
+          "bytes": 93882,
+          "sha256": "6bb1a8f0492919420b71314382fc2c03c9b4ff2d35f3f382242390376d254bc6"
+        },
+        {
+          "member": "PPSSPP/lang/pt_PT.ini",
+          "path": "PPSSPP/lang/pt_PT.ini",
+          "bytes": 101062,
+          "sha256": "0a792dc8f8f72e963936eda6ce721a9f3d77ff68e455deb2e6ad6883b4e62389"
+        },
+        {
+          "member": "PPSSPP/lang/ro_RO.ini",
+          "path": "PPSSPP/lang/ro_RO.ini",
+          "bytes": 113725,
+          "sha256": "0581ed6ab6e3fde8d5b8e28d0f55e24a14fb3a54c109df35ed1163a854ee3800"
+        },
+        {
+          "member": "PPSSPP/lang/ru_RU.ini",
+          "path": "PPSSPP/lang/ru_RU.ini",
+          "bytes": 130140,
+          "sha256": "e5e2177007de9862ef5a9edbd755c12474f433f1275faf363dfe2307abd56e4a"
+        },
+        {
+          "member": "PPSSPP/lang/sv_SE.ini",
+          "path": "PPSSPP/lang/sv_SE.ini",
+          "bytes": 89647,
+          "sha256": "2a66e91ff6a22ae87ff9d7f310d9b5d1304392d715864bcbe4d9d60f6af3f856"
+        },
+        {
+          "member": "PPSSPP/lang/tg_PH.ini",
+          "path": "PPSSPP/lang/tg_PH.ini",
+          "bytes": 105311,
+          "sha256": "56606640ff3363c19d9e3d85d0d1e77976cb04b1f8abfe935f7f21e66bd558eb"
+        },
+        {
+          "member": "PPSSPP/lang/th_TH.ini",
+          "path": "PPSSPP/lang/th_TH.ini",
+          "bytes": 166294,
+          "sha256": "39436ebc1164a625cffce7e73222c7881b8b722c8d2137f3acf8c1631a554cb6"
+        },
+        {
+          "member": "PPSSPP/lang/tr_TR.ini",
+          "path": "PPSSPP/lang/tr_TR.ini",
+          "bytes": 96351,
+          "sha256": "13779c6f15dc75bbe71ef120fbffbb179bcf4aecb9b1e15c25e7e8369b7bfe5a"
+        },
+        {
+          "member": "PPSSPP/lang/uk_UA.ini",
+          "path": "PPSSPP/lang/uk_UA.ini",
+          "bytes": 132541,
+          "sha256": "e264aa7e7042fccf6e2604cef292c5f521f1e35bcfb34f465b61ac3655e24590"
+        },
+        {
+          "member": "PPSSPP/lang/vi_VN.ini",
+          "path": "PPSSPP/lang/vi_VN.ini",
+          "bytes": 116840,
+          "sha256": "30f52bda5a245fca7fa17d8b0a3848c59070a86740a51cd08f36742a6f325fd7"
+        },
+        {
+          "member": "PPSSPP/lang/zh_CN.ini",
+          "path": "PPSSPP/lang/zh_CN.ini",
+          "bytes": 86115,
+          "sha256": "0fbbc42d5fdc1e037fde184c1fc01e8f8aa7f7ef1743a98471e74662254f2883"
+        },
+        {
+          "member": "PPSSPP/lang/zh_TW.ini",
+          "path": "PPSSPP/lang/zh_TW.ini",
+          "bytes": 87758,
+          "sha256": "622911f3415317f0d192ed192491230e65e3fffe9095bcdcbb23c97f7824b2ad"
+        },
+        {
+          "member": "PPSSPP/langregion.ini",
+          "path": "PPSSPP/langregion.ini",
+          "bytes": 1349,
+          "sha256": "fb7189ff698bdd525885325ceb968b752134ee1d888c9c044b8d341526ed7d90"
+        },
+        {
+          "member": "PPSSPP/mime/ppsspp.xml",
+          "path": "PPSSPP/mime/ppsspp.xml",
+          "bytes": 547,
+          "sha256": "b8d3afe7be6e071229f99e4e063684c4fd1947285ff94316935a5b1b9e73f6db"
+        },
+        {
+          "member": "PPSSPP/ppge_atlas.meta",
+          "path": "PPSSPP/ppge_atlas.meta",
+          "bytes": 50242,
+          "sha256": "2eadb18c05d8f492b46c23bcbad4f4811c98cf717145536ccfe136787845f2ed"
+        },
+        {
+          "member": "PPSSPP/ppge_atlas.zim",
+          "path": "PPSSPP/ppge_atlas.zim",
+          "bytes": 666530,
+          "sha256": "3ab7fcf6956d0281ada94d501fc6d1cfa8fc034f139e25fed6c829f723d92a95"
+        },
+        {
+          "member": "PPSSPP/redump.csv",
+          "path": "PPSSPP/redump.csv",
+          "bytes": 566812,
+          "sha256": "a4c6f0cffaf3876843a01419101ce5781f9d1f26d0e71890d2f0ca5f1a5c3a64"
+        },
+        {
+          "member": "PPSSPP/sfx_achievement_unlocked.wav",
+          "path": "PPSSPP/sfx_achievement_unlocked.wav",
+          "bytes": 81690,
+          "sha256": "c95f53b1279684c8db5f2b518a63675db3713b3c097c65fd2ff280baf29ffd34"
+        },
+        {
+          "member": "PPSSPP/sfx_back.wav",
+          "path": "PPSSPP/sfx_back.wav",
+          "bytes": 58740,
+          "sha256": "b103d90ef6ac94fde9aa93a1d463c4bb1d0cc127b83607e2531ea4d767dc62cd"
+        },
+        {
+          "member": "PPSSPP/sfx_confirm.wav",
+          "path": "PPSSPP/sfx_confirm.wav",
+          "bytes": 57848,
+          "sha256": "597379efda72e2f38324422bb1982c386057515160aa50e9812d84a4d9449dda"
+        },
+        {
+          "member": "PPSSPP/sfx_leaderbord_submitted.wav",
+          "path": "PPSSPP/sfx_leaderbord_submitted.wav",
+          "bytes": 94726,
+          "sha256": "61e780e220798f49d15e6d9eb85634a6e21f05765ed2a7aec682e196f4edda7d"
+        },
+        {
+          "member": "PPSSPP/sfx_select.wav",
+          "path": "PPSSPP/sfx_select.wav",
+          "bytes": 58716,
+          "sha256": "04341f0e71ec7d4f16a161a8c31363a827ed2da981e65ec7ec9b62513fa7a0b3"
+        },
+        {
+          "member": "PPSSPP/sfx_toggle_off.wav",
+          "path": "PPSSPP/sfx_toggle_off.wav",
+          "bytes": 70176,
+          "sha256": "0bb97878b1e7cc583604c83591740e9898d21c897ce9b95c140d63a37e20c661"
+        },
+        {
+          "member": "PPSSPP/sfx_toggle_on.wav",
+          "path": "PPSSPP/sfx_toggle_on.wav",
+          "bytes": 67292,
+          "sha256": "4792fca5b828490da8909808657f7a4c2aa235f9a6a82f08835eb2563fafbfda"
+        },
+        {
+          "member": "PPSSPP/shaders/4xhqglsl.fsh",
+          "path": "PPSSPP/shaders/4xhqglsl.fsh",
+          "bytes": 2122,
+          "sha256": "3e656f9b30a1d2a4bfe4dda6696d79cd28d4fd499d1d80c704e30b959e3c6001"
+        },
+        {
+          "member": "PPSSPP/shaders/4xhqglsl.vsh",
+          "path": "PPSSPP/shaders/4xhqglsl.vsh",
+          "bytes": 992,
+          "sha256": "c195f001259bcdf9b2be7260c91ae59ae171cc825cb494af8472fae2193d6916"
+        },
+        {
+          "member": "PPSSPP/shaders/5xBR-lv2.fsh",
+          "path": "PPSSPP/shaders/5xBR-lv2.fsh",
+          "bytes": 9037,
+          "sha256": "1ccbec50ae113f2ea8088e5535cfc99044e0f5ceb38800e8fcfcf4a8c92522d2"
+        },
+        {
+          "member": "PPSSPP/shaders/5xBR.fsh",
+          "path": "PPSSPP/shaders/5xBR.fsh",
+          "bytes": 5498,
+          "sha256": "44374186c32bebec095ebf014894401969bdf75b67d45b2a3a5a40ae803953f5"
+        },
+        {
+          "member": "PPSSPP/shaders/5xBR.vsh",
+          "path": "PPSSPP/shaders/5xBR.vsh",
+          "bytes": 1042,
+          "sha256": "2c8161eda12a9d7a28b3bdb9c4375e4eb83d0fcbc11e70276391942339568eee"
+        },
+        {
+          "member": "PPSSPP/shaders/GaussianDownscale.fsh",
+          "path": "PPSSPP/shaders/GaussianDownscale.fsh",
+          "bytes": 2626,
+          "sha256": "eb36c1b654376381922d1a486e5a1a998155e357e96f5c7ff6c94c2d98214a55"
+        },
+        {
+          "member": "PPSSPP/shaders/aacolor.fsh",
+          "path": "PPSSPP/shaders/aacolor.fsh",
+          "bytes": 1820,
+          "sha256": "6d4b8e3478a0397181f4476c3e294af11b88b100c25883a2a5453d357d67f146"
+        },
+        {
+          "member": "PPSSPP/shaders/aacolor.vsh",
+          "path": "PPSSPP/shaders/aacolor.vsh",
+          "bytes": 776,
+          "sha256": "a3ea2687befd37aadf269d0934fab5c54034a065b88f18d5861281d5fea31264"
+        },
+        {
+          "member": "PPSSPP/shaders/bloom.fsh",
+          "path": "PPSSPP/shaders/bloom.fsh",
+          "bytes": 1138,
+          "sha256": "09a3685bac8c85ae7a6d125eadefe5d84d2809c380a47f3d6df4577e565f4bec"
+        },
+        {
+          "member": "PPSSPP/shaders/bloomnoblur.fsh",
+          "path": "PPSSPP/shaders/bloomnoblur.fsh",
+          "bytes": 1246,
+          "sha256": "c709c37901654dd59c30a624e06bb04f67b6c62417b455425faa404874ebfb6c"
+        },
+        {
+          "member": "PPSSPP/shaders/cartoon.fsh",
+          "path": "PPSSPP/shaders/cartoon.fsh",
+          "bytes": 1498,
+          "sha256": "c61aedf38403939dbd8eb5df239928fbcdd8522573aa6707098f52bcd0f0b5fe"
+        },
+        {
+          "member": "PPSSPP/shaders/cartoon.vsh",
+          "path": "PPSSPP/shaders/cartoon.vsh",
+          "bytes": 968,
+          "sha256": "f1cc9d0d6c269fc257c53880b093a9de70b2f8f88580039bfa50b1372bf6846d"
+        },
+        {
+          "member": "PPSSPP/shaders/colorcorrection.fsh",
+          "path": "PPSSPP/shaders/colorcorrection.fsh",
+          "bytes": 448,
+          "sha256": "e39e2a2dffa0141237351a6be41cd1db645e7f72764f3ceff410adf7ae977283"
+        },
+        {
+          "member": "PPSSPP/shaders/crt.fsh",
+          "path": "PPSSPP/shaders/crt.fsh",
+          "bytes": 1042,
+          "sha256": "dcf1f35df91366b78cd708dacf8140f9b305da8ac69c0461690a623de03e1d24"
+        },
+        {
+          "member": "PPSSPP/shaders/defaultshaders.ini",
+          "path": "PPSSPP/shaders/defaultshaders.ini",
+          "bytes": 6941,
+          "sha256": "687b26977775cc34e685bbbadf166527417663568f4cce33854f89a6e8b84946"
+        },
+        {
+          "member": "PPSSPP/shaders/fakereflections.fsh",
+          "path": "PPSSPP/shaders/fakereflections.fsh",
+          "bytes": 1512,
+          "sha256": "e02090c0455cb0fbd720ca78f246d82152f04ccc80bd9f62c54912f61f253857"
+        },
+        {
+          "member": "PPSSPP/shaders/fsr_easu.fsh",
+          "path": "PPSSPP/shaders/fsr_easu.fsh",
+          "bytes": 6781,
+          "sha256": "c0ce5e6d85841569d4ddfec8866d300a7968e1d4d02899ab825fbb98460aedcf"
+        },
+        {
+          "member": "PPSSPP/shaders/fsr_rcas.fsh",
+          "path": "PPSSPP/shaders/fsr_rcas.fsh",
+          "bytes": 3648,
+          "sha256": "f61e788f8a9a07d7d812f612c857d5956012c6c6d809010cde417d3a4b5c1be4"
+        },
+        {
+          "member": "PPSSPP/shaders/fxaa.fsh",
+          "path": "PPSSPP/shaders/fxaa.fsh",
+          "bytes": 2536,
+          "sha256": "b0d5bd19ac6658dfa21eeb3a4f2b7a91e19ea09de3499c360a67fdb53487d19d"
+        },
+        {
+          "member": "PPSSPP/shaders/fxaa.vsh",
+          "path": "PPSSPP/shaders/fxaa.vsh",
+          "bytes": 223,
+          "sha256": "05d6207a1b459d131e7cdbce5d8d6aeb35fbac4a60f02d8b072bdb600174c84b"
+        },
+        {
+          "member": "PPSSPP/shaders/natural.fsh",
+          "path": "PPSSPP/shaders/natural.fsh",
+          "bytes": 1731,
+          "sha256": "31e11f048a9421a3566dc59254d9f24cedca1ca7b7cb7f796c8da6a6d665411b"
+        },
+        {
+          "member": "PPSSPP/shaders/natural.vsh",
+          "path": "PPSSPP/shaders/natural.vsh",
+          "bytes": 611,
+          "sha256": "33752c2162f4f5042d251a4732fa5781d6dbcb0964a419509c471103ab43a96a"
+        },
+        {
+          "member": "PPSSPP/shaders/naturalA.fsh",
+          "path": "PPSSPP/shaders/naturalA.fsh",
+          "bytes": 912,
+          "sha256": "dc28e8ea863823bf5d2de3dc81babc99856983507b67d5bc9051df7d1969f1b1"
+        },
+        {
+          "member": "PPSSPP/shaders/naturalA.vsh",
+          "path": "PPSSPP/shaders/naturalA.vsh",
+          "bytes": 221,
+          "sha256": "c8049698fa9a637ad9d17857321cff5ae5828ba02249760ee7f7eb7ea99bf1ec"
+        },
+        {
+          "member": "PPSSPP/shaders/persistence.fsh",
+          "path": "PPSSPP/shaders/persistence.fsh",
+          "bytes": 337,
+          "sha256": "2bdd958789e33dd9e973227e62f1b36f3bc77b048c34e82aef39b2bfceb5b11f"
+        },
+        {
+          "member": "PPSSPP/shaders/psp_color.fsh",
+          "path": "PPSSPP/shaders/psp_color.fsh",
+          "bytes": 1307,
+          "sha256": "2e6cda41b9ad36ee0c33b92155e7069cf9c295770dec8e31675f92ac8425e14f"
+        },
+        {
+          "member": "PPSSPP/shaders/scanlines.fsh",
+          "path": "PPSSPP/shaders/scanlines.fsh",
+          "bytes": 677,
+          "sha256": "130ea313492c185fd30baf42bbd45de0815697f9dd5b4e61d263efd6c7bc8995"
+        },
+        {
+          "member": "PPSSPP/shaders/sharpen.fsh",
+          "path": "PPSSPP/shaders/sharpen.fsh",
+          "bytes": 451,
+          "sha256": "33e2b9a4797cd722c5963eafb2668a1111b4b54e62c1025c7c36cc46e0b0586c"
+        },
+        {
+          "member": "PPSSPP/shaders/smiley.py",
+          "path": "PPSSPP/shaders/smiley.py",
+          "bytes": 1386,
+          "sha256": "257fb64c32470b0f469792b61cf07a09409912a7b69bf92969702046bf83557a"
+        },
+        {
+          "member": "PPSSPP/shaders/smiley_16x16_rgba.bin",
+          "path": "PPSSPP/shaders/smiley_16x16_rgba.bin",
+          "bytes": 1024,
+          "sha256": "898a2064aeac496e82c18d9fa86547a69a069152154a6134ad12680623f0a0df"
+        },
+        {
+          "member": "PPSSPP/shaders/stereo_red_blue.fsh",
+          "path": "PPSSPP/shaders/stereo_red_blue.fsh",
+          "bytes": 912,
+          "sha256": "5ab5bed9dce6d17a0fd840be30c7bc1e34485f6b49555b650e926404173b68c5"
+        },
+        {
+          "member": "PPSSPP/shaders/stereo_sbs.fsh",
+          "path": "PPSSPP/shaders/stereo_sbs.fsh",
+          "bytes": 496,
+          "sha256": "acb4f6149070bcb83953947680ac96519bd3f37219b3e39705d40fab049b3f62"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_2xbrz.csh",
+          "path": "PPSSPP/shaders/tex_2xbrz.csh",
+          "bytes": 15005,
+          "sha256": "43824c306a4b1cb8d7a6d430f5dfa15be3bfe7e9caff350bd5913b34d0914ea4"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_4xbrz.csh",
+          "path": "PPSSPP/shaders/tex_4xbrz.csh",
+          "bytes": 15303,
+          "sha256": "d9797ae8f4a7335730132fd79406c731da340ad79e7db6cda0391a9e831c2a06"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_mmpx.csh",
+          "path": "PPSSPP/shaders/tex_mmpx.csh",
+          "bytes": 6401,
+          "sha256": "d33aac25d15770944a5823e24aabb32730d91c6e0ac3948e9b5eca8488c12b8d"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_mmpx_adv.csh",
+          "path": "PPSSPP/shaders/tex_mmpx_adv.csh",
+          "bytes": 34177,
+          "sha256": "df9f29c81c7adc394066c10c63233f802cbcc20a99d48e87630b939571480fba"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_2x_single.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_2x_single.csh",
+          "bytes": 40191,
+          "sha256": "973757144eba78ca33fb69578bec7a7af095d5d577a2696e79e09ef4c116c746"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_4x_single.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_4x_single.csh",
+          "bytes": 47314,
+          "sha256": "5826e0b29bb20a0709efcfb610d0c941515918a4c830917a12d906c85c92998f"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_mp_cshift_2x.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_mp_cshift_2x.csh",
+          "bytes": 3446,
+          "sha256": "e37c7265db6a83a807f52cc4e740849b59914e6bc038b9a8b099146e2061c7ef"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_mp_cshift_4x.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_mp_cshift_4x.csh",
+          "bytes": 3446,
+          "sha256": "8207fd6d6c829a2f36f310176dc99e6dc408f393d7ca8f3dbcca3c75431c49de"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass1_buffer.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass1_buffer.csh",
+          "bytes": 16724,
+          "sha256": "98ae5760de6202a243ffeb78e4cfa859520d88a02d3bdcf08182b114a5f764bc"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass1_image.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass1_image.csh",
+          "bytes": 16631,
+          "sha256": "0d438029f5c3a6d81f5ace5f7caf68b2e9ce3b7dae0aa2031e312234dab0550f"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass2.csh",
+          "path": "PPSSPP/shaders/tex_nnedi3_mp_nns16_pass2.csh",
+          "bytes": 16632,
+          "sha256": "ff5ba9d83517557382dc235cbf6750ee4d7b67c46f620db0971c46d98c8388db"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_smiley_2x.csh",
+          "path": "PPSSPP/shaders/tex_smiley_2x.csh",
+          "bytes": 902,
+          "sha256": "c19a904fed26e76a0ea70372aad240075f408e4be0137d3594cfceeaaab40d54"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_spline36_2x.csh",
+          "path": "PPSSPP/shaders/tex_spline36_2x.csh",
+          "bytes": 3280,
+          "sha256": "7c473fc5e693693368f90640529cec71e9e4f14755dcd4b449f3b6b13534555d"
+        },
+        {
+          "member": "PPSSPP/shaders/tex_spline36_4x.csh",
+          "path": "PPSSPP/shaders/tex_spline36_4x.csh",
+          "bytes": 3280,
+          "sha256": "c2b68d0e6fc698ad30612bb861535b85ac62f5064dfc794b065f476ac33277a6"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_bicubic.fsh",
+          "path": "PPSSPP/shaders/upscale_bicubic.fsh",
+          "bytes": 2495,
+          "sha256": "c0d71546f9607b9bb560ef098b8221122f3ce2292c70377eb45278cb43cb2852"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_bicubic.vsh",
+          "path": "PPSSPP/shaders/upscale_bicubic.vsh",
+          "bytes": 172,
+          "sha256": "1f6954bd0113f37759d7e411b916147a0393795002c335c2db524ea87533f19c"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_sharp_bilinear.fsh",
+          "path": "PPSSPP/shaders/upscale_sharp_bilinear.fsh",
+          "bytes": 816,
+          "sha256": "a0457f1f964ba9765301642114d94d0d682cd53e2538e887f33aed965885e580"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_sharp_bilinear.vsh",
+          "path": "PPSSPP/shaders/upscale_sharp_bilinear.vsh",
+          "bytes": 152,
+          "sha256": "d2296209f94a4abd60c7c865ea7b4d2991b16eb0d075c1488e8c2a3ebc6ad6aa"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_spline36.fsh",
+          "path": "PPSSPP/shaders/upscale_spline36.fsh",
+          "bytes": 3138,
+          "sha256": "43295e897c1d608cfe6128906a85ed04b071943fe08753e652b13eb63a437767"
+        },
+        {
+          "member": "PPSSPP/shaders/upscale_spline36.vsh",
+          "path": "PPSSPP/shaders/upscale_spline36.vsh",
+          "bytes": 230,
+          "sha256": "8a37557a9b87a4c6d2fb1ad3006cc20b59dfe16b50c183344c47f9e650156626"
+        },
+        {
+          "member": "PPSSPP/shaders/videoAA.fsh",
+          "path": "PPSSPP/shaders/videoAA.fsh",
+          "bytes": 5639,
+          "sha256": "b755314dc8e2a453550bf7c2e45b8eabd0810925a7550b3d1ce318c051606ffc"
+        },
+        {
+          "member": "PPSSPP/shaders/vignette.fsh",
+          "path": "PPSSPP/shaders/vignette.fsh",
+          "bytes": 561,
+          "sha256": "332c37880e715b5538553c11d88f32a818bdf74bdf4d6e35141913c2062b7efd"
+        },
+        {
+          "member": "PPSSPP/themes/1995.ini",
+          "path": "PPSSPP/themes/1995.ini",
+          "bytes": 1105,
+          "sha256": "30bc4965b997f915f8112be3d94420a5b6f4fd4118f4c4caff4380ddf7c683a8"
+        },
+        {
+          "member": "PPSSPP/themes/alpine.ini",
+          "path": "PPSSPP/themes/alpine.ini",
+          "bytes": 1060,
+          "sha256": "601ebaab67277778cdfb08c476b403a50b4921448e79575ea497e3e8e70bf6bd"
+        },
+        {
+          "member": "PPSSPP/themes/defaultthemes.ini",
+          "path": "PPSSPP/themes/defaultthemes.ini",
+          "bytes": 1662,
+          "sha256": "2ac2f1c16cea22e3335e241dadc0565c5ff3e872baa86533c601875dc63163eb"
+        },
+        {
+          "member": "PPSSPP/themes/slateforest.ini",
+          "path": "PPSSPP/themes/slateforest.ini",
+          "bytes": 1132,
+          "sha256": "68297da8469ee4ff992ea786078e274f39927ccf2f45ce32dbb6db8b1e2de38c"
+        },
+        {
+          "member": "PPSSPP/themes/strawberry.ini",
+          "path": "PPSSPP/themes/strawberry.ini",
+          "bytes": 1114,
+          "sha256": "5b443e322154996c51aac5149001467dc050e74dffa0c98e289d371d00da8187"
+        },
+        {
+          "member": "PPSSPP/themes/vinewood.ini",
+          "path": "PPSSPP/themes/vinewood.ini",
+          "bytes": 1183,
+          "sha256": "e542850be7f67380a2b5111636381a1cffb55431ca557d50516250b77f8b182a"
+        },
+        {
+          "member": "PPSSPP/ui_images/bg.png",
+          "path": "PPSSPP/ui_images/bg.png",
+          "bytes": 1748,
+          "sha256": "cb5de20853266b1e469cec09f80e04642decbc8e756eb3dceec686f50d9e3fac"
+        },
+        {
+          "member": "PPSSPP/ui_images/buttons.svg",
+          "path": "PPSSPP/ui_images/buttons.svg",
+          "bytes": 47514,
+          "sha256": "98f8ab08e299ac0f7d64a213f50b1f3dfe79078e810950faf1e2c4b2bff96c41"
+        },
+        {
+          "member": "PPSSPP/ui_images/drop_shadow.png",
+          "path": "PPSSPP/ui_images/drop_shadow.png",
+          "bytes": 2001,
+          "sha256": "118475adc99d892656b59de796b710be8e255370ec93a99d3a01282078cb4b3e"
+        },
+        {
+          "member": "PPSSPP/ui_images/icon.png",
+          "path": "PPSSPP/ui_images/icon.png",
+          "bytes": 5994,
+          "sha256": "a7c8fd7f99c116dc954ab4b6d3d35a1b9a587c8e69f78c868c49f64af74ca0e9"
+        },
+        {
+          "member": "PPSSPP/ui_images/icon_gold.png",
+          "path": "PPSSPP/ui_images/icon_gold.png",
+          "bytes": 5689,
+          "sha256": "d1f29ddea1ce92ee277a62f338d5e0b059ae0889d839bbb79c2d1449b87e8ba2"
+        },
+        {
+          "member": "PPSSPP/ui_images/images.svg",
+          "path": "PPSSPP/ui_images/images.svg",
+          "bytes": 179878,
+          "sha256": "e1a4a1a6f0f60124a8af60bd62fcdffd2cc8da47e886478cc99d5f5a064116bc"
+        },
+        {
+          "member": "PPSSPP/ui_images/psp_display.png",
+          "path": "PPSSPP/ui_images/psp_display.png",
+          "bytes": 438,
+          "sha256": "2f00a4add375d19e0905cc79587d585972255b66eb3ffd66829c9007372fbf91"
+        },
+        {
+          "member": "PPSSPP/ui_images/retroachievements_logo.png",
+          "path": "PPSSPP/ui_images/retroachievements_logo.png",
+          "bytes": 4048,
+          "sha256": "fbc76d97c2db7f6627530f362b356eb7e49079b4b2f8c6fe0db2f0b0750e98d7"
+        },
+        {
+          "member": "PPSSPP/ui_images/stick.png",
+          "path": "PPSSPP/ui_images/stick.png",
+          "bytes": 3217,
+          "sha256": "cfd24d9ec1f13d72215cb0a1c7ed6ca0e76b687bf12981665eb99a3c4a020585"
+        },
+        {
+          "member": "PPSSPP/ui_images/stick_line.png",
+          "path": "PPSSPP/ui_images/stick_line.png",
+          "bytes": 9039,
+          "sha256": "be931a9e6c4fd2eabb096c035e324953eb12c04617fb62f8e69cbd30d361210e"
+        },
+        {
+          "member": "PPSSPP/ui_images/svg_sources.txt",
+          "path": "PPSSPP/ui_images/svg_sources.txt",
+          "bytes": 396,
+          "sha256": "61aa9f2c5fe63a7467caca29f80f2d2765883fcdeb675173e03319b8688b5856"
+        },
+        {
+          "member": "PPSSPP/ui_images/xmb_icon.png",
+          "path": "PPSSPP/ui_images/xmb_icon.png",
+          "bytes": 11413,
+          "sha256": "d0ec15e6ece4d59a3858a4a277e248007c5d8ee36fc462dd064ba7c1c1d8f0fa"
+        },
+        {
+          "member": "PPSSPP/upload/index.html",
+          "path": "PPSSPP/upload/index.html",
+          "bytes": 10958,
+          "sha256": "e4cf1953e7c5972de12a319e49db8897de4f433d2bd9995fda4aadef22438ca1"
+        }
+      ]
+    },
+    {
+      "id": "fbneo-hiscore",
+      "title": "FinalBurn Neo hiscore data",
+      "system": "arcade",
+      "cores": [
+        "fbneo"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/FinalBurn%20Neo%20%28hiscore%29.zip",
+      "sha256": "7b7d4eeec851726de6d7d28ce7561a891fd4be1fdf82e2d8244382561a506e2d",
+      "bytes": 81898,
+      "license": "Upstream Libretro core system resource; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "fbneo/hiscore.dat",
+          "path": "fbneo/hiscore.dat",
+          "bytes": 328397,
+          "sha256": "efd00af9a44241c2aa094d5f1977aa68fc0bb8467dbcf82f32762977d37a6f17"
+        }
+      ]
+    },
+    {
+      "id": "mame2003plus-system",
+      "title": "MAME 2003-Plus system data",
+      "system": "arcade",
+      "cores": [
+        "mame2003_plus"
+      ],
+      "kind": "support",
+      "url": "https://buildbot.libretro.com/assets/system/MAME%202003-Plus.zip",
+      "sha256": "b98f13cdd8fab82009e5ea672f734c33878915c87c19eece26c8d157ab8257f8",
+      "bytes": 2628953,
+      "license": "Upstream Libretro core system resource; upstream terms apply.",
+      "licenseUrl": "https://buildbot.libretro.com/assets/system/",
+      "archive": "zip",
+      "files": [
+        {
+          "member": "mame2003-plus/cheat.dat",
+          "path": "mame2003-plus/cheat.dat",
+          "bytes": 7813702,
+          "sha256": "dd851c9dcd30f8201657c59007f45a75ba34bfaa476cf281421ab5d52e4f3e6d"
+        },
+        {
+          "member": "mame2003-plus/hiscore.dat",
+          "path": "mame2003-plus/hiscore.dat",
+          "bytes": 132023,
+          "sha256": "04051a1dc37ac76ed96643da53e2d3b06f7759eb0eb9ddd79457c58733734325"
+        },
+        {
+          "member": "mame2003-plus/history.dat",
+          "path": "mame2003-plus/history.dat",
+          "bytes": 5834439,
+          "sha256": "0a93230983dc1060cef127eacffebfcc1fcb69aed9a0b64eb216048fe677300b"
+        }
+      ]
+    }
+  ]
+}

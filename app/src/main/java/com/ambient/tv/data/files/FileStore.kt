@@ -58,6 +58,7 @@ class FileStore @Inject constructor(
     suspend fun flush(): Boolean = database.flush()
     /** All configured sources, including Games-only sources (required for playback and WOL). */
     fun sources() = preferences.fileSources
+    internal fun gameSources(): List<FileSource> = sources() + ManagedGameContentSource.source
 
     /** Only sources that actually belong in the normal Files browser and sidebar. */
     fun fileBrowserSources(): List<FileSource> = sources().filter { source ->
@@ -79,7 +80,7 @@ class FileStore @Inject constructor(
 
     /** Credentials and source identity must be read atomically with edits and imports. */
     internal fun <T> withCurrentSource(source: FileSource, action: () -> T): T = synchronized(preferences.fileSourceLock) {
-        if (sources().none { it == source }) throw java.io.IOException("Source configuration changed")
+        if (!ManagedGameContentSource.owns(source) && sources().none { it == source }) throw java.io.IOException("Source configuration changed")
         action()
     }
     internal fun playbackScope(source: FileSource): String? = synchronized(preferences.fileSourceLock) {

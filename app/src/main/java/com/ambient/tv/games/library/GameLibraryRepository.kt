@@ -353,13 +353,32 @@ class GameLibraryRepository @Inject constructor(
 
     fun folders(): List<GameLibraryFolder> = validFolders(preferences.gameLibraryFolders)
 
+    /** One stable managed folder per system, not one slot per downloaded game. */
+    internal suspend fun <T> withContentStorageUpdate(block: () -> T): T = scanLock.withLock { block() }
+
+    internal fun ensureContentFolder(systemId: String): GameLibraryFolder {
+        val source = com.ambient.tv.data.files.ManagedGameContentSource.source
+        val folder = synchronized(preferences.fileSourceLock) {
+            require(GameSystems.byId(systemId) != null)
+            val present = folders()
+            present.firstOrNull { it.sourceId == source.id && it.systemId == systemId } ?: GameLibraryFolder(
+                id = "libretro-content-$systemId", sourceId = source.id, path = systemId, systemId = systemId,
+            ).also { preferences.gameLibraryFolders = present + it }
+        }
+        changed()
+        return folder
+    }
+
     private fun validFolders(folders: List<GameLibraryFolder>): List<GameLibraryFolder> = folders.filter {
         it.sourceId.isNotBlank() && (it.systemId == "auto" || GameSystems.byId(it.systemId) != null)
-    }.distinctBy { it.id }.take(200)
+    }.distinctBy { it.id }.let { valid ->
+        valid.filter { it.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID }.take(200) +
+            valid.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID }.distinctBy { it.systemId }
+    }
 
     /** Games must stay hidden until an assigned folder exists on a configured source. */
     fun hasConfiguredFolders(): Boolean {
-        val sourceIds = files.sources().mapTo(hashSetOf()) { it.id }
+        val sourceIds = files.gameSources().mapTo(hashSetOf()) { it.id }
         return folders().any { it.sourceId in sourceIds }
     }
 
@@ -370,7 +389,7 @@ class GameLibraryRepository @Inject constructor(
             val checkedPath = if (source.kind == "local") path else FilePaths.relative(path)
             require(checkedPath.length <= 4096)
             val present = folders()
-            require(present.size < 200) { "Too many game folders" }
+            require(present.count { it.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID } < 200) { "Too many game folders" }
             require(present.none { it.sourceId == source.id && it.path == checkedPath &&
                 it.systemId == systemId }) { "This folder is already assigned" }
             val folder = GameLibraryFolder(sourceId = source.id, path = checkedPath,
@@ -542,7 +561,7 @@ class GameLibraryRepository @Inject constructor(
 
     private fun systemIds(signal: CancellationSignal?): List<String> {
         signal?.throwIfCanceled()
-        val current = files.sources().map { it.id }.toSet()
+        val current = files.gameSources().map { it.id }.toSet()
         val allowed = folders().filter { it.sourceId in current }.associateBy { it.id }
         val systems = linkedSetOf<String>()
         db.readableDatabase.rawQuery("SELECT DISTINCT folder_id,source_id,system_id FROM game_entries", null, signal).use { rows ->
@@ -1284,7 +1303,7 @@ class GameLibraryRepository @Inject constructor(
      * Store only the digest, not paths or connection details, in the work queue. */
     internal fun scanCheckpoint(folderId: String): String? = queryLock.withLock catalog@ {
         val folder = folders().firstOrNull { it.id == folderId } ?: return@catalog null
-        val source = files.sources().firstOrNull { it.id == folder.sourceId } ?: return@catalog null
+        val source = files.gameSources().firstOrNull { it.id == folder.sourceId } ?: return@catalog null
         gameQueryDigest(listOf(folderFingerprint(folder), source.kind, source.treeUri,
             source.host.lowercase(java.util.Locale.ROOT), source.port.toString(), source.share,
             source.rootPath, source.secure.toString(), source.serverKey))
@@ -1640,7 +1659,7 @@ class GameLibraryRepository @Inject constructor(
         // Capture the raw strings together, then decode exactly those strings off that lock.
         val revision = synchronized(preferences.fileSourceLock) { gameCatalogPreferenceRevision(prefs.all) }
         queryConfiguration?.takeIf { it.revision == revision }?.let { return it }
-        val sourceIds = preferences.decodeFileSources(revision.sources).mapTo(hashSetOf()) { it.id }
+        val sourceIds = preferences.decodeFileSources(revision.sources).mapTo(hashSetOf()) { it.id }.apply { add(com.ambient.tv.data.files.ManagedGameContentSource.ID) }
         val signature = gameQueryDigest(listOf(GameLibraryQueryIndex.POLICY_VERSION.toString(),
             revision.folders, revision.overrides, revision.sourceScopes) + sourceIds.sorted())
         return QueryConfiguration(revision, sourceIds, preferences.decodeFilePlaybackScopes(revision.sourceScopes),
@@ -2112,7 +2131,7 @@ class GameLibraryRepository @Inject constructor(
 
     /** A launch probe is user-initiated and passive. No magic packets are sent. */
     suspend fun needsWakeForLaunch(sourceId: String): Boolean {
-        val source = files.sources().firstOrNull { it.id == sourceId }
+        val source = files.gameSources().firstOrNull { it.id == sourceId }
             ?: throw IOException("Source was removed")
         if (!source.network || source.wolAuto || source.wolMac.isBlank()) return false
         // Ensure the existing WireGuard route first, without automatically waking the NAS.
@@ -2122,7 +2141,7 @@ class GameLibraryRepository @Inject constructor(
 
     /** Explicit manual wake uses the SAME machine coordinator and notification as Files. */
     suspend fun wakeSource(sourceId: String): Boolean = withContext(Dispatchers.IO) {
-        val source = files.sources().firstOrNull { it.id == sourceId } ?: return@withContext false
+        val source = files.gameSources().firstOrNull { it.id == sourceId } ?: return@withContext false
         if (source.wolMac.isBlank()) return@withContext false
         if (wake.isMachineWaking(source)) return@withContext false
         access.prepare(source.copy(wolAuto = false))
@@ -2187,18 +2206,20 @@ class GameLibraryRepository @Inject constructor(
                 assigned != null || systemSnapshot.matches(configuration.overrideJson) {
                     scanManualSystems(configuration)
                 }
+            val managedLaunches = if (folder.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID)
+                access.managedGameLaunchPaths(folder.systemId) else null
             fun candidate(entry: FileEntry): Boolean {
-                if (entry.directory) return false
+                if (entry.directory || (managedLaunches != null && entry.path !in managedLaunches)) return false
                 if (systemId != null && previous[entry.id]?.systemId?.let { it != systemId } == true) return false
                 return if (assigned == null) entry.game else GameSystems.acceptsFile(assigned, entry.name) ||
                     (GameSystems.extension(entry.name) in GameSystems.archiveExtensions && entry.game)
             }
-            val source = files.sources().firstOrNull { it.id == folder.sourceId }
+            val source = files.gameSources().firstOrNull { it.id == folder.sourceId }
                 ?: throw IOException("Source was removed")
             // Only explicit scans wake a NAS. All workers reuse its prepared VPN/WOL route.
             access.prepare(source)
             val datVersions = catalogVersions()
-            val remote = source.kind != "local"
+            val remote = source.network
             val preferFilename = titleStyle() != "internal"
             // Archive header CRCs remain usable; do not inflate an entire remote 7z
             // just to synthesize a missing CRC. Local scans retain checksum verification.
@@ -2229,7 +2250,7 @@ class GameLibraryRepository @Inject constructor(
                 scanContext.ensureActive()
                 val configuration = ensureQueryIndex()
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    !sameManualSystems(configuration) || files.sources().none { it.sameAccessIdentity(source) && it.id == source.id })
+                    !sameManualSystems(configuration) || files.gameSources().none { it.sameAccessIdentity(source) && it.id == source.id })
                     throw kotlinx.coroutines.CancellationException("Game folder changed")
                 val writable = db.writableDatabase
                 val ids = ArrayList<String>(batch.size)
@@ -2562,7 +2583,7 @@ class GameLibraryRepository @Inject constructor(
                 // Scanning can outlive removal, source edits or a backup restore. Its old
                 // snapshot must never recreate the removed folder's rows or metadata.
                 if (configuration.folders[folder.id] != folder || folderFingerprint(folder) != folderRevision ||
-                    !sameManualSystems(configuration) || files.sources().none { it.sameAccessIdentity(source) && it.id == source.id }) return@catalog false
+                    !sameManualSystems(configuration) || files.gameSources().none { it.sameAccessIdentity(source) && it.id == source.id }) return@catalog false
                 val writable = db.writableDatabase
                 writable.beginTransaction()
                 try {
@@ -2736,7 +2757,7 @@ class GameLibraryRepository @Inject constructor(
                     arrayOf(current.folderId, current.fileId, deferred.toString())).use { it.moveToFirst() }
             }
             if (!pending) return@withContext false
-            val source = files.sources().firstOrNull { it.id == current.sourceId } ?: return@withContext false
+            val source = files.gameSources().firstOrNull { it.id == current.sourceId } ?: return@withContext false
             val version = catalogVersions()[current.systemId] ?: 0L
             val hash = version > 0L && GameNameDatabases.usesChecksums(current.systemId) &&
                 GameRomChecksums.canHashDuringScan(current.filename, current.size, source.kind != "local")
@@ -2767,7 +2788,7 @@ class GameLibraryRepository @Inject constructor(
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             queryLock.withLock catalog@ {
                 val configuration = ensureQueryIndex()
-                if (!accepts(ticket) || files.sources().none { it.id == source.id && it.sameAccessIdentity(source) })
+                if (!accepts(ticket) || files.gameSources().none { it.id == source.id && it.sameAccessIdentity(source) })
                     return@catalog false
                 val (title, checksums) = result
                 val verified = checksums.crc32?.let { datNameFromCrc(current.systemId, it) }

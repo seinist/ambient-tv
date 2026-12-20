@@ -707,6 +707,8 @@ object GameSystems {
     // Raw dumps have no universal console identity. Require a compatible explicit assignment
     // or a recognized console directory; generic mixed folders never infer from .bin/.rom.
     private val assignedOnlyFormats = mapOf(
+        // Official OpenLara demo launches a level rather than TITLE.PHD. Restrict to assigned engine folders.
+        "psx" to setOf("tombraider"), "phd" to setOf("tombraider"),
         "rom" to setOf("intellivision", "jaguar", "colecovision", "msx", "a800"),
         // Floppy and hard-disk images of a DOS installation (Hatari also mounts VHD hard disks).
         "img" to setOf("dos", "x68000"), "ima" to setOf("dos"), "vhd" to setOf("dos", "atarist"),

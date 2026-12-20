@@ -286,14 +286,19 @@ class AppPreferences @Inject constructor(
 
     internal fun decodeGameLibraryFolders(raw: String): List<com.ambient.tv.games.library.GameLibraryFolder> =
         runCatching { json.decodeFromString<List<com.ambient.tv.games.library.GameLibraryFolder>>(raw) }
-            .getOrDefault(emptyList()).take(200)
+            .getOrDefault(emptyList()).let(::boundedGameLibraryFolders)
+
+    private fun boundedGameLibraryFolders(values: List<com.ambient.tv.games.library.GameLibraryFolder>) =
+        values.filter { it.sourceId != com.ambient.tv.data.files.ManagedGameContentSource.ID }.take(200) +
+            values.filter { it.sourceId == com.ambient.tv.data.files.ManagedGameContentSource.ID &&
+                com.ambient.tv.games.GameSystems.byId(it.systemId) != null && it.path == it.systemId }.distinctBy { it.systemId }
 
     /** Game collections refer to existing FileSource IDs: never duplicate NAS logins/WOL. */
     var gameLibraryFolders: List<com.ambient.tv.games.library.GameLibraryFolder>
         get() = runCatching { decodeGameLibraryFolders(prefs.getString("game_library_folders", "[]") ?: "[]") }
             .getOrDefault(emptyList())
         set(value) = synchronized(fileSourceLock) {
-            prefs.edit { putString("game_library_folders", json.encodeToString(value.take(200))) }
+            prefs.edit { putString("game_library_folders", json.encodeToString(boundedGameLibraryFolders(value))) }
         }
 
     internal fun decodeFileSources(raw: String): List<com.ambient.tv.data.files.FileSource> = runCatching {

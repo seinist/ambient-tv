@@ -91,7 +91,7 @@ class GameDetailViewModel @Inject constructor(
         // An action's reload and the database revision collector can overlap. Only the
         // newest read may publish, including when a folder was removed during image IO.
         if (revision != detailRevision) return
-        val sourceName = files.sources().firstOrNull { it.id == game?.sourceId }?.name.orEmpty()
+        val sourceName = files.gameSources().firstOrNull { it.id == game?.sourceId }?.name.orEmpty()
         mutable.update { it.copy(loading = false, game = game, sourceName = sourceName, metadata = details, franchise = franchise,
             providers = metadata.availableProviders(), systemChoices = systems) }
         val image = details.backdropUrl
