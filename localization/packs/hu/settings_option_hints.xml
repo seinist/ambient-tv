@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">A Vulkan a kijelző felbontását használja. Más GPU-kimeneteknél a felbontás az eszköztől és a képfeldolgozástól függ.</string>
     <string name="renderer_render_resolution_panel_hint">Képszűrők és skálázás a kijelző felbontásán.</string>
     <string name="renderer_render_resolution_ui_hint">Képszűrők és skálázás az alkalmazásfelület felbontásán.</string>
-    <string name="renderer_render_resolution_video_hint">Az alkalmazás a videó felbontásán dolgozza fel a képet, a tévé nagyítja a képernyőre. Ez érezhetően kíméli az eszközt. A feliratok kicsit kevésbé élesek. Csak az MPV lejátszóval.</string>
+    <string name="renderer_render_resolution_video_hint">Aktív GPU-feldolgozás esetén az MPV és a Media3 a videó felbontásán, legfeljebb a kijelző felbontásán renderel. A nagyítást a kijelző végzi. Ez csökkenti a GPU terhelését; az MPV által a képbe renderelt feliratok kissé kevésbé élesek lehetnek. A dekóder közvetlen kimenete változatlan.</string>
     <string name="renderer_sdr_curve_auto_hint">HDR-kimenet észlelésekor Gamma 2.2-t választ; egyébként BT.1886-ot.</string>
     <string name="renderer_sdr_curve_bt1886_hint">Rögzített BT.1886 görbét használ SDR-kimenethez, az észlelt kijelzőmódtól függetlenül.</string>
     <string name="renderer_sdr_curve_gamma22_hint">Rögzített Gamma 2.2 görbét használ SDR-kimenethez, az észlelt kijelzőmódtól függetlenül.</string>

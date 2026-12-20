@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan ใช้ความละเอียดของจอ เอาต์พุต GPU อื่นจะขึ้นกับอุปกรณ์และการประมวลผลภาพ</string>
     <string name="renderer_render_resolution_panel_hint">ฟิลเตอร์ภาพและการปรับขนาดที่ความละเอียดจอ</string>
     <string name="renderer_render_resolution_ui_hint">ฟิลเตอร์ภาพและการปรับขนาดที่ความละเอียดอินเทอร์เฟซแอป</string>
-    <string name="renderer_render_resolution_video_hint">แอปประมวลผลภาพที่ความละเอียดวิดีโอแล้วทีวีขยายให้เต็มจอ ประหยัดประสิทธิภาพอุปกรณ์ได้มาก คำบรรยายจะคมน้อยลงเล็กน้อย ใช้ได้กับเครื่องเล่น MPV เท่านั้น</string>
+    <string name="renderer_render_resolution_video_hint">เมื่อเปิดการประมวลผล GPU, MPV และ Media3 จะเรนเดอร์ที่ความละเอียดวิดีโอโดยไม่เกินความละเอียดจอแสดงผล จอแสดงผลจะทำหน้าที่ขยายภาพ จึงช่วยลดภาระ GPU แต่คำบรรยายที่ MPV เรนเดอร์ลงในภาพอาจคมชัดน้อยลงเล็กน้อย เอาต์พุตโดยตรงของตัวถอดรหัสยังคงเดิม</string>
     <string name="renderer_sdr_curve_auto_hint">เลือก Gamma 2.2 เมื่อพบเอาต์พุต HDR มิฉะนั้นใช้ BT.1886</string>
     <string name="renderer_sdr_curve_bt1886_hint">ใช้เส้นโค้ง BT.1886 แบบคงที่สำหรับเอาต์พุต SDR ไม่ว่าจะตรวจพบโหมดจอใด</string>
     <string name="renderer_sdr_curve_gamma22_hint">ใช้เส้นโค้ง Gamma 2.2 แบบคงที่สำหรับเอาต์พุต SDR ไม่ว่าจะตรวจพบโหมดจอใด</string>

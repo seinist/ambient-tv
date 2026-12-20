@@ -58,5 +58,5 @@
     <string name="pq_test_open">TV görüntü ayarlarını test et</string>
     <string name="pq_test_open_hint">Hareketli bir test görüntüsü gösterir. TV’nizin keskinlik, gürültü azaltma ve hareket yumuşatma ayarlarının uygulamanın kendi hazırladığı görüntülere de uygulanıp uygulanmadığını kontrol etmek için kullanın.</string>
     <string name="pq_test_video_unsupported">Bu cihaz “normal video” görünümünü desteklemiyor. Diğer görünüme geçmek için Tamam’a basın.</string>
-    <string name="renderer_render_resolution_video_hint">Uygulama görüntüyü videonun çözünürlüğünde işler, TV ise ekrana göre büyütür. Bu, cihaz performansından belirgin şekilde tasarruf sağlar. Altyazılar biraz daha az keskin görünür. Yalnızca MPV oynatıcıyla kullanılabilir.</string>
+    <string name="renderer_render_resolution_video_hint">GPU işleme etkin olduğunda MPV ve Media3, ekran çözünürlüğünü aşmadan video çözünürlüğünde görüntü oluşturur. Büyütmeyi ekran yapar. Bu, GPU yükünü azaltır; MPV tarafından görüntüye işlenen altyazılar biraz daha az keskin görünebilir. Doğrudan kod çözücü çıkışı değişmez.</string>
 </resources>

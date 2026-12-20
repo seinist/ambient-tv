@@ -65,6 +65,22 @@ class CompanionSettingsCompletenessTest {
         assertEquals(before.watchedThresholdPercent, accountsOnly.watchedThresholdPercent)
     }
 
+    @Test fun watchdogModeTransfersInSettingsButNotAccountsAndMissingModeKeepsChoice() {
+        val configured = source().copy(frameDropTestSeconds = 12,
+            extras = SettingsBackupExtras(portable = PortableSettingsExtras(filterWatchdogMode = "warn")))
+        for (mode in listOf("preferences", "settings")) {
+            val target = preferences().apply { filterWatchdogMode = "off" }
+            send(configured, target, mode)
+            assertEquals("warn", target.filterWatchdogMode)
+            assertEquals(12, target.frameDropTestSeconds)
+            send(configured.copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras())), target, mode)
+            assertEquals("warn", target.filterWatchdogMode)
+        }
+        val accounts = preferences().apply { filterWatchdogMode = "off" }
+        send(configured, accounts, "accounts", device = true)
+        assertEquals("off", accounts.filterWatchdogMode)
+    }
+
     @Test fun performanceDiagnosticsTransferWithoutChangingAccountsOnlyOrMissingFields() {
         val configured = PortableSettingsExtras(
             performanceOsdEnabled = true, performanceOsdLevel = 2, gameFrameDiagnosticsMode = 3,

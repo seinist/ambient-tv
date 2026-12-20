@@ -3,7 +3,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan nutzt die Bildschirmauflösung. Bei anderen GPU-Ausgaben richtet sich die Auflösung nach Gerät und Bildverarbeitung.</string>
     <string name="renderer_render_resolution_panel_hint">Bildfilter und Skalierung in Bildschirmauflösung.</string>
     <string name="renderer_render_resolution_ui_hint">Bildfilter und Skalierung in Auflösung der App-Oberfläche.</string>
-    <string name="renderer_render_resolution_video_hint">Die App bearbeitet das Bild in der Auflösung des Videos, das Vergrößern auf Bildschirmgröße übernimmt der Fernseher. Das schont die Leistung des Geräts spürbar. Untertitel wirken dadurch etwas weniger scharf. Nur beim MPV-Player verfügbar.</string>
+    <string name="renderer_render_resolution_video_hint">MPV und Media3 bearbeiten das Bild bei aktiver GPU-Verarbeitung in der Auflösung des Videos (höchstens in der Bildschirmauflösung). Das Display übernimmt die Vergrößerung. Das spart GPU-Leistung; bei MPV können eingeblendete Untertitel etwas weniger scharf wirken. Die direkte Decoderausgabe bleibt unverändert.</string>
     <string name="renderer_mpv_output_auto_hint">Wählt die Videoausgabe passend zu Decoder, Gerät und Bildverarbeitung.</string>
     <string name="renderer_vlc_output_auto_hint">Nutzt die Android-Ausgabe; bei Bildverarbeitung und passender Unterstützung Vulkan.</string>
     <string name="renderer_output_direct_hint">Bevorzugt Androids direkte Videofläche.</string>

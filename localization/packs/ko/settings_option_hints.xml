@@ -58,5 +58,5 @@
     <string name="pq_test_open">TV 화질 설정 테스트</string>
     <string name="pq_test_open_hint">움직이는 테스트 화면을 표시합니다. TV의 선명도, 노이즈 감소, 모션 보간이 앱이 직접 준비한 화면에도 적용되는지 확인할 수 있습니다.</string>
     <string name="pq_test_video_unsupported">이 기기는 ‘일반 동영상’ 보기를 지원하지 않습니다. 확인을 눌러 다른 보기로 전환하세요.</string>
-    <string name="renderer_render_resolution_video_hint">앱이 동영상 해상도로 화면을 처리하고 TV가 화면에 맞게 확대합니다. 기기 성능을 크게 절약합니다. 자막은 약간 덜 선명해 보입니다. MPV 플레이어에서만 사용할 수 있습니다.</string>
+    <string name="renderer_render_resolution_video_hint">GPU 처리가 활성화되면 MPV와 Media3는 디스플레이 해상도를 넘지 않는 동영상 해상도로 렌더링합니다. 확대는 디스플레이가 담당합니다. GPU 부하를 줄일 수 있으며, MPV가 영상에 렌더링하는 자막은 약간 덜 선명할 수 있습니다. 디코더 직접 출력은 변경되지 않습니다.</string>
 </resources>

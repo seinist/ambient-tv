@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan dùng độ phân giải màn hình. Với đầu ra GPU khác, độ phân giải tùy thiết bị và xử lý hình ảnh.</string>
     <string name="renderer_render_resolution_panel_hint">Bộ lọc hình ảnh và phóng ở độ phân giải màn hình.</string>
     <string name="renderer_render_resolution_ui_hint">Bộ lọc hình ảnh và phóng ở độ phân giải giao diện ứng dụng.</string>
-    <string name="renderer_render_resolution_video_hint">Ứng dụng xử lý hình ở độ phân giải video và TV phóng to vừa màn hình. Tiết kiệm đáng kể hiệu năng thiết bị. Phụ đề hơi kém nét. Chỉ có với trình phát MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Khi bật xử lý GPU, MPV và Media3 dựng hình ở độ phân giải video, không vượt quá độ phân giải màn hình. Màn hình đảm nhiệm việc phóng to. Điều này giảm tải GPU; phụ đề do MPV dựng trực tiếp vào hình ảnh có thể kém sắc nét hơn một chút. Đầu ra trực tiếp của bộ giải mã không thay đổi.</string>
     <string name="renderer_sdr_curve_auto_hint">Chọn Gamma 2.2 khi phát hiện đầu ra HDR; nếu không thì BT.1886.</string>
     <string name="renderer_sdr_curve_bt1886_hint">Dùng đường cong BT.1886 cố định cho đầu ra SDR, bất kể chế độ màn hình.</string>
     <string name="renderer_sdr_curve_gamma22_hint">Dùng đường cong Gamma 2.2 cố định cho đầu ra SDR, bất kể chế độ màn hình.</string>

@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">Vulkan používá rozlišení displeje. U jiných výstupů GPU závisí rozlišení na zařízení a zpracování obrazu.</string>
     <string name="renderer_render_resolution_panel_hint">Obrazové filtry a škálování v rozlišení displeje.</string>
     <string name="renderer_render_resolution_ui_hint">Obrazové filtry a škálování v rozlišení rozhraní aplikace.</string>
-    <string name="renderer_render_resolution_video_hint">Aplikace zpracovává obraz v rozlišení videa a televize ho zvětší na obrazovku. Výrazně to šetří výkon zařízení. Titulky jsou o něco méně ostré. Jen s přehrávačem MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Při aktivním zpracování GPU vykreslují MPV a Media3 obraz v rozlišení videa, nejvýše v rozlišení displeje. Zvětšení zajišťuje displej. Snižuje se tím zátěž GPU; titulky vykreslené MPV přímo do obrazu mohou být mírně méně ostré. Přímý výstup dekodéru se nemění.</string>
     <string name="renderer_sdr_curve_auto_hint">Při rozpoznání HDR výstupu zvolí Gama 2.2; jinak BT.1886.</string>
     <string name="renderer_sdr_curve_bt1886_hint">Používá pevnou křivku BT.1886 pro výstup SDR bez ohledu na rozpoznaný režim displeje.</string>
     <string name="renderer_sdr_curve_gamma22_hint">Používá pevnou křivku Gama 2.2 pro výstup SDR bez ohledu na rozpoznaný režim displeje.</string>

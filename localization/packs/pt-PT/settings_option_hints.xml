@@ -19,7 +19,7 @@
     <string name="renderer_render_resolution_auto_vulkan_hint">O Vulkan usa a resolução do ecrã. Com outras saídas GPU, a resolução depende do dispositivo e do processamento de imagem.</string>
     <string name="renderer_render_resolution_panel_hint">Filtros de imagem e escala à resolução do ecrã.</string>
     <string name="renderer_render_resolution_ui_hint">Filtros de imagem e escala à resolução da interface da app.</string>
-    <string name="renderer_render_resolution_video_hint">A app processa a imagem à resolução do vídeo e a TV amplia-a para o ecrã. Isto poupa visivelmente desempenho do dispositivo. As legendas ficam um pouco menos nítidas. Disponível apenas com o leitor MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Com o processamento por GPU ativo, MPV e Media3 renderizam na resolução do vídeo, limitada à resolução do ecrã. O ecrã faz a ampliação. Isto reduz a carga da GPU; as legendas incorporadas na imagem pelo MPV podem ficar ligeiramente menos nítidas. A saída direta do descodificador mantém-se inalterada.</string>
     <string name="renderer_sdr_curve_auto_hint">Escolhe Gama 2.2 quando é detetada saída HDR; caso contrário BT.1886.</string>
     <string name="renderer_sdr_curve_bt1886_hint">Usa a curva fixa BT.1886 para saída SDR, independentemente do modo de ecrã detetado.</string>
     <string name="renderer_sdr_curve_gamma22_hint">Usa a curva fixa Gama 2.2 para saída SDR, independentemente do modo de ecrã detetado.</string>

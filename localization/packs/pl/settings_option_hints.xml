@@ -58,5 +58,5 @@
     <string name="pq_test_open">Przetestuj ustawienia obrazu telewizora</string>
     <string name="pq_test_open_hint">Pokazuje ruchomy obraz testowy. Sprawdzisz nim, czy ostrość, redukcja szumów i wygładzanie ruchu telewizora działają też na obrazy przygotowywane przez samą aplikację.</string>
     <string name="pq_test_video_unsupported">To urządzenie nie obsługuje widoku „zwykłe wideo”. Naciśnij OK, aby przełączyć na drugi widok.</string>
-    <string name="renderer_render_resolution_video_hint">Aplikacja przetwarza obraz w rozdzielczości wideo, a telewizor powiększa go do ekranu. To wyraźnie oszczędza moc urządzenia. Napisy są nieco mniej ostre. Dostępne tylko z odtwarzaczem MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Przy aktywnym przetwarzaniu GPU MPV i Media3 renderują obraz w rozdzielczości filmu, nie większej niż rozdzielczość ekranu. Powiększaniem zajmuje się ekran. Zmniejsza to obciążenie GPU; napisy naniesione na obraz przez MPV mogą być nieco mniej ostre. Bezpośrednie wyjście dekodera nie zmienia się.</string>
 </resources>

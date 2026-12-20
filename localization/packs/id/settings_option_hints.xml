@@ -7,7 +7,7 @@
     <string name="pq_test_open">Uji setelan gambar TV</string>
     <string name="pq_test_open_hint">Menampilkan gambar uji yang bergerak. Gunakan untuk memeriksa apakah ketajaman, pengurangan derau, dan penghalusan gerak TV juga berlaku pada gambar yang disiapkan aplikasi sendiri.</string>
     <string name="pq_test_video_unsupported">Perangkat ini tidak mendukung tampilan “video biasa”. Tekan OK untuk beralih ke tampilan lain.</string>
-    <string name="renderer_render_resolution_video_hint">Aplikasi memproses gambar pada resolusi video dan TV memperbesarnya sesuai layar. Ini sangat menghemat kinerja perangkat. Subtitel terlihat sedikit kurang tajam. Hanya tersedia dengan pemutar MPV.</string>
+    <string name="renderer_render_resolution_video_hint">Saat pemrosesan GPU aktif, MPV dan Media3 merender pada resolusi video, tidak melebihi resolusi layar. Layar menangani pembesaran. Ini mengurangi beban GPU; subtitel yang dirender MPV ke dalam gambar mungkin sedikit kurang tajam. Keluaran langsung dekoder tidak berubah.</string>
     <string name="audio_output_auto_hint">Memakai passthrough jika perangkat audio mendukungnya.</string>
     <string name="audio_output_force_hint">Meminta passthrough meski dukungan format tidak dilaporkan.</string>
     <string name="audio_output_pcm_hint">Aplikasi mendekode audio sebelum dikeluarkan.</string>
