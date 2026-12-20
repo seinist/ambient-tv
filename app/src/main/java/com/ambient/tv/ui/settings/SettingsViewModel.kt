@@ -20,6 +20,7 @@ import com.ambient.tv.data.files.FilePaths
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.data.files.DeviceStorageRoot
+import com.ambient.tv.data.local.FilterWatchdogSettings
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.SourceNextUpSettings
 import com.ambient.tv.data.local.MonogramNextUpSettings
@@ -601,8 +602,7 @@ class SettingsViewModel @Inject constructor(
         performanceModeKey = appPreferences.performanceModeKey,
         uiPerformanceModeKey = appPreferences.effectiveUiPerformanceModeKey(),
         playbackPerformanceModeKey = appPreferences.effectivePlaybackPerformanceModeKey(),
-        frameDropTestSeconds = appPreferences.frameDropTestSeconds,
-        filterWatchdogMode = appPreferences.filterWatchdogMode,
+        filterWatchdog = FilterWatchdogSettings(appPreferences.frameDropTestSeconds, appPreferences.filterWatchdogMode),
         homeBackgroundEverywhere = appPreferences.homeBackgroundEverywhere,
         focusArtworkBackdrop = appPreferences.focusArtworkBackdrop,
         homeHeroStyleKey = appPreferences.homeHeroStyleKey,
@@ -2724,11 +2724,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun onFilterWatchdogModeChanged(value: String) {
-        _uiState.update { it.copy(filterWatchdogMode = value.takeIf { it in setOf("auto", "warn", "off") } ?: "auto") }
+        _uiState.update { it.copy(filterWatchdog = it.filterWatchdog.copy(mode = value).normalized()) }
     }
 
     fun onFrameDropTestSecondsChanged(value: Int) {
-        _uiState.update { it.copy(frameDropTestSeconds = if (value in 2..60) value else 0) }
+        _uiState.update { it.copy(filterWatchdog = it.filterWatchdog.copy(seconds = value).normalized()) }
     }
 
     fun onPlaybackPerformanceModeChanged(value: String) {

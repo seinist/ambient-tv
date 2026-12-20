@@ -111,8 +111,8 @@ data class SettingsBackup(
     val performanceModeKey: String = "auto",
     val uiPerformanceModeKey: String? = null,
     val playbackPerformanceModeKey: String? = null,
+    /** Historical integer slot: FilterWatchdogSettings decodes both legacy and new values. */
     val frameDropTestSeconds: Int = 0,
-    val filterWatchdogMode: String = "auto",
     val homeBackgroundEverywhere: Boolean = false,
     val focusArtworkBackdrop: Boolean = true,
     val homeHeroStyleKey: String = HomeHeroStyle.DEFAULT,
@@ -492,8 +492,7 @@ class SettingsBackupManager @Inject constructor(
             performanceModeKey = preferences.performanceModeKey,
             uiPerformanceModeKey = preferences.uiPerformanceModeKey,
             playbackPerformanceModeKey = preferences.playbackPerformanceModeKey,
-            frameDropTestSeconds = preferences.frameDropTestSeconds,
-            filterWatchdogMode = preferences.filterWatchdogMode,
+            frameDropTestSeconds = FilterWatchdogSettings(preferences.frameDropTestSeconds, preferences.filterWatchdogMode).toBackupValue(),
             homeBackgroundEverywhere = preferences.homeBackgroundEverywhere,
             focusArtworkBackdrop = preferences.focusArtworkBackdrop,
             homeHeroStyleKey = preferences.homeHeroStyleKey,
@@ -1058,8 +1057,9 @@ class SettingsBackupManager @Inject constructor(
         if (backup.schemaVersion >= 49) {
             preferences.uiPerformanceModeKey = backup.uiPerformanceModeKey
             preferences.playbackPerformanceModeKey = backup.playbackPerformanceModeKey
-            preferences.frameDropTestSeconds = backup.frameDropTestSeconds
-            preferences.filterWatchdogMode = backup.filterWatchdogMode
+            val watchdog = FilterWatchdogSettings.fromBackupValue(backup.frameDropTestSeconds)
+            preferences.frameDropTestSeconds = watchdog.seconds
+            preferences.filterWatchdogMode = watchdog.mode
         }
         preferences.homeBackgroundEverywhere = backup.homeBackgroundEverywhere
         preferences.focusArtworkBackdrop = backup.focusArtworkBackdrop
