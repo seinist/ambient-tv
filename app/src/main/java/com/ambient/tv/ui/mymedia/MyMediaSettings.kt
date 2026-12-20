@@ -99,26 +99,52 @@ fun MyMediaSettingsSection(
     val state by model.state.collectAsState()
     var saved by rememberSaveable { mutableStateOf("root") }
     val page = restorePage(saved)
-    fun open(next: MyMediaPage) { saved = next.save() }
+    val rowReturn = com.ambient.tv.ui.settings.LocalSettingsRowReturn.current
+    var history by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var restoredKey by rememberSaveable { mutableStateOf<String?>(null) }
+    fun open(next: MyMediaPage) {
+        val target = next.save()
+        if (target == saved) return
+        if (next == MyMediaPage.Root) history = arrayListOf()
+        else history = ArrayList((history + (saved + "\u001f" + rowReturn?.takeActivation()?.key.orEmpty())).takeLast(20))
+        saved = target
+    }
+    fun pop(fallback: MyMediaPage) {
+        val previous = history.lastOrNull()?.split('\u001f', limit = 2)
+        history = ArrayList(history.dropLast(1))
+        restoredKey = previous?.getOrNull(1)?.ifBlank { null }
+        saved = previous?.firstOrNull() ?: fallback.save()
+    }
     val parentBack = LocalSettingsNestedBack.current
     fun back() {
         when (page) {
-            is MyMediaPage.AddFolder -> if (!model.folderUp()) { model.closePicker(); open(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root) }
-            is MyMediaPage.Unrecognized -> open(MyMediaPage.LibraryPage(page.libraryId))
-            MyMediaPage.Kodi -> if (!kodi.back()) open(MyMediaPage.Root)
-            else -> open(MyMediaPage.Root)
+            is MyMediaPage.AddFolder -> if (!model.folderUp()) { model.closePicker(); pop(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root) }
+            is MyMediaPage.Unrecognized -> pop(MyMediaPage.LibraryPage(page.libraryId))
+            MyMediaPage.Kodi -> if (!kodi.back()) pop(MyMediaPage.Root)
+            else -> pop(MyMediaPage.Root)
         }
     }
-    SideEffect { parentBack?.onBack = if (page == MyMediaPage.Root) null else { { back() } } }
-    DisposableEffect(parentBack) { onDispose { parentBack?.onBack = null } }
-
+    @Composable fun libraryName(id: Long?): String? = state.libraries.firstOrNull { it.id == id }?.let { libraryTitle(it) }
+    val path = when (page) {
+        MyMediaPage.Root -> emptyList()
+        is MyMediaPage.LibraryPage -> listOfNotNull(libraryName(page.id))
+        is MyMediaPage.AddFolder -> listOfNotNull(libraryName(page.libraryId), stringResource(R.string.my_media_add_folder))
+        is MyMediaPage.Unrecognized -> listOfNotNull(libraryName(page.libraryId), stringResource(R.string.my_media_unrecognized_title))
+        MyMediaPage.Kodi -> listOf(stringResource(R.string.my_media_kodi_import))
+    }
+    com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(parentBack, path, active = page != MyMediaPage.Root, back = ::back)
+    val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
+    LaunchedEffect(saved) {
+        if (!handheld) rowReturn?.restore(restoredKey)
+        restoredKey = null
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (page) {
             MyMediaPage.Root -> RootPage(state, model, nameField, ::open, customization)
             is MyMediaPage.LibraryPage -> state.libraries.firstOrNull { it.id == page.id }
                 ?.let { LibraryPage(it, state, model, ::open, ::back) } ?: run { open(MyMediaPage.Root) }
             is MyMediaPage.AddFolder -> AddFolderPage(page.libraryId, state, model, onDone = {
-                open(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root)
+                pop(page.libraryId?.let(MyMediaPage::LibraryPage) ?: MyMediaPage.Root)
             }, onBack = ::back)
             is MyMediaPage.Unrecognized -> UnrecognizedPage(page.libraryId, state, model, ::back)
             MyMediaPage.Kodi -> KodiImportSection(kodi, onDone = { kodi.reset(); open(MyMediaPage.Root) }, onBack = ::back)
@@ -153,6 +179,7 @@ private fun RootPage(
     state.libraries.forEach { library ->
         SettingsNavigationRow(
             title = libraryTitle(library),
+            returnKey = "mymedia:library:${library.id}",
             summary = librarySummary(library),
             icon = libraryIcon(library.type),
             onClick = { open(MyMediaPage.LibraryPage(library.id)) },

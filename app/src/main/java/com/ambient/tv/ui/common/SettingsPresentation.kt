@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -35,8 +36,17 @@ fun SettingsNavigationRow(
     description: String? = null,
     /** The present value at the row's right edge. */
     value: String? = null,
+    returnKey: String? = null,
     onClick: () -> Unit,
 ) {
+    val returnState = com.ambient.tv.ui.settings.LocalSettingsRowReturn.current
+    val itemKey = com.ambient.tv.ui.settings.LocalSettingsItemKey.current
+    val rowKey = returnKey ?: listOfNotNull(itemKey, title).joinToString(":")
+    val requester = androidx.compose.runtime.remember(returnState, rowKey) { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(returnState, rowKey, requester, enabled) {
+        if (enabled) returnState?.register(rowKey, requester)
+        onDispose { returnState?.unregister(rowKey, requester) }
+    }
     RightPanelChoice(
         text = title,
         subtitle = summary,
@@ -46,8 +56,12 @@ fun SettingsNavigationRow(
         enabled = enabled,
         icon = icon,
         trailingIcon = trailingIcon ?: Icons.AutoMirrored.Filled.KeyboardArrowRight,
-        modifier = modifier.fillMaxWidth(),
-        onClick = onClick,
+        modifier = modifier.fillMaxWidth().then(if (returnState != null && !com.ambient.tv.ui.mobile.LocalHandheldUi.current) Modifier.focusRequester(requester) else Modifier),
+        onClick = {
+            val anchor = com.ambient.tv.ui.settings.SettingsRowAnchor(rowKey, itemKey)
+            returnState?.activated = anchor
+            try { onClick() } finally { returnState?.let { if (it.activated == anchor) it.activated = null } }
+        },
     )
 }
 

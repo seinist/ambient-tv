@@ -197,8 +197,13 @@ fun GameLibraryScreen(
     }
     val settingsBack = com.ambient.tv.ui.settings.LocalSettingsNestedBack.current
     if (embeddedManager) {
-        SideEffect { settingsBack?.onBack = ::handleBack }
-        DisposableEffect(settingsBack) { onDispose { settingsBack?.onBack = null } }
+        val managerPath = com.ambient.tv.ui.settings.LocalSettingsAncestorPath.current + when (managerPage) {
+            GameLibraryManagerPage.HOME -> emptyList()
+            GameLibraryManagerPage.ADD -> listOf(stringResource(R.string.game_library_add_folder))
+            GameLibraryManagerPage.SOURCES -> listOf(stringResource(R.string.game_library_sources_manage))
+            GameLibraryManagerPage.FOLDER -> listOfNotNull(state.folders.firstOrNull { it.id == selectedFolderId }?.path)
+        } + listOfNotNull(state.selectedSource?.name) + state.browsedPaths.map { it.second }
+        com.ambient.tv.ui.settings.RegisterSettingsNestedRoute(settingsBack, managerPath, active = true, back = ::handleBack)
         LaunchedEffect(managerPage, choosingSystem, choosingDatSystem, choosingNameDatabase,
             state.selectedSource?.id, state.browsedPaths.lastOrNull()?.first) {
             if (!handheld) { withFrameNanos { }; focusSettingsContent() }
