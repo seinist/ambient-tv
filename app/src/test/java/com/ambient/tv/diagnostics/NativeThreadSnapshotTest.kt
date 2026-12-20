@@ -39,4 +39,44 @@ class NativeThreadSnapshotTest {
         assertFalse(out, "Jit" in out)
         assertTrue(NativeThreadSnapshot.capture(dir.resolve("missing"), is64Bit = true).startsWith("Native threads (0 of 0)"))
     }
+
+    @Test
+    fun `stacks are asked only on request, for player threads, core threads first`() {
+        val dir = Files.createTempDirectory("tasks").toFile()
+        fun task(tid: String, comm: String) = dir.resolve(tid).apply {
+            mkdirs()
+            resolve("comm").writeText("$comm\n")
+            resolve("stat").writeText("$tid ($comm) S 1 2")
+        }
+        task("5", "com.ambient.tv")
+        task("20", "mali-cmar-backe")
+        task("21", "binder:5_1")
+        task("30", "mpv-control")
+        task("31", "ImageReader-16x")
+        task("32", "mpv-stall-snaps")
+        var asked: List<Pair<Int, String>>? = null
+        val sampler = { tids: IntArray, names: Array<String> ->
+            asked = tids.toList().zip(names.toList())
+            "Native stacks (signal 40):\n30 mpv-control:\n  pc libc.so+0x1234 (syscall+0x1c)\n"
+        }
+        val plain = NativeThreadSnapshot.capture(dir, is64Bit = true, sampler = sampler)
+        assertEquals(null, asked)
+        assertFalse(plain, "Native stacks" in plain)
+        val out = NativeThreadSnapshot.capture(dir, is64Bit = true, stacks = true, sampler = sampler)
+        // The main thread, binder pools and the reporting thread itself are left alone.
+        assertEquals(listOf(30 to "mpv-control", 31 to "ImageReader-16x", 20 to "mali-cmar-backe"), asked)
+        assertTrue(out, out.endsWith("  pc libc.so+0x1234 (syscall+0x1c)"))
+        assertTrue(out, out.indexOf("Native threads (") < out.indexOf("Native stacks"))
+        // A failing or missing sampler (an older mpv module) leaves the /proc part intact.
+        val failing = NativeThreadSnapshot.capture(dir, is64Bit = true, stacks = true, sampler = { _, _ -> error("no symbol") })
+        assertTrue(failing, failing.startsWith("Native threads (") && "Native stacks" !in failing)
+        val none = NativeThreadSnapshot.capture(dir, is64Bit = true, stacks = true, sampler = null)
+        assertFalse(none, "Native stacks" in none)
+    }
+
+    @Test
+    fun `at most the cap of threads is sampled`() {
+        val threads = (1..40).map { it.toString() to "mpv-control" }
+        assertEquals(NativeThreadSnapshot.MAX_STACK_THREADS, NativeThreadSnapshot.stackCandidates(threads).size)
+    }
 }

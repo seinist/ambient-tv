@@ -154,7 +154,7 @@ class MpvPlaybackController(
                 // Where mpv, the codec and the GPU driver wait right now (a lock, a driver call).
                 Thread({
                     com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
-                        "MPV unresponsive, " + com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
+                        "MPV unresponsive, " + com.ambient.tv.diagnostics.NativeThreadSnapshot.capture(stacks = true))
                 }, "mpv-stall-snapshot").start()
                 // Heavy picture processing that stalls the player is reset for every later
                 // start now, even if this player still closes cleanly afterwards.

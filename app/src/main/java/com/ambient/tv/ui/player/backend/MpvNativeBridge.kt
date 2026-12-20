@@ -35,6 +35,8 @@ internal object MpvNativeBridge {
     /** Diagnostic log queue (see GameNativeLogRelay for games); [verbose] raises new instances to "v". */
     external fun nativeSetDiagnosticCapture(enabled: Boolean, verbose: Boolean)
     external fun nativeDrainDiagnosticLog(): Array<String>?
+    /** Where these threads stand natively (pc, lr and call-checked return addresses); see ambientmpv.c. */
+    external fun nativeThreadStacks(tids: IntArray, names: Array<String>): String?
 
     /** Bits 0–14: event, 15: flag value, 16–31: format, 32–62: observer ID. */
     external fun nativePollEventPacked(handle: Long): Long

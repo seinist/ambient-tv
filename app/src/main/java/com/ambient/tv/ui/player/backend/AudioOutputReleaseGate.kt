@@ -148,7 +148,7 @@ internal fun armNativeRetirementDeadline(
             runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                     "Native player teardown did not finish within $limitMs ms",
-                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
+                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture(stacks = true))
             }
             onQuarantine()
         }
@@ -178,7 +178,7 @@ internal fun armRecoverableRetirementDeadline(
             runBestEffort {
                 com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
                     "Native player teardown did not finish within $limitMs ms",
-                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture())
+                    com.ambient.tv.diagnostics.NativeThreadSnapshot.capture(stacks = true))
             }
             onOverdue()
         }

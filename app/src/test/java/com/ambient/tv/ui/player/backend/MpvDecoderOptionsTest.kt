@@ -66,6 +66,10 @@ class MpvDecoderOptionsTest {
         assertTrue(ffmpeg.indexOf("ffmpeg-mediacodec-color-info.patch") < ffmpeg.indexOf("ffmpeg-mediacodec-sd-software.patch"))
         val mpv = patches.list()!!.filter { it.startsWith("mpv-") }.sorted()
         assertTrue(mpv.indexOf("mpv-audiotrack-clock.patch") < mpv.indexOf("mpv-audiotrack-passthrough.patch"))
+        // The empty-read wait sits right after the PCM tap's read in the AudioTrack thread.
+        assertTrue(mpv.indexOf("mpv-projectm-pcm.patch") < mpv.indexOf("mpv-pull-audiotrack-underrun.patch"))
+        val underrun = patch("mpv-pull-audiotrack-underrun.patch")
+        assertTrue(underrun.contains("if (samples <= 0) {") && underrun.contains("mp_cond_timedwait(&p->wakeup, &p->lock,"))
         val audio = patch("mpv-audiotrack-passthrough.patch")
         assertTrue(audio.contains("CHANNEL_OUT_7POINT1_SURROUND"))
         assertTrue(audio.contains("if (p->format != AudioFormat.ENCODING_IEC61937)"))

@@ -102,6 +102,328 @@ static size_t ambient_mpv_capture_take(char (*out)[AMBIENT_MPV_CAPTURE_CHARS], u
 }
 /* --- Diagnostic log capture (end) --------------------------------------------------------- */
 
+/* --- Native thread stacks (begin) ----------------------------------------------------------
+ * Where a stalled player's threads stand inside mpv, FFmpeg, MediaCodec or the GPU driver.
+ * /proc only tells which kernel wait a thread sleeps in; this asks each thread itself: a
+ * real-time signal makes it copy its registers and the top of its stack in a handler that
+ * calls nothing but memcpy and atomics. The caller then names the program counter, the link
+ * register and the return addresses found on that stack (each checked to follow a call
+ * instruction) as library+offset, with the nearest exported symbol, for llvm-symbolizer.
+ * Used only after a stall or a teardown timeout, when the player is already lost: a signal
+ * can end a poll()/nanosleep() early with EINTR, which the waits involved tolerate. */
+#include <inttypes.h>
+#include <sched.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <ucontext.h>
+#include <sys/syscall.h>
+#include <time.h>
+
+#define AMBIENT_STACK_BYTES 16384
+/* An app with ART, codecs and GPU drivers maps several thousand regions; stacks sit high up. */
+#define AMBIENT_STACK_REGIONS 32768
+#define AMBIENT_STACK_FRAMES 14
+#define AMBIENT_STACK_WAIT_MS 100
+/* All threads together: callers may sit on the main thread right before the app restarts. */
+#define AMBIENT_STACK_BUDGET_MS 800
+
+typedef struct {
+    uintptr_t start, end, offset;
+    unsigned char readable, executable;
+    char name[48];
+} ambient_stack_region;
+
+enum { AMBIENT_STACK_IDLE = 0, AMBIENT_STACK_ASKED = 1, AMBIENT_STACK_WRITING = 2, AMBIENT_STACK_DONE = 3 };
+
+static pthread_mutex_t ambient_stack_lock = PTHREAD_MUTEX_INITIALIZER;
+static int ambient_stack_signal; /* 0: not installed yet, -1: no free signal */
+/* Allocated by the caller before any thread is asked; the handler only reads it. */
+static ambient_stack_region *ambient_stack_regions;
+static int ambient_stack_region_capacity;
+static volatile int ambient_stack_region_count;
+static struct {
+    _Atomic int state;
+    _Atomic int tid;
+    uintptr_t pc, lr, sp;
+    size_t copied;
+    uintptr_t words[AMBIENT_STACK_BYTES / sizeof(uintptr_t)];
+} ambient_stack_sample;
+
+/* arm64 return addresses may carry a pointer-authentication code (or a tag) in the top bits;
+ * user space addresses fit in 48 bits. */
+static uintptr_t ambient_stack_code_address(uintptr_t address) {
+#if defined(__aarch64__)
+    return address & 0x0000FFFFFFFFFFFFull;
+#else
+    return address;
+#endif
+}
+
+static const ambient_stack_region *ambient_stack_find(uintptr_t address) {
+    if (!ambient_stack_regions) return NULL;
+    int low = 0, high = ambient_stack_region_count - 1;
+    while (low <= high) {
+        int mid = (low + high) / 2;
+        const ambient_stack_region *r = &ambient_stack_regions[mid];
+        if (address < r->start) high = mid - 1;
+        else if (address >= r->end) low = mid + 1;
+        else return r;
+    }
+    return NULL;
+}
+
+static void ambient_stack_handler(int signal_number, siginfo_t *info, void *context) {
+    (void) signal_number; (void) info;
+    int saved_errno = errno;
+    int expected = AMBIENT_STACK_ASKED;
+    if (atomic_load(&ambient_stack_sample.tid) != (int) syscall(SYS_gettid) ||
+        !atomic_compare_exchange_strong(&ambient_stack_sample.state, &expected, AMBIENT_STACK_WRITING)) {
+        errno = saved_errno;
+        return; /* A late or foreign delivery: nothing was asked of this thread now. */
+    }
+    const ucontext_t *uc = (const ucontext_t *) context;
+    uintptr_t pc = 0, lr = 0, sp = 0;
+#if defined(__aarch64__)
+    pc = uc->uc_mcontext.pc; lr = uc->uc_mcontext.regs[30]; sp = uc->uc_mcontext.sp;
+#elif defined(__arm__)
+    pc = uc->uc_mcontext.arm_pc; lr = uc->uc_mcontext.arm_lr; sp = uc->uc_mcontext.arm_sp;
+    /* A Thumb PC carries its mode in CPSR, a return address in its low bit. */
+    if (uc->uc_mcontext.arm_cpsr & (1u << 5)) pc |= 1u;
+#elif defined(__x86_64__)
+    pc = (uintptr_t) uc->uc_mcontext.gregs[REG_RIP]; sp = (uintptr_t) uc->uc_mcontext.gregs[REG_RSP];
+#elif defined(__i386__)
+    pc = (uintptr_t) uc->uc_mcontext.gregs[REG_EIP]; sp = (uintptr_t) uc->uc_mcontext.gregs[REG_ESP];
+#endif
+    ambient_stack_sample.pc = pc;
+    ambient_stack_sample.lr = ambient_stack_code_address(lr);
+    ambient_stack_sample.sp = sp;
+    size_t copied = 0;
+    const ambient_stack_region *stack = ambient_stack_find(sp);
+    if (stack && stack->readable) {
+        copied = stack->end - sp;
+        if (copied > sizeof(ambient_stack_sample.words)) copied = sizeof(ambient_stack_sample.words);
+        copied -= copied % sizeof(uintptr_t);
+        memcpy(ambient_stack_sample.words, (const void *) sp, copied);
+    }
+    ambient_stack_sample.copied = copied;
+    atomic_store(&ambient_stack_sample.state, AMBIENT_STACK_DONE);
+    errno = saved_errno;
+}
+
+/* One-time: a real-time signal nobody handles yet. The handler stays installed for good, so
+ * a delivery that arrives after a timeout (a thread stuck in the kernel) is ignored instead of
+ * meeting the default action, which would end the process. */
+static int ambient_stack_install(void) {
+    if (ambient_stack_signal != 0) return ambient_stack_signal;
+    ambient_stack_signal = -1;
+    for (int candidate = SIGRTMIN + 6; candidate <= SIGRTMAX - 2; ++candidate) {
+        struct sigaction old;
+        if (sigaction(candidate, NULL, &old) != 0) continue;
+        if (!(old.sa_flags & SA_SIGINFO) && old.sa_handler == SIG_DFL) {
+            struct sigaction action;
+            memset(&action, 0, sizeof(action));
+            action.sa_sigaction = ambient_stack_handler;
+            action.sa_flags = SA_SIGINFO | SA_RESTART | SA_ONSTACK;
+            sigemptyset(&action.sa_mask);
+            if (sigaction(candidate, &action, NULL) == 0) {
+                ambient_stack_signal = candidate;
+                break;
+            }
+        }
+    }
+    return ambient_stack_signal;
+}
+
+/* Readable mappings from /proc/self/maps, sorted as the kernel lists them. */
+static void ambient_stack_read_maps(void) {
+    ambient_stack_region_count = 0;
+    FILE *maps = fopen("/proc/self/maps", "re");
+    if (!maps) return;
+    char line[512];
+    int count = 0;
+    while (fgets(line, sizeof(line), maps)) {
+        if (count == ambient_stack_region_capacity) {
+            if (ambient_stack_region_capacity >= AMBIENT_STACK_REGIONS) break;
+            int capacity = ambient_stack_region_capacity ? ambient_stack_region_capacity * 2 : 2048;
+            ambient_stack_region *grown = realloc(ambient_stack_regions, (size_t) capacity * sizeof(*grown));
+            if (!grown) break;
+            ambient_stack_regions = grown;
+            ambient_stack_region_capacity = capacity;
+        }
+        unsigned long long start, end, offset;
+        char perms[8] = {0};
+        int path_at = 0;
+        if (sscanf(line, "%llx-%llx %7s %llx %*s %*s %n", &start, &end, perms, &offset, &path_at) < 4) continue;
+        if (perms[0] != 'r' && perms[2] != 'x') continue;
+        ambient_stack_region *r = &ambient_stack_regions[count++];
+        r->start = (uintptr_t) start;
+        r->end = (uintptr_t) end;
+        r->offset = (uintptr_t) offset;
+        r->readable = perms[0] == 'r';
+        r->executable = perms[2] == 'x';
+        const char *path = path_at > 0 ? line + path_at : "";
+        const char *base = strrchr(path, '/');
+        snprintf(r->name, sizeof(r->name), "%s", base ? base + 1 : path);
+        r->name[strcspn(r->name, "\n")] = 0;
+    }
+    fclose(maps);
+    ambient_stack_region_count = count;
+}
+
+/* Does a call instruction end right before this return address? */
+static int ambient_stack_follows_call(uintptr_t address, const ambient_stack_region *r) {
+#if defined(__aarch64__)
+    if (address % 4 || address - 4 < r->start) return 0;
+    uint32_t insn;
+    memcpy(&insn, (const void *) (address - 4), sizeof(insn));
+    return (insn & 0xFC000000u) == 0x94000000u /* BL */ ||
+        (insn & 0xFFFFFC1Fu) == 0xD63F0000u /* BLR */ ||
+        (insn & 0xFEFFF800u) == 0xD63F0800u /* BLRAA/BLRAB(Z) */;
+#elif defined(__arm__)
+    if (address & 1u) {
+        uintptr_t at = address & ~(uintptr_t) 1;
+        if (at - 4 < r->start) return 0;
+        uint16_t h[2];
+        memcpy(h, (const void *) (at - 4), sizeof(h));
+        if ((h[0] & 0xF800u) == 0xF000u && (h[1] & 0xC000u) == 0xC000u) return 1; /* BL/BLX imm */
+        return (h[1] & 0xFF87u) == 0x4780u; /* BLX register */
+    }
+    if (address % 4 || address - 4 < r->start) return 0;
+    uint32_t insn;
+    memcpy(&insn, (const void *) (address - 4), sizeof(insn));
+    return ((insn & 0x0F000000u) == 0x0B000000u && (insn >> 28) != 0xFu) /* BL */ ||
+        (insn & 0xFE000000u) == 0xFA000000u /* BLX imm */ ||
+        (insn & 0x0FFFFFF0u) == 0x012FFF30u /* BLX register */;
+#elif defined(__x86_64__) || defined(__i386__)
+    if (address - 7 < r->start) return 0;
+    unsigned char b[7];
+    memcpy(b, (const void *) (address - 7), sizeof(b));
+    if (b[2] == 0xE8) return 1; /* call rel32 */
+    /* call r/m: FF /2 with a ModRM (and SIB/displacement) of 2, 3, 6 or 7 bytes. */
+    for (int length = 2; length <= 7; ++length)
+        if (b[7 - length] == 0xFF && ((b[8 - length] >> 3) & 7) == 2) return 1;
+    return 0;
+#else
+    (void) address; (void) r;
+    return 0;
+#endif
+}
+
+static size_t ambient_stack_describe(char *out, size_t size, const char *label, uintptr_t address) {
+    const ambient_stack_region *r = ambient_stack_find(address);
+    Dl_info info;
+    memset(&info, 0, sizeof(info));
+    int named = address && dladdr((const void *) address, &info) && info.dli_fname;
+    const char *library = named ? strrchr(info.dli_fname, '/') : NULL;
+    library = library ? library + 1 : named ? info.dli_fname : r && r->name[0] ? r->name : "?";
+    /* The file offset maps a frame to its ELF for llvm-symbolizer --obj=lib.so 0xoffset. */
+    uintptr_t offset = named ? address - (uintptr_t) info.dli_fbase : r ? address - r->start + r->offset : address;
+    int written;
+    if (named && info.dli_sname && info.dli_saddr)
+        written = snprintf(out, size, "  %s %s+0x%" PRIxPTR " (%s+0x%" PRIxPTR ")\n", label, library, offset,
+            info.dli_sname, address - (uintptr_t) info.dli_saddr);
+    else
+        written = snprintf(out, size, "  %s %s+0x%" PRIxPTR "\n", label, library, offset);
+    if (written < 0) return 0;
+    return (size_t) written < size ? (size_t) written : size ? size - 1 : 0;
+}
+
+/* Samples each thread in turn; writes a text block per thread. Returns the length written. */
+static size_t ambient_thread_stacks(const int *tids, const char *const *names, int count, char *out, size_t size) {
+    if (!out || size == 0) return 0;
+    out[0] = 0;
+    size_t used = 0;
+#define AMBIENT_STACK_APPEND(...) do { \
+        if (used < size) { int n_ = snprintf(out + used, size - used, __VA_ARGS__); \
+            if (n_ > 0) used += (size_t) n_ < size - used ? (size_t) n_ : size - used - 1; } } while (0)
+    pthread_mutex_lock(&ambient_stack_lock);
+    int signal_number = ambient_stack_install();
+    if (signal_number <= 0) {
+        AMBIENT_STACK_APPEND("Native stacks: no free real-time signal\n");
+        pthread_mutex_unlock(&ambient_stack_lock);
+        return used;
+    }
+    ambient_stack_read_maps();
+    const int self = (int) syscall(SYS_gettid);
+    const pid_t pid = getpid();
+    struct timespec began;
+    clock_gettime(CLOCK_MONOTONIC, &began);
+    AMBIENT_STACK_APPEND("Native stacks (signal %d; library+offset, ~ = return address found on the stack):\n", signal_number);
+    for (int i = 0; i < count; ++i) {
+        const int tid = tids[i];
+        const char *name = names && names[i] ? names[i] : "?";
+        if (tid <= 0 || tid == self) continue;
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        const long spent = (long) (now.tv_sec - began.tv_sec) * 1000 + (now.tv_nsec - began.tv_nsec) / 1000000;
+        if (spent >= AMBIENT_STACK_BUDGET_MS) {
+            AMBIENT_STACK_APPEND("... %d more threads not sampled (%d ms budget)\n", count - i, AMBIENT_STACK_BUDGET_MS);
+            break;
+        }
+        long wait_ms = AMBIENT_STACK_BUDGET_MS - spent;
+        if (wait_ms > AMBIENT_STACK_WAIT_MS) wait_ms = AMBIENT_STACK_WAIT_MS;
+        atomic_store(&ambient_stack_sample.state, AMBIENT_STACK_IDLE);
+        atomic_store(&ambient_stack_sample.tid, tid);
+        atomic_store(&ambient_stack_sample.state, AMBIENT_STACK_ASKED);
+        if (syscall(SYS_tgkill, pid, tid, signal_number) != 0) {
+            atomic_store(&ambient_stack_sample.state, AMBIENT_STACK_IDLE);
+            AMBIENT_STACK_APPEND("%d %s: gone\n", tid, name);
+            continue;
+        }
+        int state = AMBIENT_STACK_ASKED;
+        for (long waited = 0; waited < wait_ms * 2; ++waited) {
+            state = atomic_load(&ambient_stack_sample.state);
+            if (state == AMBIENT_STACK_DONE) break;
+            struct timespec half = { 0, 500000 };
+            nanosleep(&half, NULL);
+        }
+        if (state != AMBIENT_STACK_DONE) {
+            int asked = AMBIENT_STACK_ASKED;
+            if (atomic_compare_exchange_strong(&ambient_stack_sample.state, &asked, AMBIENT_STACK_IDLE)) {
+                AMBIENT_STACK_APPEND("%d %s: no answer within %ld ms (blocked in the kernel or the signal is masked)\n",
+                    tid, name, wait_ms);
+                continue;
+            }
+            /* The handler started just now: it only copies memory, so it finishes at once. */
+            while (atomic_load(&ambient_stack_sample.state) != AMBIENT_STACK_DONE) sched_yield();
+        }
+        AMBIENT_STACK_APPEND("%d %s:\n", tid, name);
+        char line[256];
+        if (used < size) {
+            ambient_stack_describe(line, sizeof(line), "pc", ambient_stack_sample.pc);
+            AMBIENT_STACK_APPEND("%s", line);
+        }
+#if defined(__aarch64__) || defined(__arm__)
+        {
+            const ambient_stack_region *r = ambient_stack_find(ambient_stack_sample.lr);
+            if (r && r->executable) {
+                ambient_stack_describe(line, sizeof(line), "lr", ambient_stack_sample.lr);
+                AMBIENT_STACK_APPEND("%s", line);
+            }
+        }
+#endif
+        int frames = 0;
+        uintptr_t previous = 0;
+        const size_t words = ambient_stack_sample.copied / sizeof(uintptr_t);
+        for (size_t w = 0; w < words && frames < AMBIENT_STACK_FRAMES; ++w) {
+            const uintptr_t value = ambient_stack_code_address(ambient_stack_sample.words[w]);
+            if (value == previous || value == ambient_stack_sample.lr) continue;
+            const ambient_stack_region *r = ambient_stack_find(value);
+            if (!r || !r->executable || !r->readable || !ambient_stack_follows_call(value, r)) continue;
+            ambient_stack_describe(line, sizeof(line), "~", value);
+            AMBIENT_STACK_APPEND("%s", line);
+            previous = value;
+            ++frames;
+        }
+        atomic_store(&ambient_stack_sample.state, AMBIENT_STACK_IDLE);
+    }
+    atomic_store(&ambient_stack_sample.tid, 0);
+    pthread_mutex_unlock(&ambient_stack_lock);
+#undef AMBIENT_STACK_APPEND
+    return used;
+}
+/* --- Native thread stacks (end) ----------------------------------------------------------- */
+
 static const char *requested_log_level(void) {
     static char value[PROP_VALUE_MAX];
     static const char *allowed[] = { "no", "fatal", "error", "warn", "info", "status", "v", "debug", "trace" };
@@ -204,6 +526,46 @@ static const AVOption *mediacodec_option(const char *name) {
  * libraries themselves, never assumed from the sources: libavcodec options of the mediacodec
  * decoders and an exported marker symbol of the patched libmpv.
  */
+/* Native stacks of the given threads (see "Native thread stacks"); null when nothing was asked. */
+JNIEXPORT jstring JNICALL
+Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeThreadStacks(JNIEnv *env, jobject thiz, jintArray tids, jobjectArray names) {
+    (void) thiz;
+    enum { MAX_THREADS = 32, NAME_CHARS = 32, OUT_BYTES = 49152 };
+    if (!tids) return NULL;
+    jsize count = (*env)->GetArrayLength(env, tids);
+    if (count <= 0) return NULL;
+    if (count > MAX_THREADS) count = MAX_THREADS;
+    jint ids[MAX_THREADS];
+    (*env)->GetIntArrayRegion(env, tids, 0, count, ids);
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    char name_text[MAX_THREADS][NAME_CHARS];
+    const char *name_list[MAX_THREADS];
+    int thread_ids[MAX_THREADS];
+    jsize name_count = names ? (*env)->GetArrayLength(env, names) : 0;
+    for (jsize i = 0; i < count; ++i) {
+        thread_ids[i] = ids[i];
+        name_text[i][0] = 0;
+        jstring name = i < name_count ? (jstring) (*env)->GetObjectArrayElement(env, names, i) : NULL;
+        if (name) {
+            const char *utf = (*env)->GetStringUTFChars(env, name, NULL);
+            if (utf) {
+                snprintf(name_text[i], NAME_CHARS, "%s", utf);
+                (*env)->ReleaseStringUTFChars(env, name, utf);
+            }
+            (*env)->DeleteLocalRef(env, name);
+        }
+        name_list[i] = name_text[i][0] ? name_text[i] : "?";
+    }
+    char *out = malloc(OUT_BYTES);
+    if (!out) return NULL;
+    ambient_thread_stacks(thread_ids, name_list, (int) count, out, OUT_BYTES);
+    /* NewStringUTF wants modified UTF-8: a name cut inside a multibyte character would not be. */
+    for (char *c = out; *c; ++c) if ((unsigned char) *c >= 0x80) *c = '?';
+    jstring result = (*env)->NewStringUTF(env, out);
+    free(out);
+    return result;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env, jobject thiz) {
     (void)thiz;

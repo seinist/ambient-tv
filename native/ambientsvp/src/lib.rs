@@ -2419,7 +2419,7 @@ mod pipelining_tests {
             for mode in [1i32, 2] {
                 let json = format!("{{rate:{{abs:true,num:{dst},den:1}},scene:{{mode:{mode}}}}}");
                 let value = svpflow_core::params::parse(json.as_bytes()).unwrap();
-                let params = Options::from_value(&value, 0).reference();
+                let params = Options::from_value(&value, 0).expect("reference options parse").reference();
                 let source = SourceInfo { fps_num: i64::from(src_num), fps_den: i64::from(src_den), width: 64, height: 64 };
                 let rates = Rates::new(&params, &source);
                 let phases: Vec<String> = (0..12).map(|f| {
