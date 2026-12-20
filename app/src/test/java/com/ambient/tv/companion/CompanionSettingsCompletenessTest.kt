@@ -69,16 +69,28 @@ class CompanionSettingsCompletenessTest {
         val configured = source().copy(frameDropTestSeconds = 12,
             extras = SettingsBackupExtras(portable = PortableSettingsExtras(filterWatchdogMode = "warn")))
         for (mode in listOf("preferences", "settings")) {
-            val target = preferences().apply { filterWatchdogMode = "off" }
-            send(configured, target, mode)
-            assertEquals("warn", target.filterWatchdogMode)
-            assertEquals(12, target.frameDropTestSeconds)
-            send(configured.copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras())), target, mode)
-            assertEquals("warn", target.filterWatchdogMode)
+            for (device in listOf(false, true)) {
+                val target = preferences().apply {
+                    filterWatchdogMode = "off"
+                    frameDropTestSeconds = 6
+                }
+                send(configured, target, mode, device = device)
+                assertEquals("warn", target.filterWatchdogMode)
+                // The duration is hardware-specific; the user's monitoring policy is portable.
+                assertEquals(if (device) 12 else 6, target.frameDropTestSeconds)
+                send(configured.copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras())),
+                    target, mode, device = device)
+                assertEquals("warn", target.filterWatchdogMode)
+                assertEquals(if (device) 12 else 6, target.frameDropTestSeconds)
+            }
         }
-        val accounts = preferences().apply { filterWatchdogMode = "off" }
+        val accounts = preferences().apply {
+            filterWatchdogMode = "off"
+            frameDropTestSeconds = 6
+        }
         send(configured, accounts, "accounts", device = true)
         assertEquals("off", accounts.filterWatchdogMode)
+        assertEquals(6, accounts.frameDropTestSeconds)
     }
 
     @Test fun performanceDiagnosticsTransferWithoutChangingAccountsOnlyOrMissingFields() {
@@ -290,6 +302,7 @@ class CompanionSettingsCompletenessTest {
                 youtubeNextUpStillWatching = before.youtubeNextUpStillWatching,
                 nextUpConfirmationTimeoutSeconds = before.nextUpConfirmationTimeoutSeconds,
                 accentGestureKey = before.accentGestureKey,
+                filterWatchdogMode = before.filterWatchdogMode,
                 smartTubeNextUp = before.smartTubeNextUp, monogramNextUp = before.monogramNextUp,
                 gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList(),
                 moonlightStreamProfile = target.moonlightStreamProfile, moonlightLibraryView = target.moonlightLibraryView,
