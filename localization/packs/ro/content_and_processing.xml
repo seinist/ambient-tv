@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Monitor de filtre</string>
     <string name="settings_filter_watchdog_hint">Monitorizează performanța randării. Dezactivarea oprește verificările opționale, nu recuperarea după blocări grave.</string>
     <string name="games_content_repair">Verifică / repară</string>
+    <string name="games_content_checking">Se verifică pachetul și dependențele…</string>
+    <string name="games_content_extracting">Se verifică și se extrag fișierele…</string>
+    <string name="games_content_indexing">Se actualizează biblioteca de jocuri…</string>
+    <string name="games_content_removing">Se elimină pachetul…</string>
+    <string name="games_content_completed">Pachet instalat sau verificat. Conținutul jucabil este disponibil în Jocuri.</string>
+    <string name="games_content_removed">Pachet eliminat. Fișierele de sistem partajate și salvările sunt păstrate.</string>
+    <string name="games_content_cancelled">Operațiune anulată. Pachetele finalizate sunt păstrate.</string>
+    <string name="games_content_failed">Operațiune eșuată: %1$s</string>
+    <string name="games_content_dismiss">Închide</string>
+    <string name="games_content_incompatible">Niciun nucleu compatibil cu acest dispozitiv</string>
 </resources>

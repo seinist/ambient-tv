@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Surveillance des filtres</string>
     <string name="settings_filter_watchdog_hint">Surveille les performances du rendu. La désactivation supprime les contrôles facultatifs, pas la récupération après un plantage grave.</string>
     <string name="games_content_repair">Vérifier / réparer</string>
+    <string name="games_content_checking">Vérification du paquet et des dépendances…</string>
+    <string name="games_content_extracting">Vérification et extraction des fichiers…</string>
+    <string name="games_content_indexing">Mise à jour de la bibliothèque de jeux…</string>
+    <string name="games_content_removing">Suppression du paquet…</string>
+    <string name="games_content_completed">Paquet installé ou vérifié. Le contenu jouable est disponible dans Jeux.</string>
+    <string name="games_content_removed">Paquet supprimé. Les fichiers système partagés et les sauvegardes sont conservés.</string>
+    <string name="games_content_cancelled">Opération annulée. Les paquets terminés sont conservés.</string>
+    <string name="games_content_failed">Échec de l’opération : %1$s</string>
+    <string name="games_content_dismiss">Fermer</string>
+    <string name="games_content_incompatible">Aucun cœur compatible avec cet appareil</string>
 </resources>

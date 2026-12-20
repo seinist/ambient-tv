@@ -15,14 +15,10 @@ internal object ManagedGameContentSource {
     val storageLock = kotlinx.coroutines.sync.Mutex()
     val source = FileSource(id = ID, name = "Libretro", kind = KIND, showInFiles = false)
     fun owns(source: FileSource) = source == this.source
-    fun root(context: Context): File = File(context.filesDir, "games/content")
+    fun root(context: Context): File = resolveGameContentPath(context.filesDir, "games/content")
     fun resolve(context: Context, path: String): File {
         require(path.length <= 4096 && FilePaths.relative(path) == path)
-        val root = root(context).absoluteFile
-        val file = File(root, path).absoluteFile
-        if (root.canonicalFile != root || file.canonicalFile != file || !(file == root || file.path.startsWith(root.path + File.separator)))
-            throw FileNotFoundException("Unsafe managed content path")
-        return file
+        return resolveGameContentPath(context.filesDir, listOf("games/content", path).filter(String::isNotEmpty).joinToString("/"))
     }
     fun stat(context: Context, path: String): FileEntry {
         val file = resolve(context, path)

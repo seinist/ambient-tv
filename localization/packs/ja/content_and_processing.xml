@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">フィルター監視</string>
     <string name="settings_filter_watchdog_hint">レンダリング性能を監視します。オフでは任意の性能チェックを停止しますが、重大なクラッシュからの復旧は停止しません。</string>
     <string name="games_content_repair">検証 / 修復</string>
+    <string name="games_content_checking">パッケージと依存関係を確認中…</string>
+    <string name="games_content_extracting">ファイルを検証して展開中…</string>
+    <string name="games_content_indexing">ゲームライブラリを更新中…</string>
+    <string name="games_content_removing">パッケージを削除中…</string>
+    <string name="games_content_completed">パッケージのインストールまたは検証が完了しました。プレイ可能なコンテンツはゲームにあります。</string>
+    <string name="games_content_removed">パッケージを削除しました。共有システムファイルとセーブデータは保持されます。</string>
+    <string name="games_content_cancelled">操作をキャンセルしました。完了済みのパッケージは保持されます。</string>
+    <string name="games_content_failed">操作に失敗しました: %1$s</string>
+    <string name="games_content_dismiss">閉じる</string>
+    <string name="games_content_incompatible">この端末に対応するコアがありません</string>
 </resources>

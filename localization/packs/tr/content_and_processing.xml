@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Filtre denetleyicisi</string>
     <string name="settings_filter_watchdog_hint">Görüntü işleme performansını izler. Kapalı ayarı isteğe bağlı kontrolleri durdurur, ciddi çökme kurtarmasını değil.</string>
     <string name="games_content_repair">Doğrula / onar</string>
+    <string name="games_content_checking">Paket ve bağımlılıklar denetleniyor…</string>
+    <string name="games_content_extracting">Dosyalar doğrulanıyor ve ayıklanıyor…</string>
+    <string name="games_content_indexing">Oyun kitaplığı güncelleniyor…</string>
+    <string name="games_content_removing">Paket kaldırılıyor…</string>
+    <string name="games_content_completed">Paket kuruldu veya doğrulandı. Oynanabilir içerik Oyunlar bölümünde bulunur.</string>
+    <string name="games_content_removed">Paket kaldırıldı. Paylaşılan sistem dosyaları ve kayıtlar korunur.</string>
+    <string name="games_content_cancelled">İşlem iptal edildi. Tamamlanan paketler korunur.</string>
+    <string name="games_content_failed">İşlem başarısız: %1$s</string>
+    <string name="games_content_dismiss">Kapat</string>
+    <string name="games_content_incompatible">Bu cihaz için uyumlu çekirdek yok</string>
 </resources>

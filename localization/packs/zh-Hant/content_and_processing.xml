@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">濾鏡監控</string>
     <string name="settings_filter_watchdog_hint">監控算繪效能。關閉只停用選用效能檢查，不影響嚴重當機後的復原。</string>
     <string name="games_content_repair">驗證 / 修復</string>
+    <string name="games_content_checking">正在檢查套件與相依項目…</string>
+    <string name="games_content_extracting">正在驗證並解壓縮檔案…</string>
+    <string name="games_content_indexing">正在更新遊戲庫…</string>
+    <string name="games_content_removing">正在移除套件…</string>
+    <string name="games_content_completed">套件已安裝或驗證。可玩的內容位於遊戲中。</string>
+    <string name="games_content_removed">套件已移除。共用系統檔案及存檔將保留。</string>
+    <string name="games_content_cancelled">操作已取消。已完成的套件將保留。</string>
+    <string name="games_content_failed">操作失敗：%1$s</string>
+    <string name="games_content_dismiss">關閉</string>
+    <string name="games_content_incompatible">此裝置沒有相容的核心</string>
 </resources>

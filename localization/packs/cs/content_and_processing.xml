@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Dohled nad filtry</string>
     <string name="settings_filter_watchdog_hint">Sleduje výkon vykreslování. Vypnutí zastaví volitelné kontroly, nikoli obnovu po závažném pádu.</string>
     <string name="games_content_repair">Ověřit / opravit</string>
+    <string name="games_content_checking">Kontrola balíčku a závislostí…</string>
+    <string name="games_content_extracting">Ověřování a rozbalování souborů…</string>
+    <string name="games_content_indexing">Aktualizace knihovny her…</string>
+    <string name="games_content_removing">Odstraňování balíčku…</string>
+    <string name="games_content_completed">Balíček byl nainstalován nebo ověřen. Hratelný obsah je dostupný v sekci Hry.</string>
+    <string name="games_content_removed">Balíček byl odstraněn. Sdílené systémové soubory a uložené hry zůstávají.</string>
+    <string name="games_content_cancelled">Operace zrušena. Dokončené balíčky zůstávají.</string>
+    <string name="games_content_failed">Operace selhala: %1$s</string>
+    <string name="games_content_dismiss">Zavřít</string>
+    <string name="games_content_incompatible">Pro toto zařízení není kompatibilní jádro</string>
 </resources>

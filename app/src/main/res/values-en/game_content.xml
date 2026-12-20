@@ -16,4 +16,14 @@
     <string name="games_content_size">%1$.1f MiB</string>
     <string name="games_content_installed">Installed</string>
     <string name="games_content_repair">Verify / repair</string>
+    <string name="games_content_checking">Checking package and dependencies…</string>
+    <string name="games_content_extracting">Verifying and extracting files…</string>
+    <string name="games_content_indexing">Updating game library…</string>
+    <string name="games_content_removing">Removing package…</string>
+    <string name="games_content_completed">Package installed or verified. Playable content is available in Games.</string>
+    <string name="games_content_removed">Package removed. Shared system files and saved games remain.</string>
+    <string name="games_content_cancelled">Operation cancelled. Completed packages are retained.</string>
+    <string name="games_content_failed">Operation failed: %1$s</string>
+    <string name="games_content_dismiss">Dismiss</string>
+    <string name="games_content_incompatible">No compatible core for this device</string>
 </resources>

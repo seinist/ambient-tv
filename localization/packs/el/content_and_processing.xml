@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Επιτήρηση φίλτρων</string>
     <string name="settings_filter_watchdog_hint">Παρακολουθεί την απόδοση γραφικών. Η απενεργοποίηση σταματά τους προαιρετικούς ελέγχους, όχι την ανάκτηση από σοβαρή κατάρρευση.</string>
     <string name="games_content_repair">Επαλήθευση / επισκευή</string>
+    <string name="games_content_checking">Έλεγχος πακέτου και εξαρτήσεων…</string>
+    <string name="games_content_extracting">Επαλήθευση και εξαγωγή αρχείων…</string>
+    <string name="games_content_indexing">Ενημέρωση βιβλιοθήκης παιχνιδιών…</string>
+    <string name="games_content_removing">Αφαίρεση πακέτου…</string>
+    <string name="games_content_completed">Το πακέτο εγκαταστάθηκε ή επαληθεύτηκε. Το περιεχόμενο για παιχνίδι είναι διαθέσιμο στα Παιχνίδια.</string>
+    <string name="games_content_removed">Το πακέτο αφαιρέθηκε. Τα κοινόχρηστα αρχεία συστήματος και οι αποθηκεύσεις διατηρούνται.</string>
+    <string name="games_content_cancelled">Η λειτουργία ακυρώθηκε. Τα ολοκληρωμένα πακέτα διατηρούνται.</string>
+    <string name="games_content_failed">Η λειτουργία απέτυχε: %1$s</string>
+    <string name="games_content_dismiss">Κλείσιμο</string>
+    <string name="games_content_incompatible">Δεν υπάρχει συμβατός πυρήνας για αυτήν τη συσκευή</string>
 </resources>

@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Filterbewaking</string>
     <string name="settings_filter_watchdog_hint">Bewaakt de renderprestaties. Uitschakelen stopt optionele controles, niet het herstel na ernstige crashes.</string>
     <string name="games_content_repair">Verifiëren / herstellen</string>
+    <string name="games_content_checking">Pakket en afhankelijkheden controleren…</string>
+    <string name="games_content_extracting">Bestanden verifiëren en uitpakken…</string>
+    <string name="games_content_indexing">Spellenbibliotheek bijwerken…</string>
+    <string name="games_content_removing">Pakket verwijderen…</string>
+    <string name="games_content_completed">Pakket geïnstalleerd of geverifieerd. Speelbare inhoud staat bij Games.</string>
+    <string name="games_content_removed">Pakket verwijderd. Gedeelde systeembestanden en spelvoortgang blijven behouden.</string>
+    <string name="games_content_cancelled">Bewerking geannuleerd. Voltooide pakketten blijven behouden.</string>
+    <string name="games_content_failed">Bewerking mislukt: %1$s</string>
+    <string name="games_content_dismiss">Sluiten</string>
+    <string name="games_content_incompatible">Geen compatibele core voor dit apparaat</string>
 </resources>

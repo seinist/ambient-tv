@@ -16,4 +16,14 @@
     <string name="games_content_size">%1$.1f MiB</string>
     <string name="games_content_installed">Installiert</string>
     <string name="games_content_repair">Prüfen / reparieren</string>
+    <string name="games_content_checking">Paket und Abhängigkeiten werden geprüft…</string>
+    <string name="games_content_extracting">Dateien werden geprüft und entpackt…</string>
+    <string name="games_content_indexing">Spielebibliothek wird aktualisiert…</string>
+    <string name="games_content_removing">Paket wird entfernt…</string>
+    <string name="games_content_completed">Paket installiert oder geprüft. Spielbare Inhalte sind unter Spiele verfügbar.</string>
+    <string name="games_content_removed">Paket entfernt. Gemeinsame Systemdateien und Spielstände bleiben erhalten.</string>
+    <string name="games_content_cancelled">Vorgang abgebrochen. Bereits fertige Pakete bleiben erhalten.</string>
+    <string name="games_content_failed">Vorgang fehlgeschlagen: %1$s</string>
+    <string name="games_content_dismiss">Schließen</string>
+    <string name="games_content_incompatible">Kein kompatibler Core für dieses Gerät</string>
 </resources>

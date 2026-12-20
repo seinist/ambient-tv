@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">مراقبة المرشحات</string>
     <string name="settings_filter_watchdog_hint">تراقب أداء التصيير. الإيقاف يعطّل فحوص الأداء الاختيارية لا التعافي من الأعطال الجسيمة.</string>
     <string name="games_content_repair">تحقق / إصلاح</string>
+    <string name="games_content_checking">جارٍ التحقق من الحزمة والتبعيات…</string>
+    <string name="games_content_extracting">جارٍ التحقق من الملفات واستخراجها…</string>
+    <string name="games_content_indexing">جارٍ تحديث مكتبة الألعاب…</string>
+    <string name="games_content_removing">جارٍ إزالة الحزمة…</string>
+    <string name="games_content_completed">تم تثبيت الحزمة أو التحقق منها. يتوفر المحتوى القابل للعب في الألعاب.</string>
+    <string name="games_content_removed">تمت إزالة الحزمة مع الاحتفاظ بملفات النظام المشتركة وملفات الحفظ.</string>
+    <string name="games_content_cancelled">أُلغيت العملية. تم الاحتفاظ بالحزم المكتملة.</string>
+    <string name="games_content_failed">فشلت العملية: %1$s</string>
+    <string name="games_content_dismiss">إغلاق</string>
+    <string name="games_content_incompatible">لا توجد نواة متوافقة مع هذا الجهاز</string>
 </resources>

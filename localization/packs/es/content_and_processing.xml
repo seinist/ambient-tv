@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Supervisor de filtros</string>
     <string name="settings_filter_watchdog_hint">Supervisa el rendimiento del renderizado. Desactivarlo omite comprobaciones opcionales, no la recuperación de fallos graves.</string>
     <string name="games_content_repair">Verificar / reparar</string>
+    <string name="games_content_checking">Comprobando paquete y dependencias…</string>
+    <string name="games_content_extracting">Verificando y extrayendo archivos…</string>
+    <string name="games_content_indexing">Actualizando la biblioteca de juegos…</string>
+    <string name="games_content_removing">Eliminando paquete…</string>
+    <string name="games_content_completed">Paquete instalado o verificado. El contenido jugable está disponible en Juegos.</string>
+    <string name="games_content_removed">Paquete eliminado. Se conservan los datos compartidos y las partidas guardadas.</string>
+    <string name="games_content_cancelled">Operación cancelada. Se conservan los paquetes completados.</string>
+    <string name="games_content_failed">Error de operación: %1$s</string>
+    <string name="games_content_dismiss">Cerrar</string>
+    <string name="games_content_incompatible">No hay un núcleo compatible con este dispositivo</string>
 </resources>

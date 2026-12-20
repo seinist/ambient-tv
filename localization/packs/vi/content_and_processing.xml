@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Giám sát bộ lọc</string>
     <string name="settings_filter_watchdog_hint">Giám sát hiệu suất kết xuất. Tắt chỉ vô hiệu hóa kiểm tra tùy chọn, không tắt khôi phục sau lỗi nghiêm trọng.</string>
     <string name="games_content_repair">Xác minh / sửa chữa</string>
+    <string name="games_content_checking">Đang kiểm tra gói và các thành phần phụ thuộc…</string>
+    <string name="games_content_extracting">Đang xác minh và giải nén tệp…</string>
+    <string name="games_content_indexing">Đang cập nhật thư viện trò chơi…</string>
+    <string name="games_content_removing">Đang xóa gói…</string>
+    <string name="games_content_completed">Gói đã được cài đặt hoặc xác minh. Nội dung chơi được có trong Trò chơi.</string>
+    <string name="games_content_removed">Đã xóa gói. Tệp hệ thống dùng chung và dữ liệu lưu vẫn được giữ lại.</string>
+    <string name="games_content_cancelled">Đã hủy thao tác. Các gói đã hoàn tất được giữ lại.</string>
+    <string name="games_content_failed">Thao tác thất bại: %1$s</string>
+    <string name="games_content_dismiss">Đóng</string>
+    <string name="games_content_incompatible">Không có lõi tương thích với thiết bị này</string>
 </resources>

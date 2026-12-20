@@ -12,6 +12,7 @@ import android.system.OsConstants
 import android.util.Log
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileSource
+import com.ambient.tv.data.files.ManagedGameContentSource
 import com.ambient.tv.util.runBestEffort
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Closeable
@@ -63,7 +64,7 @@ class GameDirectAccess @Inject constructor(
         require(requests.isNotEmpty() && requests.size <= 9)
         require(requests.map { it.virtualPath }.distinct().size == requests.size)
         val parts = ArrayList<GameDirectContent>(requests.size)
-        val worker = if (source.kind == "local") null else HandlerThread("game-rom-reads")
+        val worker = if (source.kind == "local" || ManagedGameContentSource.owns(source)) null else HandlerThread("game-rom-reads")
         val lifetime = worker?.let { thread -> GameDirectMountLifetime { thread.quitSafely() } }
         try {
             worker?.start()
@@ -101,9 +102,18 @@ class GameDirectAccess @Inject constructor(
         var descriptor: ParcelFileDescriptor? = null
         try {
             active()
-            val uri = files.uri(source, request.path)
-            active()
-            val opened = context.contentResolver.openFileDescriptor(uri, "r")
+            val opened = if (ManagedGameContentSource.owns(source)) {
+                // The installer and preparer hold storageLock during handoff. The read-only
+                // open descriptor keeps its inode alive even if a later repair replaces it.
+                val file = ManagedGameContentSource.resolve(context, request.path)
+                if (!file.isFile || file.name.startsWith(".")) throw IOException("Invalid managed game file")
+                active()
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            } else {
+                val uri = files.uri(source, request.path)
+                active()
+                context.contentResolver.openFileDescriptor(uri, "r")
+            }
             descriptor = opened
             active()
             if (opened == null) throw IOException("Document provider did not return a descriptor")

@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">滤镜监控</string>
     <string name="settings_filter_watchdog_hint">监控渲染性能。关闭仅停用可选性能检查，不影响严重崩溃后的恢复。</string>
     <string name="games_content_repair">验证 / 修复</string>
+    <string name="games_content_checking">正在检查软件包与依赖项…</string>
+    <string name="games_content_extracting">正在验证并解压文件…</string>
+    <string name="games_content_indexing">正在更新游戏库…</string>
+    <string name="games_content_removing">正在移除软件包…</string>
+    <string name="games_content_completed">软件包已安装或验证。可玩的内容位于游戏中。</string>
+    <string name="games_content_removed">软件包已移除。共享系统文件和存档将保留。</string>
+    <string name="games_content_cancelled">操作已取消。已完成的软件包将保留。</string>
+    <string name="games_content_failed">操作失败：%1$s</string>
+    <string name="games_content_dismiss">关闭</string>
+    <string name="games_content_incompatible">此设备没有兼容的核心</string>
 </resources>
