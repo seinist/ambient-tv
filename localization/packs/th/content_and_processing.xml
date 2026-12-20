@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">เฝ้าระวังฟิลเตอร์</string>
     <string name="settings_filter_watchdog_hint">ตรวจสอบประสิทธิภาพการเรนเดอร์ การปิดจะหยุดเฉพาะการตรวจสอบเพิ่มเติม ไม่หยุดการกู้คืนหลังแอปขัดข้องรุนแรง</string>
     <string name="games_content_repair">ตรวจสอบ / ซ่อมแซม</string>
+    <string name="games_content_checking">กำลังตรวจสอบแพ็กเกจและส่วนที่ต้องใช้…</string>
+    <string name="games_content_extracting">กำลังตรวจสอบและแตกไฟล์…</string>
+    <string name="games_content_indexing">กำลังอัปเดตคลังเกม…</string>
+    <string name="games_content_removing">กำลังลบแพ็กเกจ…</string>
+    <string name="games_content_completed">ติดตั้งหรือตรวจสอบแพ็กเกจแล้ว เนื้อหาที่เล่นได้อยู่ในเกม</string>
+    <string name="games_content_removed">ลบแพ็กเกจแล้ว ไฟล์ระบบที่ใช้ร่วมกันและข้อมูลบันทึกยังคงอยู่</string>
+    <string name="games_content_cancelled">ยกเลิกการดำเนินการแล้ว แพ็กเกจที่เสร็จแล้วจะยังคงอยู่</string>
+    <string name="games_content_failed">ดำเนินการไม่สำเร็จ: %1$s</string>
+    <string name="games_content_dismiss">ปิด</string>
+    <string name="games_content_incompatible">ไม่มีคอร์ที่เข้ากันได้กับอุปกรณ์นี้</string>
 </resources>

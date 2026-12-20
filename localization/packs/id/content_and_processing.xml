@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Pemantau filter</string>
     <string name="settings_filter_watchdog_hint">Memantau kinerja rendering. Mematikan hanya menonaktifkan pemeriksaan opsional, bukan pemulihan dari crash berat.</string>
     <string name="games_content_repair">Verifikasi / perbaiki</string>
+    <string name="games_content_checking">Memeriksa paket dan dependensi…</string>
+    <string name="games_content_extracting">Memverifikasi dan mengekstrak berkas…</string>
+    <string name="games_content_indexing">Memperbarui pustaka game…</string>
+    <string name="games_content_removing">Menghapus paket…</string>
+    <string name="games_content_completed">Paket dipasang atau diverifikasi. Konten yang dapat dimainkan tersedia di Game.</string>
+    <string name="games_content_removed">Paket dihapus. Berkas sistem bersama dan simpanan game tetap ada.</string>
+    <string name="games_content_cancelled">Operasi dibatalkan. Paket yang selesai tetap ada.</string>
+    <string name="games_content_failed">Operasi gagal: %1$s</string>
+    <string name="games_content_dismiss">Tutup</string>
+    <string name="games_content_incompatible">Tidak ada core yang kompatibel dengan perangkat ini</string>
 </resources>

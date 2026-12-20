@@ -7,6 +7,8 @@ import com.ambient.tv.data.files.ManagedGameContentSource
 import com.ambient.tv.data.files.resolveGameContentPath
 import com.ambient.tv.games.library.GameLibraryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -36,6 +38,16 @@ internal class GameContentInstaller @Inject constructor(
     private val cores: GameCoreManager,
 ) {
     private val transfer = Mutex()
+    val operations = GameContentOperations(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    fun startInstall(manifest: GameContentManifest, p: GameContentPackage): Boolean =
+        operations.start(p.id, p.title, removing = false) { progress -> install(manifest, p.id, progress) }
+
+    fun startRemoval(p: GameContentPackage): Boolean =
+        operations.start(p.id, p.title, removing = true) { progress ->
+            uninstall(p, progress)
+        }
+
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).build()
     // GitHub redirects the signed catalogue assets to its CDN. No credentials are attached.
@@ -52,8 +64,8 @@ internal class GameContentInstaller @Inject constructor(
             require(verifyCoreChannelSignature(data, sig, BuildConfig.CORES_PUBLIC_KEY)) { "Content manifest signature invalid" }
             return GameContentPolicy.decode(data)
         }
-        val manifest = File(signedCache, "manifest.json")
-        val signature = File(signedCache, "manifest.sig")
+        val manifest = resolveGameContentPath(context.filesDir, "games/content-catalogue/manifest.json")
+        val signature = resolveGameContentPath(context.filesDir, "games/content-catalogue/manifest.sig")
         val bundled = fallback()
         val cached = if (manifest.isFile && signature.isFile && manifest.length() <= GameContentPolicy.MAX_MANIFEST && signature.length() <= 512)
             runCatching { authenticated(manifest.readBytes(), signature.readBytes()) }.getOrNull() else null
@@ -96,7 +108,7 @@ internal class GameContentInstaller @Inject constructor(
         file.isFile && file.length() == it.bytes
     }
 
-    suspend fun install(manifest: GameContentManifest, id: String, progress: (Float?) -> Unit) = transfer.withLock {
+    suspend fun install(manifest: GameContentManifest, id: String, progress: (GameContentProgress) -> Unit) = transfer.withLock {
         withContext(Dispatchers.IO) {
             GameContentPolicy.validate(manifest)
             check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before installing content" }
@@ -104,9 +116,11 @@ internal class GameContentInstaller @Inject constructor(
             for (p in GameContentPolicy.ordered(manifest, id)) {
                 currentCoroutineContext().ensureActive()
                 require(compatible(p)) { "No compatible core ABI for ${p.title}" }
+                progress(GameContentProgress(p.title, GameContentStage.CHECKING))
                 if (!installed(p) || !intact(p)) installOne(p, progress)
                 if (p.kind == "playable") {
                     val folder = library.ensureContentFolder(p.system)
+                    progress(GameContentProgress(p.title, GameContentStage.INDEXING))
                     library.scan(folder.id)
                     val launchId = FileKeys.key(ManagedGameContentSource.ID, "${p.system}/${p.id}/${p.launch}")
                     check(library.folderGame(folder.id, launchId) != null) {
@@ -133,23 +147,25 @@ internal class GameContentInstaller @Inject constructor(
         }.forEach { it.deleteRecursively() }
     }
 
-    private suspend fun installOne(p: GameContentPackage, progress: (Float?) -> Unit) {
+    private suspend fun installOne(p: GameContentPackage, progress: (GameContentProgress) -> Unit) {
         work.mkdirs()
         require(work.usableSpace > p.bytes + p.files.sumOf { it.bytes } + 16 * 1024 * 1024L) { "Not enough storage" }
         val stage = File(work, UUID.randomUUID().toString()).also { check(it.mkdir()) }
         try {
             val archive = File(stage, "archive")
+            progress(GameContentProgress(p.title, GameContentStage.DOWNLOADING, 0))
             awaitCoreHttpResponse(http.newCall(Request.Builder().url(p.url).build())) { response, checkActive ->
-                requireCompleteCoreMetadataResponse(response.code, response.header("Content-Range"))
+                if (response.code != 200 || response.header("Content-Range") != null)
+                    throw IOException("Incomplete content download (HTTP ${response.code}): ${p.title}")
                 val body = response.body
                 require(body.contentLength() == -1L || body.contentLength() == p.bytes) { "Content size changed" }
                 var lastPercent = -1
                 body.byteStream().use { input -> copyChecked(input, archive, p.bytes, p.sha256, checkActive) { n ->
                     val percent = (n * 100 / p.bytes).toInt()
-                    if (percent != lastPercent) { lastPercent = percent; progress(percent / 100f) }
+                    if (percent != lastPercent) { lastPercent = percent; progress(GameContentProgress(p.title, GameContentStage.DOWNLOADING, percent)) }
                 } }
             }
-            progress(null)
+            progress(GameContentProgress(p.title, GameContentStage.EXTRACTING))
             val output = File(stage, "payload")
             val paths = GameArchivePaths(output)
             val coroutine = currentCoroutineContext()
@@ -181,7 +197,7 @@ internal class GameContentInstaller @Inject constructor(
         require(target.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
         // A package can be repaired/replaced, but the prior complete tree remains until publish.
         File(output, ManagedGameContentSource.RECEIPT).writeText("${p.launch}\n${p.sha256}\n${p.title.replace('\n', ' ')}\n")
-        val previous = File(work, "previous-${p.system}-${p.id}")
+        val previous = resolveGameContentPath(context.filesDir, "games/content-work/previous-${p.system}-${p.id}")
         if (previous.exists()) {
             if (!target.exists()) Files.move(previous.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             else check(previous.deleteRecursively())
@@ -212,21 +228,21 @@ internal class GameContentInstaller @Inject constructor(
                     added += target
                 }
             }
-            receipts.mkdirs(); File(receipts, p.id).writeText(p.sha256)
+            receipts.mkdirs(); resolveGameContentPath(context.filesDir, "games/content-receipts/${p.id}").writeText(p.sha256)
         } catch (failure: Exception) { added.forEach { it.delete() }; throw failure }
     }
 
-    suspend fun uninstall(p: GameContentPackage) = transfer.withLock {
+    suspend fun uninstall(p: GameContentPackage, progress: (GameContentProgress) -> Unit) = transfer.withLock {
         withContext(Dispatchers.IO) {
             require(p.kind == "playable") // shared system data may be owned by users or other cores
             cleanAbandonedStages()
             GameContentPolicy.validate(GameContentManifest(1, listOf(p.copy(dependencies = emptyList()))))
             ManagedGameContentSource.storageLock.withLock {
                 library.withContentStorageUpdate {
-                    check(!com.ambient.tv.ui.gamepad.GameInputRouting.active)
+                    check(!com.ambient.tv.ui.gamepad.GameInputRouting.active) { "Close the running game before removing content" }
                     val target = ManagedGameContentSource.resolve(context, "${p.system}/${p.id}")
                     // Remove an unpublished prior tree as well, so uninstall cannot resurrect it.
-                    File(work, "previous-${p.system}-${p.id}").deleteRecursively()
+                    resolveGameContentPath(context.filesDir, "games/content-work/previous-${p.system}-${p.id}").deleteRecursively()
                     if (target.exists()) {
                         work.mkdirs(); val removed = File(work, "removed-${UUID.randomUUID()}")
                         Files.move(target.toPath(), removed.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -234,6 +250,7 @@ internal class GameContentInstaller @Inject constructor(
                     }
                 }
             }
+            progress(GameContentProgress(p.title, GameContentStage.INDEXING))
             library.scan(library.ensureContentFolder(p.system).id)
         }
     }

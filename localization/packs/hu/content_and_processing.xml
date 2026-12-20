@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Szűrőfelügyelet</string>
     <string name="settings_filter_watchdog_hint">Figyeli a renderelési teljesítményt. Kikapcsolása az opcionális ellenőrzéseket állítja le, nem a súlyos összeomlás utáni helyreállítást.</string>
     <string name="games_content_repair">Ellenőrzés / javítás</string>
+    <string name="games_content_checking">Csomag és függőségek ellenőrzése…</string>
+    <string name="games_content_extracting">Fájlok ellenőrzése és kibontása…</string>
+    <string name="games_content_indexing">Játékkönyvtár frissítése…</string>
+    <string name="games_content_removing">Csomag eltávolítása…</string>
+    <string name="games_content_completed">A csomag telepítve vagy ellenőrizve. A játszható tartalom a Játékok menüben érhető el.</string>
+    <string name="games_content_removed">A csomag eltávolítva. A megosztott rendszerfájlok és mentések megmaradnak.</string>
+    <string name="games_content_cancelled">Művelet megszakítva. A kész csomagok megmaradnak.</string>
+    <string name="games_content_failed">Sikertelen művelet: %1$s</string>
+    <string name="games_content_dismiss">Bezárás</string>
+    <string name="games_content_incompatible">Nincs az eszközzel kompatibilis mag</string>
 </resources>

@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Monitor dei filtri</string>
     <string name="settings_filter_watchdog_hint">Monitora le prestazioni di rendering. Disattivarlo elimina i controlli facoltativi, non il recupero da arresti anomali.</string>
     <string name="games_content_repair">Verifica / ripara</string>
+    <string name="games_content_checking">Controllo del pacchetto e delle dipendenze…</string>
+    <string name="games_content_extracting">Verifica ed estrazione dei file…</string>
+    <string name="games_content_indexing">Aggiornamento della libreria dei giochi…</string>
+    <string name="games_content_removing">Rimozione del pacchetto…</string>
+    <string name="games_content_completed">Pacchetto installato o verificato. I contenuti giocabili sono disponibili in Giochi.</string>
+    <string name="games_content_removed">Pacchetto rimosso. I file di sistema condivisi e i salvataggi restano disponibili.</string>
+    <string name="games_content_cancelled">Operazione annullata. I pacchetti completati vengono conservati.</string>
+    <string name="games_content_failed">Operazione non riuscita: %1$s</string>
+    <string name="games_content_dismiss">Chiudi</string>
+    <string name="games_content_incompatible">Nessun core compatibile con questo dispositivo</string>
 </resources>

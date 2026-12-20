@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Nadzór filtrów</string>
     <string name="settings_filter_watchdog_hint">Monitoruje wydajność renderowania. Wyłączenie pomija opcjonalne kontrole, nie odzyskiwanie po poważnej awarii.</string>
     <string name="games_content_repair">Sprawdź / napraw</string>
+    <string name="games_content_checking">Sprawdzanie pakietu i zależności…</string>
+    <string name="games_content_extracting">Weryfikowanie i rozpakowywanie plików…</string>
+    <string name="games_content_indexing">Aktualizowanie biblioteki gier…</string>
+    <string name="games_content_removing">Usuwanie pakietu…</string>
+    <string name="games_content_completed">Pakiet zainstalowany lub zweryfikowany. Gry są dostępne w sekcji Gry.</string>
+    <string name="games_content_removed">Pakiet usunięty. Współdzielone pliki systemowe i zapisy pozostają.</string>
+    <string name="games_content_cancelled">Operacja anulowana. Ukończone pakiety pozostają.</string>
+    <string name="games_content_failed">Operacja nie powiodła się: %1$s</string>
+    <string name="games_content_dismiss">Zamknij</string>
+    <string name="games_content_incompatible">Brak rdzenia zgodnego z tym urządzeniem</string>
 </resources>

@@ -27,4 +27,14 @@
     <string name="settings_filter_watchdog">Контроль фильтров</string>
     <string name="settings_filter_watchdog_hint">Контролирует производительность рендеринга. Отключает необязательные проверки, но не восстановление после серьёзных сбоев.</string>
     <string name="games_content_repair">Проверить / восстановить</string>
+    <string name="games_content_checking">Проверка пакета и зависимостей…</string>
+    <string name="games_content_extracting">Проверка и распаковка файлов…</string>
+    <string name="games_content_indexing">Обновление библиотеки игр…</string>
+    <string name="games_content_removing">Удаление пакета…</string>
+    <string name="games_content_completed">Пакет установлен или проверен. Игровое содержимое доступно в разделе «Игры».</string>
+    <string name="games_content_removed">Пакет удалён. Общие системные файлы и сохранения остались.</string>
+    <string name="games_content_cancelled">Операция отменена. Готовые пакеты сохранены.</string>
+    <string name="games_content_failed">Ошибка операции: %1$s</string>
+    <string name="games_content_dismiss">Закрыть</string>
+    <string name="games_content_incompatible">Нет совместимого ядра для этого устройства</string>
 </resources>
