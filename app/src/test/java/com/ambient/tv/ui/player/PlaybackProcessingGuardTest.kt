@@ -2,7 +2,6 @@ package com.ambient.tv.ui.player
 
 import android.content.Context
 import com.ambient.tv.data.local.AppPreferences
-import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.MpvImageOptions
 import com.ambient.tv.data.local.TitleVideoSettings
 import com.ambient.tv.data.local.memoryPreferences
@@ -24,8 +23,8 @@ class PlaybackProcessingGuardTest {
     private val guardPrefs get() = context.getSharedPreferences("playback_processing_guard", Context.MODE_PRIVATE)
 
     @Before fun clear() {
-        PlaybackProcessingGuard.disarm(context)
         guardPrefs.edit().clear().commit()
+        PlaybackProcessingGuard.recoverAfterCrash(context)
     }
 
     private fun deadProcessMarker(backend: String, fields: String) {
@@ -44,46 +43,45 @@ class PlaybackProcessingGuardTest {
         assertTrue(PlaybackProcessingGuard.mpvHeavyFields(MpvImageOptions(), listOf("x")).isEmpty())
     }
 
-    @Test fun aDiedProcessResetsExactlyTheRecordedMpvChoicesEverywhere() {
+    @Test fun legacyMarkerDoesNotTouchAnySavedOptions() {
         val preferences = AppPreferences(memoryPreferences())
-        preferences.mpvImageOptions = MpvImageOptions(scaler = "ewa_lanczos", sharpening = "cas", deband = "light")
-        preferences.titleVideoSettings = mapOf(
-            "plex:1" to TitleVideoSettings(mpv = MpvImageOptions(scaler = "ewa_lanczos")),
-            "plex:2" to TitleVideoSettings(mpv = MpvImageOptions(scaler = "spline36", sharpening = "cas")),
-        )
+        val global = MpvImageOptions(scaler = "ewa_lanczos", sharpening = "cas").normalized()
+        preferences.mpvImageOptions = global
+        preferences.titleVideoSettings = mapOf("plex:1" to TitleVideoSettings(mpv = global))
+        val before = preferences.titleVideoSettings
         deadProcessMarker("mpv", """{"scaler":"ewa_lanczos","sharpening":"cas"}""")
-
-        val reset = PlaybackProcessingGuard.recoverAfterCrash(context, preferences)
-        assertEquals(setOf("scaler", "sharpening"), reset.keys)
-        val defaults = MpvImageOptions()
-        assertEquals(defaults.scaler, preferences.mpvImageOptions.scaler)
-        assertEquals(defaults.sharpening, preferences.mpvImageOptions.sharpening)
-        // Unrecorded choices stay.
-        assertEquals(MpvImageOptions(deband = "light").normalized().deband, preferences.mpvImageOptions.deband)
-        assertEquals(defaults.scaler, preferences.titleVideoSettings.getValue("plex:1").mpv?.scaler)
-        // Only stored values equal to the recorded ones are reset.
-        assertEquals("spline36", preferences.titleVideoSettings.getValue("plex:2").mpv?.scaler)
-        assertEquals(defaults.sharpening, preferences.titleVideoSettings.getValue("plex:2").mpv?.sharpening)
-        // The marker is consumed.
-        assertTrue(PlaybackProcessingGuard.recoverAfterCrash(context, preferences).isEmpty())
+        PlaybackProcessingGuard.recoverAfterCrash(context)
+        assertEquals(global, preferences.mpvImageOptions)
+        assertEquals(before, preferences.titleVideoSettings)
+        assertFalse(guardPrefs.contains("fields"))
     }
 
-    @Test fun media3EffectChainIsResetToo() {
-        val preferences = AppPreferences(memoryPreferences())
-        preferences.media3ImageOptions = Media3ImageOptions(enabled = true, scaler = "ewa_lanczos", brightness = 3)
-        deadProcessMarker("media3", """{"scaler":"ewa_lanczos"}""")
-        assertEquals(setOf("scaler"), PlaybackProcessingGuard.recoverAfterCrash(context, preferences).keys)
-        assertEquals(Media3ImageOptions().scaler, preferences.media3ImageOptions.scaler)
-        assertEquals(3, preferences.media3ImageOptions.brightness)
+    @Test fun stalledOwnerOnlyBypassesMatchingNextPlaybackAndCanRetry() {
+        val original = MpvImageOptions(scaler = "ewa_lanczos")
+        val fields = PlaybackProcessingGuard.mpvHeavyFields(original, listOf("configured"))
+        val first = PlaybackProcessingGuard.Session(context, "mpv")
+        first.arm("video:one", fields)
+        first.stalled()
+        val unrelated = PlaybackProcessingGuard.Session(context, "mpv")
+        assertEquals(original, unrelated.mpvOptions("video:two", original))
+        val next = PlaybackProcessingGuard.Session(context, "mpv")
+        assertEquals(MpvImageOptions().scaler, next.mpvOptions("video:one", original).scaler)
+        assertTrue(next.status.value != null)
+        assertEquals("ewa_lanczos", original.scaler)
+        next.retry()
+        assertEquals(original, next.mpvOptions("video:one", original))
+        assertEquals(null, next.status.value)
+        assertEquals(original, unrelated.mpvOptions("video:one", original))
     }
 
-    @Test fun theRunningProcessOrACleanReleaseResetsNothing() {
-        val preferences = AppPreferences(memoryPreferences())
-        preferences.mpvImageOptions = MpvImageOptions(scaler = "ewa_lanczos")
-        PlaybackProcessingGuard.arm(context, "mpv", mapOf("scaler" to "ewa_lanczos"))
-        // Same process (activity recreated): the player may simply still run.
-        assertTrue(PlaybackProcessingGuard.recoverAfterCrash(context, preferences).isEmpty())
-        PlaybackProcessingGuard.disarm(context, "mpv")
-        assertEquals("ewa_lanczos", preferences.mpvImageOptions.scaler)
+    @Test fun oldOwnerCannotClearNewMarker() {
+        val old = PlaybackProcessingGuard.Session(context, "mpv")
+        val newer = PlaybackProcessingGuard.Session(context, "mpv")
+        old.arm("video:one", mapOf("scaler" to "ewa_lanczos"))
+        newer.arm("video:two", mapOf("scaler" to "ewa_lanczos"))
+        old.disarm()
+        assertTrue(guardPrefs.contains("fields"))
+        newer.disarm()
+        assertFalse(guardPrefs.contains("fields"))
     }
 }

@@ -51,7 +51,7 @@ internal object CompanionBackupPolicy {
         "autoSelectDisplayVersion", "displayRefreshAdjustmentKey", "displayModeWhitelist", "preferredDisplayModeKey",
         "allowDoubleRefreshRate", "preferDoubleRefreshRate", "allowThreeTwoPulldown", "displaySwitchPauseMs", "syncPlaybackToDisplay", "uiScale", "uiRenderResolutionKey", "overscanPercent", "uiHdrModeKey", "sdrToHdrEnabled", "sdrToHdrPeakNits", "sdrToHdrReferenceWhiteNits",
         "allowHighRefreshDoubling", "gpuRenderResolutionKey", "mpvSdrCurveKey", "svpExplicitChoice", "mpvImageExplicitChoice",
-        "performanceModeKey", "uiPerformanceModeKey", "playbackPerformanceModeKey", "frameDropTestSeconds", "highQualityAssetsEnabled", "playbackBackendKey", "tvheadendPlaybackBackendKey",
+        "performanceModeKey", "uiPerformanceModeKey", "playbackPerformanceModeKey", "frameDropTestSeconds", "filterWatchdogMode", "highQualityAssetsEnabled", "playbackBackendKey", "tvheadendPlaybackBackendKey",
         "mpvVideoOutputModeKey", "mpvVideoDecoderKey", "mpvHdrGpuEnabled", "vlcVideoOutputModeKey", "mediaAudioPassthroughEnabled",
         "libraryGridColumns", "libraryListRows", "displayChangeNotificationsEnabled",
         "projectmQualityKey", "projectmResolutionKey", "projectmHdr4kAllowed", "screensaverQualityKey", "resolutionVideoProfiles",

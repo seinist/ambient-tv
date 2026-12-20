@@ -1,0 +1,9 @@
+<resources>
+    <string name="settings_filter_watchdog">Filter watchdog</string>
+    <string name="settings_filter_watchdog_hint">Monitor rendering performance. Off disables optional performance checks, not hard crash recovery.</string>
+    <string name="filter_watchdog_warn">Notify only</string>
+    <string name="notice_filter_overload">%1$s: rendering is overloaded. Your filter settings are unchanged.</string>
+    <string name="notice_processing_bypassed">Temporarily bypassing %1$s after interrupted playback. Your saved filters are unchanged.</string>
+    <string name="notice_processing_interrupted">Previous playback was interrupted with %1$s. Your saved filters are unchanged.</string>
+    <string name="processing_retry">Retry saved filters</string>
+</resources>

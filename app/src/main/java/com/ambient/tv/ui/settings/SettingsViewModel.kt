@@ -602,6 +602,7 @@ class SettingsViewModel @Inject constructor(
         uiPerformanceModeKey = appPreferences.effectiveUiPerformanceModeKey(),
         playbackPerformanceModeKey = appPreferences.effectivePlaybackPerformanceModeKey(),
         frameDropTestSeconds = appPreferences.frameDropTestSeconds,
+        filterWatchdogMode = appPreferences.filterWatchdogMode,
         homeBackgroundEverywhere = appPreferences.homeBackgroundEverywhere,
         focusArtworkBackdrop = appPreferences.focusArtworkBackdrop,
         homeHeroStyleKey = appPreferences.homeHeroStyleKey,
@@ -2722,6 +2723,10 @@ class SettingsViewModel @Inject constructor(
         _uiState.update { it.copy(uiPerformanceModeKey = normalized) }
     }
 
+    fun onFilterWatchdogModeChanged(value: String) {
+        _uiState.update { it.copy(filterWatchdogMode = value.takeIf { it in setOf("auto", "warn", "off") } ?: "auto") }
+    }
+
     fun onFrameDropTestSecondsChanged(value: Int) {
         _uiState.update { it.copy(frameDropTestSeconds = if (value in 2..60) value else 0) }
     }
@@ -3360,6 +3365,7 @@ class SettingsViewModel @Inject constructor(
         appPreferences.uiPerformanceModeKey = state.uiPerformanceModeKey
         appPreferences.playbackPerformanceModeKey = state.playbackPerformanceModeKey
         appPreferences.frameDropTestSeconds = state.frameDropTestSeconds
+        appPreferences.filterWatchdogMode = state.filterWatchdogMode
         appPreferences.homeBackgroundEverywhere = state.homeBackgroundEverywhere
         appPreferences.focusArtworkBackdrop = state.focusArtworkBackdrop
         appPreferences.homeHeroStyleKey = state.homeHeroStyleKey

@@ -112,6 +112,7 @@ data class SettingsBackup(
     val uiPerformanceModeKey: String? = null,
     val playbackPerformanceModeKey: String? = null,
     val frameDropTestSeconds: Int = 0,
+    val filterWatchdogMode: String = "auto",
     val homeBackgroundEverywhere: Boolean = false,
     val focusArtworkBackdrop: Boolean = true,
     val homeHeroStyleKey: String = HomeHeroStyle.DEFAULT,
@@ -492,6 +493,7 @@ class SettingsBackupManager @Inject constructor(
             uiPerformanceModeKey = preferences.uiPerformanceModeKey,
             playbackPerformanceModeKey = preferences.playbackPerformanceModeKey,
             frameDropTestSeconds = preferences.frameDropTestSeconds,
+            filterWatchdogMode = preferences.filterWatchdogMode,
             homeBackgroundEverywhere = preferences.homeBackgroundEverywhere,
             focusArtworkBackdrop = preferences.focusArtworkBackdrop,
             homeHeroStyleKey = preferences.homeHeroStyleKey,
@@ -1057,6 +1059,7 @@ class SettingsBackupManager @Inject constructor(
             preferences.uiPerformanceModeKey = backup.uiPerformanceModeKey
             preferences.playbackPerformanceModeKey = backup.playbackPerformanceModeKey
             preferences.frameDropTestSeconds = backup.frameDropTestSeconds
+            preferences.filterWatchdogMode = backup.filterWatchdogMode
         }
         preferences.homeBackgroundEverywhere = backup.homeBackgroundEverywhere
         preferences.focusArtworkBackdrop = backup.focusArtworkBackdrop

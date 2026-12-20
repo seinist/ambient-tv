@@ -355,6 +355,7 @@ private fun MpvVideoGroups(
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
     val options = controller.imageOptions
+    if (section == "filters" || section == "scaling") ProcessingGuardControls(controller.processingGuard, controller::retryProcessingGuard)
     if (section in setOf("scaling", "filters", "svp", "output")) {
         controller.shieldSoftwareStatus?.let { ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, it) }
     }
@@ -787,6 +788,7 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
     val preferences = remember(context) { videoImagePreferences(context) }
     // No master switch, as in MPV: every control is offered and a chosen setting runs.
     val options = processing.options.shown()
+    if (section == "filters" || section == "scaling") ProcessingGuardControls(processing.processingGuard, processing::retryProcessingGuard)
     if (section == "output") {
         ImageStatus(com.ambient.tv.ui.common.StatusTone.INFO, stringResource(if (processing.gpuPipelineInitialized) R.string.frame_transport_media3_gpu else R.string.frame_transport_media3_auto))
     }

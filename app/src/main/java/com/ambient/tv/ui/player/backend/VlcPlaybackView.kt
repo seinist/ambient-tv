@@ -2106,7 +2106,7 @@ class VlcPlaybackController(
         renderCheckSignature = signature
         // "Keep watching anyway" covers only the settings that overloaded; any change ends it.
         if (signature != dismissedRenderCheckSignature) dismissedRenderCheckSignature = null
-        if (signature == null || signature == dismissedRenderCheckSignature) return
+        if (signature == null || signature == dismissedRenderCheckSignature || videoImagePreferences(context).filterWatchdogMode == "off") return
 
         val sampleSeconds = mpvRenderSampleSeconds(false, videoImagePreferences(context).frameDropTestSeconds)
         val keepChecking = effective.svpMode != "off"
@@ -2114,7 +2114,7 @@ class VlcPlaybackController(
             val window = VlcRenderSampleWindow(sampleSeconds.toInt())
 
             override fun run() {
-                if (!desiredPlayWhenReady || !isPlayingNow() || renderCheckSignature != signature) {
+                if (videoImagePreferences(context).filterWatchdogMode == "off" || !desiredPlayWhenReady || !isPlayingNow() || renderCheckSignature != signature) {
                     renderCheckTask = null
                     return
                 }
@@ -2135,6 +2135,10 @@ class VlcPlaybackController(
                 }
                 if (vlcRenderOverloaded(dropped, fps, sampleSeconds)) {
                     Timber.w("VLC render overload: %d lost pictures in %.0f s at %.3f fps with %s", dropped, sampleSeconds, fps, signature)
+                    when (videoImagePreferences(context).filterWatchdogMode) {
+                        "off" -> { renderCheckTask = null; return }
+                        "warn" -> { com.ambient.tv.ui.player.postFilterWatchdogWarning("VLC"); renderCheckTask = null; return }
+                    }
                     pause()
                     overloadDropPercent = com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds)
                     renderOverloaded = true

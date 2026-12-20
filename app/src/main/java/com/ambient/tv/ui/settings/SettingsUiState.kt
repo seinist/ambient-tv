@@ -215,6 +215,7 @@ data class SettingsUiState(
     val uiPerformanceModeKey: String = "auto",
     val playbackPerformanceModeKey: String = "auto",
     val frameDropTestSeconds: Int = 0,
+    val filterWatchdogMode: String = "auto",
     /** Non-null while a hidden performance check is running. Not a draft value. */
     val performanceProbe: PerformanceProbeTarget? = null,
     val homeBackgroundEverywhere: Boolean = false,
@@ -457,6 +458,7 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     uiPerformanceModeKey,
     playbackPerformanceModeKey,
     frameDropTestSeconds,
+    filterWatchdogMode,
     homeBackgroundEverywhere,
     focusArtworkBackdrop,
     homeHeroStyleKey,
@@ -661,6 +663,7 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
     uiPerformanceModeKey = if (draft.uiPerformanceModeKey != baseline.uiPerformanceModeKey) draft.uiPerformanceModeKey else stored.uiPerformanceModeKey,
     playbackPerformanceModeKey = if (draft.playbackPerformanceModeKey != baseline.playbackPerformanceModeKey) draft.playbackPerformanceModeKey else stored.playbackPerformanceModeKey,
     frameDropTestSeconds = if (draft.frameDropTestSeconds != baseline.frameDropTestSeconds) draft.frameDropTestSeconds else stored.frameDropTestSeconds,
+    filterWatchdogMode = if (draft.filterWatchdogMode != baseline.filterWatchdogMode) draft.filterWatchdogMode else stored.filterWatchdogMode,
     homeBackgroundEverywhere = if (draft.homeBackgroundEverywhere != baseline.homeBackgroundEverywhere) draft.homeBackgroundEverywhere else stored.homeBackgroundEverywhere,
     focusArtworkBackdrop = if (draft.focusArtworkBackdrop != baseline.focusArtworkBackdrop) draft.focusArtworkBackdrop else stored.focusArtworkBackdrop,
     homeHeroStyleKey = if (draft.homeHeroStyleKey != baseline.homeHeroStyleKey) draft.homeHeroStyleKey else stored.homeHeroStyleKey,

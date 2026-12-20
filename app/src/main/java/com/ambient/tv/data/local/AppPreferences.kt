@@ -1311,6 +1311,11 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt("frame_drop_test_seconds", 0).let { if (it in 2..60) it else 0 }
         set(value) = prefs.edit { putInt("frame_drop_test_seconds", if (value in 2..60) value else 0) }
 
+    /** Optional render overload monitoring, independent of hard native hang recovery. */
+    var filterWatchdogMode: String
+        get() = prefs.getString("filter_watchdog_mode", "auto")?.takeIf { it in setOf("auto", "warn", "off") } ?: "auto"
+        set(value) = prefs.edit { putString("filter_watchdog_mode", value.takeIf { it in setOf("auto", "warn", "off") } ?: "auto") }
+
     /** The frame-drop overlay shows its history graph instead of the compact bar. */
     var frameDropOverlayHistory: Boolean by booleanPref("frame_drop_overlay_history", false)
 

@@ -97,6 +97,7 @@ private const val MEDIA3_RENDER_WARMUP_SECONDS = 3
 internal class Media3ImageProcessing private constructor(context: Context, player: ExoPlayer) {
     val gpuEffectsSupported = media3GpuEffectsSupported(Build.MANUFACTURER, Build.VERSION.SDK_INT)
     private val appContext = context.applicationContext
+    internal val processingGuard = PlaybackProcessingGuard.Session(context, "media3")
     private val playerRef = WeakReference(player)
     private val handler = Handler(player.applicationLooper)
     private var reducedEffects = reducedVideoEffects(context)
@@ -246,7 +247,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             renderCheckSignature = signature
             resetRenderSample()
         }
-        val sample = media3ShouldSampleRender(signature, settledSignature,
+        val sample = videoImagePreferences(appContext).filterWatchdogMode != "off" && media3ShouldSampleRender(signature, settledSignature,
             overloadContinueSignature, renderOverloaded) && player.isPlaying
         if (!sample) resetRenderSample()
         renderWatchdog.update(sample)
@@ -259,7 +260,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private fun checkRender() {
         val player = playerRef.get() ?: return
         val signature = renderCheckSignature
-        if (!media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
+        if (videoImagePreferences(appContext).filterWatchdogMode == "off" || !media3ShouldSampleRender(signature, settledSignature, overloadContinueSignature, renderOverloaded) ||
             !player.isPlaying || PlaybackOutputTransition.active() ||
             // Another speed drops output buffers by design; that is no overload.
             !com.ambient.tv.ui.player.backend.renderSampleSpeedNormal(player.playbackParameters.speed.toDouble())) {
@@ -287,6 +288,10 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
             "Media3 render overload: $droppedInSample dropped / $renderedInSample rendered in ${sampleSeconds.toInt()} s with $signature")
         overloadDropPercent = frameDropPercent(droppedInSample, (droppedInSample + renderedInSample).toDouble())
+        when (videoImagePreferences(appContext).filterWatchdogMode) {
+            "off" -> return
+            "warn" -> { settledSignature = signature; postFilterWatchdogWarning("Media3"); return }
+        }
         player.pause()
         renderOverloaded = true
     }
@@ -328,7 +333,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         override fun run() {
             if (released) return
             if (playerRef.get()?.isPlaying == true) processingGuardPlayed++
-            if (processingGuardPlayed >= 10) PlaybackProcessingGuard.disarm(appContext, "media3")
+            if (processingGuardPlayed >= 10) processingGuard.disarm()
             else handler.postDelayed(this, 1_000L)
         }
     }
@@ -342,7 +347,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     private fun releaseFrom(player: ExoPlayer) {
         if (released) return
         released = true
-        PlaybackProcessingGuard.disarm(appContext, "media3")
+        processingGuard.disarm()
         renderWatchdog.close()
         resetRenderSample()
         chainPlanning.clear()
@@ -377,6 +382,13 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         !gpuEffectsSupported && options.enabled -> "Direct · GPU effects bypassed on Shield Android 11"
         options.enabled -> "Direct · waiting for eligible SDR track"
         else -> "Direct · effects disabled"
+    }
+
+    internal fun retryProcessingGuard() {
+        processingGuard.retry()
+        effectsFailed = false
+        userChangePending = true
+        scheduleUpdate()
     }
 
     fun updateOptions(value: Media3ImageOptions) {
@@ -445,7 +457,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
                 }
             } ?: VideoScaleRelation.UNKNOWN
         // Sparsam disables the effect chain without clearing saved preferences.
-        val gated = effectiveMedia3ImageOptions(options, reducedEffects)
+        val mediaKey = player.currentMediaItem?.localConfiguration?.uri?.toString()
+        val gated = processingGuard.media3Options(mediaKey, effectiveMedia3ImageOptions(options, reducedEffects))
         val enabled = gpuEffectsSupported && !effectsFailed && gated.enabled && sdrEffectsAllowed
         // This must not wait for a Scale stage: the display matcher could otherwise switch to
         // the source's 1080p mode before the 4K surface makes that very stage available.
@@ -480,6 +493,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         // not recreate shaders, pools or decoder output. Stats/budget still update above.
         if (signature == applied) return
         val scaler = stages.firstNotNullOfOrNull { (it as? Media3Stage.Scale)?.scaler }
+        processingGuard.arm(mediaKey, if (enabled && fused.isNotEmpty()) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
         val effects = fused.map {
             media3BindEffectPrecision(media3Effect(it.stage, outputWidth, outputHeight, it.gamma), halfFloat)
         }
@@ -497,8 +511,6 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
             Media3ChainTransition.UPDATE -> player.setVideoEffects(effects)
         }
         effectsActive = enabled && effects.isNotEmpty()
-        // A GPU effect chain that stalls the device must not lock the app on every later start.
-        PlaybackProcessingGuard.arm(appContext, "media3", if (effectsActive) PlaybackProcessingGuard.media3HeavyFields(gated) else emptyMap())
         if (effectsActive) armProcessingGuardRelease() else handler.removeCallbacks(processingGuardRelease)
         scalerInChain = scaler
         integratedSharpening = when {
@@ -525,7 +537,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         appliedStages = emptyList()
         restartWithEffects(player, emptyList())
         effectsActive = false
-        PlaybackProcessingGuard.disarm(appContext, "media3")
+        processingGuard.disarm()
         scalerInChain = null
         integratedSharpening = null
         filterBudgetExclusions = emptyList()

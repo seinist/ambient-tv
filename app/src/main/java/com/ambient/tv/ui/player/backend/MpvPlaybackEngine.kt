@@ -181,6 +181,8 @@ internal class MpvPlaybackEngine(
     private val preparationState: com.ambient.tv.ui.player.PlaybackPreparationState =
         com.ambient.tv.ui.player.PlaybackPreparationState(),
     private val startupTraceNs: Long = 0L,
+    private val processingGuard: com.ambient.tv.ui.player.PlaybackProcessingGuard.Session =
+        com.ambient.tv.ui.player.PlaybackProcessingGuard.Session(context, "mpv"),
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
@@ -1802,6 +1804,12 @@ internal class MpvPlaybackEngine(
         gpuNext: Boolean = false,
     ) {
         conversionSampleStarted = 0L
+        // Arm before native commands or shader loading can block the owner thread.
+        val heavyProcessing = com.ambient.tv.ui.player.PlaybackProcessingGuard.mpvHeavyFields(o, listOf("configured"))
+        processingGuard.arm(url, heavyProcessing)
+        processingGuardJob?.cancel()
+        processingGuardJob = null
+        if (heavyProcessing.isNotEmpty()) armProcessingGuardRelease()
         val warnings = mutableListOf<String>()
         fun property(name: String, value: String, fallback: String? = null) {
             // Keep the latest user choice for restoration without replacing conversion's curve.
@@ -1931,10 +1939,6 @@ internal class MpvPlaybackEngine(
         svpFilterDecided = fileReady
         updateGpuDecoder()
         val (scale, cscale, dscale) = mpvEffectiveScalers(o)
-        // Heavy GPU processing that stalls the device must not lock the app on every later start.
-        val heavyProcessing = com.ambient.tv.ui.player.PlaybackProcessingGuard.mpvHeavyFields(o, loadedShaderKeys)
-        com.ambient.tv.ui.player.PlaybackProcessingGuard.arm(context, "mpv", heavyProcessing)
-        if (heavyProcessing.isNotEmpty()) armProcessingGuardRelease() else processingGuardJob?.cancel()
         property("scale", scale, "lanczos")
         property("cscale", cscale, "lanczos")
         property("dscale", dscale, "mitchell")
@@ -2097,7 +2101,7 @@ internal class MpvPlaybackEngine(
         renderCheckSignature = signature
         renderCheckJob?.cancel()
         renderCheckJob = null
-        if (signature == null || signature == overloadSuspendedSignature) return
+        if (signature == null || signature == overloadSuspendedSignature || videoImagePreferences(context).filterWatchdogMode == "off") return
         val svpAtStart = "plex-svp" in activeCpuImageFilters
         // SVP preparation must not mute, cover or seek the current playback.
         // The native adapter passes source frames through during asynchronous setup.
@@ -2123,6 +2127,7 @@ internal class MpvPlaybackEngine(
             val continuity = MpvDropCounterContinuity()
             while (true) {
                 delay(1_000)
+                if (videoImagePreferences(context).filterWatchdogMode == "off") { renderCheckSignature = null; return@launch }
                 if (generation != renderMeasurementGeneration) {
                     generation = renderMeasurementGeneration
                     steadySeconds = 0
@@ -2192,6 +2197,10 @@ internal class MpvPlaybackEngine(
                         svpNativeCostUs = if (svpNow && sampleElapsed > 0 && effective.svpMode != "adaptive") costDelta else 0L,
                     )
                 ) {
+                    when (videoImagePreferences(context).filterWatchdogMode) {
+                        "off" -> return@launch
+                        "warn" -> { com.ambient.tv.ui.player.postFilterWatchdogWarning("MPV"); return@launch }
+                    }
                     if (sdrToHdr.engaged) {
                         // Prefer removing the optional conversion before the existing effects
                         // watchdog pauses playback. Re-sample the original effects afterward.
@@ -2214,7 +2223,7 @@ internal class MpvPlaybackEngine(
                 }
                 if (!reachedVerdict) continue
                 // Rendering held a full sample with this processing: the upscaler is not stalling.
-                com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context, "mpv")
+                processingGuard.disarm()
                 // A smooth source-only sample during async setup cannot qualify
                 // SVP or its quality probe. Keep the watchdog running separately.
                 val settled = svpNow && getPropertyString("vf-metadata/plex-svp/settled") == "1"
@@ -2255,7 +2264,7 @@ internal class MpvPlaybackEngine(
                 delay(1_000)
                 if (fileReady && attached && isPlaying() && getPropertyString("seeking") != "yes") playing++
             }
-            com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context, "mpv")
+            processingGuard.disarm()
         }
     }
 
@@ -2842,7 +2851,7 @@ internal class MpvPlaybackEngine(
         val base = effectiveMpvImageOptions(options, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
         val interpolates = base.svp.priority && base.svpMode != "off" &&
             "plex-svp" in desiredImageFilters(base, fileReady && isMpvSdrTransfer(currentMpvTransfer()))
-        return mpvSvpGpuBudget(base, svpHalfRoute, interpolates)
+        return processingGuard.mpvOptions(url, mpvSvpGpuBudget(base, svpHalfRoute, interpolates))
     }
 
     private fun desiredImageFilters(o: MpvImageOptions, sdr: Boolean): Map<String, String> =
@@ -4735,7 +4744,7 @@ internal class MpvPlaybackEngine(
                 return SdrToHdrStatus.FAILED
             }
         }
-        if (status != SdrToHdrStatus.ACTIVE || !isPlaying() ||
+        if (videoImagePreferences(context).filterWatchdogMode == "off" || status != SdrToHdrStatus.ACTIVE || !isPlaying() ||
             getPropertyString("seeking") == "yes" || getPropertyString("paused-for-cache") == "yes" ||
             com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             conversionSampleStarted = 0L
@@ -4754,6 +4763,12 @@ internal class MpvPlaybackEngine(
             } else if (now - conversionSampleStarted >= (mpvRenderSampleSeconds(false, videoImagePreferences(context).frameDropTestSeconds) * 1_000).toLong()) {
                 val seconds = (now - conversionSampleStarted) / 1000.0
                 if (mpvRenderOverloaded(dropped - conversionSampleDrops, containerFps() ?: 0.0, seconds)) {
+                    if (videoImagePreferences(context).filterWatchdogMode == "warn") {
+                        com.ambient.tv.ui.player.postFilterWatchdogWarning("MPV")
+                        conversionSampleStarted = now
+                        conversionSampleDrops = dropped
+                        return status
+                    }
                     Timber.w("SDR to HDR disabled for this player: sustained frame drops")
                     sdrToHdr.fail()
                     if (sdrToHdr.rollbackFailed) stopUnsafeConversionOutput()
@@ -4929,7 +4944,7 @@ internal class MpvPlaybackEngine(
         retiredHdrScenes.forEach { scene -> cleanup { scene.cleanup() } }
         retiredHdrScenes.clear()
         // The native player closed normally.
-        cleanup { com.ambient.tv.ui.player.PlaybackProcessingGuard.disarm(context, "mpv") }
+        cleanup { processingGuard.disarm() }
     }
 }
 

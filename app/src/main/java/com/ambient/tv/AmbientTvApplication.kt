@@ -291,7 +291,7 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
             Timber.tag("storage").log(priority, "%s", message)
         }
         // Heavy picture processing that stalled the previous process is reset before anything plays.
-        com.ambient.tv.ui.player.PlaybackProcessingGuard.announceReset(com.ambient.tv.ui.player.PlaybackProcessingGuard.recoverAfterCrash(this, preferences))
+        com.ambient.tv.ui.player.PlaybackProcessingGuard.recoverAfterCrash(this)
         // One thermal listener feeds optional-work admission even with logging disabled.
         com.ambient.tv.diagnostics.SystemConditionLog.start(
             this, com.ambient.tv.data.browse.BrowseWorkBudget::onThermalStatus,

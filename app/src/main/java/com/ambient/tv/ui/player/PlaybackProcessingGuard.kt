@@ -1,10 +1,11 @@
 package com.ambient.tv.ui.player
 
 import android.content.Context
-import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.MpvImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,24 +13,14 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
+import java.security.MessageDigest
+import java.util.UUID
 
-/**
- * Crash and hang guard for GPU picture processing: EWA kernels, shader upscalers, chroma and
- * downscaling shaders, sharpening, deband, denoise, deblock, film grain and super-resolution.
- *
- * Some of these can stall the GPU of a weaker device so badly that the player, and with it the
- * whole app, stops responding. They are stored settings, so every later start would hang again.
- * While such processing runs, this guard keeps a marker on disk naming the exact choices. Ten
- * seconds of real playback, a render check that held, lighter choices or a clean player release
- * remove it. If the process died with the marker set, or the player watchdog reports it stuck,
- * exactly those choices go back to their defaults wherever they are stored (global options,
- * resolution, title and series profiles), and the user is told which.
- */
+/** Crash recovery is a runtime override, never a writer of user video profiles. */
 internal object PlaybackProcessingGuard {
     private const val PREFS = "playback_processing_guard"
-    private const val KEY_BACKEND = "backend"
-    private const val KEY_FIELDS = "fields"
-    private const val KEY_PID = "pid"
+    private const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
+    private val process = UUID.randomUUID().toString()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** EWA kernels and shader upscalers: the upscalers expensive enough to stall a GPU. */
@@ -66,76 +57,156 @@ internal object PlaybackProcessingGuard {
         if (o.superResolution) put("superResolution", "true")
     }
 
-    private data class Armed(val backend: String, val fields: Map<String, String>)
-    @Volatile private var armed: Armed? = null
-
-    /**
-     * Empty [fields] disarm. Written synchronously: a hang right after this call must still
-     * find the marker on the next start.
-     */
-    fun arm(context: Context, backend: String, fields: Map<String, String>) {
-        if (fields.isEmpty()) { disarm(context, backend); return }
-        val next = Armed(backend, fields)
-        if (armed == next) return
-        armed = next
-        runCatching {
-            prefs(context).edit().putString(KEY_BACKEND, backend)
-                .putString(KEY_FIELDS, JsonObject(fields.mapValues { JsonPrimitive(it.value) }).toString())
-                .putInt(KEY_PID, android.os.Process.myPid()).commit()
-        }.onFailure { Timber.w(it, "Processing guard could not be armed") }
+    internal data class Recovery(val backend: String, val media: String, val fields: Map<String, String>,
+        val at: Long, val stalled: Boolean) {
+        fun matches(backend: String, media: String, requested: Map<String, String>): Boolean =
+            this.backend == backend && this.media.isNotEmpty() && this.media == media && fields == requested
+        val names: String get() = fields.entries.joinToString(", ") { (field, value) -> displayName(field, value) }
     }
 
-    fun isArmed(backend: String): Boolean = armed?.backend == backend
+    private data class Armed(val owner: Session, val record: Recovery)
+    private var armed: Armed? = null
+    private var pending: Recovery? = null
 
-    /** Null [backend] disarms whatever is armed (one player runs at a time). */
-    fun disarm(context: Context, backend: String? = null) {
-        val current = armed ?: return
-        if (backend != null && current.backend != backend) return
-        armed = null
-        val _ = runCatching { prefs(context).edit().clear().apply() }
+    /** Each engine owns its marker. Releasing a retired engine cannot disarm its successor. */
+    internal class Session(context: Context, private val backend: String) {
+        private val context = context.applicationContext
+        private val _status = MutableStateFlow<Recovery?>(null)
+        val status = _status.asStateFlow()
+        private var lastMedia = ""
+        private var lastUrl: String? = null
+        private var requested: Map<String, String> = emptyMap()
+
+        @Synchronized private fun mediaKey(url: String?): String {
+            if (lastUrl == url) return lastMedia
+            lastUrl = url
+            lastMedia = url?.takeIf { it.isNotBlank() }?.let {
+                MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b.toInt() and 255) }
+            }.orEmpty()
+            return lastMedia
+        }
+
+        /** Apply only a matching, one-shot recovery; keep requested options untouched. */
+        private fun bypass(url: String?, fields: Map<String, String>): Map<String, String> = synchronized(PlaybackProcessingGuard) {
+            val media = mediaKey(url)
+            if (requested != fields || _status.value?.media?.let { it != media } == true) _status.value = null
+            requested = fields
+            val candidate = pending
+            if (_status.value == null && candidate != null && candidate.matches(backend, media, fields) &&
+                System.currentTimeMillis() - candidate.at in 0..MAX_AGE_MS) {
+                _status.value = candidate
+                pending = null
+                clearPending(context)
+                announce(candidate, true)
+            }
+            _status.value?.fields.orEmpty()
+        }
+
+        fun mpvOptions(url: String?, options: MpvImageOptions): MpvImageOptions {
+            // Treat configured shader choices as candidates before any native hook is installed.
+            val fields = bypass(url, mpvHeavyFields(options, listOf("configured")))
+            return if (fields.isEmpty()) options else json.decodeFromJsonElement(MpvImageOptions.serializer(),
+                withoutFields(json.encodeToJsonElement(MpvImageOptions.serializer(), options).jsonObject,
+                    json.encodeToJsonElement(MpvImageOptions.serializer(), MpvImageOptions()).jsonObject, fields))
+        }
+
+        fun media3Options(url: String?, options: Media3ImageOptions): Media3ImageOptions {
+            val fields = bypass(url, media3HeavyFields(options))
+            return if (fields.isEmpty()) options else json.decodeFromJsonElement(Media3ImageOptions.serializer(),
+                withoutFields(json.encodeToJsonElement(Media3ImageOptions.serializer(), options).jsonObject,
+                    json.encodeToJsonElement(Media3ImageOptions.serializer(), Media3ImageOptions()).jsonObject, fields)).withProcessingFromChoices()
+        }
+
+        /** Record before applying native/effect work, not after it has already blocked. */
+        fun arm(url: String?, fields: Map<String, String>) = synchronized(PlaybackProcessingGuard) {
+            if (fields.isEmpty()) { disarm(); return@synchronized }
+            val media = mediaKey(url)
+            val existing = armed
+            if (existing?.owner === this && existing.record.media == media && existing.record.fields == fields) return@synchronized
+            val record = Recovery(backend, media, fields, System.currentTimeMillis(), false)
+            armed = Armed(this, record)
+            write(context, "", record, process)
+        }
+
+        fun disarm() = synchronized(PlaybackProcessingGuard) {
+            if (armed?.owner !== this) return@synchronized
+            armed = null
+            clearMarker(context)
+        }
+
+        fun stalled() = synchronized(PlaybackProcessingGuard) {
+            val record = armed?.takeIf { it.owner === this }?.record ?: return@synchronized
+            val recovery = record.copy(at = System.currentTimeMillis(), stalled = true)
+            pending = recovery
+            write(context, "pending_", recovery, process)
+            armed = null
+            clearMarker(context)
+            announce(recovery, false)
+        }
+
+        /** Explicit retry; next options application uses the original configured values. */
+        fun retry() = synchronized(PlaybackProcessingGuard) { _status.value = null }
     }
 
-    /**
-     * The player stopped responding with processing armed: reset it in the stored settings at
-     * once (not only after a crash), announce it, and clear the marker.
-     */
-    fun onPlayerStalled(context: Context, backend: String) {
-        val current = armed?.takeIf { it.backend == backend } ?: return
-        val reset = runCatching { reset(videoImagePreferences(context), current.backend, current.fields) }.getOrDefault(emptyMap())
-        Timber.w("Processing guard: %s stalled with %s; reset=%s", backend, current.fields, reset.keys)
-        announceReset(reset)
-        armed = null
-        val _ = runCatching { prefs(context).edit().clear().commit() }
-    }
+    private fun withoutFields(current: JsonObject, defaults: JsonObject, fields: Map<String, String>): JsonObject =
+        JsonObject(current.toMutableMap().apply {
+            fields.forEach { (key, value) ->
+                if ((get(key) as? JsonPrimitive)?.contentOrNull == value) defaults[key]?.let { put(key, it) }
+            }
+        })
 
-    /**
-     * At process start. Returns the choices that were reset because the previous process died
-     * while they ran (empty if none); the caller announces them. Never throws.
-     */
-    fun recoverAfterCrash(context: Context, preferences: AppPreferences): Map<String, String> = runCatching {
+    /** Old PID-only markers are diagnostic evidence, not proof of a crash or grounds for a bypass. */
+    @Synchronized fun recoverAfterCrash(context: Context) {
         val prefs = prefs(context)
-        val raw = prefs.getString(KEY_FIELDS, null) ?: return@runCatching emptyMap()
-        val backend = prefs.getString(KEY_BACKEND, null).orEmpty()
-        // Same process (a recreated activity): the player is simply still running.
-        if (prefs.getInt(KEY_PID, 0) == android.os.Process.myPid()) return@runCatching emptyMap()
-        prefs.edit().clear().commit()
+        pending = read(context, "pending_")?.takeIf { System.currentTimeMillis() - it.at in 0..MAX_AGE_MS }
+        if (prefs.getString("process", null) == process) return
+        val record = read(context, "")
+        clearMarker(context)
+        if (record != null) {
+            val recovery = record.copy(at = System.currentTimeMillis())
+            if (recovery.media.isNotEmpty()) {
+                pending = recovery
+                write(context, "pending_", recovery, process)
+            }
+            announce(recovery, false)
+        }
+    }
+
+    private fun read(context: Context, prefix: String): Recovery? = runCatching {
+        val prefs = prefs(context)
+        val backend = prefs.getString(prefix + "backend", null) ?: return@runCatching null
+        if (backend !in setOf("mpv", "media3")) return@runCatching null
+        val raw = prefs.getString(prefix + "fields", null) ?: return@runCatching null
         val fields = json.parseToJsonElement(raw).jsonObject.mapNotNull { (key, value) ->
             value.jsonPrimitive.contentOrNull?.let { key to it }
         }.toMap()
-        val reset = reset(preferences, backend, fields)
-        Timber.w("Processing guard: previous process died with %s %s; reset=%s", backend, fields, reset.keys)
-        reset
-    }.getOrDefault(emptyMap())
+        if (fields.isEmpty()) return@runCatching null
+        Recovery(backend, prefs.getString(prefix + "media", "").orEmpty(), fields,
+            prefs.getLong(prefix + "at", 0), prefs.getBoolean(prefix + "stalled", false))
+    }.getOrNull()
 
-    /** Announces the reset choices by their shown names, e.g. "EWA Lanczos, KrigBilateral". */
-    fun announceReset(reset: Map<String, String>) {
-        if (reset.isEmpty()) return
-        val names = reset.map { (field, value) -> displayName(field, value) }.distinct().joinToString(", ")
+    private fun write(context: Context, prefix: String, record: Recovery, processId: String) {
+        if (!prefs(context).edit().putString(prefix + "backend", record.backend)
+            .putString(prefix + "fields", JsonObject(record.fields.mapValues { JsonPrimitive(it.value) }).toString())
+            .putString(prefix + "media", record.media).putLong(prefix + "at", record.at)
+            .putBoolean(prefix + "stalled", record.stalled).putString(prefix + "process", processId).commit()) {
+            Timber.w("Processing guard marker could not be saved")
+        }
+    }
+    private fun clearMarker(context: Context) = clear(context, "")
+    private fun clearPending(context: Context) = clear(context, "pending_")
+    private fun clear(context: Context, prefix: String) {
+        val editor = prefs(context).edit()
+        listOf("backend", "fields", "media", "at", "stalled", "process", "pid").forEach { editor.remove(prefix + it) }
+        editor.commit()
+    }
+
+    private fun announce(record: Recovery, bypassed: Boolean) {
         com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
-            key = "playback:processing-crash-reset",
-            message = com.ambient.tv.R.string.notice_processing_reset_after_crash,
-            args = listOf(names),
-            kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+            key = "playback:processing-recovery",
+            message = if (bypassed) com.ambient.tv.R.string.notice_processing_bypassed else
+                com.ambient.tv.R.string.notice_processing_interrupted,
+            args = listOf(record.names), kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
         ))
     }
 
@@ -147,66 +218,12 @@ internal object PlaybackProcessingGuard {
         else -> "$field $value"
     }
 
-    /**
-     * Sets each recorded field back to its default where the stored value is still the recorded
-     * one (a choice the user changed since stays). Returns the fields that were reset anywhere.
-     */
-    internal fun reset(preferences: AppPreferences, backend: String, fields: Map<String, String>): Map<String, String> {
-        if (fields.isEmpty()) return emptyMap()
-        val changed = mutableMapOf<String, String>()
-        fun JsonObject.fixed(defaults: JsonObject): JsonObject? {
-            var touched = false
-            val next = toMutableMap()
-            for ((field, value) in fields) {
-                val current = this[field] as? JsonPrimitive ?: continue
-                if (current.contentOrNull != value) continue
-                next[field] = defaults[field] ?: continue
-                changed[field] = value
-                touched = true
-            }
-            return if (touched) JsonObject(next) else null
-        }
-        when (backend) {
-            "mpv" -> {
-                val defaults = json.encodeToJsonElement(MpvImageOptions.serializer(), MpvImageOptions()).jsonObject
-                fun MpvImageOptions.fixed(): MpvImageOptions? = json.encodeToJsonElement(MpvImageOptions.serializer(), this).jsonObject
-                    .fixed(defaults)?.let { json.decodeFromJsonElement(MpvImageOptions.serializer(), it) }
-                preferences.mpvImageOptions.fixed()?.let { preferences.mpvImageOptions = it }
-                preferences.resolutionVideoProfiles.let { profiles ->
-                    val next = profiles.mapValues { (_, p) -> p.mpv?.fixed()?.let { p.copy(mpv = it) } ?: p }
-                    if (next != profiles) preferences.resolutionVideoProfiles = next
-                }
-                preferences.titleVideoSettings.let { titles ->
-                    val next = titles.mapValues { (_, t) -> t.mpv?.fixed()?.let { t.copy(mpv = it) } ?: t }
-                    if (next != titles) preferences.titleVideoSettings = next
-                }
-                preferences.scopedVideoSettings.let { scoped ->
-                    val next = scoped.mapValues { (_, t) -> t.mpv?.fixed()?.let { t.copy(mpv = it) } ?: t }
-                    if (next != scoped) preferences.scopedVideoSettings = next
-                }
-            }
-            "media3" -> {
-                val defaults = json.encodeToJsonElement(Media3ImageOptions.serializer(), Media3ImageOptions()).jsonObject
-                fun Media3ImageOptions.fixed(): Media3ImageOptions? = json.encodeToJsonElement(Media3ImageOptions.serializer(), this).jsonObject
-                    .fixed(defaults)?.let { json.decodeFromJsonElement(Media3ImageOptions.serializer(), it).withProcessingFromChoices() }
-                preferences.media3ImageOptions.fixed()?.let { preferences.media3ImageOptions = it }
-                preferences.resolutionVideoProfiles.let { profiles ->
-                    val next = profiles.mapValues { (_, p) -> p.media3?.fixed()?.let { p.copy(media3 = it) } ?: p }
-                    if (next != profiles) preferences.resolutionVideoProfiles = next
-                }
-                preferences.titleVideoSettings.let { titles ->
-                    val next = titles.mapValues { (_, t) -> t.media3?.fixed()?.let { t.copy(media3 = it) } ?: t }
-                    if (next != titles) preferences.titleVideoSettings = next
-                }
-                preferences.scopedVideoSettings.let { scoped ->
-                    val next = scoped.mapValues { (_, t) -> t.media3?.fixed()?.let { t.copy(media3 = it) } ?: t }
-                    if (next != scoped) preferences.scopedVideoSettings = next
-                }
-            }
-        }
-        return changed
-    }
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+internal fun postFilterWatchdogWarning(backend: String) {
+    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+        key = "playback:filter-overload:$backend", message = com.ambient.tv.R.string.notice_filter_overload,
+        args = listOf(backend), kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+    ))
 }
