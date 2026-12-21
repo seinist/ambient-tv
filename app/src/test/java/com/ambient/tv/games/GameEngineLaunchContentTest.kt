@@ -95,6 +95,11 @@ class GameEngineLaunchContentTest {
             pk3(File(root, "base/demo01.pk4"))
             requireEngineLaunchContent("doom3", demo)
             assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", expansion) }
+            val noMaps = pk3(demo, "default.cfg")
+            File(root, "base/maps").mkdir()
+            assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", noMaps) }
+            File(root, "base/maps/loose.map").writeText("fixture")
+            requireEngineLaunchContent("doom3", noMaps)
             demo.writeText("broken")
             assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", demo) }
         } finally { root.deleteRecursively() }
