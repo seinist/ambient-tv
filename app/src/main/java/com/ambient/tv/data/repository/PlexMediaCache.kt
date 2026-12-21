@@ -588,12 +588,11 @@ private val restoredSnapshotCaps = mapOf(
  */
 internal fun selectRestoredSnapshots(index: List<com.ambient.tv.data.browse.BrowseKeyInfo>, byteBudget: Long): List<com.ambient.tv.data.browse.BrowseKeyInfo> {
     val counts = mutableMapOf<String, Int>()
-    var remaining = byteBudget
+    fun header(entry: com.ambient.tv.data.browse.BrowseKeyInfo) = entry.key == "libraries" || entry.key == "ondeck"
+    // The headers are always read: their size is reserved before anything newer competes.
+    var remaining = byteBudget - index.filter(::header).sumOf { it.bytes }
     return index.sortedByDescending { it.stamp }.filter { entry ->
-        if (entry.key == "libraries" || entry.key == "ondeck") {
-            remaining -= entry.bytes
-            return@filter true
-        }
+        if (header(entry)) return@filter true
         val prefix = restoredSnapshotCaps.keys.firstOrNull(entry.key::startsWith) ?: return@filter false
         if (entry.bytes > remaining || counts.getOrDefault(prefix, 0) >= restoredSnapshotCaps.getValue(prefix)) return@filter false
         counts[prefix] = counts.getOrDefault(prefix, 0) + 1
