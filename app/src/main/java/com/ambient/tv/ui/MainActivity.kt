@@ -4,6 +4,7 @@ import androidx.core.view.doOnPreDraw
 import com.ambient.tv.ui.common.dialogFooterStart
 import com.ambient.tv.diagnostics.StartupTrace
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import com.ambient.tv.R
@@ -3042,6 +3043,52 @@ private fun AmbientTvApp(
             )
         }
         return true
+    }
+
+    // A video that ends in the mini player: the player page owns Next Up and autoplay but is not
+    // composed while minimized. Without autoplay the session ends as on the page; with autoplay
+    // and a next title the page reopens, starts it by its own rules, and minimizes again.
+    var miniPlayerAdvancedFrom by remember { mutableStateOf<Long?>(null) }
+    val miniPlayerLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(onPlayerRoute) {
+        if (onPlayerRoute) return@LaunchedEffect
+        miniPlayerAdvancedFrom = null
+        BackgroundPlaybackSession.snapshot
+            .map { com.ambient.tv.ui.player.MiniPlayerEnd.action(it, BackgroundPlaybackSession.sleepTimer.kind == com.ambient.tv.ui.player.SleepTimerKind.END_OF_ITEM) to it.generation }
+            .distinctUntilChanged()
+            .collect { (action, generation) ->
+                if (action == com.ambient.tv.ui.player.MiniPlayerEnd.Action.NONE) return@collect
+                // A native backend can flap its ended flag at the end: act on a lasting end only.
+                kotlinx.coroutines.delay(com.ambient.tv.ui.player.NEXT_UP_EOF_GRACE_MS)
+                val current = BackgroundPlaybackSession.snapshot.value
+                if (current.generation != generation || com.ambient.tv.ui.player.MiniPlayerEnd.action(current,
+                        BackgroundPlaybackSession.sleepTimer.kind == com.ambient.tv.ui.player.SleepTimerKind.END_OF_ITEM) != action) return@collect
+                val route = current.metadata?.route ?: return@collect
+                val visible = miniPlayerLifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+                if (action == com.ambient.tv.ui.player.MiniPlayerEnd.Action.ADVANCE && visible) {
+                    timber.log.Timber.i("Mini player: video ended, autoplay starts the next title")
+                    miniPlayerAdvancedFrom = generation
+                    if (!reopenBackgroundPlayer()) miniPlayerAdvancedFrom = null
+                } else {
+                    timber.log.Timber.i("Mini player: video ended, playback stops")
+                    BackgroundPlaybackSession.stopIfCurrent(route, generation)
+                }
+            }
+    }
+    LaunchedEffect(onPlayerRoute, miniPlayerAdvancedFrom) {
+        val advancedFrom = miniPlayerAdvancedFrom ?: return@LaunchedEffect
+        if (!onPlayerRoute) return@LaunchedEffect
+        val started = kotlinx.coroutines.withTimeoutOrNull(com.ambient.tv.ui.player.MiniPlayerEnd.ADVANCE_TIMEOUT_MS) {
+            BackgroundPlaybackSession.snapshot.first { com.ambient.tv.ui.player.MiniPlayerEnd.nextStarted(it, advancedFrom) }
+        }
+        miniPlayerAdvancedFrom = null
+        // No next start (a question on the page, a stop, a key press): the page stays open.
+        val entry = navController.currentBackStackEntry?.takeIf { it.destination.route in PLAYBACK_DESTINATIONS }
+        if (started == null || entry == null) return@LaunchedEffect
+        // The same path as the OSD minimize: arm the browse return, then leave the page.
+        backgroundPlayerReturn.beginFullscreenExit(entry.id)
+        navController.popBackStack()
+        if (entry.destination.route == Destinations.PLAYER) plexRefreshBus.requestRefresh()
     }
 
     /** Files-style root Back: keep the route, move focus to the sidebar. */

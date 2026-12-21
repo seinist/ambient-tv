@@ -28,6 +28,9 @@ class HeapBudgetTest {
         assertEquals(16 * mib, HeapBudget.largeTextLimit(192 * mib))
         assertEquals(32 * mib, HeapBudget.largeTextLimit(1024 * mib))
         assertTrue(HeapBudget.cachedLibraryItemBudget(192 * mib) >= HeapBudget.libraryItemLimit(192 * mib) / 2)
+        // A start-up restore reads at most 8 MB of snapshots on the 192 MB heap of a 32-bit TV.
+        assertEquals(8 * mib, HeapBudget.restoredSnapshotBytes(192 * mib))
+        assertEquals(48 * mib, HeapBudget.restoredSnapshotBytes(4096 * mib))
     }
 
     @Test fun boundedStringDecodesLikeOkHttp() {
