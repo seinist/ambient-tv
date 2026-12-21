@@ -81,7 +81,18 @@ open class PlexMediaCache @Inject constructor() {
                     previewLimit != null -> disk?.readMatching(source, setOf("libraries", "ondeck"),
                         listOf("preview:", "hubs:", "similar:")).orEmpty()
                     wanted != null -> disk?.readKeys(source, wanted).orEmpty()
-                    else -> disk?.read(source).orEmpty()
+                    else -> disk?.let { store ->
+                        // The whole scope may hold far more than the heap: every library and
+                        // season ever opened in 30 days. Read back only what memory keeps anyway.
+                        val index = store.keyIndex(source)
+                        val chosen = selectRestoredSnapshots(index, restoredSnapshotBytes)
+                        val before = usedHeapMb()
+                        store.readKeys(source, chosen.mapTo(linkedSetOf()) { it.key }).also {
+                            timber.log.Timber.i("Media cache restore: %d of %d snapshots, %d of %d KB, heap %d → %d MB",
+                                chosen.size, index.size, chosen.sumOf { it.bytes } / 1024, index.sumOf { it.bytes } / 1024,
+                                before, usedHeapMb())
+                        }
+                    }.orEmpty()
                 }
             }
             val decoded = decodeRecords(records)
@@ -116,6 +127,9 @@ open class PlexMediaCache @Inject constructor() {
                             .forEach { item -> item.allRatingKeys.forEach { aliases.putIfAbsent(it, item) } }
                     }
                 }
+                // Restored libraries obey the same heap budget as fetched ones.
+                if (keys == null && previewLimit == null) decoded.keys.firstOrNull { it.startsWith("section:") }
+                    ?.let { evictLibrariesOverBudget(it.removePrefix("section:")) }
                 when {
                     homeAliases != null -> {
                         homeDisplayItems = homeAliases
@@ -479,6 +493,11 @@ open class PlexMediaCache @Inject constructor() {
         }
     }
 
+    /** Overridable for tests; see [com.ambient.tv.util.HeapBudget.restoredSnapshotBytes]. */
+    internal open val restoredSnapshotBytes: Long get() = com.ambient.tv.util.HeapBudget.restoredSnapshotBytes()
+
+    private fun usedHeapMb(): Long = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) / (1024 * 1024) }
+
     /** Overridable for tests; see [com.ambient.tv.util.HeapBudget.cachedLibraryItemBudget]. */
     internal open val libraryItemBudget: Int get() = com.ambient.tv.util.HeapBudget.cachedLibraryItemBudget()
 
@@ -545,3 +564,33 @@ open class PlexMediaCache @Inject constructor() {
  * reload that follows the change fetches the same rows again.
  */
 class MediaSourceChangedException : IOException("Media source changed during loading; please retry")
+
+/**
+ * Entries memory keeps per kind (see the setters): a restore reads back no more than these.
+ * Single titles ("item:", up to 2000 on disk) only back offline detail pages: the newest 512.
+ */
+private val restoredSnapshotCaps = mapOf(
+    "section:" to 32, "preview:" to 192, "hubs:" to 32, "children:" to 128, "similar:" to 128, "filtered:" to 32,
+    "item:" to 512,
+)
+
+/**
+ * Snapshots to read back at start, newest first: the library list and On Deck always, every
+ * other kind up to what memory keeps of it, all within [byteBudget]. A snapshot too large for
+ * the rest of the budget is skipped, a smaller older one may still fit.
+ */
+internal fun selectRestoredSnapshots(index: List<com.ambient.tv.data.browse.BrowseKeyInfo>, byteBudget: Long): List<com.ambient.tv.data.browse.BrowseKeyInfo> {
+    val counts = mutableMapOf<String, Int>()
+    var remaining = byteBudget
+    return index.sortedByDescending { it.stamp }.filter { entry ->
+        if (entry.key == "libraries" || entry.key == "ondeck") {
+            remaining -= entry.bytes
+            return@filter true
+        }
+        val prefix = restoredSnapshotCaps.keys.firstOrNull(entry.key::startsWith) ?: return@filter false
+        if (entry.bytes > remaining || counts.getOrDefault(prefix, 0) >= restoredSnapshotCaps.getValue(prefix)) return@filter false
+        counts[prefix] = counts.getOrDefault(prefix, 0) + 1
+        remaining -= entry.bytes
+        true
+    }
+}

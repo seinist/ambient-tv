@@ -150,6 +150,27 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     suspend fun readKeys(scope: String, keys: Set<String>): Map<String, String> =
         readMatching(scope, keys)
 
+    /**
+     * Every live key of [scope] with its stored size and age, newest first, without reading a
+     * payload: lets a restore choose what fits on the heap before it reads anything.
+     */
+    suspend fun keyIndex(scope: String): List<BrowseKeyInfo> = withContext(dispatcher) {
+        try {
+            database.readableDatabase.rawQuery(
+                "SELECT key,MAX(stamp),SUM(bytes) FROM entries WHERE scope=? AND stamp>? GROUP BY key ORDER BY MAX(stamp) DESC, key",
+                arrayOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString()),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) add(BrowseKeyInfo(cursor.getString(0), cursor.getLong(1), cursor.getLong(2)))
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     /** Prefixes use an indexed range. Exact keys are bound parameters, including arbitrary ids. */
     internal suspend fun readMatching(
         scope: String,
@@ -269,6 +290,9 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     }
 }
 
+
+/** One stored snapshot: its key, when it was written and its size in UTF-8 bytes. */
+data class BrowseKeyInfo(val key: String, val stamp: Long, val bytes: Long)
 
 /** Evict complete oldest snapshots, not individual chunks. The disk owner is serialized;
  * recheck the total inside each bounded transaction in case another connection wrote to it.

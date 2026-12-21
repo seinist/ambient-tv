@@ -97,6 +97,47 @@ class BrowseDiskSelectiveRestoreTest {
         assertNull(cache.children("series", Long.MAX_VALUE))
     }
 
+    @Test fun fullRestoreReadsOnlyWhatFitsNewestFirst() = runBlocking {
+        val hour = 60L * 60 * 1000
+        seed(
+            Entry("a", "libraries", Json.encodeToString(BrowseSnapshot(sections = emptyList())), stamp = stamp - 10 * hour),
+            Entry("a", "section:new", items("new"), stamp = stamp),
+            Entry("a", "section:huge", items("huge") + " ".repeat(4000), stamp = stamp - hour),
+            Entry("a", "section:old", items("old"), stamp = stamp - 2 * hour),
+            Entry("a", "item:single", items("single"), stamp = stamp - 3 * hour),
+            Entry("a", "unknown:kind", items("unknown"), stamp = stamp),
+        )
+        val cache = object : PlexMediaCache() {
+            override val restoredSnapshotBytes = 2_000L
+        }
+        cache.configurePersistence(disk) { "a" }
+        assertEquals(6, disk.keyIndex("a").size)
+        assertEquals("section:new", disk.keyIndex("a").first { it.key.startsWith("section:") }.key)
+
+        cache.restore()
+        assertTrue(cache.librarySections().orEmpty().isEmpty())
+        assertEquals("new", cache.sectionItems("new")?.single()?.ratingKey)
+        // Over the byte budget: not read back, an older smaller one still is.
+        assertNull(cache.sectionItems("huge"))
+        assertEquals("old", cache.sectionItems("old")?.single()?.ratingKey)
+        assertEquals("single", cache.mediaItem("single")?.ratingKey)
+        assertNull(cache.mediaItem("unknown"))
+    }
+
+    @Test fun restoreSelectionKeepsPerKindCapsAndAlwaysTheHeaders() {
+        val index = (0 until 40).map { BrowseKeyInfo("section:$it", stamp = 1_000L - it, bytes = 10) } +
+            BrowseKeyInfo("libraries", 1, 50) + BrowseKeyInfo("ondeck", 2, 50)
+        val chosen = com.ambient.tv.data.repository.selectRestoredSnapshots(index, byteBudget = 1_000)
+        assertTrue(chosen.any { it.key == "libraries" } && chosen.any { it.key == "ondeck" })
+        val sections = chosen.filter { it.key.startsWith("section:") }
+        assertEquals(32, sections.size)
+        assertEquals("section:0", sections.first().key)
+        assertEquals(chosen.sortedByDescending { it.stamp }, chosen)
+        // The headers stay even when they alone exceed the budget; nothing else does then.
+        val tight = com.ambient.tv.data.repository.selectRestoredSnapshots(index, byteBudget = 60)
+        assertEquals(setOf("libraries", "ondeck"), tight.mapTo(mutableSetOf()) { it.key })
+    }
+
     private data class Entry(
         val scope: String, val key: String, val payload: String,
         val part: Int = 0, val stamp: Long? = null,
