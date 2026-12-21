@@ -1659,7 +1659,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 stateRecoveryRequired = true
                 if (loaded) exit() else {
                     destroy()
-                    model.failed(context.getString(R.string.game_core_shutdown_startup))
+                    model.failed(session, context.getString(R.string.game_core_shutdown_startup))
                 }
                 return@collect
             }
