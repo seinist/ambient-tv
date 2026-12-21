@@ -1,7 +1,7 @@
 """Reproduce the native startup failures against built pinned host libraries.
 
 Set AMBIENT_ENGINE_SMOKE_HARNESS to a compiled native_engine_shutdown_smoke.c
-and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3,OPENLARA,NXENGINE} to their matching .so
+and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3,OPENLARA,NXENGINE,REMINISCENCE} to their matching .so
 artifacts. No commercial content is downloaded or required.
 """
 import os
@@ -78,6 +78,25 @@ class NativeEngineShutdownTest(unittest.TestCase):
                         file.truncate(0x16778c)
                         file.seek(0x937b0)
                         file.write(b"A" * 32)  # fixed-width, unterminated tileset name
+                result = subprocess.run([harness, library, str(path), str(root), "reject"],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("PASS engine rejected invalid content", result.stdout)
+                self.assertIn(expected, result.stderr)
+
+    def test_reminiscence_rejects_missing_resources_and_truncated_aba(self):
+        harness = os.getenv("AMBIENT_ENGINE_SMOKE_HARNESS")
+        library = os.getenv("AMBIENT_ENGINE_SMOKE_REMINISCENCE")
+        if not (harness and library):
+            self.skipTest("Opt in with a compiled host harness and pinned REminiscence library")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "LEVEL1.MAP"
+            path.write_bytes(b"synthetic incomplete level")
+            for expected in ("FB_TXT.FNT", "ABA directory is truncated"):
+                if expected.startswith("ABA"):
+                    path = root / "DEMO_UK.ABA"
+                    path.write_bytes(struct.pack(">H", 2))  # directory entries absent
                 result = subprocess.run([harness, library, str(path), str(root), "reject"],
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

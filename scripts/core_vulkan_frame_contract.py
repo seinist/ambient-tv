@@ -1671,10 +1671,18 @@ void retro_run(void)
 
 def prepare_reminiscence_lifecycle(root):
     apply_engine_lifecycle(root, {"src/libretro.cpp": [
-        ("static bool libretro_supports_bitmasks = false;", "static bool libretro_supports_bitmasks = false;\nstatic bool ambient_stopped = true;"),
+        ('#include "libretro.h"', '#include <exception>\n#include "libretro.h"'),
+        ("static bool libretro_supports_bitmasks = false;", "static bool libretro_supports_bitmasks = false;\nstatic bool ambient_stopped = true;\nstatic bool ambient_quit_requested();"),
         ("bool retro_serialize(void *data, size_t size)\n{", "bool retro_serialize(void *data, size_t size)\n{\n   if (ambient_stopped || !game) return false;"),
-        ("bool retro_unserialize(const void *data, size_t size)\n{", "bool retro_unserialize(const void *data, size_t size)\n{\n   if (ambient_stopped || !game) return false;"),
-        ("bool retro_load_game(const struct retro_game_info *info)\n{", """bool retro_load_game(const struct retro_game_info *info)
+        ("bool retro_unserialize(const void *data, size_t size)\n{", "bool retro_unserialize(const void *data, size_t size) try\n{\n   if (ambient_stopped || !game) return false;"),
+        ("   return game->unserializeState(&f);\n}", """   return game->unserializeState(&f);
+}
+catch (...) {
+   if (game) game->running = false;
+   ambient_quit_requested();
+   return false;
+}"""),
+        ("bool retro_load_game(const struct retro_game_info *info)\n{", """bool retro_load_game(const struct retro_game_info *info) try
 {
     if (game || !info || !info->path || !*info->path) return false;"""),
         ("\tchar *dataPath = strdup(info->path);\n\tpath_basedir(dataPath);", "\tchar *dataPath = strdup(info->path);\n\tif (!dataPath) return false;\n\tpath_basedir(dataPath);"),
@@ -1688,6 +1696,20 @@ def prepare_reminiscence_lifecycle(root):
 \t\tfs = NULL;
 \t\treturn false;"""),
         ("\tmemset(&lastInput, 0, sizeof(lastInput));\n\n\treturn true;", "\tmemset(&lastInput, 0, sizeof(lastInput));\n\tambient_stopped = false;\n\n\treturn true;"),
+        ("\treturn true;\n}\n\nbool retro_load_game_special", """\treturn true;
+}
+catch (const std::exception &error) {
+   if (log_cb) log_cb(RETRO_LOG_ERROR, "Flashback load failed: %s\\n", error.what());
+   retro_unload_game();
+   return false;
+}
+catch (...) {
+   if (log_cb) log_cb(RETRO_LOG_ERROR, "Flashback load failed\\n");
+   retro_unload_game();
+   return false;
+}
+
+bool retro_load_game_special"""),
         ("void retro_unload_game(void)\n{", "void retro_unload_game(void)\n{\n   ambient_stopped = true;"),
         ("void retro_reset(void)\n{\n\tgame->resetGameState();", "void retro_reset(void)\n{\n\tif (!ambient_stopped && game) game->resetGameState();"),
         ("void retro_run(void)\n{", """static bool ambient_quit_requested()
@@ -1699,11 +1721,105 @@ def prepare_reminiscence_lifecycle(root):
    }
    return true;
 }
-void retro_run(void)
+void retro_run(void) try
 {
    if (ambient_stopped || ambient_quit_requested()) return;"""),
         ("   game->runFrame();\n\n   //VIDEO", "   game->runFrame();\n   if (ambient_quit_requested()) return;\n\n   //VIDEO"),
-    ]})
+        ("   audio_batch_cb((int16_t *) stereoBuffer, samplesPerFrame);\n}", """   audio_batch_cb((int16_t *) stereoBuffer, samplesPerFrame);
+}
+catch (const std::exception &error) {
+   if (log_cb) log_cb(RETRO_LOG_ERROR, "Flashback frame failed: %s\\n", error.what());
+   if (game) game->running = false;
+   ambient_quit_requested();
+}
+catch (...) {
+   if (log_cb) log_cb(RETRO_LOG_ERROR, "Flashback frame failed\\n");
+   if (game) game->running = false;
+   ambient_quit_requested();
+}"""),
+    ],
+    "src/resource.cpp": [
+        ('#include "resource.h"', '#include <stdexcept>\n#include "resource.h"'),
+        ("\t\t\t\tdefault:\n\t\t\t\t\tlog_cb(RETRO_LOG_ERROR, \"Cannot load '%s' type %d\\n\", _entryName, objType);", """\t\t\t\tdefault:
+\t\t\t\t\tfree(dat);
+\t\t\t\t\tthrow std::runtime_error(_entryName);"""),
+        ("\tFile f;\n\tif (f.open(_entryName, \"rb\", _fs)) {\n\t\tassert(loadStub);", """\tFile f;
+\tif (f.open(_entryName, "rb", _fs)) {
+\t\tif (!loadStub || !f.size()) throw std::runtime_error(_entryName);"""),
+        ("""\t\t(this->*loadStub)(&f);
+\t\tif (f.ioErr()) {
+\t\t\tlog_cb(RETRO_LOG_ERROR, "I/O error when reading '%s'\\n", _entryName);
+\t\t}""", """\t\t(this->*loadStub)(&f);
+\t\tif (f.ioErr()) throw std::runtime_error(_entryName);"""),
+        ("""\t\tlog_cb(RETRO_LOG_ERROR, "Cannot open '%s'\\n", _entryName);
+\t}
+}
+
+void Resource::load_CT""", """\t\t// All live callers of load() consume the requested data immediately.
+\t\t// Logging and continuing eventually dereferences an absent asset.
+\t\tthrow std::runtime_error(_entryName);
+\t}
+}
+
+void Resource::load_CT"""),
+    ],
+    "src/resource.h": [
+        ("\t\tif (_cine_off) {", "\t\tif (_cine_off && _cine_txt) {"),
+    ],
+    "src/resource_aba.cpp": [
+        ('#include "resource_aba.h"', '#include <stdexcept>\n#include "resource_aba.h"'),
+        ("""      _entriesCount = _f.readUint16BE();
+      _entries = (ResourceAbaEntry *)calloc(_entriesCount, sizeof(ResourceAbaEntry));""", """      const uint32_t length = _f.size();
+      if (length < 2) throw std::runtime_error("Flashback ABA header is missing");
+      _entriesCount = _f.readUint16BE();
+      const uint32_t directory_end = 2u + 26u * (uint32_t)_entriesCount;
+      if (!_entriesCount || directory_end > length)
+         throw std::runtime_error("Flashback ABA directory is truncated");
+      _entries = (ResourceAbaEntry *)calloc(_entriesCount, sizeof(ResourceAbaEntry));
+      if (!_entries) throw std::runtime_error("Flashback ABA allocation failed");"""),
+        ("""         if (i != 0) {
+            assert(nextOffset == _entries[i].offset);
+         }
+         nextOffset = _entries[i].offset + _entries[i].compressedSize;""", """         const ResourceAbaEntry &entry = _entries[i];
+         if (_f.ioErr() || !memchr(entry.name, 0, sizeof(entry.name)) ||
+             entry.offset < directory_end || entry.offset > length ||
+             !entry.compressedSize || entry.compressedSize > length - entry.offset ||
+             !entry.size || entry.size > 64u * 1024u * 1024u ||
+             (i != 0 && nextOffset != entry.offset))
+            throw std::runtime_error("Flashback ABA entry is invalid");
+         nextOffset = entry.offset + entry.compressedSize;"""),
+        ("""      uint8_t *tmp = (uint8_t *)malloc(e->compressedSize);
+      _f.seek(e->offset);
+      _f.read(tmp, e->compressedSize);""", """      uint8_t *tmp = (uint8_t *)malloc(e->compressedSize);
+      if (!tmp) throw std::runtime_error("Flashback ABA allocation failed");
+      _f.seek(e->offset);
+      if (_f.read(tmp, e->compressedSize) != e->compressedSize) {
+         free(tmp);
+         throw std::runtime_error("Flashback ABA read failed");
+      }"""),
+        ("""         dst = (uint8_t *)malloc(e->size);
+         const bool ret = delphine_unpack(dst, tmp, e->compressedSize);
+         if (!ret) {
+            log_cb(RETRO_LOG_ERROR, "Bad CRC for '%s'\\n", name);
+         }
+         free(tmp);""", """         if (e->compressedSize < 12 ||
+             READ_BE_UINT32(tmp + e->compressedSize - 4) != e->size) {
+            free(tmp);
+            throw std::runtime_error("Flashback ABA decompressed size mismatch");
+         }
+         dst = (uint8_t *)malloc(e->size);
+         if (!dst) {
+            free(tmp);
+            throw std::runtime_error("Flashback ABA allocation failed");
+         }
+         const bool ret = delphine_unpack(dst, tmp, e->compressedSize);
+         free(tmp);
+         if (!ret) {
+            free(dst);
+            throw std::runtime_error("Flashback ABA checksum failed");
+         }"""),
+    ],
+    })
 
 
 def prepare_ecwolf_lifecycle(root):
@@ -1830,7 +1946,7 @@ CORE_SOURCES = {
                  "nxengine/extract-auto/extractstages.c"},
     "cannonball": {"src/main/libretro/main.c"},
     "openlara": {"src/platform/libretro/main.cpp"},
-    "reminiscence": {"src/libretro.cpp"},
+    "reminiscence": {"src/libretro.cpp", "src/resource.cpp", "src/resource.h", "src/resource_aba.cpp"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},

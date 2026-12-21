@@ -84,18 +84,39 @@
   },
   "reminiscence": {
     "src/libretro.cpp": [
+      "#include \"libretro.h\"",
       "static bool libretro_supports_bitmasks = false;",
       "bool retro_serialize(void *data, size_t size)\n{",
       "bool retro_unserialize(const void *data, size_t size)\n{",
+      "   return game->unserializeState(&f);\n}",
       "bool retro_load_game(const struct retro_game_info *info)\n{",
       "\tchar *dataPath = strdup(info->path);\n\tpath_basedir(dataPath);",
       "\tif (version != kResourceTypeDOS)\n\t\treturn false;",
       "\t\t\tlog_cb(RETRO_LOG_INFO, \"[RE]: XRGB8888 is not supported.\\n\");\n\t\treturn false;",
       "\tmemset(&lastInput, 0, sizeof(lastInput));\n\n\treturn true;",
+      "\treturn true;\n}\n\nbool retro_load_game_special",
       "void retro_unload_game(void)\n{",
       "void retro_reset(void)\n{\n\tgame->resetGameState();",
       "void retro_run(void)\n{",
-      "   game->runFrame();\n\n   //VIDEO"
+      "   game->runFrame();\n\n   //VIDEO",
+      "   audio_batch_cb((int16_t *) stereoBuffer, samplesPerFrame);\n}"
+    ],
+    "src/resource.cpp": [
+      "#include \"resource.h\"",
+      "\t\t\t\tdefault:\n\t\t\t\t\tlog_cb(RETRO_LOG_ERROR, \"Cannot load '%s' type %d\\n\", _entryName, objType);",
+      "\tFile f;\n\tif (f.open(_entryName, \"rb\", _fs)) {\n\t\tassert(loadStub);",
+      "\t\t(this->*loadStub)(&f);\n\t\tif (f.ioErr()) {\n\t\t\tlog_cb(RETRO_LOG_ERROR, \"I/O error when reading '%s'\\n\", _entryName);\n\t\t}",
+      "\t\tlog_cb(RETRO_LOG_ERROR, \"Cannot open '%s'\\n\", _entryName);\n\t}\n}\n\nvoid Resource::load_CT"
+    ],
+    "src/resource.h": [
+      "\t\tif (_cine_off) {"
+    ],
+    "src/resource_aba.cpp": [
+      "#include \"resource_aba.h\"",
+      "      _entriesCount = _f.readUint16BE();\n      _entries = (ResourceAbaEntry *)calloc(_entriesCount, sizeof(ResourceAbaEntry));",
+      "         if (i != 0) {\n            assert(nextOffset == _entries[i].offset);\n         }\n         nextOffset = _entries[i].offset + _entries[i].compressedSize;",
+      "      uint8_t *tmp = (uint8_t *)malloc(e->compressedSize);\n      _f.seek(e->offset);\n      _f.read(tmp, e->compressedSize);",
+      "         dst = (uint8_t *)malloc(e->size);\n         const bool ret = delphine_unpack(dst, tmp, e->compressedSize);\n         if (!ret) {\n            log_cb(RETRO_LOG_ERROR, \"Bad CRC for '%s'\\n\", name);\n         }\n         free(tmp);"
     ]
   }
 }
