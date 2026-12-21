@@ -208,6 +208,22 @@ class GameSelectionCoordinatorTest {
         assertEquals(listOf(f.game), f.started)
     }
 
+    @Test fun failedNavigationRemainsVisibleAndCanBeRetried() = runTest {
+        val f = Fixture(this)
+        f.deferTarget = true
+        f.coordinator.play(f.game.fileId)
+        runCurrent()
+        f.completeTarget?.invoke { error("Navigation failed") }
+        runCurrent()
+        assertEquals(GameSelectionPhase.FAILED, f.coordinator.state.value?.phase)
+        assertEquals(GameSelectionFailure.UNAVAILABLE, f.coordinator.state.value?.failure)
+        f.deferTarget = false
+        f.coordinator.playPending()
+        runCurrent()
+        assertEquals(listOf(f.game), f.started)
+        assertNull(f.coordinator.state.value)
+    }
+
     @Test fun gameSelectionCancelsAnInFlightRadioStartAndRetiresItsLateCallback() = runTest {
         for (nonCancellable in listOf(false, true)) {
             val f = Fixture(this)

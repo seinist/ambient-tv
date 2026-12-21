@@ -170,12 +170,13 @@ fun GameDetailScreen(
                             val information: @Composable () -> Unit = {
                                 GameDetailInformation(game, state.metadata,
                                     busy = state.busy,
+                                    playEnabled = state.canPlay,
                                     onPlay = { onPlay(game) }, onPlayFresh = { confirmFresh = true },
                                     onFavorite = model::favorite,
                                     onEdit = { editing = true }, onRefresh = model::refresh,
                                      onChangeSystem = if (state.systemChoices.isNotEmpty()) ({ choosingSystem = true }) else null,
                                     primaryFocus = primaryFocus, editFocus = editFocus)
-                                GameCoreSelectionOptions(game, onPlayExperiment)
+                                if (state.canPlay) GameCoreSelectionOptions(game, onPlayExperiment)
                             }
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { cover() }
@@ -264,6 +265,7 @@ private fun GameDetailInformation(
     game: LibraryGame,
     metadata: GameMetadata,
     busy: Boolean,
+    playEnabled: Boolean,
     onPlay: () -> Unit,
     onPlayFresh: () -> Unit,
     onFavorite: () -> Unit,
@@ -287,12 +289,12 @@ private fun GameDetailInformation(
         DetailGenres(metadata.genres)
         DeviceActionRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             TvActionButton(stringResource(R.string.game_detail_play), onClick = onPlay,
-                enabled = !busy, icon = Icons.Filled.PlayArrow,
+                enabled = playEnabled, icon = Icons.Filled.PlayArrow,
                 modifier = Modifier.focusRequester(primaryFocus).browseFocusTarget("game-play"))
-            com.ambient.tv.livetv.GameScheduleAction(game, enabled = !busy)
+            com.ambient.tv.livetv.GameScheduleAction(game, enabled = playEnabled)
             // Play continues where the game was left, like Resume on other details; this starts over.
             if (game.lastPlayed > 0L) TvActionButton(stringResource(R.string.game_reset), onClick = onPlayFresh,
-                enabled = !busy, icon = Icons.Filled.RestartAlt)
+                enabled = playEnabled, icon = Icons.Filled.RestartAlt)
             TvActionButton(stringResource(if (game.favorite) R.string.radio_remove_favorite else R.string.radio_add_favorite),
                 onClick = onFavorite, enabled = !busy, selected = game.favorite,
                 icon = if (game.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder)
