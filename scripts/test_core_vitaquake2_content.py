@@ -60,3 +60,52 @@ int main(void) {
             subprocess.run(["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-D_FORTIFY_SOURCE=2", "-fsanitize=undefined", str(path), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=30)
+
+    def test_map_list_accepts_lf_crlf_and_final_line(self):
+        block = replacement("client/menu.c", "load the list of map names")
+        source = r'''
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define MAX_OSPATH 4096
+#define MAX_QPATH 64
+#define ERR_DROP 1
+typedef FILE RFILE;
+#define rfseek fseek
+#define rftell ftell
+#define rfclose fclose
+static int64_t rfread(void *p,size_t a,size_t b,FILE *f) { return fread(p,a,b,f); }
+static char **mapnames;
+static int nummaps, errors;
+static const char *content;
+static const char *FS_Gamedir(void) { return "/nonexistent"; }
+static FILE *rfopen(const char *p,const char *m) {(void)p;(void)m;return NULL;}
+static int FS_FOpenFile(const char *p,FILE **f) {
+    assert(strcmp(p,"maps.lst")==0);
+    *f=tmpfile(); assert(*f); fputs(content,*f); rewind(*f); return (int)strlen(content);
+}
+static void Com_Error(int code,const char *msg) {(void)code;(void)msg;errors++;}
+static void load(void) {
+''' + block + r'''
+}
+int main(void) {
+    content="// comment\n\nbase1 \"First Base\"\nq2dm1 \"The Edge\"\r\nbase2 Last";
+    load(); assert(errors==0 && nummaps==3);
+    assert(strcmp(mapnames[0],"First Base\nbase1")==0);
+    assert(strcmp(mapnames[1],"The Edge\nq2dm1")==0);
+    assert(strcmp(mapnames[2],"Last\nbase2")==0);
+    content="onlymap\r";load();assert(nummaps==1 && strcmp(mapnames[0],"onlymap\nonlymap")==0);
+    content="../invalid bad\n";load();assert(errors==1 && !mapnames && nummaps==0);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "test.c"
+            path.write_text(source)
+            binary = path.with_suffix("")
+            subprocess.run(["cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-D_FORTIFY_SOURCE=2", "-fsanitize=undefined", str(path), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=30)

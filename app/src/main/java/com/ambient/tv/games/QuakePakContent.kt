@@ -12,7 +12,7 @@ private val numberedPak = Regex("pak[0-9]\\.pak")
 internal fun quakePakFilename(systemId: String, name: String): String {
     if (systemId != "quake" && systemId != "quake2") return name
     val lower = name.lowercase(Locale.ROOT)
-    return if (numberedPak.matches(lower) || lower == "maps.lst") lower else name
+    return if (numberedPak.matches(lower) || lower == "maps.lst" || lower.endsWith(".bsp")) lower else name
 }
 
 /** Normalize only engine-defined paths, never the source or a shared game installation. */
@@ -54,18 +54,20 @@ internal fun normalizeQuakeArchiveLayout(root: File, files: List<File>, selected
     validateArchivePaths(targets) { it.relativeTo(root).invariantSeparatorsPath }
     // Paths are private, extracted files with a previously validated path graph.
     // Move only (no second multi-GB copy), before publishing the extraction manifest.
+    val outputPaths = GameArchivePaths(root)
     for ((source, target) in files.zip(targets)) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         if (source == target) continue
-        if (!target.parentFile.isDirectory && !target.parentFile.mkdirs()) throw IOException("Cannot create Quake data directory")
-        if (target.exists()) throw IOException("Conflicting Quake data path: ${target.name}")
-        Files.move(source.toPath(), target.toPath())
+        val safeTarget = outputPaths.file(target.relativeTo(root).invariantSeparatorsPath)
+        Files.move(source.toPath(), safeTarget.toPath())
     }
     return targets
 }
 
 /** Inspect just the PACK directory, not the potentially huge data payload. */
-private fun quake2PackHasMaps(file: File): Boolean = RandomAccessFile(file, "r").use { pak ->
+private data class Quake2PackIndex(val maps: Set<String>, val hasMapList: Boolean, val hasValidMap: Boolean)
+private val safeMapName = Regex("[a-z0-9_+-]{1,55}")
+private fun quake2PackIndex(file: File): Quake2PackIndex = RandomAccessFile(file, "r").use { pak ->
     fun bad(): Nothing = throw IOException("Invalid Quake II PAK: ${file.name} (damaged or wrong format)")
     fun intLE(): Long = Integer.reverseBytes(pak.readInt()).toLong()
     val length = pak.length()
@@ -76,7 +78,9 @@ private fun quake2PackHasMaps(file: File): Boolean = RandomAccessFile(file, "r")
     if (offset < 12 || size !in 64..(4096L * 64) || size % 64 != 0L || offset > length - size) bad()
     pak.seek(offset)
     val name = ByteArray(56)
-    var maps = false
+    val maps = linkedSetOf<String>()
+    var hasMapList = false
+    var hasValidMap = false
     repeat((size / 64).toInt()) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         pak.readFully(name)
@@ -85,14 +89,19 @@ private fun quake2PackHasMaps(file: File): Boolean = RandomAccessFile(file, "r")
         val pos = intLE()
         val bytes = intLE()
         if (pos < 0 || bytes < 0 || pos > length - bytes) bad()
+        if (path == "maps.lst" && bytes > 0) hasMapList = true
+        val map = path.removePrefix("maps/").removeSuffix(".bsp")
         if (path.startsWith("maps/") && path.endsWith(".bsp") && bytes >= 8) {
             val next = pak.filePointer
             pak.seek(pos)
-            if (pak.readInt() == 0x49425350 && intLE() == 38L) maps = true // IBSP v38
+            if (pak.readInt() == 0x49425350 && intLE() == 38L) { // IBSP v38
+                hasValidMap = true
+                if (safeMapName.matches(map)) maps += map
+            }
             pak.seek(next)
         }
     }
-    maps
+    Quake2PackIndex(maps, hasMapList, hasValidMap)
 }
 
 /** Fail before native initialization, including installed demo, local, NAS and archived games. */
@@ -103,17 +112,41 @@ internal fun requireQuake2Content(selected: File) {
         throw IOException("Quake II requires pak0.pak–pak9.pak inside baseq2 or its expansion directory")
     fun check(directory: File) {
         if (!File(directory, "pak0.pak").isFile) throw IOException("Quake II: ${directory.name}/pak0.pak is missing")
-        var hasMap = false
+        val maps = linkedSetOf<String>()
+        val mapList = File(directory, "maps.lst")
+        var hasMapList = mapList.isFile
+        var hasValidMap = false
         for (i in 0..9) {
             val pak = File(directory, "pak$i.pak")
-            if (pak.isFile && quake2PackHasMaps(pak)) hasMap = true
-        }
-        if (!hasMap) hasMap = File(directory, "maps").listFiles()?.any {
-            it.isFile && it.length() >= 8 && it.name.endsWith(".bsp", true) && RandomAccessFile(it, "r").use { map ->
-                map.readInt() == 0x49425350 && Integer.reverseBytes(map.readInt()) == 38
+            if (pak.isFile) {
+                val index = quake2PackIndex(pak)
+                maps += index.maps
+                hasMapList = hasMapList || index.hasMapList
+                hasValidMap = hasValidMap || index.hasValidMap
             }
-        } == true
-        if (!hasMap) throw IOException("Quake II: no maps/*.bsp found in ${directory.name} PAK files or maps directory")
+        }
+        File(directory, "maps").listFiles()?.forEach {
+            val name = it.name.removeSuffix(".bsp")
+            if (it.isFile && it.length() >= 8 && it.name.endsWith(".bsp") &&
+                RandomAccessFile(it, "r").use { map ->
+                    map.readInt() == 0x49425350 && Integer.reverseBytes(map.readInt()) == 38
+                }) {
+                hasValidMap = true
+                if (safeMapName.matches(name)) maps += name
+            }
+        }
+        if (!hasValidMap) throw IOException("Quake II: no maps/*.bsp found in ${directory.name} PAK files or maps directory")
+        // Some demo/mod bundles omit the menu's map list. Only create a fallback
+        // in the private working tree, from actual verified map names; never
+        // change a vendor-provided list or source PAK.
+        if (!hasMapList && maps.isNotEmpty()) {
+            val list = maps.sorted().take(2048).joinToString("\r\n", postfix = "\r\n") { "$it \"$it\"" }
+            val temporary = Files.createTempFile(directory.toPath(), ".maps-", ".partial")
+            try {
+                Files.write(temporary, list.toByteArray(Charsets.US_ASCII))
+                Files.move(temporary, mapList.toPath())
+            } finally { Files.deleteIfExists(temporary) }
+        }
     }
     if (name != "baseq2") check(File(folder.parentFile, "baseq2"))
     check(folder)

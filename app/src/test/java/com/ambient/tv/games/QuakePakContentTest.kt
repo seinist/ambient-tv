@@ -28,6 +28,7 @@ class QuakePakContentTest {
         try {
             val main = pak(File(root, "baseq2/pak0.pak"))
             requireQuake2Content(main)
+            assertEquals("base1 \"base1\"\r\n", File(main.parentFile, "maps.lst").readText())
             pak(main, "pics/colormap.pcx")
             val extra = pak(File(root, "baseq2/pak1.pak"))
             requireQuake2Content(main)
