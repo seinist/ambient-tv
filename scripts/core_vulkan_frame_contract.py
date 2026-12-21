@@ -557,7 +557,50 @@ def prepare_noods_software_frame(root):
 SOFTWARE_CORE_PATCHES = {
     "fceumm": [["#include <stdint.h>\n","#include <stdint.h>\n#include <limits.h>\n"],["static void retro_run_blit(uint8_t *gfx)\n{","#if !defined(PSP) && !defined(RENDER_GSKIT_PS2)\n/* A software target is valid for this video callback only. In particular,\n * do not retain the pointer or accept a smaller or read-only surface. */\nstatic bpp_t *ambient_fceumm_target(bpp_t *fallback, unsigned width,\n      unsigned height, unsigned *pitch)\n{\n   struct retro_framebuffer fb = {0};\n   if (!width || !height || !environ_cb ||\n       (sizeof(bpp_t) == 2 && active_pixformat != RETRO_PIXEL_FORMAT_RGB565 &&\n          active_pixformat != RETRO_PIXEL_FORMAT_0RGB1555) ||\n       (sizeof(bpp_t) == 4 && active_pixformat != RETRO_PIXEL_FORMAT_XRGB8888))\n      return fallback;\n\n   fb.width = width;\n   fb.height = height;\n   fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (!environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) ||\n       !fb.data || fb.format != active_pixformat ||\n       fb.width != width || fb.height != height ||\n       !(fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) ||\n       (uintptr_t)fb.data % sizeof(bpp_t) ||\n       fb.pitch % sizeof(bpp_t) || fb.pitch / sizeof(bpp_t) < width ||\n       fb.pitch > (unsigned)-1 || fb.pitch > (size_t)LONG_MAX ||\n       fb.pitch > (size_t)PTRDIFF_MAX / height)\n      return fallback;\n   *pitch = (unsigned)fb.pitch;\n   return (bpp_t*)fb.data;\n}\n#endif\n\nstatic void retro_run_blit(uint8_t *gfx)\n{"],["         struct retro_framebuffer fb = {0};\n         bpp_t *target = fceu_video_out;\n         size_t target_stride = (size_t)width;  /* in pixels */\n\n         fb.width  = width;\n         fb.height = height;\n         fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fb.format == active_pixformat\n               && fb.data\n               && (fb.pitch % sizeof(bpp_t)) == 0)\n         {\n            target        = (bpp_t *)fb.data;\n            target_stride = fb.pitch / sizeof(bpp_t);\n            pitch         = fb.pitch;\n         }","         bpp_t *target = ambient_fceumm_target(fceu_video_out, width, height, &pitch);\n         size_t target_stride = pitch / sizeof(bpp_t);  /* in pixels */"],["      nes_ntsc_blit(&nes_ntsc, (NES_NTSC_IN_T const*)gfx, (NES_NTSC_IN_T *)XDBuf,\n          NES_WIDTH, burst_phase, NES_WIDTH, NES_HEIGHT,\n          ntsc_video_out, NES_NTSC_WIDTH * sizeof(bpp_t));\n\n      width    = NES_WIDTH - crop_overscan_h_left - crop_overscan_h_right;\n      width    = NES_NTSC_OUT_WIDTH(width);\n      height   = NES_HEIGHT - crop_overscan_v_top - crop_overscan_v_bottom;\n      pitch    = NES_NTSC_WIDTH * sizeof(bpp_t);\n\n      /* Pass ntsc_video_out directly to the frontend with the wider\n       * source pitch instead of memcpy'ing into a tightly-packed\n       * fceu_video_out. video_cb's pitch parameter already lets the\n       * frontend skip past the unused right margin per scanline; the\n       * memcpy was redundant. Saves ~580 KB per frame at 32 bpp full\n       * NES_NTSC_OUT_WIDTH * NES_HEIGHT - i.e. ~35 MB/s of bandwidth\n       * at 60 fps. */\n      {\n         int32_t h_offset = (crop_overscan_h_left ? NES_NTSC_OUT_WIDTH(crop_overscan_h_left) : 0);\n         int32_t v_offset = crop_overscan_v_top;\n         const bpp_t *in = ntsc_video_out + h_offset + NES_NTSC_WIDTH * v_offset;\n         video_cb(in, width, height, pitch);\n      }\n","      /* The NTSC filter writes the entire uncropped image. Negotiate a\n       * target only for that geometry, so cropped output never overruns a\n       * smaller frontend surface or changes the existing filter phase. */\n      bpp_t *ntsc_target = ntsc_video_out;\n      pitch = NES_NTSC_WIDTH * sizeof(bpp_t);\n      if (!crop_overscan_h_left && !crop_overscan_h_right &&\n          !crop_overscan_v_top && !crop_overscan_v_bottom)\n         ntsc_target = ambient_fceumm_target(ntsc_video_out, NES_NTSC_OUT_WIDTH(NES_WIDTH),\n               NES_HEIGHT, &pitch);\n\n      nes_ntsc_blit(&nes_ntsc, (NES_NTSC_IN_T const*)gfx, (NES_NTSC_IN_T *)XDBuf,\n          NES_WIDTH, burst_phase, NES_WIDTH, NES_HEIGHT, ntsc_target, pitch);\n\n      width    = NES_WIDTH - crop_overscan_h_left - crop_overscan_h_right;\n      width    = NES_NTSC_OUT_WIDTH(width);\n      height   = NES_HEIGHT - crop_overscan_v_top - crop_overscan_v_bottom;\n\n      {\n         int32_t h_offset = (crop_overscan_h_left ? NES_NTSC_OUT_WIDTH(crop_overscan_h_left) : 0);\n         int32_t v_offset = crop_overscan_v_top;\n         const bpp_t *in = ntsc_target + h_offset + (pitch / sizeof(bpp_t)) * v_offset;\n         video_cb(in, width, height, pitch);\n      }\n"],["   /* Attempt to fetch extended game info */\n","   /* A previous game's pixel format is not evidence for this load. */\n   active_pixformat = RETRO_PIXEL_FORMAT_UNKNOWN;\n\n   /* Attempt to fetch extended game info */\n"],["void retro_unload_game(void)\n{\n","void retro_unload_game(void)\n{\n   active_pixformat = RETRO_PIXEL_FORMAT_UNKNOWN;\n"]],
     "prosystem": [["#include <stddef.h>\n","#include <stddef.h>\n#include <stdint.h>\n"],["   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, videoBuffer);\n   }\n\n   video_cb(videoBuffer, videoWidth, videoHeight, videoWidth * videoPixelBytes);","   /* Palette conversion overwrites the complete visible frame. A loan is\n    * used only for this callback; Maria's persistent indexed surface stays owned\n    * by the core. The heap remains available if negotiation fails. */\n   uint8_t *ambient_target = videoBuffer;\n   struct retro_framebuffer ambient_frame = {0};\n   video_pitch = (uint32_t)videoWidth;\n   ambient_frame.width = (unsigned)videoWidth;\n   ambient_frame.height = (unsigned)videoHeight;\n   ambient_frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (videoWidth > 0 && videoWidth <= 320 && videoHeight > 0 && videoHeight <= 292 &&\n       (videoPixelBytes == 2 || videoPixelBytes == 4) &&\n       environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &ambient_frame) &&\n       ambient_frame.data &&\n       ambient_frame.format == (videoPixelBytes == 2 ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888) &&\n       ambient_frame.width == (unsigned)videoWidth && ambient_frame.height == (unsigned)videoHeight &&\n       (ambient_frame.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n       (uintptr_t)ambient_frame.data % videoPixelBytes == 0 &&\n       ambient_frame.pitch % videoPixelBytes == 0 &&\n       ambient_frame.pitch >= (size_t)videoWidth * videoPixelBytes &&\n       ambient_frame.pitch / videoPixelBytes <= UINT32_MAX / (unsigned)videoHeight &&\n       ambient_frame.pitch <= (size_t)PTRDIFF_MAX / (unsigned)videoHeight)\n   {\n      ambient_target = (uint8_t*)ambient_frame.data;\n      video_pitch = (uint32_t)(ambient_frame.pitch / videoPixelBytes);\n   }\n\n   if (videoPixelBytes == 2)\n   {\n      BLIT_VIDEO_BUFFER(uint16_t, buffer, display_palette16, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n   else\n   {\n      BLIT_VIDEO_BUFFER(uint32_t, buffer, display_palette32, videoWidth, videoHeight, video_pitch, ambient_target);\n   }\n\n   video_cb(ambient_target, videoWidth, videoHeight, (size_t)video_pitch * videoPixelBytes);"]],
-    "prboom": [["            && fb.format == want_fmt\n            && fb.pitch  == (size_t)SCREENPITCH)","            && fb.format == want_fmt\n            && fb.width == (unsigned)SCREENWIDTH\n            && fb.height == (unsigned)SCREENHEIGHT\n            && SCREENWIDTH > 0 && SCREENHEIGHT > 0\n            && (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\n               (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)\n            && (uintptr_t)fb.data % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && SCREENPITCH > 0\n            && fb.pitch  == (size_t)SCREENPITCH\n            && fb.pitch % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && fb.pitch / (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) >= (size_t)SCREENWIDTH\n            && fb.pitch <= SIZE_MAX / (size_t)SCREENHEIGHT\n            && fb.pitch <= (size_t)PTRDIFF_MAX / (size_t)SCREENHEIGHT)"]],
+    "prboom": [["            && fb.format == want_fmt\n            && fb.pitch  == (size_t)SCREENPITCH)","            && fb.format == want_fmt\n            && fb.width == (unsigned)SCREENWIDTH\n            && fb.height == (unsigned)SCREENHEIGHT\n            && SCREENWIDTH > 0 && SCREENHEIGHT > 0\n            && (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\n               (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)\n            && (uintptr_t)fb.data % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && SCREENPITCH > 0\n            && fb.pitch  == (size_t)SCREENPITCH\n            && fb.pitch % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && fb.pitch / (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) >= (size_t)SCREENWIDTH\n            && fb.pitch <= SIZE_MAX / (size_t)SCREENHEIGHT\n            && fb.pitch <= (size_t)PTRDIFF_MAX / (size_t)SCREENHEIGHT)"],
+        # Menu Quit is a one-shot, successful end of this game, not a fatal error.
+        ["static bool in_retro_run = false;",
+         "static bool in_retro_run = false;\nstatic bool ambient_game_stopped = true;"],
+        ["void retro_run(void)\n{\n   bool updated = false;\n\n   I_PollHDRPaperWhite();",
+         """/* The frontend owns unload/deinit; never perform teardown inside a core callback. */
+static bool ambient_finish_quit(void)
+{
+   if (ambient_game_stopped)
+      return true;
+   if (!quit_pressed)
+      return false;
+   ambient_game_stopped = true;
+   in_retro_run = false;
+   I_SafeExit(0);
+   if (environ_cb)
+      environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+   return true;
+}
+
+void retro_run(void)
+{
+   bool updated = false;
+
+   if (ambient_finish_quit())
+      return;
+
+   I_PollHDRPaperWhite();"""],
+        ["   if (quit_pressed)\n   {\n      environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n      I_SafeExit(1);\n      return;\n   }\n   D_DoomLoop();\n   I_UpdateSound();",
+         """   if (ambient_finish_quit())
+      return;
+   D_DoomLoop();
+   /* The current frame's menu/input may have requested Quit. Do not wait
+    * for an additional frame (or produce more audio) to notify the host. */
+   if (ambient_finish_quit())
+      return;
+   I_UpdateSound();"""],
+        ["   char **argv = load_argv;\n\n   /* Free any leftover heap pointers",
+         "   char **argv = load_argv;\n\n   ambient_game_stopped = true;\n   in_retro_run = false;\n\n   /* Free any leftover heap pointers"],
+        ["   return true;\n\nfailed:\n   {\n      struct retro_message msg;",
+         "   quit_pressed = false;\n   ambient_game_stopped = false;\n   return true;\n\nfailed:\n   {\n      struct retro_message msg;"],
+        ["void retro_unload_game(void)\n{\n   D_DoomDeinit();",
+         "void retro_unload_game(void)\n{\n   ambient_game_stopped = true;\n   in_retro_run = false;\n   D_DoomDeinit();"],
+    ],
     "pokemini": [
         [
             "#include <stdint.h>\n",
@@ -579,6 +622,7 @@ SOFTWARE_CORE_PATCHES = {
         ]
     ]
 }
+
 
 def prepare_direct_software_core(root, core):
     relative = {"fceumm": "src/drivers/libretro/libretro.c", "prosystem": "core/libretro.c", "prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
