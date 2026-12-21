@@ -64,7 +64,7 @@ internal object GameDiscGrouping {
     // Quake and Quake II PAKs, Quake III PK3s.
     private val companionPak = Regex("pak[1-9][0-9]*\\.(pak|pk3)")
     // The data files beside a Wolfenstein 3D engine game's map file (GAMEMAPS.*).
-    private val doom3Companion = Regex("pak(?!000)[0-9]{3}\\.pk4")
+    private val doom3Companion = Regex("(pak(?!000)[0-9]{3}|demo(?!00)[0-9]{2})\\.pk4")
     private val wolfCompanion = Regex("(audiohed|audiot|vgadict|vgahead|vgagraph|vswap|maphead|config|savegam[0-9]*)" +
         "\\.(wl1|wl6|sod|sdm|n3d)")
 

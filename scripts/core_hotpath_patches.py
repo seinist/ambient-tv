@@ -788,8 +788,6 @@ def patched_sources(core, abi, profile):
     full = profile in {"core-hotpaths", "optimized", "optimized-a57", "pgo-generate",
                        "pgo-use", "citra-arm64-jit", "yabause-arm64-jit",
                        "picodrive-sh2", "snes9x2010-threaded"}
-    if core == "boom3":  # Compatibility lifecycle applies in every build profile.
-        return set(VULKAN_FRAME_SOURCES[core])
     if core in PATCHES:
         files = {path for path, old, _ in PATCHES[core]
                  if full or remaining_compatibility_patch(core, path, old)}

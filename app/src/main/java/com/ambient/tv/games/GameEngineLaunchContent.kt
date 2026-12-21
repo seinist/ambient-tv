@@ -85,8 +85,17 @@ internal fun requireDoom3Content(selected: File) {
             }
         }
         if (original && !defaults) throw IOException("Doom 3: default.cfg is missing from base PK4 files")
-        if (!maps && File(directory, "maps").let { !it.isDirectory })
-            throw IOException("Doom 3: maps are missing from ${directory.name} PK4 files")
+        if (!maps) {
+            // Staging already bounds the directory tree; do not accept an empty maps folder.
+            val loose = File(directory, "maps")
+            var checked = 0
+            maps = loose.isDirectory && loose.walkTopDown().maxDepth(16).any {
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+                if (++checked > 65_536) throw IOException("Too many loose Doom 3 map files")
+                it.isFile && it.extension.equals("map", true) && it.length() > 0
+            }
+        }
+        if (!maps) throw IOException("Doom 3: maps are missing from ${directory.name} PK4 files")
     }
     check(base, true)
     if (folder != base) check(folder, false)

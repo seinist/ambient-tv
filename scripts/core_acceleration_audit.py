@@ -18,7 +18,7 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "melondsds", "noods", "citra2018", "panda3ds", "dolphin", "cemu", "ppsspp",
            "flycast", "mednafen_saturn", "yabause", "yabasanshiro", "ymir", "armsx2",
            "vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic", "vice_xplus4",
-           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero", "bsnes_hd_beta", "genesis_plus_gx_wide", "scummvm", "openlara", "vitaquake3", "cannonball", "reminiscence", "xrick", "mrboom"}
+           "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "stella", "fbneo", "mame2003_plus", "dosbox_pure", "puae", "fmsx", "fuse", "cap32", "hatari", "atari800", "px68k", "quasi88", "mednafen_pcfx", "np2kai", "citra", "geolith", "neocd", "wasm4", "retro8", "tic80", "ecwolf", "nxengine", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero", "bsnes_hd_beta", "genesis_plus_gx_wide", "scummvm", "openlara", "boom3", "vitaquake3", "cannonball", "reminiscence", "xrick", "mrboom"}
 
 
 RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
@@ -395,6 +395,14 @@ def requirements(core, abi, profile):
         return {"mixer_drain": ("src/hardware/mixer.cpp", ())}
     if core == "mame2003_plus":
         return {"frame_convert": ("src/mame2003/video.c", ())}
+    if core == "boom3":
+        # The Android adapter uses the GLES2 renderer, static game module and
+        # exact target pointer width. Do not advertise desktop GL or Vulkan.
+        return {"engine_frontend_hotpath": ("neo/sys/libretro/libretro.cpp",
+                    (("HAVE_OPENGLES", "1"), ("HAVE_OPENGLES2", "1"),
+                     ("D3_SIZEOFPTR", "8" if abi in {"arm64-v8a", "x86_64"} else "4"))),
+                "gles2_renderer": ("neo/renderer/draw_gles2.cpp", (("HAVE_OPENGLES2", "1"),)),
+                "audio_mix": ("neo/sound/snd_system.cpp", (("HAVE_THREADS", "1"),))}
     if core == "fbneo":
         return {"palette_transfer": ("src/burn/tiles_generic.cpp", ()),
                 "dc_filter": ("src/burn/burn_sound.cpp", ())}
