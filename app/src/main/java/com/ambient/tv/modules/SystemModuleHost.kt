@@ -141,6 +141,28 @@ internal object SystemModuleHost {
         }
     }
 
+    /** Changes even on reinstall of the same versionCode. No disk/network from UI getters. */
+    val installationIdentity: String by lazy {
+        val context = checkNotNull(app)
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val identity = "${context.applicationInfo.sourceDir}:${info.lastUpdateTime}:${BuildConfig.VERSION_CODE}:${processAbi()}"
+        java.security.MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
+    private val apkBuildVersion: Long by lazy {
+        // Missing stamp (older/direct APK) is not evidence that an external build is newer.
+        runCatching { checkNotNull(app).assets.open("system-module-build-version.txt").use {
+            it.readBytes().decodeToString().trim().toLongOrNull() ?: 0L
+        } }.getOrDefault(0L).takeIf { SystemModuleVersion.stampMillis(it) != null } ?: 0L
+    }
+
+    private fun bundledVersion(module: SystemModule): Long? =
+        if (SystemModuleAvailability.bundled(module)) apkBuildVersion else null
+
+    private fun effective(module: SystemModule) = session.store.effectiveSelection(module, bundledVersion(module))
+
     private data class Session(
         val file: RandomAccessFile,
         val lease: FileLock,
@@ -154,7 +176,7 @@ internal object SystemModuleHost {
             throw IOException("Cannot open module host storage")
         val processAbi = processAbi() ?: throw IOException("Unsupported process ABI")
         val store = SystemModuleStore(File(root, "packages"), trust(context),
-            processAbi, HOST_API, Build.VERSION.SDK_INT)
+            processAbi, HOST_API, Build.VERSION.SDK_INT, installationIdentity)
         val runtimeRoot = File(root, "runtime")
         val file = RandomAccessFile(File(root, "process.lease"), "rw")
         try {
@@ -171,7 +193,7 @@ internal object SystemModuleHost {
             try {
                 val runtime = SystemModuleRuntime(context, store,
                     Os.sysconf(OsConstants._SC_PAGESIZE).takeIf { it > 0 } ?: 16384L,
-                    contracts, runtimeRoot)
+                    contracts, runtimeRoot, ::bundledVersion)
                 Session(file, lease, store, runtime)
             } catch (e: Throwable) {
                 lease.release()
@@ -197,10 +219,24 @@ internal object SystemModuleHost {
     /** These functions are blocking; callers must dispatch to a worker. */
     fun selected(module: SystemModule): SystemModuleBuild? = selectedPackage(module)?.build
 
+    fun storedSelection(module: SystemModule): SystemModuleBuild? {
+        // Settings can still remove a dormant downloaded override. Availability
+        // reports the actual selection of this APK, not the dormant package.
+        return try {
+            val pkg = session.store.currentForSelection(module)
+            // Only authenticated effective selections affect runtime availability.
+            selectedPackage(module)
+            pkg?.build
+        } catch (e: Exception) {
+            SystemModuleAvailability.reportSelectionFailure(module)
+            throw e
+        }
+    }
+
     private fun selectedPackage(module: SystemModule): SystemModuleStore.Package? {
         return try {
             // Channel and local packages authenticate per tag; neither needs the other's key.
-            val pkg = if (app == null) null else session.store.currentForSelection(module)
+            val pkg = if (app == null) null else session.store.currentForSelection(module, bundledVersion(module))
             SystemModuleAvailability.observeSelection(module, pkg?.build?.version)
             pkg
         } catch (e: Exception) {
@@ -213,16 +249,27 @@ internal object SystemModuleHost {
 
     private val moduleLocks = SystemModule.entries.associateWith { Any() }
 
-    fun installLatest(module: SystemModule, transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
+    /** Explicit channel selection from System libraries (also the repair/switch action). */
+    fun installLatest(module: SystemModule, transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? =
+        installLatestInternal(module, transfer, null)
+
+    /** Update-center actions never turn into an explicit channel switch or a downgrade. */
+    fun installUpdate(module: SystemModule, offer: SystemModuleUpdateOffer,
+                      transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? =
+        installLatestInternal(module, transfer, offer)
+
+    private fun installLatestInternal(module: SystemModule, transfer: SystemModuleDownload,
+                                      update: SystemModuleUpdateOffer?): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled)
+        if (update != null && !isCurrentOffer(module, update)) return@synchronized null
         val transport = SystemModuleTransport(transfer)
-        val old = session.store.selectedMetadata(module)
+        val old = effective(module)?.build
         val result = transport.installLatest(session.store, module, validateCandidate = {
             session.runtime.validateCandidate(module, it)
         }, compatible = {
             transfer.check()
             session.runtime.matchesHost(module, it)
-        })?.build
+        }, update = update, bundledVersion = bundledVersion(module))?.build
         if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED)) {
             markChanged(module, old, result)
             announceInstalled(listOf(module))
@@ -230,19 +277,18 @@ internal object SystemModuleHost {
         result
     }
 
-    /**
-     * Installed libraries (downloaded or from a file) for which the channel holds a newer
-     * compatible build, or whose installed build no longer fits this APK. Reads one release
-     * listing and the signed catalogs only; nothing is downloaded or changed. Libraries that are
-     * not installed are never looked up (the APK's own copies update with the app).
-     */
-    fun availableUpdates(transfer: SystemModuleDownload = SystemModuleDownload()): Map<SystemModule, SystemModuleBuild> {
+    private fun fits(module: SystemModule, build: SystemModuleBuild): Boolean =
+        session.store.isHostCompatible(build) && session.runtime.matchesHost(module, build)
+
+    /** Only an effective external selection can have a module-channel update. The APK's
+     * own copy is updated by the APK updater; a dormant override is never discovered. */
+    fun availableUpdates(transfer: SystemModuleDownload = SystemModuleDownload()): Map<SystemModule, SystemModuleUpdateOffer> {
         if (!downloadsEnabled) return emptyMap()
-        val installed = supported.mapNotNull { module -> session.store.selectedMetadata(module)?.let { module to it } }
+        val installed = supported.mapNotNull { module -> effective(module)?.let { module to it } }
         if (installed.isEmpty()) return emptyMap()
         val transport = SystemModuleTransport(transfer)
         val tags = transport.allReleaseTags()
-        val found = linkedMapOf<SystemModule, SystemModuleBuild>()
+        val found = linkedMapOf<SystemModule, SystemModuleUpdateOffer>()
         for ((module, current) in installed) {
             transfer.check()
             val latest = try {
@@ -253,11 +299,25 @@ internal object SystemModuleHost {
                 timber.log.Timber.w(e, "System library %s: update check failed", module.id)
                 null
             } ?: continue
-            val fits = runCatching { session.store.isHostCompatible(current) && session.runtime.matchesHost(module, current) }
-                .getOrDefault(false)
-            if (latest.version > current.version || (!fits && latest != current)) found[module] = latest
+            val offer = SystemModuleUpdateOffer(installationIdentity, current, latest)
+            if (isCurrentOffer(module, offer)) found[module] = offer
         }
         return found
+    }
+
+    /** No network; cache entries must still refer to the current APK and exact package. */
+    fun isCurrentOffer(module: SystemModule, offer: SystemModuleUpdateOffer): Boolean {
+        if (module !in supported || !downloadsEnabled) return false
+        return try {
+            if (offer.hostIdentity != installationIdentity) return false
+            val current = effective(module) ?: return false
+            current == offer.selection && fits(module, offer.candidate) &&
+                SystemModuleVersion.shouldOffer(current, offer.candidate, fits(module, current.build), bundledVersion(module))
+        } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (error: Exception) {
+            timber.log.Timber.w(error, "System library %s: cached offer invalid", module.id)
+            false
+        }
     }
 
     fun install(module: SystemModule, tag: String): SystemModuleBuild? =
@@ -265,7 +325,7 @@ internal object SystemModuleHost {
 
     private fun install(module: SystemModule, tag: String, transport: SystemModuleTransport): SystemModuleBuild? {
         require(module in supported && downloadsEnabled)
-        val old = session.store.selectedMetadata(module)
+        val old = effective(module)?.build
         val result = transport.install(session.store, module, tag, validateCandidate = {
             session.runtime.validateCandidate(module, it)
         }, compatible = { session.runtime.matchesHost(module, it) })?.build
@@ -278,14 +338,14 @@ internal object SystemModuleHost {
 
     fun remove(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {
         require(module in supported)
-        val old = session.store.selectedMetadata(module)
+        val old = effective(module)?.build
         session.store.remove(module)
         if (old != null) markChanged(module, old, null)
     }
 
     fun rollback(module: SystemModule): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported)
-        val old = session.store.selectedMetadata(module)
+        val old = effective(module)?.build
         val result = session.store.rollback(module) { session.runtime.validateCandidate(module, it) }?.build
         if (result != null && result != old) markChanged(module, old, result)
         result
@@ -306,7 +366,7 @@ internal object SystemModuleHost {
                 check()
                 synchronized(moduleLocks.getValue(module)) {
                     runCatching {
-                        val old = session.store.selectedMetadata(module)
+                        val old = effective(module)?.build
                         val result = session.store.install(module, bundle.tag, bundle.manifestBytes, bundle.signature,
                             validateCandidate = { session.runtime.validateCandidate(module, it) },
                             compatible = { session.runtime.matchesHost(module, it) },

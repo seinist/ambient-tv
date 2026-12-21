@@ -88,7 +88,7 @@ internal fun SystemModuleDialog(
         installed = null
         notice = null
         try {
-            installed = withContext(Dispatchers.IO) { SystemModuleHost.selected(selected) }
+            installed = withContext(Dispatchers.IO) { SystemModuleHost.storedSelection(selected) }
             installedLocal = withContext(Dispatchers.IO) { SystemModuleHost.selectedIsLocal(selected) }
         } catch (e: CancellationException) {
             throw e
@@ -111,7 +111,7 @@ internal fun SystemModuleDialog(
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { block(module) }
-                installed = withContext(Dispatchers.IO) { SystemModuleHost.selected(module) }
+                installed = withContext(Dispatchers.IO) { SystemModuleHost.storedSelection(module) }
                 installedLocal = withContext(Dispatchers.IO) { SystemModuleHost.selectedIsLocal(module) }
                 notice = when {
                     !result -> R.string.module_settings_no_candidate
@@ -160,7 +160,7 @@ internal fun SystemModuleDialog(
                     }
                     SystemModuleHost.installLocalBundle(bundle)
                 }
-                installed = withContext(Dispatchers.IO) { SystemModuleHost.selected(selected) }
+                installed = withContext(Dispatchers.IO) { SystemModuleHost.storedSelection(selected) }
                 installedLocal = withContext(Dispatchers.IO) { SystemModuleHost.selectedIsLocal(selected) }
                 val done = results.filter { !it.failed && it.build != null }.map { moduleNames[it.module] ?: it.module.id }
                 val failed = results.filter { it.failed || it.build == null }.map { moduleNames[it.module] ?: it.module.id }
@@ -263,7 +263,8 @@ internal fun SystemModuleDialog(
             }
         }
         Text(installed?.let {
-            stringResource(if (installedLocal) R.string.module_settings_installed_local else R.string.module_settings_installed, it.version)
+            stringResource(if (installedLocal) R.string.module_settings_installed_local else R.string.module_settings_installed, it.version) +
+                (SystemModuleVersion.stampMillis(it.version)?.let { _ -> " · " + SystemModuleVersion.display(it.version) } ?: "")
         } ?: stringResource(R.string.module_settings_no_override))
         val status = states.getValue(selected)
         Text(stringResource(systemModuleStateLabel(selected, status)), style = MaterialTheme.typography.bodyMedium)

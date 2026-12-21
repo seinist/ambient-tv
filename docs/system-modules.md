@@ -513,8 +513,10 @@ title "Ambient TV Engines – <date>", one signed `manifest.json` listing every
 engine's packages, plus `<engine>--provenance.json` and
 `<engine>--corresponding-source.tar.gz` (scripts/module_bundle.py; verification
 re-checks each engine exactly as its own candidate). The app searches every
-engine release for each engine. Native catalog versions use the originating
-numeric run ID. The legacy shader asset-only mode publishes the same kind of
+engine release for each engine. New native catalog versions use a reserved 16-digit signed UTC millisecond
+build stamp embedded in the Full APKs before packaging. The originating GitHub
+run ID remains separate provenance and release-tag identity. Older catalogs
+using numeric run IDs are still readable. The legacy shader asset-only mode publishes the same kind of
 engine release. `./build.sh full-release` publishes the identical form
 (docs/github-releases.md). No native release has been
 published or device-tested by this change; remaining notice/source preparation
@@ -688,7 +690,7 @@ loading behaviour, including netplay and Vulkan shaders.
 Publication compares the highest authenticated catalog version across the
 bounded release history, not GitHub's presentation order. Conflicting
 signed entries at the same version stop publication. Legacy shader assets
-use the same run-ID version sequence as native candidates and cannot
+use the same signed build-stamp sequence as native candidates and cannot
 replace an already published native shader catalog. Both publication
 paths require explicit review and check main again before exposing a draft.
 Package generation and candidate verification also reject invalid roots,
@@ -987,8 +989,17 @@ required: the app trusts a `modules-local-*` catalog only when its signature
 verifies against the app's own signing certificate(s), the same check as for
 language packs. The channel key never authenticates a local tag and the APK key
 never authenticates a channel tag. A local installation does not raise the
-channel's version floor, so it never blocks a later channel update, and a channel
-version floor does not prevent reinstalling a local bundle.
+channel's version floor, and a channel version floor does not prevent reinstalling
+a local bundle. New local modules and Full/Modular APKs share the same build
+stamp. Automatic updates (including the Updates page) only replace a local
+selection when a compatible, changed channel package has a provably later
+signed build stamp. Old channel run IDs cannot establish chronology against
+local Unix-second versions. System libraries still permits an explicit channel
+selection. On a replacement Full APK, stored external overrides remain on disk
+but are dormant unless provably newer or explicitly selected for that APK
+installation. Module update offers belong to the exact APK and installed pointer;
+old cached offers are discarded. The build timestamp describes packaging
+chronology, not the age of each cached upstream native dependency.
 
 Installation: `./build.sh modules-push [adb-ip[:port]]` copies the bundles to
 `/sdcard/Download`. In the app, Settings > Systems > System libraries > Install from
