@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Rdzeń został zatrzymany przed uruchomieniem gry. Sprawdź dane gry i dziennik rdzenia.</string>
+</resources>

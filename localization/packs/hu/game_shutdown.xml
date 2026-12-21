@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">A mag leállt a játék indítása előtt. Ellenőrizd a játék adatait és a mag naplóját.</string>
+</resources>

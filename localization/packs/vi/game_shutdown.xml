@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Lõi đã dừng trước khi trò chơi khởi động. Hãy kiểm tra dữ liệu trò chơi và nhật ký lõi.</string>
+</resources>

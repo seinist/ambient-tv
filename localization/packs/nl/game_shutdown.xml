@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">De core is gestopt voordat het spel begon. Controleer de spelgegevens en het corelogboek.</string>
+</resources>
