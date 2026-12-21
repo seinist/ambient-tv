@@ -27,7 +27,7 @@ object GameCoverFormats {
         "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
         "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
         "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-        "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
+        "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "doom3", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
         "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4", "wolf3d", "cavestory", "scummvm",
         "tombraider", "quake3", "cannonball", "flashback", "rickdangerous", "mrboom",
     )
@@ -72,7 +72,7 @@ object GameCoverFormats {
             "wswan", "wswancolor" -> 0.8f
             "lynx", "a2600", "a5200", "a7800", "sega32x" -> PORTRAIT
             "vb" -> if (location == Region.JAPAN) JAPANESE_CARTRIDGE else CARTRIDGE_LANDSCAPE
-            "doom", "quake", "quake2", "quake3", "wolf3d", "cavestory", "scummvm", "tombraider", "flashback",
+            "doom", "doom3", "quake", "quake2", "quake3", "wolf3d", "cavestory", "scummvm", "tombraider", "flashback",
             "rickdangerous", "mrboom", "cannonball", "intellivision", "jaguar", "vectrex", "odyssey2", "colecovision" -> PORTRAIT
             // Arcade thumbnails are flyers; DOS and Amiga releases are big boxes.
             "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd" -> PORTRAIT

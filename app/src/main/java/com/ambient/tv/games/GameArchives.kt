@@ -499,7 +499,7 @@ object GameArchives {
                 transaction.prepare(input, { GameArchivePaths(content).file(name) },
                     expectedSize, maxOutputBytes, expectedCrc, onProgress)
             }
-            val fullExtractionFormats = setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
+            val fullExtractionFormats = setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak", "pk4")
             fun requiresFullExtraction(name: String): Boolean = GameSystems.extension(name) in fullExtractionFormats
             fun eligible(name: String): Boolean {
                 if (requiresFullExtraction(name)) return false
@@ -609,6 +609,8 @@ object GameArchives {
         "m3u" -> 0
         "cue", "gdi" -> 1
         "chd", "pbp" -> 2
+        "pk4" -> if (name.replace('\\', '/').substringAfterLast('/').lowercase(Locale.ROOT) in
+            setOf("pak000.pk4", "demo00.pk4")) 3 else 4
         "pak" -> if (name.substringAfterLast('/').substringAfterLast('\\').equals("pak0.pak", true)) 3 else 4
         else -> 3
     }

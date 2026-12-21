@@ -44,7 +44,7 @@ class GameNameDatabasesTest {
     }
 
     @Test fun allSupportedSystemsHaveCatalogsExceptExplicitUpstreamGaps() {
-        assertEquals(setOf("c128", "cbm2"), GameSystems.all.map { it.id }.toSet() - GameNameDatabases.systems)
+        assertEquals(setOf("c128", "cbm2", "doom3"), GameSystems.all.map { it.id }.toSet() - GameNameDatabases.systems)
         assertEquals(listOf("metadat/no-intro/GCE - Vectrex.dat"), GameNameDatabases.files("vectrex"))
         assertEquals(listOf("metadat/no-intro/Magnavox - Odyssey2.dat", "metadat/no-intro/Philips - Videopac+.dat"),
             GameNameDatabases.files("odyssey2"))

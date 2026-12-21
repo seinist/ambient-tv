@@ -77,4 +77,26 @@ class GameEngineLaunchContentTest {
             assertThrows(IOException::class.java) { requireEngineLaunchContent("quake3", files.first()) }
         } finally { root.deleteRecursively() }
     }
+    @Test fun boom3NormalizesPk4AndRequiresBaseForExpansion() {
+        val root = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val main = pk3(File(root, "BASE/PAK000.PK4"), "maps/test.map")
+            val patch = pk3(File(root, "BASE/PAK001.PK4"))
+            val files = normalizeQuakeArchiveLayout(root, listOf(main, patch), main, "doom3")
+            assertEquals(listOf("base/pak000.pk4", "base/pak001.pk4"),
+                files.map { it.relativeTo(root).invariantSeparatorsPath })
+            requireEngineLaunchContent("doom3", files.first())
+            val expansion = pk3(File(root, "d3xp/pak000.pk4"), "maps/test2.map")
+            requireEngineLaunchContent("doom3", expansion)
+            files.last().delete()
+            assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", expansion) }
+            files.first().delete()
+            val demo = pk3(File(root, "base/demo00.pk4"), "maps/demo.map")
+            pk3(File(root, "base/demo01.pk4"))
+            requireEngineLaunchContent("doom3", demo)
+            assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", expansion) }
+            demo.writeText("broken")
+            assertThrows(IOException::class.java) { requireEngineLaunchContent("doom3", demo) }
+        } finally { root.deleteRecursively() }
+    }
 }

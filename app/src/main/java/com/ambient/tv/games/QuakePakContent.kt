@@ -16,6 +16,7 @@ internal fun quakePakFilename(systemId: String, name: String): String {
         "quake" -> quake1Pak.matches(lower) || lower.endsWith(".bsp")
         "quake2" -> numberedPak.matches(lower) || lower == "maps.lst" || lower.endsWith(".bsp")
         "quake3" -> lower.endsWith(".pk3") || lower == "default.cfg"
+        "doom3" -> lower.endsWith(".pk4") || lower == "default.cfg"
         else -> false
     }
     return if (normalize) lower else name
@@ -23,7 +24,7 @@ internal fun quakePakFilename(systemId: String, name: String): String {
 
 /** Normalize only engine-defined paths, never the source or a shared game installation. */
 internal fun quakePakDirectory(systemId: String, name: String, packageRoot: Boolean): String {
-    if (systemId !in setOf("quake", "quake2", "quake3")) return name
+    if (systemId !in setOf("quake", "quake2", "quake3", "doom3")) return name
     if (packageRoot) engineContentRoot(systemId, name)?.let { return it }
     return if (name.equals("maps", true)) "maps" else name
 }
@@ -34,9 +35,10 @@ internal fun normalizeQuakeArchiveLayout(root: File, files: List<File>, selected
         "quake" -> "id1"
         "quake2" -> "baseq2"
         "quake3" -> "baseq3"
+        "doom3" -> "base"
         else -> return files
     }
-    val expectedExtension = if (systemId == "quake3") "pk3" else "pak"
+    val expectedExtension = when (systemId) { "quake3" -> "pk3"; "doom3" -> "pk4"; else -> "pak" }
     if (GameSystems.extension(selected.name) != expectedExtension) return files
     val folder = selected.parentFile ?: throw IOException("Missing Quake data directory")
     val dataRoot = if (folder == root) base else engineContentRoot(systemId, folder.name) ?: base

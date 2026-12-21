@@ -1292,6 +1292,154 @@ void Ambient_RequestQuit(void);""")])
     (base / "libretro.c").write_text(c)
 
 
+def prepare_boom3_lifecycle(root):
+    """C++ engine exits must unwind to libretro, including incremental startup."""
+    port = root / "sys/libretro"
+    header = port / "retro_public.h"
+    main = port / "retro_main.cpp"
+    frontend = port / "libretro.cpp"
+    engine = root / "framework/Common.cpp"
+    h, m, c, e = (p.read_text() for p in (header, main, frontend, engine))
+    h = replace(h, "void\t\tLibRetro_Exit( int ret );",
+        """/* Distinct from recoverable idException (ERP_DROP). Never crosses the C ABI. */
+struct AmbientCoreExit {};
+void\t\tLibRetro_Exit( int ret );""", "Boom3 exit ABI")
+    m = replace(m, """\t// in case of signal, handler tries a common->Quit
+\t// we use set_exit to maintain a correct exit code
+\tif ( set_exit ) {
+\t\texit( set_exit );
+\t}
+\texit( ret );""", """\t(void)ret;
+\tLibRetro_RequestShutdown();
+\tthrow AmbientCoreExit();""", "Boom3 process exit")
+    m = replace(m, "void Sys_Quit(void) {\n\tLibRetro_RequestShutdown();\n}",
+        "void Sys_Quit(void) {\n\tLibRetro_RequestShutdown();\n\tthrow AmbientCoreExit();\n}", "Boom3 Quit")
+    # Do not destroy objects underneath their own active C++ stack frames.
+    marker = "\tShutdown();\n\n\tSys_Error( \"%s\", errorMessage );"
+    if e.count(marker) != 2:
+        raise ValueError("Boom3 fatal cleanup anchors changed")
+    e = e.replace(marker, "\tSys_Error( \"%s\", errorMessage );")
+    # Reset incremental boot state on shutdown, including a failed startup.
+    e = replace(e, "void idCommonLocal::Shutdown( void ) {",
+        "void idCommonLocal::Shutdown( void ) {\n\tcomInitStep = -1;\n\tcomInitIncremental = false;", "Boom3 reload")
+    e = replace(e, "\tidLib::ShutDown();\n}", "\tidLib::ShutDown();\n\tcom_errorEntered = 0;\n}", "Boom3 error latch")
+    def patch(old, new):
+        nonlocal c
+        c = replace(c, old, new, "Boom3 lifecycle")
+    patch("static bool quit_requested;", "static bool quit_requested, ambient_loaded, ambient_boot_started;")
+    patch("""\tif ( quit_requested || !environ_cb )
+\t\treturn;
+\tquit_requested = environ_cb( RETRO_ENVIRONMENT_SHUTDOWN, NULL );
+\tif ( !quit_requested && log_cb )""", """\tif ( quit_requested )
+\t\treturn;
+\tquit_requested = true;
+\tif ( (!environ_cb || !environ_cb( RETRO_ENVIRONMENT_SHUTDOWN, NULL )) && log_cb )""")
+    # Guard the externally callable paths that can call the engine. A distinct
+    # C++ exception unwinds RAII objects and bypasses the recoverable idException handler.
+    for signature, name, args, result, check, fallback, handler in (
+        ("static void context_reset(void)", "ambient_context_reset", "", "void", "", "", ""),
+        ("static void context_destroy(void)", "ambient_context_destroy", "", "void", "", "", ""),
+        ("void retro_set_controller_port_device(unsigned port, unsigned device)", "ambient_controller", "port, device", "void", "", "", ""),
+        ("void retro_run(void)", "ambient_run", "", "void", "if (!ambient_loaded || quit_requested) return;", "",
+         "if (!libretro_shared_context && !LR_VULKAN()) glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);"),
+        ("size_t retro_serialize_size(void)", "ambient_serialize_size", "", "size_t", "if (!ambient_loaded || quit_requested) return 0;", "0", ""),
+        ("bool retro_serialize(void *data_, size_t size)", "ambient_serialize", "data_, size", "bool", "if (!ambient_loaded || quit_requested) return false;", "false", ""),
+        ("bool retro_unserialize(const void *data_, size_t size)", "ambient_unserialize", "data_, size", "bool", "if (!ambient_loaded || quit_requested) return false;", "false", ""),
+    ):
+        formal = signature[signature.index("("):]
+        private = f"static {result} {name}{formal}"
+        call = ("" if result == "void" else "return ") + f"{name}({args});"
+        catch = (handler + " " if handler else "") + ("return " + fallback + ";" if fallback else "")
+        patch(signature + "\n{", private + ";\n" + signature + "\n{\n\t" + check +
+              "\n\ttry { " + call + " } catch ( const AmbientCoreExit & ) { " + catch + " }\n}\n" + private + "\n{")
+    patch("bool retro_load_game(const struct retro_game_info *info)\n{", """static bool ambient_load_game(const struct retro_game_info *info);
+bool retro_load_game(const struct retro_game_info *info)
+{
+    if (!info || !info->path || !*info->path || ambient_loaded) return false;
+    quit_requested = false;
+    try {
+        ambient_loaded = ambient_load_game(info) && !quit_requested;
+        return ambient_loaded;
+    } catch (const AmbientCoreExit &) { return false; }
+}
+static bool ambient_load_game(const struct retro_game_info *info)
+{""")
+    patch("""\t\tstatic bool boot_started = false;
+\t\tif (!boot_started) {
+\t\t\tnetwork_init();
+\t\t\tboot_started = true;
+\t\t}""", """\t\tif (!ambient_boot_started) {
+\t\t\tnetwork_init();
+\t\t\tambient_boot_started = true;
+\t\t}""")
+    patch("void retro_unload_game(void)\n{", """void retro_unload_game(void)
+{
+    if (!ambient_loaded && !ambient_boot_started) return;
+    ambient_loaded = false;""")
+    patch("""\tif (common && !first_boot)
+\t\tcommon->Shutdown();""", """\tif (common && ambient_boot_started) {
+        ambient_boot_started = false;
+        try { common->Shutdown(); } catch (const AmbientCoreExit &) {}
+    }""")
+    patch("void retro_deinit(void)\n{", "void retro_deinit(void)\n{\n   retro_unload_game();")
+    for p, s in ((header, h), (main, m), (frontend, c), (engine, e)):
+        p.write_text(s)
+
+
+def prepare_boom3_android(root):
+    """Translate the pinned upstream GLES2 Android Makefile into the NDK worker format."""
+    makefile = (root / "Makefile").read_text()
+    common = (root / "Makefile.common").read_text()
+    require(makefile, ["else ifneq (,$(findstring android,$(platform)))",
+                       "CORE =\n   ifeq ($(origin CC), default)"],
+            "Boom3 Android renderer")
+    require(common, ["SRC_GAME\t:=\t$(SRC_GAME_D3XP)", "ifeq ($(GLES),1)\nifeq ($(GLES_VER),3)",
+                     "SOURCES_CXX\t:=\\", "SOURCES_C\t:=\\"], "Boom3 source manifest")
+    jni = root / "jni"
+    jni.mkdir(exist_ok=True)
+    for name in ("Android.mk", "Application.mk"):
+        if (jni / name).exists():
+            raise ValueError("Boom3 now has an upstream Android recipe; review it before updating")
+    (jni / "Android.mk").write_text(r"""LOCAL_PATH := $(call my-dir)
+include $(CLEAR_VARS)
+CORE_DIR := $(LOCAL_PATH)/..
+GLES := 1
+GLES_VER := 2
+HAVE_THREADS := 1
+HAVE_VULKAN_RENDERER := 0
+HAVE_ARM_NEON_ASM_OPTIMIZATIONS := 0
+include $(CORE_DIR)/Makefile.common
+LOCAL_MODULE := boom3_libretro
+# Shader .o names in the upstream GNU Make manifest refer to C++ sources.
+LOCAL_SRC_FILES := $(patsubst $(CORE_DIR)/%,../%,$(patsubst %.o,%.cpp,$(SOURCES_CXX)) $(SOURCES_C))
+D3_ARCH := $(TARGET_ARCH)
+D3_SIZEOFPTR := 4
+ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
+    D3_ARCH := aarch64
+    D3_SIZEOFPTR := 8
+else ifeq ($(TARGET_ARCH_ABI),x86_64)
+    D3_SIZEOFPTR := 8
+endif
+LOCAL_C_INCLUDES := $(CORE_DIR) $(CORE_DIR)/sys/libretro/config $(CORE_DIR)/d3xp $(LIBRETRO_COMM_DIR)/include
+LOCAL_CFLAGS := -O3 -DLIBRETRO -DHAVE_OPENGLES -DHAVE_OPENGLES2 -DD3_OSTYPE=\"linux\" -DD3_ARCH=\"$(D3_ARCH)\" -DD3_SIZEOFPTR=$(D3_SIZEOFPTR) -DBASE=ON
+LOCAL_CFLAGS += -DHAVE_THREADS -DHAVE_MMAP -DHAVE_RTGA -DHAVE_RDDS -DHAVE_RJPEG -DHAVE_RVORBIS -DHAVE_RWAV
+LOCAL_CFLAGS += -ffp-contract=off -fno-strict-aliasing -fomit-frame-pointer
+LOCAL_CONLYFLAGS := -std=gnu11
+LOCAL_CPPFLAGS := -std=gnu++11 -Wno-writable-strings -Wno-c++11-narrowing
+LOCAL_CPP_FEATURES := exceptions rtti
+LOCAL_LDFLAGS := -Wl,--version-script=$(CORE_DIR)/link.T -Wl,--no-undefined
+LOCAL_LDLIBS := -lGLESv2 -ldl -llog -lm -latomic
+include $(BUILD_SHARED_LIBRARY)
+""")
+    (jni / "Application.mk").write_text(
+        "APP_PLATFORM := android-29\nAPP_STL := c++_static\nAPP_OPTIM := release\n")
+
+
+def prepare_boom3_core(root):
+    prepare_boom3_android(root)
+    prepare_boom3_lifecycle(root)
+
+
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
     "prosystem": {"core/libretro.c"},
@@ -1306,6 +1454,8 @@ CORE_SOURCES = {
     "tyrquake": {"common/libretro.c", "common/common.c", "common/draw.c", "common/zone.c",
                  "common/wad.c", "common/menu.c", "common/host_cmd.c", "common/sys.h"},
     "vitaquake3": {"code/libretro/libretro.c", "code/qcommon/common.c"},
+    "boom3": {"neo/sys/libretro/libretro.cpp", "neo/sys/libretro/retro_main.cpp",
+              "neo/sys/libretro/retro_public.h", "neo/framework/Common.cpp"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
@@ -1333,6 +1483,8 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_tyrquake_lifecycle(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
+    elif core == "boom3":
+        prepare_boom3_core(root)
     elif core == "vitaquake3":
         prepare_vitaquake3_lifecycle(root)
     elif core == "noods":

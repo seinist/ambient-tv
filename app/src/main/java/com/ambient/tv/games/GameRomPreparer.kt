@@ -409,7 +409,7 @@ class GameRomPreparer @Inject constructor(
         val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
         fun normalize(extracted: List<File>): List<File> {
             val candidate = GameArchives.choose(extracted, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
-            val chosenSystem = candidate?.takeIf { GameSystems.extension(it.name) in setOf("pak", "pk3") }?.let {
+            val chosenSystem = candidate?.takeIf { GameSystems.extension(it.name) in setOf("pak", "pk3", "pk4") }?.let {
                 GameSystems.forPreparedFile(it, GameArchives.preparedSourcePath(originalPath, content, it), systemId)
             }
             return if (candidate != null && chosenSystem != null)
@@ -596,6 +596,11 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             "missionpack" -> name
             else -> null
         }
+        "doom3" -> when (name) {
+            "base", "doom3", "doom 3" -> "base"
+            "d3xp" -> name
+            else -> null
+        }
         // OpenLara opens its title level from DATA/ (data/) below the game folder, which is staged whole.
         "tombraider" -> if (name == "data") "" else null
         "doom", "wolf3d", "cavestory", "scummvm", "cannonball", "flashback" -> ""
@@ -616,6 +621,8 @@ internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth
         // collect() reaches deeper levels only through an approved root directory.
         // Names are path-validated before this check; file types and global limits still apply.
         "quake", "quake2", "quake3" -> depth > 0 || (depth == 0 && lower in quakeAssetDirectories)
+        "doom3" -> depth > 0 || lower in quakeAssetDirectories || lower in setOf(
+            "materials", "guis", "def", "lights", "skins", "fonts", "strings", "efxs", "sound", "dds")
         "tombraider" -> depth > 0 || lower in tombRaiderDirectories
         // The Flashback data folder is the game: its subfolders belong to it.
         "flashback" -> !lower.startsWith(".")
@@ -643,6 +650,9 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.
     else if (systemId == "cavestory") extension in setOf("pbm", "bmp", "png", "tsc", "pxm", "pxe",
         "pxa", "org", "dat", "tbl", "txt", "wav", "ogg")
+    else if (systemId == "doom3") extension in setOf("pk4", "cfg", "map", "proc", "cm", "aas",
+        "mtr", "gui", "script", "def", "sndshd", "skin", "prt", "fx", "pda", "email", "lang",
+        "md5mesh", "md5anim", "lwo", "ase", "tga", "dds", "jpg", "png", "wav", "ogg", "roq", "dat")
     else if (systemId == "quake2" && name.equals("maps.lst", true)) true
     else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
         "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
