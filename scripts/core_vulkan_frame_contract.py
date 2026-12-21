@@ -614,18 +614,20 @@ void retro_run(void)
             "\tvideo_cb(video_buffer, video_width, video_height, video_width * 2/*Pitch*/);",
             "\tvideo_cb(ambient_output, video_width, video_height, (size_t)ambient_pitch * sizeof(uint16_t));"
         ]
-    ],
-    "tyrquake": [
+    ]
+
+}
+
+
+TYRQUAKE_FRAME_PATCHES = [
         [
             "         && fb.pitch >= pitch)\n",
             "         && (fb.access_flags & RETRO_MEMORY_ACCESS_WRITE)\n         && (uintptr_t)fb.data % sizeof(uint16_t) == 0\n         && fb.pitch % sizeof(uint16_t) == 0\n         && fb.pitch >= pitch && height > 0\n         && fb.pitch <= SIZE_MAX / (size_t)height &&\n         fb.pitch <= (size_t)PTRDIFF_MAX / (size_t)height)\n"
         ]
     ]
-}
-
 
 def prepare_direct_software_core(root, core):
-    relative = {"fceumm": "src/drivers/libretro/libretro.c", "prosystem": "core/libretro.c", "prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
+    relative = {"fceumm": "src/drivers/libretro/libretro.c", "prosystem": "core/libretro.c", "prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c"}[core]
     path = root / relative
     source = path.read_bytes().decode("utf-8")
     for old, new in SOFTWARE_CORE_PATCHES[core]:
@@ -1072,6 +1074,224 @@ static void core_teardown(void)
     common.write_text(engine)
 
 
+def prepare_tyrquake_lifecycle(root):
+    """Make reviewed no-return error sites fatal at a libretro boundary, not the process."""
+    base = root / "common"
+    def change(file, substitutions):
+        path = base / file
+        source = path.read_text()
+        for old, new in substitutions:
+            source = replace(source, old, new, f"TyrQuake {file}")
+        path.write_text(source)
+    c = (base / "libretro.c").read_text()
+    for old, new in TYRQUAKE_FRAME_PATCHES:
+        c = replace(c, old, new, "TyrQuake frame-local software target")
+    def patch(old, new):
+        nonlocal c
+        c = replace(c, old, new, "TyrQuake lifecycle")
+    patch('#include "compat/strl.h"', '#include <setjmp.h>\n#include "compat/strl.h"')
+    patch("bool shutdown_core = false;", """bool shutdown_core = false;
+static bool ambient_loaded, ambient_host_started, ambient_fatal;
+static __thread jmp_buf *ambient_abort;
+#define AMBIENT_TYR_VOID(call) do { \\
+    if (ambient_abort) { call; return; } \\
+    jmp_buf frame; ambient_abort = &frame; \\
+    if (setjmp(frame) == 0) { call; } \\
+    ambient_abort = NULL; \\
+} while (0)""")
+    patch("char * Sys_ConsoleInput(void) { return NULL; }", """/* Only reviewed callers which cannot continue use the fatal variant.
+ * Keep recoverable engine diagnostics as log-and-return. */
+void Ambient_RequestQuit(void)
+{
+   if (!shutdown_core) {
+      shutdown_core = true;
+      if (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+   }
+   if (ambient_abort) longjmp(*ambient_abort, 1);
+}
+void Sys_ErrorFatal(const char *error, ...)
+{
+   char buffer[256];
+   va_list ap;
+   va_start(ap, error);
+   vsnprintf(buffer, sizeof(buffer), error, ap);
+   va_end(ap);
+   Sys_Error("%s", buffer);
+   ambient_fatal = true;
+   Ambient_RequestQuit();
+   /* A reviewed fatal site must have a synchronous owning core boundary. */
+   abort();
+}
+char * Sys_ConsoleInput(void) { return NULL; }""")
+    patch("""void retro_deinit(void)
+{
+   if (!shutdown_core)
+   {
+      CL_Disconnect();
+      Host_ShutdownServer(false);
+   }
+
+   Sys_Quit();
+   if (heap)
+      free(heap);""", """static void ambient_cleanup_engine(void)
+{
+   rhi_shutdown();
+   if (ambient_host_started) {
+      ambient_host_started = false;
+      if (host_initialized && !ambient_fatal) {
+         CL_Disconnect();
+         Host_ShutdownServer(false);
+      }
+      /* Do not write a game configuration from a failed engine. */
+      if (ambient_fatal) host_initialized = false;
+      Sys_Quit();
+      host_initialized = false;
+   }
+}
+static void ambient_finish(void)
+{
+   shutdown_core = true;
+   ambient_loaded = false;
+   jmp_buf frame;
+   jmp_buf *previous = ambient_abort;
+   ambient_abort = &frame;
+   if (setjmp(frame) == 0) ambient_cleanup_engine();
+   ambient_abort = previous;
+   free(heap);
+   heap = NULL;
+}
+void retro_deinit(void)
+{
+   ambient_finish();""")
+    patch("void retro_reset(void)\n{\n   M_Game_StartNewGame();\n}", """void retro_reset(void)
+{
+   if (ambient_loaded && !shutdown_core)
+      AMBIENT_TYR_VOID(M_Game_StartNewGame());
+}""")
+    for signature, name, args, check in (
+        ("void retro_set_controller_port_device(unsigned port, unsigned device)",
+         "ambient_controller", "port, device", ""),
+        ("static void keyboard_cb(bool down, unsigned keycode,\n      uint32_t character, uint16_t mod)",
+         "ambient_keyboard", "down, keycode, character, mod",
+         "   if (!ambient_loaded || shutdown_core) return;\n"),
+        ("void retro_run(void)", "ambient_run", "",
+         "   if (!ambient_loaded || shutdown_core) return;\n"),
+    ):
+        formal = signature[signature.index("("):]
+        private = f"static void {name}{formal}"
+        patch(signature + "\n{", private + ";\n" + signature + "\n{\n" + check +
+              f"   AMBIENT_TYR_VOID({name}({args}));\n}}\n" + private + "\n{")
+    patch("bool retro_load_game(const struct retro_game_info *info)\n{", """static bool ambient_load_game(const struct retro_game_info *info);
+bool retro_load_game(const struct retro_game_info *info)
+{
+   if (!info || !info->path || !*info->path || heap || ambient_abort) return false;
+   shutdown_core = ambient_fatal = false;
+   volatile bool loaded = false;
+   jmp_buf frame;
+   ambient_abort = &frame;
+   if (setjmp(frame) == 0) loaded = ambient_load_game(info);
+   ambient_abort = NULL;
+   ambient_loaded = loaded;
+   if (!loaded) ambient_finish();
+   return loaded;
+}
+static bool ambient_load_game(const struct retro_game_info *info)
+{""")
+    patch("   path_lower = strdup(info->path);\n", """   path_lower = strdup(info->path);
+   if (!path_lower) return false;
+""")
+    patch("path_lower[i] = tolower(path_lower[i]);", "path_lower[i] = tolower((unsigned char)path_lower[i]);")
+    patch("   heap = (unsigned char*)malloc(parms.memsize);\n", """   heap = (unsigned char*)malloc(parms.memsize);
+   if (!heap) return false;
+   ambient_host_started = true;
+""")
+    patch("      Host_Shutdown();\n\n      snprintf(msg_local", "      snprintf(msg_local")
+    patch('      Sys_Error("VID_Init: failed to allocate framebuffer ', '      Sys_ErrorFatal("VID_Init: failed to allocate framebuffer ')
+    # The frontend calls unload first; finish is idempotent and deinit also covers a failed load.
+    patch("   rhi_shutdown();\n}\n\nunsigned retro_get_region", "   ambient_finish();\n}\n\nunsigned retro_get_region")
+    change("sys.h", [("void Sys_Error(const char *error, ...);", """void Sys_Error(const char *error, ...);
+void Sys_ErrorFatal(const char *error, ...) __attribute__((noreturn));
+void Ambient_RequestQuit(void);""")])
+    change("host_cmd.c", [("""    CL_Disconnect();
+    Host_ShutdownServer(false);
+
+    /* Sys_Quit(); */""", "    Ambient_RequestQuit();")])
+    change("menu.c", [("""   extern bool shutdown_core;
+\tkey_dest = key_console;
+\tHost_Quit_f();
+   shutdown_core = true;
+   environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);""", """\tkey_dest = key_console;
+\tHost_Quit_f();""")])
+    # Allocation invariants explicitly require non-return. These are not renderer warnings.
+    zone = base / "zone.c"
+    source = zone.read_text()
+    if source.count("Sys_Error(") != 38 or source.count("Sys_Error (") != 1:
+        raise ValueError("TyrQuake zone fatal-site inventory changed")
+    zone.write_text(source.replace("Sys_Error(", "Sys_ErrorFatal(").replace("Sys_Error (", "Sys_ErrorFatal("))
+    change("common.c", [("""   if (length < 0 || length > buf->maxsize)
+   {
+      Sys_Error("%s: bad length %d (max %d)",
+                __func__, length, buf->maxsize);
+   }
+
+   if (buf->cursize + length > buf->maxsize)
+   {
+      if (!buf->allowoverflow)
+         Sys_Error("%s: overflow without allowoverflow set (%d > %d)",
+               __func__, buf->cursize + length, buf->maxsize);
+      if (length > buf->maxsize)
+         Sys_Error("%s: %d is > full buffer size", __func__, length);""",
+        """   if (length < 0 || buf->cursize < 0 || buf->cursize > buf->maxsize ||
+       length > buf->maxsize)
+      Sys_ErrorFatal("%s: invalid buffer extent (length %d, max %d)", __func__, length, buf->maxsize);
+
+   if (length > buf->maxsize - buf->cursize)
+   {
+      if (!buf->allowoverflow)
+         Sys_ErrorFatal("%s: overflow without allowoverflow set", __func__);"""),
+        ("""   } else
+      Sys_Error("%s: bad usehunk", __func__);
+
+   if (!buf)
+      Sys_Error("%s: not enough space for %s", __func__, path);""", """   } else {
+      rfclose(f);
+      Sys_ErrorFatal("%s: bad usehunk", __func__);
+   }
+   if (!buf) {
+      rfclose(f);
+      Sys_ErrorFatal("%s: not enough space for %s", __func__, path);
+   }""")])
+    change("wad.c", [
+        ("   header = (wadinfo_t *)wad_base;", """   if (com_filesize < (int)sizeof(wadinfo_t)) {
+      Sys_Error("Wad file %s has truncated header", filename);
+      return false;
+   }
+   header = (wadinfo_t *)wad_base;"""),
+        ("    lumpinfo_t *lump = W_GetLumpinfo(name);\n", """    lumpinfo_t *lump = W_GetLumpinfo(name);
+    if (!lump) Sys_ErrorFatal("%s: required lump missing: %s", __func__, name);
+"""),
+        ('      Sys_Error("%s: bad number: %i", __func__, num);',
+         '      Sys_ErrorFatal("%s: bad number: %i", __func__, num);')])
+    draw = base / "draw.c"
+    source = draw.read_text()
+    for old, new in (
+        ('Sys_Error("menu_numcachepics', 'Sys_ErrorFatal("menu_numcachepics'),
+        ('Sys_Error("%s: failed to load %s",', 'Sys_ErrorFatal("%s: failed to load %s",'),
+        ('    SwapPic(dat);', '    if (com_filesize < (int)offsetof(qpic_t, data))\n        Sys_ErrorFatal("%s: truncated picture %s", __func__, path);\n    SwapPic(dat);'),
+        ('Sys_Error("%s: %s has bad dimensions', 'Sys_ErrorFatal("%s: %s has bad dimensions')
+    ):
+        source = replace(source, old, new, "TyrQuake draw")
+    # Off-screen drawing is recoverable: skip it rather than continue into an OOB write.
+    for prefix, count in (("      ", 3), ("\t", 1)):
+        marker = prefix + 'Sys_Error("%s: bad coordinates", __func__);'
+        if source.count(marker) != count:
+            raise ValueError("TyrQuake draw bounds sites changed")
+        source = source.replace(marker, "{\n" + prefix + 'Sys_Error("%s: bad coordinates", __func__);\n'
+                                + prefix + "return;\n   }")
+    draw.write_text(source)
+    (base / "libretro.c").write_text(c)
+
+
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
     "prosystem": {"core/libretro.c"},
@@ -1083,7 +1303,8 @@ CORE_SOURCES = {
     "vitaquake2_xatrix": set(VITAQUAKE2_FRAME_PATCHES),
     "vitaquake2_zaero": set(VITAQUAKE2_FRAME_PATCHES),
     "pokemini": {"libretro/libretro.c"},
-    "tyrquake": {"common/libretro.c"},
+    "tyrquake": {"common/libretro.c", "common/common.c", "common/draw.c", "common/zone.c",
+                 "common/wad.c", "common/menu.c", "common/host_cmd.c", "common/sys.h"},
     "vitaquake3": {"code/libretro/libretro.c", "code/qcommon/common.c"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
@@ -1108,6 +1329,8 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_vitaquake2_software_frame(root)
     elif core == "vitaquake2_zaero":
         prepare_vitaquake2_software_frame(root)
+    elif core == "tyrquake":
+        prepare_tyrquake_lifecycle(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
     elif core == "vitaquake3":
