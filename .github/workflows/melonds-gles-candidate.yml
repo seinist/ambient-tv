@@ -146,7 +146,9 @@ jobs:
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_gles_driver_test.cpp -lEGL -lGLESv2 -o /tmp/melonds-gles-driver
           /tmp/melonds-gles-driver
   libretro-rom-smoke:
-    runs-on: ubuntu-latest
+    # Pin a known host image; ubuntu-latest moved to 26.04, whose preconfigured
+    # Microsoft apt repository currently rejects the dependency setup.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
