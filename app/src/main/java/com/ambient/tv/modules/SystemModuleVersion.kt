@@ -79,4 +79,3 @@ internal data class SystemModuleUpdateOffer(
         .digest(Json.encodeToString(this).encodeToByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 }
-
