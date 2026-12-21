@@ -124,6 +124,22 @@ class BrowseDiskSelectiveRestoreTest {
         assertNull(cache.mediaItem("unknown"))
     }
 
+    @Test fun restoredLibrariesStayWithinTheItemBudget() = runBlocking {
+        seed(
+            Entry("a", "section:new", items("new"), stamp = stamp),
+            Entry("a", "section:old", items("old"), stamp = stamp - 60_000),
+        )
+        val cache = object : PlexMediaCache() {
+            override val libraryItemBudget = 1
+        }
+        cache.configurePersistence(disk) { "a" }
+        cache.restore()
+        assertEquals("new", cache.sectionItems("new")?.single()?.ratingKey)
+        // Past the budget: neither the list nor its titles are kept in memory.
+        assertNull(cache.sectionItems("old"))
+        assertNull(cache.mediaItem("old"))
+    }
+
     @Test fun restoreSelectionKeepsPerKindCapsAndAlwaysTheHeaders() {
         val index = (0 until 40).map { BrowseKeyInfo("section:$it", stamp = 1_000L - it, bytes = 10) } +
             BrowseKeyInfo("libraries", 1, 50) + BrowseKeyInfo("ondeck", 2, 50)

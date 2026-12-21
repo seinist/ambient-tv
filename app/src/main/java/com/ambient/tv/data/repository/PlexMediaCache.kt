@@ -108,7 +108,17 @@ open class PlexMediaCache @Inject constructor() {
                 syncScope()
                 if (expected != generation || source != activeScope) return@synchronized
                 val homeAliases = if (previewLimit != null) mutableMapOf<String, MediaItem>() else null
+                // Restored libraries obey the heap budget of fetched ones: newest first, and a
+                // library that no longer fits stays on disk (nor are its titles registered).
+                val fullRestore = keys == null && previewLimit == null
+                var libraryRoom = libraryItemBudget - sectionItems.values.sumOf { it.value.size }
+                var librariesRestored = 0
                 for ((key, value) in decoded) {
+                    if (fullRestore && key.startsWith("section:") && !sectionItems.containsKey(key.removePrefix("section:"))) {
+                        if (value.items.size > libraryRoom && librariesRestored > 0) continue
+                        libraryRoom -= value.items.size
+                        librariesRestored++
+                    }
                     // Disk data is usable immediately, but always revalidated after process start.
                     val timed = TimedValue(value.items, 0L)
                     when {
@@ -127,9 +137,6 @@ open class PlexMediaCache @Inject constructor() {
                             .forEach { item -> item.allRatingKeys.forEach { aliases.putIfAbsent(it, item) } }
                     }
                 }
-                // Restored libraries obey the same heap budget as fetched ones.
-                if (keys == null && previewLimit == null) decoded.keys.firstOrNull { it.startsWith("section:") }
-                    ?.let { evictLibrariesOverBudget(it.removePrefix("section:")) }
                 when {
                     homeAliases != null -> {
                         homeDisplayItems = homeAliases
