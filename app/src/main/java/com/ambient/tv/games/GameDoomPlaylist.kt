@@ -174,3 +174,16 @@ internal fun requireDoomPlaylist(file: File) {
         if (!base) throw IOException("Doom playlist requires an IWAD or PWAD with PLAYPAL")
     }
 }
+
+/** Single WAD/PK3 launches use the same bounds checks as playlists. Do not
+ * require an IWAD beside an add-on: PrBoom can resolve it from its system
+ * directory, and some complete games deliberately use PWAD magic. */
+internal fun requireDoomContent(file: File) {
+    val extension = GameSystems.extension(file.name)
+    if (extension == "m3u") return requireDoomPlaylist(file)
+    if (extension !in doomWadExtensions && extension != "pk3") return
+    val stamp = localDiscStamp(file)
+    parseObservedDiscSnapshot({
+        if (localDiscStamp(file) != stamp) throw IOException("Doom content changed during validation")
+    }) { doomPlaylistEntryIsBase(file, stamp) }
+}

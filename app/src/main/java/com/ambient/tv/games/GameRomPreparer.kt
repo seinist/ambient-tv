@@ -84,9 +84,9 @@ class GameRomPreparer @Inject constructor(
                     } else prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
                     prepared.copy(cacheLease = lease).also {
                         ready = it
-                        if (it.system.id == "quake2") {
+                        if (it.system.id in VALIDATED_ENGINE_CONTENT_SYSTEMS) {
                             val launchContext = currentCoroutineContext()
-                            runInterruptible { requireQuake2Content(it.file) }
+                            runInterruptible { requireEngineLaunchContent(it.system.id, it.file) }
                             launchContext.ensureActive()
                         }
                     }
@@ -257,7 +257,6 @@ class GameRomPreparer @Inject constructor(
         trim(keep = folder)
         val system = archiveContent ?: GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
-        if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
         return PreparedGame(
             fileId = fileId,
             title = entry.name.substringBeforeLast('.'),
@@ -404,7 +403,7 @@ class GameRomPreparer @Inject constructor(
         val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
         fun normalize(extracted: List<File>): List<File> {
             val candidate = GameArchives.choose(extracted, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
-            val chosenSystem = candidate?.takeIf { GameSystems.extension(it.name) == "pak" }?.let {
+            val chosenSystem = candidate?.takeIf { GameSystems.extension(it.name) in setOf("pak", "pk3") }?.let {
                 GameSystems.forPreparedFile(it, GameArchives.preparedSourcePath(originalPath, content, it), systemId)
             }
             return if (candidate != null && chosenSystem != null)
