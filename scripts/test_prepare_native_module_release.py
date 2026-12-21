@@ -30,6 +30,10 @@ class NativeModuleReleaseTest(unittest.TestCase):
 
     def test_identity(self):
         self.assertEqual(release.identity("svp", "123", "a" * 40), ("modules-svp-v123", 123))
+        stamp = release.module_version.new_stamp()
+        self.assertEqual(release.identity("svp", "123", "a" * 40, stamp), (f"modules-svp-v{stamp}", stamp))
+        with self.assertRaises(ValueError):
+            release.identity("svp", "123", "a" * 40, 124)
         for module, run, sha in (("unsupported", "123", "a" * 40), ("svp", "../1", "a" * 40), ("svp", "123", "main")):
             with self.assertRaises(ValueError):
                 release.identity(module, run, sha)
