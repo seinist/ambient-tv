@@ -51,14 +51,14 @@ class SystemModuleLocalTrustTest {
         return SystemModuleTrust(Base64.getEncoder().encodeToString(channelKey.public.encoded), localVerifier)
     }
 
-    private fun store(trust: SystemModuleTrust = trust()) =
-        SystemModuleStore(File(folder.root, "store"), trust, "arm64-v8a", 1, 37)
+    private fun store(trust: SystemModuleTrust = trust(), host: String? = null) =
+        SystemModuleStore(File(folder.root, "store"), trust, "arm64-v8a", 1, 37, host)
 
     private class Catalog(val tag: String, val manifest: ByteArray, val signature: ByteArray)
 
-    private fun catalog(tag: String, version: Long, key: KeyPair = if (tag.startsWith("modules-local-")) apkKey else channelKey): Catalog {
+    private fun catalog(tag: String, version: Long, key: KeyPair = if (tag.startsWith("modules-local-")) apkKey else channelKey, minSdk: Int = 29): Catalog {
         val digest = MessageDigest.getInstance("SHA-256").digest(archive).joinToString("") { "%02x".format(it.toInt() and 255) }
-        val build = SystemModuleBuild(module.id, "arm64-v8a", "baseline", version, 1, 29,
+        val build = SystemModuleBuild(module.id, "arm64-v8a", "baseline", version, 1, minSdk,
             "${module.id}--arm64-v8a--baseline.zip", archive.size.toLong(), digest)
         val bytes = Json.encodeToString(SystemModuleManifest(1, tag, listOf(build))).encodeToByteArray()
         val algorithm = if (key === apkKey) "SHA256withRSA" else "SHA256withECDSA"
@@ -123,6 +123,66 @@ class SystemModuleLocalTrustTest {
         assertEquals(9L, install(store, catalog("modules-local-v9", 9))?.build?.version)
         assertEquals(9L, install(store, catalog("modules-local-v9", 9))?.build?.version)
         assertEquals(9L, store.current(module)?.build?.version)
+    }
+
+    @Test fun replacementFullApkLeavesOlderOverrideDormantUntilExplicitSelection() {
+        val stamp = 8_001_800_000_000_000L
+        val old = store(host = "old")
+        val local = catalog("modules-local-v$stamp", stamp)
+        assertNotNull(install(old, local))
+        assertNotNull(old.currentForSelection(module, stamp + 1))
+        val new = store(host = "new")
+        assertNull(new.currentForSelection(module, stamp + 1))
+        assertNull(new.current(module, stamp + 1))
+        assertNull(new.effectiveSelection(module, 0))
+        assertNotNull(new.currentForSelection(module)) // still installed and removable
+        val (stored, active) = new.storedForSettings(module, stamp + 1)
+        assertNotNull(stored)
+        org.junit.Assert.assertFalse(active)
+        org.junit.Assert.assertTrue(new.storedForSettings(module, stamp - 1).second)
+        assertNotNull(new.currentForSelection(module, stamp - 1)) // genuinely newer external
+        assertNotNull(install(new, local)) // user explicitly chooses this APK's override
+        assertNotNull(new.currentForSelection(module, stamp + 1))
+        assertNull(store(host = "third").currentForSelection(module, stamp + 1))
+        new.remove(module)
+        assertNull(new.currentForSelection(module))
+    }
+
+    @Test fun updateCannotReplaceDifferentSelectionOrOlderLocalBuildBeforeDownload() {
+        val stamp = 8_001_800_000_000_000L
+        val store = store(host = "host")
+        val local = catalog("modules-local-v$stamp", stamp)
+        assertNotNull(install(store, local))
+        val selection = requireNotNull(store.effectiveSelection(module, null))
+        val later = catalog("modules-channel-new", stamp + 1, minSdk = 30)
+        val candidate = Json.decodeFromString<SystemModuleManifest>(later.manifest.decodeToString()).modules.single()
+        val offer = SystemModuleUpdateOffer("host", selection, candidate)
+        val earlier = catalog("modules-channel-old", stamp - 1, minSdk = 30)
+        fun update(c: Catalog, offer: SystemModuleUpdateOffer, bundled: Long? = null) =
+            store.install(module, c.tag, c.manifest, c.signature, update = offer, bundledVersion = bundled) {
+                fail("Rejected offer must not open archive")
+                archive.inputStream()
+            }
+        assertNull(update(earlier, offer))
+        assertNull(update(later, offer.copy(hostIdentity = "old")))
+        assertNull(update(later, offer, stamp + 2))
+        store.remove(module)
+        assertNull(update(later, offer))
+        assertNotNull(install(store, local))
+        assertNull(update(later, offer)) // same build, different pointer
+        val refreshed = offer.copy(selection = requireNotNull(store.effectiveSelection(module, null)))
+        assertNotNull(store.install(module, later.tag, later.manifest, later.signature, update = refreshed) { archive.inputStream() })
+        assertEquals(later.tag, store.selectedTag(module))
+        assertNull(install(store, earlier)) // channel floor unchanged
+    }
+
+    @Test fun sameBuildFromDifferentTrustDomainRecordsActualTag() {
+        val version = 8_001_800_000_000_000L
+        val store = store(host = "host")
+        assertNotNull(install(store, catalog("modules-local-v$version", version)))
+        assertNotNull(install(store, catalog("modules-channel", version)))
+        assertEquals("modules-channel", store.selectedTag(module))
+        assertNull(install(store, catalog("modules-channel-old", version - 1)))
     }
 
     @Test fun bundleAuthenticatesBeforeExposingPackages() {

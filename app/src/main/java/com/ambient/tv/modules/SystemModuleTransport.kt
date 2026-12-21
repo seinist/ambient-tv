@@ -36,10 +36,12 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
         profile: String = "baseline",
         validateCandidate: (SystemModuleStore.Package) -> Unit = {},
         compatible: (SystemModuleBuild) -> Boolean = { true },
+        update: SystemModuleUpdateOffer? = null,
+        bundledVersion: Long? = null,
     ): SystemModuleStore.Package? {
         val catalog = store.latestCatalog(module, releaseTags(module).map(::readCatalog), profile, compatible)
         transfer.check()
-        return catalog?.let { installCatalog(store, module, it, profile, validateCandidate, compatible) }
+        return catalog?.let { installCatalog(store, module, it, profile, validateCandidate, compatible, update, bundledVersion) }
     }
 
     /** Newest compatible signed build of [module] among [tags], without downloading a payload. */
@@ -76,6 +78,8 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
         profile: String,
         validateCandidate: (SystemModuleStore.Package) -> Unit,
         compatible: (SystemModuleBuild) -> Boolean,
+        update: SystemModuleUpdateOffer? = null,
+        bundledVersion: Long? = null,
     ): SystemModuleStore.Package? {
         transfer.check()
         return store.install(module, catalog.tag, catalog.manifest, catalog.signature, profile, validateCandidate = { pkg ->
@@ -85,7 +89,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
         }, compatible = { build ->
             transfer.check()
             compatible(build)
-        }, beforePublish = transfer::beginPublication) { build ->
+        }, beforePublish = transfer::beginPublication, update = update, bundledVersion = bundledVersion) { build ->
             transfer.update(0)
             open(releaseUrl(catalog.tag, build.asset), build.size, exactSize = true)
         }.also { transfer.check() }
@@ -127,7 +131,7 @@ internal class SystemModuleTransport(private val transfer: SystemModuleDownload 
                 val item = releases.getJSONObject(i)
                 val tag = item.optString("tag_name")
                 if (!item.optBoolean("draft") && !item.optBoolean("prerelease") &&
-                    tag.startsWith("modules-") && accept(tag) &&
+                    tag.startsWith("modules-") && !SystemModuleChannel.isLocalTag(tag) && accept(tag) &&
                     Regex("modules-[A-Za-z0-9][A-Za-z0-9._-]{0,100}").matches(tag) && seen.add(tag)) yield(tag)
             }
             if (releases.length() < 100) return@sequence

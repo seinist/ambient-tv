@@ -163,7 +163,8 @@ def verify(root, sha, tag=None, verify_module=None, verify_legacy=None):
             for name in SIDE_FILES:
                 expected.add(f"{module}--{name}")
                 link_or_copy(root / f"{module}--{name}", candidate / name)
-            verify_module(candidate, module, str(version), sha)
+            provenance = json.loads((candidate / "provenance.json").read_text())
+            verify_module(candidate, module, provenance["runId"], sha)
     present = {path.name for path in root.iterdir()} - {"manifest.json.sig"}
     if present != expected or any(not path.is_file() or path.is_symlink() for path in root.iterdir()):
         raise ValueError(f"Unexpected bundle files: {sorted(present ^ expected)}")

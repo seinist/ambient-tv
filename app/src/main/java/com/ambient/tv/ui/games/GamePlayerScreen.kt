@@ -352,7 +352,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativeOwner = remember(session) { GameNativeSessionOwner(cacheLease = session.game.cacheLease) }
     val nativeClosed = nativeOwner.closed
     if (nativeClosed == null) {
-        LaunchedEffect(session) { model.previousSessionUnavailable() }
+        LaunchedEffect(session) { model.previousSessionUnavailable(session) }
         return
     }
     nativeOwner.onRetainedAttach = {
@@ -1592,8 +1592,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
             // Readiness and sampled frame notifications are independent. A completed
             // frame also proves that native initialization succeeded.
-            if (event == RetroRenderEvent.SurfaceCreated ||
-                event == RetroRenderEvent.FrameRendered) coreReady = true
+            if (event == RetroRenderEvent.SurfaceCreated || event == RetroRenderEvent.FrameRendered) {
+                if (!coreReady) com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game native surface ready core=${session.core.id}")
+                coreReady = true
+            }
             if (event == RetroRenderEvent.FrameRendered && !loaded) {
                 loaded = true
                 com.ambient.tv.diagnostics.DiagnosticLog.info("games",
@@ -1646,6 +1648,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     LaunchedEffect(retroView) {
         retroView.getGLRetroErrors().collect { code ->
+            // Ignore late events from a retired native owner before retrying or rolling back.
+            if ((model.state.value as? GameUiState.Ready)?.session !== session) return@collect
             // Vulkan not available after all: once more with OpenGL ES.
             com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
                 "Core error code=${code.code} core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
@@ -1670,7 +1674,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }
                 model.removeCore(core, session.coreSource, keepPrevious = true)
             }
-            model.failed(context.getString(R.string.game_error_code, code.code))
+            model.failed(session, context.getString(R.string.game_error_code, code.code))
         }
     }
 

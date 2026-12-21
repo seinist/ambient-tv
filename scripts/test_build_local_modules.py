@@ -58,6 +58,22 @@ class BuildLocalModulesTest(unittest.TestCase):
         finally:
             signer.close()
 
+    def test_stamped_bundles_share_full_apk_identity(self):
+        stamp = local.module_version.new_stamp()
+        apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
+        for apk in apks:
+            with zipfile.ZipFile(apk, "a") as out:
+                out.writestr(local.module_version.ASSET, f"{stamp}\n")
+        for version in (7, stamp + 1):
+            with self.assertRaisesRegex(ValueError, "differs from"):
+                self.build(self.args(apks, version=version))
+        bundles = self.build(self.args(apks, version=stamp))
+        self.assertEqual(3, len(bundles))
+        for bundle in bundles:
+            with zipfile.ZipFile(bundle) as archive:
+                manifest = json.loads(archive.read("manifest.json"))
+                self.assertEqual({stamp}, {row["version"] for row in manifest["modules"]})
+
     def test_signed_bundle_per_module_and_abi(self):
         apks = [self.apk("arm64.apk", ["arm64-v8a"]), self.apk("armv7.apk", ["armeabi-v7a"])]
         bundles = self.build(self.args(apks))

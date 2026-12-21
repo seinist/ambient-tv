@@ -9,7 +9,7 @@ publish     Uploads the app release, the language packs and one release of every
             (CORES_SIGNING_KEY only exists on GitHub) and publish everything together.
             Nothing becomes public unless every part was uploaded, verified and signed.
             Re-running continues: existing drafts are completed, never duplicated.
-reserve     The engine modules' version: the ID of a GitHub run of this commit, as for the GitHub build.
+reserve     Reserve the engine release provenance and tag using a GitHub run of this commit.
 check       Used by the finalize workflow: the drafts it is about to publish are complete.
 """
 import argparse
@@ -120,7 +120,7 @@ def wait_for(repo, run_id):
 
 
 def reserve(args):
-    """The modules' version: a GitHub run of this main commit, like a "Build release" run's ID.
+    """The release provenance: a GitHub run of this main commit, like a "Build release" run's ID.
 
     Local and GitHub-built modules so share one rising sequence (a later GitHub build is newer),
     and their engine releases look the same (modules-<date>-<run ID>)."""
@@ -184,13 +184,15 @@ def candidates(args):
     # Asset-only modules (the Shadertoy presets): one "any" package from the checkout, like the
     # GitHub "System module packages" workflow; no APK, provenance or corresponding source.
     import package_system_modules as packages
+    import system_module_version as module_version
+    version = module_version.apk_stamp(apks)
     for module in packages.ASSET_ONLY_MODULES:
         print(f"\n==> Module candidate: {module}", flush=True)
         candidate = args.out / module / "candidate"
         shutil.rmtree(candidate, ignore_errors=True)
         candidate.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([sys.executable, "scripts/package_system_modules.py", "--module", module,
-                        "--tag", f"modules-{module}-v{args.run_id}", "--version", str(args.run_id),
+                        "--tag", f"modules-{module}-v{version}", "--version", str(version),
                         "--output", str(candidate)], cwd=ROOT, check=True)
         summary["modules"][module] = str(candidate.relative_to(args.out))
     (args.out / "modules.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")

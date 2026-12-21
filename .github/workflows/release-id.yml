@@ -1,7 +1,7 @@
 name: Release build ID
 # Part of ./build.sh full-release (docs/github-releases.md). The local build's engine modules
-# are versioned like the GitHub "Build release" ones: by the ID of a GitHub Actions run of
-# the built main commit. This run is that ID; it only checks the commit and records it.
+# record the GitHub Actions run of the built main commit as release provenance.
+# The signed APK build stamp establishes module chronology independently.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +29,6 @@ jobs:
           test "$GITHUB_SHA" = "$COMMIT"
           {
             echo "Full and Modular APKs and the engine modules of commit \`$COMMIT\` were built locally"
-            echo "with \`./build.sh full-release\`. Their modules carry this run's ID ($GITHUB_RUN_ID) as version,"
-            echo "like the modules of a GitHub \"Build release\" run."
+            echo "with \`./build.sh full-release\`. Their engine release records this run's ID ($GITHUB_RUN_ID) as provenance,"
+            echo "while module versions come from the signed APK build stamp."
           } >> "$GITHUB_STEP_SUMMARY"

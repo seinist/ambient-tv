@@ -8,6 +8,8 @@ import com.ambient.tv.data.files.FileKeys
 import com.ambient.tv.data.files.FilePaths
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
+import com.ambient.tv.data.files.ManagedGameContentSource
+import com.ambient.tv.diagnostics.DiagnosticLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -104,6 +106,7 @@ class GameRomPreparer @Inject constructor(
         if (com.ambient.tv.romm.RommKeys.owns(fileId)) return remoteGames.get().prepare(fileId, onProgress, this@GameRomPreparer)
         val (sourceId, path) = FileKeys.parse(fileId)
         val source = store.gameSources().firstOrNull { it.id == sourceId } ?: throw FileNotFoundException(path)
+        DiagnosticLog.info("games", "Game content resolving source=${source.kind} system=${systemOverride ?: "auto"}")
         access.prepare(source)
         val entry = access.stat(source, path)
         val key = sha1(fileId)
@@ -290,6 +293,8 @@ class GameRomPreparer @Inject constructor(
         })
         val content = File(folder, "content")
         val valid = snapshot.matches(marker, content)
+        DiagnosticLog.info("games", "Game engine staging system=${system.id} files=${assets.size} bytes=$total cached=$valid" +
+            if (ManagedGameContentSource.owns(source)) " launch=$selected" else "")
         if (!valid) {
             if (!deleteGameCacheTree(folder) || !content.mkdirs())
                 throw IOException("Cannot recreate engine cache")
@@ -321,6 +326,7 @@ class GameRomPreparer @Inject constructor(
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
+        DiagnosticLog.info("games", "Game engine working copy ready system=${system.id} files=${assets.size}")
         return scummvmLaunchFile(system.id, File(content, selected))
     }
 

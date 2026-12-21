@@ -29,6 +29,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package_system_modules as packages  # noqa: E402
+import system_module_version as module_version  # noqa: E402
 from lang_packs import Signer, verify as verify_signature  # noqa: E402
 from module_corresponding_source import NOTICE, ROOTS as SOURCE_ROOTS, source_files  # noqa: E402
 
@@ -173,6 +174,13 @@ def build(args: argparse.Namespace, signer: Signer) -> list[Path]:
         modules = [module for module in modules if module in wanted]
     if not modules:
         raise ValueError("this build contains no module engine")
+    # The legacy manual builder accepted Unix seconds for APKs without a build
+    # marker. Once a Full APK carries a marker, only its exact stamp is valid.
+    def carries_stamp(path):
+        with zipfile.ZipFile(path) as apk:
+            return module_version.ASSET in apk.namelist()
+    if (module_version.stamped(args.version) or any(carries_stamp(path) for path in args.apk)) and module_version.apk_stamp(args.apk) != args.version:
+        raise ValueError("Local bundle version differs from the signed Full APK build")
     args.output.mkdir(parents=True, exist_ok=True)
     stale = [path for path in args.output.glob(BUNDLE_PREFIX + "*.zip")]
     stale += [path for path in args.output.glob(BUNDLE_PREFIX + "*.json")]

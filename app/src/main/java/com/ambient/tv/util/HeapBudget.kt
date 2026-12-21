@@ -28,6 +28,12 @@ object HeapBudget {
     /** All cached library lists together, about a sixth of the heap. */
     fun cachedLibraryItemBudget(maxHeap: Long = maxHeapBytes): Int = (maxHeap / (24 * KIB)).coerceIn(8_000, 120_000).toInt()
 
+    /**
+     * Saved display snapshots read back in one restore at start (UTF-8 bytes on disk). Decoded
+     * they take several times that; 8 MB on a 192 MB heap, 48 MB from 1.1 GB on.
+     */
+    fun restoredSnapshotBytes(maxHeap: Long = maxHeapBytes): Long = (maxHeap / 24).coerceIn(4 * MIB, 48 * MIB)
+
     /** One original image read for decoding (photo viewer, Files thumbnails). */
     fun imageReadLimit(maxHeap: Long = maxHeapBytes): Int = (maxHeap / 6).coerceIn(16 * MIB, 40 * MIB).toInt()
 

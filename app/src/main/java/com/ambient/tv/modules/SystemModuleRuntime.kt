@@ -25,6 +25,7 @@ internal class SystemModuleRuntime(
     private val pageSize: Long,
     private val contracts: Map<SystemModule, Contract>,
     private val root: File = File(context.noBackupFilesDir, "system-module-runtime"),
+    private val bundledVersion: (SystemModule) -> Long? = { null },
 ) {
     private val app = context.applicationContext
     private val hostLoader = app.classLoader
@@ -88,7 +89,7 @@ internal class SystemModuleRuntime(
             // The caller holds a process lease, so the exact authenticated
             // archive remains available even if another process replaces its
             // selection. Never re-read the root pointer after host validation.
-            val order = SystemModuleDependencies.orderSelected(module, selected, store::current)
+            val order = SystemModuleDependencies.orderSelected(module, selected, { store.current(it, bundledVersion(it)) })
             // Prepare the complete graph before executing any new code.
             val prepared = linkedMapOf<SystemModule, SystemModuleMaterializer.Materialized>()
             val reserved = nativeOwners.toMutableMap()

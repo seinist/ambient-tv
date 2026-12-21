@@ -198,6 +198,18 @@ val moonlightExperimental = providers.gradleProperty("MOONLIGHT_EXPERIMENTAL")
     .orElse(providers.environmentVariable("MOONLIGHT_EXPERIMENTAL")).orElse("0").get()
     .let { it == "1" || it.equals("true", ignoreCase = true) }
 
+// Signed as part of the APK. build.sh supplies one stamp for all ABI splits and
+// paired APKs. A direct Gradle artifact build gets its own stamp; test/sync only
+// use the unknown sentinel so no clock invalidates normal compilation caches.
+val moduleBuildVersion = providers.environmentVariable("AMBIENT_TV_MODULE_BUILD_VERSION").orNull?.let {
+    require((it.toLongOrNull() ?: 0L) in 8000946684800000L..8253402300799999L) { "Invalid module build version" }
+    it
+} ?: if (gradle.startParameter.taskNames.any { requested ->
+    val name = requested.substringAfterLast(':')
+    Regex("^(assemble|bundle|install|package)").containsMatchIn(name) &&
+        !name.contains("UnitTest") && !name.contains("AndroidTest")
+}) (8000000000000000L + System.currentTimeMillis()).toString() else "0"
+
 val modulePackaging = providers.gradleProperty("MODULE_PACKAGING")
     .orElse(providers.environmentVariable("MODULE_PACKAGING")).orElse("full").get()
 require(modulePackaging in setOf("full", "modular-preview", "modular")) { "Unknown MODULE_PACKAGING: $modulePackaging" }
@@ -422,6 +434,15 @@ val verifyOptionalShaderAssets = tasks.register<Exec>("verifyOptionalShaderAsset
 // UI languages other than German and English are downloadable language packs
 // (localization/packs, scripts/lang_packs.py). The app ships the source index of its
 // English texts so a pack translation is used only while it matches the current text.
+val moduleBuildAssetRoot = layout.buildDirectory.dir("generated/moduleBuildAssets")
+val generateModuleBuildVersion = tasks.register("generateModuleBuildVersion") {
+    val file = moduleBuildAssetRoot.map { it.file("system-module-build-version.txt") }
+    inputs.property("version", moduleBuildVersion)
+    outputs.file(file)
+    doLast {
+        file.get().asFile.apply { parentFile.mkdirs(); writeText("$moduleBuildVersion\n", Charsets.UTF_8) }
+    }
+}
 val languageIndexAssetRoot = layout.buildDirectory.dir("generated/languageIndexAssets")
 val languageDecodedEnglish = layout.buildDirectory.file("generated/languageIndexTest/en-decoded.json")
 val generateLanguageSourceIndex = tasks.register<Exec>("generateLanguageSourceIndex") {
@@ -459,7 +480,7 @@ val prepareBuiltinLanguageRes = tasks.register<Sync>("prepareBuiltinLanguageRes"
     into(builtinLanguageResRoot)
 }
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets, generateLanguageSourceIndex)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets, generateLanguageSourceIndex, generateModuleBuildVersion)
     if (languagesBuiltIn && ((name.startsWith("merge") && name.endsWith("Resources")) ||
             (name.startsWith("generate") && name.endsWith("ResValues")) || name.startsWith("package") ||
             (name.startsWith("generate") && "Lint" in name && name.endsWith("Model")))) {
@@ -468,7 +489,7 @@ tasks.configureEach {
     // Lint reads the asset directory registered in the main source set.
     val writesLintModel = name.startsWith("generate") && "Lint" in name && name.endsWith("Model")
     if (writesLintModel || name.startsWith("lintAnalyze") || name.startsWith("lintVitalAnalyze")) {
-        dependsOn(prepareFilteredMainAssets, generateLanguageSourceIndex)
+        dependsOn(prepareFilteredMainAssets, generateLanguageSourceIndex, generateModuleBuildVersion)
     }
 }
 
@@ -708,6 +729,7 @@ android {
             assets.directories.clear()
             assets.directories.add(optionalShaderAssetRoot.get().asFile.path)
             assets.directories.add(languageIndexAssetRoot.get().asFile.path)
+            assets.directories.add(moduleBuildAssetRoot.get().asFile.path)
             if (languagesBuiltIn) res.directories.add(builtinLanguageResRoot.get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/audioTap/jniLibs").get().asFile.path)
