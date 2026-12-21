@@ -126,6 +126,7 @@ def main():
             cpp_function(frontend, signature) for signature in (
                 "void LibretroDroid::runCoreFrame(",
                 "void LibretroDroid::checkVulkanFrameError(",
+                "void LibretroDroid::checkCoreShutdown(",
             )))
         # Compile the exact production publication boundaries, independently
         # of Android WSI and shader dispatch. A false result must keep the

@@ -91,6 +91,11 @@ int ANativeWindow_getHeight(ANativeWindow*) { return 480; }
 namespace libretrodroid {
 constexpr uint64_t FENCE_TIMEOUT_NS = 5'000'000'000ULL;
 struct Environment {
+    // Model only the callback's observable shutdown latch; production
+    // runCoreFrame/checkCoreShutdown own ordering and managed errors.
+    bool shutdownRequested = false;
+    bool isCoreShutdownRequested() const { return shutdownRequested; }
+
     static Environment& getInstance() { static Environment value; return value; }
     float getScreenRotation() const { return 0.0F; }
     double getGameTimingFps() const { return 60.0; }
@@ -157,12 +162,14 @@ struct Video {
 struct TestCore {
     unsigned calls = 0;
     uint32_t index = 0, mask = 0;
+    bool quitDuringRun = false;
     void retro_run() {
         ++calls;
         auto& backend = VulkanBackend::getInstance();
         index = VulkanBackend::callbackGetSyncIndex(&backend);
         mask = VulkanBackend::callbackGetSyncIndexMask(&backend);
         assert(VulkanBackend::callbackGetSyncIndex(&backend) == index);
+        if (quitDuringRun) Environment::getInstance().shutdownRequested = true;
     }
 };
 struct LibretroDroid {
@@ -170,8 +177,10 @@ struct LibretroDroid {
     TestCore* core = nullptr;
     void runCoreFrame();
     void checkVulkanFrameError();
+    void checkCoreShutdown();
 };
 int ERROR_GENERIC = -1;
+int ERROR_CORE_SHUTDOWN = 5;
 #include "vulkan_error_boundary_under_test.h"
 } // namespace libretrodroid
 
@@ -2729,6 +2738,45 @@ void coreStateAccessContracts() {
     std::puts("PASS out-of-run state access drains both slots; staged and failed work retained");
 }
 
+void coreShutdownBoundary() {
+    auto& backend = VulkanBackend::getInstance();
+    auto& environment = libretrodroid::Environment::getInstance();
+    libretrodroid::Video video;
+    libretrodroid::TestCore core;
+    libretrodroid::LibretroDroid host {&video, &core};
+    for (bool vulkan : {false, true}) {
+        if (vulkan) {
+            setup(backend);
+            assert(backend.coreSync.open(1));
+        }
+        const unsigned startingCalls = core.calls;
+        core.quitDuringRun = true;
+        bool caught = false;
+        try { host.runCoreFrame(); }
+        catch (libretrodroid::LibretroDroidError& error) {
+            caught = true;
+            assert(error.getErrorCode() == libretrodroid::ERROR_CORE_SHUTDOWN);
+        }
+        assert(caught && core.calls == startingCalls + 1 && environment.shutdownRequested);
+        // A second frame must be rejected before calling the core or reserving work.
+        caught = false;
+        try { host.runCoreFrame(); }
+        catch (libretrodroid::LibretroDroidError& error) {
+            caught = true;
+            assert(error.getErrorCode() == libretrodroid::ERROR_CORE_SHUTDOWN);
+        }
+        assert(caught && core.calls == startingCalls + 1 && !backend.hasFatalError());
+        // Emulate the environment reset on the next game: a normal frame works.
+        environment.shutdownRequested = false;
+        core.quitDuringRun = false;
+        host.runCoreFrame();
+        assert(core.calls == startingCalls + 2);
+        if (vulkan) backend.shutdown();
+    }
+    assert(video.mainBinds == 4);
+    std::puts("PASS core shutdown reaches the managed boundary and blocks further core runs");
+}
+
 void managedBoundary() {
     auto& backend = VulkanBackend::getInstance();
     libretrodroid::Video video;
@@ -3278,5 +3326,6 @@ int main() {
     dualNativePresentOverlapContracts();
     coreStateAccessContracts();
     managedBoundary();
+    coreShutdownBoundary();
     std::puts("PASS production Vulkan synchronization and presentation fault regression");
 }
