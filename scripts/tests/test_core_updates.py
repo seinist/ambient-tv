@@ -483,6 +483,39 @@ class CoreUpdateTest(unittest.TestCase):
                 with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))
 
+    def test_engine_shutdown_updates_require_all_lifecycle_sources(self):
+        from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        fixtures = json.loads((Path(__file__).parent / "fixtures/engine_lifecycle_anchors.json").read_text())
+        for name, anchors in fixtures.items():
+            core = catalog[name]
+            jni = Path(core["jni"]) / "jni"
+            sources = {(jni / "Android.mk").as_posix(): b"include $(BUILD_SHARED_LIBRARY)"}
+            if name == "openlara":
+                sources[(jni / "Application.mk").as_posix()] = b"APP_ABI := all\nAPP_PLATFORM := android-18\n"
+            for path, old, _ in PATCHES[name]:
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            for path, fragments in anchors.items():
+                sources[path] = sources.get(path, b"") + "\n".join(fragments).encode() + b"\n"
+            self.assertEqual(set(anchors), CORE_SOURCES[name])
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing " + path)
+                return sources[path]
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list}, set(sources))
+                for path, fragments in anchors.items():
+                    original = sources[path]
+                    for old in fragments:
+                        sources[path] = original.replace(old.encode(), b"changed lifecycle anchor")
+                        self.assertFalse(updater.core_candidate_compatible(core, NEW), path)
+                    del sources[path]
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW), path)
+                    sources[path] = original
+
     def test_vulkan_update_preflight_uses_production_contract_files(self):
         from core_vulkan_frame_contract import CORE_SOURCES
         catalog = json.loads(self.cores.read_text())

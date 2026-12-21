@@ -1440,6 +1440,306 @@ def prepare_boom3_core(root):
     prepare_boom3_lifecycle(root)
 
 
+def apply_engine_lifecycle(root, changes):
+    """Apply exact, pinned engine lifecycle anchors; reject drift before publication."""
+    prepared = {}
+    for relative, substitutions in changes.items():
+        path = root / relative
+        source = path.read_text()
+        for old, new in substitutions:
+            source = replace(source, old, new, f"{relative} engine lifecycle")
+        prepared[path] = source
+    for path, source in prepared.items():
+        path.write_text(source)
+
+
+def prepare_openlara_lifecycle(root):
+    # The catalog NDK root is src/platform/libretro.
+    apply_engine_lifecycle(root.parents[2], {"src/platform/libretro/main.cpp": [
+        ("Sound::Frame *sndData;", "Sound::Frame *sndData;\nstatic bool ambient_loaded, ambient_stopped = true;"),
+        ("static retro_environment_t environ_cb;", """static retro_environment_t environ_cb;
+static bool ambient_quit_requested()
+{
+   if (!Core::isQuit) return false;
+   if (!ambient_stopped) {
+      ambient_stopped = true;
+      if (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+   }
+   return true;
+}"""),
+        ("void retro_run(void)\n{", """void retro_run(void)
+{
+   if (!ambient_loaded || ambient_stopped || ambient_quit_requested() || !sndData)
+      return;"""),
+        ("   updated = Game::update();\n   if (updated)", """   updated = Game::update();
+   if (ambient_quit_requested()) return;
+   if (updated)"""),
+        ("      Game::render();\n      video_cb", "      Game::render();\n      if (ambient_quit_requested()) return;\n      video_cb"),
+        ("   Game::init(levelpath);", "   Game::init(levelpath);\n   ambient_quit_requested();"),
+        ("bool retro_load_game(const struct retro_game_info *info)\n{", """bool retro_load_game(const struct retro_game_info *info)
+{
+   if (ambient_loaded || !info || !info->path || !path_is_absolute(info->path) ||
+       strlen(info->path) >= 1024) return false;
+   Core::isQuit = false;"""),
+        ("   strcpy(contentDir, basedir);", """   if (strlen(basedir) >= sizeof(contentDir)) {
+      fprintf(stderr, "[openlara]: Content directory exceeds engine path limit.\\n");
+      return false;
+   }
+   strcpy(contentDir, basedir);"""),
+        ("   strcpy(levelpath, (info->path+strlen(contentDir)));", """   const char *relative = info->path + strlen(contentDir);
+   if (strlen(relative) >= sizeof(levelpath)) {
+      fprintf(stderr, "[openlara]: Level path exceeds engine path limit.\\n");
+      return false;
+   }
+   strcpy(levelpath, relative);"""),
+        ('   fprintf(stderr, "Loaded game!\\n");', """   ambient_loaded = true;
+   ambient_stopped = false;
+   fprintf(stderr, "Loaded game!\\n");"""),
+        ("   delete[] sndData;\n   Game::deinit();", """   ambient_loaded = false;
+   ambient_stopped = true;
+   if (sndData) {
+      delete[] sndData;
+      sndData = NULL;
+      Game::deinit();
+   }"""),
+    ]})
+
+
+def prepare_nxengine_lifecycle(root):
+    apply_engine_lifecycle(root, {
+        "nxengine/libretro/libretro.cpp": [
+            ("static unsigned g_frame_cnt;", """static unsigned g_frame_cnt, frame_cnt;
+static bool ambient_loaded, ambient_stopped = true;
+static bool ambient_quit_requested()
+{
+   if (game.running) return false;
+   if (!ambient_stopped) {
+      ambient_stopped = true;
+      if (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+   }
+   return true;
+}"""),
+            ("   if (pre_main())\n      return false;\n   return true;", """   if (pre_main())
+      return false;
+   ambient_loaded = true;
+   ambient_stopped = false;
+   g_frame_cnt = frame_cnt = 0;
+   return true;"""),
+            ("void retro_reset(void)\n{", "void retro_reset(void)\n{\n   if (!ambient_loaded || ambient_stopped) return;"),
+            ("   poll_cb();\n   static unsigned frame_cnt = 0;", """   if (!ambient_loaded || ambient_stopped || ambient_quit_requested()) return;
+   poll_cb();"""),
+            ("\n      while (!run_main());", "\n      while (!run_main() && game.running) {}\n      if (ambient_quit_requested()) return;"),
+            ("\n         while (!run_main());", "\n         while (!run_main() && game.running) {}\n         if (ambient_quit_requested()) return;"),
+            ("   if (!game.running) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);", "   ambient_quit_requested();"),
+            ("   post_main();", """   if (!ambient_loaded) return;
+   ambient_loaded = false;
+   ambient_stopped = true;
+   post_main();"""),
+        ],
+        "nxengine/main.cpp": [
+            ("bool pre_main(void)\n{", "static bool in_gameloop = false;\n\nbool pre_main(void)\n{\n   in_gameloop = false;"),
+            ("static bool in_gameloop = false;\n\nbool run_main", "bool run_main"),
+            ("\t// freeze frame\n\tgame.tick();\n\n\torg_run();", """\t// Do not tick or mix a stopped engine.
+\tif (!game.running) return;
+\tgame.tick();
+\tif (!game.running) return;
+\torg_run();"""),
+        ],
+        "nxengine/ai/village/village.cpp": [
+            ("ASSERT((o->y % TILE_H) == 0);", """if ((o->y % TILE_H) != 0) {
+\t\t\t\t\t\tNX_ERR("Toroko ground alignment invariant failed.\\n");
+\t\t\t\t\t\tgame.running = false;
+\t\t\t\t\t\treturn;
+\t\t\t\t\t}"""),
+        ],
+    })
+
+
+def prepare_cannonball_lifecycle(root):
+    apply_engine_lifecycle(root, {"src/main/libretro/main.c": [
+        ("static bool cannonball_game_inited     = false;", """static bool ambient_loaded, ambient_stopped = true;
+static bool cannonball_game_inited     = false;"""),
+        ("   Menu_populate(menu);\n\n   return true;", """   Menu_populate(menu);
+   ambient_loaded = true;
+   ambient_stopped = false;
+   return true;"""),
+        ("    cannonball_game_inited = false;\n    Audio_stop_audio", """    if (!ambient_loaded) return;
+    ambient_loaded = false;
+    ambient_stopped = true;
+    cannonball_game_inited = false;
+    Audio_stop_audio"""),
+        ("    free(menu);\n}", "    free(menu);\n    menu = NULL;\n}"),
+        ("void retro_reset(void)\n{", "void retro_reset(void)\n{\n    if (!ambient_loaded || ambient_stopped) return;"),
+        ("void retro_run(void)\n{", """static void ambient_request_quit(void)
+{
+    if (!ambient_stopped) {
+        ambient_stopped = true;
+        if (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+    }
+}
+void retro_run(void)
+{
+    if (!ambient_loaded || ambient_stopped) return;
+    if (cannonball_state == STATE_QUIT) {
+        ambient_request_quit();
+        return;
+    }"""),
+        ("            Menu_tick(menu);\n            Input_frame_done", """            Menu_tick(menu);
+            if (cannonball_state == STATE_QUIT) {
+                ambient_request_quit();
+                return;
+            }
+            Input_frame_done"""),
+        ("            environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n            return;", "            ambient_request_quit();\n            return;"),
+        ("    /* Draw Video */\n    Video_prepare_frame", """    if (cannonball_state == STATE_QUIT) {
+        ambient_request_quit();
+        return;
+    }
+    /* Draw Video */
+    Video_prepare_frame"""),
+    ]})
+
+
+def prepare_reminiscence_lifecycle(root):
+    apply_engine_lifecycle(root, {"src/libretro.cpp": [
+        ("static bool libretro_supports_bitmasks = false;", "static bool libretro_supports_bitmasks = false;\nstatic bool ambient_stopped = true;"),
+        ("bool retro_serialize(void *data, size_t size)\n{", "bool retro_serialize(void *data, size_t size)\n{\n   if (ambient_stopped || !game) return false;"),
+        ("bool retro_unserialize(const void *data, size_t size)\n{", "bool retro_unserialize(const void *data, size_t size)\n{\n   if (ambient_stopped || !game) return false;"),
+        ("bool retro_load_game(const struct retro_game_info *info)\n{", """bool retro_load_game(const struct retro_game_info *info)
+{
+    if (game || !info || !info->path || !*info->path) return false;"""),
+        ("\tchar *dataPath = strdup(info->path);\n\tpath_basedir(dataPath);", "\tchar *dataPath = strdup(info->path);\n\tif (!dataPath) return false;\n\tpath_basedir(dataPath);"),
+        ("\tif (version != kResourceTypeDOS)\n\t\treturn false;", """\tif (version != kResourceTypeDOS) {
+\t\tdelete fs;
+\t\tfs = NULL;
+\t\treturn false;
+\t}"""),
+        ('\t\t\tlog_cb(RETRO_LOG_INFO, "[RE]: XRGB8888 is not supported.\\n");\n\t\treturn false;', """\t\t\tlog_cb(RETRO_LOG_INFO, "[RE]: XRGB8888 is not supported.\\n");
+\t\tdelete fs;
+\t\tfs = NULL;
+\t\treturn false;"""),
+        ("\tmemset(&lastInput, 0, sizeof(lastInput));\n\n\treturn true;", "\tmemset(&lastInput, 0, sizeof(lastInput));\n\tambient_stopped = false;\n\n\treturn true;"),
+        ("void retro_unload_game(void)\n{", "void retro_unload_game(void)\n{\n   ambient_stopped = true;"),
+        ("void retro_reset(void)\n{\n\tgame->resetGameState();", "void retro_reset(void)\n{\n\tif (!ambient_stopped && game) game->resetGameState();"),
+        ("void retro_run(void)\n{", """static bool ambient_quit_requested()
+{
+   if (game && game->running) return false;
+   if (!ambient_stopped) {
+      ambient_stopped = true;
+      if (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+   }
+   return true;
+}
+void retro_run(void)
+{
+   if (ambient_stopped || ambient_quit_requested()) return;"""),
+        ("   game->runFrame();\n\n   //VIDEO", "   game->runFrame();\n   if (ambient_quit_requested()) return;\n\n   //VIDEO"),
+    ]})
+
+
+def prepare_ecwolf_lifecycle(root):
+    # The catalog NDK root is src/libretro.
+    apply_engine_lifecycle(root.parents[1], {
+        "src/libretro/libretro.cpp": [
+            ("static bool in_retro_run = false;", """static bool in_retro_run = false;
+static bool ambient_stopped = true;
+struct AmbientQuit {};
+static void ambient_request_shutdown();"""),
+            ("\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n\tthrow CFatalError", "\tambient_request_shutdown();\n\tthrow CFatalError"),
+            ("void retro_unload_game()\n{", "void retro_unload_game()\n{\n\tambient_stopped = true;\n\tin_retro_run = false;"),
+            ("// Unlike Quit(), this is not an error path: it does not log a fatal error or\n// throw; it just requests shutdown.", "// Unlike Quit(), this is not an error path: unwind the active frame without a fatal log."),
+            ("""void Libretro_RequestQuit(void)
+{
+\tif (environ_cb)
+\t\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+}""", """static void ambient_request_shutdown()
+{
+\tif (!ambient_stopped) {
+\t\tambient_stopped = true;
+\t\tif (environ_cb) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+\t}
+}
+void Libretro_RequestQuit(void)
+{
+\tambient_request_shutdown();
+\t// Unwind TopLoopStep instead of advancing the menu/audio after Quit.
+\tthrow AmbientQuit();
+}"""),
+            ("\tScanner::SetMessageHandler(ScannerMessageHandler);", """\tif (!info || !num_info || !info->path || !*info->path) return false;
+\tambient_stopped = false;
+\tScanner::SetMessageHandler(ScannerMessageHandler);"""),
+            ("\t\treturn try_retro_load_game(info, 1);", "\t\tbool loaded = try_retro_load_game(info, 1);\n\t\tif (!loaded) ambient_stopped = true;\n\t\treturn loaded;"),
+            ('\t\tlog_cb (RETRO_LOG_ERROR, "Error loading game: %s\\n", err.GetMessage());\n\t\treturn false;\n\t} catch (...)', '\t\tambient_stopped = true;\n\t\tlog_cb (RETRO_LOG_ERROR, "Error loading game: %s\\n", err.GetMessage());\n\t\treturn false;\n\t} catch (...)'),
+            ('\t\tlog_cb (RETRO_LOG_ERROR, "Unknown exception while loading game\\n");', '\t\tambient_stopped = true;\n\t\tlog_cb (RETRO_LOG_ERROR, "Unknown exception while loading game\\n");'),
+            ("void retro_run(void)\n{", "void retro_run(void) try\n{\n\tif (ambient_stopped) return;"),
+            ("\tin_retro_run = false;\n}\n\n\nvoid retro_get_system_info", """\tin_retro_run = false;
+}
+catch (const AmbientQuit &) {
+\tin_retro_run = false;
+}
+catch (CDoomError &err) {
+\tin_retro_run = false;
+\tif (log_cb) log_cb(RETRO_LOG_ERROR, "ECWolf frame: %s\\n", err.GetMessage());
+\tambient_request_shutdown();
+}
+catch (...) {
+\tin_retro_run = false;
+\tif (log_cb) log_cb(RETRO_LOG_ERROR, "ECWolf frame failed\\n");
+\tambient_request_shutdown();
+}
+
+void retro_get_system_info"""),
+            ("void retro_reset(void)\n{", "void retro_reset(void)\n{\n\tif (ambient_stopped) return;"),
+            ("bool retro_serialize(void *data_, size_t size)\n{", "bool retro_serialize(void *data_, size_t size) try\n{\n\tif (ambient_stopped || !data_) return false;"),
+            ("\tsnapshot.SerializeToBuffer(data_);\n\n\treturn true;\n}", """\tsnapshot.SerializeToBuffer(data_);
+\treturn true;
+}
+catch (...) {
+\tif (log_cb) log_cb(RETRO_LOG_ERROR, "ECWolf state capture failed\\n");
+\tambient_request_shutdown();
+\treturn false;
+}"""),
+            ("bool retro_unserialize(const void *data_, size_t size)\n{", """bool retro_unserialize(const void *data_, size_t size) try
+{
+\tif (ambient_stopped || !data_ || size < 8) return false;
+\tconst uint8_t *bytes = static_cast<const uint8_t *>(data_);
+\tuint32_t packed = 0, unpacked = 0;
+\tfor (unsigned i = 0; i < 4; ++i) {
+\t\tpacked = (packed << 8) | bytes[i];
+\t\tunpacked = (unpacked << 8) | bytes[4+i];
+\t}
+\t// The native memory-file reader trusts its two big-endian size fields.
+\tif (!unpacked || unpacked > 64u * 1024u * 1024u ||
+\t    (packed ? packed : unpacked) > size - 8) return false;"""),
+            ("\tsnapshot.Open((void *)data_);", "\tif (!snapshot.Open((void *)data_)) return false;"),
+            ("\tredrawPlay(&g_state);\n\n\treturn true;\n}", """\tredrawPlay(&g_state);
+\treturn true;
+}
+catch (...) {
+\tloadedgame = false;
+\tif (log_cb) log_cb(RETRO_LOG_ERROR, "ECWolf state restore failed\\n");
+\tambient_request_shutdown();
+\treturn false;
+}"""),
+            ("\t\treturn try_retro_load_game(info, num);", "\t\tbool loaded = try_retro_load_game(info, num);\n\t\tif (!loaded) ambient_stopped = true;\n\t\treturn loaded;"),
+            ('\t\tlog_cb (RETRO_LOG_ERROR, "Error loading game: %s\\n", err.GetMessage());\n\t\treturn false;\n\t}\n}', """\t\tambient_stopped = true;
+\t\tlog_cb (RETRO_LOG_ERROR, "Error loading game: %s\\n", err.GetMessage());
+\t\treturn false;
+\t} catch (...) {
+\t\tambient_stopped = true;
+\t\tif (log_cb) log_cb(RETRO_LOG_ERROR, "ECWolf subsystem load failed\\n");
+\t\treturn false;
+\t}
+}"""),
+            ("\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, 0);\n\tthrow CFatalError", "\tambient_request_shutdown();\n\tthrow CFatalError"),
+        ],
+        "src/scanner.cpp": [
+            ('#include "scanner.h"', '#include <stdexcept>\n#include "scanner.h"'),
+            ("\t\texit(0);", '\t\tthrow std::runtime_error("ECWolf script parse failed");'),
+        ],
+    })
+
+
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
     "prosystem": {"core/libretro.c"},
@@ -1456,6 +1756,11 @@ CORE_SOURCES = {
     "vitaquake3": {"code/libretro/libretro.c", "code/qcommon/common.c"},
     "boom3": {"neo/sys/libretro/libretro.cpp", "neo/sys/libretro/retro_main.cpp",
               "neo/sys/libretro/retro_public.h", "neo/framework/Common.cpp"},
+    "ecwolf": {"src/libretro/libretro.cpp", "src/scanner.cpp"},
+    "nxengine": {"nxengine/libretro/libretro.cpp", "nxengine/main.cpp", "nxengine/ai/village/village.cpp"},
+    "cannonball": {"src/main/libretro/main.c"},
+    "openlara": {"src/platform/libretro/main.cpp"},
+    "reminiscence": {"src/libretro.cpp"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
@@ -1487,6 +1792,16 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_boom3_core(root)
     elif core == "vitaquake3":
         prepare_vitaquake3_lifecycle(root)
+    elif core == "ecwolf":
+        prepare_ecwolf_lifecycle(root)
+    elif core == "nxengine":
+        prepare_nxengine_lifecycle(root)
+    elif core == "openlara":
+        prepare_openlara_lifecycle(root)
+    elif core == "cannonball":
+        prepare_cannonball_lifecycle(root)
+    elif core == "reminiscence":
+        prepare_reminiscence_lifecycle(root)
     elif core == "noods":
         prepare_noods_software_frame(root)
     elif core == "melondsds":

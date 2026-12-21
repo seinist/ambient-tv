@@ -1,7 +1,7 @@
 """Reproduce the native startup failures against built pinned host libraries.
 
 Set AMBIENT_ENGINE_SMOKE_HARNESS to a compiled native_engine_shutdown_smoke.c
-and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3} to their matching .so
+and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3,OPENLARA} to their matching .so
 artifacts. No commercial content is downloaded or required.
 """
 import os
@@ -14,7 +14,12 @@ from zipfile import ZipFile
 
 
 def fixture(root, name):
-    if name == "TYRQUAKE":
+    if name == "OPENLARA":
+        path = root / "level/1/missing.phd"
+        path.parent.mkdir(parents=True)
+        # OpenLara initializes the GL context asynchronously, then opens the level.
+        # Leave the path absent to exercise Core::quit() during context reset.
+    elif name == "TYRQUAKE":
         # Valid PACK table, valid but empty WAD2 table, correctly-sized dummy
         # palette and colormap. Draw_Init must fail on the absent conchars lump.
         path = root / "id1/pak0.pak"
@@ -61,3 +66,6 @@ class NativeEngineShutdownTest(unittest.TestCase):
 
     def test_boom3_missing_default(self):
         self.smoke("BOOM3")
+
+    def test_openlara_missing_level_requests_shutdown(self):
+        self.smoke("OPENLARA")
