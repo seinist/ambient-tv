@@ -591,9 +591,29 @@ def prepare_direct_software_core(root, core):
 
 VITAQUAKE2_FRAME_PATCHES = {
     "libretro/libretro.c": [
+        ["static bool in_retro_deinit = false;",
+         "static bool in_retro_deinit = false;\n/* Engine fatal errors must never return into the partially initialized engine. */\nstatic jmp_buf ambient_fatal_frame;\nstatic bool ambient_frame_active = false;"],
+        ["   LOG_FILE(\"Sys_Error: %s\", str);\n   Sys_Quit();",
+         "   if (log_cb)\n      log_cb(RETRO_LOG_ERROR, \"vitaQuakeII: %s\\n\", str);\n   Sys_Quit();\n   if (ambient_frame_active)\n      longjmp(ambient_fatal_frame, 1);"],
+        ["void Sys_ConsoleOutput (char *string)\n{\n   //LOG_FILE(\"%s\",string);\n}",
+         "void Sys_ConsoleOutput (char *string)\n{\n   if (!log_cb || !string)\n      return;\n   if (strstr(string, \"ERROR: \"))\n      log_cb(RETRO_LOG_ERROR, \"%s\", string);\n   else if (!strncmp(string, \"Added packfile \", 15))\n      log_cb(RETRO_LOG_INFO, \"%s\", string);\n}"],
+        ["   COM_FilePath (path, findbase);\n   strcpy(findbase, path);\n\n   if ((p = strrchr(findbase, '/')) != NULL) {\n      *p = 0;\n      strcpy(findpattern, p + 1);\n   } else\n      strcpy(findpattern, \"*\");",
+         "   /* COM_FilePath scans backwards from strlen(path)-1, even for an\n    * empty path. Its result was immediately overwritten here. */\n   if (!path || !*path || strlcpy(findbase, path, sizeof(findbase)) >= sizeof(findbase))\n      return NULL;\n\n   if ((p = strrchr(findbase, '/')) != NULL) {\n      if (strlcpy(findpattern, p + 1, sizeof(findpattern)) >= sizeof(findpattern))\n         return NULL;\n      if (p == findbase)\n         p[1] = '\\0';\n      else\n         *p = '\\0';\n   } else {\n      strlcpy(findpattern, findbase, sizeof(findpattern));\n      strlcpy(findbase, \".\", sizeof(findbase));\n   }"],
+        ["   if (!shutdown_core)\n      CL_Quit_f();",
+         "   if (!shutdown_core && !first_boot)\n      CL_Quit_f();"],
+        ["   if (!info || !info->path)\n      return false;",
+         "   if (!info || !info->path || !*info->path ||\n       strlen(info->path) >= sizeof(path_lower) ||\n       strlen(info->path) >= sizeof(g_rom_dir) - 32)\n   {\n      if (log_cb)\n         log_cb(RETRO_LOG_ERROR, \"vitaQuakeII: invalid or excessively long content path.\\n\");\n      return false;\n   }"],
+        ["   sprintf(path_lower, \"%s\", info->path);",
+         "   strlcpy(path_lower, info->path, sizeof(path_lower));"],
+        ["      path_lower[i] = tolower(path_lower[i]);",
+         "      path_lower[i] = tolower((unsigned char)path_lower[i]);"],
+        ["   if (!strstr(path_lower, core_game_dir))",
+         "   extract_directory(path_lower, path_lower, sizeof(path_lower));\n   if (strcmp(path_basename(path_lower), core_game_dir))"],
+        ["void retro_run(void)\n{",
+         "static void ambient_run_frame(void)\n{"],
         [
             "#include <ctype.h>\n",
-            "#include <ctype.h>\n#include <limits.h>\n#include <stdint.h>\n"
+            "#include <ctype.h>\n#include <limits.h>\n#include <stdint.h>\n#include <setjmp.h>\n"
         ],
         [
             "unsigned sw_present_pitch  = 0;\n",
@@ -633,7 +653,7 @@ VITAQUAKE2_FRAME_PATCHES = {
         ],
         [
             "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;",
-            "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   sw_heap_valid = 0;\n   sw_have_presented = false;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;"
+            "void retro_run(void)\n{\n   if (shutdown_core)\n      return;\n   ambient_frame_active = true;\n   if (setjmp(ambient_fatal_frame) == 0)\n      ambient_run_frame();\n   /* Also clear a borrowed software target on the fatal unwind path. */\n   ambient_frame_active = false;\n   sw_present_target = NULL;\n   sw_present_active = 0;\n}\n\nvoid retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   sw_heap_valid = 0;\n   sw_have_presented = false;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;"
         ],
         [
             "static void retro_run_video(void)\n{\n   if (is_soft_render)\n   {\n      if (sw_present_target)\n      {\n         /* SWimp_EndFrame rendered straight into the frontend buffer. If the\n          * frame was skipped (renderer not run) duplicate the previous one. */\n         if (sw_present_active)\n         {\n            video_cb(sw_present_target, scr_width, scr_height, sw_present_pitch);\n            sw_have_presented = true;\n         }\n         else if (sw_have_presented)\n            video_cb(NULL, scr_width, scr_height, sw_present_pitch);\n         else\n            video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n         return;\n      }\n\n      /* No direct target this frame (duplication unavailable, or probe\n       * pending): keep the original copy-into-frontend-FB fast path. */\n      if (sw_fb_status != SW_FB_UNSUPPORTED)\n      {\n         struct retro_framebuffer fb = {0};\n         fb.width         = scr_width;\n         fb.height        = scr_height;\n         fb.access_flags  = RETRO_MEMORY_ACCESS_WRITE;\n\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fmt == RETRO_PIXEL_FORMAT_RGB565)\n         {\n            if (sw_fb_status == SW_FB_UNKNOWN)\n            {\n               sw_fb_status = SW_FB_SUPPORTED;\n               LOG_FILE(\n                     \"vitaQuakeII: software framebuffer acquired from frontend.\\n\");\n            }\n\n            memcpy(fb.data, tex_buffer, (size_t)scr_height * fb.pitch);\n            video_cb(fb.data, scr_width, scr_height, fb.pitch);\n            return;\n         }\n\n         /* First probe failed - stop asking */\n         if (sw_fb_status == SW_FB_UNKNOWN)\n            sw_fb_status = SW_FB_UNSUPPORTED;\n      }\n\n      video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n   }\n   else\n   {\n#ifdef HAVE_OPENGL\n      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n      video_cb(RETRO_HW_FRAME_BUFFER_VALID, scr_width, scr_height, 0);\n#endif\n   }\n}",
@@ -677,7 +697,17 @@ VITAQUAKE2_FRAME_PATCHES = {
             "void\t\tSWimp_Shutdown( void )\n{",
             "void\t\tSWimp_Shutdown( void )\n{\n\tsw_present_target = NULL;\n\tsw_present_active = 0;\n\tsw_heap_valid = 0;"
         ]
-    ]
+    ],
+    "qcommon/files.c": [
+        ["\tchar name [MAX_QPATH];\n\n\tdir = Cvar_VariableString(\"gamedir\");\n\tif (*dir)\n\t\tCom_sprintf(name, sizeof(name), \"%s/%s/autoexec.cfg\", fs_basedir->string, dir); \n\telse\n\t\tCom_sprintf(name, sizeof(name), \"%s/%s/autoexec.cfg\", fs_basedir->string, BASEDIRNAME); ",
+         "\tchar name [MAX_OSPATH];\n\tint length;\n\n\t/* MAX_QPATH is for names within PAKs, not Android's absolute cache paths.\n\t * Com_sprintf on overflow previously left this stack buffer uninitialized. */\n\tdir = Cvar_VariableString(\"gamedir\");\n\tlength = snprintf(name, sizeof(name), \"%s/%s/autoexec.cfg\", fs_basedir->string,\n\t                  *dir ? dir : BASEDIRNAME);\n\tif (length < 0 || (size_t)length >= sizeof(name))\n\t\treturn;"],
+    ],
+    "qcommon/common.c": [
+        ["\t\tchar\tname[MAX_QPATH];",
+         "\t\tchar\tname[MAX_OSPATH];"],
+        ["\telse\n\t{\n\t\tSV_Shutdown (va(\"Server fatal crashed: %s\\n\", msg), false);\n\t\tCL_Shutdown ();\n\t}",
+         "/* Fatal initialization errors can occur before client/server state exists.\n\t * Skip engine shutdown and let Sys_Error unwind to the libretro boundary. */"],
+    ],
 }
 
 def prepare_vitaquake2_software_frame(root):
