@@ -1,21 +1,22 @@
 package com.ambient.tv.ui.home
 
+import android.graphics.BlendMode
 import android.graphics.ComposeShader
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LinearGradientShader
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RadialGradientShader
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.SweepGradientShader
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import com.ambient.tv.data.local.HomeHeroStyle
 import kotlin.math.PI
 import kotlin.math.cos
@@ -77,14 +78,12 @@ internal fun Modifier.fancyHeroAmbient(
     val spread = radiusScale.coerceIn(0.72f, 1.32f)
     val cool = lerp(color, Color(0xFF79AFFF), 0.55f)
     val warm = lerp(color, Color(0xFFFFD394), 0.65f)
-    val light = Paint().apply {
-        isAntiAlias = true
-        asFrameworkPaint().isDither = true
-    }
+    // Framework paint: Compose's paint does not expose dithering.
+    val light = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     fun radial(radius: Float, vararg stops: Pair<Float, Color>, center: Offset = Offset.Zero): Shader =
         RadialGradientShader(center, radius.coerceAtLeast(1f), stops.map { it.second }, stops.map { it.first })
-    fun vertical(from: Float, to: Float, vararg colors: Color): Shader =
-        LinearGradientShader(Offset(0f, from), Offset(0f, to), colors.toList())
+    fun vertical(from: Float, to: Float, colors: List<Color>): Shader =
+        LinearGradientShader(Offset(0f, from), Offset(0f, to), colors)
     /** A sweep (angular) profile faded with distance by a radial mask: a soft cone of light from the origin. */
     fun cone(half: Float, feather: Float, colors: List<Color>, length: Float, vararg fade: Pair<Float, Float>): Shader {
         val (tints, stops) = homeAngularStops(half, feather, colors)
@@ -106,11 +105,13 @@ internal fun Modifier.fancyHeroAmbient(
         val weight = if (index == 3) 0.6f else 1f
         vertical(
             -height * 0.28f * spread, height * 0.42f * spread,
-            Color.Transparent,
-            tint.copy(alpha = 0.06f * strength * weight),
-            tint.copy(alpha = 0.20f * strength * weight),
-            tint.copy(alpha = 0.08f * strength * weight),
-            Color.Transparent,
+            listOf(
+                Color.Transparent,
+                tint.copy(alpha = 0.06f * strength * weight),
+                tint.copy(alpha = 0.20f * strength * weight),
+                tint.copy(alpha = 0.08f * strength * weight),
+                Color.Transparent,
+            ),
         )
     } else null
     val ribbon = if (style == HomeHeroStyle.AURORA) Path() else null
@@ -165,11 +166,13 @@ internal fun Modifier.fancyHeroAmbient(
         val weight = if (index == 0) 1f else 0.8f
         vertical(
             -tideHalf, tideHalf,
-            Color.Transparent,
-            tint.copy(alpha = 0.05f * strength * weight),
-            tint.copy(alpha = 0.15f * strength * weight),
-            lerp(tint, secondary, 0.35f).copy(alpha = 0.06f * strength * weight),
-            Color.Transparent,
+            listOf(
+                Color.Transparent,
+                tint.copy(alpha = 0.05f * strength * weight),
+                tint.copy(alpha = 0.15f * strength * weight),
+                lerp(tint, secondary, 0.35f).copy(alpha = 0.06f * strength * weight),
+                Color.Transparent,
+            ),
         )
     } else null
     val focusRadius = width * 0.46f * spread
@@ -228,10 +231,10 @@ internal fun Modifier.fancyHeroAmbient(
         0f to lerp(cool, color, 0.3f).copy(alpha = 0.12f * strength), 0.5f to cool.copy(alpha = 0.04f * strength), 1f to Color.Transparent,
     ) else null
     onDrawBehind {
-        val canvas = drawContext.canvas
-        fun paint(shader: Shader, alpha: Float = 1f, blend: BlendMode = BlendMode.SrcOver): Paint = light.apply {
+        val canvas = drawContext.canvas.nativeCanvas
+        fun paint(shader: Shader, alpha: Float = 1f, blend: BlendMode = BlendMode.SRC_OVER): Paint = light.apply {
             this.shader = shader
-            this.alpha = alpha.coerceIn(0f, 1f)
+            this.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
             blendMode = blend
         }
         clipRect {
@@ -266,7 +269,7 @@ internal fun Modifier.fancyHeroAmbient(
                             rotate(24f + index * 7f, Offset.Zero)
                             scale(beamWidth / beamLength, 1f, Offset.Zero)
                         }) {
-                            canvas.drawCircle(Offset.Zero, beamLength, paint(checkNotNull(beam), blend = BlendMode.Plus))
+                            canvas.drawCircle(0f, 0f, beamLength, paint(checkNotNull(beam), blend = BlendMode.PLUS))
                         }
                     }
                     // Fixed seeds keep particles stable across focus/metadata updates.
@@ -292,7 +295,7 @@ internal fun Modifier.fancyHeroAmbient(
                     )
                     val rayAngle = 205f + 3f * motionStrength * sin(a)
                     withTransform({ translate(at.x, at.y); rotate(rayAngle - 180f, Offset.Zero) }) {
-                        canvas.drawCircle(Offset.Zero, prismRayLength, paint(checkNotNull(prismRay), show, BlendMode.Plus))
+                        canvas.drawCircle(0f, 0f, prismRayLength, paint(checkNotNull(prismRay), show, BlendMode.PLUS))
                     }
                     val fanAngle = 14f + 9f * motionStrength * sin(a)
                     val breathe = 0.9f + 0.1f * sin(a * 2f)
@@ -302,12 +305,12 @@ internal fun Modifier.fancyHeroAmbient(
                         rotate(fanAngle - 180f, Offset.Zero)
                         scale(breathe * (0.55f + 0.45f * opening), breathe * (0.55f + 0.45f * opening), Offset.Zero)
                     }) {
-                        canvas.drawCircle(Offset.Zero, prismFanLength, paint(checkNotNull(prismFan), show, BlendMode.Plus))
+                        canvas.drawCircle(0f, 0f, prismFanLength, paint(checkNotNull(prismFan), show, BlendMode.PLUS))
                     }
                     // A soft glint where the ray splits, brightest while a new hero opens.
                     val glint = 0.6f + 0.4f * maxOf(homePrismBeamEnvelope(opening), 0.5f + 0.5f * sin(a * 3f))
                     withTransform({ translate(at.x, at.y) }) {
-                        canvas.drawCircle(Offset.Zero, prismGlintRadius, paint(checkNotNull(prismGlint), glint * show, BlendMode.Plus))
+                        canvas.drawCircle(0f, 0f, prismGlintRadius, paint(checkNotNull(prismGlint), glint * show, BlendMode.PLUS))
                     }
                 }
                 HomeHeroStyle.DUSK -> {
@@ -322,16 +325,16 @@ internal fun Modifier.fancyHeroAmbient(
                         height * (0.22f + 0.08f * motionStrength * cos(angle)),
                     )
                     withTransform({ translate(warmAt.x, warmAt.y) }) {
-                        canvas.drawCircle(Offset.Zero, duskRadius, paint(checkNotNull(duskWarm)))
+                        canvas.drawCircle(0f, 0f, duskRadius, paint(checkNotNull(duskWarm)))
                     }
                     withTransform({ translate(coolAt.x, coolAt.y) }) {
-                        canvas.drawCircle(Offset.Zero, duskRadius * 0.92f, paint(checkNotNull(duskCool)))
+                        canvas.drawCircle(0f, 0f, duskRadius * 0.92f, paint(checkNotNull(duskCool)))
                     }
                 }
                 HomeHeroStyle.EMBER -> {
                     val pulse = 0.85f + 0.15f * sin((t * 2f * PI).toFloat())
                     withTransform({ translate(width * 0.5f, height * 1.05f); scale(1f, 0.45f, Offset.Zero) }) {
-                        canvas.drawCircle(Offset.Zero, heatRadius, paint(checkNotNull(heat), pulse))
+                        canvas.drawCircle(0f, 0f, heatRadius, paint(checkNotNull(heat), pulse))
                     }
                     val dots = if (motionStrength < 0.5f) 8 else 12
                     repeat(dots) { index ->
@@ -349,7 +352,7 @@ internal fun Modifier.fancyHeroAmbient(
                             rotate(sway * 14f, Offset.Zero)
                             scale(radius / sparkRadius, radius * 2.3f / sparkRadius, Offset.Zero)
                         }) {
-                            canvas.drawCircle(Offset.Zero, sparkRadius, paint(checkNotNull(spark), life * twinkle, BlendMode.Plus))
+                            canvas.drawCircle(0f, 0f, sparkRadius, paint(checkNotNull(spark), life * twinkle, BlendMode.PLUS))
                         }
                     }
                 }
@@ -370,7 +373,7 @@ internal fun Modifier.fancyHeroAmbient(
                     val at = Offset(width * (0.80f - 0.10f * motionStrength * t), height * (0.18f + 0.06f * motionStrength * sin(angle)))
                     val pulse = 0.9f + 0.1f * sin(angle * 2f)
                     withTransform({ translate(at.x, at.y) }) {
-                        canvas.drawCircle(Offset.Zero, moonRadius * pulse, paint(checkNotNull(moonShader)))
+                        canvas.drawCircle(0f, 0f, moonRadius * pulse, paint(checkNotNull(moonShader)))
                     }
                 }
                 HomeHeroStyle.MIST -> repeat(3) { index ->
@@ -378,7 +381,7 @@ internal fun Modifier.fancyHeroAmbient(
                     val x = width * (0.2f + index * 0.32f + dir * (t - 0.5f) * 0.30f * motionStrength)
                     val y = height * (0.70f + index * 0.08f)
                     withTransform({ translate(x, y); scale(1f, mistHalf / mistRadius, Offset.Zero) }) {
-                        canvas.drawCircle(Offset.Zero, mistRadius, paint(checkNotNull(mist)[index]))
+                        canvas.drawCircle(0f, 0f, mistRadius, paint(checkNotNull(mist)[index]))
                     }
                 }
                 HomeHeroStyle.CANDLE -> {
@@ -386,7 +389,7 @@ internal fun Modifier.fancyHeroAmbient(
                     val a = (t * 2f * PI).toFloat()
                     val flicker = 0.82f + 0.08f * sin(a * 7f) + 0.06f * sin(a * 13f + 1.3f) + 0.04f * sin(a * 23f + 0.4f)
                     withTransform({ translate(width * 0.18f, height * 0.86f) }) {
-                        canvas.drawCircle(Offset.Zero, candleRadius * (0.96f + 0.04f * flicker), paint(checkNotNull(candleShader), flicker))
+                        canvas.drawCircle(0f, 0f, candleRadius * (0.96f + 0.04f * flicker), paint(checkNotNull(candleShader), flicker))
                     }
                 }
                 HomeHeroStyle.STARDUST -> {
@@ -408,7 +411,7 @@ internal fun Modifier.fancyHeroAmbient(
                     val source = Offset(width * 0.64f, -height * 0.12f)
                     val direction = 100f + 4f * motionStrength * sin(a)
                     withTransform({ translate(source.x, source.y); rotate(direction - 180f, Offset.Zero) }) {
-                        canvas.drawCircle(Offset.Zero, projectorLength, paint(checkNotNull(projector), level, BlendMode.Plus))
+                        canvas.drawCircle(0f, 0f, projectorLength, paint(checkNotNull(projector), level, BlendMode.PLUS))
                     }
                     // Dust drifts slowly through the cone and only shows inside it.
                     val motes = if (motionStrength < 0.5f) 6 else 12
@@ -433,15 +436,15 @@ internal fun Modifier.fancyHeroAmbient(
                     )
                     val scale = 0.82f + 0.28f * t
                     withTransform({ translate(at.x, at.y); scale(scale, scale, Offset.Zero) }) {
-                        canvas.drawCircle(Offset.Zero, breathRadius, paint(checkNotNull(breath), 0.55f + 0.45f * t))
-                        canvas.drawCircle(Offset.Zero, breathRadius * 0.8f, paint(checkNotNull(breathCool), (1f - t) * 0.7f))
+                        canvas.drawCircle(0f, 0f, breathRadius, paint(checkNotNull(breath), 0.55f + 0.45f * t))
+                        canvas.drawCircle(0f, 0f, breathRadius * 0.8f, paint(checkNotNull(breathCool), (1f - t) * 0.7f))
                     }
                 }
                 HomeHeroStyle.FOCUS -> {
                     val y = height * focusTravel().coerceIn(0.08f, 0.92f)
                     val x = width * (0.62f + sin((t * 2f) * PI).toFloat() * 0.12f * motionStrength)
                     withTransform({ translate(x, y) }) {
-                        canvas.drawCircle(Offset.Zero, focusRadius, paint(checkNotNull(focusShader)))
+                        canvas.drawCircle(0f, 0f, focusRadius, paint(checkNotNull(focusShader)))
                     }
                 }
             }
