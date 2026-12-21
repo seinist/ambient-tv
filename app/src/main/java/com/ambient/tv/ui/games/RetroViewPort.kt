@@ -30,7 +30,7 @@ internal data class RetroVariable(val key: String?, val value: String?, val desc
 internal data class RetroController(val id: Int, val description: String?)
 internal data class RetroRumble(val port: Int, val strengthWeak: Float, val strengthStrong: Float)
 internal enum class RetroRenderEvent { SurfaceCreated, FrameRendered, Other }
-internal data class RetroViewError(val code: Int, val loadLibrary: Boolean)
+internal data class RetroViewError(val code: Int, val loadLibrary: Boolean, val coreShutdown: Boolean = false)
 
 internal interface RetroFrontendPort : RetroCorePort {
     fun createView(context: Context, config: RetroViewConfig): RetroViewPort

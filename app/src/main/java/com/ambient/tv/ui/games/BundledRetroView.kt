@@ -108,7 +108,7 @@ internal class BundledRetroView(context: Context, config: RetroViewConfig) : Ret
         }
     }
     override fun getGLRetroErrors() = raw.getGLRetroErrors().map {
-        RetroViewError(it, it == GLRetroView.ERROR_LOAD_LIBRARY)
+        RetroViewError(it, it == GLRetroView.ERROR_LOAD_LIBRARY, it == GLRetroView.ERROR_CORE_SHUTDOWN)
     }
     override fun getRumbleEvents() = raw.getRumbleEvents().map {
         RetroRumble(it.port, it.strengthWeak, it.strengthStrong)
