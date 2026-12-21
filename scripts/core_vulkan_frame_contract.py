@@ -878,6 +878,200 @@ def prepare_mgba_software_frame(root):
     path.write_bytes(source.encode("utf-8"))
 
 
+def prepare_vitaquake3_lifecycle(root):
+    """Stop the engine at a guarded libretro entry point, never exit the host for Quit."""
+    frontend = root / "code/libretro/libretro.c"
+    common = root / "code/qcommon/common.c"
+    c, engine = frontend.read_text(), common.read_text()
+
+    def patch(old, new):
+        nonlocal c
+        c = replace(c, old, new, "vitaQuakeIII lifecycle")
+
+    patch('#include "libretro_core_options.h"', '#include <setjmp.h>\n#include "libretro_core_options.h"')
+    patch("static bool core_initialized = false;",
+          """static bool core_initialized = false;
+static bool ambient_stopped = true, ambient_engine_started = false;
+static bool ambient_session_open = false;
+/* Engine entry points run synchronously on the calling thread.  A nested
+ * callback must unwind into its enclosing core boundary, never a dead stack
+ * or another thread. */
+static __thread jmp_buf *ambient_abort;
+#define AMBIENT_VOID(call) do { \\
+    if (ambient_abort) { call; return; } \\
+    jmp_buf frame; ambient_abort = &frame; \\
+    if (setjmp(frame) == 0) { call; } \\
+    ambient_abort = NULL; \\
+} while (0)
+#define AMBIENT_BOOL(call) do { \\
+    if (ambient_abort) return (call); \\
+    jmp_buf frame; volatile bool result = false; ambient_abort = &frame; \\
+    if (setjmp(frame) == 0) result = (call); \\
+    ambient_abort = NULL; return result; \\
+} while (0)""")
+    patch("""    CON_Shutdown();
+
+    NET_Shutdown();
+
+    Sys_PlatformExit();
+
+    exit(exitCode);""", """    /* The frontend owns teardown, including on an ordinary console/menu Quit.
+     * Do not shut down VMs/GL/audio recursively while their call stack is live. */
+    if (!ambient_stopped) {
+        ambient_stopped = true;
+        if (environ_cb)
+            environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
+    }
+    if (ambient_abort)
+        longjmp(*ambient_abort, 1);
+    /* Invariant violation, not a game-exit path: an unguarded engine call
+     * cannot safely resume from a noreturn Sys_Error. */
+    abort();""")
+    patch("            Sys_Exit(0);\n        }", "            return;\n        }")
+    # Guard the externally callable engine methods and asynchronous keyboard
+    # delivery. A callback nested inside another guarded call shares its guard.
+    def wrap(signature, implementation, invocation, result, prefix="", guard=""):
+        args = signature[signature.index("("):]
+        private = f"static {result} {implementation}{args}"
+        call = "AMBIENT_BOOL" if result == "bool" else "AMBIENT_VOID"
+        patch(signature + prefix + "\n{",
+              private + ";\n" + signature + "\n{\n" + guard +
+              f"    {call}({implementation}({invocation}));\n}}\n\n" + private + "\n{")
+    wrap("static void keyboard_cb(bool down, unsigned keycode, uint32_t character, uint16_t mod)",
+         "ambient_keyboard", "down, keycode, character, mod", "void",
+         guard="    if (ambient_stopped || !core_initialized) return;\n")
+    # The GL1 and GL2 implementations have different whitespace; each has the
+    # same callback ABI. A failed video restart is handled at the safe boundary.
+    for original in ("static void context_reset() {", "static void context_reset() { "):
+        patch(original + "\n\tif (!context_needs_reinit)",
+              """static void ambient_context_reset(void);
+static void context_reset(void) {
+    if (ambient_stopped) return;
+    AMBIENT_VOID(ambient_context_reset());
+}
+static void ambient_context_reset(void) {
+\tif (!context_needs_reinit)""")
+    wrap("void retro_set_controller_port_device(unsigned port, unsigned device)",
+         "ambient_controller", "port, device", "void")
+    wrap("bool retro_serialize(void *data_, size_t size)",
+         "ambient_serialize", "data_, size", "bool",
+         guard="    if (ambient_stopped) return false;\n")
+    wrap("bool retro_unserialize(const void *data_, size_t size)",
+         "ambient_unserialize", "data_, size", "bool",
+         guard="    if (ambient_stopped) return false;\n")
+    patch("bool retro_load_game(const struct retro_game_info *info)\n{", """static bool ambient_load_game(const struct retro_game_info *info);
+bool retro_load_game(const struct retro_game_info *info)
+{
+    if (!info || !info->path || !*info->path || strlen(info->path) >= 256 ||
+        ambient_session_open || ambient_abort) return false;
+    ambient_session_open = true;
+    ambient_stopped = false;
+    jmp_buf frame;
+    volatile bool loaded = false;
+    ambient_abort = &frame;
+    if (setjmp(frame) == 0) loaded = ambient_load_game(info);
+    ambient_abort = NULL;
+    if (!loaded) core_teardown();
+    return loaded;
+}
+static bool ambient_load_game(const struct retro_game_info *info)
+{""")
+    patch("void retro_run(void)\n{", """static void ambient_run_game(void);
+void retro_run(void)
+{
+    if (ambient_stopped) return;
+    AMBIENT_VOID(ambient_run_game());
+}
+static void ambient_run_game(void)
+{""")
+    patch("\t\t// Starting input\n\t\tIN_Init(NULL);",
+          "\t\tambient_engine_started = true;\n\t\t// Starting input\n\t\tIN_Init(NULL);")
+    patch("\tBASEGAME = (char*)malloc(256);\n", """\tBASEGAME = (char*)malloc(256);
+    if (!BASEGAME) return false;
+    is_missionpack = is_urt = is_standalone = is_oa = is_rally = false;
+""")
+    patch("path_lower[i] = tolower(path_lower[i]);", "path_lower[i] = tolower((unsigned char)path_lower[i]);")
+    # The original quit path also tears down, so do not run it before the
+    # frontend has returned from retro_run. For startup failures only close
+    # initialized filesystem/network state, not the uninitialized client/VMs.
+    patch("""static void core_teardown(void)
+{
+   if (core_initialized)
+   {
+      /* Tear the engine down the same way the 'quit' command would. */
+      VM_Forced_Unload_Start();
+      SV_Shutdown("Server quit");
+      CL_Shutdown("Client quit", qtrue, qtrue);
+      VM_Forced_Unload_Done();
+      Com_Shutdown();
+      FS_Shutdown(qtrue);
+      core_initialized = false;
+   }
+
+
+   if (BASEGAME) { free(BASEGAME); BASEGAME = NULL; }""", """static void ambient_engine_teardown(void)
+{
+   if (core_initialized)
+   {
+      core_initialized = false;
+      VM_Forced_Unload_Start();
+      SV_Shutdown("Server quit");
+      CL_Shutdown("Client quit", qtrue, qtrue);
+      VM_Forced_Unload_Done();
+   }
+   Com_Shutdown();
+   FS_Shutdown(qtrue);
+   CON_Shutdown();
+   NET_Shutdown();
+   Sys_PlatformExit();
+}
+
+static void core_teardown(void)
+{
+   ambient_stopped = true;
+   ambient_session_open = false;
+   if (ambient_engine_started) {
+      ambient_engine_started = false;
+      /* Guard the teardown too: a secondary fatal error may not unwind past
+       * the frontend's destroy call or request another shutdown. */
+      jmp_buf frame;
+      jmp_buf *previous = ambient_abort;
+      ambient_abort = &frame;
+      if (setjmp(frame) == 0)
+         ambient_engine_teardown();
+      ambient_abort = previous;
+   }
+   core_initialized = false;
+   if (BASEGAME) { free(BASEGAME); BASEGAME = NULL; }""")
+    # Guard against duplicate cleanup: normal and fatal exit both converge on
+    # retro_unload_game, after engine/graphics ownership returns to the host.
+    engine = replace(engine, """\t} else {
+\t\tVM_Forced_Unload_Start();
+\t\tCL_Shutdown(va("Client fatal crashed: %s", com_errorMessage), qtrue, qtrue);
+\t\tSV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
+\t\tVM_Forced_Unload_Done();
+\t}
+
+\tCom_Shutdown ();
+
+\tSys_Error ("%s", com_errorMessage);""", """\t} else {
+\t\t/* A libretro frontend owns teardown, including failures during init. */
+\t\tSys_Error ("%s", com_errorMessage);
+\t}""", "vitaQuakeIII fatal error")
+    start = engine.index("void Com_Quit_f( void ) {")
+    end = engine.index("\n}\n", start) + len("\n}")
+    old = engine[start:end]
+    require(old, ["Sys_Quit ();", "FS_Shutdown(qtrue);"], "vitaQuakeIII Quit")
+    engine = replace(engine, old, """void Com_Quit_f( void ) {
+\t/* Unwind first; VM, server and renderer shutdown is owned by unload. */
+\tSys_Quit ();
+}""", "vitaQuakeIII Quit")
+    # Clear the recursive-error guard when closing a failed session.
+    engine = replace(engine, "void Com_Shutdown (void) {", "void Com_Shutdown (void) {\n\tcom_errorEntered = qfalse;", "vitaQuakeIII common teardown")
+    frontend.write_text(c)
+    common.write_text(engine)
+
+
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
     "prosystem": {"core/libretro.c"},
@@ -890,6 +1084,7 @@ CORE_SOURCES = {
     "vitaquake2_zaero": set(VITAQUAKE2_FRAME_PATCHES),
     "pokemini": {"libretro/libretro.c"},
     "tyrquake": {"common/libretro.c"},
+    "vitaquake3": {"code/libretro/libretro.c", "code/qcommon/common.c"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
@@ -915,6 +1110,8 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_vitaquake2_software_frame(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
+    elif core == "vitaquake3":
+        prepare_vitaquake3_lifecycle(root)
     elif core == "noods":
         prepare_noods_software_frame(root)
     elif core == "melondsds":
