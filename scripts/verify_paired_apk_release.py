@@ -8,6 +8,7 @@ import zipfile
 import generate_update_manifest as updates
 import check_modular_preview_apk as preview
 import package_system_modules as packages
+import system_module_version as module_version
 
 
 def verify_native_graph(full, modular, abi):
@@ -104,6 +105,8 @@ def verify(full, modular, aapt2, apksigner):
         manifests.append(result)
     if len(identities) != 1:
         raise ValueError("Full and Modular APK package/version/SDK/signing identities differ")
+
+    module_version.apk_stamp([path for mapping in by_variant.values() for path in mapping.values()])
 
     # Native packages derived from Full may depend on exact host-owned bytes.
     # Require the Modular base to provide identical shared dependencies.

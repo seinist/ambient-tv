@@ -18,6 +18,7 @@ class PairedReleaseTest(unittest.TestCase):
             for abi in paired.updates.ABIS:
                 with zipfile.ZipFile(directory / f"{directory.name}-{abi}.apk", "w") as archive:
                     archive.writestr(f"lib/{abi}/libc++_shared.so", b"same")
+                    archive.writestr(paired.module_version.ASSET, "8001800000000000\n")
             (directory / ("update.json" if directory == self.full else "update-modular.json")).write_text("{}")
         self.addCleanup(patch.stopall)
         patch.object(paired.updates, "generate", return_value={}).start()
@@ -30,6 +31,14 @@ class PairedReleaseTest(unittest.TestCase):
 
     def test_matching_pair(self):
         with patch.object(paired.updates, "inspect_apk", side_effect=self.inspect):
+            paired.verify(self.full, self.modular, "aapt2", "apksigner")
+
+    def test_mixed_build_stamps_rejected(self):
+        path = self.modular / "modular-x86.apk"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("lib/x86/libc++_shared.so", b"same")
+            archive.writestr(paired.module_version.ASSET, "8001800000000001\n")
+        with patch.object(paired.updates, "inspect_apk", side_effect=self.inspect), self.assertRaisesRegex(ValueError, "share one module build identity"):
             paired.verify(self.full, self.modular, "aapt2", "apksigner")
 
     def test_signing_identity_mismatch(self):
@@ -45,6 +54,7 @@ class PairedReleaseTest(unittest.TestCase):
         path = self.modular / "modular-x86.apk"
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("lib/x86/libc++_shared.so", b"changed")
+            archive.writestr(paired.module_version.ASSET, "8001800000000000\n")
         with patch.object(paired.updates, "inspect_apk", side_effect=self.inspect), self.assertRaises(ValueError):
             paired.verify(self.full, self.modular, "aapt2", "apksigner")
 

@@ -11,6 +11,8 @@ on:
       - 'scripts/shadertoy_preset_bench.py'
       - 'scripts/test_check_shadertoy_presets.py'
       - 'app/src/main/java/com/ambient/tv/ui/common/shadertoy/ShadertoyProgram.kt'
+      - 'scripts/system_module_version.py'
+      - 'scripts/test_system_module_version.py'
       - 'scripts/build_local_modules.py'
       - 'scripts/test_build_local_modules.py'
       - 'scripts/prepare_native_module_release.py'
@@ -101,6 +103,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p test_package_system_modules.py
           python3 -m unittest discover -s scripts -p test_check_shadertoy_presets.py
+          python3 -m unittest discover -s scripts -p test_system_module_version.py
           python3 -m unittest discover -s scripts -p test_build_local_modules.py
           python3 -m unittest discover -s scripts -p test_prepare_native_module_release.py
           python3 -m unittest discover -s scripts -p test_module_bundle.py
@@ -125,15 +128,16 @@ jobs:
       - name: Build reproducible module package
         run: |
           set -euo pipefail
-          tag="modules-shaders-v${GITHUB_RUN_ID}"
-          python3 scripts/package_system_modules.py --module shaders --tag "$tag" --version "$GITHUB_RUN_ID" --output module-release
-          python3 scripts/package_system_modules.py --module shaders --tag "$tag" --version "$GITHUB_RUN_ID" --output module-repeat
+          version="$(python3 scripts/system_module_version.py)"
+          tag="modules-shaders-v${version}"
+          python3 scripts/package_system_modules.py --module shaders --tag "$tag" --version "$version" --output module-release
+          python3 scripts/package_system_modules.py --module shaders --tag "$tag" --version "$version" --output module-repeat
           diff -r module-release module-repeat
           python3 -m zipfile -t module-release/shaders--any--baseline.zip
           # The Shadertoy visualizer presets: an asset-only module of their own.
-          tag="modules-shadertoy-v${GITHUB_RUN_ID}"
-          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$GITHUB_RUN_ID" --output shadertoy-release
-          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$GITHUB_RUN_ID" --output shadertoy-repeat
+          tag="modules-shadertoy-v${version}"
+          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$version" --output shadertoy-release
+          python3 scripts/package_system_modules.py --module shadertoy --tag "$tag" --version "$version" --output shadertoy-repeat
           diff -r shadertoy-release shadertoy-repeat
           python3 -m zipfile -t shadertoy-release/shadertoy--any--baseline.zip
       - uses: actions/upload-artifact@v4
@@ -180,14 +184,16 @@ jobs:
           changed=()
           for pair in shaders:module-release shadertoy:shadertoy-release; do
             module="${pair%%:*}" dir="${pair#*:}"
-            python3 - "modules-$module-v${GITHUB_RUN_ID}" "$module" "$dir" <<'PY'
+            python3 - "$module" "$dir" <<'PY'
           import hashlib, json, pathlib, sys
-          tag, module, folder = sys.argv[1:]
+          sys.path.insert(0, "scripts")
+          from system_module_version import stamped
+          module, folder = sys.argv[1:]
           root = pathlib.Path(folder)
           manifest = json.loads((root / "manifest.json").read_text())
-          assert manifest["tag"] == tag
           assert len(manifest["modules"]) == 1
           entry = manifest["modules"][0]
+          assert stamped(entry["version"]) and manifest["tag"] == f"modules-{module}-v{entry['version']}"
           assert entry["module"] == module and entry["asset"] == f"{module}--any--baseline.zip"
           blob = (root / entry["asset"]).read_bytes()
           assert len(blob) == entry["size"] and hashlib.sha256(blob).hexdigest() == entry["sha256"]

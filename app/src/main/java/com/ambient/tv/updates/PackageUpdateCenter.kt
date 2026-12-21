@@ -10,6 +10,8 @@ import com.ambient.tv.games.GamePackageUpdates
 import com.ambient.tv.games.GameShaderPackChannel
 import com.ambient.tv.modules.SystemModule
 import com.ambient.tv.modules.SystemModuleHost
+import com.ambient.tv.modules.SystemModuleUpdateOffer
+import com.ambient.tv.modules.SystemModuleVersion
 import com.ambient.tv.notifications.AppNotice
 import com.ambient.tv.notifications.AppNotifications
 import com.ambient.tv.notifications.NoticeKind
@@ -28,6 +30,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 
 /** Everything the app can update after installing it once. */
 enum class PackageUpdateKind { APP, MODULE, CORES, SHADERS, LANGUAGE }
@@ -41,6 +46,8 @@ data class PackageUpdate(
     val to: String? = null,
     /** Cores: how many loaded cores have a newer build. */
     val count: Int = 1,
+    /** Exact cached module offer, preventing old UI actions from applying a different selection. */
+    internal val moduleIdentity: String? = null,
 ) {
     val key: String get() = kind.name + ":" + id
 }
@@ -94,8 +101,9 @@ class PackageUpdateCenter @Inject constructor(
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private val prefs get() = preferences(context)
     private val mutex = Mutex()
-    /** Module findings of the last network check, kept across restarts (id → version). */
-    @Volatile private var modules: Map<String, Long> = readModules()
+    private val moduleCacheLock = Any()
+    /** Exact signed candidate and installed selection, scoped to this APK installation. */
+    @Volatile private var modules: Map<String, SystemModuleUpdateOffer> = readModules()
 
     val state: StateFlow<PackageUpdatesState> get() = PackageUpdateStatus.state
 
@@ -129,12 +137,16 @@ class PackageUpdateCenter @Inject constructor(
                     if (automatic) gamePackages.checkWhenIdle() else gamePackages.check(force = true)
                 }
                 val now = System.currentTimeMillis()
-                if (force || now - prefs.getLong(KEY_MODULES_CHECKED, 0L) !in 0L until INTERVAL_MS) {
+                if (force || prefs.getString(KEY_MODULES_HOST, null) != SystemModuleHost.installationIdentity ||
+                    now - prefs.getLong(KEY_MODULES_CHECKED, 0L) !in 0L until INTERVAL_MS) {
                     attempt("system libraries") {
                         val found = withContext(Dispatchers.IO) { SystemModuleHost.availableUpdates() }
-                        modules = found.entries.associate { (module, build) -> module.id to build.version }
-                        prefs.edit().putLong(KEY_MODULES_CHECKED, now)
-                            .putString(KEY_MODULES, modules.entries.joinToString("|") { "${it.key}=${it.value}" }).apply()
+                        synchronized(moduleCacheLock) {
+                            modules = found.entries.associate { (module, offer) -> module.id to offer }
+                            prefs.edit().putLong(KEY_MODULES_CHECKED, now)
+                                .putString(KEY_MODULES_HOST, SystemModuleHost.installationIdentity)
+                                .putString(KEY_MODULES, Json.encodeToString(modules)).apply()
+                        }
                     }
                 }
                 if (!automatic && appUpdater.installedVariant != null) appUpdater.check()
@@ -156,14 +168,13 @@ class PackageUpdateCenter @Inject constructor(
                 if (offer != null && app.skipped != offer.manifest.versionCode)
                     add(PackageUpdate(PackageUpdateKind.APP, "app", com.ambient.tv.BuildConfig.VERSION_NAME, offer.displayVersion))
             }
-            modules.forEach { (id, version) ->
+            modules.forEach { (id, offer) ->
                 val module = SystemModule.fromId(id) ?: return@forEach
-                if (module !in SystemModuleHost.supported) return@forEach
-                // The check already decided (newer, or the installed build no longer fits the app);
-                // a version installed meanwhile by hand drops the entry.
-                val installed = com.ambient.tv.modules.SystemModuleAvailability.state(module).installedVersion
-                if (installed == null || version > installed || com.ambient.tv.modules.SystemModuleAvailability.state(module).incompatibleSelection)
-                    add(PackageUpdate(PackageUpdateKind.MODULE, id, installed?.toString(), version.toString()))
+                if (SystemModuleHost.isCurrentOffer(module, offer))
+                    add(PackageUpdate(PackageUpdateKind.MODULE, id,
+                        SystemModuleVersion.display(offer.selection.build.version),
+                        SystemModuleVersion.display(offer.candidate.version),
+                        moduleIdentity = offer.identity()))
             }
             gamePackages.state.value.let { games ->
                 if (games.cores > 0) add(PackageUpdate(PackageUpdateKind.CORES, "cores", count = games.cores))
@@ -198,13 +209,23 @@ class PackageUpdateCenter @Inject constructor(
                     if (appUpdater.state.value.ready) appUpdater.install() else { appUpdater.download(); true }
                 }
                 PackageUpdateKind.MODULE -> {
-                    val module = SystemModule.fromId(update.id) ?: return false
-                    val result = withContext(Dispatchers.IO) { SystemModuleHost.installLatest(module) }
-                    if (result != null) {
-                        modules = modules - update.id
-                        prefs.edit().putString(KEY_MODULES, modules.entries.joinToString("|") { "${it.key}=${it.value}" }).apply()
+                    val module = SystemModule.fromId(update.id)
+                    val offer = modules[update.id]
+                    if (module == null || offer == null || update.moduleIdentity != offer.identity()) false
+                    else {
+                        val result = withContext(Dispatchers.IO) { SystemModuleHost.installUpdate(module, offer) }
+                        // Null means the exact offer is no longer installable, not
+                        // permission to substitute a different release. Force the next check.
+                        synchronized(moduleCacheLock) {
+                            if (modules[update.id] == offer) {
+                                modules = modules - update.id
+                                val edit = prefs.edit().putString(KEY_MODULES, Json.encodeToString(modules))
+                                if (result == null) edit.remove(KEY_MODULES_CHECKED)
+                                edit.apply()
+                            }
+                        }
+                        result != null
                     }
-                    result != null
                 }
                 PackageUpdateKind.CORES -> {
                     val summary = cores.updateInstalled(onCore = { _, _, _ -> }, onProgress = { _, _ -> })
@@ -262,18 +283,16 @@ class PackageUpdateCenter @Inject constructor(
         null
     }
 
-    private fun readModules(): Map<String, Long> =
-        prefs.getString(KEY_MODULES, "").orEmpty().split('|').mapNotNull { entry ->
-            val id = entry.substringBefore('=', "")
-            val version = entry.substringAfter('=', "").toLongOrNull()
-            if (id.isEmpty() || version == null) null else id to version
-        }.toMap()
+    private fun readModules(): Map<String, SystemModuleUpdateOffer> = runCatching {
+        Json.decodeFromString<Map<String, SystemModuleUpdateOffer>>(prefs.getString(KEY_MODULES, "{}").orEmpty())
+    }.getOrDefault(emptyMap())
 
     companion object {
         private const val INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val KEY_AUTOMATIC = "automatic"
-        private const val KEY_MODULES = "modules"
-        private const val KEY_MODULES_CHECKED = "modules_checked_at"
+        private const val KEY_MODULES = "module_offers_v2"
+        private const val KEY_MODULES_HOST = "module_offers_host_v2"
+        private const val KEY_MODULES_CHECKED = "module_offers_checked_v2"
         private const val KEY_ANNOUNCED = "announced"
         private val GAME_KINDS = setOf(PackageUpdateKind.CORES, PackageUpdateKind.SHADERS)
 

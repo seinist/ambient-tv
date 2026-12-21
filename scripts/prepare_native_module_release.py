@@ -14,6 +14,7 @@ import zipfile
 
 import generate_update_manifest as updates
 import package_system_modules as packages
+import system_module_version as module_version
 
 MODULES = ("monogram", "smarttube", "spotify", "mpv", "vlc", "libretrodroid", "projectm", "svp", "shaders", "moonlight")
 ROOT = packages.ROOT
@@ -27,10 +28,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def identity(module, run_id, sha):
+def identity(module, run_id, sha, version=None):
     if module not in MODULES or not re.fullmatch(r"[1-9][0-9]{0,17}", run_id) or not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Invalid candidate identity")
-    return f"modules-{module}-v{run_id}", int(run_id)
+    version = int(run_id) if version is None else version
+    if type(version) is not int or (version != int(run_id) and not module_version.stamped(version)):
+        raise ValueError("Invalid signed module build version")
+    return f"modules-{module}-v{version}", version
 
 
 def validate_elf(data, abi):
@@ -148,17 +152,19 @@ def verify_notices(data, source, expected_notices):
 
 
 def verify(root, module, run_id, sha):
-    tag, version = identity(module, run_id, sha)
     manifest_path = root / "manifest.json"
     if manifest_path.stat().st_size > 512 * 1024:
         raise ValueError("Oversized catalog")
     manifest = json.loads(manifest_path.read_text())
+    provenance = json.loads((root / "provenance.json").read_text())
+    if "moduleBuildVersion" in provenance and not module_version.stamped(provenance["moduleBuildVersion"]):
+        raise ValueError("Invalid candidate build stamp")
+    tag, version = identity(module, run_id, sha, provenance.get("moduleBuildVersion"))
     if manifest.get("schema") != 1 or manifest.get("tag") != tag:
         raise ValueError("Incorrect manifest identity")
     entries = manifest["modules"]
     if len(entries) != 4 or {x["abi"] for x in entries} != set(packages.ABIS):
         raise ValueError("Native candidate requires all four ABIs")
-    provenance = json.loads((root / "provenance.json").read_text())
     if provenance.get("commit") != sha or provenance.get("runId") != run_id or provenance.get("module") != module:
         raise ValueError("Candidate provenance mismatch")
     apks = provenance["apks"]
@@ -223,8 +229,8 @@ def verify(root, module, run_id, sha):
 
 
 def build(args):
-    tag, version = identity(args.module, args.run_id, args.sha)
     paths = sorted(args.dist.glob("*.apk"))
+    tag, version = identity(args.module, args.run_id, args.sha, module_version.apk_stamp(paths))
     actual = updates.generate(paths, args.aapt2, args.apksigner, packages.ABIS)
     if actual != json.loads((args.dist / "update.json").read_text()):
         raise ValueError("Full APK manifest does not match signed APKs")
@@ -260,7 +266,7 @@ def build(args):
             command += ["--libretrodroid-dex-dir", str(ROOT / "app/build/outputs/system-modules/libretrodroid-dex")]
         subprocess.run(command, cwd=ROOT, check=True)
     shutil.copyfile(args.source, args.output / args.source.name)
-    (args.output / "provenance.json").write_text(json.dumps({"commit": args.sha, "runId": args.run_id,
+    (args.output / "provenance.json").write_text(json.dumps({"commit": args.sha, "runId": args.run_id, "moduleBuildVersion": version,
         "module": args.module, "apks": actual["apks"], "versionCode": actual["versionCode"], "source": source}, sort_keys=True) + "\n")
     verify(args.output, args.module, args.run_id, args.sha)
 

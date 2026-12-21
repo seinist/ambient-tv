@@ -1470,7 +1470,7 @@ build_modular_local() {
         [[ "$apk" != *-unsigned-* ]] || fail "Full APKs are unsigned; module bundles would not match them."
     done
 
-    # 2) Module bundles: one per module and ABI (like the per-module GitHub releases), version = build time (never blocks a GitHub update).
+    # 2) Module bundles: use the same signed build stamp as the Full APKs, not the packaging time.
     local label
     label="$(basename "${full_apks[0]}" .apk)"
     label="${label#ambient-tv-full-}"
@@ -1491,7 +1491,7 @@ build_modular_local() {
     log "Packaging module bundles (${full_abis[*]}) signed with $(basename "$keystore")"
     AMBIENT_TV_KEYSTORE_PASSWORD="$store_password" AMBIENT_TV_KEY_PASSWORD="$key_password" \
         python3 "$ROOT_DIR/scripts/build_local_modules.py" "${bundle_args[@]}" --abis "${full_abis[*]}" \
-        --output "$MODULE_BUNDLE_DIR" --version "$(date +%s)" --label "$label" \
+        --output "$MODULE_BUNDLE_DIR" --version "$AMBIENT_TV_MODULE_BUILD_VERSION" --label "$label" \
         --keystore "$keystore" --alias "$alias" || fail "Module bundles could not be built."
 
     # 3) Modular: the same app without the packaged engines.
@@ -2108,6 +2108,17 @@ case "$MODE" in
 esac
 
 require_project
+
+# One chronology shared by all APKs and their extracted modules. A release
+# workflow can reserve it before invoking the Full and Modular builds.
+case "$MODE" in
+    debug|release|release-full|release-arm|release-modular|release-modular-preview|modular-local|full-release|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+        if [[ -z "${AMBIENT_TV_MODULE_BUILD_VERSION:-}" ]]; then
+            AMBIENT_TV_MODULE_BUILD_VERSION="$(python3 "$ROOT_DIR/scripts/system_module_version.py")" || fail "Cannot reserve module build version."
+        fi
+        export AMBIENT_TV_MODULE_BUILD_VERSION
+        ;;
+esac
 
 case "$MODE" in
     youtube-engine|smarttube)

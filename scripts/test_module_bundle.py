@@ -13,7 +13,8 @@ SHA = "c" * 40
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 
 
-def candidate(root, module, run, legacy=False):
+def candidate(root, module, run, legacy=False, version=None):
+    version = run if version is None else version
     root.mkdir(parents=True)
     rows = []
     for abi in (("any",) if legacy else ABIS):
@@ -27,12 +28,12 @@ def candidate(root, module, run, legacy=False):
                 archive.writestr(f"assets/{root_dir}/presets.json", b"{}")
             data = buffer.getvalue()
         (root / asset).write_bytes(data)
-        rows.append({"module": module, "abi": abi, "profile": "baseline", "version": run, "hostApi": 1, "minSdk": 29,
+        rows.append({"module": module, "abi": abi, "profile": "baseline", "version": version, "hostApi": 1, "minSdk": 29,
                      "asset": asset, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
     if not legacy:
-        (root / "provenance.json").write_text(json.dumps({"module": module, "runId": str(run)}))
+        (root / "provenance.json").write_text(json.dumps({"module": module, "runId": str(run), **({"moduleBuildVersion": version} if version != run else {})}))
         (root / "corresponding-source.tar.gz").write_bytes(b"source " + module.encode())
-    (root / "manifest.json").write_text(json.dumps({"schema": 1, "tag": f"modules-{module}-v{run}", "modules": rows}))
+    (root / "manifest.json").write_text(json.dumps({"schema": 1, "tag": f"modules-{module}-v{version}", "modules": rows}))
     return root
 
 
@@ -48,7 +49,8 @@ class ModuleBundleTest(unittest.TestCase):
     def fake_verify(self, root, module, run_id, sha):
         names = {p.name for p in root.iterdir()}
         manifest = json.loads((root / "manifest.json").read_text())
-        self.assertEqual(f"modules-{module}-v{run_id}", manifest["tag"])
+        provenance = json.loads((root / "provenance.json").read_text())
+        self.assertEqual(f"modules-{module}-v{provenance.get('moduleBuildVersion', run_id)}", manifest["tag"])
         self.assertEqual({"manifest.json", "provenance.json", "corresponding-source.tar.gz",
                           *(f"{module}--{abi}--baseline.zip" for abi in ABIS)}, names)
         self.assertEqual(b"source " + module.encode(), (root / "corresponding-source.tar.gz").read_bytes())
@@ -79,6 +81,16 @@ class ModuleBundleTest(unittest.TestCase):
         notes = bundle.notes(out, ["700", "800"])
         self.assertIn("- mpv (version 700)", notes)
         self.assertIn("Full APK build run: 700, 800.", notes)
+
+    def test_stamp_is_separate_from_workflow_run(self):
+        tag = bundle.bundle_tag("901", datetime.date(2026, 12, 16))
+        out = self.root / "stamped"
+        stamp = 8001800000000000
+        bundle.build(out, tag, [candidate(self.root / "mpv", "mpv", 700, version=stamp)])
+        manifest = json.loads((out / "manifest.json").read_text())
+        self.assertEqual({stamp}, {row["version"] for row in manifest["modules"]})
+        bundle.verify(out, SHA, tag, verify_module=self.fake_verify)
+        self.assertEqual([("mpv", "700", SHA)], self.checked)
 
     def test_changed_extra_or_missing_files_fail(self):
         out, tag = self.make()

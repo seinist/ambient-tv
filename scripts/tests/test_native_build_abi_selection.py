@@ -86,7 +86,7 @@ readelf() { :; }
 prop_value() { case "$1" in storeFile) echo release.jks;; keyAlias) echo key;; storePassword) echo sp;; keyPassword) echo kp;; esac; }
 build_release() {
     mkdir -p "$DIST_DIR"
-    echo "release:$1:$MODULE_PACKAGING:${MONOGRAM_NATIVE-unset}:${DIST_DIR#$ROOT_DIR/}"
+    echo "release:$1:$MODULE_PACKAGING:${MONOGRAM_NATIVE-unset}:${DIST_DIR#$ROOT_DIR/}:$AMBIENT_TV_MODULE_BUILD_VERSION"
     [[ "$MODULE_PACKAGING" == full ]] && export MONOGRAM_NATIVE=1
     UPDATE_APKS=("$DIST_DIR/${APK_NAME_PREFIX:-ambient-tv}-arm64-1.2.3+local.apk" "$DIST_DIR/${APK_NAME_PREFIX:-ambient-tv}-armv7-1.2.3+local.apk")
     echo "name:${APK_NAME_PREFIX:-unset}"
@@ -98,9 +98,9 @@ python3() { echo "bundle:$* pw=$AMBIENT_TV_KEYSTORE_PASSWORD/$AMBIENT_TV_KEY_PAS
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
                 ["bash", "-c", stub + "\n" + local + "\nbuild_modular_local arm\necho done:$MODULE_PACKAGING\n", "test", directory],
-                check=True, capture_output=True, text=True, env=dict(os.environ, MODULE_PACKAGING="outer"),
+                check=True, capture_output=True, text=True, env=dict(os.environ, MODULE_PACKAGING="outer", AMBIENT_TV_MODULE_BUILD_VERSION="8001800000000000"),
             ).stdout.splitlines()
-        self.assertEqual(result[0], "release:arm-only:full:unset:dist/modular-local/full")
+        self.assertEqual(result[0], "release:arm-only:full:unset:dist/modular-local/full:8001800000000000")
         self.assertEqual(result.pop(1), "name:ambient-tv-full")
         self.assertEqual(result[1], "gradle::app:exportMonogramAdapterDex -PAPK_ABI=arm-only -PMONOGRAM_NATIVE=1")
         bundle = result[2]
@@ -108,10 +108,11 @@ python3() { echo "bundle:$* pw=$AMBIENT_TV_KEYSTORE_PASSWORD/$AMBIENT_TV_KEY_PAS
         self.assertIn("--abis arm64-v8a armeabi-v7a", bundle)
         self.assertIn("--monogram-dex-dir " + directory + "/app/build/outputs/system-modules/monogram-dex", bundle)
         self.assertIn("--label 1.2.3_local", bundle)
+        self.assertIn("--version 8001800000000000", bundle)
         self.assertIn("--keystore " + directory + "/release.jks --alias key", bundle)
         self.assertIn("--output " + directory + "/dist/modular-local/modules", bundle)
         self.assertTrue(bundle.endswith("pw=sp/kp"))
-        self.assertEqual(result[3], "release:arm-only:modular-preview:0:dist/modular-local/modular")
+        self.assertEqual(result[3], "release:arm-only:modular-preview:0:dist/modular-local/modular:8001800000000000")
         self.assertEqual(result[4], "name:ambient-tv-modular")
         # Stages run in subshells: the caller's packaging and DIST_DIR stay untouched.
         self.assertEqual(result[-1], "done:outer")

@@ -29,13 +29,16 @@ internal class SystemModuleStore(
     private val processAbi: String,
     private val hostApi: Int,
     private val sdk: Int,
+    private val hostIdentity: String? = null,
 ) {
     /** Channel-only store, as before local catalogs existed. */
     constructor(root: File, publicKey: String, processAbi: String, hostApi: Int, sdk: Int) :
         this(root, SystemModuleTrust(publicKey), processAbi, hostApi, sdk)
 
     @Serializable
-    private data class Pointer(val id: String, val tag: String, val build: SystemModuleBuild)
+    private data class Pointer(val id: String, val tag: String, val build: SystemModuleBuild) {
+        fun selection() = SystemModuleSelection(id, tag, build)
+    }
     @Serializable
     private data class State(
         val current: Pointer? = null,
@@ -112,6 +115,8 @@ internal class SystemModuleStore(
         validateCandidate: (Package) -> Unit = {},
         compatible: (SystemModuleBuild) -> Boolean = { true },
         beforePublish: () -> Unit = {},
+        update: SystemModuleUpdateOffer? = null,
+        bundledVersion: Long? = null,
         openArchive: (SystemModuleBuild) -> InputStream,
     ): Package? = locked(module) { directory ->
         val state = readState(directory)
@@ -120,6 +125,15 @@ internal class SystemModuleStore(
         val build = SystemModuleChannel.select(
             manifest, module, processAbi, hostApi, sdk, profile, if (local) 1 else maxOf(1, state.highWater), compatible,
         ) ?: return@locked null
+        // An update can be applied long after discovery. Recheck under the same
+        // cross-process lock as publication, before opening any payload.
+        if (update != null) {
+            val effective = effectivePointer(directory, state.current, bundledVersion)?.selection()
+            if (local || hostIdentity != update.hostIdentity || effective == null || effective != update.selection ||
+                build != update.candidate ||
+                !SystemModuleVersion.shouldOffer(effective, build,
+                    isHostCompatible(effective.build) && compatible(effective.build), bundledVersion)) return@locked null
+        }
         val identity = "${build.abi}/${build.profile}"
         val remembered = state.highWaterBuilds + listOfNotNull(state.current, state.previous)
             .filter { it.build.version == state.highWater && !SystemModuleChannel.isLocalTag(it.tag) }
@@ -135,8 +149,10 @@ internal class SystemModuleStore(
             return pkg.takeIf { compatible(it.build) }
         }
         val current = verifiedCompatible(state.current)
-        if (current != null && current.build == build) {
+        if (current != null && state.current?.tag == tag && current.build == build) {
             validateCandidate(current)
+            beforePublish()
+            markSelectedForHost(directory, requireNotNull(state.current))
             return@locked current
         }
         val rollback = if (current != null) state.current
@@ -159,9 +175,10 @@ internal class SystemModuleStore(
             // Once publication starts, retain the payload even if the directory
             // sync fails after rename. Never delete a possibly referenced package.
             beforePublish()
+            markSelectedForHost(directory, pointer)
             publicationStarted = true
-            // A local installation keeps the channel's floor: a later channel update
-            // can replace it, and it never blocks one by its own version number.
+            // The local signature domain never advances the channel floor. The
+            // update policy separately compares authenticated build chronology.
             if (local) writeState(directory, State(pointer, rollback, state.highWater, remembered))
             else {
                 val floorBuilds = if (build.version == state.highWater) remembered + (identity to build)
@@ -184,16 +201,61 @@ internal class SystemModuleStore(
         readState(directory).current?.tag
     }
 
+    /** A Full APK supplies its own engine. Retain old overrides on disk but do not
+     * activate one over a replaced APK unless demonstrably newer or explicitly chosen
+     * for this APK installation. A Modular APK has no bundled alternative. */
+    fun effectiveSelection(module: SystemModule, bundledVersion: Long?): SystemModuleSelection? = locked(module) {
+        effectivePointer(it, readState(it).current, bundledVersion)?.selection()
+    }
+
+    private fun effectivePointer(directory: File, pointer: Pointer?, bundledVersion: Long?): Pointer? {
+        if (pointer == null || bundledVersion == null) return pointer
+        if (SystemModuleVersion.newerThanBundled(pointer.tag, pointer.build.version, bundledVersion)) return pointer
+        val host = hostIdentity ?: return null
+        val marker = File(File(directory, pointer.id), "selected-host")
+        return pointer.takeIf {
+            // Preference only, never executable trust evidence. Never follow a
+            // symlink, and always authenticate the actual archive before loading.
+            Files.isDirectory(marker.parentFile.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                runCatching { readBounded(marker, 128).decodeToString() == host }.getOrDefault(false)
+        }
+    }
+
+    private fun markSelectedForHost(directory: File, pointer: Pointer) {
+        val host = hostIdentity ?: return
+        val packageDir = File(directory, pointer.id)
+        if (!Files.isDirectory(packageDir.toPath(), LinkOption.NOFOLLOW_LINKS))
+            throw SystemModuleTrustException("Invalid selected package directory")
+        val temp = File.createTempFile("host-", ".tmp", packageDir)
+        try {
+            writeSynced(temp, host.encodeToByteArray())
+            Files.move(temp.toPath(), File(packageDir, "selected-host").toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            syncDirectory(packageDir)
+        } finally { temp.delete() }
+    }
+
     /** Re-authenticate the stored manifest and archive before exposing it. */
-    fun current(module: SystemModule): Package? = locked(module) { directory ->
-        readState(directory).current?.let { verify(directory, module, it) }
+    fun current(module: SystemModule, bundledVersion: Long? = null): Package? = locked(module) { directory ->
+        effectivePointer(directory, readState(directory).current, bundledVersion)?.let { verify(directory, module, it) }
     }
 
     /** Authenticate the selected archive even after an APK changes ABI/host API.
      * This is selection evidence only, not permission to load executable code.
      */
-    fun currentForSelection(module: SystemModule): Package? = locked(module) { directory ->
-        readState(directory).current?.let { verify(directory, module, it, requireCompatibleHost = false) }
+    fun currentForSelection(module: SystemModule, bundledVersion: Long? = null): Package? = locked(module) { directory ->
+        effectivePointer(directory, readState(directory).current, bundledVersion)
+            ?.let { verify(directory, module, it, requireCompatibleHost = false) }
+    }
+
+    /** Settings display the stored override even if the Full APK takes precedence.
+     * Authenticate it only once (archives can be large) and observe the effective
+     * selection atomically under the same lock.
+     */
+    fun storedForSettings(module: SystemModule, bundledVersion: Long?): Pair<Package?, Boolean> = locked(module) { directory ->
+        val pointer = readState(directory).current ?: return@locked null to false
+        verify(directory, module, pointer, requireCompatibleHost = false) to
+            (effectivePointer(directory, pointer, bundledVersion) != null)
     }
 
     fun isHostCompatible(build: SystemModuleBuild): Boolean =
@@ -205,6 +267,7 @@ internal class SystemModuleStore(
         val previous = state.previous ?: return@locked null
         val result = verify(directory, module, previous)
         validateCandidate(result)
+        markSelectedForHost(directory, previous)
         writeState(directory, state.copy(current = previous, previous = state.current))
         result
     }
