@@ -136,6 +136,10 @@ class SystemModuleLocalTrustTest {
         assertNull(new.current(module, stamp + 1))
         assertNull(new.effectiveSelection(module, 0))
         assertNotNull(new.currentForSelection(module)) // still installed and removable
+        val (stored, active) = new.storedForSettings(module, stamp + 1)
+        assertNotNull(stored)
+        org.junit.Assert.assertFalse(active)
+        org.junit.Assert.assertTrue(new.storedForSettings(module, stamp - 1).second)
         assertNotNull(new.currentForSelection(module, stamp - 1)) // genuinely newer external
         assertNotNull(install(new, local)) // user explicitly chooses this APK's override
         assertNotNull(new.currentForSelection(module, stamp + 1))

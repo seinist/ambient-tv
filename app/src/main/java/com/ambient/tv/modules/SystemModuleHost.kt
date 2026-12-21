@@ -223,9 +223,9 @@ internal object SystemModuleHost {
         // Settings can still remove a dormant downloaded override. Availability
         // reports the actual selection of this APK, not the dormant package.
         return try {
-            val pkg = session.store.currentForSelection(module)
+            val (pkg, active) = session.store.storedForSettings(module, bundledVersion(module))
             // Only authenticated effective selections affect runtime availability.
-            selectedPackage(module)
+            SystemModuleAvailability.observeSelection(module, pkg?.build?.version?.takeIf { active })
             pkg?.build
         } catch (e: Exception) {
             SystemModuleAvailability.reportSelectionFailure(module)

@@ -118,7 +118,8 @@ jobs:
           with open(os.environ['GITHUB_ENV'], 'a') as out:
               out.write(f'ORG_GRADLE_PROJECT_versionName={version}\nORG_GRADLE_PROJECT_versionCode={code}\n')
           PY_VERSION
-          echo "AMBIENT_TV_MODULE_BUILD_VERSION=$(python3 scripts/system_module_version.py)" >> "$GITHUB_ENV"
+          module_build_version="$(python3 scripts/system_module_version.py)"
+          echo "AMBIENT_TV_MODULE_BUILD_VERSION=$module_build_version" >> "$GITHUB_ENV"
 
       - name: Check signing configuration
         env:

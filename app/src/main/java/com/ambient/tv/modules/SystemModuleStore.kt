@@ -248,6 +248,16 @@ internal class SystemModuleStore(
             ?.let { verify(directory, module, it, requireCompatibleHost = false) }
     }
 
+    /** Settings display the stored override even if the Full APK takes precedence.
+     * Authenticate it only once (archives can be large) and observe the effective
+     * selection atomically under the same lock.
+     */
+    fun storedForSettings(module: SystemModule, bundledVersion: Long?): Pair<Package?, Boolean> = locked(module) { directory ->
+        val pointer = readState(directory).current ?: return@locked null to false
+        verify(directory, module, pointer, requireCompatibleHost = false) to
+            (effectivePointer(directory, pointer, bundledVersion) != null)
+    }
+
     fun isHostCompatible(build: SystemModuleBuild): Boolean =
         build.abi in setOf(processAbi, "any") && build.hostApi == hostApi && build.minSdk <= sdk
 
