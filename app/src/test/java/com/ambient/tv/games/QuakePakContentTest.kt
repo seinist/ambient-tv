@@ -86,11 +86,13 @@ class QuakePakContentTest {
             val parent = if (source == "nas") "games" else "quake2/package"
             val directory = FileEntry(source, "$parent/BASEQ2", "BASEQ2", true)
             val main = FileEntry(source, "${directory.path}/PAK0.PAK", "PAK0.PAK", false, 1, 1)
+            val mapList = FileEntry(source, "${directory.path}/MAPS.LST", "MAPS.LST", false, 1, 1)
             val result = collectEngineContent(main, "quake2", 100) { path, _ ->
-                FileListing(if (path == parent) listOf(directory) else listOf(main), false)
+                FileListing(if (path == parent) listOf(directory) else listOf(main, mapList), false)
             }
             assertEquals("baseq2/pak0.pak", result.selected)
             assertEquals(main, result.assets[result.selected])
+            assertEquals(mapList, result.assets["baseq2/maps.lst"])
         }
     }
 }

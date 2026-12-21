@@ -638,6 +638,7 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     // Cave Story resources; executables other than the selected Doukutsu.exe stay behind.
     else if (systemId == "cavestory") extension in setOf("pbm", "bmp", "png", "tsc", "pxm", "pxe",
         "pxa", "org", "dat", "tbl", "txt", "wav", "ogg")
+    else if (systemId == "quake2" && name.equals("maps.lst", true)) true
     else extension in setOf("pak", "pk3", "bsp", "mdl", "md2", "md3", "spr", "sp2", "lmp",
         "wad", "wal", "pcx", "tga", "png", "jpg", "jpeg", "dds", "bmp", "wav", "ogg", "mp3",
         "flac", "mid", "cfg", "rc", "dat", "ent", "vis", "lit", "loc", "dem", "dm2", "cin",
