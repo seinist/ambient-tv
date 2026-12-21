@@ -45,6 +45,8 @@
   "nxengine": {
     "nxengine/libretro/libretro.cpp": [
       "static unsigned g_frame_cnt;",
+      "extern bool pre_main(void);",
+      "bool retro_load_game(const struct retro_game_info *game)\n{",
       "   if (pre_main())\n      return false;\n   return true;",
       "void retro_reset(void)\n{",
       "   poll_cb();\n   static unsigned frame_cnt = 0;",
@@ -55,8 +57,13 @@
     ],
     "nxengine/main.cpp": [
       "bool pre_main(void)\n{",
+      "   retro_create_path_string(filename, sizeof(filename), g_dir, \"Doukutsu.exe\");\n   fp = rfopen(filename, \"rb\");\n\n   if (!cachefiles_init(fp))\n      return 1;\n\n   if (sound_init(fp))\n      return 1;\n\n   if (extract_stages(fp))\n   {\n      rfclose(fp);\n      return 1;\n   }\n\n   rfclose(fp);",
       "static bool in_gameloop = false;\n\nbool run_main",
       "\t// freeze frame\n\tgame.tick();\n\n\torg_run();"
+    ],
+    "nxengine/extract-auto/extractstages.c": [
+      "\trfseek(exefp, DATA_OFFSET, SEEK_SET);\n\trfread(exemapdata, sizeof(struct EXEMapRecord), _NMAPS, exefp);",
+      "\t\tstrcpy(stages[i].filename, exemapdata[i].filename);"
     ],
     "nxengine/ai/village/village.cpp": [
       "ASSERT((o->y % TILE_H) == 0);"

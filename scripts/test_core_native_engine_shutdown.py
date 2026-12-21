@@ -1,7 +1,7 @@
 """Reproduce the native startup failures against built pinned host libraries.
 
 Set AMBIENT_ENGINE_SMOKE_HARNESS to a compiled native_engine_shutdown_smoke.c
-and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3,OPENLARA} to their matching .so
+and AMBIENT_ENGINE_SMOKE_{TYRQUAKE,VITAQUAKE3,BOOM3,OPENLARA,NXENGINE} to their matching .so
 artifacts. No commercial content is downloaded or required.
 """
 import os
@@ -57,6 +57,32 @@ class NativeEngineShutdownTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             # exit(0) is also a regression: a real pass must return to the harness.
             self.assertIn("PASS engine fatal startup requested shutdown exactly once", result.stdout)
+
+    def test_nxengine_rejects_missing_and_truncated_selected_executable(self):
+        harness = os.getenv("AMBIENT_ENGINE_SMOKE_HARNESS")
+        library = os.getenv("AMBIENT_ENGINE_SMOKE_NXENGINE")
+        if not (harness and library):
+            self.skipTest("Opt in with a compiled host harness and pinned NXEngine library")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # If the core ignored the selected uppercase filename, both cases
+            # would report that Doukutsu.exe cannot be opened.
+            path = root / "DOUKUTSU.EXE"
+            for expected in ("executable cannot be opened", "executable is truncated or incompatible",
+                             "executable has an incompatible stage table"):
+                if "truncated" in expected:
+                    path.write_bytes(b"MZ" + bytes(64))
+                elif "stage table" in expected:
+                    with path.open("wb") as file:
+                        file.write(b"MZ")
+                        file.truncate(0x16778c)
+                        file.seek(0x937b0)
+                        file.write(b"A" * 32)  # fixed-width, unterminated tileset name
+                result = subprocess.run([harness, library, str(path), str(root), "reject"],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("PASS engine rejected invalid content", result.stdout)
+                self.assertIn(expected, result.stderr)
 
     def test_tyrquake_missing_wad_lump(self):
         self.smoke("TYRQUAKE")

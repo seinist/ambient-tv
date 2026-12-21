@@ -1519,7 +1519,12 @@ static bool ambient_quit_requested()
    }
    return true;
 }"""),
-            ("   if (pre_main())\n      return false;\n   return true;", """   if (pre_main())
+            ("extern bool pre_main(void);", "extern bool pre_main(const char *content_path);"),
+            ("bool retro_load_game(const struct retro_game_info *game)\n{", """bool retro_load_game(const struct retro_game_info *game)
+{
+   if (ambient_loaded || (game && (!game->path || !*game->path ||
+       strlen(game->path) >= sizeof(g_dir)))) return false;"""),
+            ("   if (pre_main())\n      return false;\n   return true;", """   if (pre_main(game ? game->path : NULL))
       return false;
    ambient_loaded = true;
    ambient_stopped = false;
@@ -1537,7 +1542,57 @@ static bool ambient_quit_requested()
    post_main();"""),
         ],
         "nxengine/main.cpp": [
-            ("bool pre_main(void)\n{", "static bool in_gameloop = false;\n\nbool pre_main(void)\n{\n   in_gameloop = false;"),
+            ("bool pre_main(void)\n{", "static bool in_gameloop = false;\n\nbool pre_main(const char *content_path)\n{\n   in_gameloop = false;"),
+            ("""   retro_create_path_string(filename, sizeof(filename), g_dir, "Doukutsu.exe");
+   fp = rfopen(filename, "rb");
+
+   if (!cachefiles_init(fp))
+      return 1;
+
+   if (sound_init(fp))
+      return 1;
+
+   if (extract_stages(fp))
+   {
+      rfclose(fp);
+      return 1;
+   }
+
+   rfclose(fp);""", """   // A selected executable must be opened by its actual spelling. System
+   // directory launches retain the canonical fallback.
+   retro_create_path_string(filename, sizeof(filename), g_dir, "Doukutsu.exe");
+   fp = rfopen(content_path ? content_path : filename, "rb");
+   if (!fp) {
+      if (log_cb) log_cb(RETRO_LOG_ERROR, "Cave Story executable cannot be opened.\\n");
+      return 1;
+   }
+   unsigned char signature[2];
+   // Last embedded image in the pinned EXE table: 0x16722f + 1373 bytes.
+   // Do not feed truncated reads to the image, audio and stage extractors.
+   if (rfseek(fp, 0, SEEK_END) < 0 || rftell(fp) < 0x16778c ||
+       rfseek(fp, 0, SEEK_SET) < 0 || rfread(signature, 1, 2, fp) != 2 ||
+       signature[0] != 'M' || signature[1] != 'Z') {
+      if (log_cb) log_cb(RETRO_LOG_ERROR, "Cave Story executable is truncated or incompatible.\\n");
+      rfclose(fp);
+      return 1;
+   }
+   // The map table is a cheap version/structure check before audio extraction.
+   if (extract_stages(fp)) {
+      if (log_cb) log_cb(RETRO_LOG_ERROR, "Cave Story executable has an incompatible stage table.\\n");
+      rfclose(fp);
+      return 1;
+   }
+   if (!cachefiles_init(fp)) {
+      rfclose(fp);
+      cachefiles_close();
+      return 1;
+   }
+   if (sound_init(fp)) {
+      rfclose(fp);
+      cachefiles_close();
+      return 1;
+   }
+   rfclose(fp);"""),
             ("static bool in_gameloop = false;\n\nbool run_main", "bool run_main"),
             ("\t// freeze frame\n\tgame.tick();\n\n\torg_run();", """\t// Do not tick or mix a stopped engine.
 \tif (!game.running) return;
@@ -1545,9 +1600,23 @@ static bool ambient_quit_requested()
 \tif (!game.running) return;
 \torg_run();"""),
         ],
+        "nxengine/extract-auto/extractstages.c": [
+            ("\trfseek(exefp, DATA_OFFSET, SEEK_SET);\n\trfread(exemapdata, sizeof(struct EXEMapRecord), _NMAPS, exefp);", """\tif (rfseek(exefp, DATA_OFFSET, SEEK_SET) < 0 ||
+\t    rfread(exemapdata, sizeof(struct EXEMapRecord), _NMAPS, exefp) != _NMAPS)
+\t\treturn 1;"""),
+            ("\t\tstrcpy(stages[i].filename, exemapdata[i].filename);", """\t\t/* Fixed-width EXE records are not guaranteed to contain C strings. */
+\t\tif (!memchr(exemapdata[i].filename, 0, sizeof(exemapdata[i].filename)) ||
+\t\t    !memchr(exemapdata[i].caption, 0, sizeof(exemapdata[i].caption)) ||
+\t\t    !memchr(exemapdata[i].tileset, 0, sizeof(exemapdata[i].tileset)) ||
+\t\t    !memchr(exemapdata[i].background, 0, sizeof(exemapdata[i].background)) ||
+\t\t    !memchr(exemapdata[i].NPCset1, 0, sizeof(exemapdata[i].NPCset1)) ||
+\t\t    !memchr(exemapdata[i].NPCset2, 0, sizeof(exemapdata[i].NPCset2)))
+\t\t\treturn 1;
+\t\tstrcpy(stages[i].filename, exemapdata[i].filename);"""),
+        ],
         "nxengine/ai/village/village.cpp": [
             ("ASSERT((o->y % TILE_H) == 0);", """if ((o->y % TILE_H) != 0) {
-\t\t\t\t\t\tNX_ERR("Toroko ground alignment invariant failed.\\n");
+\t\t\t\t\t\tif (log_cb) log_cb(RETRO_LOG_ERROR, "Toroko ground alignment invariant failed.\\n");
 \t\t\t\t\t\tgame.running = false;
 \t\t\t\t\t\treturn;
 \t\t\t\t\t}"""),
@@ -1757,7 +1826,8 @@ CORE_SOURCES = {
     "boom3": {"neo/sys/libretro/libretro.cpp", "neo/sys/libretro/retro_main.cpp",
               "neo/sys/libretro/retro_public.h", "neo/framework/Common.cpp"},
     "ecwolf": {"src/libretro/libretro.cpp", "src/scanner.cpp"},
-    "nxengine": {"nxengine/libretro/libretro.cpp", "nxengine/main.cpp", "nxengine/ai/village/village.cpp"},
+    "nxengine": {"nxengine/libretro/libretro.cpp", "nxengine/main.cpp", "nxengine/ai/village/village.cpp",
+                 "nxengine/extract-auto/extractstages.c"},
     "cannonball": {"src/main/libretro/main.c"},
     "openlara": {"src/platform/libretro/main.cpp"},
     "reminiscence": {"src/libretro.cpp"},

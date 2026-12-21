@@ -99,7 +99,8 @@ static bool init_context(void) {
 #define LOAD(symbol) do { *(void **)(&symbol) = dlsym(lib, #symbol); \
     if (!symbol) { fprintf(stderr, "Missing %s\n", #symbol); return 2; } } while (0)
 int main(int argc, char **argv) {
-    if (argc != 4) return 2;
+    if (argc != 4 && (argc != 5 || strcmp(argv[4], "reject"))) return 2;
+    bool expect_rejected = argc == 5;
     directory = argv[3];
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
@@ -139,6 +140,14 @@ int main(int argc, char **argv) {
         eglDestroyContext(display, context); eglDestroySurface(display, surface); eglTerminate(display);
     }
     dlclose(lib);
+    if (expect_rejected) {
+        if (loaded || shutdowns != 0) {
+            fprintf(stderr, "Expected clean load rejection, got loaded=%d shutdowns=%u\n", loaded, shutdowns);
+            return 1;
+        }
+        printf("PASS engine rejected invalid content and returned to live host\n");
+        return 0;
+    }
     if (shutdowns != 1) { fprintf(stderr, "Expected one shutdown, got %u\n", shutdowns); return 1; }
     printf("PASS engine fatal startup requested shutdown exactly once and returned to live host\n");
     return 0;
