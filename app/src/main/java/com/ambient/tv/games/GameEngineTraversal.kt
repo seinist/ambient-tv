@@ -59,7 +59,9 @@ internal suspend fun collectEngineContent(
                 ?.takeIf { it == child.name && '/' !in it }
                 ?: throw IOException("Unsafe engine content path")
             if (managed && child.path != "$remote/$name") throw IOException("Unexpected managed content path")
-            val dest = if (relative.isEmpty()) name else "$relative/$name"
+            val stagedName = if (child.directory) quakePakDirectory(systemId, name, managed && depth == 0)
+                else quakePakFilename(systemId, name)
+            val dest = if (relative.isEmpty()) stagedName else "$relative/$stagedName"
             if (child.directory) {
                 if (managed || engineContentDirectoryAllowed(systemId, name, depth)) {
                     if (!folded.add(dest.lowercase(Locale.ROOT)))

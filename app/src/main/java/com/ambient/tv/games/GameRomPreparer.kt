@@ -82,7 +82,14 @@ class GameRomPreparer @Inject constructor(
                         // a private working copy so native writes never touch package originals.
                         prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
                     } else prepareInternal(fileId, onProgress, forceCache, systemOverride, coreOverride)
-                    prepared.copy(cacheLease = lease).also { ready = it }
+                    prepared.copy(cacheLease = lease).also {
+                        ready = it
+                        if (it.system.id == "quake2") {
+                            val launchContext = currentCoroutineContext()
+                            runInterruptible { requireQuake2Content(it.file) }
+                            launchContext.ensureActive()
+                        }
+                    }
                 }
             }
         } catch (failure: Throwable) {
@@ -395,8 +402,18 @@ class GameRomPreparer @Inject constructor(
         val done = File(folder, ".unpacked")
         val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length(), archive.name)
         val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
+        fun normalize(extracted: List<File>): List<File> {
+            val candidate = GameArchives.choose(extracted, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
+            val chosenSystem = candidate?.takeIf { GameSystems.extension(it.name) == "pak" }?.let {
+                GameSystems.forPreparedFile(it, GameArchives.preparedSourcePath(originalPath, content, it), systemId)
+            }
+            return if (candidate != null && chosenSystem != null)
+                normalizeQuakeArchiveLayout(content, extracted, candidate, chosenSystem.id) else extracted
+        }
         val files = if (recorded != null) {
-            recorded
+            val normalized = normalize(recorded)
+            if (normalized != recorded) writeGameCacheManifest(done, content, extractionStamp, normalized, GameArchives.MAX_EXTRACT_ENTRIES)
+            normalized
         } else {
             // A failed refresh must never leave the old completion marker next to new files.
             if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
@@ -407,10 +424,10 @@ class GameRomPreparer @Inject constructor(
             val used = gameCacheTreeBytes(folder, checkActive)
             val budget = cacheWriteBudget(folder, minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used), 1L, checkActive)
             try {
-                GameArchives.extract(archive, content, budget).also { extracted ->
-                    writeGameCacheManifest(done, content, extractionStamp, extracted,
-                        GameArchives.MAX_EXTRACT_ENTRIES)
-                }
+                val extracted = GameArchives.extract(archive, content, budget)
+                val normalized = normalize(extracted)
+                writeGameCacheManifest(done, content, extractionStamp, normalized, GameArchives.MAX_EXTRACT_ENTRIES)
+                normalized
             } catch (failure: Exception) {
                 done.delete()
                 deleteGameCacheTree(content)
