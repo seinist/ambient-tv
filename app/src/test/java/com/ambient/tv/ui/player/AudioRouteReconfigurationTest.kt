@@ -183,16 +183,27 @@ class AudioRouteReconfigurationTest {
         session.forceStereoPcm = true
         session.routeDevicesChanged(route, initial = true)
         assertFalse(session.forceStereoPcm)
-        // So is a codec the previous player of the same renderer had rejected.
-        session.codecRejects.reject("eac3")
-        val rebuilt = AudioSession(AppPreferences(memoryPreferences()), "mpv", true)
-        rebuilt.updateRoute(route)
-        rebuilt.sourceCodec = "eac3"
-        rebuilt.sourceChannels = 6
-        rebuilt.restoreFromSession(session)
+    }
+
+    @Test fun theInitialDeviceListLiftsOnlyCodecsRejectedByAPreviousPlayerOfTheRenderer() {
+        val route = AudioRouteCapabilities(setOf("eac3"), 8, true, outputDeviceIds = setOf(1, 4))
+        fun session(backend: String) = AudioSession(AppPreferences(memoryPreferences()), backend, true).apply {
+            updateRoute(route)
+            sourceCodec = "eac3"
+            sourceChannels = 6
+        }
+        val failed = session("mpv").apply { codecRejects.reject("eac3") }
+        val rebuilt = session("mpv").apply { restoreFromSession(failed) }
         assertEquals(AudioOutputMode.PCM, rebuilt.outputPlan().mode)
         rebuilt.routeDevicesChanged(route, initial = true)
         assertEquals(AudioOutputMode.PASSTHROUGH, rebuilt.outputPlan().mode)
+        // Another renderer inherits nothing; what it rejects itself stays rejected.
+        val switched = session("media3").apply {
+            codecRejects.reject("eac3")
+            restoreFromSession(failed)
+        }
+        switched.routeDevicesChanged(route, initial = true)
+        assertEquals(AudioOutputMode.PCM, switched.outputPlan().mode)
     }
 
     @Test fun onlyTheFirstUndisturbedDeviceReportIsInitial() {
