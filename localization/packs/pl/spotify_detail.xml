@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">Otwórz ten adres na telefonie lub komputerze w tej samej sieci (lub zeskanuj kod), aby pobrać dziennik. Jest dostępny przez 10 minut lub do zamknięcia tego okna.</string>
     <string name="diagnostics_share_stop">Zakończ udostępnianie</string>
     <string name="diagnostics_share_ready">Dziennik można pobrać w sieci domowej.</string>
+    <string name="diagnostics_share_downloaded">Pobieranie zakończone.</string>
     <string name="diagnostics_share_no_network">Brak sieci Wi-Fi/Ethernet: nie można udostępnić dziennika.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d utwór</item>

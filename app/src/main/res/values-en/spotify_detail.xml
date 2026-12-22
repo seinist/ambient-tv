@@ -15,6 +15,7 @@
     <string name="diagnostics_share_hint">Open this address on a phone or PC on the same network (or scan the code) to download the log. It stays available for 10 minutes or until you close this.</string>
     <string name="diagnostics_share_stop">Stop sharing</string>
     <string name="diagnostics_share_ready">The log can be downloaded on the home network.</string>
+    <string name="diagnostics_share_downloaded">Download complete.</string>
     <string name="diagnostics_share_no_network">No Wi-Fi/Ethernet network: the log cannot be shared.</string>
     <string name="diagnostics_crash_share_title">Crash report download</string>
     <string name="diagnostics_crash_share_hint">Open this address on a phone or PC on the same network (or scan the code) to download the crash report. It stays available for 10 minutes or until you close this.</string>

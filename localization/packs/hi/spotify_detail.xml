@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">लॉग डाउनलोड करने के लिए इसी नेटवर्क के फ़ोन या PC पर यह पता खोलें (या कोड स्कैन करें)। यह 10 मिनट तक या इस स्क्रीन को बंद करने तक उपलब्ध रहता है।</string>
     <string name="diagnostics_share_stop">शेयर करना बंद करें</string>
     <string name="diagnostics_share_ready">लॉग होम नेटवर्क पर डाउनलोड किया जा सकता है।</string>
+    <string name="diagnostics_share_downloaded">डाउनलोड पूरा हुआ।</string>
     <string name="diagnostics_share_no_network">Wi-Fi/Ethernet नेटवर्क नहीं है: लॉग शेयर नहीं किया जा सकता।</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d ट्रैक</item>

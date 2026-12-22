@@ -225,6 +225,12 @@ class YouTubeContentCache() {
             after.count { it !in before }, before.count { it !in after }, after.count { it in before },
             firstRow.count { it !in firstBefore }, firstRow.size,
         )
+        // The leading videos per row by id (* = already there before this fetch): across the days
+        // of a log this shows which videos YouTube keeps returning, in which row and position.
+        val known = previous.flatMap { it.items }.mapTo(HashSet()) { it.videoId }
+        timber.log.Timber.tag("youtube-rows").i("Home %s rows: %s", kind, incoming.take(4).joinToString("; ") { row ->
+            row.title.take(24) + " [" + row.items.take(8).joinToString(",") { it.videoId + if (it.videoId in known) "*" else "" } + "]"
+        })
     }
 
     private fun persist(key: String, rows: List<YouTubeRow>, expected: Long) {

@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">Откройте этот адрес на телефоне или ПК в той же сети (или отсканируйте код), чтобы скачать журнал. Он доступен 10 минут или до закрытия этого окна.</string>
     <string name="diagnostics_share_stop">Прекратить общий доступ</string>
     <string name="diagnostics_share_ready">Журнал можно скачать в домашней сети.</string>
+    <string name="diagnostics_share_downloaded">Загрузка завершена.</string>
     <string name="diagnostics_share_no_network">Нет сети Wi-Fi/Ethernet: общий доступ к журналу невозможен.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d трек</item>

@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">在同一網路中的手機或電腦上開啟此網址（或掃描 QR 碼）以下載記錄檔。可在 10 分鐘內或關閉此視窗前下載。</string>
     <string name="diagnostics_share_stop">停止分享</string>
     <string name="diagnostics_share_ready">可在家用網路中下載記錄檔。</string>
+    <string name="diagnostics_share_downloaded">下載完成。</string>
     <string name="diagnostics_share_no_network">沒有 Wi-Fi/Ethernet 網路：無法分享記錄檔。</string>
     <plurals name="spotify_track_count">
         <item quantity="other">%d 首曲目</item>

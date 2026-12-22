@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">เปิดที่อยู่นี้บนโทรศัพท์หรือพีซีในเครือข่ายเดียวกัน (หรือสแกนรหัส) เพื่อดาวน์โหลดบันทึก ใช้ได้เป็นเวลา 10 นาทีหรือจนกว่าจะปิดหน้าจอนี้</string>
     <string name="diagnostics_share_stop">หยุดแชร์</string>
     <string name="diagnostics_share_ready">สามารถดาวน์โหลดบันทึกบนเครือข่ายภายในบ้านได้</string>
+    <string name="diagnostics_share_downloaded">ดาวน์โหลดเสร็จแล้ว</string>
     <string name="diagnostics_share_no_network">ไม่มีเครือข่าย Wi-Fi/Ethernet: ไม่สามารถแชร์บันทึกได้</string>
     <plurals name="spotify_track_count">
         <item quantity="other">%d เพลง</item>

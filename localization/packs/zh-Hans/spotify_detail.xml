@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">在同一网络中的手机或电脑上打开此地址（或扫描二维码）以下载日志。日志可在 10 分钟内下载，或在关闭此窗口前下载。</string>
     <string name="diagnostics_share_stop">停止共享</string>
     <string name="diagnostics_share_ready">可在家庭网络中下载日志。</string>
+    <string name="diagnostics_share_downloaded">下载完成。</string>
     <string name="diagnostics_share_no_network">无 Wi-Fi/Ethernet 网络：无法共享日志。</string>
     <plurals name="spotify_track_count">
         <item quantity="other">%d 首曲目</item>
