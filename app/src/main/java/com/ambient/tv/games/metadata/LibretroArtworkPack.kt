@@ -4,6 +4,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.util.zip.CRC32
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -46,9 +47,8 @@ internal class LibretroArtworkPack private constructor(
         val mirror = libretroArtworkMirrorUrl(url) ?: return false
         val parts = mirror.pathSegments
         if (parts[1] != repository) return false
-        val name = entries[parts[3] + "/" + parts[4]] ?: return false
-        val entry = zip.getEntry(name) ?: return false
         val job = currentCoroutineContext()
+        val entry = try { resolve(parts[3] + "/" + parts[4]) } catch (_: IOException) { null } ?: return false
         return try {
             val crc = CRC32()
             var total = 0L
@@ -72,6 +72,18 @@ internal class LibretroArtworkPack private constructor(
             destination.delete()
             false
         }
+    }
+
+    /** An alias is a Git symlink: its entry holds the target name instead of an image. */
+    private fun resolve(path: String): ZipEntry? {
+        var current = path
+        for (hop in 0..MAX_ARTWORK_LINKS) {
+            val entry = entries[current]?.let(zip::getEntry) ?: return null
+            if (entry.size > MAX_ARTWORK_LINK_BYTES) return entry
+            val text = zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.UTF_8)
+            current = libretroArtworkLinkPath(current, text) ?: return entry
+        }
+        return null
     }
 
     override fun close() {

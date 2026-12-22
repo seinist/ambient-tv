@@ -15,16 +15,24 @@ The source of this requirement is
 Its default renderer is software, defined in
 [`src/libretro/config/definitions/video.hpp`](https://github.com/JesseTG/melonds-ds/blob/f394adbacb5722ee97c1b37c8064da9a25818310/src/libretro/config/definitions/video.hpp).
 
-`GameSystems` now pins `melonds_render_mode=software` through the existing
-backend-option map. Startup applies this map after both per-core and per-game
-options, including restored old preferences. The two core-options panels already
-exclude keys in backend maps, so they cannot switch this core to an incompatible
-desktop context. Other melonDS options and frontend picture filters remain
-available. `GameCoreCompatibilityTest` covers the default and stored overrides.
+Upstream therefore switches OpenGL off on Android. Ambient's recipe
+(`prepare_melonds` in `scripts/core_vulkan_frame_contract.py`) ports the wrapper and
+the engine to OpenGL ES 3.2 with `scripts/core_melonds_gles.py` and starts the core with
+`melonds_render_mode=opengl`; software stays selectable in the core options. Two rules
+follow from a frontend that creates its hardware context once per game:
 
-This is a frontend compatibility setting, not a pin of the downloadable core
-binary: melonDS DS remains a Libretro buildbot download, as documented in
-`GameSystems`.
+- The renderer of a running game does not change. Another choice applies at the next start.
+- A device whose `ro.opengles.version` is below 3.2 gets the software renderer before the
+  frontend is asked for a context, because software frames cannot replace a hardware
+  picture later. A build without the port keeps drawing in software as before.
+
+`GameCoreCompatibilityTest` covers the defaults and stored choices. A host comparison with
+Mesa (OpenGL ES 3.2 against upstream's desktop OpenGL 3.2, own test program: text, affine
+and bitmap backgrounds, sprites, windows, mosaic, blending, all seven texture formats, toon,
+highlight, fog, edges, shadows, display capture on both screens) was identical in ten of
+eleven scenes; in the affine/bitmap scene the port is closer to the software renderer than
+upstream. Wireframe polygons are missing in both OpenGL versions. No physical device is
+covered by that comparison.
 
 ## Native content ownership
 

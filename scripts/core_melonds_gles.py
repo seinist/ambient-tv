@@ -1,8 +1,8 @@
-"""Apply the first GLES engine port to a pinned, separately checked-out melonDS.
+"""Port melonDS's OpenGL renderer to OpenGL ES 3.2 in a pinned, separate checkout.
 
-This is a candidate preparation step, not a production renderer capability.
-The desktop build stays unchanged; GLES context admission and driver tests
-must succeed before a distributed core can select this path.
+The regular melonDS DS recipe (core_vulkan_frame_contract.prepare_melonds) copies this file and
+its headers into the core's sources; CMake then runs it on the engine it fetches. The Vulkan
+candidate (build_melonds_gles_candidate.py) starts from the same port.
 """
 from pathlib import Path
 import argparse
@@ -21,6 +21,19 @@ WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
 
 def catalog_entry():
     return next(c for c in json.loads(CATALOG.read_text())["cores"] if c["core"] == "melondsds")
+
+
+def ported_headers(patcher, header_dir):
+    """Every Ambient header the port can include, for copies and for release fingerprints."""
+    pending = set(re.findall(r"ambient_[a-z0-9_]+\.h", Path(patcher).read_text()))
+    headers = {}
+    while pending:
+        name = pending.pop()
+        path = Path(header_dir) / name
+        if name not in headers and path.is_file():
+            headers[name] = path.read_text()
+            pending.update(match.group("name") for match in _SHARED_INCLUDE.finditer(headers[name]))
+    return dict(sorted(headers.items()))
 
 
 def verify_checkout(root, revision):
@@ -885,8 +898,9 @@ def prepare_engine_sources(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine", type=Path)
-    parser.add_argument("--core", type=Path, help="Prepare pinned libretro wrapper for explicit GLES candidate")
+    parser.add_argument("--revision", help="Pinned engine commit (default: the core catalog's)")
+    parser.add_argument("--core", type=Path, help="Prepare the pinned libretro wrapper as well")
     args = parser.parse_args()
-    prepare_engine(args.engine)
+    prepare_engine(args.engine, args.revision)
     if args.core:
         prepare_core_wrapper(args.core)

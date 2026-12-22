@@ -193,6 +193,7 @@
     <string name="game_picture_graphics">グラフィックスインターフェース</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">すべての %1$s ゲームに適用されます。適用するとゲームが再起動します</string>
+    <string name="game_picture_graphics_software">ソフトウェア</string>
     <string name="game_picture_graphics_vulkan">Vulkan（対応している場合）</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR（実験的）</string>
     <string name="game_picture_hdr_filter_note">HDR から SDR への変換後も、OpenGL ES で画像フィルターを使用できます。Vulkan の直接出力は一部の画像設定にのみ対応しています。</string>

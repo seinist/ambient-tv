@@ -22,6 +22,8 @@ data class GameCore(
     val supportsVulkan: Boolean = hardware,
     /** Android has no usable OpenGL fallback for this core. */
     val requiresVulkan: Boolean = false,
+    /** Its GPU renderer exists for Vulkan only: used by default, the core draws in software without it. */
+    val vulkanOrSoftware: Boolean = false,
     /** Some emulators (notably Cemu) do not serialize their entire machine state. */
     val saveStates: Boolean = true,
     val rewind: Boolean = true,
@@ -103,8 +105,16 @@ data class GameSystem(
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
 
-// vitaQuake II builds one core per game directory: the base game and each mission pack.
-private val VITAQUAKE2_RENDERER = mapOf("vitaquakeii_renderer" to "Software")
+/**
+ * vitaQuake II builds one core per game directory: the base game and each mission pack.
+ * Ambient's build draws with OpenGL ES; the renderer stays a core option, so the software renderer
+ * can still be chosen. A build without the hardware renderer simply keeps drawing in software.
+ */
+private fun vitaQuake2(id: String, name: String, contentRoot: String, buildbotId: String = id) =
+    GameCore(id, name, "GPL-2.0", hardware = true, supportsVulkan = false, saveStates = false, rewind = false,
+        netplay = false, cheats = false, achievements = false, contentRoots = setOf(contentRoot), buildbotId = buildbotId,
+        // The core starts at 960x544, which suits a handheld and not a television.
+        defaultOptions = mapOf("vitaquakeii_resolution" to "1280x720"))
 
 // Geolith plays converted .neo cartridges and Neo Geo CD discs; it has no replacement BIOS.
 private val GEOLITH = GameCore("geolith", "Geolith", "BSD-3-Clause", needsBios = true, netplay = false,
@@ -226,7 +236,8 @@ object GameSystems {
                 GameBios("PSXONPSP660.bin", "c53ca5908936d412331790f4426c6c33", "PlayStation (PSP)"),
             ),
             alternatives = listOf(
-                GameCore("swanstation", "SwanStation", "GPL-3.0", needsBios = true),
+                // Its renderer option stays "Auto": OpenGL ES or Vulkan, whichever context the app offers.
+                GameCore("swanstation", "SwanStation", "GPL-3.0", hardware = true, needsBios = true),
                 GameCore(
                     "mednafen_psx_hw", "Beetle PSX HW", "GPL-2.0", hardware = true, needsBios = true,
                     vulkanOptions = mapOf("beetle_psx_hw_renderer" to "hardware_vk"),
@@ -238,10 +249,11 @@ object GameSystems {
         // Extended systems: signed builds are offered after their catalog recipes pass release validation.
         GameSystem("nds", "Nintendo DS / DSi", setOf("nds", "dsi", "ids"),
             // The libretro build server has no 32-bit x86 build of melonDS DS.
-            GameCore("melondsds", "melonDS DS", "GPL-3.0",
-                // melonDS DS 1.4.0 requests desktop OpenGL 3.2 / 4.3, not OpenGL ES.
-                // Override old per-core/per-game renderer choices before the core starts.
-                glOptions = mapOf("melonds_render_mode" to "software"),
+            // Ambient's build draws with OpenGL ES 3.2; software stays a core option. A build or a
+            // device without it keeps drawing in software.
+            GameCore("melondsds", "melonDS DS", "GPL-3.0", hardware = true, supportsVulkan = false,
+                // The resolution stays native: the DS LCD filter draws its grid on original pixels.
+                defaultOptions = mapOf("melonds_render_mode" to "opengl"),
                 supportedAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")),
             bios = listOf(
                 GameBios("bios7.bin", "df692a80a5b1bc90728bc3dfc76cd948", "Nintendo DS ARM7"),
@@ -343,29 +355,20 @@ object GameSystems {
                 rewind = false, netplay = false, cheats = false, achievements = false),
             shortName = "Doom 3", directoryContent = true),
         GameSystem("quake", "Quake", emptySet(),
-            GameCore("tyrquake", "TyrQuake", "GPL-2.0", saveStates = false, rewind = false,
-                netplay = false, achievements = false),
+            GameCore("tyrquake", "TyrQuake", "GPL-2.0", hardware = true, vulkanOrSoftware = true,
+                saveStates = false, rewind = false, netplay = false, achievements = false,
+                vulkanOptions = mapOf("tyrquake_renderer" to "vulkan"),
+                glOptions = mapOf("tyrquake_renderer" to "software"),
+                // Ordinary GPU rasterization; the alternative emulates the software renderer in compute shaders.
+                defaultOptions = mapOf("tyrquake_compute_rendering" to "disabled")),
             shortName = "Quake", directoryContent = true),
         GameSystem("quake2", "Quake II", emptySet(),
-            // The upstream Android NDK recipe builds the software renderer. Desktop GL
-            // contexts are not advertised as Android GLES or native Vulkan support.
-            GameCore("vitaquake2", "vitaQuake II", "GPL-2.0", saveStates = false, rewind = false,
-                netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("baseq2")),
+            vitaQuake2("vitaquake2", "vitaQuake II", "baseq2"),
             // Each mission pack is its own build of the same engine with the pack's game library.
             alternatives = listOf(
-                GameCore("vitaquake2_rogue", "vitaQuake II (Ground Zero)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("rogue"),
-                    buildbotId = "vitaquake2-rogue"),
-                GameCore("vitaquake2_xatrix", "vitaQuake II (The Reckoning)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("xatrix"),
-                    buildbotId = "vitaquake2-xatrix"),
-                GameCore("vitaquake2_zaero", "vitaQuake II (Zaero)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("zaero"),
-                    buildbotId = "vitaquake2-zaero"),
+                vitaQuake2("vitaquake2_rogue", "vitaQuake II (Ground Zero)", "rogue", "vitaquake2-rogue"),
+                vitaQuake2("vitaquake2_xatrix", "vitaQuake II (The Reckoning)", "xatrix", "vitaquake2-xatrix"),
+                vitaQuake2("vitaquake2_zaero", "vitaQuake II (Zaero)", "zaero", "vitaquake2-zaero"),
             ),
             shortName = "Quake II", directoryContent = true),
         // ECWolf plays the Wolfenstein 3D engine games from their data directory; the game entry
@@ -381,13 +384,13 @@ object GameSystems {
                 cheats = false, achievements = false),
             shortName = "Cave Story", directoryContent = true),
         // ScummVM: a .scummvm file in the game folder names the game ("monkey"); an empty one
-        // lets ScummVM detect it. The whole folder is staged. Software rendering (the GL path
-        // needs a context handed between threads); A/B click, the d-pad moves the cursor.
+        // lets ScummVM detect it. The whole folder is staged. The core draws with OpenGL ES once
+        // ScummVM's engine data (shaders) is installed; A/B click, the d-pad moves the cursor.
         GameSystem("scummvm", "ScummVM", setOf("scummvm"),
-            GameCore("scummvm", "ScummVM", "GPL-3.0", saveStates = false, rewind = false, netplay = false,
+            GameCore("scummvm", "ScummVM", "GPL-3.0", hardware = true, supportsVulkan = false, saveStates = false, rewind = false, netplay = false,
                 cheats = false, achievements = false,
                 defaultOptions = mapOf(
-                    "scummvm_video_hw_acceleration" to "disabled",
+                    "scummvm_video_hw_acceleration" to "enabled",
                     "scummvm_pointer_device" to "pointer",
                     "scummvm_mapper_a" to "RETROKE_LEFT_BUTTON",
                     "scummvm_mapper_b" to "RETROKE_RIGHT_BUTTON",

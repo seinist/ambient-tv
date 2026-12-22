@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">Grafische interface</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">Voor alle %1$s-spellen; het spel wordt hiervoor opnieuw gestart</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_graphics_vulkan">Vulkan (indien ondersteund)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (experimenteel)</string>
     <string name="game_picture_hdr_filter_note">Na de HDR-naar-SDR-conversie blijven beeldfilters in OpenGL ES beschikbaar. Directe Vulkan-uitvoer ondersteunt alleen bepaalde beeldinstellingen.</string>

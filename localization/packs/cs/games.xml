@@ -196,6 +196,7 @@
     <string name="game_picture_filter">Filtr</string>
     <string name="game_picture_graphics">Grafické rozhraní</string>
     <string name="game_picture_graphics_hint">Pro všechny hry %1$s; hra se kvůli tomu restartuje</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_graphics_vulkan">Vulkan (pokud je podporován)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (experimentální)</string>
     <string name="game_picture_hdr_filter_note">Obrazové filtry zůstávají po převodu HDR na SDR k dispozici v OpenGL ES. Přímý výstup Vulkan podporuje jen některá nastavení obrazu.</string>

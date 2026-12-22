@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">圖形介面</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">套用至所有 %1$s 遊戲；遊戲將因此重新啟動</string>
+    <string name="game_picture_graphics_software">軟體</string>
     <string name="game_picture_graphics_vulkan">Vulkan（如支援）</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR（實驗性）</string>
     <string name="game_picture_hdr_filter_note">HDR 轉 SDR 後，仍可在 OpenGL ES 中使用畫面濾鏡。直接 Vulkan 輸出僅支援部分畫面設定。</string>

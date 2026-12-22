@@ -196,6 +196,7 @@
     <string name="game_picture_filter">Szűrő</string>
     <string name="game_picture_graphics">Grafikus felület</string>
     <string name="game_picture_graphics_hint">Minden %1$s játékhoz; a játék ehhez újraindul</string>
+    <string name="game_picture_graphics_software">Szoftver</string>
     <string name="game_picture_graphics_vulkan">Vulkan (ha támogatott)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (kísérleti)</string>
     <string name="game_picture_hdr_filter_note">A képszűrők a HDR→SDR átalakítás után OpenGL ES-ben elérhetők maradnak. A közvetlen Vulkan-kimenet csak bizonyos képbeállításokat támogat.</string>

@@ -196,6 +196,7 @@
     <string name="game_picture_filter">Filtru</string>
     <string name="game_picture_graphics">Interfață grafică</string>
     <string name="game_picture_graphics_hint">Pentru toate jocurile %1$s; jocul repornește pentru asta</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_graphics_vulkan">Vulkan (dacă este acceptat)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (experimental)</string>
     <string name="game_picture_hdr_filter_note">Filtrele de imagine rămân disponibile în OpenGL ES după conversia HDR în SDR. Ieșirea Vulkan directă acceptă doar anumite setări de imagine.</string>

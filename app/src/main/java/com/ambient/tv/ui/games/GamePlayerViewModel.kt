@@ -467,7 +467,7 @@ class GamePlayerViewModel @Inject constructor(
                 coreSource = source,
             ).also { session ->
                 com.ambient.tv.diagnostics.DiagnosticLog.info("games", "Game start system=${game.system.id} core=${chosen.id} graphics=" +
-                    (if (session.vulkan) "vulkan" else if (chosen.hardware) "opengl-es" else "software") +
+                    (if (session.vulkan) "vulkan" else if (chosen.hardware && !chosen.vulkanOrSoftware) "opengl-es" else "software") +
                     " vulkanSupported=${chosen.supportsVulkan} vulkanRequired=${chosen.requiresVulkan}" +
                     " vulkanChosen=${com.ambient.tv.games.GameSettings.state.vulkan(chosen)} vulkanFailedBefore=$vulkanFailed" +
                     " lleRspOn32Bit=${gameVulkanNeedsLleRsp(chosen.id, process64Bit)}")

@@ -913,7 +913,7 @@ private fun GameCoreOptionsSettings(core: GameCore, declared: List<Pair<String, 
     // Renderer keys follow the game's graphics choice at every start, so they are not offered here.
     val rendererKeys = core.vulkanOptions.keys + core.glOptions.keys
     val options = declared.filter { (key, _) -> key !in rendererKeys }
-        .mapNotNull { (key, description) -> GameCoreOption.parse(key, description, stored[key]) }.filter { it.visible }
+        .mapNotNull { (key, description) -> GameCoreOption.parse(key, description, stored[key], core.defaultOptions[key]) }.filter { it.visible }
     SettingsHint(stringResource(R.string.games_core_options_hint))
     options.groupBy { it.category }.forEach { (category, items) ->
         val rows: @Composable () -> Unit = {

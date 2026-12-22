@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">Grafik arayüzü</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">Tüm %1$s oyunları için; oyun bunun için yeniden başlar</string>
+    <string name="game_picture_graphics_software">Yazılım</string>
     <string name="game_picture_graphics_vulkan">Vulkan (destekleniyorsa)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (deneysel)</string>
     <string name="game_picture_hdr_filter_note">HDR’den SDR’ye dönüşümden sonra görüntü filtreleri OpenGL ES’te kullanılabilir kalır. Doğrudan Vulkan çıkışı yalnızca belirli görüntü ayarlarını destekler.</string>

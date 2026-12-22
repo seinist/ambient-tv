@@ -74,7 +74,13 @@ internal class GameContentInstaller @Inject constructor(
                 "Signed content channel unavailable"
             }
             val url = "https://github.com/${BuildConfig.CORES_REPO}/releases/download/game-content-index/"
-            val bytes = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.json").build()), GameContentPolicy.MAX_MANIFEST, false)
+            val bytes = try {
+                awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.json").build()), GameContentPolicy.MAX_MANIFEST, true)
+            } catch (_: CoreIndexNotFoundException) {
+                // No catalogue has been published apart from the app's own: that one is current.
+                timber.log.Timber.i("No separate game content catalogue published; keeping revision %d", maxOf(bundled.revision, cached?.revision ?: 0L))
+                return@withContext cached?.takeIf { it.revision >= bundled.revision } ?: bundled
+            }
             val sig = awaitCoreMetadata(metadataHttp.newCall(Request.Builder().url(url + "manifest.sig").build()), 512, false)
             val result = authenticated(bytes, sig)
             require(result.revision >= maxOf(bundled.revision, cached?.revision ?: 0L)) { "Content manifest is older than the installed catalogue" }

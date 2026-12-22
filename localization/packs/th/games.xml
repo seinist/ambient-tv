@@ -196,6 +196,7 @@
     <string name="game_picture_filter">ฟิลเตอร์</string>
     <string name="game_picture_graphics">อินเทอร์เฟซกราฟิก</string>
     <string name="game_picture_graphics_hint">สำหรับเกม %1$s ทั้งหมด เกมจะรีสตาร์ท</string>
+    <string name="game_picture_graphics_software">ซอฟต์แวร์</string>
     <string name="game_picture_graphics_vulkan">Vulkan (หากรองรับ)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (ทดลอง)</string>
     <string name="game_picture_hdr_filter_note">ฟิลเตอร์ภาพยังใช้ได้ใน OpenGL ES หลังแปลง HDR เป็น SDR เอาต์พุต Vulkan โดยตรงรองรับเฉพาะการตั้งค่าภาพบางอย่าง</string>

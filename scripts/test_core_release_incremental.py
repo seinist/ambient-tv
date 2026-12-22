@@ -178,8 +178,9 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             workflow = root / ".github/workflows/cores-build-shard.yml"
             original = (source / ".github/workflows/cores-build-shard.yml").read_text()
             workflow.write_text(original)
-            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py", "core_melonds_gles.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
+            shutil.copytree(source / "scripts/native_melonds", root / "scripts/native_melonds")
             before = {key(j): fingerprint(j, self.ndk, root) for j in jobs}
             for old, new, core in ((".SECONDARY:", ".PRECIOUS:", "sameboy"),
                                    ("30 * attempt", "60 * attempt", "cemu")):
@@ -187,6 +188,33 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
                 workflow.write_text(original.replace(old, new))
                 changed = {j["core"] for j in jobs if fingerprint(j, self.ndk, root) != before[key(j)]}
                 self.assertEqual(changed, {core})
+
+    def test_melonds_fingerprint_follows_its_port(self):
+        source = Path(__file__).resolve().parents[1]
+        from core_release_incremental import SHARED
+        jobs = [j for j in self.matrix["include"] if j["core"] in {"melondsds", "noods"}]
+        self.assertEqual({j["core"] for j in jobs}, {"melondsds", "noods"})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / "scripts").mkdir()
+            shutil.copyfile(source / ".github/workflows/cores-build-shard.yml",
+                            root / ".github/workflows/cores-build-shard.yml")
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py", "core_melonds_gles.py"):
+                shutil.copyfile(source / "scripts" / name, root / "scripts" / name)
+            shutil.copytree(source / "scripts/native_melonds", root / "scripts/native_melonds")
+            before = {key(j): fingerprint(j, self.ndk, root) for j in jobs}
+            # The patcher, a header it names and one only another header includes; not the Vulkan candidate.
+            for relative, changed in (("core_melonds_gles.py", {"melondsds"}),
+                                      ("native_melonds/ambient_gles_contract.h", {"melondsds"}),
+                                      ("native_melonds/ambient_ds_capture_range.h", {"melondsds"}),
+                                      ("native_melonds/ambient_vulkan_raster.h", set())):
+                path = root / "scripts" / relative
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                self.assertEqual({j["core"] for j in jobs if fingerprint(j, self.ndk, root) != before[key(j)]},
+                                 changed, relative)
+                path.write_bytes(original)
 
     def test_fingerprint_is_stable_when_planner_attaches_it(self):
         job = self.matrix["include"][0]
@@ -452,8 +480,9 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             (root / "scripts").mkdir()
             source = Path(__file__).resolve().parents[1]
             from core_release_incremental import SHARED
-            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py", "core_melonds_gles.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
+            shutil.copytree(source / "scripts/native_melonds", root / "scripts/native_melonds")
             workflow = root / ".github/workflows/cores-build-shard.yml"
             workflow.write_text((source / ".github/workflows/cores-build-shard.yml").read_text())
             before = fingerprint(job, self.ndk, root)
@@ -517,8 +546,9 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             (root / ".github/workflows").mkdir(parents=True)
             (root / "scripts").mkdir()
             (root / ".github/workflows/cores-build-shard.yml").write_bytes((source / ".github/workflows/cores-build-shard.yml").read_bytes())
-            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py", "core_melonds_gles.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
+            shutil.copytree(source / "scripts/native_melonds", root / "scripts/native_melonds")
             before = {core: fingerprint(j, self.ndk, root) for core, j in jobs.items()}
             policy = root / "scripts/core_build_policy.py"
             original = policy.read_text()
@@ -592,7 +622,11 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
                  ".github/workflows/cores-build-shard.yml",
                  *("scripts/" + name for name in (*SHARED, "core_hotpath_patches.py",
                    "core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py",
-                   "core_verified_candidates.py", "core_matrix_shards.py", "core_release_snapshot.py")))
+                   "core_verified_candidates.py", "core_matrix_shards.py", "core_release_snapshot.py",
+                   *("native_core_candidates/" + path.name
+                     for path in (source / "scripts/native_core_candidates").iterdir() if path.is_file()),
+                   "core_melonds_gles.py", *("native_melonds/" + path.name
+                     for path in (source / "scripts/native_melonds").iterdir() if path.is_file()))))
         with tempfile.TemporaryDirectory() as tmp:
             current = Path(tmp)
             for path in paths:

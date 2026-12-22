@@ -59,6 +59,21 @@ class LibretroArtworkPackTest {
         assertFalse(File(temporary.root, "Escape.png").exists())
     }
 
+    @Test fun aliasEntriesYieldTheImageTheyLinkTo() = runBlocking {
+        val image = ByteArray(2000) { it.toByte() }
+        val dir = "$repository-master/Named_Boxarts"
+        val file = archive("$dir/Original.png" to image, "$dir/Game (Europe).png" to "Second.png".toByteArray(),
+            "$dir/Second.png" to "Original.png".toByteArray(), "$dir/Loop.png" to "Pool.png".toByteArray(),
+            "$dir/Pool.png" to "Loop.png".toByteArray(), "$dir/Lost.png" to "Missing.png".toByteArray())
+        val target = temporary.newFile()
+        LibretroArtworkPack.open(repository, file).use { pack ->
+            assertTrue(pack.copyArtwork(primary, target))
+            assertArrayEquals(image, target.readBytes())
+            for (name in listOf("Loop.png", "Lost.png"))
+                assertFalse(name, pack.copyArtwork(primary.newBuilder().setPathSegment(2, name).build(), target))
+        }
+    }
+
     @Test fun unsupportedOrCorruptArchiveIsRejected() {
         val empty = archive("$repository-master/README.md" to content)
         assertTrue(runCatching { LibretroArtworkPack.open(repository, empty) }.exceptionOrNull() is IOException)

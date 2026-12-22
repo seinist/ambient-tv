@@ -41,6 +41,8 @@ on:
       - scripts/core_citra_arm64.py
       - scripts/core_yabause_arm64.py
       - scripts/native_core_candidates/**
+      - scripts/core_melonds_gles.py
+      - scripts/native_melonds/**
       - scripts/check_core_policy.sh
       - scripts/release_titles.sh
 

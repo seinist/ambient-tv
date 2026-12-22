@@ -52,7 +52,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     from core_hotpath_patches import prepare_hotpaths, patched_sources, SUPPORTED
     from core_hotpath_remaining import PATCHES
     from core_build_policy import prepare_cmake, prepare_ndk
-    from core_vulkan_frame_contract import CORE_SOURCES
+    from core_vulkan_frame_contract import CORE_SOURCES, VITAQUAKE2_GENERATED
 
     name = core["core"]
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -90,6 +90,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files = set().union(*(patched_sources(name, abi, "optimized")
                               for abi in core.get("abis", ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))))
     files.update(CORE_SOURCES.get(name, ()))
+    if name.startswith("vitaquake2"):
+        files -= VITAQUAKE2_GENERATED
     if core.get("build"):
         files.update(required_entrypoints(core))
     if core.get("build") == "ndk":
@@ -114,7 +116,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     elif name == "swanstation":
         files.add("CMakeLists.txt")
     elif name == "melondsds":
-        files.add("src/libretro/render/software.hpp")
+        files.update({"src/libretro/render/software.hpp", "src/libretro/CMakeLists.txt",
+                      "cmake/ConfigureFeatures.cmake", "cmake/FetchDependencies.cmake"})
     elif name == "ppsspp":
         files.update({"libretro/LibretroVulkanPresentation.cpp", "libretro/LibretroVulkanPresentation.h",
                       "Common/Input/InputState.cpp", "GPU/Common/TextureDecoder.cpp", "CMakeLists.txt"})

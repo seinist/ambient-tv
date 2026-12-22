@@ -122,6 +122,7 @@
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_vulkan">Vulkan (if supported)</string>
     <string name="game_picture_graphics_hint">For all %1$s games; the game restarts for it</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (experimental)</string>
     <string name="game_picture_hdr_off">Off (normal SDR)</string>
     <string name="game_picture_hdr_pq">PQ / HDR10 input</string>

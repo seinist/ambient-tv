@@ -474,6 +474,19 @@ def compatibility_hotpath_cores(root):
     return values
 
 
+def melonds_port_files(root):
+    """The OpenGL ES port of melonDS and every header it reaches; read, never executed."""
+    path = root / "scripts/core_melonds_gles.py"
+    files = {path.name: digest(path.read_bytes())}
+    pending = set(re.findall(r"ambient_[a-z0-9_]+\.h", path.read_text()))
+    while pending:
+        path = root / "scripts/native_melonds" / pending.pop()
+        if path.name not in files and path.is_file():
+            files[path.name] = digest(path.read_bytes())
+            pending.update(re.findall(r"ambient_[a-z0-9_]+\.h", path.read_text()))
+    return files
+
+
 def fingerprint(job, ndk, root=ROOT, legacy=False):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
@@ -504,6 +517,11 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
         headers = (root/"scripts/native_core_candidates").glob("citra_*.h" if kind=="citra" else "sh2_*.h")
         for path in sorted(headers):
             files[path.name] = digest(path.read_bytes())
+    if job["core"].startswith("vitaquake2") and not legacy:
+        for path in sorted((root / "scripts/native_core_candidates").glob("vitaquake2_*.[ch]")):
+            files[path.name] = digest(path.read_bytes())
+    if job["core"] == "melondsds" and not legacy:
+        files.update(melonds_port_files(root))
     build_recipe = workflow[start:end]
     # Preserve the old recipe identity for cores unaffected by these build fixes.
     if job["core"] != "sameboy":

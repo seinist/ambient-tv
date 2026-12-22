@@ -375,7 +375,8 @@ def requirements(core, abi, profile):
     if core == "nxengine":
         return {"colour_key_blit": ("nxengine/sdl/video/SDL_blit_N.c", ())}
     if core == "scummvm":
-        return {"surface_blit": ("backends/platform/libretro/src/libretro-graphics-surface.cpp", ())}
+        return {"surface_blit": ("backends/platform/libretro/src/libretro-graphics-surface.cpp", ()),
+                "gles_renderer": ("backends/platform/libretro/src/libretro-core.cpp", (("HAVE_OPENGLES2", "1"),))}
     if core == "openlara":
         # sound.h is compiled through the libretro frontend translation unit.
         return {"reverb_delay": ("src/platform/libretro/main.cpp", ())}
@@ -420,9 +421,19 @@ def requirements(core, abi, profile):
     # The Quake II mission packs build the vitaQuake II frontend with another game library.
     if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
+        if core.startswith("vitaquake2"):
+            # Both renderers are linked; the hardware one is OpenGL ES, never desktop OpenGL.
+            return {"engine_frontend_hotpath": (source, (("HAVE_OPENGL", "1"),)),
+                    "gles_renderer": ("ref_gl/ambient_gles.c", (("HAVE_OPENGL", "1"),))}
+        if core == "tyrquake":
+            return {"engine_frontend_hotpath": (source, (("RHI_HAVE_VULKAN", "1"),)),
+                    "vulkan_renderer": ("common/backend_vulkan.c", (("RHI_HAVE_VULKAN", "1"),))}
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
+        gles = (("AMBIENT_GLES_RASTER_ONLY", "1"), ("HAVE_OPENGLES32", "1"))
         result = {"software_compositor": ("src/libretro/render/software.cpp", ()),
+                  "gles_renderer": ("src/libretro/render/opengl.cpp", gles),
+                  "gles_3d_engine": ("src/GPU3D_OpenGL.cpp", gles),
                   "input": ("src/libretro/input/joypad.cpp", ()),
                   "core": ("src/libretro/core/core.cpp", ())}
         if abi in {"arm64-v8a", "x86_64"}:

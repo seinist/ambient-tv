@@ -399,8 +399,9 @@ class CoreUpdateTest(unittest.TestCase):
     def test_new_core_updates_validate_real_patch_and_android_recipe(self):
         from core_hotpath_remaining import PATCHES
         from core_vulkan_frame_contract import (CORE_SOURCES, SOFTWARE_CORE_PATCHES,
-                                                VITAQUAKE2_FRAME_PATCHES, FREEINTV_CLEAR_OLD,
-                                                FREEINTV_PRESENT_OLD)
+                                                VITAQUAKE2_FRAME_PATCHES, VITAQUAKE2_GLES_PATCHES,
+                                                VITAQUAKE2_GENERATED, TYRQUAKE_ANDROID_PATCHES,
+                                                FREEINTV_CLEAR_OLD, FREEINTV_PRESENT_OLD)
         catalog = json.loads(self.cores.read_text())
         for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"):
             core = next(c for c in catalog["cores"] if c["core"] == name)
@@ -424,6 +425,8 @@ class CoreUpdateTest(unittest.TestCase):
                 for path, fragments in anchors.items():
                     sources[path] = sources.get(path, b"") + "\n".join(fragments).encode() + b"\n"
                     drift.extend((path, old) for old in fragments)
+                sources["jni/Android.mk"] = "\n".join(old for old, _ in TYRQUAKE_ANDROID_PATCHES).encode()
+                drift.extend(("jni/Android.mk", old) for old, _ in TYRQUAKE_ANDROID_PATCHES)
                 sources["common/zone.c"] = (b'Sys_Error("fixture");\n' * 38 +
                                             b'Sys_Error ("fixture");\n')
                 drift.extend(("common/zone.c", old) for old in ("Sys_Error(", "Sys_Error ("))
@@ -435,6 +438,16 @@ class CoreUpdateTest(unittest.TestCase):
                 for path, changes in VITAQUAKE2_FRAME_PATCHES.items():
                     sources[path] = sources.get(path, b"") + "\n".join(old for old, _ in changes).encode()
                     drift.append((path, changes[-1][0]))
+                for path, changes in VITAQUAKE2_GLES_PATCHES.items():
+                    # Anchors already produced or kept by the framebuffer recipe appear once only.
+                    present = "\n".join(new for _, new in VITAQUAKE2_FRAME_PATCHES.get(path, ()))
+                    olds = [old for old, _ in changes if old not in present]
+                    sources[path] = b"" if path == "jni/Android.mk" else sources.get(path, b"") + b"\n"
+                    sources[path] += "\n".join(olds).encode()
+                    drift.append((path, olds[-1]))
+                sources["libretro/libretro.c"] += (
+                    b"\n#define GL_FUNCS_NUM 44\n\ntypedef struct api_entry{\n   void *ptr;\n} api_entry;\n\n"
+                    b"api_entry funcs[GL_FUNCS_NUM];\nstatic bool initialize_gl()\n{\n   return true;\n}\n")
             elif name == "freeintv":
                 path = "src/libretro.c"
                 scale = [(old, new) for relative, old, new in PATCHES[name]
@@ -455,7 +468,8 @@ class CoreUpdateTest(unittest.TestCase):
                 drift.extend((path, anchor) for anchor in (header, game_screen, FREEINTV_PRESENT_OLD))
             # The real build-policy and framebuffer patchers run sequentially
             # on these fixtures, just like the optimized Android build.
-            self.assertTrue(CORE_SOURCES.get(name, set()) <= sources.keys())
+            generated = VITAQUAKE2_GENERATED if name == "vitaquake2" else set()
+            self.assertTrue(CORE_SOURCES.get(name, set()) - generated <= sources.keys())
             def fetch(url):
                 path = url.split(NEW + "/", 1)[1]
                 if path not in sources:
@@ -517,7 +531,7 @@ class CoreUpdateTest(unittest.TestCase):
                     sources[path] = original
 
     def test_vulkan_update_preflight_uses_production_contract_files(self):
-        from core_vulkan_frame_contract import CORE_SOURCES
+        from core_vulkan_frame_contract import CORE_SOURCES, VITAQUAKE2_GENERATED
         catalog = json.loads(self.cores.read_text())
         for name, paths in CORE_SOURCES.items():
             core = next(c for c in catalog["cores"] if c["core"] == name)
@@ -526,7 +540,10 @@ class CoreUpdateTest(unittest.TestCase):
                     mock.patch("core_hotpath_patches.prepare_hotpaths"), \
                     mock.patch("core_build_policy." + helper, side_effect=ValueError("Vulkan anchor drift")) as prepare:
                 self.assertFalse(updater.core_candidate_compatible(core, NEW))
-                self.assertTrue(paths <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
+                upstream = paths - VITAQUAKE2_GENERATED if name.startswith("vitaquake2") else paths
+                self.assertTrue(upstream <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
+                # A file the recipe adds itself must never be requested from upstream.
+                self.assertFalse(VITAQUAKE2_GENERATED & {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
                 prepare.assert_called_once()
 
     def test_second_cohort_requires_complete_android_recipe_at_catalog_root(self):
