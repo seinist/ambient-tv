@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">Günlüğü indirmek için bu adresi aynı ağdaki bir telefonda veya bilgisayarda açın (ya da kodu tarayın). 10 dakika boyunca veya bu ekranı kapatana kadar kullanılabilir.</string>
     <string name="diagnostics_share_stop">Paylaşımı durdur</string>
     <string name="diagnostics_share_ready">Günlük ev ağından indirilebilir.</string>
+    <string name="diagnostics_share_downloaded">İndirme tamamlandı.</string>
     <string name="diagnostics_share_no_network">Wi-Fi/Ethernet ağı yok: günlük paylaşılamaz.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d parça</item>

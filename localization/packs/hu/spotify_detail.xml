@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">A napló letöltéséhez nyisd meg ezt a címet ugyanazon a hálózaton egy telefonon vagy számítógépen (vagy olvasd be a kódot). 10 percig vagy az ablak bezárásáig érhető el.</string>
     <string name="diagnostics_share_stop">Megosztás leállítása</string>
     <string name="diagnostics_share_ready">A napló letölthető az otthoni hálózaton.</string>
+    <string name="diagnostics_share_downloaded">A letöltés befejeződött.</string>
     <string name="diagnostics_share_no_network">Nincs Wi-Fi/Ethernet-hálózat: a napló nem osztható meg.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d szám</item>

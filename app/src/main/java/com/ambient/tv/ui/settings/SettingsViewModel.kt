@@ -774,6 +774,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     private var diagnosticShare: com.ambient.tv.diagnostics.DiagnosticShareServer? = null
+    /** Downloaded and its dialog closed, but still answering a repeated fetch for a moment. */
+    private var lingeringDiagnosticShare: com.ambient.tv.diagnostics.DiagnosticShareServer? = null
     private val mutableDiagnosticShareUrl = kotlinx.coroutines.flow.MutableStateFlow<DiagnosticNetworkShare?>(null)
     /** Address on the home network where the log ZIP or crash report can be downloaded (TV without a file picker). */
     val diagnosticShareUrl = mutableDiagnosticShareUrl.asStateFlow()
@@ -790,8 +792,11 @@ class SettingsViewModel @Inject constructor(
             val (recorded, share) = withContext(Dispatchers.IO) {
                 if (crash && com.ambient.tv.diagnostics.CrashReports.report() == null) false to null
                 else true to runCatching {
-                    if (crash) com.ambient.tv.diagnostics.DiagnosticShareServer.startCrashReport(context)
-                    else com.ambient.tv.diagnostics.DiagnosticShareServer.start(context)
+                    // The server is known only after this call; the callback finds it through the holder.
+                    val holder = java.util.concurrent.atomic.AtomicReference<com.ambient.tv.diagnostics.DiagnosticShareServer?>()
+                    val delivered = { diagnosticShareDelivered(holder, crash) }
+                    (if (crash) com.ambient.tv.diagnostics.DiagnosticShareServer.startCrashReport(context, delivered)
+                    else com.ambient.tv.diagnostics.DiagnosticShareServer.start(context, delivered)).also(holder::set)
                 }.getOrNull()
             }
             if (!recorded) {
@@ -813,7 +818,35 @@ class SettingsViewModel @Inject constructor(
     fun stopDiagnosticShare() {
         diagnosticShare?.stop()
         diagnosticShare = null
+        lingeringDiagnosticShare?.stop()
+        lingeringDiagnosticShare = null
         mutableDiagnosticShareUrl.value = null
+    }
+
+    /**
+     * The file was downloaded completely: the QR dialog closes by itself. The server stays up a
+     * little longer, because some browsers and download managers fetch the file a second time.
+     */
+    private fun diagnosticShareDelivered(
+        holder: java.util.concurrent.atomic.AtomicReference<com.ambient.tv.diagnostics.DiagnosticShareServer?>, crash: Boolean,
+    ) {
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(DIAGNOSTIC_SHARE_CLOSE_DELAY_MS)
+            val share = holder.get() ?: return@launch
+            // Closed by hand or replaced by a newer share meanwhile: nothing to close.
+            if (diagnosticShare !== share) return@launch
+            diagnosticShare = null
+            lingeringDiagnosticShare = share
+            mutableDiagnosticShareUrl.value = null
+            val ticket = beginFeedback(if (crash) "diagnostics:crash-share" else "diagnostics:share")
+            finishFeedback(ticket, SettingsCategory.DIAGNOSTICS, R.string.diagnostics_share_downloaded, true)
+            kotlinx.coroutines.delay(DIAGNOSTIC_SHARE_LINGER_MS)
+            // A newer share or leaving Settings has stopped it already.
+            if (lingeringDiagnosticShare === share) {
+                share.stop()
+                lingeringDiagnosticShare = null
+            }
+        }
     }
 
     fun clearDiagnosticLog() {
@@ -3939,3 +3972,8 @@ internal fun rememberRecentSettingsPage(current: List<String>, pageKey: String):
 
 /** A running home-network download: the log ZIP, or with [crash] the crash report. */
 data class DiagnosticNetworkShare(val url: String, val crash: Boolean)
+
+/** After the complete download the QR dialog stays this long, so the phone shows its download first. */
+private const val DIAGNOSTIC_SHARE_CLOSE_DELAY_MS = 1_500L
+/** How long a downloaded share still answers after its dialog closed (browsers may fetch twice). */
+private const val DIAGNOSTIC_SHARE_LINGER_MS = 30_000L

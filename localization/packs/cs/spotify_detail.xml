@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">Pro stažení protokolu otevřete tuto adresu v telefonu nebo počítači ve stejné síti (nebo naskenujte kód). Je dostupný 10 minut nebo do zavření tohoto okna.</string>
     <string name="diagnostics_share_stop">Ukončit sdílení</string>
     <string name="diagnostics_share_ready">Protokol lze stáhnout v domácí síti.</string>
+    <string name="diagnostics_share_downloaded">Stahování dokončeno.</string>
     <string name="diagnostics_share_no_network">Žádná síť Wi-Fi/Ethernet: protokol nelze sdílet.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d skladba</item>

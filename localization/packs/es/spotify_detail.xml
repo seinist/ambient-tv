@@ -11,6 +11,7 @@
     <string name="diagnostics_share_hint">Abre esta dirección en un teléfono o PC de la misma red (o escanea el código) para descargar el registro. Estará disponible durante 10 minutos o hasta que cierres esto.</string>
     <string name="diagnostics_share_stop">Dejar de compartir</string>
     <string name="diagnostics_share_ready">El registro se puede descargar en la red doméstica.</string>
+    <string name="diagnostics_share_downloaded">Descarga completada.</string>
     <string name="diagnostics_share_no_network">Sin red Wi-Fi/Ethernet: no se puede compartir el registro.</string>
     <plurals name="spotify_track_count">
         <item quantity="one">%d canción</item>
