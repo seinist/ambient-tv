@@ -45,6 +45,7 @@ internal class GameContentOperations(private val scope: CoroutineScope) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                timber.log.Timber.w(error, "Game content %s failed: %s", if (removing) "removal" else "installation", id)
                 failure = error
             }
         }

@@ -59,7 +59,10 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
         refreshJob = scope.launch {
             try { reload(true) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.localizedMessage ?: e.javaClass.simpleName }
+            catch (e: Exception) {
+                timber.log.Timber.w(e, "Game content catalogue refresh failed")
+                error = e.localizedMessage ?: e.javaClass.simpleName
+            }
             finally { refreshing = false }
         }
     }

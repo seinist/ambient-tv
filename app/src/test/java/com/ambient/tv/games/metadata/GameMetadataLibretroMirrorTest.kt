@@ -108,4 +108,18 @@ class GameMetadataLibretroMirrorTest {
         }
         assertNull(libretroArtworkMirrorUrl(requireNotNull(libretroArtworkMirrorUrl(primary()))))
     }
+
+    @Test fun symlinkedImagesLeadOnlyToImagesOfTheSameRepository() {
+        // libretro-thumbnails/Quake_II stores "Quake II Demo.png" as a link to "Quake II.png".
+        val alias = requireNotNull(libretroArtworkMirrorUrl(primary("Quake II", name = "Quake II Demo.png")))
+        val target = requireNotNull(libretroArtworkLinkUrl(alias, "Quake II.png"))
+        assertEquals(listOf("libretro-thumbnails", "Quake_II", "master", "Named_Boxarts", "Quake II.png"), target.pathSegments)
+        assertTrue(allowedGameProviderHost(provider, target))
+        assertEquals("Named_Snaps", libretroArtworkLinkUrl(alias, "../Named_Snaps/Quake II.png")!!.pathSegments[3])
+        assertEquals(target, libretroArtworkLinkUrl(alias, "./Quake II.png"))
+        for (link in listOf("", "Quake II Demo.png", "../../other/Named_Boxarts/A.png", "/etc/A.png", "../Named_Logos/A.png",
+            "../../../A.png", "https://example.org/A.png", "readme.txt", "A%2fB.png", "Quake II.png\n"))
+            assertNull(link, libretroArtworkLinkUrl(alias, link))
+        assertNull(libretroArtworkLinkUrl(primary(), "A.png"))
+    }
 }

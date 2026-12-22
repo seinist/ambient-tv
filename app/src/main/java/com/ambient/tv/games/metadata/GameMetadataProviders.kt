@@ -272,9 +272,18 @@ class GameMetadataProviders @Inject constructor(
                     var invalidResponse: GameMetadataProviderException? = null
                     for (target in alternatives) {
                         try {
-                            if (downloadArtworkAt(provider, target, staging)) {
-                                published = true
-                                return@withProviderSlot true
+                            // Many titles share one image through a Git symlink. GitHub's raw host
+                            // answers those with the link target as text instead of the image.
+                            var current = target
+                            for (hop in 0..MAX_ARTWORK_LINKS) {
+                                var link: String? = null
+                                if (downloadArtworkAt(provider, current, staging) { link = it }) {
+                                    published = true
+                                    return@withProviderSlot true
+                                }
+                                val alias = link ?: break
+                                current = libretroArtworkLinkUrl(current, alias)?.takeIf { hop < MAX_ARTWORK_LINKS }
+                                    ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
                             }
                         } catch (failure: GameMetadataProviderException) {
                             if (failure.kind != GameMetadataFailure.INVALID_RESPONSE) throw failure
@@ -294,13 +303,25 @@ class GameMetadataProviders @Inject constructor(
         }
     }
 
-    private suspend fun downloadArtworkAt(provider: String, url: HttpUrl, staging: GameArtworkDownloadTarget): Boolean =
+    /** [onLink] receives the target of a symlinked image; nothing is staged for it (false). */
+    private suspend fun downloadArtworkAt(provider: String, url: HttpUrl, staging: GameArtworkDownloadTarget,
+                                          onLink: (String) -> Unit): Boolean =
         staging.download { output, checkActive ->
             request(provider, url) { response, scope ->
                 checkActive()
                 if (response.code == 404) return@request false
                 checkStatus(provider, response, scope)
                 val body = response.body
+                if (response.code == 200 && url.host == LIBRETRO_ARTWORK_MIRROR_HOST && body.contentType()?.type == "text") {
+                    val text = body.source().let { source ->
+                        if (source.request(MAX_ARTWORK_LINK_BYTES + 1)) null else source.readUtf8()
+                    }
+                    checkActive()
+                    onLink(text.orEmpty())
+                    return@request false
+                }
+                if (response.code == 200 && body.contentType()?.type != "image") timber.log.Timber.w(
+                    "Artwork response is no image: %s from %s", body.contentType(), url.host)
                 validateArtworkResponse(response.code, response.header("Content-Range") != null,
                     body.contentType()?.type == "image")
                 body.byteStream().use { input ->
@@ -692,6 +713,34 @@ private fun allowedLibretroArtworkMirror(url: HttpUrl): Boolean {
     return path.size == 5 && path[0] == "libretro-thumbnails" &&
         path[1] in GameMetadataPlatforms.libretroThumbnailRepositories.values && path[2] == "master" &&
         path[3] in LIBRETRO_ARTWORK_DIRECTORIES && libretroPngFilename(path[4])
+}
+
+internal const val LIBRETRO_ARTWORK_MIRROR_HOST = "raw.githubusercontent.com"
+/** Longest accepted symlink target; a real image is never this small. */
+internal const val MAX_ARTWORK_LINK_BYTES = 512L
+/** An alias may point to another alias; upstream has no longer chains. */
+internal const val MAX_ARTWORK_LINKS = 3
+
+/**
+ * Where the symlink [link], stored in place of the image [path] ("Named_Boxarts/A.png"), leads:
+ * a PNG in the same or a sibling artwork folder of the same repository, or null.
+ */
+internal fun libretroArtworkLinkPath(path: String, link: String): String? {
+    val parts = link.removePrefix("./").split('/')
+    val target = when {
+        parts.size == 1 -> path.substringBefore('/') + "/" + parts[0]
+        parts.size == 3 && parts[0] == ".." -> parts[1] + "/" + parts[2]
+        else -> return null
+    }
+    return target.takeIf { it != path && validLibretroArtworkIndexPath(it) }
+}
+
+internal fun libretroArtworkLinkUrl(mirror: HttpUrl, link: String): HttpUrl? {
+    if (!allowedLibretroArtworkMirror(mirror)) return null
+    val path = mirror.pathSegments
+    val target = libretroArtworkLinkPath("${path[3]}/${path[4]}", link) ?: return null
+    return mirror.newBuilder().setPathSegment(3, target.substringBefore('/'))
+        .setPathSegment(4, target.substringAfter('/')).build().takeIf(::allowedLibretroArtworkMirror)
 }
 
 /** A transport fallback only: candidates/cache identities retain the canonical thumbnail URL. */
