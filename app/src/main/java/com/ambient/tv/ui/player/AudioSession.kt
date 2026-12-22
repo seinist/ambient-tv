@@ -126,7 +126,7 @@ class AudioSession(
         val sameRenderer = previous.backend == backend
         val sameOutput = sameRenderer && !audioRouteDeviceChanged(previous.route, route)
         if (sameRenderer) codecRejects.restore(previous.codecRejects, retainOutput = sameOutput)
-        codecRejectsInherited = codecRejects.current().rejected.isNotEmpty()
+        codecRejectsInherited = sameRenderer && codecRejects.current().rejected.isNotEmpty()
         forceStereoPcm = previous.forceStereoPcm && sameOutput
         forcedChannelsFailed = previous.forcedChannelsFailed && sameOutput
         encodedOutputRejected = previous.encodedOutputRejected && sameOutput
