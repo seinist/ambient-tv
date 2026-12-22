@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">ग्राफ़िक्स इंटरफ़ेस</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">सभी %1$s गेम के लिए; इसके लिए गेम फिर से शुरू होता है</string>
+    <string name="game_picture_graphics_software">सॉफ़्टवेयर</string>
     <string name="game_picture_graphics_vulkan">Vulkan (यदि समर्थित हो)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (प्रयोगात्मक)</string>
     <string name="game_picture_hdr_filter_note">HDR से SDR रूपांतरण के बाद OpenGL ES में चित्र फ़िल्टर उपलब्ध रहते हैं। सीधा Vulkan आउटपुट केवल कुछ चित्र सेटिंग्स सपोर्ट करता है।</string>

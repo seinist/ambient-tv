@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">Interfaccia grafica</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">Per tutti i giochi %1$s; il gioco viene riavviato</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_graphics_vulkan">Vulkan (se supportato)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (sperimentale)</string>
     <string name="game_picture_hdr_filter_note">Dopo la conversione da HDR a SDR i filtri immagine restano disponibili in OpenGL ES. L’uscita Vulkan diretta supporta solo alcune impostazioni dell’immagine.</string>

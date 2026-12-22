@@ -196,6 +196,7 @@
     <string name="game_picture_filter">Bộ lọc</string>
     <string name="game_picture_graphics">Giao diện đồ họa</string>
     <string name="game_picture_graphics_hint">Cho mọi game %1$s; game sẽ khởi động lại</string>
+    <string name="game_picture_graphics_software">Phần mềm</string>
     <string name="game_picture_graphics_vulkan">Vulkan (nếu hỗ trợ)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (thử nghiệm)</string>
     <string name="game_picture_hdr_filter_note">Bộ lọc hình ảnh vẫn dùng được trong OpenGL ES sau khi chuyển HDR sang SDR. Đầu ra Vulkan trực tiếp chỉ hỗ trợ một số cài đặt hình ảnh.</string>

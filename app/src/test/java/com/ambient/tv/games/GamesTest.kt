@@ -72,7 +72,7 @@ class GamesTest {
     }
 
     @Test fun expandedSoftwareCoresUseIndependentVulkanPresentation() {
-        val coreIds = setOf("prboom", "tyrquake", "pokemini", "freeintv")
+        val coreIds = setOf("prboom", "pokemini", "freeintv")
         val cores = GameSystems.cores.filter { it.id in coreIds }
         assertEquals(coreIds, cores.map { it.id }.toSet())
         for (core in cores) {
@@ -98,6 +98,34 @@ class GamesTest {
             assertEquals("software", chosen.effectiveCoreOptions(core, "game")["vitaquakeii_renderer"])
             assertEquals("1280x720", chosen.effectiveCoreOptions(core, "game")["vitaquakeii_resolution"])
         }
+    }
+
+    @Test fun quakePrefersVulkanAndFallsBackToSoftware() {
+        val quake = GameSystems.byId("quake")!!.core
+        assertTrue(quake.hardware && quake.supportsVulkan && !quake.requiresVulkan)
+        val automatic = GameSettingsState()
+        assertTrue(automatic.vulkan(quake))
+        val software = automatic.withVulkan(quake, false)
+        assertFalse(software.vulkan(quake))
+        // Choosing the default again stores nothing.
+        assertEquals(automatic, software.withVulkan(quake, true))
+        assertEquals("vulkan", quake.vulkanOptions["tyrquake_renderer"])
+        assertEquals("software", quake.glOptions["tyrquake_renderer"])
+        assertEquals(listOf("tyrquake"), GameSystems.all.flatMap { it.cores }.filter { it.vulkanOrSoftware }.map { it.id }.distinct())
+    }
+
+    @Test fun swanStationAndScummVmDrawOnTheGpu() {
+        val swan = GameSystems.byId("psx")!!.core("swanstation")!!
+        assertTrue(swan.hardware && swan.supportsVulkan)
+        // "Auto" follows the context the app offers; nothing may pin the option.
+        assertTrue(swan.glOptions.isEmpty() && swan.vulkanOptions.isEmpty())
+        assertFalse(GameSettingsState().vulkan(swan))
+        assertTrue(GameSettingsState().withVulkan(swan, true).vulkan(swan))
+        val scumm = GameSystems.byId("scummvm")!!.core
+        assertTrue(scumm.hardware && !scumm.supportsVulkan)
+        assertEquals("enabled", GameSettingsState().effectiveCoreOptions(scumm, null)["scummvm_video_hw_acceleration"])
+        assertEquals("disabled", GameSettingsState().withCoreOption(scumm, "scummvm_video_hw_acceleration", "disabled")
+            .effectiveCoreOptions(scumm, null)["scummvm_video_hw_acceleration"])
     }
 
     @Test fun systemsAreFoundByExtension() {

@@ -22,6 +22,8 @@ data class GameCore(
     val supportsVulkan: Boolean = hardware,
     /** Android has no usable OpenGL fallback for this core. */
     val requiresVulkan: Boolean = false,
+    /** Its GPU renderer exists for Vulkan only: used by default, the core draws in software without it. */
+    val vulkanOrSoftware: Boolean = false,
     /** Some emulators (notably Cemu) do not serialize their entire machine state. */
     val saveStates: Boolean = true,
     val rewind: Boolean = true,
@@ -234,7 +236,8 @@ object GameSystems {
                 GameBios("PSXONPSP660.bin", "c53ca5908936d412331790f4426c6c33", "PlayStation (PSP)"),
             ),
             alternatives = listOf(
-                GameCore("swanstation", "SwanStation", "GPL-3.0", needsBios = true),
+                // Its renderer option stays "Auto": OpenGL ES or Vulkan, whichever context the app offers.
+                GameCore("swanstation", "SwanStation", "GPL-3.0", hardware = true, needsBios = true),
                 GameCore(
                     "mednafen_psx_hw", "Beetle PSX HW", "GPL-2.0", hardware = true, needsBios = true,
                     vulkanOptions = mapOf("beetle_psx_hw_renderer" to "hardware_vk"),
@@ -351,8 +354,12 @@ object GameSystems {
                 rewind = false, netplay = false, cheats = false, achievements = false),
             shortName = "Doom 3", directoryContent = true),
         GameSystem("quake", "Quake", emptySet(),
-            GameCore("tyrquake", "TyrQuake", "GPL-2.0", saveStates = false, rewind = false,
-                netplay = false, achievements = false),
+            GameCore("tyrquake", "TyrQuake", "GPL-2.0", hardware = true, vulkanOrSoftware = true,
+                saveStates = false, rewind = false, netplay = false, achievements = false,
+                vulkanOptions = mapOf("tyrquake_renderer" to "vulkan"),
+                glOptions = mapOf("tyrquake_renderer" to "software"),
+                // Ordinary GPU rasterization; the alternative emulates the software renderer in compute shaders.
+                defaultOptions = mapOf("tyrquake_compute_rendering" to "disabled")),
             shortName = "Quake", directoryContent = true),
         GameSystem("quake2", "Quake II", emptySet(),
             vitaQuake2("vitaquake2", "vitaQuake II", "baseq2"),
@@ -376,13 +383,13 @@ object GameSystems {
                 cheats = false, achievements = false),
             shortName = "Cave Story", directoryContent = true),
         // ScummVM: a .scummvm file in the game folder names the game ("monkey"); an empty one
-        // lets ScummVM detect it. The whole folder is staged. Software rendering (the GL path
-        // needs a context handed between threads); A/B click, the d-pad moves the cursor.
+        // lets ScummVM detect it. The whole folder is staged. The core draws with OpenGL ES once
+        // ScummVM's engine data (shaders) is installed; A/B click, the d-pad moves the cursor.
         GameSystem("scummvm", "ScummVM", setOf("scummvm"),
-            GameCore("scummvm", "ScummVM", "GPL-3.0", saveStates = false, rewind = false, netplay = false,
+            GameCore("scummvm", "ScummVM", "GPL-3.0", hardware = true, supportsVulkan = false, saveStates = false, rewind = false, netplay = false,
                 cheats = false, achievements = false,
                 defaultOptions = mapOf(
-                    "scummvm_video_hw_acceleration" to "disabled",
+                    "scummvm_video_hw_acceleration" to "enabled",
                     "scummvm_pointer_device" to "pointer",
                     "scummvm_mapper_a" to "RETROKE_LEFT_BUTTON",
                     "scummvm_mapper_b" to "RETROKE_RIGHT_BUTTON",

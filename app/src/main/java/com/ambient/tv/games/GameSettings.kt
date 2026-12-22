@@ -331,11 +331,12 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     /** GPU cores: ask for Vulkan instead of OpenGL ES (used when the device and core can). */
     fun vulkan(core: GameCore): Boolean =
-        core.hardware && core.supportsVulkan && (core.requiresVulkan || values["vulkan.${core.id}"] == "1")
+        core.hardware && core.supportsVulkan && (core.requiresVulkan ||
+            values["vulkan.${core.id}"]?.let { it == "1" } ?: core.vulkanOrSoftware)
 
     fun withVulkan(core: GameCore, on: Boolean): GameSettingsState =
         if (!core.supportsVulkan || core.requiresVulkan) this
-        else set("vulkan.${core.id}", "1".takeIf { on })
+        else set("vulkan.${core.id}", (if (on) "1" else "0").takeIf { on != core.vulkanOrSoftware })
 
     fun presentationRenderer(core: GameCore): GamePresentationRenderer =
         GamePresentationRenderer.fromKey(values["presentation.${core.id}"])

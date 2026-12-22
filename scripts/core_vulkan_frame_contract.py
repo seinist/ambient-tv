@@ -619,6 +619,11 @@ void retro_run(void)
 }
 
 
+TYRQUAKE_ANDROID_PATCHES = [
+    ["include $(CORE_DIR)/Makefile.common\n", "RHI_HAVE_VULKAN := 1\ninclude $(CORE_DIR)/Makefile.common\n"],
+    ["-D__LIBRETRO__ -DANDROID $(INCFLAGS)\n", "-D__LIBRETRO__ -DANDROID -DRHI_HAVE_VULKAN $(INCFLAGS)\n"],
+]
+
 TYRQUAKE_FRAME_PATCHES = [
         [
             "         && fb.pitch >= pitch)\n",
@@ -1285,6 +1290,13 @@ static bool ambient_load_game(const struct retro_game_info *info)
 """)
     patch("      Host_Shutdown();\n\n      snprintf(msg_local", "      snprintf(msg_local")
     patch('      Sys_Error("VID_Init: failed to allocate framebuffer ', '      Sys_ErrorFatal("VID_Init: failed to allocate framebuffer ')
+    # Build the upstream Vulkan renderer (its headers are part of the source). Without a Vulkan
+    # context, or with the option set to software, the core keeps drawing in software.
+    makefile = root / "jni/Android.mk"
+    recipe = makefile.read_text()
+    for old, new in TYRQUAKE_ANDROID_PATCHES:
+        recipe = replace(recipe, old, new, "TyrQuake Vulkan renderer")
+    makefile.write_text(recipe)
     # The frontend calls unload first; finish is idempotent and deinit also covers a failed load.
     patch("   rhi_shutdown();\n}\n\nunsigned retro_get_region", "   ambient_finish();\n}\n\nunsigned retro_get_region")
     change("sys.h", [("void Sys_Error(const char *error, ...);", """void Sys_Error(const char *error, ...);
@@ -1516,6 +1528,45 @@ include $(BUILD_SHARED_LIBRARY)
 def prepare_boom3_core(root):
     prepare_boom3_android(root)
     prepare_boom3_lifecycle(root)
+
+
+SCUMMVM_GL_PATCHES = [
+    ["#include \"backends/platform/libretro/include/libretro-gl-context-handoff.h\"\n",
+     "#include \"backends/platform/libretro/include/libretro-gl-context-handoff.h\"\n#include <sys/stat.h>\n"],
+    # 3D engines draw straight into the frontend's framebuffer and need its depth and stencil.
+    ["\t\thw_render.bottom_left_origin = true;\n",
+     "\t\thw_render.bottom_left_origin = true;\n\t\thw_render.depth = true;\n\t\thw_render.stencil = true;\n"],
+    ["static void setup_hw_rendering(void) {\n\n\tenum retro_pixel_format pixel_fmt;\n#ifdef USE_OPENGL\n", """#ifdef USE_OPENGL
+/* The 3D engines load their shaders from ScummVM's engine data and stop with an error when
+ * they are missing. The software renderer needs no shaders. */
+static bool ambient_engine_shaders_available(void) {
+	const char *system_dir = retro_get_system_dir();
+	char path[4096];
+	struct stat info;
+	int length = system_dir ? snprintf(path, sizeof(path), "%s/scummvm/extra/shaders", system_dir) : -1;
+	return length > 0 && (size_t)length < sizeof(path) && stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+#endif
+
+static void setup_hw_rendering(void) {
+
+	enum retro_pixel_format pixel_fmt;
+#ifdef USE_OPENGL
+	if ((video_hw_mode & VIDEO_GRAPHIC_MODE_REQUEST_HW) && !ambient_engine_shaders_available()) {
+		if (retro_log_cb)
+			retro_log_cb(RETRO_LOG_WARN, "ScummVM engine data (shaders) not installed, using software rendering.\\n");
+		video_hw_mode = VIDEO_GRAPHIC_MODE_REQUEST_SW;
+	}
+"""],
+]
+
+
+def prepare_scummvm_gl(root):
+    path = root / "src/libretro-core.cpp"
+    source = path.read_text()
+    for old, new in SCUMMVM_GL_PATCHES:
+        source = replace(source, old, new, "ScummVM hardware rendering")
+    path.write_text(source)
 
 
 def apply_engine_lifecycle(root, changes):
@@ -2018,6 +2069,7 @@ CORE_SOURCES = {
     "vitaquake2_xatrix": VITAQUAKE2_SOURCES,
     "vitaquake2_zaero": VITAQUAKE2_SOURCES,
     "pokemini": {"libretro/libretro.c"},
+    "scummvm": {"backends/platform/libretro/src/libretro-core.cpp"},
     "tyrquake": {"common/libretro.c", "common/common.c", "common/draw.c", "common/zone.c",
                  "common/wad.c", "common/menu.c", "common/host_cmd.c", "common/sys.h"},
     "vitaquake3": {"code/libretro/libretro.c", "code/qcommon/common.c"},
@@ -2054,6 +2106,8 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_vitaquake2(root)
     elif core == "tyrquake":
         prepare_tyrquake_lifecycle(root)
+    elif core == "scummvm":
+        prepare_scummvm_gl(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
     elif core == "boom3":

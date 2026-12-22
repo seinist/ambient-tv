@@ -196,6 +196,7 @@
     <string name="game_picture_filter">Φίλτρο</string>
     <string name="game_picture_graphics">Διεπαφή γραφικών</string>
     <string name="game_picture_graphics_hint">Για όλα τα παιχνίδια %1$s· το παιχνίδι επανεκκινείται</string>
+    <string name="game_picture_graphics_software">Λογισμικό</string>
     <string name="game_picture_graphics_vulkan">Vulkan (αν υποστηρίζεται)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (πειραματικό)</string>
     <string name="game_picture_hdr_filter_note">Τα φίλτρα εικόνας μένουν διαθέσιμα στο OpenGL ES μετά τη μετατροπή HDR σε SDR. Η άμεση έξοδος Vulkan υποστηρίζει μόνο ορισμένες ρυθμίσεις εικόνας.</string>

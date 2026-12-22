@@ -1599,7 +1599,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             if (event == RetroRenderEvent.FrameRendered && !loaded) {
                 loaded = true
                 com.ambient.tv.diagnostics.DiagnosticLog.info("games",
-                    "Game running core=${session.core.id} graphics=${if (session.vulkan) "vulkan" else if (session.core.hardware) "opengl-es" else "software"}")
+                    "Game running core=${session.core.id} graphics=${if (session.vulkan) "vulkan" else if (session.core.hardware && !session.core.vulkanOrSoftware) "opengl-es" else "software"}")
                 // Do not park the renderer before the core has delivered its first frame.
                 retroView.enablePausedPresentationOnDemand()
                 lastInitializationPollMs = now
@@ -1894,7 +1894,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Vibration goes to the controllers of the player the core addresses.
     val runningNow by rememberUpdatedState(running)
     LaunchedEffect(Unit) {
-        if (core.hardware && settings.vulkan(core) && !session.vulkan) message = context.getString(
+        // Software is the ordinary renderer of such a core on a device without Vulkan.
+        val expected = core.vulkanOrSoftware && !deviceVulkan
+        if (core.hardware && settings.vulkan(core) && !session.vulkan && !expected) message = context.getString(
             if (gameVulkanNeedsLleRsp(core.id, android.os.Process.is64Bit())) R.string.game_vulkan_lle_rsp_32bit
             else R.string.game_vulkan_fallback)
     }
@@ -2454,7 +2456,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_graphics))
                                 listOf(false, true).forEach { vulkan ->
                                     GamePanelChoice(
-                                        text = stringResource(if (vulkan) R.string.game_picture_graphics_vulkan else R.string.game_picture_graphics_gles),
+                                        text = stringResource(when {
+                                            vulkan -> R.string.game_picture_graphics_vulkan
+                                            core.vulkanOrSoftware -> R.string.game_picture_graphics_software
+                                            else -> R.string.game_picture_graphics_gles
+                                        }),
                                         description = stringResource(R.string.game_picture_graphics_hint, core.name),
                                         selected = settings.vulkan(core) == vulkan,
                                         onClick = {

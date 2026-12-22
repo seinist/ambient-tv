@@ -375,7 +375,8 @@ def requirements(core, abi, profile):
     if core == "nxengine":
         return {"colour_key_blit": ("nxengine/sdl/video/SDL_blit_N.c", ())}
     if core == "scummvm":
-        return {"surface_blit": ("backends/platform/libretro/src/libretro-graphics-surface.cpp", ())}
+        return {"surface_blit": ("backends/platform/libretro/src/libretro-graphics-surface.cpp", ()),
+                "gles_renderer": ("backends/platform/libretro/src/libretro-core.cpp", (("HAVE_OPENGLES2", "1"),))}
     if core == "openlara":
         # sound.h is compiled through the libretro frontend translation unit.
         return {"reverb_delay": ("src/platform/libretro/main.cpp", ())}
@@ -424,6 +425,9 @@ def requirements(core, abi, profile):
             # Both renderers are linked; the hardware one is OpenGL ES, never desktop OpenGL.
             return {"engine_frontend_hotpath": (source, (("HAVE_OPENGL", "1"),)),
                     "gles_renderer": ("ref_gl/ambient_gles.c", (("HAVE_OPENGL", "1"),))}
+        if core == "tyrquake":
+            return {"engine_frontend_hotpath": (source, (("RHI_HAVE_VULKAN", "1"),)),
+                    "vulkan_renderer": ("common/backend_vulkan.c", (("RHI_HAVE_VULKAN", "1"),))}
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
         result = {"software_compositor": ("src/libretro/render/software.cpp", ()),

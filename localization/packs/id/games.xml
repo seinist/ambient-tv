@@ -123,6 +123,7 @@
     <string name="game_picture_graphics">Antarmuka grafis</string>
     <string name="game_picture_graphics_gles">OpenGL ES</string>
     <string name="game_picture_graphics_hint">Untuk semua gim %1$s; gim akan dimulai ulang</string>
+    <string name="game_picture_graphics_software">Software</string>
     <string name="game_picture_graphics_vulkan">Vulkan (jika didukung)</string>
     <string name="game_picture_hdr">Vulkan HDR → SDR (eksperimental)</string>
     <string name="game_picture_hdr_filter_note">Filter gambar tetap tersedia di OpenGL ES setelah konversi HDR ke SDR. Keluaran Vulkan langsung hanya mendukung pengaturan gambar tertentu.</string>

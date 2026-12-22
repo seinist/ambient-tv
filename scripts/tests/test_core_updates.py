@@ -400,7 +400,7 @@ class CoreUpdateTest(unittest.TestCase):
         from core_hotpath_remaining import PATCHES
         from core_vulkan_frame_contract import (CORE_SOURCES, SOFTWARE_CORE_PATCHES,
                                                 VITAQUAKE2_FRAME_PATCHES, VITAQUAKE2_GLES_PATCHES,
-                                                VITAQUAKE2_GENERATED,
+                                                VITAQUAKE2_GENERATED, TYRQUAKE_ANDROID_PATCHES,
                                                 FREEINTV_CLEAR_OLD, FREEINTV_PRESENT_OLD)
         catalog = json.loads(self.cores.read_text())
         for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"):
@@ -425,6 +425,8 @@ class CoreUpdateTest(unittest.TestCase):
                 for path, fragments in anchors.items():
                     sources[path] = sources.get(path, b"") + "\n".join(fragments).encode() + b"\n"
                     drift.extend((path, old) for old in fragments)
+                sources["jni/Android.mk"] = "\n".join(old for old, _ in TYRQUAKE_ANDROID_PATCHES).encode()
+                drift.extend(("jni/Android.mk", old) for old, _ in TYRQUAKE_ANDROID_PATCHES)
                 sources["common/zone.c"] = (b'Sys_Error("fixture");\n' * 38 +
                                             b'Sys_Error ("fixture");\n')
                 drift.extend(("common/zone.c", old) for old in ("Sys_Error(", "Sys_Error ("))
