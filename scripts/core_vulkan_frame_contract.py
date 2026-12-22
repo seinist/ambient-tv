@@ -2003,8 +2003,9 @@ catch (...) {
     })
 
 
-VITAQUAKE2_SOURCES = set(VITAQUAKE2_FRAME_PATCHES) | {
-    "ref_gl/qgl.h", "ref_gl/gl_local.h", "ref_gl/ambient_gles.c", "ref_gl/ambient_gles.h"}
+# Added by the recipe; no upstream revision contains them.
+VITAQUAKE2_GENERATED = {"ref_gl/ambient_gles.c", "ref_gl/ambient_gles.h"}
+VITAQUAKE2_SOURCES = set(VITAQUAKE2_FRAME_PATCHES) | {"ref_gl/qgl.h", "ref_gl/gl_local.h"} | VITAQUAKE2_GENERATED
 
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
