@@ -17,7 +17,7 @@ Subsequent catalog additions must carry equivalent evidence.
 |---|---|---|---|
 | PrBoom (Doom) | Mouse button callback snapshot | Existing direct framebuffer hardened for exact dimensions, read/write access, pixel alignment, pitch and bounds | Not established |
 | TyrQuake (Quake) | Unrolled palette conversion | Existing direct RGB565 framebuffer path hardened with write-access, alignment, stride and size checks; fallback retained | Not established |
-| vitaQuake II | Contiguous audio ring-buffer copies | Direct RGB565 path with transient loan recovery, same-geometry frame duplication, padded-row fallback and invalidated heap guard; host presentation regression passed | Not established |
+| vitaQuake II | Contiguous audio ring-buffer copies | Direct RGB565 path with transient loan recovery, same-geometry frame duplication, padded-row fallback and invalidated heap guard; host presentation regression passed. Hardware rendering uses the OpenGL ES backend `scripts/native_core_candidates/vitaquake2_gles.c` (batched ref_gl) | Not established |
 | PokeMini (Pokémon Mini) | Counted mono-to-stereo upmix | Frame-local shared framebuffer for normal LCD output; legacy buffer for screen rumble or failed negotiation | Not established |
 | FreeIntv (Intellivision) | Unrolled audio accumulation | Frame-local XRGB8888 multi-screen compositor with padded stride and heap fallback; persistent STIC/OSD frame retained | Not established |
 | Virtual Jaguar | Reduced analog input callbacks | Persistent software output preserves pixels in partially updated modes; no temporary direct lease claimed | Not established |
@@ -362,7 +362,7 @@ result is a qualification gap, not evidence that an implementation is missing.
 | `a5200` | `libretro/libretro.c` | O/A | Packed ghosting and low-pass audio arithmetic; ANTIC/GTIA/POKEY build evidence. Preserve signed arithmetic and temporal output. |
 | `prboom` | `libretro/libretro.c` | O/A; F | Mouse-button snapshot and direct software framebuffer bounds. Keep software engine output and WAD/DEH staging; a native Vulkan rewrite is not required. |
 | `tyrquake` | `common/libretro.c` | O/A; F | Unrolled RGB565 palette conversion and bounded direct frame loan. Keep exact palette and Quake content layout; no blanket GPU-port requirement. |
-| `vitaquake2` | `libretro/libretro.c` | O/A; F | Contiguous audio-ring copies and direct RGB565 frame contract. Keep ring ordering, padding and duplicate-frame fallback; qualify Quake II content and audio. |
+| `vitaquake2` | `libretro/libretro.c`, `ref_gl/ambient_gles.c` | O/A; F | Contiguous audio-ring copies, direct RGB565 frame contract and OpenGL ES rendering for Android (no desktop OpenGL there). Keep ring ordering, padding and duplicate-frame fallback; qualify Quake II content and audio. |
 | `pokemini` | `libretro/libretro.c` | O/A; D safety; F | Counted mono upmix, fixed audio buffers, bounded screen shift and LCD frame loan. Keep rumble and 60/72 Hz fallback; qualify timing and audio. |
 | `freeintv` | `src/libretro.c` | O/A; D safety; F | Unrolled PSG accumulation and bounded multiframe software compositor loan. Retain persistent STIC/OSD frame and keypad/disc semantics. |
 | `virtualjaguar` | `libretro.c` | O/A | Only sample mapped analog axes; persistent partially updated frame. Keep core-owned persistent pixels; transient frame loan is not established. |

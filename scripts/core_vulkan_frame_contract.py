@@ -771,6 +771,84 @@ def prepare_vitaquake2_software_frame(root):
     for path, source in pending.items():
         path.write_bytes(source.encode("utf-8"))
 
+# Android has no desktop OpenGL. ref_gl keeps its code and calls the OpenGL ES backend in
+# native_core_candidates/vitaquake2_gles.c instead of glsm's desktop entry points.
+VITAQUAKE2_GLES_PATCHES = {
+    "ref_gl/qgl.h": [
+        ["#include <glsym/rglgen_private_headers.h>", "#include \"ambient_gles.h\""],
+    ],
+    "ref_gl/gl_local.h": [
+        ["#include <glsym/rglgen_private_headers.h>", "#include \"ambient_gles.h\""],
+    ],
+    "libretro/libretro.c": [
+        ["#include <glsym/rglgen_private_headers.h>\n#include <glsym/glsym.h>\n", "#include \"../ref_gl/ambient_gles.h\"\n"],
+        ["\n#include <glsm/glsm.h>\n", "\n"],
+        ["static bool libretro_shared_context = false;\n", ""],
+        ["extern struct retro_hw_render_callback hw_render;", "static struct retro_hw_render_callback hw_render;"],
+        # The batch copies its vertices, so the work buffers restart after every draw. They used to
+        # grow through the whole frame without a limit, and the index table held 4096 entries only.
+        ["   qglDrawElements(prim, num, GL_UNSIGNED_SHORT, indices);",
+         "   ambient_gles_draw(prim, num);\n   gVertexBuffer   = gVertexBufferPtr;\n   gColorBuffer    = gColorBufferPtr;\n   gTexCoordBuffer = gTexCoordBufferPtr;"],
+        ["static void context_destroy(void) \n{\n", "static void context_destroy(void) \n{\n#ifdef HAVE_OPENGL\n   ambient_gles_context_destroy();\n#endif\n"],
+        ["   if (!context_needs_reinit)\n      return;\n#ifdef HAVE_OPENGL\n   glsm_ctl(GLSM_CTL_STATE_CONTEXT_RESET, NULL);\n\n   if (!libretro_shared_context)\n      if (!glsm_ctl(GLSM_CTL_STATE_SETUP, NULL))\n         return;\n\n   if (!is_soft_render) {\n      initialize_gl();\n      if (!first_reset)\n         restore_textures();\n      first_reset = false;\n   }\n#endif",
+         "   /* Android may lose the context without announcing it: every reset is a new one. */\n#ifdef HAVE_OPENGL\n   if (!is_soft_render && ambient_gles_context_reset()) {\n      if (!first_reset && gl_set)\n         restore_textures();\n      first_reset = false;\n   }\n#endif"],
+        ["   glsm_ctx_params_t params = {0};\n\n   params.context_type     = RETRO_HW_CONTEXT_OPENGL;\n   params.context_reset    = context_reset;\n   params.context_destroy  = context_destroy;\n   params.environ_cb       = environ_cb;\n   params.stencil          = true;\n   params.framebuffer_lock = context_framebuffer_lock;\n\n   if (!glsm_ctl(GLSM_CTL_STATE_CONTEXT_INIT, &params))\n   {\n      log_cb(RETRO_LOG_ERROR, \"Could not setup glsm.\\n\");\n      return false;\n   }\n\n   if (environ_cb(RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT, NULL))\n      libretro_shared_context = true;\n   else\n      libretro_shared_context = false;\n\n   return true;",
+         "   memset(&hw_render, 0, sizeof(hw_render));\n   hw_render.context_reset   = context_reset;\n   hw_render.context_destroy = context_destroy;\n   ambient_gles_configure(&hw_render, log_cb);\n   first_reset = true;\n   if (environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw_render))\n      return true;\n   if (log_cb)\n      log_cb(RETRO_LOG_WARN, \"vitaQuakeII: the frontend offers no OpenGL ES context.\\n\");\n   ambient_gles_release();\n   return false;"],
+        ["static bool context_framebuffer_lock(void *data)\n{\n   return false;\n}\n\n", ""],
+        ["void destroy_opengl(void)\n{\n   if (!glsm_ctl(GLSM_CTL_STATE_CONTEXT_DESTROY, NULL))\n   {\n      log_cb(RETRO_LOG_ERROR, \"Could not destroy glsm context.\\n\");\n   }\n\n   libretro_shared_context = false;\n}\n", ""],
+        # The app's earlier versions send the option as "Software".
+        ["      enable_opengl = !environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) || strcmp(var.value, \"software\") != 0;",
+         "      enable_opengl = !environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) || !var.value || strcasecmp(var.value, \"software\") != 0;"],
+        ["         s_ref_list.curvalue = (strcmp(var.value, \"software\") == 0)", "         s_ref_list.curvalue = (strcasecmp(var.value, \"software\") == 0)"],
+        ["      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n", "      ambient_gles_end_frame();\n"],
+        ["      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_BIND, NULL);\n      qglBindFramebuffer(RARCH_GL_FRAMEBUFFER, hw_render.get_current_framebuffer());\n",
+         "      ambient_gles_begin_frame(hw_render.get_current_framebuffer());\n"],
+        # A fatal engine error leaves the frame early; the frontend gets its state back anyway.
+        ["   ambient_frame_active = false;\n   sw_present_target = NULL;",
+         "   ambient_frame_active = false;\n#ifdef HAVE_OPENGL\n   if (!is_soft_render && shutdown_core)\n      ambient_gles_end_frame();\n#endif\n   sw_present_target = NULL;"],
+        ["   GLimp_DeinitGL();\n#endif\n\n   CDAudio_Shutdown();", "   GLimp_DeinitGL();\n   ambient_gles_release();\n   /* A core that stays loaded may play its next game with the other renderer. */\n   is_soft_render = false;\n#endif\n\n   CDAudio_Shutdown();"],
+    ],
+    "jni/Android.mk": [
+        ["include $(LOCAL_PATH)/../Makefile.common\n",
+         "include $(LOCAL_PATH)/../Makefile.common\n\n# Ambient: ref_gl on OpenGL ES; glsm and glsym only serve desktop OpenGL.\nSOURCES_C += $(REFGL) $(CORE_DIR)/ref_gl/ambient_gles.c\n"],
+        ["-DHAVE_STB_VORBIS -fPIC\n", "-DHAVE_STB_VORBIS -DHAVE_OPENGL -fPIC\n"],
+        ["LOCAL_C_INCLUDES = $(CORE_DIR)\n", "LOCAL_C_INCLUDES = $(CORE_DIR)\nLOCAL_LDLIBS     := -lGLESv2 -lm\n"],
+    ],
+}
+
+
+def prepare_vitaquake2_gles(root):
+    pending = {}
+    for relative, changes in VITAQUAKE2_GLES_PATCHES.items():
+        path = root / relative
+        source = path.read_bytes().decode("utf-8")
+        for old, new in changes:
+            source = replace(source, old, new, f"vitaquake2 {relative} OpenGL ES")
+        pending[path] = source
+    leftovers = ("glsm_ctl", "initialize_gl()", "libretro_shared_context", "RARCH_GL_")
+    # The desktop loader goes as a whole; its table is the only other user of get_proc_address.
+    path = root / "libretro/libretro.c"
+    source = pending[path]
+    begin = source.index("static bool initialize_gl()\n{")
+    end = source.index("\n}\n", begin) + 3
+    source = source[:begin] + source[end:]
+    source = replace(source, "#define GL_FUNCS_NUM 44\n\ntypedef struct api_entry{\n   void *ptr;\n} api_entry;\n\napi_entry funcs[GL_FUNCS_NUM];\n",
+                     "", "vitaquake2 desktop OpenGL table")
+    if any(name in source for name in leftovers) or "get_proc_address" in source:
+        raise ValueError("vitaquake2 still uses the desktop OpenGL loader")
+    pending[path] = source
+    for path, source in pending.items():
+        path.write_bytes(source.encode("utf-8"))
+    candidates = Path(__file__).parent / "native_core_candidates"
+    for suffix in ("c", "h"):
+        (root / f"ref_gl/ambient_gles.{suffix}").write_bytes((candidates / f"vitaquake2_gles.{suffix}").read_bytes())
+
+
+def prepare_vitaquake2(root):
+    prepare_vitaquake2_software_frame(root)
+    prepare_vitaquake2_gles(root)
+
+
 # FreeIntv source uses CRLF. Preserve it; only the final compositor accepts
 # a frame-local target, while the STIC/OSD retains its original persistent frame.
 FREEINTV_CLEAR_OLD = "    if (!multi_screen_enabled) return;\r\n    \r\n    if (!multi_screen_buffer) {\r\n        multi_screen_buffer = malloc(WORKSPACE_WIDTH * WORKSPACE_HEIGHT * sizeof(unsigned int));\r\n    }\r\n    if (!multi_screen_buffer) return;\r\n    \r\n    multi_buffer = (unsigned int*)multi_screen_buffer;\r\n    \r\n    /* Clear entire workspace with black */\r\n    for (i = 0; i < WORKSPACE_WIDTH * WORKSPACE_HEIGHT; i++) {\r\n        multi_buffer[i] = 0xFF000000;\r\n    }\r\n    \r\n"
@@ -1925,16 +2003,19 @@ catch (...) {
     })
 
 
+VITAQUAKE2_SOURCES = set(VITAQUAKE2_FRAME_PATCHES) | {
+    "ref_gl/qgl.h", "ref_gl/gl_local.h", "ref_gl/ambient_gles.c", "ref_gl/ambient_gles.h"}
+
 CORE_SOURCES = {
     "fceumm": {"src/drivers/libretro/libretro.c"},
     "prosystem": {"core/libretro.c"},
     "mgba": {"src/platform/libretro/libretro.c"},
     "prboom": {"libretro/libretro.c"},
     "freeintv": {"src/libretro.c"},
-    "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
-    "vitaquake2_rogue": set(VITAQUAKE2_FRAME_PATCHES),
-    "vitaquake2_xatrix": set(VITAQUAKE2_FRAME_PATCHES),
-    "vitaquake2_zaero": set(VITAQUAKE2_FRAME_PATCHES),
+    "vitaquake2": VITAQUAKE2_SOURCES,
+    "vitaquake2_rogue": VITAQUAKE2_SOURCES,
+    "vitaquake2_xatrix": VITAQUAKE2_SOURCES,
+    "vitaquake2_zaero": VITAQUAKE2_SOURCES,
     "pokemini": {"libretro/libretro.c"},
     "tyrquake": {"common/libretro.c", "common/common.c", "common/draw.c", "common/zone.c",
                  "common/wad.c", "common/menu.c", "common/host_cmd.c", "common/sys.h"},
@@ -1962,14 +2043,14 @@ def prepare_vulkan_frame_contract(root, core):
     elif core == "freeintv":
         prepare_freeintv_software_frame(root)
     elif core == "vitaquake2":
-        prepare_vitaquake2_software_frame(root)
+        prepare_vitaquake2(root)
     # The Quake II mission packs compile the identical vitaQuake II frontend.
     elif core == "vitaquake2_rogue":
-        prepare_vitaquake2_software_frame(root)
+        prepare_vitaquake2(root)
     elif core == "vitaquake2_xatrix":
-        prepare_vitaquake2_software_frame(root)
+        prepare_vitaquake2(root)
     elif core == "vitaquake2_zaero":
-        prepare_vitaquake2_software_frame(root)
+        prepare_vitaquake2(root)
     elif core == "tyrquake":
         prepare_tyrquake_lifecycle(root)
     elif core in SOFTWARE_CORE_PATCHES:

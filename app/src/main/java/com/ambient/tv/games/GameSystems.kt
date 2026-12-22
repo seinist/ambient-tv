@@ -103,8 +103,16 @@ data class GameSystem(
 
 private val MGBA = GameCore("mgba", "mGBA", "MPL-2.0")
 
-// vitaQuake II builds one core per game directory: the base game and each mission pack.
-private val VITAQUAKE2_RENDERER = mapOf("vitaquakeii_renderer" to "Software")
+/**
+ * vitaQuake II builds one core per game directory: the base game and each mission pack.
+ * Ambient's build draws with OpenGL ES; the renderer stays a core option, so the software renderer
+ * can still be chosen. A build without the hardware renderer simply keeps drawing in software.
+ */
+private fun vitaQuake2(id: String, name: String, contentRoot: String, buildbotId: String = id) =
+    GameCore(id, name, "GPL-2.0", hardware = true, supportsVulkan = false, saveStates = false, rewind = false,
+        netplay = false, cheats = false, achievements = false, contentRoots = setOf(contentRoot), buildbotId = buildbotId,
+        // The core starts at 960x544, which suits a handheld and not a television.
+        defaultOptions = mapOf("vitaquakeii_resolution" to "1280x720"))
 
 // Geolith plays converted .neo cartridges and Neo Geo CD discs; it has no replacement BIOS.
 private val GEOLITH = GameCore("geolith", "Geolith", "BSD-3-Clause", needsBios = true, netplay = false,
@@ -347,25 +355,12 @@ object GameSystems {
                 netplay = false, achievements = false),
             shortName = "Quake", directoryContent = true),
         GameSystem("quake2", "Quake II", emptySet(),
-            // The upstream Android NDK recipe builds the software renderer. Desktop GL
-            // contexts are not advertised as Android GLES or native Vulkan support.
-            GameCore("vitaquake2", "vitaQuake II", "GPL-2.0", saveStates = false, rewind = false,
-                netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("baseq2")),
+            vitaQuake2("vitaquake2", "vitaQuake II", "baseq2"),
             // Each mission pack is its own build of the same engine with the pack's game library.
             alternatives = listOf(
-                GameCore("vitaquake2_rogue", "vitaQuake II (Ground Zero)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("rogue"),
-                    buildbotId = "vitaquake2-rogue"),
-                GameCore("vitaquake2_xatrix", "vitaQuake II (The Reckoning)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("xatrix"),
-                    buildbotId = "vitaquake2-xatrix"),
-                GameCore("vitaquake2_zaero", "vitaQuake II (Zaero)", "GPL-2.0", saveStates = false, rewind = false,
-                    netplay = false, cheats = false, achievements = false, glOptions = VITAQUAKE2_RENDERER,
-                    vulkanOptions = VITAQUAKE2_RENDERER, contentRoots = setOf("zaero"),
-                    buildbotId = "vitaquake2-zaero"),
+                vitaQuake2("vitaquake2_rogue", "vitaQuake II (Ground Zero)", "rogue", "vitaquake2-rogue"),
+                vitaQuake2("vitaquake2_xatrix", "vitaQuake II (The Reckoning)", "xatrix", "vitaquake2-xatrix"),
+                vitaQuake2("vitaquake2_zaero", "vitaQuake II (Zaero)", "zaero", "vitaquake2-zaero"),
             ),
             shortName = "Quake II", directoryContent = true),
         // ECWolf plays the Wolfenstein 3D engine games from their data directory; the game entry

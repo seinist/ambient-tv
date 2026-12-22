@@ -448,7 +448,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def test_catalog_matches_app_and_abi_restrictions(self):
         import re
         app = (Path(__file__).resolve().parents[1] / "app/src/main/java/com/ambient/tv/games/GameSystems.kt").read_text()
-        ids = set(re.findall(r'GameCore\(\s*"([^"]+)"', app))
+        ids = set(re.findall(r'(?:GameCore|vitaQuake2)\(\s*"([^"]+)"', app))
         self.assertEqual({c["core"] for c in self.catalog["cores"]}, ids)
         for profile in ("baseline", "optimized", "optimized-a57"):
             jobs = plan(self.catalog, "push", "refs/heads/main", False, profile=profile)["include"]

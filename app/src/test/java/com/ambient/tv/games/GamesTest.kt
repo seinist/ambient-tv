@@ -72,7 +72,7 @@ class GamesTest {
     }
 
     @Test fun expandedSoftwareCoresUseIndependentVulkanPresentation() {
-        val coreIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv")
+        val coreIds = setOf("prboom", "tyrquake", "pokemini", "freeintv")
         val cores = GameSystems.cores.filter { it.id in coreIds }
         assertEquals(coreIds, cores.map { it.id }.toSet())
         for (core in cores) {
@@ -86,6 +86,18 @@ class GamesTest {
         }
         assertEquals(773, GameSettingsState().controllerType(GameSystems.byId("doom")!!.core, 0))
         assertEquals(773, GameSettingsState().controllerType(GameSystems.byId("quake")!!.core, 0))
+    }
+
+    @Test fun quake2DrawsOnTheGpuAndLeavesTheRendererToTheUser() {
+        for (core in GameSystems.byId("quake2")!!.cores) {
+            assertTrue(core.id, core.hardware)
+            assertFalse(core.id, core.supportsVulkan)
+            // A pinned option would hide the core's own choice between OpenGL and software.
+            assertTrue(core.id, core.glOptions.isEmpty() && core.vulkanOptions.isEmpty())
+            val chosen = GameSettingsState().withCoreOption(core, "vitaquakeii_renderer", "software")
+            assertEquals("software", chosen.effectiveCoreOptions(core, "game")["vitaquakeii_renderer"])
+            assertEquals("1280x720", chosen.effectiveCoreOptions(core, "game")["vitaquakeii_resolution"])
+        }
     }
 
     @Test fun systemsAreFoundByExtension() {

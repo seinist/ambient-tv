@@ -23,7 +23,7 @@ ihre Cores vollständig (Rezept, Optimierung, Tests, App-Integration, CI-Build i
 | 5a Fantasy-Konsolen | `tic80`, `retro8`, `wasm4` | umgesetzt |
 | 5b Engines | `ecwolf`, `nxengine`, `vitaquake2_rogue`, `vitaquake2_xatrix`, `vitaquake2_zaero`, `scummvm` | umgesetzt; ScummVM mit dokumentierter `-O1`-Ausnahme (s. u.) |
 | 6 Breitbild-Varianten | `bsnes_hd_beta`, `genesis_plus_gx_wide` | umgesetzt |
-| 7 Spiele-Engines | `openlara`, `vitaquake3`, `cannonball`, `reminiscence`, `xrick`, `mrboom` | umgesetzt; `easyrpg`, `boom3`, `eduke32` offen (s. u.) |
+| 7 Spiele-Engines | `openlara`, `vitaquake3`, `cannonball`, `reminiscence`, `xrick`, `mrboom`, `boom3` | umgesetzt; `easyrpg`, `eduke32` offen (s. u.) |
 
 Jeder umgesetzte Core hat: Katalogrezept, `AUDITED` + `requirements()`, mindestens einen
 Ambient-Hotpath in `PATCHES` mit bitgenauem Host-Test (`scripts/test_core_*`), App-Registrierung
@@ -36,9 +36,6 @@ und Builds in baseline, optimized und optimized-a57 (Validierung über `cores.ym
 - **EasyRPG (RPG Maker 2000/2003)**: CMake-Build braucht liblcf, libpng, fmt und pixman (pixman
   baut mit Meson) sowie für Musik libogg/libvorbis bzw. mpg123 – im NDK ist davon nur zlib
   vorhanden. Erfordert eine gepinnte Abhängigkeitskette wie bei ARMSX2; noch nicht umgesetzt.
-- **boom3 (Doom 3)**: Upstream baut Android nur über `neo/Makefile` (`platform=android-*`), es gibt
-  kein `jni/Android.mk` und kein CMake; die Pipeline kennt nur `ndk` und `cmake`. Erfordert eine
-  neue Build-Art `make` mit Audit-Unterstützung; noch nicht umgesetzt.
 - **eduke32 (Duke Nukem 3D)**: Der libretro-Port liegt nur auf voidpoint.io bzw. git.libretro.com
   (nicht auf GitHub, nicht in libretro-super); beide Hosts sind aus der Arbeitsumgebung nicht
   erreichbar, ohne Quelle gibt es weder Audit noch Ambient-Patch.

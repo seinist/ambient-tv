@@ -420,6 +420,10 @@ def requirements(core, abi, profile):
     # The Quake II mission packs build the vitaQuake II frontend with another game library.
     if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
+        if core.startswith("vitaquake2"):
+            # Both renderers are linked; the hardware one is OpenGL ES, never desktop OpenGL.
+            return {"engine_frontend_hotpath": (source, (("HAVE_OPENGL", "1"),)),
+                    "gles_renderer": ("ref_gl/ambient_gles.c", (("HAVE_OPENGL", "1"),))}
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
         result = {"software_compositor": ("src/libretro/render/software.cpp", ()),

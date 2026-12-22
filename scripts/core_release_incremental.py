@@ -504,6 +504,9 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
         headers = (root/"scripts/native_core_candidates").glob("citra_*.h" if kind=="citra" else "sh2_*.h")
         for path in sorted(headers):
             files[path.name] = digest(path.read_bytes())
+    if job["core"].startswith("vitaquake2") and not legacy:
+        for path in sorted((root / "scripts/native_core_candidates").glob("vitaquake2_*.[ch]")):
+            files[path.name] = digest(path.read_bytes())
     build_recipe = workflow[start:end]
     # Preserve the old recipe identity for cores unaffected by these build fixes.
     if job["core"] != "sameboy":
