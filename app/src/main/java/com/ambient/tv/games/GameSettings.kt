@@ -684,20 +684,26 @@ data class GameCoreOption(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun parse(key: String, description: String?, value: String?): GameCoreOption? {
+        /**
+         * [appDefault] is the value the app starts the core with ([GameCore.defaultOptions]). It is the
+         * default here, so choosing the core's own one is stored instead of counting as "unchanged".
+         */
+        fun parse(key: String, description: String?, value: String?, appDefault: String? = null): GameCoreOption? {
             val text = description?.trim() ?: return null
-            if (text.startsWith("{")) return parseMeta(key, text, value)
+            if (text.startsWith("{")) return parseMeta(key, text, value, appDefault)
             val title = text.substringBefore(';').trim().ifEmpty { key }
             val choices = text.substringAfter(';', "").split('|').map { it.trim() }.filter { it.isNotEmpty() }
             if (choices.isEmpty()) return null
-            return GameCoreOption(key, title, choices.map { GameCoreValue(it, it) }, value?.takeIf { it in choices } ?: choices.first())
+            val default = appDefault?.takeIf { it in choices } ?: choices.first()
+            return GameCoreOption(key, title, choices.map { GameCoreValue(it, it) }, value?.takeIf { it in choices } ?: default,
+                default = default)
         }
 
-        private fun parseMeta(key: String, text: String, value: String?): GameCoreOption? {
+        private fun parseMeta(key: String, text: String, value: String?, appDefault: String?): GameCoreOption? {
             val meta = runCatching { json.decodeFromString(GameCoreOptionMeta.serializer(), text) }.getOrNull() ?: return null
             val values = meta.values.filter { it.value.isNotEmpty() }.map { GameCoreValue(it.value, it.label.ifBlank { it.value }) }
             if (values.isEmpty()) return null
-            val default = meta.default.takeIf { d -> values.any { it.value == d } } ?: values.first().value
+            val default = listOf(appDefault, meta.default).firstOrNull { d -> values.any { it.value == d } } ?: values.first().value
             return GameCoreOption(
                 key = key,
                 title = meta.title.ifBlank { key },

@@ -249,10 +249,11 @@ object GameSystems {
         // Extended systems: signed builds are offered after their catalog recipes pass release validation.
         GameSystem("nds", "Nintendo DS / DSi", setOf("nds", "dsi", "ids"),
             // The libretro build server has no 32-bit x86 build of melonDS DS.
-            GameCore("melondsds", "melonDS DS", "GPL-3.0",
-                // melonDS DS 1.4.0 requests desktop OpenGL 3.2 / 4.3, not OpenGL ES.
-                // Override old per-core/per-game renderer choices before the core starts.
-                glOptions = mapOf("melonds_render_mode" to "software"),
+            // Ambient's build draws with OpenGL ES 3.2; software stays a core option. A build or a
+            // device without it keeps drawing in software.
+            GameCore("melondsds", "melonDS DS", "GPL-3.0", hardware = true, supportsVulkan = false,
+                // The resolution stays native: the DS LCD filter draws its grid on original pixels.
+                defaultOptions = mapOf("melonds_render_mode" to "opengl"),
                 supportedAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64")),
             bios = listOf(
                 GameBios("bios7.bin", "df692a80a5b1bc90728bc3dfc76cd948", "Nintendo DS ARM7"),

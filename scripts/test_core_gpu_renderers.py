@@ -1,10 +1,13 @@
-"""Recipes that switch on a core's own GPU renderer: ScummVM (OpenGL ES) and TyrQuake (Vulkan)."""
+"""Recipes that switch on a core's own GPU renderer: ScummVM, melonDS DS (OpenGL ES) and TyrQuake (Vulkan)."""
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
+import core_melonds_gles as melonds
 import core_vulkan_frame_contract as contract
 from core_acceleration_audit import requirements
 
@@ -82,11 +85,63 @@ class GpuRendererRecipeTest(unittest.TestCase):
                 contract.prepare_scummvm_gl(Path(directory))
             self.assertEqual(path.read_text(), broken)
 
+    def melonds_tree(self, root):
+        for relative, old, _ in contract.MELONDS_GLES_PATCHES:
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text((path.read_text() if path.is_file() else "") + old)
+
+    def prepare_melonds(self, root):
+        # The software frame and the wrapper port have tests of their own on real upstream shapes.
+        with mock.patch.object(contract, "prepare_melonds_software_frame"), \
+                mock.patch.object(melonds, "prepare_core_wrapper_sources"):
+            contract.prepare_melonds(root)
+
+    def test_melonds_carries_its_port_and_keeps_one_renderer_per_game(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.melonds_tree(root)
+            self.prepare_melonds(root)
+            fetch = (root / "cmake/FetchDependencies.cmake").read_text()
+            # CMake repeats the patch step on every configure, so it starts from the pinned engine.
+            self.assertLess(fetch.index("git checkout -q -f -- ."), fetch.index("git clean -q -f -d -- src"))
+            self.assertLess(fetch.index("git clean"), fetch.index("ambient/core_melonds_gles.py"))
+            core = (root / "src/libretro/core/core.cpp").read_text()
+            self.assertLess(core.index("ParseConfig(Config);"), core.index("Config.SetConfiguredRenderer(*mode);"))
+            self.assertLess(core.index("Config.SetConfiguredRenderer(*mode);"), core.index("ApplyConfig(Config);"))
+            self.assertIn("ro.opengles.version", (root / "src/libretro/render/opengl.cpp").read_text())
+            # The copied patcher resolves every header next to itself, without this repository.
+            headers = {path.name for path in (root / "ambient/native_melonds").iterdir()}
+            self.assertTrue({"ambient_gles_contract.h", "ambient_gles_pixels.h", "ambient_ds_vram.h"} <= headers)
+            self.assertFalse(any("vulkan" in name for name in headers))
+            for path in (root / "ambient/native_melonds").iterdir():
+                self.assertLessEqual(set(melonds._SHARED_INCLUDE.findall(path.read_text())), headers)
+            self.assertEqual((root / "ambient/core_melonds_gles.py").read_text(), Path(melonds.__file__).read_text())
+
+    def test_melonds_drift_is_rejected_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.melonds_tree(root)
+            path = root / "src/libretro/render/opengl.cpp"
+            path.write_text(path.read_text().replace("fills in _hw_render", "fills in other"))
+            before = (root / "cmake/FetchDependencies.cmake").read_text()
+            with self.assertRaises(ValueError):
+                self.prepare_melonds(root)
+            self.assertEqual((root / "cmake/FetchDependencies.cmake").read_text(), before)
+            self.assertFalse((root / "ambient").exists())
+
+    def test_melonds_build_asks_for_opengl_es(self):
+        catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
+        args = next(core["args"] for core in catalog["cores"] if core["core"] == "melondsds").split()
+        self.assertTrue({"-DENABLE_OPENGL=ON", "-DOPENGL_PROFILE=OpenGLES32", "-DAMBIENT_GLES_RASTER_ONLY=ON"} <= set(args))
+
     def test_audits_require_the_gpu_renderer(self):
         for profile in ("baseline", "optimized", "optimized-a57"):
             self.assertEqual(requirements("tyrquake", "arm64-v8a", profile)["vulkan_renderer"],
                              ("common/backend_vulkan.c", (("RHI_HAVE_VULKAN", "1"),)))
             self.assertIn("gles_renderer", requirements("scummvm", "arm64-v8a", profile))
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                self.assertTrue({"gles_renderer", "gles_3d_engine"} <= set(requirements("melondsds", abi, profile)))
 
 
 if __name__ == "__main__":

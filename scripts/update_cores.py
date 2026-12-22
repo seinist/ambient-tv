@@ -116,7 +116,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     elif name == "swanstation":
         files.add("CMakeLists.txt")
     elif name == "melondsds":
-        files.add("src/libretro/render/software.hpp")
+        files.update({"src/libretro/render/software.hpp", "src/libretro/CMakeLists.txt",
+                      "cmake/ConfigureFeatures.cmake", "cmake/FetchDependencies.cmake"})
     elif name == "ppsspp":
         files.update({"libretro/LibretroVulkanPresentation.cpp", "libretro/LibretroVulkanPresentation.h",
                       "Common/Input/InputState.cpp", "GPU/Common/TextureDecoder.cpp", "CMakeLists.txt"})

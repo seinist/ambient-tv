@@ -197,7 +197,7 @@
       "repo": "https://github.com/JesseTG/melonds-ds",
       "commit": "f394adbacb5722ee97c1b37c8064da9a25818310",
       "build": "cmake",
-      "args": "-Wno-deprecated",
+      "args": "-Wno-deprecated -DENABLE_OPENGL=ON -DOPENGL_PROFILE=OpenGLES32 -DAMBIENT_GLES_RASTER_ONLY=ON",
       "melonds_engine": {
         "repo": "https://github.com/JesseTG/melonDS",
         "update_ref": "refs/heads/jtg/fix-uninitialized-opengl",

@@ -497,7 +497,8 @@ successful direct memory instruction only in diagnostic JIT sessions.
 
 ## Unpublished melonDS GPU candidates (PR #583)
 
-The GLES-only and native Vulkan candidates are diagnostic builds, **not**
+The regular melonDS DS recipe has since taken over the GLES port
+(`docs/LIBRETRO_CONTENT_SAFETY.md`). The candidates below stay diagnostic builds, **not**
 additional regular core profiles or signed releases. The melonDS GPU candidate
 workflow builds each mode for arm64-v8a, armeabi-v7a and x86_64 independently.
 The Vulkan artifact names remain `melonds-gpu-candidate-<abi>`; the GLES-only

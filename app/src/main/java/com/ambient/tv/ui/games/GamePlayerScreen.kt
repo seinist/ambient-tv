@@ -1616,7 +1616,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     runCatching {
                         val variables = retroView.getVariables()
                         variables.mapNotNull { v -> v.key?.let { it to v.description } } to
-                            variables.mapNotNull { v -> v.key?.let { GameCoreOption.parse(it, v.description, v.value) } }
+                            variables.mapNotNull { v -> v.key?.let { GameCoreOption.parse(it, v.description, v.value, core.defaultOptions[it]) } }
                                 .filter { it.visible }
                     }
                 }.onSuccess { (declared, parsed) ->
@@ -1743,7 +1743,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         coreOptionsSnapshot = withContext(Dispatchers.Default) {
             runCatching {
                 retroView.getVariables()
-                    .mapNotNull { GameCoreOption.parse(it.key ?: return@mapNotNull null, it.description, it.value) }
+                    .mapNotNull { v -> v.key?.let { GameCoreOption.parse(it, v.description, v.value, core.defaultOptions[it]) } }
                     .filter { it.visible }
             }.getOrDefault(emptyList())
         }

@@ -6,15 +6,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameCoreCompatibilityTest {
-    @Test fun melonDsUsesItsSoftwareRendererOnAndroid() {
+    @Test fun melonDsDrawsWithOpenGlEsAndSoftwareStaysAChoice() {
         val core = GameSystems.byId("nds")!!.core("melondsds")!!
-        assertFalse(core.hardware)
+        assertTrue(core.hardware)
         assertFalse(core.supportsVulkan)
-        assertEquals(mapOf("melonds_render_mode" to "software"), core.glOptions)
+        // Nothing pins the option, so the panels offer it.
+        assertTrue(core.glOptions.isEmpty() && core.vulkanOptions.isEmpty())
+        fun mode(settings: GameSettingsState, game: String? = null) =
+            settings.effectiveCoreOptions(core, game)["melonds_render_mode"]
+        assertEquals("opengl", mode(GameSettingsState()))
+        assertEquals("software", mode(GameSettingsState().withCoreOption(core, "melonds_render_mode", "software")))
+        assertEquals("software", mode(GameSettingsState().withGameCoreOption(core, "game", "melonds_render_mode", "software"), "game"))
+    }
+
+    /** The core's own default is a real choice when the app starts the core with another value. */
+    @Test fun coreOptionsCountFromTheValueTheAppStartsWith() {
+        val plain = GameCoreOption.parse("mode", "Mode; software|opengl", null, "opengl")!!
+        assertEquals("opengl" to "opengl", plain.value to plain.default)
+        assertEquals("software", GameCoreOption.parse("mode", "Mode; software|opengl", "software", "opengl")!!.value)
+        val meta = """{"title":"Mode","default":"software","values":[{"value":"software"},{"value":"opengl"}]}"""
+        val option = GameCoreOption.parse("mode", meta, null, "opengl")!!
+        assertEquals("opengl" to "opengl", option.value to option.default)
+        assertEquals("software", GameCoreOption.parse("mode", meta, null)!!.default)
+        // A value this core version does not know leaves the core's default alone.
+        assertEquals("software", GameCoreOption.parse("mode", meta, null, "vulkan")!!.default)
+        assertEquals("software", GameCoreOption.parse("mode", "Mode; software|opengl", null, "vulkan")!!.default)
     }
 
     @Test fun presentationPreferenceIsIndependentOfCoreAndTransport() {
-        val ds = GameSystems.byId("nds")!!.core("melondsds")!!
+        val ds = GameSystems.byId("nds")!!.core("noods")!!
         val n64 = GameSystems.byId("n64")!!.core("mupen64plus_next_gles3")!!
         val compatible = GameSettingsState().withFrameTransportMode("0")
         assertFalse(compatible.softwareNativePresentation(ds, true))
@@ -53,7 +73,7 @@ class GameCoreCompatibilityTest {
     }
 
     @Test fun automaticTransportSharesSoftwareFramebuffersWithoutSwitchingPresentation() {
-        val ds = GameSystems.byId("nds")!!.core("melondsds")!!
+        val ds = GameSystems.byId("nds")!!.core("noods")!!
         val auto = GameSettingsState()
         assertEquals("auto", auto.frameTransportMode)
         assertTrue(auto.softwareFramebufferEnabled)
@@ -66,21 +86,5 @@ class GameCoreCompatibilityTest {
         val compatible = auto.withFrameTransportMode("0")
         assertFalse(compatible.softwareFramebufferEnabled)
         assertFalse(compatible.directBridge)
-    }
-
-    @Test fun melonDsCompatibilityOverridesPreviouslySavedDesktopRenderers() {
-        val core = GameSystems.byId("nds")!!.core("melondsds")!!
-        val settings = GameSettingsState()
-            .withCoreOption(core, "melonds_render_mode", "opengl")
-            .withCoreOption(core, "melonds_console_mode", "ds")
-            .withGameCoreOption(core, "game", "melonds_render_mode", "compute")
-            .withGameCoreOption(core, "game", "melonds_screen_layout", "left-right")
-        // Startup and the core-options panel apply the backend map last. Ordinary
-        // options still inherit per-core defaults and per-game overrides.
-        val options = settings.effectiveCoreOptions(core, "game") + core.glOptions
-        assertEquals("software", options["melonds_render_mode"])
-        assertEquals("ds", options["melonds_console_mode"])
-        assertEquals("left-right", options["melonds_screen_layout"])
-        assertEquals("software", (settings.effectiveCoreOptions(core, null) + core.glOptions)["melonds_render_mode"])
     }
 }

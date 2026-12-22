@@ -463,6 +463,83 @@ private:
 """
 
 
+# melonDS DS asks for desktop OpenGL and upstream turns OpenGL off on Android, so it drew in software
+# only. core_melonds_gles.py ports the wrapper and the engine to OpenGL ES 3.2; the anchors below fit
+# the wrapper to a frontend that creates its context once, before the game starts.
+MELONDS_GLES_PATCHES = (
+    ("cmake/FetchDependencies.cmake", """    FetchContent_Declare(
+        ${name}
+        GIT_REPOSITORY "${${VAR_NAME}_REPOSITORY_URL}"
+        GIT_TAG "${${VAR_NAME}_REPOSITORY_TAG}"
+    )
+""", """    set(AMBIENT_PATCH "")
+    if (name STREQUAL "melonDS")
+        # CMake repeats this step on every configure; start from the pinned engine each time.
+        set(AMBIENT_PATCH PATCH_COMMAND git checkout -q -f -- . COMMAND git clean -q -f -d -- src
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/ambient/core_melonds_gles.py"
+            <SOURCE_DIR> --revision "${${VAR_NAME}_REPOSITORY_TAG}")
+    endif()
+    FetchContent_Declare(
+        ${name}
+        GIT_REPOSITORY "${${VAR_NAME}_REPOSITORY_URL}"
+        GIT_TAG "${${VAR_NAME}_REPOSITORY_TAG}"
+        ${AMBIENT_PATCH}
+    )
+"""),
+    ("src/libretro/core/core.cpp", """        ParseConfig(Config);
+        ApplyConfig(Config);
+        UpdateConsole(Config, nds);
+""", """        ParseConfig(Config);
+        // The frontend chose between a hardware context and software frames when the game started.
+        // Another renderer needs a restart; switching here would leave the picture black.
+        if (std::optional<RenderMode> mode = _renderState.GetRenderMode())
+            Config.SetConfiguredRenderer(*mode);
+        ApplyConfig(Config);
+        UpdateConsole(Config, nds);
+"""),
+    ("src/libretro/render/opengl.cpp", """#include <cstring>
+#include <utility>
+""", """#include <cstring>
+#include <utility>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+"""),
+    ("src/libretro/render/opengl.cpp", """    // If this succeeds, the frontend fills in _hw_render's function pointers
+""", """#ifdef __ANDROID__
+    // Ask the device before the frontend: once it has a hardware context it cannot show
+    // the software renderer's frames any more. An unreadable property decides nothing.
+    char glesVersion[PROP_VALUE_MAX] {};
+    if (__system_property_get("ro.opengles.version", glesVersion) > 0 && std::atoi(glesVersion) < 0x30002) {
+        throw opengl_not_initialized_exception();
+    }
+#endif
+
+    // If this succeeds, the frontend fills in _hw_render's function pointers
+"""),
+)
+
+
+def prepare_melonds(root):
+    """Direct software frames plus the OpenGL ES renderer, for the wrapper and the engine it fetches."""
+    from core_melonds_gles import SHARED_HEADER_DIR, ported_headers, prepare_core_wrapper_sources
+    prepare_melonds_software_frame(root)
+    prepare_core_wrapper_sources(root)
+    sources = {}
+    for relative, old, new in MELONDS_GLES_PATCHES:
+        source = sources.get(relative) or (root / relative).read_text()
+        sources[relative] = replace(source, old, new, f"melonDS DS {relative}")
+    for relative, source in sources.items():
+        (root / relative).write_text(source)
+    # Self-contained: the core's source package then carries the port that built it.
+    patcher = SHARED_HEADER_DIR.parent / "core_melonds_gles.py"
+    headers = root / "ambient" / SHARED_HEADER_DIR.name
+    headers.mkdir(parents=True)
+    (root / "ambient/core_melonds_gles.py").write_text(patcher.read_text())
+    for name, content in ported_headers(patcher, SHARED_HEADER_DIR).items():
+        (headers / name).write_text(content)
+
+
 def prepare_melonds_software_frame(root):
     header = root / "src/libretro/render/software.hpp"
     implementation = root / "src/libretro/render/software.cpp"
@@ -2082,7 +2159,9 @@ CORE_SOURCES = {
     "openlara": {"src/platform/libretro/main.cpp"},
     "reminiscence": {"src/libretro.cpp", "src/resource.cpp", "src/resource.h", "src/resource_aba.cpp"},
     "noods": {"src/libretro/libretro.cpp"},
-    "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
+    "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp",
+                  "src/libretro/render/opengl.cpp", "src/libretro/core/core.cpp", "src/libretro/format.cpp",
+                  "src/libretro/PlatformOGLPrivate.h"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
     "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
@@ -2127,7 +2206,7 @@ def prepare_vulkan_frame_contract(root, core):
     elif core == "noods":
         prepare_noods_software_frame(root)
     elif core == "melondsds":
-        prepare_melonds_software_frame(root)
+        prepare_melonds(root)
     elif core == "mupen64plus_next_gles3":
         prepare_mupen64plus(root)
     elif core == "swanstation":

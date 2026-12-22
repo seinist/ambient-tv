@@ -1032,28 +1032,34 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def test_scummvm_keeps_its_upstream_o1_through_thinlto(self):
         flags = ["-O3", "-flto=thin", "-O1"]
         compile_ = [["clang++", *flags, "-c", "/w/src/backends/platform/libretro/src/libretro-graphics-surface.cpp"],
+                    ["clang", *flags, "-DHAVE_OPENGLES2", "-c", "/w/src/backends/platform/libretro/src/libretro-core.cpp"],
                     ["clang", *flags, "-c", "/w/src/engines/scumm/scumm.cpp"]]
         link = ["clang++", "-shared", "-flto=thin", "-Wl,-version-script=link.T", "-O1", "a.o"]
         audit = lambda commands, core="scummvm", profile="optimized": audit_commands(
             "", profile, core=core, abi="arm64-v8a", scoped_commands=commands)
-        self.assertEqual(audit(compile_ + [link])["compile_commands"], 2)
+        self.assertEqual(audit(compile_ + [link])["compile_commands"], 3)
         tuned = [command[:1] + ["-mtune=cortex-a57"] + command[1:] for command in compile_]
-        self.assertEqual(audit(tuned + [link], profile="optimized-a57")["compile_commands"], 2)
+        self.assertEqual(audit(tuned + [link], profile="optimized-a57")["compile_commands"], 3)
         with self.assertRaisesRegex(ValueError, "must keep -O1"):
             audit(compile_ + [link[:-2] + ["a.o"]])
         with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
-            audit([compile_[0], [arg if arg != "-O1" else "-O2" for arg in compile_[1]], link])
+            audit([*compile_[:2], [arg if arg != "-O1" else "-O2" for arg in compile_[2]], link])
         with self.assertRaisesRegex(ValueError, "overrides requested -O3"):
             audit(compile_ + [link], core="stella")
 
     def test_scummvm_android_link_level(self):
         from core_build_policy import prepare_ndk
+        from core_vulkan_frame_contract import SCUMMVM_GL_PATCHES
+        def port(root):
+            (root / "jni").mkdir()
+            (root / "src").mkdir()
+            (root / "src/libretro-core.cpp").write_text("".join(old for old, _ in SCUMMVM_GL_PATCHES))
         recipe = ("COREFLAGS := $(DEFINES) -DUSE_CXX11 -O1 -U_FORTIFY_SOURCE -Wno-undefined-var-template\n"
                   "LOCAL_LDFLAGS         := -Wl,-version-script=$(ROOT_PATH)/link.T\n")
         for profile in ("baseline", "optimized", "optimized-a57"):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                (root / "jni").mkdir()
+                port(root)
                 (root / "jni" / "Android.mk").write_text(recipe)
                 prepare_ndk(root, "scummvm", profile)
                 text = (root / "jni" / "Android.mk").read_text()
@@ -1064,7 +1070,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
                     self.assertIn("-O1 -U_FORTIFY_SOURCE -g0", text)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "jni").mkdir()
+            port(root)
             (root / "jni" / "Android.mk").write_text(recipe.replace("-O1 -U", "-O2 -U"))
             with self.assertRaises(ValueError):
                 prepare_ndk(root, "scummvm", "optimized")
@@ -1277,7 +1283,7 @@ int main() {
             subprocess.run([str(exe)], check=True, timeout=10)
 
     def test_melonds_shared_software_frame_contract(self):
-        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_vulkan_frame_contract import prepare_melonds_software_frame, CORE_SOURCES
         from core_hotpath_patches import patched_sources
         core = "melondsds"
         with tempfile.TemporaryDirectory() as directory:
@@ -1300,7 +1306,7 @@ int main() {
                       "void SoftwareRenderState::CombineScreens(\n    other) { CopyScreen(top, other); }\n")
             (path / "software.hpp").write_text(header)
             (path / "software.cpp").write_text(source)
-            prepare_vulkan_frame_contract(root, core)
+            prepare_melonds_software_frame(root)
             patched = (path / "software.cpp").read_text()
             self.assertEqual(patched.count("OutputFrame buffer(this->buffer);"), 2)
             self.assertIn("RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER", patched)
@@ -1316,7 +1322,7 @@ int main() {
             (path / "software.cpp").write_text(broken)
             (path / "software.hpp").write_text(header)
             with self.assertRaises(ValueError):
-                prepare_vulkan_frame_contract(root, core)
+                prepare_melonds_software_frame(root)
             self.assertEqual((path / "software.cpp").read_text(), broken)
             self.assertEqual((path / "software.hpp").read_text(), header)
 

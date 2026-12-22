@@ -15,6 +15,7 @@ on:
       - scripts/update_cores.py
       - scripts/tests/test_core_updates.py
       - scripts/native_core_candidates/**
+      - scripts/native_melonds/**
       - scripts/check_core_policy.sh
       - scripts/check_elf_pages.py
       - scripts/test_game_rewind.py

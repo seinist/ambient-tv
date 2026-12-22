@@ -430,7 +430,10 @@ def requirements(core, abi, profile):
                     "vulkan_renderer": ("common/backend_vulkan.c", (("RHI_HAVE_VULKAN", "1"),))}
         return {"engine_frontend_hotpath": (source, ())}
     if core == "melondsds":
+        gles = (("AMBIENT_GLES_RASTER_ONLY", "1"), ("HAVE_OPENGLES32", "1"))
         result = {"software_compositor": ("src/libretro/render/software.cpp", ()),
+                  "gles_renderer": ("src/libretro/render/opengl.cpp", gles),
+                  "gles_3d_engine": ("src/GPU3D_OpenGL.cpp", gles),
                   "input": ("src/libretro/input/joypad.cpp", ()),
                   "core": ("src/libretro/core/core.cpp", ())}
         if abi in {"arm64-v8a", "x86_64"}:
