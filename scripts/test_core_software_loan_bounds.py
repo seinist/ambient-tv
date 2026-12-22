@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from core_vulkan_frame_contract import SOFTWARE_CORE_PATCHES, FREEINTV_PRESENT_NEW
+from core_vulkan_frame_contract import SOFTWARE_CORE_PATCHES, FREEINTV_PRESENT_NEW, TYRQUAKE_FRAME_PATCHES
 
 PREAMBLE = r"""
 #include <assert.h>
@@ -183,7 +183,7 @@ def source():
     poke += "\n" + replacement("pokemini", "video_cb(")
     pro = replacement("prosystem", "BLIT_VIDEO_BUFFER(")
     doom = replacement("prboom", "fb.format == want_fmt")
-    quake = replacement("tyrquake", "fb.pitch >= pitch")
+    quake = next(new for old, new in TYRQUAKE_FRAME_PATCHES if "fb.pitch >= pitch" in old)
     return (PREAMBLE + "\nstatic void pokemini(void) {\n" + poke +
             "\n}\nstatic void prosystem(void) {\n" + pro +
             "\n}\nstatic void freeintv(void) {\n" + FREEINTV_PRESENT_NEW +

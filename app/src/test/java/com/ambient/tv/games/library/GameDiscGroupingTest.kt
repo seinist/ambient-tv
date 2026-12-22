@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameDiscGroupingTest {
+    @Test fun boom3KeepsBaseAndExpansionSeparateAndHidesNumberedCompanions() {
+        val games = listOf("base/pak000.pk4", "base/PAK001.PK4", "d3xp/pak000.pk4",
+            "d3xp/pak001.pk4", "other/pak001.pk4", "demo/demo00.pk4", "demo/demo01.pk4").associateWith { "doom3" }
+        assertEquals(setOf("base/pak000.pk4", "d3xp/pak000.pk4", "other/pak001.pk4", "demo/demo00.pk4"),
+            GameDiscGrouping.visiblePaths(games.keys, emptyMap(), games))
+    }
+
     @Test fun numberedEngineCompanionsAreHiddenOnlyUnderTheirOwnPrimary() {
         val engines = mapOf("quake/id1/pak0.pak" to "quake", "quake/id1/PAK1.PAK" to "quake",
             "quake/hipnotic/pak0.pak" to "quake", "quake/hipnotic/pak2.pak" to "quake",

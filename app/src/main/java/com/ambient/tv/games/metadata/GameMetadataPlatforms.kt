@@ -91,6 +91,7 @@ internal object GameMetadataPlatforms {
         // ScummVM games come from many computers; the thumbnails have their own namespace.
         "scummvm" to platform("ScummVM", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
         "tombraider" to platform("Tomb Raider", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
+        "doom3" to platform("Doom 3", null, "PC", "PC (Microsoft Windows)"),
         "quake3" to platform("Quake III", null, "PC", "PC (Microsoft Windows)"),
         "flashback" to platform("Flashback", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),
         "rickdangerous" to platform("Rick Dangerous", null, "PC", "PC (Microsoft Windows)", "PC - DOS", "MS-DOS"),

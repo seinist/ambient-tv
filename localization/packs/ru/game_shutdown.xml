@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Ядро остановилось до запуска игры. Проверьте данные игры и журнал ядра.</string>
+</resources>

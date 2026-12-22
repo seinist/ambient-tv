@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Le cœur s’est arrêté avant le démarrage du jeu. Vérifiez les données du jeu et le journal du cœur.</string>
+</resources>

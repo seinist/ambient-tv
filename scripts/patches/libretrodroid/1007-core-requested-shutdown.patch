@@ -1,0 +1,217 @@
+Ambient TV: honor the libretro shutdown contract at a safe frame boundary.
+
+--- a/src/main/cpp/environment.h
++++ b/src/main/cpp/environment.h
+@@ -86,6 +86,7 @@
+     bool canNegotiateHlg() const;
+     /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
+     unsigned getHdrSourceStatus() const { return hdrSourceStatus.load(std::memory_order_acquire); }
++    bool isCoreShutdownRequested() const { return coreShutdownRequested.load(std::memory_order_acquire); }
+     uint64_t getSerializationQuirks() const { return serializationQuirks.load(std::memory_order_acquire); }
+     unsigned getInputDescriptorRevision() const { return inputDescriptors.generation(); }
+     std::vector<std::string> getInputDescriptors() const { return inputDescriptors.snapshot(); }
+@@ -201,6 +202,7 @@
+     unsigned configuredHdrOutput = 0; // 0 SDR/unknown, 1 configured PQ; reset at game exit
+     std::atomic<unsigned> hdrSourceStatus { 0u };
+     bool softwareScRgbAvailable = false;
++    std::atomic<bool> coreShutdownRequested { false };
+     std::atomic<uint64_t> serializationQuirks { 0u };
+     InputDescriptorStore inputDescriptors;
+ 
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -45,6 +45,7 @@
+     callback_get_current_framebuffer = required_callback_get_current_framebuffer;
+     systemDirectory = requiredSystemDirectory;
+     savesDirectory = requiredSavesDirectory;
++    coreShutdownRequested.store(false, std::memory_order_release);
+     serializationQuirks.store(0u, std::memory_order_release);
+     inputDescriptors.replace(nullptr);
+ }
+@@ -89,6 +90,7 @@
+     callback_get_current_framebuffer = nullptr;
+     // Ambient TV: options belong to one core; another core must not inherit them.
+     variables.clear();
++    coreShutdownRequested.store(false, std::memory_order_release);
+     serializationQuirks.store(0u, std::memory_order_release);
+     inputDescriptors.replace(nullptr);
+     optionMeta.clear();
+@@ -522,6 +524,11 @@
+ 
+ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
+     switch (cmd) {
++        case RETRO_ENVIRONMENT_SHUTDOWN:
++            // A core may request this inside retro_run or from a worker.
++            // Never unload it while its callback stack is still live.
++            coreShutdownRequested.store(true, std::memory_order_release);
++            return true;
+         case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+             *((bool*) data) = true;
+             return true;
+--- a/src/main/cpp/errorcodes.h
++++ b/src/main/cpp/errorcodes.h
+@@ -24,6 +24,7 @@
+     extern int ERROR_GL_NOT_COMPATIBLE;
+     extern int ERROR_SERIALIZATION;
+     extern int ERROR_CHEAT;
++    extern int ERROR_CORE_SHUTDOWN;
+     extern int ERROR_GENERIC;
+ }
+ 
+--- a/src/main/cpp/errorcodes.cpp
++++ b/src/main/cpp/errorcodes.cpp
+@@ -24,6 +24,7 @@
+     int ERROR_GL_NOT_COMPATIBLE = 2;
+     int ERROR_SERIALIZATION = 3;
+     int ERROR_CHEAT = 4;
++    int ERROR_CORE_SHUTDOWN = 5;
+     int ERROR_GENERIC = -1;
+ }
+ 
+--- a/src/main/cpp/libretrodroid.h
++++ b/src/main/cpp/libretrodroid.h
+@@ -269,6 +269,7 @@
+     // Optional preparation; the scheduler must separately publish a completed frame.
+     bool prepareSpareVulkanFrame();
+     bool ensurePublishedVulkanBridge();
++    void checkCoreShutdown();
+     void runCoreFrame();
+     void checkVulkanFrameError();
+     void renderPrimaryFrame(bool force = false);
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -787,7 +787,10 @@
+     // Keep ownership even if retro_load_game or afterGameLoad fails. Teardown
+     // may still reference this data; destroy releases it after core deinit.
+     gameContent = std::move(content);
+-    if (!core->retro_load_game(gameContent->get())) {
++    checkCoreShutdown();
++    const bool accepted = core->retro_load_game(gameContent->get());
++    checkCoreShutdown();
++    if (!accepted) {
+         LOGE("Cannot load game. Leaving.");
+         throw std::runtime_error("Cannot load game");
+     }
+@@ -920,6 +923,7 @@
+ 
+ void LibretroDroid::step() {
+     GameTraceScope trace("AmbientGame step");
++    checkCoreShutdown();
+     checkVulkanFrameError();
+     if (audio) audio->serviceStream();
+     // GLSurfaceView swaps AFTER step returns. Wait for the previous deadline
+@@ -1168,6 +1172,7 @@
+ 
+ void LibretroDroid::stepForNetplay() {
+     GameTraceScope trace("AmbientGame netplay step");
++    checkCoreShutdown();
+     checkVulkanFrameError();
+     if (audio) audio->serviceStream();
+     // A netplay branch must not retain an offline capture, even if UI teardown is queued.
+@@ -1550,6 +1555,8 @@
+ }
+ 
+ void LibretroDroid::runCoreFrame() {
++    checkCoreShutdown();
++    { // Finish graphics/frame ownership before reporting shutdown.
+     auto& backend = VulkanBackend::getInstance();
+     if (!backend.beginCoreFrame()) {
+         checkVulkanFrameError();
+@@ -1583,8 +1590,16 @@
+ #endif
+     core->retro_run();
+ #if defined(__ANDROID__)
+-    softwareScope.complete();
++    if (!Environment::getInstance().isCoreShutdownRequested()) softwareScope.complete();
+ #endif
++    }
++    checkCoreShutdown();
++}
++
++void LibretroDroid::checkCoreShutdown() {
++    if (!Environment::getInstance().isCoreShutdownRequested()) return;
++    if (video && video->isHWAccelerated()) video->bindMainContext();
++    throw LibretroDroidError("Core requested shutdown", ERROR_CORE_SHUTDOWN);
+ }
+ 
+ void LibretroDroid::checkVulkanFrameError() {
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -359,6 +359,10 @@
+     }
+ 
+     return nullptr;
++}
++
++JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_isCoreShutdownRequested(JNIEnv*, jclass) {
++    return Environment::getInstance().isCoreShutdownRequested() ? JNI_TRUE : JNI_FALSE;
+ }
+ 
+ JNIEXPORT jlong JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getSerializationQuirks(JNIEnv*, jclass) {
+@@ -770,7 +774,8 @@
+         LibretroDroid::getInstance().loadGameFromPath(gamePath.stdString());
+     } catch (std::exception &exception) {
+         LOGE("Error in loadGameFromPath: %s", exception.what());
+-        JavaUtils::throwRetroException(env, ERROR_LOAD_GAME);
++        JavaUtils::throwRetroException(env, Environment::getInstance().isCoreShutdownRequested()
++            ? ERROR_CORE_SHUTDOWN : ERROR_LOAD_GAME);
+     }
+ }
+ 
+@@ -792,7 +797,8 @@
+         LibretroDroid::getInstance().loadGameFromBytes(std::move(data), size);
+     } catch (std::exception &exception) {
+         LOGE("Error in loadGameFromBytes: %s", exception.what());
+-        JavaUtils::throwRetroException(env, ERROR_LOAD_GAME);
++        JavaUtils::throwRetroException(env, Environment::getInstance().isCoreShutdownRequested()
++            ? ERROR_CORE_SHUTDOWN : ERROR_LOAD_GAME);
+     }
+ }
+ 
+@@ -829,7 +835,8 @@
+         LibretroDroid::getInstance().loadGameFromVirtualFiles(std::move(virtualFiles));
+     } catch (std::exception &exception) {
+         LOGE("Error in loadGameFromDescriptors: %s", exception.what());
+-        JavaUtils::throwRetroException(env, ERROR_LOAD_GAME);
++        JavaUtils::throwRetroException(env, Environment::getInstance().isCoreShutdownRequested()
++            ? ERROR_CORE_SHUTDOWN : ERROR_LOAD_GAME);
+     }
+ }
+ 
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -93,6 +93,7 @@
+     public static final int ERROR_GL_NOT_COMPATIBLE = 2;
+     public static final int ERROR_SERIALIZATION = 3;
+     public static final int ERROR_CHEAT = 4;
++    public static final int ERROR_CORE_SHUTDOWN = 5;
+     public static final int ERROR_GENERIC = -1;
+ 
+     public static native void create(
+@@ -247,6 +248,7 @@
+     public static native boolean unserializeState(byte[] state);
+     public static native boolean unserializePersistedState(byte[] state);
+     public static native long getSerializeSize();
++    public static native boolean isCoreShutdownRequested();
+     public static native long getSerializationQuirks();
+ 
+     public static native byte[] captureRawFrame();
+--- a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
++++ b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+@@ -839,6 +839,8 @@
+ 
+         override fun onDrawFrame(gl: GL10) = catchExceptions {
+             if (isDestroyed) return@catchExceptions
++            // Also handle a request during a paused state operation or netplay.
++            if (LibretroDroid.isCoreShutdownRequested()) throw RetroException(ERROR_CORE_SHUTDOWN)
+             drawFrame()
+             // Only frames that ran the core report (0 otherwise); the pacing wait is not work.
+             // Always consume the value so a paused interval never reports an old frame.
+@@ -1190,6 +1192,7 @@
+         const val ERROR_GL_NOT_COMPATIBLE = LibretroDroid.ERROR_GL_NOT_COMPATIBLE
+         const val ERROR_SERIALIZATION = LibretroDroid.ERROR_SERIALIZATION
+         const val ERROR_CHEAT = LibretroDroid.ERROR_CHEAT
++        const val ERROR_CORE_SHUTDOWN = LibretroDroid.ERROR_CORE_SHUTDOWN
+         const val ERROR_GENERIC = LibretroDroid.ERROR_GENERIC
+ 
+         private val TOUCH_EVENT_OUTSIDE = PointF(-10f, 10f)

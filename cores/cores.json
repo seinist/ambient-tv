@@ -759,6 +759,14 @@
       "extended": true
     },
     {
+      "core": "boom3",
+      "repo": "https://github.com/libretro/boom3",
+      "commit": "3e85f7177229c02151334bb21077aef89b4dbef5",
+      "build": "ndk",
+      "jni": "neo",
+      "extended": true
+    },
+    {
       "core": "vitaquake3",
       "repo": "https://github.com/libretro/vitaquake3",
       "commit": "bc496cf9aa5c67b8959f811f77aaa28616c596d5",

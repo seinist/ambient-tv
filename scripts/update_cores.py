@@ -94,10 +94,11 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.update(required_entrypoints(core))
     if core.get("build") == "ndk":
         prefix = Path(core["jni"]) / "jni"
-        files.add((prefix / "Android.mk").as_posix())
+        if name != "boom3":  # Generated from the pinned upstream Makefile.common.
+            files.add((prefix / "Android.mk").as_posix())
         # These reviewed Android recipes ship an Application.mk. Use the
         # actual catalog build root, including Gearcoleco's nested port.
-        if name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
+        if name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "openlara",
                     "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}:
             files.add((prefix / "Application.mk").as_posix())
         if name in {"vecx", "o2em", "gearcoleco"}:

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">게임이 시작되기 전에 코어가 중지되었습니다. 게임 데이터와 코어 로그를 확인하세요.</string>
+</resources>

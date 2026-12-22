@@ -416,6 +416,21 @@ class CoreUpdateTest(unittest.TestCase):
                 for old, _ in SOFTWARE_CORE_PATCHES[name]:
                     sources[path] = sources.get(path, b"") + old.encode() + b"\n"
                 drift.append((path, SOFTWARE_CORE_PATCHES[name][-1][0]))
+            elif name == "tyrquake":
+                # Keep independent upstream anchor fixtures for every lifecycle
+                # translation unit. Neither a mere source-path mock nor a
+                # successful framebuffer patch checks the fatal/quit recipe.
+                anchors = json.loads((Path(__file__).parent / "fixtures/tyrquake_update_anchors.json").read_text())
+                for path, fragments in anchors.items():
+                    sources[path] = sources.get(path, b"") + "\n".join(fragments).encode() + b"\n"
+                    drift.extend((path, old) for old in fragments)
+                sources["common/zone.c"] = (b'Sys_Error("fixture");\n' * 38 +
+                                            b'Sys_Error ("fixture");\n')
+                drift.extend(("common/zone.c", old) for old in ("Sys_Error(", "Sys_Error ("))
+                for prefix, count in (("      ", 3), ("\t", 1)):
+                    marker = prefix + 'Sys_Error("%s: bad coordinates", __func__);'
+                    sources["common/draw.c"] += (marker.encode() + b"\n") * count
+                    drift.append(("common/draw.c", marker))
             elif name == "vitaquake2":
                 for path, changes in VITAQUAKE2_FRAME_PATCHES.items():
                     sources[path] = sources.get(path, b"") + "\n".join(old for old, _ in changes).encode()
@@ -442,7 +457,10 @@ class CoreUpdateTest(unittest.TestCase):
             # on these fixtures, just like the optimized Android build.
             self.assertTrue(CORE_SOURCES.get(name, set()) <= sources.keys())
             def fetch(url):
-                return sources[url.split(NEW + "/", 1)[1]]
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError(f"missing upstream source: {path}")
+                return sources[path]
             with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
@@ -452,10 +470,51 @@ class CoreUpdateTest(unittest.TestCase):
                     sources[path] = original.replace(old.encode(), b"changed renderer anchor")
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))
                     sources[path] = original
+                if name == "tyrquake":
+                    for path in CORE_SOURCES[name]:
+                        with self.subTest(missing=path):
+                            original = sources.pop(path)
+                            try:
+                                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                            finally:
+                                sources[path] = original
                 sources["jni/Android.mk"] = b""
                 self.assertFalse(updater.core_candidate_compatible(core, NEW))
                 with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))
+
+    def test_engine_shutdown_updates_require_all_lifecycle_sources(self):
+        from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        fixtures = json.loads((Path(__file__).parent / "fixtures/engine_lifecycle_anchors.json").read_text())
+        for name, anchors in fixtures.items():
+            core = catalog[name]
+            jni = Path(core["jni"]) / "jni"
+            sources = {(jni / "Android.mk").as_posix(): b"include $(BUILD_SHARED_LIBRARY)"}
+            if name == "openlara":
+                sources[(jni / "Application.mk").as_posix()] = b"APP_ABI := all\nAPP_PLATFORM := android-18\n"
+            for path, old, _ in PATCHES[name]:
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            for path, fragments in anchors.items():
+                sources[path] = sources.get(path, b"") + "\n".join(fragments).encode() + b"\n"
+            self.assertEqual(set(anchors), CORE_SOURCES[name])
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing " + path)
+                return sources[path]
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list}, set(sources))
+                for path, fragments in anchors.items():
+                    original = sources[path]
+                    for old in fragments:
+                        sources[path] = original.replace(old.encode(), b"changed lifecycle anchor")
+                        self.assertFalse(updater.core_candidate_compatible(core, NEW), path)
+                    del sources[path]
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW), path)
+                    sources[path] = original
 
     def test_vulkan_update_preflight_uses_production_contract_files(self):
         from core_vulkan_frame_contract import CORE_SOURCES

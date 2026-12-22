@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">O núcleo parou antes de o jogo arrancar. Verifique os dados do jogo e o registo do núcleo.</string>
+</resources>

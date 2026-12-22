@@ -1,0 +1,122 @@
+{
+  "ecwolf": {
+    "src/libretro/libretro.cpp": [
+      "static bool in_retro_run = false;",
+      "\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n\tthrow CFatalError",
+      "void retro_unload_game()\n{",
+      "// Unlike Quit(), this is not an error path: it does not log a fatal error or\n// throw; it just requests shutdown.",
+      "void Libretro_RequestQuit(void)\n{\n\tif (environ_cb)\n\t\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n}",
+      "\tScanner::SetMessageHandler(ScannerMessageHandler);",
+      "\t\treturn try_retro_load_game(info, 1);",
+      "\t\tlog_cb (RETRO_LOG_ERROR, \"Error loading game: %s\\n\", err.GetMessage());\n\t\treturn false;\n\t} catch (...)",
+      "\t\tlog_cb (RETRO_LOG_ERROR, \"Unknown exception while loading game\\n\");",
+      "void retro_run(void)\n{",
+      "\tin_retro_run = false;\n}\n\n\nvoid retro_get_system_info",
+      "void retro_reset(void)\n{",
+      "bool retro_serialize(void *data_, size_t size)\n{",
+      "\tsnapshot.SerializeToBuffer(data_);\n\n\treturn true;\n}",
+      "bool retro_unserialize(const void *data_, size_t size)\n{",
+      "\tsnapshot.Open((void *)data_);",
+      "\tredrawPlay(&g_state);\n\n\treturn true;\n}",
+      "\t\treturn try_retro_load_game(info, num);",
+      "\t\tlog_cb (RETRO_LOG_ERROR, \"Error loading game: %s\\n\", err.GetMessage());\n\t\treturn false;\n\t}\n}",
+      "\tenviron_cb(RETRO_ENVIRONMENT_SHUTDOWN, 0);\n\tthrow CFatalError"
+    ],
+    "src/scanner.cpp": [
+      "#include \"scanner.h\"",
+      "\t\texit(0);"
+    ]
+  },
+  "openlara": {
+    "src/platform/libretro/main.cpp": [
+      "Sound::Frame *sndData;",
+      "static retro_environment_t environ_cb;",
+      "void retro_run(void)\n{",
+      "   updated = Game::update();\n   if (updated)",
+      "      Game::render();\n      video_cb",
+      "   Game::init(levelpath);",
+      "bool retro_load_game(const struct retro_game_info *info)\n{",
+      "   strcpy(contentDir, basedir);",
+      "   strcpy(levelpath, (info->path+strlen(contentDir)));",
+      "   fprintf(stderr, \"Loaded game!\\n\");",
+      "   delete[] sndData;\n   Game::deinit();"
+    ]
+  },
+  "nxengine": {
+    "nxengine/libretro/libretro.cpp": [
+      "static unsigned g_frame_cnt;",
+      "extern bool pre_main(void);",
+      "bool retro_load_game(const struct retro_game_info *game)\n{",
+      "   if (pre_main())\n      return false;\n   return true;",
+      "void retro_reset(void)\n{",
+      "   poll_cb();\n   static unsigned frame_cnt = 0;",
+      "\n      while (!run_main());",
+      "\n         while (!run_main());",
+      "   if (!game.running) environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);",
+      "   post_main();"
+    ],
+    "nxengine/main.cpp": [
+      "bool pre_main(void)\n{",
+      "   retro_create_path_string(filename, sizeof(filename), g_dir, \"Doukutsu.exe\");\n   fp = rfopen(filename, \"rb\");\n\n   if (!cachefiles_init(fp))\n      return 1;\n\n   if (sound_init(fp))\n      return 1;\n\n   if (extract_stages(fp))\n   {\n      rfclose(fp);\n      return 1;\n   }\n\n   rfclose(fp);",
+      "static bool in_gameloop = false;\n\nbool run_main",
+      "\t// freeze frame\n\tgame.tick();\n\n\torg_run();"
+    ],
+    "nxengine/extract-auto/extractstages.c": [
+      "\trfseek(exefp, DATA_OFFSET, SEEK_SET);\n\trfread(exemapdata, sizeof(struct EXEMapRecord), _NMAPS, exefp);",
+      "\t\tstrcpy(stages[i].filename, exemapdata[i].filename);"
+    ],
+    "nxengine/ai/village/village.cpp": [
+      "ASSERT((o->y % TILE_H) == 0);"
+    ]
+  },
+  "cannonball": {
+    "src/main/libretro/main.c": [
+      "static bool cannonball_game_inited     = false;",
+      "   Menu_populate(menu);\n\n   return true;",
+      "    cannonball_game_inited = false;\n    Audio_stop_audio",
+      "    free(menu);\n}",
+      "void retro_reset(void)\n{",
+      "void retro_run(void)\n{",
+      "            Menu_tick(menu);\n            Input_frame_done",
+      "            environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n            return;",
+      "    /* Draw Video */\n    Video_prepare_frame"
+    ]
+  },
+  "reminiscence": {
+    "src/libretro.cpp": [
+      "#include \"libretro.h\"",
+      "static bool libretro_supports_bitmasks = false;",
+      "bool retro_serialize(void *data, size_t size)\n{",
+      "bool retro_unserialize(const void *data, size_t size)\n{",
+      "   return game->unserializeState(&f);\n}",
+      "bool retro_load_game(const struct retro_game_info *info)\n{",
+      "\tchar *dataPath = strdup(info->path);\n\tpath_basedir(dataPath);",
+      "\tif (version != kResourceTypeDOS)\n\t\treturn false;",
+      "\t\t\tlog_cb(RETRO_LOG_INFO, \"[RE]: XRGB8888 is not supported.\\n\");\n\t\treturn false;",
+      "\tmemset(&lastInput, 0, sizeof(lastInput));\n\n\treturn true;",
+      "\treturn true;\n}\n\nbool retro_load_game_special",
+      "void retro_unload_game(void)\n{",
+      "void retro_reset(void)\n{\n\tgame->resetGameState();",
+      "void retro_run(void)\n{",
+      "   game->runFrame();\n\n   //VIDEO",
+      "   audio_batch_cb((int16_t *) stereoBuffer, samplesPerFrame);\n}"
+    ],
+    "src/resource.cpp": [
+      "#include \"resource.h\"",
+      "\t\t\t\tdefault:\n\t\t\t\t\tlog_cb(RETRO_LOG_ERROR, \"Cannot load '%s' type %d\\n\", _entryName, objType);",
+      "\tFile f;\n\tif (f.open(_entryName, \"rb\", _fs)) {\n\t\tassert(loadStub);",
+      "\t\t(this->*loadStub)(&f);\n\t\tif (f.ioErr()) {\n\t\t\tlog_cb(RETRO_LOG_ERROR, \"I/O error when reading '%s'\\n\", _entryName);\n\t\t}",
+      "\t\tlog_cb(RETRO_LOG_ERROR, \"Cannot open '%s'\\n\", _entryName);\n\t}\n}\n\nvoid Resource::load_CT"
+    ],
+    "src/resource.h": [
+      "\t\tif (_cine_off) {"
+    ],
+    "src/resource_aba.cpp": [
+      "#include \"resource_aba.h\"",
+      "      _entriesCount = _f.readUint16BE();\n      _entries = (ResourceAbaEntry *)calloc(_entriesCount, sizeof(ResourceAbaEntry));",
+      "         if (i != 0) {\n            assert(nextOffset == _entries[i].offset);\n         }\n         nextOffset = _entries[i].offset + _entries[i].compressedSize;",
+      "      uint8_t *tmp = (uint8_t *)malloc(e->compressedSize);\n      _f.seek(e->offset);\n      _f.read(tmp, e->compressedSize);",
+      "         dst = (uint8_t *)malloc(e->size);\n         const bool ret = delphine_unpack(dst, tmp, e->compressedSize);\n         if (!ret) {\n            log_cb(RETRO_LOG_ERROR, \"Bad CRC for '%s'\\n\", name);\n         }\n         free(tmp);"
+    ]
+  }
+}

@@ -539,6 +539,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]}, {"parallel_n64"})
             vulkan.write_text(original_vulkan)
             for core, before_text, after_text in (
+                    ("prboom", "I_SafeExit(0);", "I_SafeExit(1);"),
                     ("pokemini", "normal LCD blit overwrites every pixel", "normal LCD blit writes every pixel"),
                     ("tyrquake", "fb.pitch <= SIZE_MAX / (size_t)height", "fb.pitch < SIZE_MAX / (size_t)height")):
                 self.assertIn(before_text, original_vulkan)

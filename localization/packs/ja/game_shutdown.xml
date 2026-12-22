@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">ゲームの起動前にコアが停止しました。ゲームデータとコアのログを確認してください。</string>
+</resources>

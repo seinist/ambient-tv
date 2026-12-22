@@ -91,6 +91,8 @@ class GamesTest {
     @Test fun systemsAreFoundByExtension() {
         assertEquals("snes", GameSystems.forFile("Zelda.SFC")?.id)
         assertEquals("gba", GameSystems.forFile("a.gba")?.id)
+        assertEquals("doom3", GameSystems.forFile("PAK000.PK4")?.id)
+        assertEquals("boom3", GameSystems.byId("doom3")?.core?.id)
         assertEquals("psx", GameSystems.forFile("Disc 1.cue")?.id)
         assertNull(GameSystems.forFile("movie.mkv"))
         assertTrue(GameSystems.isGame("pack.zip"))

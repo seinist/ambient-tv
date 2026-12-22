@@ -50,6 +50,7 @@ object RommPlatforms {
         map("cavestory", "cave-story", "cavestory")
         map("scummvm", "scummvm")
         map("tombraider", "tomb-raider", "tombraider")
+        map("doom3", "doom3", "doom-3")
         map("quake3", "quake3", "quake-3", "quake-iii-arena")
         map("cannonball", "cannonball", "outrun")
         map("flashback", "flashback")

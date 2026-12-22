@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">गेम शुरू होने से पहले कोर रुक गया। गेम का डेटा और कोर लॉग जाँचें।</string>
+</resources>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">核心在遊戲啟動前停止運作。請檢查遊戲資料和核心日誌。</string>
+</resources>

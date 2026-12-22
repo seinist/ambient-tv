@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">توقفت النواة قبل بدء اللعبة. تحقق من بيانات اللعبة وسجل النواة.</string>
+</resources>

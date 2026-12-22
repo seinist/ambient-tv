@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Jádro se zastavilo před spuštěním hry. Zkontrolujte data hry a protokol jádra.</string>
+</resources>

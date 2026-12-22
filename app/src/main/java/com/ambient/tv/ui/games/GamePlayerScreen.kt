@@ -1653,6 +1653,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // Vulkan not available after all: once more with OpenGL ES.
             com.ambient.tv.diagnostics.DiagnosticLog.warn("games",
                 "Core error code=${code.code} core=${session.core.id} vulkan=${session.vulkan} loaded=$loaded")
+            if (code.coreShutdown) {
+                // A shutdown request is not a renderer failure. The core may be in
+                // a partially initialized or already-quitting state; never serialize it.
+                stateRecoveryRequired = true
+                if (loaded) exit() else {
+                    destroy()
+                    model.failed(session, context.getString(R.string.game_core_shutdown_startup))
+                }
+                return@collect
+            }
             if (session.vulkan && !loaded && model.retryWithoutVulkan(code.code)) return@collect
             // A broken core update is restored from the previous installed version, with
             // its own state stamp. Only if no rollback exists is the bad library removed.

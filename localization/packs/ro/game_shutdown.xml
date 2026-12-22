@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Nucleul s-a oprit înainte de pornirea jocului. Verifică datele jocului și jurnalul nucleului.</string>
+</resources>

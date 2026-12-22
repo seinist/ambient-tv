@@ -23,7 +23,7 @@ internal suspend fun collectEngineContent(
     val parent = entry.path.substringBeforeLast('/', "")
     val parentName = parent.substringAfterLast('/').substringAfterLast(':')
     val base = engineContentRoot(systemId, parentName)
-        ?: throw IOException("Place Quake PAKs in an id1, baseq2 or dedicated game directory; mixed ROM folders are not supported")
+        ?: throw IOException("Place engine packs in their dedicated data directories (id1, baseq2, baseq3 or base); mixed ROM folders are not supported")
     // Signed-package data already lives in an isolated tree, so unlike an arbitrary NAS
     // folder, preserve its full layout. Never merge with adjacent installed games.
     val managed = entry.sourceId == ManagedGameContentSource.ID
@@ -59,7 +59,9 @@ internal suspend fun collectEngineContent(
                 ?.takeIf { it == child.name && '/' !in it }
                 ?: throw IOException("Unsafe engine content path")
             if (managed && child.path != "$remote/$name") throw IOException("Unexpected managed content path")
-            val dest = if (relative.isEmpty()) name else "$relative/$name"
+            val stagedName = if (child.directory) quakePakDirectory(systemId, name, managed && depth == 0)
+                else quakePakFilename(systemId, name)
+            val dest = if (relative.isEmpty()) stagedName else "$relative/$stagedName"
             if (child.directory) {
                 if (managed || engineContentDirectoryAllowed(systemId, name, depth)) {
                     if (!folded.add(dest.lowercase(Locale.ROOT)))
@@ -93,11 +95,12 @@ internal suspend fun collectEngineContent(
         "quake" -> "id1"
         "quake2" -> "baseq2"
         "quake3" -> "baseq3"
+        "doom3" -> "base"
         else -> null
     }
     if (original != null && base != original && managedRoot != null) {
         if (assets.keys.none { it.startsWith("$original/", ignoreCase = true) })
-            throw IOException("Quake expansion requires a sibling $original directory")
+            throw IOException("Game expansion requires a sibling $original directory")
     } else if (original != null && base != original) {
         val root = parent.substringBeforeLast('/', "")
         currentCoroutineContext().ensureActive()
@@ -105,7 +108,7 @@ internal suspend fun collectEngineContent(
         currentCoroutineContext().ensureActive()
         if (siblings.more || siblings.entries.size > 4096) throw IOException("Quake data root has too many entries")
         val directory = siblings.entries.singleOrNull { it.directory && it.name.equals(original, true) }
-            ?: throw IOException("Quake expansion requires a sibling $original directory")
+            ?: throw IOException("Game expansion requires a sibling $original directory")
         if (directory.sourceId != entry.sourceId) throw IOException("Unexpected engine content source")
         collect(directory.path, original, 0)
     }

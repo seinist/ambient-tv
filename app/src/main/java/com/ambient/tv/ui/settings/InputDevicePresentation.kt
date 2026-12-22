@@ -75,7 +75,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
+    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "doom3", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do", "vectrex", "odyssey2", "colecovision",
     "arcade", "dos", "amiga", "atarist", "a800", "msx", "zxspectrum", "cpc", "pc98", "x68000", "pc88", "pcfx", "neogeo", "neogeocd", "tic80", "pico8", "wasm4",
     "wolf3d", "cavestory", "scummvm", "tombraider", "quake3", "cannonball", "flashback", "rickdangerous", "mrboom",
 )
@@ -203,6 +203,7 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "a7800" -> "Atari 7800"
         "a5200" -> "Atari 5200"
         "doom" -> "Doom"
+        "doom3" -> "Doom 3"
         "quake" -> "Quake"
         "quake2" -> "Quake II"
         "wolf3d" -> "Wolfenstein 3D"
@@ -433,7 +434,7 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "tombraider" -> enginePad(title, fourFace(a = "Roll", b = "Action", x = "Weapon", y = "Jump"),
             "Look", "Walk", "Duck", "Dash", "Menu", "Items")
         // vitaQuake 3's modern layout: left stick moves, right stick looks.
-        "quake3" -> enginePad(title, fourFace(a = "Strafe R", b = "Swim ↓", x = "Strafe L", y = "Swim ↑"),
+        "quake3", "doom3" -> enginePad(title, fourFace(a = "Strafe R", b = "Swim ↓", x = "Strafe L", y = "Swim ↑"),
             "Prev", "Next", "Jump", "Fire", "Menu", "Score")
         "cannonball" -> enginePad(title, fourFace(a = "Gear Hi", b = "Gas", x = "Gear Lo", y = "Brake"),
             "View", "Back", "Brake", "Gas", "Start", "Coin")

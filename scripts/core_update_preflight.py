@@ -26,6 +26,8 @@ def public_profiles(core):
 
 
 def required_entrypoints(core):
+    if core["core"] == "boom3":
+        return {"neo/Makefile", "neo/Makefile.common", "neo/link.T"}
     if core["build"] == "ndk":
         return {(Path(core["jni"]) / "jni/Android.mk").as_posix()}
     if core["build"] == "cmake":

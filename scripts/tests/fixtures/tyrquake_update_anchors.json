@@ -1,0 +1,44 @@
+{
+  "common/libretro.c": [
+    "         && fb.pitch >= pitch)\n",
+    "#include \"compat/strl.h\"",
+    "bool shutdown_core = false;",
+    "char * Sys_ConsoleInput(void) { return NULL; }",
+    "void retro_deinit(void)\n{\n   if (!shutdown_core)\n   {\n      CL_Disconnect();\n      Host_ShutdownServer(false);\n   }\n\n   Sys_Quit();\n   if (heap)\n      free(heap);",
+    "void retro_reset(void)\n{\n   M_Game_StartNewGame();\n}",
+    "void retro_set_controller_port_device(unsigned port, unsigned device)\n{",
+    "static void keyboard_cb(bool down, unsigned keycode,\n      uint32_t character, uint16_t mod)\n{",
+    "void retro_run(void)\n{",
+    "bool retro_load_game(const struct retro_game_info *info)\n{",
+    "   path_lower = strdup(info->path);\n",
+    "path_lower[i] = tolower(path_lower[i]);",
+    "   heap = (unsigned char*)malloc(parms.memsize);\n",
+    "      Host_Shutdown();\n\n      snprintf(msg_local",
+    "      Sys_Error(\"VID_Init: failed to allocate framebuffer ",
+    "   rhi_shutdown();\n}\n\nunsigned retro_get_region"
+  ],
+  "common/sys.h": [
+    "void Sys_Error(const char *error, ...);"
+  ],
+  "common/host_cmd.c": [
+    "    CL_Disconnect();\n    Host_ShutdownServer(false);\n\n    /* Sys_Quit(); */"
+  ],
+  "common/menu.c": [
+    "   extern bool shutdown_core;\n\tkey_dest = key_console;\n\tHost_Quit_f();\n   shutdown_core = true;\n   environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);"
+  ],
+  "common/common.c": [
+    "   if (length < 0 || length > buf->maxsize)\n   {\n      Sys_Error(\"%s: bad length %d (max %d)\",\n                __func__, length, buf->maxsize);\n   }\n\n   if (buf->cursize + length > buf->maxsize)\n   {\n      if (!buf->allowoverflow)\n         Sys_Error(\"%s: overflow without allowoverflow set (%d > %d)\",\n               __func__, buf->cursize + length, buf->maxsize);\n      if (length > buf->maxsize)\n         Sys_Error(\"%s: %d is > full buffer size\", __func__, length);",
+    "   } else\n      Sys_Error(\"%s: bad usehunk\", __func__);\n\n   if (!buf)\n      Sys_Error(\"%s: not enough space for %s\", __func__, path);"
+  ],
+  "common/wad.c": [
+    "   header = (wadinfo_t *)wad_base;",
+    "    lumpinfo_t *lump = W_GetLumpinfo(name);\n",
+    "      Sys_Error(\"%s: bad number: %i\", __func__, num);"
+  ],
+  "common/draw.c": [
+    "Sys_Error(\"menu_numcachepics",
+    "Sys_Error(\"%s: failed to load %s\",",
+    "    SwapPic(dat);",
+    "Sys_Error(\"%s: %s has bad dimensions"
+  ]
+}

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_core_shutdown_startup">Core berhenti sebelum game dimulai. Periksa data game dan log core.</string>
+</resources>

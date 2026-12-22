@@ -16,6 +16,7 @@
     <string name="games_core_needs_vulkan">Needs Vulkan – not available on this device</string>
     <string name="game_failed_no_abi">This device\'s processor has no libretro cores</string>
     <string name="game_failed_start">The game did not start</string>
+    <string name="game_core_shutdown_startup">Core stopped before the game started. Check the game data and core log.</string>
     <string name="game_error_code">Core error %1$d</string>
     <string name="game_message_continued">Continued where you left off</string>
     <string name="game_paused">Paused</string>

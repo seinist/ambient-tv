@@ -73,12 +73,16 @@ internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical:
 
 /** A primary engine pack has an opaque basename, even in a recognized game root. */
 internal fun isEnginePrimaryPack(systemId: String, filename: String): Boolean {
-    if (systemId != "quake" && systemId != "quake2" && systemId != "quake3") return false
+    if (systemId !in setOf("quake", "quake2", "quake3", "doom3")) return false
     val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
     val extension = basename.substringAfterLast('.', "")
     val pack = if (extension in com.ambient.tv.games.GameSystems.archiveExtensions)
         basename.substringBeforeLast('.') else basename
-    return pack == if (systemId == "quake3") "pak0.pk3" else "pak0.pak"
+    return when (systemId) {
+        "doom3" -> pack in setOf("pak000.pk4", "demo00.pk4")
+        "quake3" -> pack == "pak0.pk3"
+        else -> pack == "pak0.pak"
+    }
 }
 
 /**
@@ -132,6 +136,11 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
                 "quoth" -> "Quoth"
                 else -> null
             }
+            "doom3" -> when (parent) {
+                "d3xp" -> "Doom 3: Resurrection of Evil"
+                "base", "doom3", "doom 3" -> if (filename.lowercase(Locale.ROOT).startsWith("demo00")) "Doom 3 (Demo)" else "Doom 3"
+                else -> null
+            }
             "quake3" -> when (parent) {
                 "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena" -> "Quake III Arena"
                 "missionpack" -> "Quake III: Team Arena"
@@ -166,7 +175,7 @@ internal fun isObsoleteEngineTitle(game: LibraryGame, value: String): Boolean {
     val hinted = gameCatalogFilename(game.systemId, game.filename, game.path)
     if (hinted == raw) return false
     val normalized = gameDatSearchKey(value)
-    return normalized.isNotBlank() && normalized in setOf(gameDatSearchKey(raw), "pak0", "pak0pak", "pak0pk3")
+    return normalized.isNotBlank() && normalized in setOf(gameDatSearchKey(raw), "pak0", "pak0pak", "pak0pk3", "pak000", "pak000pk4", "demo00", "demo00pk4")
 }
 
 /** Upgrade an unlocked automatic display title while keeping the old artwork identity
