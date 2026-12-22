@@ -162,6 +162,47 @@ class AudioRouteReconfigurationTest {
         assertEquals(AudioOutputMode.PCM to AudioOutputMode.PASSTHROUGH, change)
     }
 
+    @Test fun theInitialDeviceListKeepsTheFallbacksAndTheOutput() {
+        val session = AudioSession(AppPreferences(memoryPreferences()), "mpv", true)
+        val route = AudioRouteCapabilities(setOf("eac3"), 8, true, outputDeviceIds = setOf(1, 4))
+        session.updateRoute(route)
+        session.sourceCodec = "eac3"
+        session.sourceChannels = 6
+        session.codecRejects.reject("eac3")
+        var changes = 0
+        session.routeChanged = { _, _ -> changes++ }
+        // Philips TA1: 1.5 s after every player start, in the middle of opening the audio.
+        session.routeDevicesChanged(route, initial = true)
+        assertEquals(0, changes)
+        assertEquals(AudioOutputMode.PCM, session.outputPlan().mode)
+        // The same devices really came back: try the bitstream again.
+        session.routeDevicesChanged(route)
+        assertEquals(1, changes)
+        assertEquals(AudioOutputMode.PASSTHROUGH, session.outputPlan().mode)
+        // Stereo inherited from a player that failed while HDMI was away is lifted either way.
+        session.forceStereoPcm = true
+        session.routeDevicesChanged(route, initial = true)
+        assertFalse(session.forceStereoPcm)
+    }
+
+    @Test fun onlyTheFirstUndisturbedDeviceReportIsInitial() {
+        val quiet = InitialRouteReport()
+        quiet.devicesAdded()
+        assertTrue(quiet.take())
+        quiet.devicesAdded()
+        assertFalse(quiet.take())
+
+        val removedMeanwhile = InitialRouteReport()
+        removedMeanwhile.devicesAdded()
+        removedMeanwhile.changed()
+        assertFalse(removedMeanwhile.take())
+
+        val addedMeanwhile = InitialRouteReport()
+        addedMeanwhile.devicesAdded()
+        addedMeanwhile.devicesAdded()
+        assertFalse(addedMeanwhile.take())
+    }
+
     @Test fun codecRejectionAndStereoFallbackDoNotPoisonOtherTracksOrOwners() {
         val prefs = AppPreferences(memoryPreferences())
         val route = AudioRouteCapabilities(setOf("ac3", "dts"), 8, true, outputDeviceIds = setOf(1))

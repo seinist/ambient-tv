@@ -3472,7 +3472,7 @@ internal class MpvPlaybackEngine(
     }
 
     private var audioOutputMissingSinceMs = 0L
-    /** `ao-reload` was tried for the current missing-output episode (after / during an output change). */
+    /** Reopening the output was tried for the current missing-output episode (after / during an output change). */
     private var audioOutputReloaded = false
     private var audioOutputReloadedInTransition = false
     /** Stereo PCM failed too: the screen's fallback takes over; do not report it twice. */
@@ -3522,10 +3522,16 @@ internal class MpvPlaybackEngine(
                 // An AudioTrack opened while the TV switched its HDMI mode (and with it ARC) can
                 // hang without an error; reopening the same output usually succeeds once the
                 // switch is over and keeps the planned layout (5.1 instead of stereo).
+                // mpv's `ao-reload` does nothing without an output; selecting the track again
+                // rebuilds its decoder, filters and output.
                 if (transition) audioOutputReloadedInTransition = true else audioOutputReloaded = true
                 audioOutputMissingSinceMs = now
                 com.ambient.tv.ui.player.logAudioRouteLine(mpvStartProbeLine("no-output-reload", waited, ::getPropertyString))
-                command("ao-reload")
+                getPropertyString("current-tracks/audio/id")?.takeIf { it.isNotBlank() }?.let { track ->
+                    setProperty("aid", "no")
+                    setProperty("aid", track)
+                    audioReplanPending = true
+                }
                 return
             }
             MpvMissingAudioOutputStep.GIVE_UP -> Unit
@@ -4964,7 +4970,7 @@ internal fun mpvAudioOutputDropped(selectedAid: String?, currentAudioId: String?
 /** Continuous time a selected audio track may stay without an output while mpv has its data. */
 internal const val MPV_AUDIO_OUTPUT_MISSING_MS = 5_000L
 
-/** Missing output time after which mpv's audio output is reopened once (`ao-reload`) before a fallback. */
+/** Missing output time after which mpv's audio output is reopened once before a fallback. */
 internal const val MPV_AUDIO_OUTPUT_RELOAD_MS = 1_500L
 
 internal enum class MpvMissingAudioOutputStep { WAIT, RELOAD, GIVE_UP }

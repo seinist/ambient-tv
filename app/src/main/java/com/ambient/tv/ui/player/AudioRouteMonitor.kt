@@ -22,12 +22,17 @@ import com.ambient.tv.util.runBestEffort
  *
  * HDMI re-plugs (another TV or AVR, a new EDID after a mode switch) often keep the same HDMI
  * device, so no device callback arrives. ACTION_HDMI_AUDIO_PLUG covers that case.
+ *
+ * Android answers every registration with the devices that are already there. That first report
+ * is marked `initial`: nothing came back, so it must not retry bitstreams this player has just
+ * ruled out and rebuild the audio output in the middle of its start.
  */
-internal class AudioRouteMonitor(context: Context, private val changed: (AudioRouteCapabilities) -> Unit) : AutoCloseable {
+internal class AudioRouteMonitor(context: Context, private val changed: (route: AudioRouteCapabilities, initial: Boolean) -> Unit) : AutoCloseable {
     private val context = context.applicationContext
     private val manager = this.context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var closed = false
+    private val firstReport = InitialRouteReport()
     private val debouncer = RouteChangeDebouncer(ROUTE_CHANGE_DEBOUNCE_MS,
         schedule = { task, delay -> handler.postDelayed(task, delay) },
         cancel = { task -> handler.removeCallbacks(task) },
@@ -35,10 +40,12 @@ internal class AudioRouteMonitor(context: Context, private val changed: (AudioRo
     private val callback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) {
             logAudioDevices("added", devices)
+            firstReport.devicesAdded()
             debouncer.trigger()
         }
         override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
             logAudioDevices("removed", devices)
+            firstReport.changed()
             debouncer.trigger()
         }
     }
@@ -47,11 +54,13 @@ internal class AudioRouteMonitor(context: Context, private val changed: (AudioRo
         manager?.registerAudioDeviceCallback(callback, handler)
         hdmiPlug = registerHdmiAudioPlug(this.context) {
             AudioPassthroughPolicy.invalidateCache()
+            firstReport.changed()
             debouncer.trigger()
         }
     }
     private fun refresh() {
-        if (!closed) changed(AudioPassthroughPolicy.probe(context).copy(mpvAvailable = MpvBackendAvailability.isAvailable))
+        if (!closed) changed(AudioPassthroughPolicy.probe(context).copy(mpvAvailable = MpvBackendAvailability.isAvailable),
+            firstReport.take())
     }
     override fun close() {
         closed = true
@@ -101,6 +110,21 @@ internal class RouteCapabilitiesCache(private val maxAgeMs: Long) {
         generation++
         entry = null
     }
+}
+
+/**
+ * Tells the device list Android delivers right after registering from a real change. Any further
+ * event before the debounced probe makes that probe a real change. Main thread only.
+ */
+internal class InitialRouteReport {
+    private var reported = false
+    private var real = false
+
+    fun devicesAdded() { if (reported) real = true else reported = true }
+    fun changed() { reported = true; real = true }
+
+    /** True when the probe that runs now only covers the initial list; later probes never do. */
+    fun take(): Boolean = !real.also { real = true }
 }
 
 /** Quiet time after the last audio device callback before the route is probed. */

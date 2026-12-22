@@ -263,14 +263,16 @@ class AudioSession(
      * stereo PCM or without a bitstream codec. When the settled route offers more than stereo
      * again, those fallbacks are lifted and the output reopens once with the real settings.
      * At most [MAX_OUTPUT_FALLBACK_RESETS] times per playback, so a truly failing output does not
-     * cut the sound on every device event.
+     * cut the sound on every device event. The [initial] list after registering the monitor is no
+     * change: codecs rejected since then stay rejected; only a fallback inherited from the
+     * previous player (its output failed during the gap) is still lifted.
      */
-    internal fun routeDevicesChanged(next: AudioRouteCapabilities) {
+    internal fun routeDevicesChanged(next: AudioRouteCapabilities, initial: Boolean = false) {
         val before = outputPlan()
         val rejects = codecRejects.snapshot()
         val reset = audioFallbackResetOnRoute(
             fallbackActive = !audioRouteDeviceChanged(route, next) &&
-                (forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || rejects.isNotEmpty()),
+                (forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || (!initial && rejects.isNotEmpty())),
             routeOffersMore = next.pcmChannels > 2 || next.passthrough.isNotEmpty(),
             resetsSoFar = outputFallbackResets,
         )

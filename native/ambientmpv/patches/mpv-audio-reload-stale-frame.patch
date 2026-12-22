@@ -1,0 +1,50 @@
+Fix a permanent hang when the audio output is reloaded while playback starts or seeks.
+
+While mpv syncs audio to the first video frame, a filtered audio frame waits on the input pin of
+the "ao" filter. Changing audio-channels (or any UPDATE_AUDIO option, or ao-reload) then removes
+the AO and resets the output chain, but not that pin. ao_process() keeps seeing "data available",
+never requests another frame, the converter never asks for an AO, and playback never restarts:
+seeking=yes, core-idle=yes, current-ao empty, first picture already decoded.
+
+diff --git a/player/audio.c b/player/audio.c
+index 7dc1915..c723955 100644
+--- a/player/audio.c
++++ b/player/audio.c
+@@ -355,6 +355,19 @@ static void ao_chain_set_ao(struct ao_chain *ao_c, struct ao *ao)
+     mp_filter_wakeup(ao_c->ao_filter);
+ }
+ 
++// Drop everything between the decoder and the AO, so the next decoded frame
++// requests a new AO.
++static void reset_ao_chain_input(struct ao_chain *ao_c)
++{
++    mp_output_chain_reset_harder(ao_c->filter);
++    // While syncing to video, a filtered frame waits on the ao_filter input pin.
++    // It is not part of ao_c->filter and survives its reset. ao_process() would
++    // then see "data available" forever, never request a frame that makes the
++    // converter ask for an AO, and playback would never (re)start.
++    mp_filter_reset(ao_c->ao_filter);
++    mp_filter_wakeup(ao_c->ao_filter);
++}
++
+ static int reinit_audio_filters_and_output(struct MPContext *mpctx)
+ {
+     struct MPOpts *opts = mpctx->opts;
+@@ -474,7 +487,7 @@ static int reinit_audio_filters_and_output(struct MPContext *mpctx)
+             if (!mp_decoder_wrapper_reinit(ao_c->track->dec))
+                 goto init_error;
+             reset_audio_state(mpctx);
+-            mp_output_chain_reset_harder(ao_c->filter);
++            reset_ao_chain_input(ao_c);
+             mp_wakeup_core(mpctx); // reinit with new format next time
+             return 0;
+         }
+@@ -775,7 +788,7 @@ void reload_audio_output(struct MPContext *mpctx)
+ 
+     if (ao_c) {
+         reset_audio_state(mpctx);
+-        mp_output_chain_reset_harder(ao_c->filter);
++        reset_ao_chain_input(ao_c);
+     }
+ 
+     // Whether we can use spdif might have changed. If we failed to use spdif
