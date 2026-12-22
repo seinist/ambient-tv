@@ -183,6 +183,16 @@ class AudioRouteReconfigurationTest {
         session.forceStereoPcm = true
         session.routeDevicesChanged(route, initial = true)
         assertFalse(session.forceStereoPcm)
+        // So is a codec the previous player of the same renderer had rejected.
+        session.codecRejects.reject("eac3")
+        val rebuilt = AudioSession(AppPreferences(memoryPreferences()), "mpv", true)
+        rebuilt.updateRoute(route)
+        rebuilt.sourceCodec = "eac3"
+        rebuilt.sourceChannels = 6
+        rebuilt.restoreFromSession(session)
+        assertEquals(AudioOutputMode.PCM, rebuilt.outputPlan().mode)
+        rebuilt.routeDevicesChanged(route, initial = true)
+        assertEquals(AudioOutputMode.PASSTHROUGH, rebuilt.outputPlan().mode)
     }
 
     @Test fun onlyTheFirstUndisturbedDeviceReportIsInitial() {

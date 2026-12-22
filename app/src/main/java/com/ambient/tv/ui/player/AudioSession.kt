@@ -126,6 +126,7 @@ class AudioSession(
         val sameRenderer = previous.backend == backend
         val sameOutput = sameRenderer && !audioRouteDeviceChanged(previous.route, route)
         if (sameRenderer) codecRejects.restore(previous.codecRejects, retainOutput = sameOutput)
+        codecRejectsInherited = codecRejects.current().rejected.isNotEmpty()
         forceStereoPcm = previous.forceStereoPcm && sameOutput
         forcedChannelsFailed = previous.forcedChannelsFailed && sameOutput
         encodedOutputRejected = previous.encodedOutputRejected && sameOutput
@@ -256,6 +257,8 @@ class AudioSession(
     }
 
     private var outputFallbackResets = 0
+    /** The previous player of this renderer rejected codecs, possibly while the output was away. */
+    private var codecRejectsInherited = false
 
     /**
      * Debounced audio device change (HDMI back after a mode switch, receiver switched on). An
@@ -264,15 +267,15 @@ class AudioSession(
      * again, those fallbacks are lifted and the output reopens once with the real settings.
      * At most [MAX_OUTPUT_FALLBACK_RESETS] times per playback, so a truly failing output does not
      * cut the sound on every device event. The [initial] list after registering the monitor is no
-     * change: codecs rejected since then stay rejected; only a fallback inherited from the
-     * previous player (its output failed during the gap) is still lifted.
+     * change: codecs this player ruled out itself stay rejected; only fallbacks inherited from
+     * the previous player (its output may have failed during the gap) are still lifted.
      */
     internal fun routeDevicesChanged(next: AudioRouteCapabilities, initial: Boolean = false) {
         val before = outputPlan()
         val rejects = codecRejects.snapshot()
         val reset = audioFallbackResetOnRoute(
             fallbackActive = !audioRouteDeviceChanged(route, next) &&
-                (forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || (!initial && rejects.isNotEmpty())),
+                (forceStereoPcm || forcedChannelsFailed || encodedOutputRejected || (rejects.isNotEmpty() && (!initial || codecRejectsInherited))),
             routeOffersMore = next.pcmChannels > 2 || next.passthrough.isNotEmpty(),
             resetsSoFar = outputFallbackResets,
         )
