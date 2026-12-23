@@ -28,6 +28,9 @@ import com.ambient.tv.ui.common.PlayerPanelNavigation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
+/** [owner] keeps a disposing header from clearing the title its successor just published. */
+internal data class HiddenPlayerHeader(val title: String, val paused: Boolean, val owner: Any)
+
 /** UI lifetime is the fullscreen player, not its current decoder or media item. */
 class PlayerChromeState(initialZapOsd: Boolean = false) {
     internal val osd = PlayerOsdController(initialZapOsd)
@@ -46,6 +49,8 @@ class PlayerChromeState(initialZapOsd: Boolean = false) {
     internal val detail = mutableStateOf<PlayerDetailInfo?>(null)
     /** Whether the Details button is switched on for this player; Info only opens the dialog then. */
     internal val detailEnabled = mutableStateOf(false)
+    /** Title of a header the user switched off; the line above the timeline shows it instead. */
+    internal val hiddenHeader = mutableStateOf<HiddenPlayerHeader?>(null)
     internal val panelKeys = mutableStateOf<((androidx.compose.ui.input.key.KeyEvent) -> Boolean)?>(null)
     val panels = PlayerPanelNavigation()
     internal val frameDropSource = SharedFrameDropSource()
