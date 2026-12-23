@@ -136,23 +136,16 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
          default:
          case RETRO_PIXEL_FORMAT_0RGB1555:
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+index 1bf1fbb..39aa6b7 100644
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -116,14 +116,15 @@
-     void setIntegerScalingAuto(bool enabled);
-     void setTextureCrop(float left, float top, float right, float bottom);
-     void setBlackFrameInsertion(bool enabled);
-     /** SDR white in nits on a PQ window surface; 0 keeps SDR output. */
+@@ -121,6 +121,7 @@ public:
      void setSdrToHdr(int whiteNits);
      /** Verified transfer of the current source frame: 0 SDR/unknown, 1 PQ, 2 HLG, 3 linear scRGB. */
      void setSourceTransfer(unsigned transfer);
 +    bool prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch);
      void setShaderSensorState(const std::array<float, 9>& state);
      int prepareShaderAndGetSensorUsage();
- 
-     void setBackgroundFrame(const uint8_t* data, int width, int height);
-     void clearBackgroundFrame();
-     void setBackgroundFrameBehind(bool behind);
  
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
@@ -226,10 +219,10 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
                  if (!lastFrameData.empty()) std::vector<uint8_t>().swap(lastFrameData);
              } else {
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+index d45a71a..835e95c 100644
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -660,8 +660,9 @@
-     Environment::getInstance().setLanguage(language);
+@@ -664,6 +664,7 @@ void LibretroDroid::create(
      Environment::getInstance().setEnableMicrophone(enableMicrophone);
  
      openglESVersion = GLESVersion;
@@ -237,9 +230,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      screenRefreshRate = refreshRate;
      skipDuplicateFrames = duplicateFrames;
      this->timingFollowsGeometry = timingFollowsGeometry;
-     immersiveModeEnabled = GLESVersion >= 3 && immersiveModeConfig.has_value();
-@@ -1749,16 +1750,20 @@
-                 (format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 || format == VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+@@ -1761,10 +1762,14 @@ void LibretroDroid::handleVideoRefresh(
              const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
                  environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
              nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
@@ -257,8 +248,3 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
                      VulkanBackend::getInstance().rejectBridgeImport();
                      return;
                  }
-                 nextSourceTransfer = 3u;
-             }
-         }
-         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
-             auto& backend = VulkanBackend::getInstance();

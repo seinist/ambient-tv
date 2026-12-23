@@ -91,10 +91,10 @@ index bbd2f63..4a1bfbe 100644
  
      Rect viewportRect = Rect(0.0F, 0.0F, 1.0F, 1.0F);
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
-index ecab115..046a52a 100644
+index 9b07ab6..47773d1 100644
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
-@@ -941,6 +941,12 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeV
+@@ -945,6 +945,12 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeV
      VulkanBackend::getInstance().setNativeIntegerScaling(enabled == JNI_TRUE);
  }
  
@@ -107,8 +107,8 @@ index ecab115..046a52a 100644
  JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeVulkanShaderPreset(
      JNIEnv* env, jclass, jstring value
  ) {
-@@ -1093,6 +1099,14 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setInteger
-     LibretroDroid::getInstance().setIntegerScaling(enabled);
+@@ -1113,6 +1119,14 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setImmersi
+     LibretroDroid::getInstance().setImmersiveModeEnabled(enabled);
  }
  
 +JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setIntegerScalingAuto(
@@ -138,7 +138,7 @@ index c741ecb..c1a4dcb 100644
      videoLayout.setTextureCrop(left, top, right, bottom);
  }
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
-index b96ea39..f68709d 100644
+index 025327d..251f503 100644
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
 @@ -96,6 +96,7 @@ public:
@@ -147,8 +147,8 @@ index b96ea39..f68709d 100644
      void setIntegerScaling(bool enabled);
 +    void setIntegerScalingAuto(bool enabled);
      void setTextureCrop(float left, float top, float right, float bottom);
+     void setImmersiveModeEnabled(bool enabled);
      void setBlackFrameInsertion(bool enabled);
-     void setShaderSensorState(const std::array<float, 9>& state);
 diff --git a/src/main/cpp/videolayout.cpp b/src/main/cpp/videolayout.cpp
 index a973536..1c47401 100644
 --- a/src/main/cpp/videolayout.cpp
@@ -297,10 +297,10 @@ index 62b211e..c14212f 100644
          runOnGLThread {
              LibretroDroid.setBlackFrameInsertion(value)
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-index eed61fa..e781e59 100644
+index c26f5e0..9327246 100644
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -162,6 +162,8 @@ public class LibretroDroid {
+@@ -163,6 +163,8 @@ public class LibretroDroid {
      public static native void setNativeVulkanCoreSourceTransfer(int transfer);
      /** Configure session-local native WSI whole-number pixel scaling (GL thread). */
      public static native void setNativeVulkanIntegerScaling(boolean enabled);
@@ -309,12 +309,12 @@ index eed61fa..e781e59 100644
      /** A verified app-private Slang preset path; empty string returns to raw nearest output. */
      public static native void setNativeVulkanShaderPreset(String path);
      /** Android panel capabilities (not authored content metadata); GL thread only. */
-@@ -191,6 +193,8 @@ public class LibretroDroid {
+@@ -192,6 +194,8 @@ public class LibretroDroid {
+     public static native void setCoreSensorAccess(int mask);
      public static native void setCoreAccelerometerScale(float scale);
      public static native void setFilterMode(int mode);
-     public static native void setIntegerScaling(boolean enabled);
 +    /** With whole-number scaling on, use it only when the border stays small. */
 +    public static native void setIntegerScalingAuto(boolean enabled);
+     public static native void setIntegerScaling(boolean enabled);
+     public static native void setImmersiveModeEnabled(boolean enabled);
      public static native void setBlackFrameInsertion(boolean enabled);
-     public static native void renderBlackFrame();
-     public static native void setBackgroundFrame(byte[] rgbaData, int width, int height);
