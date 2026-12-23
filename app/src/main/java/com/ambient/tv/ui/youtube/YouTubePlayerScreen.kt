@@ -708,15 +708,23 @@ private fun rememberYouTubeStreamPanel(
     } ?: "–")
     val kinds = rememberYouTubeAudioKindNames()
     val fallback = stringResource(R.string.player_default_track)
-    val audioLabels = audioOptions.map { it.key to com.ambient.tv.youtube.youtubeAudioLabel(it, displayLocale, kinds, fallback) }
+    val selectedAudio = com.ambient.tv.youtube.youtubeSelectedAudioKey(playback.adaptiveFormats, playback.adaptiveAudioUri)
+        ?: audioKey
+    // Language and kind, then the codec and bitrate it plays (the running stream for the current choice).
+    val playingAudio = com.ambient.tv.youtube.youtubeAudioFormatOf(playback.adaptiveFormats, playback.adaptiveAudioUri)
+    val audioLabels = audioOptions.map { option ->
+        val name = com.ambient.tv.youtube.youtubeAudioLabel(option, displayLocale, kinds, fallback)
+        val details = com.ambient.tv.youtube.youtubeAudioDetails(option, playingAudio.takeIf { option.key == selectedAudio })
+        option.key to (if (details != null) "$name · $details" else name)
+    }
     return YouTubeStreamPanel(
         qualityOptions = listOf(auto to autoLabel) + videoOptions.map { it.key to it.label },
         selectedQuality = videoKey,
         onQuality = onVideo,
         audioOptions = audioLabels,
-        selectedAudio = com.ambient.tv.youtube.youtubeSelectedAudioKey(playback.adaptiveFormats, playback.adaptiveAudioUri)
-            ?: audioKey,
-        onAudio = onAudio,
+        selectedAudio = selectedAudio,
+        // The track that already plays: no stream switch (it would reload the same stream).
+        onAudio = { key -> if (key != selectedAudio) onAudio(key) },
     )
 }
 
@@ -1342,7 +1350,10 @@ private fun YouTubeMedia3Playback(
                         applyTrackChoice(player, videoChoices, key, C.TRACK_TYPE_VIDEO)
                     },
                     audioOptions = when {
-                        audioLanguages.size > 1 -> audioLanguages.map { it.option.key to com.ambient.tv.youtube.youtubeAudioLabel(it.option, audioLocale, audioKinds, audioFallback) }
+                        audioLanguages.size > 1 -> audioLanguages.map { language ->
+                            val name = com.ambient.tv.youtube.youtubeAudioLabel(language.option, audioLocale, audioKinds, audioFallback)
+                            language.option.key to (com.ambient.tv.youtube.youtubeAudioDetails(language.option)?.let { "$name · $it" } ?: name)
+                        }
                         streamAudio != null -> streamAudio.audioOptions
                         else -> audioChoices.map { it.key to it.label }.ifEmpty { listOf("auto" to audioFallback) }
                     },
@@ -1753,10 +1764,12 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                     onAspectChanged = { panX = 0f; panY = 0f; aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
                     onZoomChanged = { panX = 0f; panY = 0f; zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
                     onSpeedChanged = if (playback.isLive || controller.bitstreamPermitted) null else ({ value -> speed = value; controller.setSpeed(value) }),
-                    audioOptions = streams?.audioOptions?.takeIf { it.size > 1 }
+                    // YouTube's own audio choices (language, codec, bitrate) whenever the formats name them;
+                    // mpv's track list only knows the joined stream ("und · opus").
+                    audioOptions = streams?.audioOptions?.takeIf { it.isNotEmpty() }
                         ?: audioTracks.map { it.first.toString() to youtubeTrackLabel(it.second, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
-                    selectedAudio = if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.selectedAudio else controller.currentAudioTrackId().toString(),
-                    onAudioSelected = { key -> if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.onAudio(key) else key.toIntOrNull()?.let(controller::selectAudioTrack) },
+                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams!!.selectedAudio else controller.currentAudioTrackId().toString(),
+                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams!!.onAudio(key) else key.toIntOrNull()?.let(controller::selectAudioTrack) },
                     qualityOptions = streams?.qualityOptions ?: videoTracks.takeIf { it.size > 1 }.orEmpty().map { it.first.toString() to it.second },
                     selectedQuality = streams?.selectedQuality ?: controller.currentVideoTrackId().toString(),
                     onQualitySelected = streams?.onQuality ?: { key -> key.toIntOrNull()?.let(controller::selectVideoTrack); Unit },
@@ -2165,10 +2178,10 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                     onAspectChanged = { panX = 0f; panY = 0f; aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
                     onZoomChanged = { panX = 0f; panY = 0f; zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
                     onSpeedChanged = if (playback.isLive || controller.bitstreamPermitted) null else ({ value -> speed = value; controller.setSpeed(value) }),
-                    audioOptions = streams?.audioOptions?.takeIf { it.size > 1 }
+                    audioOptions = streams?.audioOptions?.takeIf { it.isNotEmpty() }
                         ?: audioTracks.map { it.id.toString() to youtubeTrackLabel(it.label, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
-                    selectedAudio = if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.selectedAudio else audioTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
-                    onAudioSelected = { key -> if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.onAudio(key) else controller.selectAudio(key.toIntOrNull()) },
+                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams!!.selectedAudio else audioTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
+                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams!!.onAudio(key) else controller.selectAudio(key.toIntOrNull()) },
                     qualityOptions = streams?.qualityOptions ?: if (videoTracks.size > 1) listOf("auto" to stringResource(R.string.player_automatic)) + videoTracks.map { it.id.toString() to it.label } else emptyList(),
                     selectedQuality = streams?.selectedQuality ?: videoTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
                     onQualitySelected = streams?.onQuality ?: { key -> controller.selectVideo(key.toIntOrNull()) },
@@ -2670,12 +2683,19 @@ private fun ytAudioLanguages(tracks: Tracks): List<YtAudioLanguage> {
         .map { (raw, groups) ->
             val format = groups.first().getTrackFormat(0)
             val parsed = com.ambient.tv.youtube.youtubeParseAudioTrack(raw)
+            // Codec and bitrate shown: the track playing in this language, else its best one.
+            val tracksOf = groups.flatMap { group -> (0 until group.length).filter(group::isTrackSupported).map { group to it } }
+            val shown = (tracksOf.firstOrNull { (group, index) -> group.isTrackSelected(index) }
+                ?: tracksOf.maxByOrNull { (group, index) -> group.getTrackFormat(index).bitrate })
+                ?.let { (group, index) -> group.getTrackFormat(index) } ?: format
             YtAudioLanguage(
                 com.ambient.tv.youtube.YouTubeAudioOption(
                     key = "m:$raw",
                     language = parsed?.first ?: raw.takeIf(String::isNotBlank),
                     original = parsed?.second == "original" || isYouTubeOriginalAudioTrack(format.language, format.label),
                     kind = parsed?.second,
+                    codec = com.ambient.tv.youtube.youtubeAudioCodecName(shown.codecs ?: shown.sampleMimeType),
+                    bitrate = shown.bitrate.toLong().coerceAtLeast(0L),
                 ),
                 groups,
             )
