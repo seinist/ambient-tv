@@ -369,12 +369,17 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         // Then installs them when automatic updates are on, otherwise announces them once.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(45_000)
-            try {
-                packageUpdates.get().checkWhenIdle()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Timber.w(error, "Package update check failed")
+            // A TV app stays alive for days: look again every few hours (each part still checks
+            // at most once a day), so a release is not missed until the next cold start.
+            while (true) {
+                try {
+                    packageUpdates.get().checkWhenIdle()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.w(error, "Package update check failed")
+                }
+                kotlinx.coroutines.delay(6 * 60 * 60_000L)
             }
         }
         // Monogram's repository probes its selected backend on IO before exposing account UI.
