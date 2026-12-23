@@ -186,7 +186,15 @@ fun youtubeQualityHeight(width: Int, height: Int): Int {
 }
 
 /** A selectable audio language: the original or a dubbed/described track; [kind] is YouTube's `acont`. */
-data class YouTubeAudioOption(val key: String, val language: String?, val original: Boolean, val kind: String? = null)
+data class YouTubeAudioOption(
+    val key: String,
+    val language: String?,
+    val original: Boolean,
+    val kind: String? = null,
+    /** Codec and bitrate of the stream this choice plays (see [youtubePickAudio]). */
+    val codec: String? = null,
+    val bitrate: Long = 0L,
+)
 
 /** Names for YouTube's track kinds in the panel ("Deutsch (synchronisiert)"). */
 data class YouTubeAudioKindNames(val original: String, val dubbed: String, val autoDubbed: String, val descriptive: String)
@@ -452,10 +460,41 @@ fun youtubeAudioOptions(formats: List<YouTubeAdaptiveFormat>): List<YouTubeAudio
     usableAudio(formats)
         .groupBy(::audioKey)
         .map { (key, group) ->
+            val played = group.minWithOrNull(AUDIO_PREFERENCE)
             YouTubeAudioOption(key, group.firstNotNullOfOrNull { it.audioLanguage() }, group.any { it.originalAudio() },
-                group.firstNotNullOfOrNull { it.audioKind() })
+                group.firstNotNullOfOrNull { it.audioKind() }, youtubeAudioCodecName(played?.mimeType), played?.bitrate ?: 0L)
         }
         .let(::youtubeSortAudioOptions)
+
+/** AAC before Opus (wider decoder support), then the higher bitrate. */
+private val AUDIO_PREFERENCE = compareBy<YouTubeAdaptiveFormat> { if (it.mimeType.orEmpty().contains("mp4a", true)) 0 else 1 }
+    .thenByDescending { it.bitrate }
+
+/** Display name of a YouTube audio codec from its mime type (`audio/webm; codecs="opus"` → Opus). */
+fun youtubeAudioCodecName(mimeType: String?): String? {
+    val mime = mimeType?.lowercase(Locale.ROOT) ?: return null
+    return when {
+        "opus" in mime -> "Opus"
+        "mp4a" in mime -> "AAC"
+        "ec-3" in mime || "eac3" in mime -> "E-AC-3"
+        "ac-3" in mime -> "AC-3"
+        "vorbis" in mime -> "Vorbis"
+        "flac" in mime -> "FLAC"
+        else -> null
+    }
+}
+
+/** Codec and bitrate for an audio choice, e.g. `Opus · 160 kbit/s`; null when neither is known. */
+fun youtubeAudioDetails(option: YouTubeAudioOption, playing: YouTubeAdaptiveFormat? = null): String? {
+    val codec = playing?.let { youtubeAudioCodecName(it.mimeType) } ?: option.codec
+    val bits = (playing?.bitrate?.takeIf { it > 0L } ?: option.bitrate).takeIf { it > 0L }
+    val rate = bits?.let { "${kotlin.math.round(it / 1000.0).toLong()} kbit/s" }
+    return listOfNotNull(codec, rate).joinToString(" · ").ifEmpty { null }
+}
+
+/** The audio format a stream URL belongs to, for its codec and bitrate. */
+fun youtubeAudioFormatOf(formats: List<YouTubeAdaptiveFormat>, url: String?): YouTubeAdaptiveFormat? =
+    url?.let { selected -> formats.firstOrNull { it.url == selected && it.isAudio() } }
 
 /** Original first, then by language. */
 fun youtubeSortAudioOptions(options: List<YouTubeAudioOption>): List<YouTubeAudioOption> =
@@ -488,10 +527,7 @@ fun youtubePickAudio(formats: List<YouTubeAdaptiveFormat>, key: String, preferLa
         }
         .ifEmpty { audio.filter { it.originalAudio() } }
         .ifEmpty { audio }
-    return candidates.minWithOrNull(
-        compareBy<YouTubeAdaptiveFormat> { if (it.mimeType.orEmpty().contains("mp4a", true)) 0 else 1 }
-            .thenByDescending { it.bitrate },
-    )
+    return candidates.minWithOrNull(AUDIO_PREFERENCE)
 }
 
 /**

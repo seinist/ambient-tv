@@ -160,6 +160,23 @@ class YouTubeStreamChoiceTest {
         assertEquals("fr-FR", youtubeAudioOptions(listOf(tagged)).single().language)
     }
 
+    @Test fun `audio choices name the codec and bitrate they play`() {
+        val single = listOf(
+            YouTubeAdaptiveFormat("audio/webm; codecs=\"opus\"", "https://g/opus", bitrate = 160_412),
+            YouTubeAdaptiveFormat("audio/mp4; codecs=\"mp4a.40.2\"", "https://g/aac", bitrate = 129_502),
+        )
+        // One language is still a choice with its details (mpv alone would only say "und · opus").
+        val option = youtubeAudioOptions(single).single()
+        assertEquals("AAC" to 129_502L, option.codec to option.bitrate)
+        assertEquals("AAC · 130 kbit/s", youtubeAudioDetails(option))
+        // The running stream wins for the current choice (e.g. a preferred Opus stream).
+        assertEquals("Opus · 160 kbit/s", youtubeAudioDetails(option, youtubeAudioFormatOf(single, "https://g/opus")))
+        assertNull(youtubeAudioFormatOf(single, "https://g/unknown"))
+        assertNull(youtubeAudioDetails(YouTubeAudioOption("a:x", null, true)))
+        assertEquals("E-AC-3", youtubeAudioCodecName("audio/mp4; codecs=\"ec-3\""))
+        assertNull(youtubeAudioCodecName("audio/unknown"))
+    }
+
     @Test fun `SmartTube track names without xtags still name the language and the original`() {
         // SABR-derived formats: no xtags, the language is SmartTube's "lang (acont)" with a U+2010 hyphen.
         val sabr = listOf(
