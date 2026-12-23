@@ -23,7 +23,8 @@ internal suspend fun collectEngineContent(
     val parent = entry.path.substringBeforeLast('/', "")
     val parentName = parent.substringAfterLast('/').substringAfterLast(':')
     val base = engineContentRoot(systemId, parentName)
-        ?: throw IOException("Place engine packs in their dedicated data directories (id1, baseq2, baseq3 or base); mixed ROM folders are not supported")
+        ?: throw IOException("Place engine packs in their dedicated data directories (id1, baseq2, baseq3 or base); " +
+            "mixed ROM folders are not supported (pack folder: \"$parentName\")")
     // Signed-package data already lives in an isolated tree, so unlike an arbitrary NAS
     // folder, preserve its full layout. Never merge with adjacent installed games.
     val managed = entry.sourceId == ManagedGameContentSource.ID

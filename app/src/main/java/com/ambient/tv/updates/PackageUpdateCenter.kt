@@ -67,6 +67,8 @@ data class PackageUpdatesState(
 interface PackageUpdateControls {
     fun refresh()
     fun checkNow()
+    /** Opening the panel: repeats a check that is older than half an hour. */
+    fun checkIfStale() {}
     fun apply(update: PackageUpdate)
     fun applyAll()
     fun setAutomatic(enabled: Boolean)
@@ -119,7 +121,19 @@ class PackageUpdateCenter @Inject constructor(
     }
 
     override fun refresh() { scope.launch { publish() } }
-    override fun checkNow() { scope.launch { runCheck(force = true, automatic = false) } }
+    override fun checkNow() {
+        lastInteractiveCheck = System.currentTimeMillis()
+        scope.launch { runCheck(force = true, automatic = false) }
+    }
+
+    /** Wall time of the last check the panel started; the daily check alone missed new releases. */
+    @Volatile private var lastInteractiveCheck = 0L
+
+    override fun checkIfStale() {
+        val now = System.currentTimeMillis()
+        if (state.value.checking || now - lastInteractiveCheck in 0L until STALE_MS) return
+        checkNow()
+    }
     override fun apply(update: PackageUpdate) { scope.launch { applyNow(update) } }
     override fun applyAll() { scope.launch { applyAllNow(automatic = false) } }
 
@@ -294,6 +308,8 @@ class PackageUpdateCenter @Inject constructor(
         private const val KEY_MODULES_HOST = "module_offers_host_v2"
         private const val KEY_MODULES_CHECKED = "module_offers_checked_v2"
         private const val KEY_ANNOUNCED = "announced"
+        /** A panel check this recent is shown as is. */
+        private const val STALE_MS = 30 * 60_000L
         private val GAME_KINDS = setOf(PackageUpdateKind.CORES, PackageUpdateKind.SHADERS)
 
         private fun preferences(context: Context) =

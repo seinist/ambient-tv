@@ -84,6 +84,23 @@ internal object GameDiscGrouping {
         else -> false
     }
 
+    /** The engines that load every pack of their data folder. */
+    private fun isFolderEnginePack(path: String, system: String): Boolean = when (system) {
+        "quake", "quake2" -> GameSystems.extension(path) == "pak"
+        "quake3" -> GameSystems.extension(path) == "pk3"
+        "doom3" -> GameSystems.extension(path) == "pk4"
+        else -> false
+    }
+
+    private fun packRank(path: String, system: String): Int = when {
+        isEnginePrimary(path, system) -> 0
+        isNumberedEngineCompanion(path) -> 1
+        else -> 2
+    }
+
+    private fun packNumber(path: String): Long =
+        basename(path).filter(Char::isDigit).take(9).toLongOrNull() ?: Long.MAX_VALUE
+
     /** Systems whose companion files fold into one launch entry per folder. */
     val groupedEngineSystems = setOf("quake", "quake2", "quake3", "doom3", "wolf3d")
 
@@ -111,17 +128,30 @@ internal object GameDiscGrouping {
                 hidden.addAll(children)
             }
         }
-        // Each Quake or Wolfenstein engine folder is one launch entry; separate mission-pack
-        // folders remain independent. A missing primary or a different system never hides a file.
+        // Each Quake data folder is one launch entry, whatever packs it holds: pak0 (pak000.pk4),
+        // else its lowest-numbered pack. Mission-pack folders stay separate, and a pack of a
+        // different system in the same folder keeps its own entry.
+        val packs = HashMap<Pair<String, String>, MutableList<String>>()
+        engineSystems.forEach { (path, system) ->
+            checkpoint()
+            if (path in paths && isFolderEnginePack(path, system))
+                packs.getOrPut(parent(path) to system) { mutableListOf() } += path
+        }
+        packs.forEach { (key, group) ->
+            checkpoint()
+            val entry = group.minWithOrNull(compareBy<String>({ packRank(it, key.second) }, { packNumber(it) }, ::basename))
+            group.filterTo(hidden) { it != entry }
+        }
+        // Wolfenstein: the map file is the entry and only its numbered data files fold into it.
         val primaries = hashSetOf<Pair<String, String>>()
         engineSystems.forEach { (path, system) ->
             checkpoint()
-            if (path in paths && isEnginePrimary(path, system))
+            if (system == "wolf3d" && path in paths && isEnginePrimary(path, system))
                 primaries += parent(path) to system
         }
         engineSystems.forEach { (path, system) ->
             checkpoint()
-            if (path in paths && isNumberedEngineCompanion(path) && (parent(path) to system) in primaries)
+            if (system == "wolf3d" && path in paths && isNumberedEngineCompanion(path) && (parent(path) to system) in primaries)
                 hidden += path
         }
         val visible = LinkedHashSet<String>()

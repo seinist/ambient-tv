@@ -1695,6 +1695,13 @@ class SmartTubeEngine @Inject constructor(
         val summary = buildString {
             appendLine("videoId=$videoId")
             appendLine("client=${client?.callString("getClientName")} ua=${client?.callString("getUserAgent")?.take(80)}")
+            // Which audio languages YouTube delivered: the panel offers a language choice only for several.
+            val audio = adaptiveFormats(info).filter { it.mimeType?.startsWith("audio/", ignoreCase = true) == true }
+            appendLine("audio=${audio.size} " + audio.map { format ->
+                listOf(format.language ?: "-", format.audioTrackId ?: "-",
+                    format.xtags?.let { Regex("acont=([A-Za-z-]+)").find(it)?.groupValues?.get(1) } ?: "-",
+                    youtubeAudioCodecName(format.mimeType) ?: "?", "${format.bitrate / 1000}k").joinToString("|")
+            }.distinct().take(8).joinToString(" "))
             appendLine("policy=$vodPolicy mime=$mimeType")
             appendLine("dashFormats=${info.callBool("containsDashFormats")} sabr=${info.callBool("containsSabrFormats")}")
             // HLS manifest URLs carry expiry and signature in the path, not the query.

@@ -38,6 +38,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -211,24 +213,49 @@ private fun ChapterNotice(timeline: PlaybackTimeline, chapter: VideoChapter, onD
  * Current chapter above the timeline; pointer taps open the chapter list. The line is reserved whenever any
  * chapter has a title, so the timeline does not jump between titled and untitled chapters. Never a D-pad
  * focus target: the seek bar owns OK and vertical focus.
+ *
+ * With the OSD header switched off, the title leads the line ("Title · Chapter", or the title alone), so
+ * the OSD still names what is playing. The line then stays reserved for as long as the title is known.
  */
 @Composable
 internal fun CurrentChapterLabel(positionMs: Long, modifier: Modifier = Modifier) {
-    val navigation = LocalPlaybackNavigation.current ?: return
-    if (navigation.timeline.chapters.none { it.meaningfulTitle != null }) return
-    val osd = LocalPlayerChromeState.current?.osd
+    val navigation = LocalPlaybackNavigation.current
+    val chrome = LocalPlayerChromeState.current
+    val lead = chrome?.hiddenHeader?.value
+    val titledChapters = navigation != null && navigation.timeline.chapters.any { it.meaningfulTitle != null }
+    if (!titledChapters && lead == null) return
+    val osd = chrome?.osd
     val handheld = LocalHandheldUi.current
-    val title = navigation.timeline.chapterAt(positionMs)?.meaningfulTitle
-    Text(title?.let { "● $it" }.orEmpty(), color = Color.White.copy(alpha = 0.9f), maxLines = 1, style = MaterialTheme.typography.bodyMedium,
-        modifier = modifier.clip(RoundedCornerShape(6.dp))
-            .focusProperties { canFocus = false }
-            .then(if (title != null) Modifier.clickable(role = Role.Button) {
-                navigation.interact()
-                // The chapter strip lives below the action bar and must be visible before focus enters it.
-                if (!handheld) osd?.expand()
-                navigation.enterChapters()
-            } else Modifier)
-            .padding(horizontal = 2.dp, vertical = 1.dp))
+    val chapter = navigation?.takeIf { titledChapters }?.timeline?.chapterAt(positionMs)?.meaningfulTitle
+    val style = MaterialTheme.typography.bodyMedium
+    val chapterModifier = Modifier.clip(RoundedCornerShape(6.dp))
+        .focusProperties { canFocus = false }
+        .then(if (chapter != null && navigation != null) Modifier.clickable(role = Role.Button) {
+            navigation.interact()
+            // The chapter strip lives below the action bar and must be visible before focus enters it.
+            if (!handheld) osd?.expand()
+            navigation.enterChapters()
+        } else Modifier)
+        .padding(horizontal = 2.dp, vertical = 1.dp)
+    if (lead == null) {
+        Text(chapter?.let { "● $it" }.orEmpty(), color = Color.White.copy(alpha = 0.9f), maxLines = 1, style = style,
+            modifier = modifier.then(chapterModifier))
+        return
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // A long title ellipsizes at half the width once a chapter follows, so the chapter stays readable.
+        val titleMax = if (chapter != null) maxWidth * 0.5f else maxWidth
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlayerPausedIndicator(lead.paused, trailingSpacing = 6.dp)
+            Text(lead.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = style.copy(fontWeight = FontWeight.SemiBold),
+                modifier = Modifier.widthIn(max = titleMax).padding(vertical = 1.dp))
+            chapter?.let {
+                Text("· $it", color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = style, modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false).then(chapterModifier))
+            }
+        }
+    }
 }
 
 @Composable
