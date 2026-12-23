@@ -145,6 +145,20 @@ fun ReferencePlayerHeader(
     val headerAlpha by seekPreviewYieldAlpha()
     val context = androidx.compose.ui.platform.LocalContext.current
     val headerVisible = remember(context) { videoImagePreferences(context) }.playerOsdHeaderVisible
+    // Switched off, the header hands its title to the chapter line above the timeline.
+    val chrome = LocalPlayerChromeState.current
+    val headerOwner = remember { Any() }
+    val hiddenHeader = title.trim().takeIf { !headerVisible && it.isNotEmpty() }
+        ?.let { HiddenPlayerHeader(it, showPaused, headerOwner) }
+    if (chrome != null) {
+        SideEffect {
+            if (hiddenHeader != null) chrome.hiddenHeader.value = hiddenHeader
+            else if (chrome.hiddenHeader.value?.owner === headerOwner) chrome.hiddenHeader.value = null
+        }
+        DisposableEffect(chrome, headerOwner) {
+            onDispose { if (chrome.hiddenHeader.value?.owner === headerOwner) chrome.hiddenHeader.value = null }
+        }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         // Minimal OSD: the bottom-anchored seekbar keeps its place; only the block above goes.
         // The skip anchor stays, so skip actions keep their inline position.
