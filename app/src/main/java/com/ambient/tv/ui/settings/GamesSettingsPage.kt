@@ -45,6 +45,7 @@ import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.ui.common.SettingsNavigationRow
 import com.ambient.tv.ui.common.SettingsHint
 import com.ambient.tv.ui.common.TvLazyColumn
+import com.ambient.tv.ui.common.overlayLazyScrollbar
 import com.ambient.tv.ui.common.TvSettingRow
 import com.ambient.tv.ui.games.GameMetadataSettingsPanel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
@@ -306,6 +307,7 @@ internal fun GamesSettingsScreen(
         }
         val listState = rememberLazyListState()
         val itemIndex = remember(focusPage) { SettingsItemIndex() }
+        var focusedSystemLetter by remember(focusPage) { mutableStateOf<Char?>(null) }
         LaunchedEffect(focusPage) {
             val previous = returnKey ?: focusMemory.last[focusPage]
             val resolved = if (page == GamesSettingsPage.SYSTEMS && previous?.startsWith("system:") == true) {
@@ -333,8 +335,35 @@ internal fun GamesSettingsScreen(
             }
             returnKey = null
         }
+        // The system list runs to about a hundred rows: an A-Z rail beside it, as in the library.
+        val listedSystems = if (page == GamesSettingsPage.SYSTEMS)
+            mySystems + (if (showOtherSystems) otherSystems else emptyList()) else emptyList()
+        val systemLetters = remember(listedSystems) {
+            if (listedSystems.size < ALPHABET_MIN_SYSTEMS) emptyList()
+            else listedSystems.map { com.ambient.tv.games.library.gameIndexLetter(it.name) }.distinct().sorted()
+        }
+        val alphabetScope = androidx.compose.runtime.rememberCoroutineScope()
+        val listFocus = remember { FocusRequester() }
+        GamesSettingsAlphabet(
+            letters = systemLetters,
+            selected = focusedSystemLetter,
+            contentFocus = listFocus,
+            onSelect = { letter ->
+                val target = listedSystems.firstOrNull { com.ambient.tv.games.library.gameIndexLetter(it.name) == letter }
+                val index = target?.let { itemIndex.indexOf((if (it in mySystems) "assigned:" else "other:") + it.id) }
+                if (target != null && index != null) alphabetScope.launch {
+                    listState.scrollToItem(index)
+                    // Touch scrubbing owns the viewport; only the remote moves focus with the letter.
+                    if (!handheld) {
+                        withFrameNanos { }
+                        focusMemory.requesters[focusPage to "system:" + target.id]?.let { runCatching { it.requestFocus() } }
+                    }
+                }
+            },
+            modifier = modifier,
+        ) { listModifier ->
         TvLazyColumn(
-            modifier = modifier.fillMaxSize(),
+            modifier = listModifier.fillMaxSize().overlayLazyScrollbar(listState),
             state = listState,
             allowUpExit = true,
             verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap),
@@ -506,7 +535,9 @@ internal fun GamesSettingsScreen(
                     }
                     items(mySystems, key = { "assigned:" + it.id }) { current ->
                         GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null,
-                            modifier = gamingSettingsFocus(focusMemory, focusPage, "system:" + current.id)) {
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "system:" + current.id).onFocusChanged {
+                                if (it.hasFocus) focusedSystemLetter = com.ambient.tv.games.library.gameIndexLetter(current.name)
+                            }) {
                             push(GamesSettingsPage.SYSTEM, opener = "system:" + current.id, systemId = current.id)
                         }
                     }
@@ -520,7 +551,9 @@ internal fun GamesSettingsScreen(
                     }
                     if (showOtherSystems) items(otherSystems, key = { "other:" + it.id }) { current ->
                         GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null,
-                            modifier = gamingSettingsFocus(focusMemory, focusPage, "system:" + current.id)) {
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "system:" + current.id).onFocusChanged {
+                                if (it.hasFocus) focusedSystemLetter = com.ambient.tv.games.library.gameIndexLetter(current.name)
+                            }) {
                             push(GamesSettingsPage.SYSTEM, opener = "system:" + current.id, systemId = current.id)
                         }
                     }
@@ -646,8 +679,38 @@ internal fun GamesSettingsScreen(
             }
             }
         }
+        }
     }
     if (metadataDialog) GameMetadataSettingsPanel(onDismiss = { metadataDialog = false })
+    }
+}
+
+/** Fewer systems fit on a page or two and need no rail. */
+private const val ALPHABET_MIN_SYSTEMS = 16
+
+/** A-Z rail beside a long settings list; it takes the scrollbar's place, like in the library. */
+@Composable
+private fun GamesSettingsAlphabet(
+    letters: List<Char>,
+    selected: Char?,
+    contentFocus: FocusRequester,
+    onSelect: (Char) -> Unit,
+    modifier: Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
+    if (letters.size < 2) {
+        content(modifier)
+        return
+    }
+    com.ambient.tv.ui.games.GameLibraryAlphabetLayout(
+        letters = letters,
+        selectedLetter = selected,
+        firstContentFocus = contentFocus,
+        onReturnToContent = { runCatching { contentFocus.requestFocus() } },
+        onSelect = onSelect,
+        modifier = modifier,
+    ) {
+        content(Modifier.weight(1f).focusRequester(contentFocus))
     }
 }
 
