@@ -70,6 +70,9 @@ class MpvDecoderOptionsTest {
         assertTrue(mpv.indexOf("mpv-projectm-pcm.patch") < mpv.indexOf("mpv-pull-audiotrack-underrun.patch"))
         val underrun = patch("mpv-pull-audiotrack-underrun.patch")
         assertTrue(underrun.contains("if (samples <= 0) {") && underrun.contains("mp_cond_timedwait(&p->wakeup, &p->lock,"))
+        // Without it, an audio option changed before the first picture hangs the start forever.
+        val reload = patch("mpv-audio-reload-stale-frame.patch")
+        assertTrue(reload.contains("+    mp_filter_reset(ao_c->ao_filter);") && reload.contains("+    mp_filter_wakeup(ao_c->ao_filter);"))
         val audio = patch("mpv-audiotrack-passthrough.patch")
         assertTrue(audio.contains("CHANNEL_OUT_7POINT1_SURROUND"))
         assertTrue(audio.contains("if (p->format != AudioFormat.ENCODING_IEC61937)"))

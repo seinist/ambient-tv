@@ -116,7 +116,9 @@ internal val MPV_START_PROBE_PROPERTIES = listOf(
     "audio-params/format", "audio-params/samplerate", "audio-params/channel-count",
     "current-ao", "audio-device", "audio-spdif", "audio-channels",
     "audio-out-params/format", "audio-out-params/samplerate", "audio-out-params/channel-count",
-    "video-sync", "current-vo", "vo-configured", "hwdec-current",
+    // force-window configures the VO (960 wide) before any picture: "vo-configured" alone proves
+    // nothing, video-out-params/w turns to the source width with the first real frame.
+    "video-sync", "current-vo", "vo-configured", "video-out-params/w", "hwdec-current",
     "decoder-frame-drop-count", "frame-drop-count",
 )
 
