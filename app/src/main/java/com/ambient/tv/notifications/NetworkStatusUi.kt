@@ -391,6 +391,8 @@ internal fun NetworkPanelContent(
     var page by remember {
         mutableStateOf(if (initialPage == "updates" && updates != null) NetworkPanelPage.Updates else NetworkPanelPage.Overview)
     }
+    // The overview names how many updates wait; the daily check alone missed a release for a day.
+    LaunchedEffect(updates) { updates?.checkIfStale() }
     // The control a sub-page was opened from; Back returns focus to it.
     var returnTo by remember { mutableStateOf<String?>(null) }
     val returnFocus = remember { mutableMapOf<String, FocusRequester>() }

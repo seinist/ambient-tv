@@ -293,8 +293,10 @@ class GameRomPreparer @Inject constructor(
         })
         val content = File(folder, "content")
         val valid = snapshot.matches(marker, content)
+        // Engine-relative names only (baseq3/pak1.pk3), never the source's own folders: enough to
+        // see a missing pak0 or a pack in the wrong data directory in an exported log.
         DiagnosticLog.info("games", "Game engine staging system=${system.id} files=${assets.size} bytes=$total cached=$valid" +
-            if (ManagedGameContentSource.owns(source)) " launch=$selected" else "")
+            " launch=$selected packs=${enginePackSummary(assets.keys)}")
         if (!valid) {
             if (!deleteGameCacheTree(folder) || !content.mkdirs())
                 throw IOException("Cannot recreate engine cache")
@@ -591,7 +593,7 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
             else -> null
         }
         "quake3" -> when (name) {
-            "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena" -> "baseq3"
+            "baseq3", "quake3", "quake 3", "quake iii", "quake iii arena", "quake 3 arena", "quake3 arena" -> "baseq3"
             // Team Arena needs baseq3 beside it; vitaQuake 3 recognizes it by this folder name.
             "missionpack" -> name
             else -> null
@@ -613,6 +615,23 @@ private val tombRaiderDirectories = setOf("data", "audio", "fmv", "cuts", "pix",
 private val quakeAssetDirectories = setOf("maps", "sound", "music", "progs", "models", "players", "pics",
     "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
     "shaders", "locs", "demos")
+
+/** Data directories and their pack files, e.g. "baseq3[pak1-pak8]", bounded for the log. */
+internal fun enginePackSummary(paths: Collection<String>): String {
+    val packs = paths.mapNotNull { path ->
+        val directory = path.substringBeforeLast('/', "")
+        val name = path.substringAfterLast('/')
+        val extension = GameSystems.extension(name)
+        if (extension !in setOf("pak", "pk3", "pk4") || '/' in directory) null
+        else directory to name.substringBeforeLast('.')
+    }
+    if (packs.isEmpty()) return "none"
+    return packs.groupBy({ it.first }, { it.second }).entries.sortedBy { it.key }.joinToString(",") { (directory, names) ->
+        val sorted = names.sorted()
+        val shown = if (sorted.size > 12) sorted.take(12) + "+${sorted.size - 12}" else sorted
+        directory.ifEmpty { "." } + "[" + shown.joinToString(" ") + "]"
+    }
+}
 
 internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth: Int = 0): Boolean {
     val lower = name.lowercase(java.util.Locale.ROOT)

@@ -872,7 +872,7 @@ object GameSystems {
         "doukutsu monogatari" to "cavestory", "nxengine" to "cavestory",
         "scummvm" to "scummvm",
         "quake3" to "quake3", "quake 3" to "quake3", "quake iii" to "quake3", "quake iii arena" to "quake3",
-        "baseq3" to "quake3", "missionpack" to "quake3",
+        "baseq3" to "quake3", "missionpack" to "quake3", "quake 3 arena" to "quake3", "quake3 arena" to "quake3",
         "tomb raider" to "tombraider", "tombraider" to "tombraider", "openlara" to "tombraider",
         "outrun" to "cannonball", "cannonball" to "cannonball",
         "flashback" to "flashback", "reminiscence" to "flashback",

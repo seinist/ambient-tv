@@ -20,10 +20,20 @@ class GameDiscGroupingTest {
             "quake/standalone/pak1.pak" to "quake", "quake/id1/custom.pak" to "quake",
             "quake/id1/pak3.pak" to "quake2")
         val visible = GameDiscGrouping.visiblePaths(engines.keys, emptyMap(), engines)
-        assertEquals(engines.keys - setOf("quake/id1/PAK1.PAK", "quake/hipnotic/pak2.pak", "quake2/baseq2/pak1.pak"), visible)
+        assertEquals(engines.keys - setOf("quake/id1/PAK1.PAK", "quake/hipnotic/pak2.pak", "quake2/baseq2/pak1.pak",
+            "quake/id1/custom.pak"), visible)
         assertTrue(GameDiscGrouping.isNumberedEngineCompanion("id1/PAK1.PAK"))
         assertFalse(GameDiscGrouping.isNumberedEngineCompanion("id1/pak0.pak"))
         assertFalse(GameDiscGrouping.isNumberedEngineCompanion("id1/custom.pak"))
+    }
+
+    @Test fun aQuakeDataFolderIsOneEntryEvenWithoutPak0() {
+        val engines = mapOf("Quake 3/baseq3/pak1.pk3" to "quake3", "Quake 3/baseq3/pak8.pk3" to "quake3",
+            "Quake 3/baseq3/zz-hires.pk3" to "quake3", "Quake 3/missionpack/pak0.pk3" to "quake3",
+            "Quake 3/missionpack/pak1.pk3" to "quake3", "Quake 2/baseq2/pak2.pak" to "quake2",
+            "Quake 2/baseq2/pak10.pak" to "quake2")
+        assertEquals(setOf("Quake 3/baseq3/pak1.pk3", "Quake 3/missionpack/pak0.pk3", "Quake 2/baseq2/pak2.pak"),
+            GameDiscGrouping.visiblePaths(engines.keys, emptyMap(), engines))
     }
 
     @Test fun doomModPlaylistsNeverHideStandaloneWads() {

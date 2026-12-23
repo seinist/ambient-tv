@@ -721,6 +721,10 @@ VITAQUAKE2_FRAME_PATCHES = {
     "libretro/libretro.c": [
         ["static bool in_retro_deinit = false;",
          "static bool in_retro_deinit = false;\n/* Engine fatal errors must never return into the partially initialized engine. */\nstatic jmp_buf ambient_fatal_frame;\nstatic bool ambient_frame_active = false;"],
+        # Quitting from the menu: Com_Quit shut the client and renderer down, then Sys_Quit returned
+        # into the frame, which drew with them and crashed the whole app.
+        ["   if (!in_retro_deinit)\n      environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n   shutdown_core = true;\n}",
+         "   shutdown_core = true;\n   if (!in_retro_deinit)\n      environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);\n   /* Com_Quit has already shut the client and renderer down: leave the frame\n    * instead of returning into code that draws with them. */\n   if (ambient_frame_active && !in_retro_deinit)\n      longjmp(ambient_fatal_frame, 1);\n}"],
         ["   LOG_FILE(\"Sys_Error: %s\", str);\n   Sys_Quit();",
          "   if (log_cb)\n      log_cb(RETRO_LOG_ERROR, \"vitaQuakeII: %s\\n\", str);\n   Sys_Quit();\n   if (ambient_frame_active)\n      longjmp(ambient_fatal_frame, 1);"],
         ["void Sys_ConsoleOutput (char *string)\n{\n   //LOG_FILE(\"%s\",string);\n}",
@@ -835,6 +839,15 @@ VITAQUAKE2_FRAME_PATCHES = {
          "\t\tchar\tname[MAX_OSPATH];"],
         ["\telse\n\t{\n\t\tSV_Shutdown (va(\"Server fatal crashed: %s\\n\", msg), false);\n\t\tCL_Shutdown ();\n\t}",
          "/* Fatal initialization errors can occur before client/server state exists.\n\t * Skip engine shutdown and let Sys_Error unwind to the libretro boundary. */"],
+    ],
+    "client/cl_main.c": [
+        ["\tif (cls.state == ca_disconnected)\n\t\treturn;\n\n\tCL_Disconnect ();\n",
+         "\tif (cls.state == ca_disconnected)\n\t{\n\t\t/* Ambient: a failed attract demo (retail or patched data without demo1.dm2)\n\t\t * would otherwise leave a gamepad player in the console. */\n\t\tif (cls.key_dest != key_menu)\n\t\t\tM_Menu_Main_f ();\n\t\treturn;\n\t}\n\n\tCL_Disconnect ();\n"],
+    ],
+    "client/console.c": [
+        # Escape in the console restarted the same missing demo, so the menu was out of reach.
+        ["\tif (cls.state == ca_disconnected)\n\t{\t// start the demo loop again\n\t\tCbuf_AddText (\"d1\\n\");\n\t\treturn;\n\t}\n",
+         "\tif (cls.state == ca_disconnected)\n\t{\t/* Ambient: open the menu; the demo loop may be missing */\n\t\tM_Menu_Main_f ();\n\t\treturn;\n\t}\n"],
     ],
     "client/menu.c": [
         ["\tchar *buffer;\n\tchar  mapsname[1024];\n\tchar *s;\n\tint length;\n\tint i;\n\tRFILE *fp;\n\n\t/*\n\t** load the list of map names\n\t*/\n\tCom_sprintf( mapsname, sizeof( mapsname ), \"%s/maps.lst\", FS_Gamedir() );\n\tif ( ( fp = rfopen( mapsname, \"rb\" ) ) == 0 )\n\t{\n\t\tif ( ( length = FS_LoadFile( \"maps.lst\", ( void ** ) &buffer ) ) == -1 )\n\t\t\tCom_Error( ERR_DROP, \"couldn't find maps.lst\\n\" );\n\t}\n\telse\n\t{\n\t\trfseek(fp, 0, SEEK_END);\n\t\tlength = rftell(fp);\n\t\trfseek(fp, 0, SEEK_SET);\n\n\t\tbuffer = malloc( length );\n\t\trfread( buffer, length, 1, fp );\n\t}\n\n\ts = buffer;\n\n\ti = 0;\n\twhile ( i < length )\n\t{\n\t\tif ( s[i] == '\\r' )\n\t\t\tnummaps++;\n\t\ti++;\n\t}\n\n\tif ( nummaps == 0 )\n\t\tCom_Error( ERR_DROP, \"no maps in maps.lst\\n\" );\n\n\tmapnames = malloc( sizeof( char * ) * ( nummaps + 1 ) );\n\tmemset( mapnames, 0, sizeof( char * ) * ( nummaps + 1 ) );\n\n\ts = buffer;\n\n\tfor ( i = 0; i < nummaps; i++ )\n\t{\n    char  shortname[MAX_TOKEN_CHARS];\n    char  longname[MAX_TOKEN_CHARS];\n\t\tchar  scratch[200];\n\t\tint\t\tj, l;\n\n\t\tstrcpy( shortname, COM_Parse( &s ) );\n\t\tl = strlen(shortname);\n\t\tfor (j=0 ; j<l ; j++)\n\t\t\tshortname[j] = toupper(shortname[j]);\n\t\tstrcpy( longname, COM_Parse( &s ) );\n\t\tCom_sprintf( scratch, sizeof( scratch ), \"%s\\n%s\", longname, shortname );\n\n\t\tmapnames[i] = malloc( strlen( scratch ) + 1 );\n\t\tstrcpy( mapnames[i], scratch );\n\t}\n\tmapnames[nummaps] = 0;\n\n\tif ( fp != 0 )\n\t{\n\t\trfclose( fp );\n\t\tfp = 0;\n\t\tfree( buffer );\n\t}\n\telse\n\t{\n\t\tFS_FreeFile( buffer );\n\t}\n",
