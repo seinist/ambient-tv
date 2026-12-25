@@ -22,6 +22,7 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.ui.common.*
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,7 +161,7 @@ internal fun GameContentSettings(modifier: Modifier, breadcrumb: List<String>, f
         LaunchedEffect(running?.id, finished?.id, refreshing) {
             if (!handheld && (running != null || finished != null || refreshing)) {
                 withFrameNanos { }
-                runCatching { cancelFocus.requestFocus() }
+                runBestEffort { cancelFocus.requestFocus() }
             }
         }
         if (running != null) {

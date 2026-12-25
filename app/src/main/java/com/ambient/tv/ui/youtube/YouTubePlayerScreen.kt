@@ -1768,8 +1768,8 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                     // mpv's track list only knows the joined stream ("und · opus").
                     audioOptions = streams?.audioOptions?.takeIf { it.isNotEmpty() }
                         ?: audioTracks.map { it.first.toString() to youtubeTrackLabel(it.second, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
-                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams!!.selectedAudio else controller.currentAudioTrackId().toString(),
-                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams!!.onAudio(key) else key.toIntOrNull()?.let(controller::selectAudioTrack) },
+                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams.selectedAudio else controller.currentAudioTrackId().toString(),
+                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams.onAudio(key) else key.toIntOrNull()?.let(controller::selectAudioTrack) },
                     qualityOptions = streams?.qualityOptions ?: videoTracks.takeIf { it.size > 1 }.orEmpty().map { it.first.toString() to it.second },
                     selectedQuality = streams?.selectedQuality ?: controller.currentVideoTrackId().toString(),
                     onQualitySelected = streams?.onQuality ?: { key -> key.toIntOrNull()?.let(controller::selectVideoTrack); Unit },
@@ -2180,8 +2180,8 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                     onSpeedChanged = if (playback.isLive || controller.bitstreamPermitted) null else ({ value -> speed = value; controller.setSpeed(value) }),
                     audioOptions = streams?.audioOptions?.takeIf { it.isNotEmpty() }
                         ?: audioTracks.map { it.id.toString() to youtubeTrackLabel(it.label, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
-                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams!!.selectedAudio else audioTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
-                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams!!.onAudio(key) else controller.selectAudio(key.toIntOrNull()) },
+                    selectedAudio = if (!streams?.audioOptions.isNullOrEmpty()) streams.selectedAudio else audioTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
+                    onAudioSelected = { key -> if (!streams?.audioOptions.isNullOrEmpty()) streams.onAudio(key) else controller.selectAudio(key.toIntOrNull()) },
                     qualityOptions = streams?.qualityOptions ?: if (videoTracks.size > 1) listOf("auto" to stringResource(R.string.player_automatic)) + videoTracks.map { it.id.toString() to it.label } else emptyList(),
                     selectedQuality = streams?.selectedQuality ?: videoTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
                     onQualitySelected = streams?.onQuality ?: { key -> controller.selectVideo(key.toIntOrNull()) },

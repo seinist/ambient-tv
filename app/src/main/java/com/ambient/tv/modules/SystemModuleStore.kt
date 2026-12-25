@@ -212,11 +212,12 @@ internal class SystemModuleStore(
         if (pointer == null || bundledVersion == null) return pointer
         if (SystemModuleVersion.newerThanBundled(pointer.tag, pointer.build.version, bundledVersion)) return pointer
         val host = hostIdentity ?: return null
-        val marker = File(File(directory, pointer.id), "selected-host")
+        val buildDirectory = File(directory, pointer.id)
+        val marker = File(buildDirectory, "selected-host")
         return pointer.takeIf {
             // Preference only, never executable trust evidence. Never follow a
             // symlink, and always authenticate the actual archive before loading.
-            Files.isDirectory(marker.parentFile.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+            Files.isDirectory(buildDirectory.toPath(), LinkOption.NOFOLLOW_LINKS) &&
                 runCatching { readBounded(marker, 128).decodeToString() == host }.getOrDefault(false)
         }
     }

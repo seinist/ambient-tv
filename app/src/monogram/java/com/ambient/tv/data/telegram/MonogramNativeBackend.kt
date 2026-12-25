@@ -247,7 +247,7 @@ class MonogramNativeBackend(context: Context, private val tokenStore: TokenStore
                         historyRevisionFor(chatId)
                     }
                     val requested = maxOf(size, HISTORY_SHARED_PAGE).coerceAtMost(100)
-                    val fetched = native.getHistoryPage(h, chatId, requested, offset, 0, 0)
+                    val fetched = native.getHistoryPage(h, chatId, requested, offset, 0, 0).messages
                     synchronized(historyPages) {
                         if (chatId in leftChannels) return emptyList()
                         if (revision == historyRevisionFor(chatId)) {

@@ -50,6 +50,7 @@ import com.ambient.tv.ui.common.TvSettingRow
 import com.ambient.tv.ui.games.GameMetadataSettingsPanel
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.LocalUiTokens
+import com.ambient.tv.util.runBestEffort
 
 /** Settings/Games is a small destination hub, not one long list of every installed core. */
 internal enum class GamesSettingsPage {
@@ -263,7 +264,6 @@ internal fun GamesSettingsScreen(
             GamesSettingsPage.SYSTEM_FILES -> R.string.games_system_files
             GamesSettingsPage.CACHE -> R.string.games_cache
             GamesSettingsPage.BIOS -> R.string.games_bios
-            else -> R.string.games_settings_systems_heading
         })
     }
     val breadcrumb = if (page == GamesSettingsPage.HOME) emptyList() else buildList {
@@ -356,7 +356,7 @@ internal fun GamesSettingsScreen(
                     // Touch scrubbing owns the viewport; only the remote moves focus with the letter.
                     if (!handheld) {
                         withFrameNanos { }
-                        focusMemory.requesters[focusPage to "system:" + target.id]?.let { runCatching { it.requestFocus() } }
+                        focusMemory.requesters[focusPage to "system:" + target.id]?.let { runBestEffort { it.requestFocus() } }
                     }
                 }
             },
@@ -706,7 +706,7 @@ private fun GamesSettingsAlphabet(
         letters = letters,
         selectedLetter = selected,
         firstContentFocus = contentFocus,
-        onReturnToContent = { runCatching { contentFocus.requestFocus() } },
+        onReturnToContent = { runBestEffort { contentFocus.requestFocus() } },
         onSelect = onSelect,
         modifier = modifier,
     ) {

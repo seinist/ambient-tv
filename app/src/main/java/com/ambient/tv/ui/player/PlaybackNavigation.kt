@@ -230,7 +230,7 @@ internal fun CurrentChapterLabel(positionMs: Long, modifier: Modifier = Modifier
     val style = MaterialTheme.typography.bodyMedium
     val chapterModifier = Modifier.clip(RoundedCornerShape(6.dp))
         .focusProperties { canFocus = false }
-        .then(if (chapter != null && navigation != null) Modifier.clickable(role = Role.Button) {
+        .then(if (chapter != null) Modifier.clickable(role = Role.Button) {
             navigation.interact()
             // The chapter strip lives below the action bar and must be visible before focus enters it.
             if (!handheld) osd?.expand()
