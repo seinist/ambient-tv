@@ -226,6 +226,15 @@ fi
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
+# Meson 1.13 writes an empty "-Wl,-rpath," when a cross build filters out every rpath. The linker
+# then takes the next option, mpv's -Bsymbolic, as the rpath value: libmpv.so loses symbolic
+# binding and no longer links against the static mbedTLS. Drop the empty argument after setup.
+if ! grep -q 'Ambient: empty rpath' "$BUILDSCRIPTS/scripts/mpv.sh"; then
+  sed -i 's/^ninja -C \$build -j\$cores$/sed -i "s| -Wl,-rpath, | |g" $build\/build.ninja # Ambient: empty rpath\n&/' \
+    "$BUILDSCRIPTS/scripts/mpv.sh"
+fi
+grep -q 'Ambient: empty rpath' "$BUILDSCRIPTS/scripts/mpv.sh" ||
+  { echo "Unexpected mpv-android mpv.sh; review the empty rpath workaround" >&2; exit 1; }
 # ARMv7 FFmpeg: upstream schedules the whole library for the in-order Cortex-A8 (2005). The 32-bit
 # devices this runs on are ARMv8 cores in AArch32 mode (MediaTek TVs: Cortex-A53/A55/A73). Keep the
 # armv7-a ISA (--cpu=armv7-a) and NEON, drop only the A8 scheduling model: LLVM's generic ARMv7
@@ -235,6 +244,19 @@ if grep -q -- '-mcpu=cortex-a8' "$BUILDSCRIPTS/scripts/ffmpeg.sh" || ! grep -q -
   echo "Unexpected FFmpeg ARMv7 flags in mpv-android ffmpeg.sh; review the Cortex-A8 tuning edit" >&2
   exit 1
 fi
+# Meson refuses build directories written by another major.minor version, and most upstream
+# dependency scripts call "meson setup" without --reconfigure. After a host Meson update, drop
+# those generated directories (normal and Vulkan) so they are configured again.
+meson_series="$(meson --version | cut -d. -f1,2)"
+for info in "$BUILDSCRIPTS"/deps/*/{_build,_vulkan}_*/meson-info/meson-info.json; do
+  [[ -f "$info" ]] || continue
+  built_series="$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["meson_version"]; print(v["major"], v["minor"], sep=".")' "$info" 2>/dev/null || true)"
+  if [[ "$built_series" != "$meson_series" ]]; then
+    stale_dir="${info%/meson-info/meson-info.json}"
+    echo "Meson ${built_series:-unknown} -> $meson_series: removing stale ${stale_dir#"$BUILDSCRIPTS"/}"
+    rm -rf "$stale_dir"
+  fi
+done
 MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
 . "$ROOT_DIR/scripts/mpv_ndk_toolchain.sh"
 mpv_ndk_resolve "$BUILDSCRIPTS" "$ANDROID_API" $MPV_ANDROID_ABIS

@@ -24,10 +24,10 @@ checkout of a pinned upstream **release tag**. It never builds or packages Monog
 
 The pinned upstream native Rust crate depends on mono-rs and also originally
 includes tlottie/TGS sticker rendering, VPX video-sticker decoding, native
-waveform generation and a separate Rust QR codec. Ambient TV does not call
+waveform generation, an OpenH264 picker decoder and a separate Rust QR codec. Ambient TV does not call
 these features: the reproducible source patch in
 `scripts/patch_monogram_leave.py` removes their Rust modules, UniFFI exports,
-Kotlin facades and `tlottie`/`rxing`/`flate2` dependency declarations
+Kotlin facades and `tlottie`/`rxing`/`flate2`/`openh264` dependency declarations
 **before compilation**. The native builder no longer checks out tlottie.
 The actual MTProto `mono-rs` transport, auth, session, chat metadata and
 media fetching remain intact; broader mono-rs functionality cannot all be
@@ -39,7 +39,7 @@ R8 also shrinks Kotlin/Java code in release APKs.
 The saved native bytes from this trim must be confirmed by a passing four-ABI
 CI rebuild and compared with the previously recorded raw ELF figures.
 
-Unused UniFFI exports are removed as well. Upstream exports 177 Rust functions
+Unused UniFFI exports are removed as well. Upstream 0.6.0 exports 200 Rust functions
 (sending, uploads, polls, reactions, passkeys, proxy, folders, drafts, push
 decryption and more); Ambient TV calls 52 of them. Every exported FFI symbol is
 a link root, so LTO keeps its whole call graph, and the AAR's R8 rule keeps the
@@ -58,16 +58,16 @@ them instead of failing at runtime.
 
 The same step then computes which DTOs the kept exports still reach (their
 signatures and, transitively, the fields of those records) and drops the
-`#[uniffi::remote]` declarations of the rest, 42 of 61 for the pinned 0.5.0, as
+`#[uniffi::remote]` declarations of the rest, 48 of 72 for the pinned 0.6.0, as
 well as the callback interface no kept export accepts. The Rust types stay;
 unexported functions still use them. Their FFI converters and generated Kotlin
 classes go, which matters because the AAR's R8 rule keeps every
 `uniffi.monogram_mtproto` class. Facade members that name one of these DTOs
-(46 interface members, with their stub and UniFFI overrides) are removed; the
+(55 interface members, with their stub and UniFFI overrides) are removed; the
 build stops if Ambient TV calls one, and if any upstream Kotlin source still
 names such a DTO.
 
-A host x86_64 comparison build of the pinned 0.5.0 crate (same LTO profile,
+A host x86_64 comparison build of the earlier 0.5.0 crate (same LTO profile,
 `opt-level=2`, stripped) measured 10.31 MB before and 6.81 MB after
 (3.92/2.80 MB gzip). The generated Kotlin bindings shrink from 10,588 to 4,729
 lines. Android per-ABI figures come from the CI size report.
@@ -142,9 +142,9 @@ an arbitrary commit. Upstream publishes every release as a *pre-release*
 
 | Key | Value | Meaning |
 |---|---|---|
-| `MONOGRAM_VERSION` | `0.5.0` | Upstream release tag (tag commit dated 2026-11-15, pre-release; the tag has no `v` prefix) |
-| `MONOGRAM_REF` | `712b1d1718ac9ca65ce46a56911bfe7cb99ac0f0` | Commit the tag pointed to when reviewed |
-| `MONOGRAM_MONO_RS_REF` | `ccb2ea4606e1d90c173a7f1dbe5a66e0fd0a9a72` | `vendor/mono-rs` submodule commit at that tag |
+| `MONOGRAM_VERSION` | `0.6.0` | Upstream release tag (pre-release; the tag has no `v` prefix) |
+| `MONOGRAM_REF` | `d8f2c2d6a2c6cd800548bfed5c9787d56b5047c4` | Commit the tag pointed to when reviewed |
+| `MONOGRAM_MONO_RS_REF` | `461c55098a33e6ec9462a9dc9f093fb58d5fa7f7` | `vendor/mono-rs` submodule commit at that tag |
 
 `scripts/build_monogram_native.sh` fetches only the tag, and fails if the tag
 no longer points to `MONOGRAM_REF` or the submodule is not at
@@ -158,10 +158,21 @@ rustls version together with the other managed libraries. `./build.sh libs-updat
 writes that pin. `monogram-check` and `monogram-update` do the same for Monogram
 only.
 
-Release 0.5.0 (previous pin 0.4.3) changes `native/` and mono-rs substantially.
-It adds an upstream media-filtered `search_global_filtered` and reformats the
-Kotlin adapter, so `scripts/patch_monogram_leave.py` was re-anchored (see
-[Filtered global search](#filtered-global-search)). `scripts/build_monogram_native.sh`
+Before it writes the pin, the updater applies `scripts/patch_monogram_leave.py` to a
+throwaway checkout of the new release and runs `cargo check` on the result. If either
+fails, the working release stays pinned and every place that no longer fits is listed.
+This does not cover the Kotlin adapter: a changed DTO only shows when the app is built.
+
+The patch script is written to survive upstream releases. New functions are appended
+rather than anchored, unused modules, crates and exports are found by name, and edits
+inside upstream functions ignore line breaks and trailing commas. Speed-only edits
+(preferring a warm media lane, promotion in the download queue) are skipped with a
+warning when they no longer fit; all other mismatches stop the build.
+
+Release 0.6.0 has its own in-place AES-IGE, allocation-free KDF, per-connection receive
+buffer, socket detach after a finished request and batch streaming without retained
+payloads, so the Ambient TV versions of these were removed. `getHistoryPage` returns a
+page object since 0.6.0. `scripts/build_monogram_native.sh`
 force-resets the mono-rs submodule, because the previous build's patched files
 otherwise block switching it to a new pinned commit.
 
@@ -278,9 +289,9 @@ changes, for example:
 The notice is added once (re-running the script changes nothing) and also to
 files patched by an earlier version of the script. The date is fixed in the
 script, not taken from the build, so builds stay reproducible; update it with
-the description when the patch changes. Two unused upstream Kotlin facades are
-removed instead of modified: `native/mtproto/.../LottieNative.kt` and
-`native/mtproto/.../VpxNative.kt`. Changing the script changes its SHA-256 in
+the description when the patch changes. Three unused upstream Kotlin facades are
+removed instead of modified: `LottieNative.kt`, `PickerH264.kt`
+and `VpxNative.kt` in `native/mtproto`. Changing the script changes its SHA-256 in
 the AAR stamp, so the Monogram AAR must be rebuilt (`./build.sh monogram`);
 normal builds and unit tests do not use the AAR.
 
@@ -352,9 +363,7 @@ The chunk hot cache retains 4–24 parts depending on heap class (4 parts on low
 in-memory parsed cache and skips unchanged snapshot writes.
 The pinned aes 0.9.3, sha1 0.11.0 and sha2 0.11.1 depend on cpufeatures
 0.3.1; preserve their safe CPU dispatch rather than forcing AES/SHA/AVX on
-all devices. The patch also removes fixed-size KDF heap allocations and
-reuses authenticated plaintext storage; existing authentication and
-constant-time comparisons are unchanged.
+all devices. Authentication and constant-time comparisons are upstream's, unchanged.
 
 Benchmark on Shield and a phone: first frame, random and forward seek latency,
 sustained 1080p/4K throughput, concurrent thumbnail load, native and Java heap,
@@ -366,7 +375,7 @@ For compiler profile size comparisons, run `MONOGRAM_ABIS=arm64-v8a bash scripts
 An opt-in Shield-oriented build is available with `MONOGRAM_CPU_TUNE=cortex-a57 MONOGRAM_ABIS=arm64-v8a bash scripts/build_monogram_native.sh`. Use the same `MONOGRAM_CPU_TUNE=cortex-a57` when assembling the ARM64 APK. Multi-ABI and ordinary release builds use the generic default; the AAR stamp prevents accidentally packaging the tuned binary as a generic one. Android-only compiler flags do not affect host bindgen. Optional AES/SHA/CRC features are not globally enabled. CI builds the additional tuned ARM64 variant and verifies the JNI symbol in each ELF.
 
 ### Native transport follow-up
-The bounded range path decodes each wire result once, moves a single wire response into the memory sink, and returns it over JNI. The owned receive path decrypts AES-IGE in-place after envelope length validation and retains all message-key, session, parity and replay validation; the ordinary raw RPC result path moves the existing vector. Transactional snapshot cloning remains for nested containers and gzip wrappers. Socket receive scratch storage is reused, and warm same-DC media lanes are preferred. Visible/demanded reads promote the same native request instead of issuing duplicates. The read-ahead window and hot cache remain bounded by bitrate/observed wait and heap class. Small preview windows remain single-part. The full native build now uses the locally provisioned compatible JDK (JDK 21 in CI) without the external Foojay resolver. Use measured device profiles before changing server transfer limits, adding multi-range CDN handling, replacing allocators or selecting default PGO/SIMD variants.
+The bounded range path collects wire responses in the memory sink and returns them over JNI. Receiving, decryption and RPC result handling are upstream's since 0.6.0. Warm same-DC media lanes are preferred. Visible/demanded reads promote the same native request instead of issuing duplicates. The read-ahead window and hot cache remain bounded by bitrate/observed wait and heap class. Small preview windows remain single-part. The full native build now uses the locally provisioned compatible JDK (JDK 21 in CI) without the external Foojay resolver. Use measured device profiles before changing server transfer limits, adding multi-range CDN handling, replacing allocators or selecting default PGO/SIMD variants.
 
 Inline previews are content-addressed and staged outside the chunk lock, then published only under the current account/media revision. Identical images do not rewrite their file or touch timestamps on every browse conversion.
 
@@ -375,7 +384,7 @@ Inline previews are content-addressed and staged outside the chunk lock, then pu
 
 For Android PGO, build the chosen single ABI with `MONOGRAM_PGO_MODE=generate MONOGRAM_ABIS=arm64-v8a MONOGRAM_NATIVE=1`, install the matching debuggable APK, exercise browsing/streaming/seeks, and collect `files/monogram-pgo.profraw` with adb run-as after at least 16 native media windows. Merge using llvm-profdata from the exact Rust toolchain, then rebuild using `MONOGRAM_PGO_MODE=use MONOGRAM_PGO_PROFILE=/absolute/path/monogram.profdata` and the same ABI, compiler, sources, optimization level and CPU tune. The profile SHA-256 and mode are included in the AAR stamp; packaging rejects mismatches. Do not ship instrumented training builds as normal releases.
 
-Playback startup warms only the actual header/initial requested media block, coalesces with demand, and cancels abandoned startup work. Completed RPCs detach their exact socket from request cancellation before pooling; abandoned speculative work has an 80 ms bounded grace to finish at a verified boundary before hard cancellation. Foreground cancellation remains immediate. The optional PGO generation variant is compiled in CI; a trained profile-use build uses device performance counters.
+Playback startup warms only the actual header/initial requested media block, coalesces with demand, and cancels abandoned startup work. Upstream detaches a completed RPC's socket from request cancellation before pooling; abandoned speculative work has an 80 ms bounded grace to finish at a verified boundary before hard cancellation. Foreground cancellation remains immediate. The optional PGO generation variant is compiled in CI; a trained profile-use build uses device performance counters.
 
 Full-file media batches retain at most one initial window plus four bounded refills before continuing on the same connection, preventing transient raw/typed response vectors from accumulating an entire file. The PGO collector verifies the installed APK's exact native source stamp against the retained local training AAR and the profile-use builder requires matching compiler, source pins, patch, builder, ABI, CPU and optimization level. Use `scripts/collect_monogram_pgo.sh <application-id> <absolute-path.profdata>` before rebuilding the AAR. CPU capability diagnostics (AES/SHA/NEON or x86 capabilities) are available only in the opt-in performance-counter mode.
 
@@ -384,12 +393,11 @@ Full-file media batches retain at most one initial window plus four bounded refi
 - Measured decode dimensions map to three bounded preview classes (160/320/640). The native metadata-only index keeps at most 2,048 Telegram file identities and up to 16 actual network size candidates per identity. It is cleared on account/cache invalidation. If metadata is absent, use the indexed default display location; no guessed size letters. Full photos and playback use their own paths.
 - Preview requests include the class in shared work, disk filenames and Coil cache extras. Exact native identity permits hardlink reuse across posts and classes only when the selected physical size matches. The RAM path is bounded to 1 MiB and requires known exact length or contiguous verified EOF; larger/unsupported paths fall back to staged files.
 - Speculative thumbnail transfers are constrained on metered/slow links. Native full-file pipeline width is reevaluated at most every five seconds from Android's bandwidth hint, metered and low-RAM flags (1/2/4 parts); the four demand lanes and existing FLOOD_WAIT backoff remain independent. Hints are not measured throughput. Single-block playback and preview ranges remain single-part.
-- A validated, substantial incoming frame may reserve capacity once, up to 2 MiB, avoiding repeated vector growth while retaining the existing decoder and framing limits.
 - These are bounded optimizations, not measured speedup claims. PGO profile-use and architecture-specific changes still require representative device traces and release size checks.
 
 - Full-photo requests share one account/revision-scoped transfer with reference-counted cancellation, independent two-request admission and a separate 24-file / 128 MiB cache. Photo and sharp-preview transfers also contribute to opt-in PGO flush cadence, so an artwork-only training session can produce profiles.
 
-- The pinned upstream Gradle build is limited to `:native:mtproto`; unused application/Compose/KSP/serialization/Google Services plugins and project configuration are removed by exact-source patches. Native Android library plugin, dependency repositories and Rust pins are unchanged.
+- The pinned upstream Gradle build is limited to `:native:mtproto`; unused application/Compose/KSP/serialization/Google Services plugins and project configuration are removed by the source patch. Native Android library plugin, dependency repositories and Rust pins are unchanged.
 
 - CI limits concurrent native matrix jobs to three and retries only Gradle dependency-resolution failures at most twice, with staggered backoff and a final negative-cache refresh. Compilation, test and APK-size failures remain fatal; dependency pins and repositories are unchanged.
 

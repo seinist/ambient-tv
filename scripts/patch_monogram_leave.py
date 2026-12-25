@@ -5,9 +5,16 @@ The source is GPL-3.0-only. Original upstream ref and exact modifications are
 retained for corresponding-source distribution. Fails closed on changed upstream
 API/ABI and is idempotent for local repeated builds.
 
+Written to survive upstream releases: new functions are appended instead of anchored,
+upstream items are found by name, and the few edits inside upstream functions ignore
+formatting. Edits marked optional() are speed-only and are skipped with a warning when
+they no longer fit. Every other mismatch is collected and reported in one run.
+./build.sh libs-update runs this script against a new release before moving the pin.
+
 Every upstream file this script changes gets a dated modification notice at its
 top (GPL-3.0 section 5a). Files it removes are listed in docs/monogram-integration.md.
 """
+import contextlib
 from pathlib import Path
 import re
 import sys
@@ -17,42 +24,20 @@ changes = {}
 
 # GPL-3.0 section 5a: modified files carry a prominent notice with a relevant date.
 # The date is fixed (not the build date) so repeated builds stay reproducible.
-MODIFICATION_DATE = "2026-12-16"
+MODIFICATION_DATE = "2026-12-23"
 NOTICE_MARKER = "Modified by Ambient TV, "
 COMMENT_PREFIX = {".rs": "//", ".kt": "//", ".kts": "//", ".toml": "#"}
 MODIFICATIONS = {
-    "vendor/mono-rs/crates/mono-proto-socket/src/tcp.rs":
-        "detach an individual completed request socket without closing the client connection",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/request_control.rs":
-        "unregister only the completed socket from request cancellation",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/supervisor.rs":
-        "park a completed connection only after detaching request cancellation",
-    "vendor/mono-rs/crates/mono-proto-transport/src/framing.rs":
-        "consume large padded intermediate frames by ownership and preserve trailing input",
     "settings.gradle.kts":
         "restrict Gradle to the MTProto module and use the provisioned JDK",
     "build.gradle.kts":
         "remove unused application, Compose, serialization, KSP and Google Services plugin resolution",
-    "vendor/mono-rs/crates/mono-proto-engine/src/rpc.rs":
-        "accept owned inbound packets and move raw RPC responses",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/invoke.rs":
-        "move authenticated packet buffers through the RPC path",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/inbound.rs":
-        "reuse owned non-container result bodies and avoid redundant snapshot clones",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/connection/tcp.rs":
-        "avoid redundant successful socket timeout configuration",
     "vendor/mono-rs/crates/mono-proto-client/src/lanes.rs":
         "prefer warm same-DC media lanes and promote queued foreground requests",
     "vendor/mono-rs/crates/mono-proto-runtime/src/transfer_policy.rs":
         "honor live promotion during download admission",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/api_invoke.rs":
-        "decode non-refilling media batches only once",
     "vendor/mono-rs/crates/mono-proto-client/src/media_lane.rs":
         "avoid duplicate decoding and lane splitting for captured ranges",
-    "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/framing.rs":
-        "reuse a bounded receive scratch buffer and reserve validated large frame capacity",
-    "vendor/mono-rs/crates/mono-proto-crypto/src/symmetric.rs":
-        "added safe in-place AES-IGE primitives",
     "native/mtproto/build.gradle.kts":
         "isolated opt-in ARM64 CPU flags to Android cargo-ndk tasks",
     "vendor/mono-rs/crates/mono-proto-messages/src/membership.rs":
@@ -75,8 +60,6 @@ MODIFICATIONS = {
         "resolve scoped card size without changing full photo or video downloads",
     "vendor/mono-rs/crates/mono-proto-client/src/media_download.rs":
         "kept unknown-size and small full downloads on a single request window",
-    "vendor/mono-rs/crates/mono-proto-crypto/src/message.rs":
-        "removed fixed-size KDF heap allocations and reused authenticated plaintext allocation",
     "native/mtproto-rs/src/lib.rs":
         "removed sticker, VPX, waveform and QR modules",
     "native/mtproto-rs/Cargo.toml":
@@ -98,55 +81,132 @@ MODIFICATIONS = {
 
 def modification_notice(relative: str) -> str:
     what = MODIFICATIONS.get(relative)
+    if what is None and re.fullmatch(r"native/mtproto-rs/src/\w+\.rs", relative):
+        what = "unexported UniFFI functions Ambient TV does not call"
     prefix = COMMENT_PREFIX.get(Path(relative).suffix)
     if what is None or prefix is None:
         raise SystemExit(f"No modification notice defined for {relative}")
     return (f"{prefix} {NOTICE_MARKER}{MODIFICATION_DATE}: {what}.\n"
             f"{prefix} Changed by scripts/patch_monogram_leave.py; distributed under GPL-3.0-only.\n")
 
-def amend(relative: str, before: str, after: str) -> None:
-    path = root / relative
-    original = changes.get(path)
-    if original is None:
-        original = path.read_text(encoding="utf-8")
-    if after in original:
-        changes[path] = original
-        return
-    if original.count(before) != 1:
-        raise SystemExit(f"Unexpected pinned Monogram API in {relative}: expected unique anchor")
-    changes[path] = original.replace(before, after, 1)
 
-def amend_count(relative: str, before: str, after: str, count: int) -> None:
+class Mismatch(Exception):
+    """An upstream source no longer has the shape an edit expects."""
+
+
+mismatches = []
+optional_edits = None
+
+
+@contextlib.contextmanager
+def optional(what: str):
+    """Speed-only edits: apply all of them or, when one no longer fits, none."""
+    global optional_edits
+    before, optional_edits = dict(changes), what
+    try:
+        yield
+    except Mismatch as error:
+        changes.clear()
+        changes.update(before)
+        print(f"WARNING: skipped optional Monogram optimization ({what}): {error}", file=sys.stderr)
+    finally:
+        optional_edits = None
+
+
+def mismatch(relative: str, problem: str, text: str = "") -> None:
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    message = f"{relative}: {problem}" + (f": {first}" if first else "")
+    if optional_edits:
+        raise Mismatch(message)
+    mismatches.append(message)
+
+
+def stop_on_mismatch() -> None:
+    if mismatches:
+        raise SystemExit("Unexpected pinned Monogram API, nothing was changed:\n  " + "\n  ".join(mismatches))
+
+
+def load(relative: str) -> str:
     path = root / relative
-    original = changes.get(path)
-    if original is None:
-        original = path.read_text(encoding="utf-8")
-    if original.count(after) == count:
-        changes[path] = original
+    if path in changes:
+        return changes[path]
+    if not path.is_file():
+        mismatch(relative, "file is gone")
+        return ""
+    return path.read_text(encoding="utf-8")
+
+
+def find(source: str, wanted: str) -> list:
+    """Spans of wanted in source; falls back to a match that ignores formatting.
+
+    Upstream runs rustfmt between releases, which moves line breaks and trailing commas."""
+    exact = [(m.start(), m.end()) for m in re.finditer(re.escape(wanted), source)]
+    if exact:
+        return exact
+    tokens = re.findall(r"\w+|[^\w\s]", wanted)
+    pattern = ""
+    for index, token in enumerate(tokens):
+        if index:
+            words = re.match(r"\w", token) and re.match(r"\w", tokens[index - 1])
+            pattern += r"\s+" if words else r"\s*"
+            if token in ")]}" and tokens[index - 1] != ",":
+                pattern += r",?\s*"
+        pattern += re.escape(token)
+    lead = re.match(r"\s*", wanted).group(0).rsplit("\n", 1)[-1]
+    return [(m.start(), m.end()) for m in re.finditer(r"[ \t]*" * bool(lead) + pattern, source)]
+
+
+def amend(relative: str, before: str, after: str) -> None:
+    source = load(relative)
+    if after in source:
+        changes[root / relative] = source
         return
-    if original.count(before) != count:
-        raise SystemExit(f"Unexpected pinned Monogram API in {relative}: expected {count} anchors")
-    changes[path] = original.replace(before, after)
-    
-def add_before(relative: str, anchor: str, addition: str, marker: str) -> None:
-    path = root / relative
-    original = changes.get(path)
-    if original is None:
-        original = path.read_text(encoding="utf-8")
-    if marker in original:
-        changes[path] = original
+    spans = find(source, before)
+    if len(spans) != 1:
+        mismatch(relative, f"expected unique anchor, found {len(spans)}", before)
         return
-    if original.count(anchor) != 1:
-        raise SystemExit(f"Unexpected pinned Monogram API in {relative}: expected unique insertion anchor")
-    changes[path] = original.replace(anchor, addition + "\n" + anchor, 1)
+    start, end = spans[0]
+    if before.endswith("\n") and not source[start:end].endswith("\n"):
+        end += len(re.match(r"[ \t]*\n?", source[end:]).group(0))
+    changes[root / relative] = source[:start] + after + source[end:]
+
+
+def append(relative: str, addition: str, marker: str) -> None:
+    """Add free-standing items at the end of a file; needs no upstream anchor."""
+    source = load(relative)
+    if source and marker not in source:
+        source = source.rstrip("\n") + "\n\n" + addition.strip("\n") + "\n"
+    changes[root / relative] = source
+
+
+def insert_after(relative: str, opening: str, addition: str, marker: str) -> None:
+    """Add members right after the line matching the regex opening (a class header)."""
+    source = load(relative)
+    if marker not in source:
+        found = list(re.finditer(opening, source))
+        if len(found) != 1:
+            mismatch(relative, f"expected one match for {opening!r}, found {len(found)}")
+            return
+        source = source[:found[0].end()] + addition + "\n" + source[found[0].end():]
+    changes[root / relative] = source
+
+
+def rust_block_end(source: str, start: int) -> int:
+    """End index after the brace block that opens at or after start (balanced braces only)."""
+    first = source.index("{", start)
+    depth = 0
+    for i in range(first, len(source)):
+        if source[i] == "{":
+            depth += 1
+        elif source[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    raise SystemExit("Unbalanced Rust declaration in pinned Monogram")
+
 
 messages = "vendor/mono-rs/crates/mono-proto-messages/src/membership.rs"
-amend(messages,
-      "Bool, ChannelsJoinChannelRequest, Chat as TlChat, ContactsUnblockRequest, InputChannel,",
-      "Bool, ChannelsJoinChannelRequest, ChannelsLeaveChannelRequest, Chat as TlChat, ContactsUnblockRequest, InputChannel,")
-add_before(messages,
-           "pub fn unblock_user(state: &mut MembershipContext<'_>, chat_id: i64)",
-           """/// Telegram channels.leaveChannel, preserving the updated peer/dialog metadata.
+append(messages, """/// Telegram channels.leaveChannel, preserving the updated peer/dialog metadata.
 pub fn leave_chat(state: &mut MembershipContext<'_>, chat_id: i64) -> Result<(), MtprotoError> {
     if channel_id_from_chat_id(chat_id).is_none() {
         return Err(MtprotoError::Message("leave is only supported for channels".into()));
@@ -155,7 +215,7 @@ pub fn leave_chat(state: &mut MembershipContext<'_>, chat_id: i64) -> Result<(),
     let response: Updates = crate::api_invoke::invoke_api(
         &mut state.snapshot,
         state.api_id,
-        ChannelsLeaveChannelRequest {
+        mono_proto::latest::api::ChannelsLeaveChannelRequest {
             channel: Box::new(InputChannel::InputChannel(InputChannelConstructor {
                 channel_id: cached.id,
                 access_hash: cached.access_hash,
@@ -171,17 +231,13 @@ pub fn leave_chat(state: &mut MembershipContext<'_>, chat_id: i64) -> Result<(),
 """,
            "pub fn leave_chat(state: &mut MembershipContext")
 client = "vendor/mono-rs/crates/mono-proto-client/src/membership.rs"
-add_before(client,
-           "pub fn unblock_user(state: &mut ClientState, chat_id: i64)",
-           """pub fn leave_chat(state: &mut ClientState, chat_id: i64) -> Result<(), MtprotoError> {
+append(client, """pub fn leave_chat(state: &mut ClientState, chat_id: i64) -> Result<(), MtprotoError> {
     mono_proto_messages::membership::leave_chat(&mut context(state), chat_id)
 }
 """,
            "pub fn leave_chat(state: &mut ClientState")
 dispatch = "vendor/mono-rs/crates/mono-proto-client/src/dispatch.rs"
-add_before(dispatch,
-           "pub fn unblock_user(handle: u64, chat_id: i64)",
-           """pub fn leave_chat(handle: u64, chat_id: i64) -> Result<(), MtprotoError> {
+append(dispatch, """pub fn leave_chat(handle: u64, chat_id: i64) -> Result<(), MtprotoError> {
     with_client_mut(handle, |state| {
         call_with_migrate(state, |state| super::membership::leave_chat(state, chat_id))
     })
@@ -189,43 +245,34 @@ add_before(dispatch,
 """,
            "pub fn leave_chat(handle: u64")
 ffi = "native/mtproto-rs/src/ffi.rs"
-add_before(ffi,
-           "#[uniffi::export]\npub fn unblock_user(handle: u64, chat_id: i64)",
-           """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn leave_chat(handle: u64, chat_id: i64) -> Result<(), MtprotoError> {
     mono_proto_client::dispatch::leave_chat(handle, chat_id)
 }
 """,
            "pub fn leave_chat(handle: u64")
 api = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNative.kt"
-add_before(api,
-           "    /** `contacts.unblock` for a user peer. */",
-           """    /** Telegram channels.leaveChannel. Available in the Ambient TV opt-in patched build. */
+insert_after(api, r"(?m)^interface MtprotoNative\b[^{\n]*\{\n",
+             """    /** Telegram channels.leaveChannel. Available in the Ambient TV opt-in patched build. */
     @Throws(MtprotoException::class)
     fun leaveChat(handle: Long, chatId: Long): Unit =
         throw MtprotoException.Message("leave channel requires native patch")
 """,
-           "fun leaveChat(handle: Long, chatId: Long)")
+             "fun leaveChat(handle: Long, chatId: Long)")
 adapter = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeUniFfi.kt"
-amend(adapter,
-      "import uniffi.monogram_mtproto.joinChat as nativeJoinChat",
-      "import uniffi.monogram_mtproto.joinChat as nativeJoinChat\nimport uniffi.monogram_mtproto.leaveChat as nativeLeaveChat")
-add_before(adapter,
-           "    override fun unblockUser(\n",
-           """    override fun leaveChat(handle: Long, chatId: Long) {
-        nativeLeaveChat(handle.toULong(), chatId)
+insert_after(adapter, r"(?m)^(?:internal |public )?(?:class|object) MtprotoNativeUniFfi\b[^{]*\{\n",
+             """    override fun leaveChat(handle: Long, chatId: Long) {
+        uniffi.monogram_mtproto.leaveChat(handle.toULong(), chatId)
     }
 """,
-           "override fun leaveChat(handle: Long, chatId: Long)")
+             "override fun leaveChat(handle: Long, chatId: Long)")
 
 # Category timelines: one messages.searchGlobal with a media filter over all channels
 # instead of one messages.search per channel (FLOOD_WAIT on a first load without cache).
 # Upstream (since 0.5.0) has search_global_filtered with a folder but no broadcasts-only
 # scope; Ambient adds search_global_channels on top of upstream's request builder.
 search_rpc = "vendor/mono-rs/crates/mono-proto-messages/src/messages/search_rpc.rs"
-add_before(search_rpc,
-           "fn global_search_request(",
-           """/// Ambient TV: messages.searchGlobal with a media filter, optionally only channels.
+append(search_rpc, """/// Ambient TV: messages.searchGlobal with a media filter, optionally only channels.
 #[allow(clippy::too_many_arguments)]
 pub fn search_global_channels(
     snapshot: &mut Snapshot,
@@ -262,9 +309,7 @@ pub fn search_global_channels(
 }
 """,
            "pub fn search_global_channels(")
-add_before(dispatch,
-           "pub fn get_pinned_messages(",
-           """#[allow(clippy::too_many_arguments)]
+append(dispatch, """#[allow(clippy::too_many_arguments)]
 pub fn search_global_channels(
     handle: u64,
     query: String,
@@ -295,9 +340,7 @@ pub fn search_global_channels(
 }
 """,
            "pub fn search_global_channels(")
-add_before(ffi,
-           "#[uniffi::export]\npub fn get_pinned_messages(",
-           """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 #[allow(clippy::too_many_arguments)]
 pub fn search_global_filtered(
     handle: u64,
@@ -317,89 +360,60 @@ pub fn search_global_filtered(
            "pub fn search_global_filtered(")
 
 # Ambient TV needs Telegram account/media transport, not Monogram sticker animation,
-# VPX video-sticker decoding, waveform generation, or its separate Rust QR codec.
+# VPX or H.264 picker decoding, waveform generation, or its separate Rust QR codec.
 # Ambient's QR renderer is already used for account setup. Remove these transitive
 # Rust dependencies *before* compiling while retaining the pinned UniFFI media API.
 # This is intentionally a source patch: Cargo's LTO cannot remove exported FFI.
-def drop_span(relative: str, start: str, end: str, marker: str) -> None:
-    path = root / relative
-    source = changes.get(path, path.read_text(encoding="utf-8"))
-    if marker in source:
-        return
-    if source.count(start) != 1 or source.count(end) != 1:
-        raise SystemExit(f"Unexpected pinned optional API in {relative}: missing/ambiguous boundary")
-    first, last = source.index(start), source.index(end)
-    if first >= last:
-        raise SystemExit(f"Unexpected optional API order in {relative}")
-    changes[path] = source[:first] + marker + "\n\n" + source[last:]
-
-
-def drop_tail(relative: str, start: str, expected_tail: str, marker: str) -> None:
-    path = root / relative
-    source = changes.get(path, path.read_text(encoding="utf-8"))
-    if marker in source:
-        return
-    if source.count(start) != 1 or not source.rstrip().endswith(expected_tail):
-        raise SystemExit(f"Unexpected pinned optional API tail in {relative}")
-    changes[path] = source[:source.index(start)] + marker + "\n"
-
+UNUSED_RUST_MODULES = ("lottie", "picker_video", "qr", "vpx", "waveform")
+UNUSED_CRATES = ("flate2", "openh264", "rxing", "tlottie")
+UNUSED_MODULE_TYPES = ("LottieSize", "VpxAlphaFrame", "VpxFrame")
 
 crate = "native/mtproto-rs/Cargo.toml"
-amend(crate,
-      'rxing = { version = "0.9.3", default-features = false, features = ["qrcode", "encoders", "decoders", "encoding_rs"] }',
-      '# Ambient TV generates and scans QR in its existing Android UI, not Rust.')
-amend(crate,
-      'flate2 = "1"\ntlottie = { path = "../../vendor/tlottie", default-features = false, features = ["cpu", "std"] }',
-      '# TGS/Lottie stickers are not rendered by the Ambient TV MTProto adapter.')
+source = load(crate)
+for name in UNUSED_CRATES:
+    source = re.sub(rf"(?m)^{name} = .*\n", "", source)
+if re.search(rf"(?m)^(?!#).*\b(?:{'|'.join(UNUSED_CRATES)})\b", source):
+    mismatch(crate, "unused codec dependency has an unknown form")
+changes[root / crate] = source
 
+unused = "|".join(UNUSED_RUST_MODULES)
 lib = "native/mtproto-rs/src/lib.rs"
-amend(lib,
-      'mod lottie;\nmod qr;\n#[allow(unsafe_code)]\nmod vpx;\nmod waveform;',
-      '// Ambient TV omits sticker, waveform and redundant QR-only Rust modules.')
-amend(lib,
-      'pub use qr::QrCodeMatrix;',
-      '// No native QR matrix needed: Ambient TV has its own QR renderer.')
+source = re.sub(rf"(?m)^(?:#\[[^\n]*\]\n)*(?:pub(?:\(crate\))? )?mod (?:{unused});\n", "", load(lib))
+source = re.sub(rf"(?m)^pub use (?:{unused})::[^;]*;\n", "", source)
+if re.search(rf"\b(?:mod|use) (?:{unused})\b", source):
+    mismatch(lib, "unused module has an unknown form")
+changes[root / lib] = source
 
-ffi = "native/mtproto-rs/src/ffi.rs"
-amend(ffi,
-      "use crate::lottie;\nuse crate::qr;\nuse crate::vpx;\nuse crate::waveform;",
-      "// Ambient TV: omitted native sticker, waveform and QR helpers.")
-amend(ffi,
-      "InstantViewDto, JoinChatDto, LottieSize, MessageDto, MessagesPageDto, MtprotoError,",
-      "InstantViewDto, JoinChatDto, MessageDto, MessagesPageDto, MtprotoError,")
-amend(ffi,
-      "UpdatesStateDto, UploadItemDto, VpxAlphaFrame, VpxFrame, WallpaperCatalogDto,",
-      "UpdatesStateDto, UploadItemDto, WallpaperCatalogDto,")
-drop_span(
-    ffi,
-    "#[uniffi::export]\npub fn create_lottie(data: Vec<u8>)",
-    "#[uniffi::export]\npub fn get_message_read_participants(",
-    "// Ambient TV: sticker renderer and VPX decoder exports omitted.",
-)
-drop_tail(
-    ffi,
-    "#[uniffi::export]\npub fn decode_vpx_alpha_packet(",
-    "qr::decode(luma, width, height)\n}",
-    "// Ambient TV: sticker alpha, waveform and native QR exports omitted.",
-)
+source = re.sub(rf"(?m)^use crate::(?:{unused});\n", "", load(ffi))
+exported_function = re.compile(r"(?m)^(?:///[^\n]*\n)*#\[uniffi::export\]\n(?:#\[[^\n]*\]\n)*pub fn \w+\(")
+for match in reversed(list(exported_function.finditer(source))):
+    end = rust_block_end(source, match.end())
+    if re.search(rf"\b(?:{unused})::", source[match.start():end]):
+        source = source[:match.start()] + source[end:].lstrip("\n")
+for name in UNUSED_MODULE_TYPES:
+    source = re.sub(rf"\b{name},\s*", "", source)
+if re.search(rf"\b(?:{unused})::|\b(?:{'|'.join(UNUSED_MODULE_TYPES)})\b", source):
+    mismatch(ffi, "unused codec function has an unknown form")
+changes[root / ffi] = source
 
-# The upstream Kotlin facades reference UniFFI exports removed above.
+# The upstream Kotlin facades reference native functions removed above.
 # They are not used by Ambient TV; exclude them from the compiled AAR.
 unused_wrappers = {
     "native/mtproto/src/main/java/org/monogram/mtproto/LottieNative.kt": "object LottieNative",
+    "native/mtproto/src/main/java/org/monogram/mtproto/PickerH264.kt": "object PickerH264",
     "native/mtproto/src/main/java/org/monogram/mtproto/VpxNative.kt": "object VpxNative",
 }
 for relative, expected in unused_wrappers.items():
     wrapper = root / relative
     if wrapper.exists() and expected not in wrapper.read_text(encoding="utf-8"):
-        raise SystemExit(f"Unexpected pinned Kotlin facade in {relative}")
+        mismatch(relative, "unexpected Kotlin facade")
 
 
 # Native performance patch: the original range RPC, reference refresh, DC migration,
 # CDN fallback and session-lease checks remain authoritative. Only the bounded
 # origin range's output sink changes; file downloads keep their original path.
 range_output = "vendor/mono-rs/crates/mono-proto-media/src/download.rs"
-add_before(range_output, "pub struct StagedDownload {", """// Scoped to a single synchronous range RPC and its exact private destination.
+append(range_output, """// Scoped to a single synchronous range RPC and its exact private destination.
 struct AmbientRangeCapture {
     destination: std::path::PathBuf,
     staged: Option<(std::path::PathBuf, Vec<u8>)>,
@@ -567,19 +581,6 @@ enum AmbientRangeOutput {
     Memory(std::io::Cursor<Vec<u8>>, u64),
 }
 impl AmbientRangeOutput {
-    // The usual single-wire 512 KiB response can be moved into the memory
-    // sink, rather than allocated and copied. Reduced parts append normally.
-    fn write_owned(&mut self, bytes: Vec<u8>) -> std::io::Result<()> {
-        if let Self::Memory(cursor, limit) = self
-            && cursor.position() == 0 && cursor.get_ref().is_empty()
-            && bytes.len() as u64 <= *limit {
-            let len = bytes.len() as u64;
-            *cursor = std::io::Cursor::new(bytes);
-            cursor.set_position(len);
-            return Ok(());
-        }
-        std::io::Write::write_all(self, &bytes)
-    }
     fn set_len(&mut self, len: u64) -> std::io::Result<()> {
         match self {
             Self::File(file) => file.set_len(len),
@@ -623,26 +624,17 @@ impl std::io::Write for AmbientRangeOutput {
 mod ambient_range_tests {
     use super::*;
     #[test]
-    fn single_wire_response_reuses_owned_payload() {
-        let bytes = vec![3; AMBIENT_RANGE_LIMIT as usize];
-        let ptr = bytes.as_ptr();
-        let mut out = AmbientRangeOutput::Memory(std::io::Cursor::new(Vec::new()), AMBIENT_RANGE_LIMIT);
-        out.write_owned(bytes).unwrap();
-        let AmbientRangeOutput::Memory(cursor, _) = out else { panic!("memory sink"); };
-        assert_eq!(cursor.get_ref().as_ptr(), ptr);
-        assert_eq!(cursor.position(), AMBIENT_RANGE_LIMIT);
-    }
-    #[test]
     fn two_part_capture_keeps_single_part_default_and_enforces_bound() {
+        use std::io::Write;
         let dest = std::path::Path::new("ambient-window");
         assert_eq!(ambient_range_capacity(dest), AMBIENT_RANGE_LIMIT);
         let (_, payload) = ambient_capture_range_bounded(dest, 2 * AMBIENT_RANGE_LIMIT, || {
             assert_eq!(ambient_range_capacity(dest), 2 * AMBIENT_RANGE_LIMIT);
             assert!(ambient_begin_range(dest));
             let mut out = AmbientRangeOutput::Memory(std::io::Cursor::new(Vec::new()), ambient_range_capacity(dest));
-            out.write_owned(vec![1; AMBIENT_RANGE_LIMIT as usize]).unwrap();
-            out.write_owned(vec![2; AMBIENT_RANGE_LIMIT as usize]).unwrap();
-            assert!(out.write_owned(vec![3]).is_err());
+            out.write_all(&[1; AMBIENT_RANGE_LIMIT as usize]).unwrap();
+            out.write_all(&[2; AMBIENT_RANGE_LIMIT as usize]).unwrap();
+            assert!(out.write_all(&[3]).is_err());
             let AmbientRangeOutput::Memory(cursor, _) = out else { panic!("memory sink"); };
             ambient_stage_range(dest, dest, cursor.into_inner());
             assert!(ambient_publish_range(dest, dest));
@@ -691,18 +683,15 @@ mod ambient_range_tests {
         let root = std::env::temp_dir().join(format!("ambient-range-{}-{:?}", std::process::id(), std::thread::current().id()));
         std::fs::create_dir_all(&root).unwrap();
         let dest = root.join("chunk");
-        let media = MediaRef {
-            file_size: Some(2 * i64::from(FAST_CHUNK)),
-            kind: "video".into(), cache_key: "ambient-range".into(),
-            location: MediaLocation::Document {
-                id: 987654321, access_hash: 4, file_reference: vec![1],
-                thumb_size: String::new(), dc_id: 2, mime_type: "video/mp4".into(),
-            },
-            thumb_cache_key: None, thumb_location: None,
-            display_cache_key: None, display_location: None,
-            sticker_set_id: None, sticker_set_access_hash: None,
-            source_url: None, refresh_source: None, webpage_id: None,
+        // Deserialized so that new optional upstream fields need no change here.
+        let location = MediaLocation::Document {
+            id: 987654321, access_hash: 4, file_reference: vec![1],
+            thumb_size: String::new(), dc_id: 2, mime_type: "video/mp4".into(),
         };
+        let media: MediaRef = serde_json::from_value(serde_json::json!({
+            "file_size": 2 * i64::from(FAST_CHUNK), "kind": "video",
+            "cache_key": "ambient-range", "location": location,
+        })).unwrap();
         let _window = bind_download_profile(DownloadProfile::Playing);
         set_forced_chunk(FAST_CHUNK);
         let mut offsets = Vec::new();
@@ -891,7 +880,7 @@ amend(range_output,
                 } else { cdn_fields_for_seek(origin) };""")
 # Keep small and unknown-size transfers at one wire request (old latency fix).
 profile_source = "vendor/mono-rs/crates/mono-proto-media/src/profile.rs"
-add_before(profile_source, "pub fn configured_download_window(profile: DownloadProfile)", """// Opt in from Ambient TV; keep upstream default profile behavior unchanged.
+append(profile_source, """// Opt in from Ambient TV; keep upstream default profile behavior unchanged.
 static AMBIENT_MEDIA_MODE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 pub fn set_ambient_media_mode(enabled: bool) {
@@ -909,7 +898,7 @@ amend(profile_source,
 # Prefer a usable 320px-class preview to a 40–100px network thumbnail. The
 # stripped JPEG stays available for progressive painting. Never guess unindexed letters.
 thumb_source = "vendor/mono-rs/crates/mono-proto-media/src/thumbs.rs"
-add_before(thumb_source, "pub fn pick_getfile_preview(", """fn ambient_pick_preview(
+append(thumb_source, """fn ambient_pick_preview(
     sizes: &[(String, i32, Option<Vec<u8>>)],
     exclude: Option<&str>,
 ) -> Option<(String, Option<Vec<u8>>)> {
@@ -949,19 +938,23 @@ amend(thumb_source,
         return ambient_pick_preview(sizes, None);
     }""")
 amend(thumb_source,
-      """    full_ty: &str,
-) -> Option<(String, Option<Vec<u8>>)> {
-    let usable: Vec<&(String, i32, Option<Vec<u8>>)> = sizes""",
-      """    full_ty: &str,
+      """pub fn pick_display_size(
+    sizes: &[PhotoSize],
+    thumb_ty: Option<&str>,
+    full_ty: &str,
+) -> Option<(String, Option<Vec<u8>>)> {""",
+      """pub fn pick_display_size(
+    sizes: &[PhotoSize],
+    thumb_ty: Option<&str>,
+    full_ty: &str,
 ) -> Option<(String, Option<Vec<u8>>)> {
     if crate::profile::ambient_media_mode() {
         // Full photo is deliberately excluded. An already selected network
         // thumb may also be the best display size; the inline peek never fetches it.
-        return ambient_pick_preview(sizes, Some(full_ty));
-    }
-    let usable: Vec<&(String, i32, Option<Vec<u8>>)> = sizes""")
+        return ambient_pick_preview(&collect_photo_sizes(sizes), Some(full_ty));
+    }""")
 # Metadata only: bounded shared dimensions, no file references or image payloads.
-add_before(thumb_source, "pub fn pick_getfile_preview(", """type AmbientPreviewId = (bool, i64, i64);
+append(thumb_source, """type AmbientPreviewId = (bool, i64, i64);
 type AmbientPreviewSizes = Vec<(String, i32)>;
 #[derive(Default)]
 struct AmbientPreviewIndex {
@@ -1092,7 +1085,7 @@ amend(location_source,
             }
             if let Some(loc) = &media.display_location""")
 client_download = "vendor/mono-rs/crates/mono-proto-client/src/media_download.rs"
-add_before(client_download, "pub fn indexed_media_for_download(", """/// Immutable network artwork identity; never reuse an inline or peer-avatar alias.
+append(client_download, """/// Immutable network artwork identity; never reuse an inline or peer-avatar alias.
 pub fn ambient_display_identity(handle: u64, chat_id: i64, message_id: i32) -> Option<String> {
     if message_id <= 0 { return None; }
     let client = get_client(handle).ok()?;
@@ -1109,7 +1102,7 @@ pub fn ambient_display_identity(handle: u64, chat_id: i64, message_id: i32) -> O
     }
 }
 """, "pub fn ambient_display_identity(")
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn ambient_clear_preview_index() {
     proto_media::thumbs::ambient_clear_preview_index();
 }
@@ -1161,14 +1154,14 @@ amend(client_download,
                     );
                 }
                 cdn_or_origin(""")
-add_before(ffi, "#[uniffi::export]\npub fn set_download_concurrency(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn set_ambient_media_mode(enabled: bool) {
     proto_media::profile::set_ambient_media_mode(enabled);
 }
 """, "pub fn set_ambient_media_mode(")
 # Add the byte-returning bridge. Inline/CDN paths retain the existing file sink
 # and are read with an explicit bound; all failures propagate normally.
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn download_message_media_chunk_bytes(
     handle: u64, chat_id: i64, message_id: i32, dest_path: String, offset: i64,
     expected_key: String,
@@ -1217,7 +1210,7 @@ pub fn download_message_media_window_bytes(
 }
 """, "pub fn download_message_media_chunk_bytes(")
 # Complete previews reuse the bounded range sink only with an exact native file size.
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn download_message_preview_bytes(
     handle: u64, chat_id: i64, message_id: i32, dest_path: String, target: u32,
 ) -> Result<Vec<u8>, MtprotoError> {
@@ -1280,7 +1273,7 @@ pub extern "system" fn downloadPreview<'caller>(
 # already require JVM byte arrays; copying directly into the final byte array
 # avoids the intermediate UniFFI RustBuffer/JNA lifting without an extra
 # DirectByteBuffer -> byte[] copy. Authentication and cancellation stay shared.
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """#[cfg(target_os = "android")]
+append(ffi, """#[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 #[jni::jni_mangle("com.ambient.tv.data.telegram.AmbientMonogramJni")]
 pub extern "system" fn downloadMediaRange<'caller>(
@@ -1317,7 +1310,7 @@ pub extern "system" fn downloadMediaRange<'caller>(
 }
 """, "pub extern \"system\" fn downloadMediaRange")
 # Write directly into two final JVM part arrays; retain the old symbol as a compatibility fallback.
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """#[cfg(target_os = "android")]
+append(ffi, """#[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 #[jni::jni_mangle("com.ambient.tv.data.telegram.AmbientMonogramJni")]
 pub extern "system" fn downloadMediaParts<'caller>(
@@ -1372,70 +1365,6 @@ pub extern "system" fn downloadMediaParts<'caller>(
     }).resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
 """, "pub extern \"system\" fn downloadMediaParts")
-# Crypto: KDF inputs have a fixed 52-byte size and need no heap allocation.
-crypto_message = "vendor/mono-rs/crates/mono-proto-crypto/src/message.rs"
-amend(crypto_message,
-      """    let mut a_input = Vec::with_capacity(52);
-    a_input.extend_from_slice(msg_key);
-    a_input.extend_from_slice(&auth_key[x..x + 36]);
-    let a = sha256(&a_input);
-    let mut b_input = Vec::with_capacity(52);
-    b_input.extend_from_slice(&auth_key[40 + x..76 + x]);
-    b_input.extend_from_slice(msg_key);""",
-      """    let mut a_input = [0_u8; 52];
-    a_input[..16].copy_from_slice(msg_key);
-    a_input[16..].copy_from_slice(&auth_key[x..x + 36]);
-    let a = sha256(&a_input);
-    let mut b_input = [0_u8; 52];
-    b_input[..36].copy_from_slice(&auth_key[40 + x..76 + x]);
-    b_input[36..].copy_from_slice(msg_key);""")
-amend(crypto_message,
-      """    if auth_key.len() != 256 {
-        return Err(Error::InvalidLength {
-            kind: "auth key",
-            actual: auth_key.len(),
-            expected: 256,
-        });
-    }
-    if packet.len() < 24 + 48""",
-      """    decrypt_message_owned(auth_key, packet.to_vec(), direction, expected_session_id, max_body_length)
-}
-
-/// Decrypt an owned transport packet without allocating a second ciphertext-sized buffer.
-pub fn decrypt_message_owned(
-    auth_key: &[u8],
-    mut packet: Vec<u8>,
-    direction: Direction,
-    expected_session_id: i64,
-    max_body_length: usize,
-) -> Result<DecryptedMessage, Error> {
-    if auth_key.len() != 256 {
-        return Err(Error::InvalidLength {
-            kind: "auth key",
-            actual: auth_key.len(),
-            expected: 256,
-        });
-    }
-    if packet.len() < 24 + 48""")
-amend(crypto_message,
-      "    let plaintext = aes_ige_decrypt(&packet[24..], &aes_key, &aes_iv)?;",
-      """    crate::aes_ige_decrypt_in_place(&mut packet[24..], &aes_key, &aes_iv)?;
-    let plaintext = &packet[24..];""")
-amend(crypto_message,
-      """    Ok(DecryptedMessage {
-        server_salt,""",
-      """    // Authentication and all envelope checks precede reuse of the allocation.
-    let padding = plaintext[body_end..].to_vec();
-    packet.copy_within(24 + 32..24 + body_end, 0);
-    packet.truncate(body_length);
-    Ok(DecryptedMessage {
-        server_salt,""")
-amend(crypto_message,
-      """        body: plaintext[32..body_end].to_vec(),
-        padding: plaintext[body_end..].to_vec(),""",
-      """        body: packet,
-        padding,""")
-
 # An optional CPU-specific Android build must not pass ARM flags to the
 # host Rust compiler used to generate UniFFI Kotlin bindings.
 upstream_build = "native/mtproto/build.gradle.kts"
@@ -1466,95 +1395,6 @@ amend(upstream_build,
                         }''')
 
 
-# The bounded range sink does not refill a wire batch. Decode the final
-# responses exactly once and keep the streaming callback for full downloads.
-api_invoke = "vendor/mono-rs/crates/mono-proto-runtime/src/api_invoke.rs"
-amend(api_invoke,
-      """    invoke_api_batch_without_updates_streaming(snapshot, api_id, requests, &mut |_, _| None)
-}""",
-      """    invoke_api_batch_impl(snapshot, api_id, requests, None, None, false)
-}""")
-amend(api_invoke,
-      """    if requests.is_empty() {
-        return Ok(Vec::new());
-    }
-    let replay_safe = replay_safe_method(Req::CONSTRUCTOR_ID);
-    let span = crate::perf::span("rpc:pipeline");""",
-      """    invoke_api_batch_impl(snapshot, api_id, requests, Some(on_chunk), None, false)
-}
-
-pub fn invoke_api_batch_without_updates_streaming_borrowed<Req, Res>(
-    snapshot: &mut Snapshot, api_id: i32, requests: Vec<Req>,
-    on_chunk: &mut dyn FnMut(usize, &Result<Res, MtprotoError>) -> Option<Req>,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError>
-where Req: TlEncode + Boxed + Clone, Res: BoxedDecode {
-    invoke_api_batch_impl(snapshot, api_id, requests, None, Some(on_chunk), false)
-}
-
-// The dual-lane coordinator already owns every decoded response sent over its
-// channel. Do not decode the raw return vector a second time just to discard it.
-pub fn invoke_api_batch_without_updates_streaming_consumed<Req, Res>(
-    snapshot: &mut Snapshot, api_id: i32, requests: Vec<Req>,
-    on_chunk: &mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError>
-where Req: TlEncode + Boxed + Clone, Res: BoxedDecode {
-    invoke_api_batch_impl(snapshot, api_id, requests, Some(on_chunk), None, true)
-}
-
-fn invoke_api_batch_impl<Req, Res>(
-    snapshot: &mut Snapshot,
-    api_id: i32,
-    requests: Vec<Req>,
-    mut on_chunk: Option<&mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>>,
-    mut borrowed: Option<&mut dyn FnMut(usize, &Result<Res, MtprotoError>) -> Option<Req>>,
-    discard_results: bool,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError>
-where
-    Req: TlEncode + Boxed + Clone,
-    Res: BoxedDecode,
-{
-    if requests.is_empty() {
-        return Ok(Vec::new());
-    }
-    let replay_safe = replay_safe_method(Req::CONSTRUCTOR_ID);
-    let span = crate::perf::span("rpc:pipeline");""")
-amend(api_invoke,
-      """        &mut |index, raw_res| {
-            let res = match raw_res {""",
-      """        &mut |index, raw_res| {
-            if on_chunk.is_none() && borrowed.is_none() { return None; }
-            let res = match raw_res {""")
-media_lane = "vendor/mono-rs/crates/mono-proto-client/src/media_lane.rs"
-amend(media_lane,
-      """                    invoke_media_batch_even_odd(
-                        client,
-                        &mut media_snap,""",
-      """                    if offset.is_some() && mono_proto_media::download::ambient_capture_active(dest) {
-                        // Ranges never refill; the final response loop validates and
-                        // writes each part exactly once, including LIMIT_INVALID retries.
-                        return with_client_transport(client, &mut slot, || {
-                            mono_proto_runtime::api_invoke::invoke_api_batch_without_updates(
-                                &mut media_snap, api_id, requests,
-                            )
-                        });
-                    }
-                    invoke_media_batch_even_odd(
-                        client,
-                        &mut media_snap,""")
-amend(client_download,
-      """                        mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming::<
-                            _,
-                            mono_proto::latest::api::UploadFile,
-                        >(&mut state.snapshot, api_id, requests, on_chunk)""",
-      """                        if offset.is_some() && mono_proto_media::download::ambient_capture_active(dest) {
-                            mono_proto_runtime::api_invoke::invoke_api_batch_without_updates::<
-                                _, mono_proto::latest::api::UploadFile,
-                            >(&mut state.snapshot, api_id, requests)
-                        } else {
-                            mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming_borrowed::<
-                                _, mono_proto::latest::api::UploadFile,
-                            >(&mut state.snapshot, api_id, requests, on_chunk)
-                        }""")
 amend(range_output,
       """                if download_cancelled(cancellation_path) {
                     return Err(MtprotoError::Message("cancelled".into()));
@@ -1569,424 +1409,69 @@ amend(range_output,
                     if download_cancelled(cancellation_path) {""",
       """                for (index, response) in responses.into_iter().enumerate() {
                     if ambient_range_cancelled(cancellation_path) {""")
-# Reuse one 64 KiB receive scratch allocation per native thread. Taking it
-# from TLS permits nested calls without a RefCell borrow spanning network IO.
-framing = "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/framing.rs"
-add_before(framing, "pub fn recv_framed(", """thread_local! {
-    static AMBIENT_RECV_SCRATCH: std::cell::RefCell<Option<Vec<u8>>> =
-        const { std::cell::RefCell::new(None) };
-}
-// Only reserve after a substantial frame prefix is present and the framing
-// decoder has validated its declared length. Never preallocate arbitrary headers.
-fn ambient_reserve_frame(input: &mut Vec<u8>, needed: usize, available: usize) -> Result<(), MtprotoError> {
-    const MIN_PREFIX: usize = 64 * 1024;
-    const MAX_RESERVE: usize = 2 * 1024 * 1024;
-    if available == input.len() && available >= MIN_PREFIX && needed <= MAX_RESERVE
-        && needed > input.capacity() && needed.saturating_sub(available) >= MIN_PREFIX {
-        input.try_reserve_exact(needed - available)
-            .map_err(|_| MtprotoError::Message("media frame allocation failed".into()))?;
-    }
-    Ok(())
-}
-#[cfg(test)]
-mod ambient_recv_reserve_tests {
-    use super::*;
-    #[test]
-    fn only_validated_substantial_bounded_prefix_reserves() {
-        let mut input = vec![0; 4];
-        ambient_reserve_frame(&mut input, 512 * 1024, 4).unwrap();
-        assert!(input.capacity() < 512 * 1024);
-        input.resize(64 * 1024, 0);
-        let before = input.capacity();
-        ambient_reserve_frame(&mut input, 3 * 1024 * 1024, 64 * 1024).unwrap();
-        assert_eq!(input.capacity(), before);
-        ambient_reserve_frame(&mut input, 512 * 1024, 64 * 1024).unwrap();
-        assert!(input.capacity() >= 512 * 1024);
-        assert_eq!(input.len(), 64 * 1024);
-    }
-}
-struct AmbientRecvScratch(Vec<u8>);
-impl AmbientRecvScratch {
-    fn take() -> Self {
-        Self(AMBIENT_RECV_SCRATCH.with(|slot| slot.borrow_mut().take())
-            .unwrap_or_else(|| vec![0_u8; 64 * 1024]))
-    }
-}
-impl Drop for AmbientRecvScratch {
-    fn drop(&mut self) {
-        let bytes = std::mem::take(&mut self.0);
-        let _ = AMBIENT_RECV_SCRATCH.try_with(|slot| {
-            if slot.borrow().is_none() {
-                *slot.borrow_mut() = Some(bytes);
-            }
-        });
-    }
-}
-""", "struct AmbientRecvScratch")
-amend(framing, "    let mut buf = vec![0_u8; 64 * 1024];",
-      "    let mut scratch = AmbientRecvScratch::take();\n    let buf = &mut scratch.0;")
-amend(framing, "                let n = match conn.receive(&mut buf) {",
-      "                ambient_reserve_frame(input, needed, available)?;\n                let n = match conn.receive(buf.as_mut_slice()) {")
-# Safe in-place IGE: retain original APIs, use ownership for the envelope.
-crypto_symmetric = "vendor/mono-rs/crates/mono-proto-crypto/src/symmetric.rs"
-add_before(crypto_symmetric, "/// Apply AES-256-CTR in place", """/// Encrypt validated complete AES-IGE blocks in place.
-pub fn aes_ige_encrypt_in_place(payload: &mut [u8], key: &[u8], iv: &[u8]) -> Result<(), Error> {
-    validate_ige(payload, iv)?;
-    let cipher = aes(key)?;
-    let mut previous_ciphertext = <[u8; 16]>::try_from(&iv[..16]).expect("validated IV");
-    let mut previous_plaintext = <[u8; 16]>::try_from(&iv[16..]).expect("validated IV");
-    for plaintext in payload.as_chunks_mut::<16>().0 {
-        let original = *plaintext;
-        let block = (u128::from_ne_bytes(original) ^ u128::from_ne_bytes(previous_ciphertext)).to_ne_bytes();
-        let mut aes_block = Block::<Aes256>::from(block);
-        cipher.encrypt_block(&mut aes_block);
-        let block: [u8; 16] = aes_block.into();
-        let block = (u128::from_ne_bytes(block) ^ u128::from_ne_bytes(previous_plaintext)).to_ne_bytes();
-        *plaintext = block;
-        previous_ciphertext = block;
-        previous_plaintext = original;
-    }
-    Ok(())
-}
-/// Decrypt validated complete AES-IGE blocks in place.
-pub fn aes_ige_decrypt_in_place(payload: &mut [u8], key: &[u8], iv: &[u8]) -> Result<(), Error> {
-    validate_ige(payload, iv)?;
-    let cipher = aes(key)?;
-    let mut previous_ciphertext = <[u8; 16]>::try_from(&iv[..16]).expect("validated IV");
-    let mut previous_plaintext = <[u8; 16]>::try_from(&iv[16..]).expect("validated IV");
-    for ciphertext in payload.as_chunks_mut::<16>().0 {
-        let original = *ciphertext;
-        let block = (u128::from_ne_bytes(original) ^ u128::from_ne_bytes(previous_plaintext)).to_ne_bytes();
-        let mut aes_block = Block::<Aes256>::from(block);
-        cipher.decrypt_block(&mut aes_block);
-        let block: [u8; 16] = aes_block.into();
-        let block = (u128::from_ne_bytes(block) ^ u128::from_ne_bytes(previous_ciphertext)).to_ne_bytes();
-        *ciphertext = block;
-        previous_plaintext = block;
-        previous_ciphertext = original;
-    }
-    Ok(())
-}
 
-#[cfg(test)]
-mod ambient_ige_tests {
-    #[test]
-    fn in_place_matches_existing_ige() {
-        let key = [19_u8; 32];
-        let iv = [42_u8; 32];
-        let plain: Vec<u8> = (0..512 * 1024).map(|i| (i % 251) as u8).collect();
-        let expected = super::aes_ige_encrypt(&plain, &key, &iv).unwrap();
-        let mut actual = plain.clone();
-        super::aes_ige_encrypt_in_place(&mut actual, &key, &iv).unwrap();
-        assert_eq!(actual, expected);
-        super::aes_ige_decrypt_in_place(&mut actual, &key, &iv).unwrap();
-        assert_eq!(actual, plain);
-        assert!(super::aes_ige_decrypt_in_place(&mut [0_u8; 15], &key, &iv).is_err());
-    }
-}
-""", "pub fn aes_ige_encrypt_in_place(")
-amend(crypto_message,
-      "    let mut plaintext = Vec::with_capacity(32 + message.body.len() + message.padding.len());",
-      """    let mut plaintext = Vec::with_capacity(24 + 32 + message.body.len() + message.padding.len());
-    plaintext.resize(24, 0);""")
-amend(crypto_message,
-      """    let msg_key = message_key(auth_key, &plaintext, direction)?;
-    let (aes_key, aes_iv) = message_aes_key_iv(auth_key, &msg_key, direction)?;
-    let encrypted = aes_ige_encrypt(&plaintext, &aes_key, &aes_iv)?;
-    let mut packet = Vec::with_capacity(24 + encrypted.len());
-    packet.extend_from_slice(&auth_key_id(auth_key).to_le_bytes());
-    packet.extend_from_slice(&msg_key);
-    packet.extend_from_slice(&encrypted);
-    Ok(packet)""",
-      """    let msg_key = message_key(auth_key, &plaintext[24..], direction)?;
-    let (aes_key, aes_iv) = message_aes_key_iv(auth_key, &msg_key, direction)?;
-    crate::aes_ige_encrypt_in_place(&mut plaintext[24..], &aes_key, &aes_iv)?;
-    plaintext[..8].copy_from_slice(&auth_key_id(auth_key).to_le_bytes());
-    plaintext[8..24].copy_from_slice(&msg_key);
-    Ok(plaintext)""")
-
-
-# Warm same-DC media lanes first, with existing gate fairness and lease checks.
+# Prefer a media lane already connected to the file's DC: a cold lane costs several
+# round trips before the first byte. Gate fairness and lease checks stay upstream's.
 lanes = "vendor/mono-rs/crates/mono-proto-client/src/lanes.rs"
-amend(lanes,
-      """pub fn lock_media_lane(client: &Client) -> Result<LaneLease<'_>, MtprotoError> {
+media_lane = "vendor/mono-rs/crates/mono-proto-client/src/media_lane.rs"
+transfer_policy = "vendor/mono-rs/crates/mono-proto-runtime/src/transfer_policy.rs"
+with optional("warm media lane first"):
+    amend(lanes,
+          """pub fn lock_media_lane(client: &Client) -> Result<LaneLease<'_>, MtprotoError> {
     let class = scheduler::current_class();""",
-      """pub fn lock_media_lane(client: &Client) -> Result<LaneLease<'_>, MtprotoError> {
+          """pub fn lock_media_lane(client: &Client) -> Result<LaneLease<'_>, MtprotoError> {
     lock_media_lane_for_dc(client, None)
 }
 
 pub fn lock_media_lane_for_dc(client: &Client, dc: Option<i32>) -> Result<LaneLease<'_>, MtprotoError> {
     let class = scheduler::current_class();""")
-amend(lanes,
-      """                if !waiter.is_next() {
-                    waiter.wait();
-                    continue;
-                }
-                let open = client.media_open.load(Ordering::Acquire).min(cap);
-                for lane in client.media.iter().take(open) {
-                    if let Some(lease) = lane.try_lease(class) {""",
-      """                let promoted = mono_proto_runtime::request_control::promoted_class()
-                    .filter(|p| p.priority() < class.priority() && scheduler::family(*p) == scheduler::LaneFamily::Media)
-                    .unwrap_or(class);
-                if promoted != class { waiter.promote(promoted); }
-                if !waiter.is_next() {
-                    waiter.wait();
-                    continue;
-                }
-                let open = client.media_open.load(Ordering::Acquire).min(cap);
-                // Probe without holding the lane lock across acquisition.
+    amend(lanes,
+          """                for lane in client.media.iter().take(open) {
+                    if let Some(lease) = lane.try_lease(class) {
+                        return Ok(lease);""",
+          """                // Probe without holding the lane lock across acquisition.
                 if let Some(dc) = dc {
                     for lane in client.media.iter().take(open) {
                         let warm = lane.io.try_lock().is_some_and(|io| io.snapshot.dc_id == dc && io.transport.is_some());
-                        if warm && let Some(lease) = lane.try_lease(promoted) {
+                        if warm && let Some(lease) = lane.try_lease(class) {
                             return Ok(lease);
                         }
                     }
                 }
                 for lane in client.media.iter().take(open) {
-                    if let Some(lease) = lane.try_lease(promoted) {""")
-amend(media_lane, "    let mut io = lock_media_lane(client)?;",
-      "    let mut io = crate::lanes::lock_media_lane_for_dc(client, Some(target_dc))?;")
-transfer_policy = "vendor/mono-rs/crates/mono-proto-runtime/src/transfer_policy.rs"
-amend(transfer_policy,
-      """            let limits = *self.queue_limits.lock();
-            let limit = if large { limits.1.min(2) } else { limits.0 };""",
-      """            if let Some(promoted) = crate::request_control::promoted_class()
+                    if let Some(lease) = lane.try_lease(class) {
+                        return Ok(lease);""")
+    amend(media_lane, "        let mut io = lock_media_lane(client)?;",
+          "        let mut io = crate::lanes::lock_media_lane_for_dc(client, Some(target_dc))?;")
+with optional("promoted request overtakes in the download queue"):
+    amend(transfer_policy,
+          """            let lanes = self.account_media_lanes();
+            let limits = *self.queue_limits.lock();""",
+          """            if let Some(promoted) = crate::request_control::promoted_class()
                 && let Some(waiter) = active.waiters.iter_mut().find(|waiter| waiter.ticket == ticket) {
                 waiter.priority = waiter.priority.min(promoted.priority());
             }
-            let limits = *self.queue_limits.lock();
-            let limit = if large { limits.1.min(2) } else { limits.0 };""")
+            let lanes = self.account_media_lanes();
+            let limits = *self.queue_limits.lock();""")
 
-
-engine_rpc = "vendor/mono-rs/crates/mono-proto-engine/src/rpc.rs"
-amend(engine_rpc,
-      """        let message = mono_proto_crypto::decrypt_message(
-            auth_key,
-            packet,""",
-      """        let message = mono_proto_crypto::decrypt_message_owned(
-            auth_key,
-            packet,""")
-amend(engine_rpc,
-      """    ) -> Result<InboundMessage, Error> {
-        let auth_key = self""",
-      """    ) -> Result<InboundMessage, Error> {
-        self.open_inbound_owned(packet.to_vec(), clock, check_time, max_body_length)
-    }
-
-    pub fn open_inbound_owned(
-        &mut self,
-        packet: Vec<u8>,
-        clock: &impl Clock,
-        check_time: bool,
-        max_body_length: usize,
-    ) -> Result<InboundMessage, Error> {
-        let auth_key = self""")
-add_before(engine_rpc,
-      "    /// Decode and consume a typed response.",
-      """    /// The raw RPC adapter needs the original byte vector, not a decoded copy.
-    pub fn take_raw_response(&mut self, handle: &RequestHandle<Vec<u8>>) -> Option<Vec<u8>> {
-        self.responses.remove(&handle.message_id)
-    }
-""", "pub fn take_raw_response(")
-inbound = "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/inbound.rs"
-amend(inbound,
-      "    let mut validated = snapshot.clone();",
-      """    // Ordinary results never mutate child replay state. Only wrappers need
-    // transactional validation of all children before committing the snapshot.
-    if let Some(ctor) = peek_u32(body, 0)
-        && ctor != MSG_CONTAINER && ctor != MSG_COPY && ctor != GZIP_PACKED {
-        return parse_service_at_depth(body, 0);
-    }
-    let mut validated = snapshot.clone();""")
-add_before(inbound, "pub fn parse_authenticated_inner(", """pub fn parse_authenticated_owned(
-    mut body: Vec<u8>,
-    outer_id: i64,
-    snapshot: &mut Snapshot,
-    clock: &impl Clock,
-) -> Result<Vec<InboundEvent>, MtprotoError> {
-    if peek_u32(&body, 0) != Some(RPC_RESULT) {
-        return parse_authenticated(&body, outer_id, snapshot, clock);
-    }
-    let mut decoder = Decoder::new(&body, Limits::default())
-        .map_err(|e| MtprotoError::Message(e.to_string()))?;
-    decoder.read_u32().map_err(|e| MtprotoError::Message(e.to_string()))?;
-    let req_msg_id = <i64 as TlDecode>::decode(&mut decoder)
-        .map_err(|e| MtprotoError::Message(e.to_string()))?;
-    let offset = decoder.offset();
-    let result = if peek_u32(&body, offset) == Some(GZIP_PACKED) {
-        ungzip_if_needed(&body[offset..])?
-    } else {
-        let len = body.len() - offset;
-        body.copy_within(offset.., 0);
-        body.truncate(len);
-        body
-    };
-    Ok(vec![InboundEvent::RpcResult { req_msg_id, body: result }])
-}
-""", "pub fn parse_authenticated_owned(")
-rpc_invoke = "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/invoke.rs"
-amend(rpc_invoke, "    parse_authenticated, should_process_inbound,",
-      "    parse_authenticated_owned, should_process_inbound,")
-amend(rpc_invoke,
-      """                if let Some(response) = engine
-                    .take_response::<RawMethod>(handle)
-                    .map_err(|e| MtprotoError::Message(e.to_string()))?
-                {""",
-      """                if let Some(response) = engine.take_raw_response(handle) {""")
-amend(rpc_invoke,
-      """            if let Some(response) = engine
-                .take_response::<RawMethod>(&handle)
-                .map_err(|e| MtprotoError::Message(e.to_string()))?
-            {""",
-      """            if let Some(response) = engine.take_raw_response(&handle) {""")
-amend_count(rpc_invoke,
-      """        let packet = trim_padded_mtproto_packet(&packet);
-        let inbound = engine
-            .open_inbound(packet, clock, true, 1024 * 1024)""",
-      """        let mut packet = packet;
-        let length = trim_padded_mtproto_packet(&packet).len();
-        packet.truncate(length);
-        let inbound = engine
-            .open_inbound_owned(packet, clock, true, 1024 * 1024)""", 2)
-amend_count(rpc_invoke,
-      """        for event in parse_authenticated(
-            &body,""",
-      """        for event in parse_authenticated_owned(
-            body,""", 2)
-amend(rpc_invoke,
-      """    let inbound = engine
-        .open_inbound(
-            trim_padded_mtproto_packet(&packet),""",
-      """    let mut packet = packet;
-    let length = trim_padded_mtproto_packet(&packet).len();
-    packet.truncate(length);
-    let inbound = engine
-        .open_inbound_owned(
-            packet,""")
-amend(rpc_invoke,
-      """    for event in parse_authenticated(
-        &inbound.message.body,""",
-      """    for event in parse_authenticated_owned(
-        inbound.message.body,""")
-# Avoid redundant timeout configuration only after a successful socket update.
-# Track the actual configured timeout independently of the logical read deadline.
-tcp = "vendor/mono-rs/crates/mono-proto-runtime/src/connection/tcp.rs"
-amend(tcp,
-      """pub struct ObfuscatedTcp {
-    inner: NativeTransportConnection,
-    stream: Arc<TcpStream>,
-    read_timeout: Duration,
-}""",
-      """pub struct ObfuscatedTcp {
-    inner: NativeTransportConnection,
-    stream: Arc<TcpStream>,
-    read_timeout: Duration,
-    configured_timeout_ms: Option<u64>,
-}""")
-amend(tcp,
-      """        self.read_timeout = Duration::from_millis(ms.max(50));
-        let read = self.read_timeout;""",
-      """        self.read_timeout = Duration::from_millis(ms.max(50));
-        if self.configured_timeout_ms == Some(ms) { return; }
-        let read = self.read_timeout;""")
-amend(tcp,
-      """        let _ = self.stream.set_read_timeout(Some(read));
-    }
-}""",
-      """        if self.stream.set_read_timeout(Some(read)).is_ok() {
-            self.configured_timeout_ms = Some(ms);
-        } else {
-            self.configured_timeout_ms = None;
-        }
-    }
-}""")
-amend(tcp,
-      """        read_timeout: Duration::from_secs(connect_secs.max(1)),
-    };""",
-      """        read_timeout: Duration::from_secs(connect_secs.max(1)),
-        configured_timeout_ms: None,
-    };""")
-
-
-amend(range_output,
-      """                            out.write_all(&bytes)
-                                .map_err(|e| MtprotoError::Message(e.to_string()))?;
-                            written_end = written_end.max(part_offset + bytes.len() as i64);
-                            if counted_offsets.insert(part_offset) {
-                                downloaded_bytes += bytes.len() as i64;
-                                notify_progress(&target_str, downloaded_bytes, 0);
-                            }
-                            if bytes.len() < chunk as usize {""",
-      """                            let len = bytes.len();
-                            out.write_owned(bytes)
-                                .map_err(|e| MtprotoError::Message(e.to_string()))?;
-                            written_end = written_end.max(part_offset + len as i64);
-                            if counted_offsets.insert(part_offset) {
-                                downloaded_bytes += len as i64;
-                                if ambient_range {
-                                    crate::transfer_policy::current().floods.lock()
-                                        .download_succeeded(dc_id, std::time::Instant::now());
-                                }
-                                notify_progress(&target_str, downloaded_bytes, 0);
-                            }
-                            if len < chunk as usize {""")
-
+# The selected native library has no Gradle project dependencies. Avoid configuring the
+# whole Android app or resolving its unrelated plugin markers, including Compose. Ambient
+# TV provisions the required JDK before invoking Gradle, so no toolchain resolver either.
 upstream_settings = "settings.gradle.kts"
-amend(upstream_settings,
-      '    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"',
-      '    // Ambient TV provisions the required JDK before invoking Gradle.')
-# The selected native library has no Gradle project dependencies. Avoid configuring
-# the whole Android app or resolving its unrelated plugin markers, including Compose.
-amend(upstream_settings,
-      """include(":app")
-
-include(":core:common")
-include(":core:models")
-include(":core:ui")
-include(":core:database")
-include(":core:markup")
-
-include(":feature:auth")
-include(":feature:chats")
-include(":feature:dialog")
-include(":feature:folders")
-include(":feature:profile")
-include(":feature:settings")
-
-include(":network:http")
-include(":network:bridge")
-
-include(":native:mtproto")
-include(":native:markup")""",
-      '// Ambient TV: only the native library participates in this build.\ninclude(":native:mtproto")')
-amend("build.gradle.kts",
-      """plugins {
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    alias(libs.plugins.kotlin.serialization) apply false
-    alias(libs.plugins.ksp) apply false
-    alias(libs.plugins.google.services) apply false
-}
-
-// Compose compiler stability/skipping reports for the recomposition work, off unless asked for:
-//   ./gradlew.bat :core:ui:compileDebugKotlin :feature:chats:compileDebugKotlin -PcomposeReports
-// Writes <module>/build/compose-reports/*-composables.txt and *-classes.txt.
-subprojects {
-    plugins.withId("org.jetbrains.kotlin.plugin.compose") {
-        if (providers.gradleProperty("composeReports").isPresent) {
-            extensions.configure<org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension> {
-                reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
-                metricsDestination.set(layout.buildDirectory.dir("compose-metrics"))
-            }
-        }
-    }
-}""",
-      """plugins {
-    alias(libs.plugins.android.library) apply false
-}""")
-
+source = load(upstream_settings)
+if '":native:mtproto"' not in source:
+    mismatch(upstream_settings, "no :native:mtproto project")
+source = re.sub(r"(?m)^[ \t]*id\(\"org\.gradle\.toolchains\.foojay-resolver[^\n]*\n", "", source)
+source = re.sub(r"(?m)^include\([^)]*\)\n*|^// Ambient TV: only the native library[^\n]*\n", "", source)
+changes[root / upstream_settings] = (source.rstrip("\n") + "\n\n// Ambient TV: only the native library participates "
+                                     'in this build.\ninclude(":native:mtproto")\n')
+library_plugin = "alias(libs.plugins.android.library) apply false"
+if library_plugin not in load("build.gradle.kts"):
+    mismatch("build.gradle.kts", "no Android library plugin")
+if load("build.gradle.kts").count("alias(") != 1:
+    changes[root / "build.gradle.kts"] = "plugins {\n    " + library_plugin + "\n}\n"
+else:
+    changes[root / "build.gradle.kts"] = load("build.gradle.kts")
 
 # Opt-in bounded CDN receiver. No whole-file fallback for a range. Every byte
 # is decrypted at its absolute offset and covered by the server's SHA-256 hashes.
@@ -2007,44 +1492,49 @@ fn follow_cdn_redirect_bounded(
     }
     let client = get_client(handle)?;""")
 amend(media_lane,
-      """            receive_cdn_parts(job, dest, &staged, |offset| {""",
-      """            receive_cdn_parts_dispatch(job, dest, &staged, range, |offset| {""")
-add_before(media_lane, "fn receive_cdn_parts(", """fn receive_cdn_parts_dispatch(
+      """            receive_cdn_parts(
+                job,
+                dest,
+                &staged,
+                |offsets, consume| {""",
+      """            receive_cdn_parts_dispatch(
+                job,
+                dest,
+                &staged,
+                range,
+                |offsets, consume| {""")
+append(media_lane, """fn receive_cdn_parts_dispatch(
     job: &media::CdnRedirect,
     dest: &Path,
     staged: &media::StagedDownload,
     range: bool,
-    fetch: impl FnMut(i64) -> Result<Result<Vec<u8>, Vec<u8>>, MtprotoError>,
+    fetch: impl FnMut(Vec<i64>, &mut CdnPartConsumer<'_>) -> Result<(), MtprotoError>,
     reupload: impl FnMut(Vec<u8>) -> Result<(), MtprotoError>,
 ) -> Result<(), MtprotoError> {
-    if range { receive_cdn_parts_bounded(job, dest, staged, true, fetch, reupload) }
+    if range { receive_cdn_range(job, dest, staged, fetch, reupload) }
     else { receive_cdn_parts(job, dest, staged, fetch, reupload) }
 }
-fn receive_cdn_parts_bounded(
+/// Collect one bounded playback range in memory, one verified CDN part at a time.
+fn receive_cdn_range(
     job: &media::CdnRedirect,
     dest: &Path,
     staged: &media::StagedDownload,
-    range: bool,
-    mut fetch: impl FnMut(i64) -> Result<Result<Vec<u8>, Vec<u8>>, MtprotoError>,
+    mut fetch: impl FnMut(Vec<i64>, &mut CdnPartConsumer<'_>) -> Result<(), MtprotoError>,
     mut reupload: impl FnMut(Vec<u8>) -> Result<(), MtprotoError>,
 ) -> Result<(), MtprotoError> {
-    use std::io::{Seek, SeekFrom, Write};
-    let mut memory = Vec::new();
-    let mut out = if range { None } else { Some(std::fs::File::create(staged.path())
-        .map_err(|e| MtprotoError::Message(e.to_string()))?) };
     let limit = mono_proto_media::download::ambient_range_capacity(dest) as usize;
+    let mut memory = Vec::new();
     let mut offset = job.offset;
-    loop {
-        if range && memory.len() == limit { break; }
-        if media::download_cancelled(dest) || mono_proto_runtime::request_control::check().is_err() {
-            return Err(MtprotoError::Message("cancelled".into()));
-        }
+    while memory.len() < limit {
         let mut reuploads = 0;
-        let mut part = loop {
-            if media::download_cancelled(dest) || mono_proto_runtime::request_control::check().is_err() {
-                return Err(MtprotoError::Message("cancelled".into()));
-            }
-            match fetch(offset)? {
+        let part = loop {
+            check_cdn_cancelled(dest)?;
+            let mut received = None;
+            fetch(vec![offset], &mut |at, result| {
+                if at == offset { received = Some(result); }
+                Ok(None)
+            })?;
+            match received.ok_or_else(|| MtprotoError::Message("missing CDN batch result".into()))?? {
                 Ok(bytes) => break bytes,
                 Err(token) => {
                     if reuploads >= 3 {
@@ -2055,316 +1545,28 @@ fn receive_cdn_parts_bounded(
                 }
             }
         };
-        if media::download_cancelled(dest) || mono_proto_runtime::request_control::check().is_err() {
-            return Err(MtprotoError::Message("cancelled".into()));
+        let part = verify_and_decrypt_cdn_part(job, dest, offset, part)?;
+        if memory.len().saturating_add(part.len()) > limit {
+            return Err(MtprotoError::Message("CDN range exceeds limit".into()));
         }
-        media::decrypt_cdn_part(&job.encryption_key, &job.encryption_iv, offset, &mut part)?;
-        if part.len() > media::CHUNK as usize || !media::verify_cdn_part(&job.file_hashes, offset, &part) {
-            return Err(MtprotoError::Message("CDN hash verification failed".into()));
-        }
-        if let Some(out) = out.as_mut() {
-            out.seek(SeekFrom::Start(offset as u64)).map_err(|e| MtprotoError::Message(e.to_string()))?;
-            out.write_all(&part).map_err(|e| MtprotoError::Message(e.to_string()))?;
-        } else {
-            if memory.len().saturating_add(part.len()) > limit {
-                return Err(MtprotoError::Message("CDN range exceeds limit".into()));
-            }
-            memory.extend_from_slice(&part);
-        }
-        if part.len() < media::CHUNK as usize { break; }
+        memory.extend_from_slice(&part);
+        if part.len() < CDN_CHUNK as usize { break; }
         offset = offset.checked_add(part.len() as i64)
             .ok_or_else(|| MtprotoError::Message("CDN offset overflow".into()))?;
         media::notify_progress(&dest.display().to_string(), offset, 0);
     }
-    if let Some(mut out) = out {
-        out.flush().map_err(|e| MtprotoError::Message(e.to_string()))
-    } else {
-        mono_proto_media::download::ambient_stage_range(dest, staged.path(), memory);
-        Ok(())
-    }
+    mono_proto_media::download::ambient_stage_range(dest, staged.path(), memory);
+    Ok(())
 }
-
 """, "fn receive_cdn_parts_dispatch(")
-add_before(ffi, "#[uniffi::export]\npub fn set_download_concurrency(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn set_ambient_cdn_ranges(enabled: bool) {
     proto_media::download::set_ambient_cdn_ranges(enabled);
 }
 """, "pub fn set_ambient_cdn_ranges(")
 
 
-transport_framing = "vendor/mono-rs/crates/mono-proto-transport/src/framing.rs"
-add_before(transport_framing,
-      "    /// Encode with explicit padding for deterministic and official fixtures.",
-      """    /// Consume an owned receive buffer with the same checks as Framing::decode.
-    /// A large complete packet moves its allocation; a small frame preceding
-    /// a large suffix takes the existing copying path to avoid moving the suffix.
-    pub fn decode_consuming(&mut self, input: &mut Vec<u8>) -> Result<Packet, Error> {
-        if input.len() < 4 {
-            return Err(Error::Incomplete { needed: 4, available: input.len() });
-        }
-        let length = u32::from_le_bytes(input[..4].try_into().expect("four bytes")) as usize;
-        let maximum = self.max_packet + 15;
-        checked_length(length, maximum)?;
-        let total = 4_usize.checked_add(length).ok_or(Error::InvalidLength { length, maximum })?;
-        if input.len() < total {
-            return Err(Error::Incomplete { needed: total, available: input.len() });
-        }
-        let suffix_len = input.len() - total;
-        if length >= 64 * 1024 && suffix_len <= length / 4 {
-            let suffix = input.split_off(total);
-            let mut payload = std::mem::replace(input, suffix);
-            payload.copy_within(4..total, 0);
-            payload.truncate(length);
-            Ok(Packet { payload, consumed: total })
-        } else {
-            let decoded = packet(input, 4, length, maximum)?;
-            input.drain(..total);
-            Ok(decoded)
-        }
-    }
-
-""", "pub fn decode_consuming(")
-amend_count(framing,
-      """        match framing.decode(input) {
-            Ok(packet) => {
-                let consumed = packet.consumed;
-                let payload = packet.payload;
-                input.drain(..consumed);""",
-      """        match framing.decode_consuming(input) {
-            Ok(packet) => {
-                let payload = packet.payload;""", 2)
-add_before(transport_framing, "impl Intermediate {", """#[cfg(test)]
-mod ambient_owned_framing_tests {
-    use super::*;
-    #[test]
-    fn owned_decode_retains_suffix_and_reuses_large_allocation() {
-        let mut framing = PaddedIntermediate::default();
-        let data = vec![7; 512 * 1024];
-        let mut input = framing.encode_with_padding(&data, &[1, 2]).unwrap();
-        let suffix = framing.encode_with_padding(&[3, 4, 5, 6], &[]).unwrap();
-        input.extend_from_slice(&suffix);
-        let before = input.as_ptr();
-        let packet = framing.decode_consuming(&mut input).unwrap();
-        assert_eq!(packet.payload.as_ptr(), before);
-        assert_eq!(&packet.payload[..data.len()], data.as_slice());
-        assert_eq!(&packet.payload[data.len()..], &[1, 2]);
-        assert_eq!(input, suffix);
-        assert_eq!(framing.decode_consuming(&mut input).unwrap().payload, vec![3,4,5,6]);
-        assert!(input.is_empty());
-    }
-    #[test]
-    fn incomplete_and_invalid_length_do_not_consume() {
-        let mut framing = PaddedIntermediate::new(1024);
-        for mut input in [vec![1,2], vec![8,0,0,0,1], vec![0,0,0,0], vec![0xff;4]] {
-            let original = input.clone();
-            assert!(framing.decode_consuming(&mut input).is_err());
-            assert_eq!(input, original);
-        }
-    }
-}
-""", "mod ambient_owned_framing_tests")
-
-
-# A successfully completed RPC has reached a verified frame boundary. Remove
-# that socket (not the whole shared request binding) before returning its lane
-# to the pool. A late cancellation must not shut down a healthy parked socket.
-socket_tcp = "vendor/mono-rs/crates/mono-proto-socket/src/tcp.rs"
-add_before(socket_tcp, "    pub fn detach_sockets(&self) {", """    pub fn detach_socket(&self, stream: &Arc<TcpStream>) -> Result<(), TransportError> {
-        let mut state = self.state.lock();
-        if state.closed || state.closing { return Err(closed_error()); }
-        let weak = Arc::downgrade(stream);
-        state.streams.retain(|entry| !entry.ptr_eq(&weak));
-        Ok(())
-    }
-""", "pub fn detach_socket(&self,")
-request_control = "vendor/mono-rs/crates/mono-proto-runtime/src/request_control.rs"
-add_before(request_control, "pub fn detach_sockets() {", """pub fn detach_socket(stream: &Arc<TcpStream>) -> Result<(), Error> {
-    CURRENT.with(|cell| match &cell.borrow().1 {
-        Some(control) => control.detach_socket(stream),
-        None => Ok(()),
-    }).map_err(|_| Error::Connection("request cancelled".into()))
-}
-""", "pub fn detach_socket(stream:")
-amend(tcp, """impl ObfuscatedTcp {
-    pub fn set_io_timeout(&mut self, secs: u64) {""",
-      """impl ObfuscatedTcp {
-    pub fn detach_completed_request(&self) -> Result<(), TransportError> {
-        crate::request_control::detach_socket(&self.stream)
-    }
-    pub fn set_io_timeout(&mut self, secs: u64) {""")
-supervisor = "vendor/mono-rs/crates/mono-proto-runtime/src/rpc/supervisor.rs"
-amend(supervisor,
-      """        if let Some(transport) = self.transport.take() {
-            put_live(transport);
-        }""",
-      """        if let Some(transport) = self.transport.take() {
-            if transport.conn.detach_completed_request().is_ok() {
-                put_live(transport);
-            } else {
-                // Cancellation won the race; never park its closed socket.
-                self.state = ConnectionState::Disconnected;
-            }
-        }""")
-
-
-amend(api_invoke,
-      """    let span = crate::perf::span("rpc:pipeline");
-    let raw = rpc::invoke_batch_raw_with_retry_streaming(""",
-      """    let span = crate::perf::span("rpc:pipeline");
-    let decoded = std::cell::RefCell::new(Vec::<Option<Result<Res, MtprotoError>>>::new());
-    let raw = rpc::invoke_batch_raw_with_retry_streaming(""")
-amend(api_invoke,
-      """        |reused| {
-            let mut bodies = Vec::with_capacity(requests.len());""",
-      """        |reused| {
-            // An RPC retry may reuse response indices. Only the successful
-            // attempt's decoded vector may be returned to the caller.
-            decoded.borrow_mut().clear();
-            let mut bodies = Vec::with_capacity(requests.len());""")
-amend(api_invoke,
-      """            let refill = on_chunk(index, res)?;
-            rpc::encode_boxed_bytes(&wrap_without_updates(refill)).ok()
-        },
-    );
-    drop(span);
-    Ok(raw?
-        .into_iter()
-        .map(|entry| entry.and_then(|body| decode_response::<Res>(&body)))
-        .collect())""",
-      """            let refill = if let Some(callback) = borrowed.as_deref_mut() {
-                let refill = callback(index, &res);
-                let mut values = decoded.borrow_mut();
-                if values.len() <= index { values.resize_with(index + 1, || None); }
-                values[index] = Some(res);
-                refill
-            } else {
-                on_chunk.as_deref_mut()?(index, res)
-            }?;
-            rpc::encode_boxed_bytes(&wrap_without_updates(refill)).ok()
-        },
-    );
-    drop(span);
-    let raw = raw?;
-    if discard_results { return Ok(Vec::new()); }
-    let mut decoded = decoded.into_inner();
-    Ok(raw.into_iter().enumerate().map(|(index, entry)| {
-        decoded.get_mut(index).and_then(Option::take)
-            .unwrap_or_else(|| entry.and_then(|body| decode_response::<Res>(&body)))
-    }).collect())""")
-# Preserve the old owned callback API for pinned upstream tests and external
-# callers; the production download sink only needs to borrow each response.
-amend(range_output,
-      """    refill_limit: Option<usize>,
-    mut fetch_batch: impl FnMut(
-        bool,
-        Vec<UploadGetFileRequest>,
-        &mut dyn FnMut(usize, Result<UploadFile, MtprotoError>) -> Option<UploadGetFileRequest>,
-    ) -> Result<Vec<Result<UploadFile, MtprotoError>>, MtprotoError>,
-) -> Result<String, MtprotoError> {
-    let _chunk_guard = preserve_download_window();
-    let chunk = resolve_chunk(offset);
-    if offset.is_some_and(|value| value < 0 || value % i64::from(chunk) != 0) {""",
-      """    refill_limit: Option<usize>,
-    mut fetch_batch: impl FnMut(
-        bool,
-        Vec<UploadGetFileRequest>,
-        &mut dyn FnMut(usize, Result<UploadFile, MtprotoError>) -> Option<UploadGetFileRequest>,
-    ) -> Result<Vec<Result<UploadFile, MtprotoError>>, MtprotoError>,
-) -> Result<String, MtprotoError> {
-    download_media_range_batched_streaming_borrowed(
-        dc_id, media, dest_path, cancellation_path, offset, parts_in_flight, refill_limit,
-        |first, requests, callback| fetch_batch(first, requests, &mut |index, value| callback(index, &value)),
-    )
-}
-
-pub fn download_media_range_batched_streaming_borrowed(
-    dc_id: i32,
-    media: &MediaRef,
-    dest_path: &Path,
-    cancellation_path: &Path,
-    offset: Option<i64>,
-    parts_in_flight: usize,
-    refill_limit: Option<usize>,
-    mut fetch_batch: impl FnMut(
-        bool, Vec<UploadGetFileRequest>,
-        &mut dyn FnMut(usize, &Result<UploadFile, MtprotoError>) -> Option<UploadGetFileRequest>,
-    ) -> Result<Vec<Result<UploadFile, MtprotoError>>, MtprotoError>,
-) -> Result<String, MtprotoError> {
-    let _chunk_guard = preserve_download_window();
-    let chunk = resolve_chunk(offset);
-    if offset.is_some_and(|value| value < 0 || value % i64::from(chunk) != 0) {""")
-amend(range_output,
-      """                                        res: Result<UploadFile, MtprotoError>|
-                     -> Option<UploadGetFileRequest> {""",
-      """                                        res: &Result<UploadFile, MtprotoError>|
-                     -> Option<UploadGetFileRequest> {""")
-# The media crate re-exports its download API; use the explicit module for the
-# new borrowed entry point, so no change to the crate's public re-export list.
-amend(media_lane,
-      """    let result = invoke_parallel_media_batches(
-        [""",
-      """    let result = invoke_parallel_media_batches_borrowed(
-        [""")
-amend(media_lane,
-      """    on_chunk: &mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError> {
-    use std::sync::mpsc::{Sender, sync_channel};""",
-      """    on_chunk: &mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError> {
-    invoke_parallel_media_batches_borrowed(batches, invoke_a, invoke_b, &mut |index, result| {
-        on_chunk(index, result.clone())
-    })
-}
-
-pub fn invoke_parallel_media_batches_borrowed<Req: Send, Res: Send>(
-    batches: [Vec<(usize, Req)>; 2],
-    invoke_a: impl FnOnce(Vec<Req>, &mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>)
-        -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError> + Send,
-    invoke_b: impl FnOnce(Vec<Req>, &mut dyn FnMut(usize, Result<Res, MtprotoError>) -> Option<Req>)
-        -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError> + Send,
-    on_chunk: &mut dyn FnMut(usize, &Result<Res, MtprotoError>) -> Option<Req>,
-) -> Result<Vec<Result<Res, MtprotoError>>, MtprotoError> {
-    use std::sync::mpsc::{Sender, sync_channel};""")
-amend(media_lane,
-      "            let refill = on_chunk(index, result.clone())",
-      "            let refill = on_chunk(index, &result)")
-amend(media_lane,
-      """        mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming::<
-            _,
-            mono_proto::latest::api::UploadFile,""",
-      """        mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming_consumed::<
-            _,
-            mono_proto::latest::api::UploadFile,""")
-amend(media_lane,
-      """    on_chunk: &mut dyn FnMut(
-        usize,
-        Result<mono_proto::latest::api::UploadFile, MtprotoError>,
-    ) -> Option<mono_proto::latest::api::UploadGetFileRequest>,
-) -> Result<Vec<Result<mono_proto::latest::api::UploadFile, MtprotoError>>, MtprotoError> {
-    let Some(first) = requests.first()""",
-      """    on_chunk: &mut dyn FnMut(
-        usize,
-        &Result<mono_proto::latest::api::UploadFile, MtprotoError>,
-    ) -> Option<mono_proto::latest::api::UploadGetFileRequest>,
-) -> Result<Vec<Result<mono_proto::latest::api::UploadFile, MtprotoError>>, MtprotoError> {
-    let Some(first) = requests.first()""")
-amend(media_lane,
-      """            mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming(
-                snap_a, api_id, requests, on_chunk,""",
-      """            mono_proto_runtime::api_invoke::invoke_api_batch_without_updates_streaming_borrowed(
-                snap_a, api_id, requests, on_chunk,""")
-amend(media_lane,
-      "        media::download_media_range_batched_streaming_capped(",
-      "        mono_proto_media::download::download_media_range_batched_streaming_borrowed(")
-amend(media_lane,
-      """let mut stream_chunk = |index, result: Result<mono_proto::latest::api::UploadFile, MtprotoError>|""",
-      """let mut stream_chunk = |index, result: &Result<mono_proto::latest::api::UploadFile, MtprotoError>|""")
-amend(client_download,
-      "        let downloaded = media::download_media_range_batched_streaming_capped(",
-      "        let downloaded = mono_proto_media::download::download_media_range_batched_streaming_borrowed(")
-
-
-add_before(ffi, "#[uniffi::export]\npub fn download_message_thumb(", """// Present only in instrumented Android builds. Keep the profile inside
+append(ffi, """// Present only in instrumented Android builds. Keep the profile inside
 // the application-private files directory; the app supplies a stable path.
 #[cfg(all(target_os = "android", ambient_pgo_generate))]
 #[allow(unsafe_code)]
@@ -2395,7 +1597,7 @@ pub extern "system" fn flushPgoProfile<'caller>(
 """, "pub extern \"system\" fn flushPgoProfile")
 
 
-add_before(ffi, "#[uniffi::export]\npub fn set_download_concurrency(", """#[uniffi::export]
+append(ffi, """#[uniffi::export]
 pub fn ambient_cpu_features() -> String {
     #[cfg(target_arch = "aarch64")]
     { return format!("aarch64 neon={} aes={} sha2={}",
@@ -2412,7 +1614,7 @@ pub fn ambient_cpu_features() -> String {
     std::env::consts::ARCH.to_owned()
 }
 """, "pub fn ambient_cpu_features(")
-add_before(media_lane, "fn receive_cdn_parts(", """#[cfg(test)]
+append(media_lane, """#[cfg(test)]
 mod ambient_bounded_cdn_tests {
     use super::*;
     use mono_proto::latest::api::FileHashConstructor;
@@ -2420,7 +1622,7 @@ mod ambient_bounded_cdn_tests {
     #[test]
     fn bounded_cdn_nonzero_offset_never_returns_unverified_bytes() {
         let start = 512 * 1024_i64;
-        let part_size = media::CHUNK as usize;
+        let part_size = CDN_CHUNK as usize;
         let total = 512 * 1024;
         let plain = vec![37_u8; total];
         let job = media::CdnRedirect {
@@ -2440,14 +1642,15 @@ mod ambient_bounded_cdn_tests {
             let mut offsets = Vec::new();
             let result = mono_proto_media::download::ambient_capture_range(&dest, || {
                 let staged = media::StagedDownload::new(&dest)?;
-                receive_cdn_parts_bounded(&job, &dest, &staged, true, |offset| {
+                receive_cdn_range(&job, &dest, &staged, |requested, consume| {
+                    let offset = requested[0];
                     let at = usize::try_from(offset - start).unwrap();
                     assert!(at < total);
                     offsets.push(offset);
                     let mut encrypted = plain[at..(at + part_size).min(total)].to_vec();
                     media::decrypt_cdn_part(&job.encryption_key, &job.encryption_iv, offset, &mut encrypted)?;
                     if corrupt { encrypted[0] ^= 1; }
-                    Ok(Ok(encrypted))
+                    consume(offset, Ok(Ok(encrypted))).map(|_| ())
                 }, |_| panic!("unexpected reupload"))?;
                 assert!(!staged.path().exists());
                 staged.publish(&dest)
@@ -2465,37 +1668,6 @@ mod ambient_bounded_cdn_tests {
 }
 
 """, "mod ambient_bounded_cdn_tests")
-add_before(socket_tcp, "fn closed_error() -> TransportError {", """#[cfg(test)]
-mod ambient_detach_tests {
-    use super::*;
-    use std::io::{Read, Write};
-    #[test]
-    fn completed_socket_survives_late_request_cancel() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let first = Arc::new(TcpStream::connect(addr).unwrap());
-        let (mut peer_a, _) = listener.accept().unwrap();
-        let second = Arc::new(TcpStream::connect(addr).unwrap());
-        let (mut peer_b, _) = listener.accept().unwrap();
-        peer_a.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        peer_b.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let control = ConnectionControl::default();
-        control.register(&first).unwrap();
-        control.register(&second).unwrap();
-        control.detach_socket(&first).unwrap();
-        control.close();
-        (&*first).write_all(b"a").unwrap();
-        let mut value = [0_u8; 1];
-        peer_a.read_exact(&mut value).unwrap();
-        assert_eq!(value, *b"a");
-        assert_eq!(peer_b.read(&mut value).unwrap(), 0);
-        assert!(control.detach_socket(&second).is_err());
-    }
-}
-
-""", "mod ambient_detach_tests")
-
-
 # Prevent the raw and typed batch result vectors from retaining an entire
 # multi-gigabyte file. Keep the sliding window full for bounded refills, then
 # continue on the same live lane/session with the next missing offset.
@@ -2638,26 +1810,29 @@ def kotlin_members(source: str, prefix: str) -> dict:
 
 
 def trim_uniffi_exports() -> None:
-    path = root / ffi
-    source = changes.get(path, path.read_text(encoding="utf-8"))
-    attributes = source.count("#[uniffi::export]")
+    # Upstream spreads its exports over several files.
+    sources = {path: changes.get(path, path.read_text(encoding="utf-8"))
+               for path in sorted((root / ffi).parent.glob("*.rs")) if path.stem not in UNUSED_RUST_MODULES}
+    sources = {path: text for path, text in sources.items()
+               if "#[uniffi::export]" in text or UNEXPORTED_MARKER in text or path == root / ffi}
+    attributes = sum(text.count("#[uniffi::export]") for text in sources.values())
     exported = re.compile(r"#\[uniffi::export\]\n((?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn ([a-z0-9_]+)\()")
-    found = exported.findall(source)
+    found = [item for text in sources.values() for item in exported.findall(text)]
     if len(found) != attributes:
-        raise SystemExit("Unexpected pinned UniFFI export form in " + ffi)
+        raise SystemExit("Unexpected pinned UniFFI export form in native/mtproto-rs/src")
     names = {name for _, name in found}
     missing = sorted(AMBIENT_UNIFFI_EXPORTS - names)
     if missing:
         raise SystemExit(f"Pinned Monogram no longer exports {missing} needed by Ambient TV")
     removed = sorted(names - AMBIENT_UNIFFI_EXPORTS)
-    source = exported.sub(lambda m: m.group(0) if m.group(2) in AMBIENT_UNIFFI_EXPORTS
-                          else "// " + UNEXPORTED_MARKER + ".\n" + m.group(1), source)
-    changes[path] = source
+    for path, text in sources.items():
+        changes[path] = exported.sub(lambda m: m.group(0) if m.group(2) in AMBIENT_UNIFFI_EXPORTS
+                                     else "// " + UNEXPORTED_MARKER + ".\n" + m.group(1), text)
 
     # Every unexported function, including those unexported by an earlier run.
     unexported = set(removed) | set(re.findall(
         r"// " + re.escape(UNEXPORTED_MARKER) + r"\.\n(?:#\[allow\([a-z_:, ]+\)\]\n)*pub (?:async )?fn ([a-z0-9_]+)\(",
-        source))
+        "\n".join(changes[path] for path in sources)))
     gone = {kotlin_camel(name) for name in unexported}
     kotlin = root / uniffi_facade
     facade = changes.get(kotlin, kotlin.read_text(encoding="utf-8"))
@@ -2717,24 +1892,11 @@ def trim_uniffi_exports() -> None:
     print(f"Unexported {len(unexported)} unused UniFFI functions; {len(stubbed)} facade methods now throw")
 
 
+stop_on_mismatch()
 trim_uniffi_exports()
 
 uniffi_dto = "native/mtproto-rs/src/dto.rs"
 uniffi_stub = "native/mtproto/src/main/java/org/monogram/mtproto/MtprotoNativeStub.kt"
-
-
-def rust_block_end(source: str, start: int) -> int:
-    """End index after the brace block that opens at or after start (no strings in DTO bodies)."""
-    first = source.index("{", start)
-    depth = 0
-    for i in range(first, len(source)):
-        if source[i] == "{":
-            depth += 1
-        elif source[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-    raise SystemExit("Unbalanced Rust declaration in pinned Monogram")
 
 
 def drop_kotlin_members(source: str, prefix: str, names: set) -> tuple:

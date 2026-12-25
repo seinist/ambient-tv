@@ -96,7 +96,7 @@ Monogram participates in both commands as well. To update only that pin:
 ./build.sh monogram            # build the pinned native AAR, no APK
 ```
 
-`monogram-check` and `monogram-update` are aliases for the Monogram-only commands. After the pin moves, confirm `scripts/patch_monogram_leave.py` still applies and review the UniFFI ABI, auth, streaming and GPL license before distributing. An ordinary APK build does not fetch a newer Monogram release.
+`monogram-check` and `monogram-update` are aliases for the Monogram-only commands. The pin only moves when `scripts/patch_monogram_leave.py` applies to the new release and the patched crate compiles; otherwise the working release stays pinned and the reasons are listed. After it moved, review the UniFFI ABI, auth, streaming and GPL license before distributing. An ordinary APK build does not fetch a newer Monogram release.
 
 `lib-check` / `lib-update` are also accepted aliases. SVP updates require Python 3.11+ and stable Rust via rustup. Updating resolves Cargo dependencies but does not compile a native runtime. It stages all three Rust dependency pins, `Cargo.lock`, the matching Vulkan shader, upstream provenance, and notices together. Download/resolution failures leave the current sources and pins intact; upstream license changes require manual review. Ordinary builds never fetch a newer release automatically.
 

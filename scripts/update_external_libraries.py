@@ -516,6 +516,15 @@ def main() -> int:
         # Moving this pin without porting those changes builds fine but breaks at runtime.
         if "SPOTIFY_RUSTY_REF" in safe_latest:
             safe_latest["SPOTIFY_RUSTY_REF"] = current.get("SPOTIFY_RUSTY_REF", safe_latest["SPOTIFY_RUSTY_REF"])
+        # Our Monogram patch edits upstream sources: move its pins only when it still applies.
+        if monogram_changed:
+            print("\nChecking scripts/patch_monogram_leave.py against Monogram "
+                  f"{latest['MONOGRAM_VERSION']}...", flush=True)
+            if not monogram.patch_applies(latest):
+                monogram_changed = False
+                for key in monogram.PIN_KEYS:
+                    safe_latest[key] = current[key]
+                print(monogram.kept_notice(current["MONOGRAM_VERSION"], latest["MONOGRAM_VERSION"]))
         old_libretrodroid = current.get("LIBRETRODROID_COMMIT", "")
         old_libretrodroid_pins = {key: current.get(key, "") for key in LIBRETRODROID_KEYS}
         old_moonlight = {key: current.get(key, "") for key in ("MOONLIGHT_ANDROID_TAG", "MOONLIGHT_ANDROID_REF")}
@@ -585,8 +594,8 @@ def main() -> int:
         if include_rest:
             print("SmartTube is refreshed automatically when its compatible release/submodule pins change.")
         if monogram_changed:
-            print("Monogram pin updated. Confirm scripts/patch_monogram_leave.py still applies, "
-                  "rebuild with ./build.sh monogram, and review the UniFFI ABI, auth, streaming and GPL license.")
+            print("Monogram pin updated; our source patch applies. "
+                  "Rebuild with ./build.sh monogram, and review the UniFFI ABI, auth, streaming and GPL license.")
     elif changed or manual_rusty_update:
         print("\nUpdates are available. Apply with: ./build.sh libs-update" + (f" {args.only}" if args.only else ""))
         if manual_rusty_update:

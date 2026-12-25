@@ -1,5 +1,6 @@
 """Regressions for the opt-in, minimal Monogram MTProto build."""
 import importlib.util
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
 SCRIPT = ROOT / "scripts" / "merge_monogram_aars.py"
 SPEC = importlib.util.spec_from_file_location("monogram_aar", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
@@ -121,7 +123,7 @@ class MinimalMonogramTests(unittest.TestCase):
         self.assertIn('patch=$patch_digest', shell)
         self.assertIn('patch_monogram_leave.py', gradle)
         self.assertIn('ChannelsLeaveChannelRequest', patch)
-        self.assertIn('nativeLeaveChat', patch)
+        self.assertIn('uniffi.monogram_mtproto.leaveChat(', patch)
         self.assertIn('mono_proto_client::dispatch::leave_chat', patch)
 
     def test_every_patched_upstream_file_gets_a_dated_gpl_modification_notice(self):
@@ -221,13 +223,13 @@ class MinimalMonogramTests(unittest.TestCase):
         # renderer, the separate native QR stack or audio-waveform helpers.
         self.assertIn("vendor/mono-rs", shell)
         self.assertNotIn("vendor/tlottie vendor/mono-rs", shell)
-        self.assertIn("'rxing = { version = ", patch)
-        self.assertIn("'flate2 = \"1\"\\ntlottie = {", patch)
-        self.assertIn("pub fn create_lottie(", patch)
-        self.assertIn("pub fn decode_vpx_alpha_packet(", patch)
+        # Found by name, so an upstream version bump or reordering does not break the build.
+        self.assertIn('UNUSED_CRATES = ("flate2", "openh264", "rxing", "tlottie")', patch)
+        self.assertIn('UNUSED_RUST_MODULES = ("lottie", "picker_video", "qr", "vpx", "waveform")', patch)
+        self.assertIn("PickerH264.kt", patch)
         self.assertIn("LottieNative.kt", patch)
         self.assertIn("VpxNative.kt", patch)
-        self.assertIn("source.count(start) != 1", patch)
+        self.assertIn("has an unknown form", patch)
 
     def test_full_release_includes_monogram_by_default(self):
         shell = (ROOT / "build.sh").read_text()
