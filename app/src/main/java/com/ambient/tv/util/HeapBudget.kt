@@ -30,9 +30,12 @@ object HeapBudget {
 
     /**
      * Saved display snapshots read back in one restore at start (UTF-8 bytes on disk). Decoded
-     * they take several times that; 8 MB on a 192 MB heap, 48 MB from 1.1 GB on.
+     * they take several times that, in addition to raw UTF-16 strings and SQLite parts.
+     * Reserve playback headroom: 4 MiB on a 192 MiB heap, 48 MiB on large devices.
      */
-    fun restoredSnapshotBytes(maxHeap: Long = maxHeapBytes): Long = (maxHeap / 24).coerceIn(4 * MIB, 48 * MIB)
+    fun restoredSnapshotBytes(maxHeap: Long = maxHeapBytes): Long =
+        if (small(maxHeap)) (maxHeap / 48).coerceIn(MIB, 4 * MIB)
+        else (maxHeap / 24).coerceIn(4 * MIB, 48 * MIB)
 
     /** One original image read for decoding (photo viewer, Files thumbnails). */
     fun imageReadLimit(maxHeap: Long = maxHeapBytes): Int = (maxHeap / 6).coerceIn(16 * MIB, 40 * MIB).toInt()
