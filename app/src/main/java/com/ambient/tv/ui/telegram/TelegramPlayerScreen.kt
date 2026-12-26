@@ -730,6 +730,11 @@ private fun TelegramPlaybackContent(
                             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                                 // The outgoing listener can still receive an error during a renderer hand-off.
                                 if ((BackgroundPlaybackSession.activeHandle() as? com.ambient.tv.ui.player.Media3PlaybackHandle)?.player !== player) return
+                                if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) {
+                                    BackgroundPlaybackSession.stop(keepSleepTimer = true)
+                                    onFailure(context.getString(com.ambient.tv.R.string.player_out_of_memory))
+                                    return
+                                }
                                 // Give a failed picture effect the same recovery as the other Media3 hosts.
                                 if (com.ambient.tv.ui.player.Media3ImageProcessing.recoverFromEffectFailure(player, error)) return
                                 com.ambient.tv.diagnostics.DiagnosticLog.error("monogram", "playback failed", error)

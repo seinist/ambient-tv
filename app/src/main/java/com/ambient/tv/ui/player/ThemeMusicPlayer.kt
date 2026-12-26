@@ -85,7 +85,7 @@ class ThemeMusicPlayer @Inject constructor(
         release()
         this.owner = owner
         songId = music.id
-        val created = ExoPlayer.Builder(context).build().apply {
+        val created = ExoPlayer.Builder(context).setLoadControl(auxiliaryMedia3LoadControl(audioOnly = true)).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_GAME)

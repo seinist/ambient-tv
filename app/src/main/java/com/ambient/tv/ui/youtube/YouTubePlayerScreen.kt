@@ -941,6 +941,11 @@ private fun YouTubeMedia3Playback(
                     // The outgoing listener survives until Compose disposes the screen. A
                     // surface/decoder teardown failure must not redirect the replacement engine.
                     if ((BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player !== player) return
+                    if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(e)) {
+                        error = context.getString(R.string.player_out_of_memory)
+                        BackgroundPlaybackSession.stop(keepSleepTimer = true)
+                        return
+                    }
                     // A failing image effect chain continues without effects instead of an error.
                     if (com.ambient.tv.ui.player.Media3ImageProcessing.recoverFromEffectFailure(player, e)) return
                     // The desired profile picked a representation the decoder rejects: continue
