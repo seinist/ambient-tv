@@ -108,6 +108,38 @@ class YouTubeFormatResolutionTest {
             switchClient = { error("Already ready") }, score = { it.quality }))
     }
 
+    @Test fun `rejected CDN source tries another client before accepting a complete format`() {
+        var client = 0
+        val used = mutableListOf<Int>()
+        val result = resolveYouTubeFormatInfo(load = { used += client; Info(4) },
+            switchClient = { client++; true }, score = { it.quality }, tryAlternateFirst = true)
+        assertEquals(Info(4), result)
+        assertEquals(listOf(1), used)
+    }
+
+    @Test fun `rejected CDN recovery still refreshes when switching is unavailable`() {
+        for (throws in listOf(false, true)) {
+            var attempts = 0
+            assertEquals(Info(4), resolveYouTubeFormatInfo(
+                load = { attempts++; Info(4) }, switchClient = {
+                    if (throws) throw IOException("switch unavailable") else false
+                }, score = { it.quality }, tryAlternateFirst = true))
+            assertEquals(1, attempts)
+        }
+    }
+
+    @Test fun `rejected CDN recovery never loads after cancellation`() {
+        var loaded = false
+        var cancelled = false
+        try {
+            resolveYouTubeFormatInfo(load = { loaded = true; Info(4) },
+                switchClient = { throw CancellationException("closed") },
+                score = { it.quality }, tryAlternateFirst = true)
+        } catch (_: CancellationException) { cancelled = true }
+        assertTrue(cancelled)
+        assertFalse(loaded)
+    }
+
     @Test fun `progressive attempts one DASH upgrade and keeps the best response`() {
         var calls = 0
         var switches = 0

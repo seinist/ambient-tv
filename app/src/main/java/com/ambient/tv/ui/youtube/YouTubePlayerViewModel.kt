@@ -132,7 +132,7 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
         }
         trailerLifetime?.replacing(requireNotNull(transitionToken))
         savedResumeRequest.skip()
-        load(refresh = true)
+        load(refresh = true, retryRejectedSource = true)
         return true
     }
 
@@ -182,7 +182,7 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
         }
     }
 
-    private fun load(refresh: Boolean = false) {
+    private fun load(refresh: Boolean = false, retryRejectedSource: Boolean = false) {
         if (refresh) liveRefreshGeneration++
         val refreshGeneration = liveRefreshGeneration
         val videoId = videoId
@@ -224,7 +224,7 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
                             "stage_ms=${(System.nanoTime() - queuedAt) / 1_000_000}")
                         val reusable = cached?.takeIf { engine.isPlaybackAccountCurrent(it.accountStateVersion) }
                         reusedSession = reusable != null
-                        suspendResult { reusable ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh) }
+                        suspendResult { reusable ?: engine.playback(videoId, isTrailer, launchStarted, forceRefresh = fresh, retryRejectedSource = retryRejectedSource) }
                     }
                     ready = result.getOrNull()
                     if (ready != null) break

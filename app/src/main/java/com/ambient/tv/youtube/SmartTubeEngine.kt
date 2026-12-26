@@ -886,15 +886,16 @@ class SmartTubeEngine @Inject constructor(
 
     suspend fun playback(
         videoId: String, isTrailer: Boolean = false, started: Long = System.nanoTime(), forceRefresh: Boolean = false,
+        retryRejectedSource: Boolean = false,
     ): YouTubePlayback {
         // Direct launches (including linked-device commands) may never visit a browse screen.
         requestLocalPlaybackWarmup()
         val accountVersion = captureAccountState()
-        if (forceRefresh) playbackMetadata.invalidate(videoId)
+        if (forceRefresh || retryRejectedSource) playbackMetadata.invalidate(videoId)
         val cached = playbackMetadata.get(videoId)
         return prepareYouTubePlayback(cached,
             loadMetadata = { com.ambient.tv.util.suspendResult { metadata(videoId) }.getOrNull() },
-            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh, accountVersion) },
+            loadStream = { resolvePlaybackStream(videoId, isTrailer, started, forceRefresh || retryRejectedSource, accountVersion, retryRejectedSource) },
         ).also {
             checkAccountState(accountVersion)
             com.ambient.tv.ui.player.logPlaybackStartup("youtube", "prepared", started, "cached_metadata=${cached != null}")
@@ -903,6 +904,7 @@ class SmartTubeEngine @Inject constructor(
 
     private suspend fun resolvePlaybackStream(
         videoId: String, isTrailer: Boolean, started: Long, forceRefresh: Boolean, accountVersion: Long,
+        retryRejectedSource: Boolean,
     ): YouTubePlayback = withContext(Dispatchers.IO) {
         // Format lookup and manifest construction are independent of local SQL priming.
         val serviceStarted = System.nanoTime()
@@ -910,7 +912,8 @@ class SmartTubeEngine @Inject constructor(
         com.ambient.tv.ui.player.logPlaybackStartup("youtube", "service_ready", started,
             "stage_ms=${(System.nanoTime() - serviceStarted) / 1_000_000}")
         checkAccountState(accountVersion)
-        val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh, expectedAccountVersion = accountVersion)
+        val candidate = loadPlayableFormatInfo(media, videoId, isTrailer, started, forceRefresh = forceRefresh, expectedAccountVersion = accountVersion,
+            tryAlternateFirst = retryRejectedSource)
         checkAccountState(accountVersion)
         val info = candidate.info
         if (info.callBool("isLiveOffline") == true) {
@@ -1044,6 +1047,7 @@ class SmartTubeEngine @Inject constructor(
     private suspend fun loadPlayableFormatInfo(
         media: Any, videoId: String, isTrailer: Boolean = false, launchStarted: Long = 0L,
         expiredUrl: String? = null, forceRefresh: Boolean = false, expectedAccountVersion: Long? = null,
+        tryAlternateFirst: Boolean = false,
     ): PlaybackFormatCandidate {
         val queuedAt = System.nanoTime()
         val accountVersion = expectedAccountVersion ?: captureAccountState()
@@ -1084,6 +1088,7 @@ class SmartTubeEngine @Inject constructor(
                     com.ambient.tv.ui.player.logPlaybackStartup("youtube", "format_response", trace,
                         "attempt=$attempt score=$score stage_ms=${(System.nanoTime() - started) / 1_000_000}")
                 },
+                tryAlternateFirst = tryAlternateFirst,
             )
         }
     }

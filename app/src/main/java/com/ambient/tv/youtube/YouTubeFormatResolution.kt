@@ -64,6 +64,7 @@ internal fun <T : Any> resolveYouTubeFormatInfo(
     checkActive: () -> Unit = {},
     isTerminal: (T) -> Boolean = { false },
     onAttempt: (attempt: Int, score: Int, startedNs: Long) -> Unit = { _, _, _ -> },
+    tryAlternateFirst: Boolean = false,
 ): T {
     var best: T? = null
     var bestScore = -1
@@ -75,6 +76,14 @@ internal fun <T : Any> resolveYouTubeFormatInfo(
         val started = System.nanoTime()
         try {
             if (attempt > 0 && !switchClient()) break
+            // A structurally complete response can still contain rejected CDN URLs.
+            // In that case prefer another configured client before accepting score 4.
+            // If switching is unavailable, the ordinary refreshed response is still useful.
+            if (attempt == 0 && tryAlternateFirst) {
+                try { switchClient() } catch (error: CancellationException) { throw error }
+                catch (_: Exception) { /* Fall back to the freshly invalidated current client. */ }
+                checkActive()
+            }
             val candidate = load(attempt == 0)
             checkActive()
             if (isTerminal(candidate)) return best?.takeIf { bestScore > 0 } ?: candidate
