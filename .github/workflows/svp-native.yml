@@ -34,6 +34,7 @@ on:
       - 'scripts/prepare_svp_sources.sh'
       - 'scripts/restore_svp_mpv_sources.sh'
       - 'scripts/tests/test_mpv_stage_restore.py'
+      - 'scripts/tests/test_mpv_decoder_option_scope.py'
       - 'scripts/tests/test_mpv_diagnostic_capture.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
@@ -96,6 +97,7 @@ on:
       - 'scripts/prepare_svp_sources.sh'
       - 'scripts/restore_svp_mpv_sources.sh'
       - 'scripts/tests/test_mpv_stage_restore.py'
+      - 'scripts/tests/test_mpv_decoder_option_scope.py'
       - 'scripts/tests/test_mpv_diagnostic_capture.py'
       - 'scripts/build_svp_android.sh'
       - 'scripts/build_mpv_android.sh'
@@ -190,6 +192,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_placebo_*.py'
           python3 -m unittest discover -s scripts/tests -p test_mpv_android_geometry.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_stage_restore.py
+          python3 -m unittest discover -s scripts/tests -p test_mpv_decoder_option_scope.py
           python3 -m unittest discover -s scripts/tests -p test_mpv_diagnostic_capture.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
       - name: Test independent Dolby reference inventory
@@ -244,10 +247,22 @@ jobs:
           [[ "$mpv_pin" =~ ^[0-9a-f]{40}$ && "$vlc_pin" =~ ^[0-9a-f]{40}$ ]]
           fetch_source() {
             local player="$1" repo="$2" pin="$3" path
+            local fallback="$tmp/$player-pinned-source"
             shift 3
             for path in "$@"; do
               mkdir -p "$tmp/$player/$(dirname "$path")"
-              curl -fsSL --retry 3 "https://raw.githubusercontent.com/$repo/$pin/$path" -o "$tmp/$player/$path"
+              if [[ ! -d "$fallback/.git" ]] && curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 \
+                "https://raw.githubusercontent.com/$repo/$pin/$path" -o "$tmp/$player/$path"; then
+                continue
+              fi
+              # A raw CDN outage must not skip the native validation. Fetch the
+              # same immutable commit via Git once, then use its exact blobs.
+              if [[ ! -d "$fallback/.git" ]]; then
+                git init -q "$fallback"
+                git -C "$fallback" fetch --no-tags --depth=1 --filter=blob:none "https://github.com/$repo.git" "$pin"
+                [[ "$(git -C "$fallback" rev-parse FETCH_HEAD)" == "$pin" ]]
+              fi
+              git -C "$fallback" show "FETCH_HEAD:$path" > "$tmp/$player/$path"
             done
           }
           fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h demux/demux_lavf.c \
