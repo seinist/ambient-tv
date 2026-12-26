@@ -51,8 +51,13 @@ class TvheadendAuthenticator(
             return response.request.newBuilder().header("Authorization", header).build()
         }
         if (challenges.any { it.trimStart().startsWith("Basic", ignoreCase = true) }) {
+            val header = Credentials.basic(username, password)
+            if (response.request.header("Authorization") == header) {
+                if (basicAcceptedScope == scope) basicAcceptedScope = null
+                return null
+            }
             basicAcceptedScope = scope
-            return response.request.newBuilder().header("Authorization", Credentials.basic(username, password)).build()
+            return response.request.newBuilder().header("Authorization", header).build()
         }
         // A 401 without any challenge (seen every 2 min on api/serverinfo for an admin account):
         // answer it once with this account's last Digest challenge instead of giving up.
@@ -74,7 +79,7 @@ class TvheadendAuthenticator(
         username: String,
         password: String,
     ): String? {
-        val params = parseChallenge(challenge.removePrefix("Digest").trim())
+        val params = parseChallenge(challenge.trimStart().drop(6).trim())
         val realm = params["realm"] ?: return null
         val nonce = params["nonce"] ?: return null
         val opaque = params["opaque"]

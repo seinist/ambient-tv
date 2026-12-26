@@ -8,13 +8,22 @@ package com.ambient.tv.tvheadend.data
  */
 internal class TvheadendLoginRejection {
     private var first401AtMs: Long? = null
+    private var accountScope: String? = null
+
+    private fun selectScope(scope: String?) {
+        if (scope != accountScope) {
+            accountScope = scope
+            first401AtMs = null
+        }
+    }
 
     @Synchronized
-    fun onSuccess() { first401AtMs = null }
+    fun onSuccess(scope: String? = null) { selectScope(scope); first401AtMs = null }
 
     /** True when this 401 means the login is rejected. */
     @Synchronized
-    fun on401(path: String, explicit: Boolean, portReachable: Boolean, lastWakeAtMs: Long, nowMs: Long): Boolean {
+    fun on401(path: String, explicit: Boolean, portReachable: Boolean, lastWakeAtMs: Long, nowMs: Long, scope: String? = null): Boolean {
+        selectScope(scope)
         if (explicit) return true.also { first401AtMs = null }
         if (path != PROBE_PATH || !portReachable) return false
         if (lastWakeAtMs > 0L && nowMs - lastWakeAtMs < WAKE_GRACE_MS) return false

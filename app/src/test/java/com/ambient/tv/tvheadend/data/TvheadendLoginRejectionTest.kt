@@ -63,4 +63,28 @@ class TvheadendLoginRejectionTest {
         val policy = TvheadendLoginRejection()
         assertTrue(policy.on401(probe, explicit = true, portReachable = true, lastWakeAtMs = start, nowMs = start + 1_000L))
     }
+
+    @Test fun changingCredentialsResetsDenialEvidence() {
+        val policy = TvheadendLoginRejection()
+        assertFalse(policy.on401(probe, false, true, 0L, start, "old"))
+        assertFalse(policy.on401(probe, false, true, 0L, start + 40_000L, "new"))
+        assertTrue(policy.on401(probe, false, true, 0L, start + 70_000L, "new"))
+    }
+
+    @Test fun passiveAuthDenialsBackOffButNewCredentialsAreImmediate() {
+        var now = 0L
+        val gate = TvheadendBackgroundProbeGate { now }
+        assertTrue(gate.allows("a"))
+        gate.record("a", 401)
+        assertFalse(gate.allows("a"))
+        now += 30_000L
+        assertTrue(gate.allows("a"))
+        gate.record("a", 403)
+        now += 120_000L
+        assertFalse(gate.allows("a"))
+        assertTrue(gate.allows("b"))
+        gate.record("b", 401)
+        gate.record("b", null)
+        assertTrue(gate.allows("b"))
+    }
 }

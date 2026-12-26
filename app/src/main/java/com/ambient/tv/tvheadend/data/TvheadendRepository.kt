@@ -130,6 +130,8 @@ class TvheadendRepository @Inject constructor(
     /** Last time the port was seen closed; a server that just came up counts as waking. */
     @Volatile private var lastUnreachableAtMs: Long = 0L
     private val loginRejection = TvheadendLoginRejection()
+    private val backgroundProbeGate = TvheadendBackgroundProbeGate { android.os.SystemClock.elapsedRealtime() }
+    internal fun passiveProbeAllowed(): Boolean = backgroundProbeGate.allows(browseScopes.forProvider("tvheadend"))
     /** Shared socket check (2 s, below the 2.5 s wake poll). */
     private val reachabilityProbe = SharedReachabilityProbe(2_000L)
 
@@ -208,7 +210,7 @@ class TvheadendRepository @Inject constructor(
     suspend fun testConnection(explicit: Boolean = false): Result<TvhServerInfo> =
         suspendResult { serverInfo(force = true) }.onFailure { error ->
             if (explicit && error is TvheadendHttpException && (error.code == 401 || error.code == 403) &&
-                loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true, lastWakeAtMs = 0L, nowMs = System.currentTimeMillis())
+                loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true, lastWakeAtMs = 0L, nowMs = System.currentTimeMillis(), scope = browseScopes.forProvider("tvheadend"))
             ) {
                 preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
             }
@@ -1312,12 +1314,13 @@ class TvheadendRepository @Inject constructor(
                     // the login works, and other paths answer 401 for a missing right. The policy
                     // rejects only on repeated serverinfo 401s on a settled, reachable server.
                     // 403: the server knows the request but the user (or no user) lacks access.
+                    if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, response.code)
                     if ((response.code == 401 || response.code == 403) && path == TvheadendLoginRejection.PROBE_PATH) {
                         val now = System.currentTimeMillis()
                         val lastWake = maxOf(com.ambient.tv.wol.WolManager.lastWakeBurstAtMs, lastUnreachableAtMs)
                         val reachable = isTvheadendReachable()
                         requireCurrentAccess()
-                        if (loginRejection.on401(path, explicit = false, portReachable = reachable, lastWakeAtMs = lastWake, nowMs = now)) {
+                        if (loginRejection.on401(path, explicit = false, portReachable = reachable, lastWakeAtMs = lastWake, nowMs = now, scope = accessScope)) {
                             timber.log.Timber.w("TVHeadend login rejected after repeated HTTP 401")
                             preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
                         }
@@ -1328,7 +1331,8 @@ class TvheadendRepository @Inject constructor(
                 // foreground login, cached-data or reachability state. A game can
                 // invalidate its result even after an otherwise successful response.
                 if (!speculative) {
-                    loginRejection.onSuccess()
+                    loginRejection.onSuccess(accessScope)
+                    if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, null)
                     _servingCachedData.value = false
                     preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.VERIFIED
                     lastReachableAtMs = System.currentTimeMillis()

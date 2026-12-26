@@ -104,7 +104,7 @@ class TvheadendConnectionManager @Inject constructor(
      * runs it reports the result itself, so this returns at once instead of queueing behind it.
      * [retryForMs] keeps retrying a service that is still starting (5xx, refused) that long.
      */
-    suspend fun checkInBackground(force: Boolean = false, retryForMs: Long = 0L): Boolean = withContext(Dispatchers.IO) {
+    suspend fun checkInBackground(force: Boolean = false, retryForMs: Long = 0L, bypassAuthCooldown: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (connectRun.active) return@withContext false
         connectionMutex.withLock {
             // A passive probe must also run for a normally unpaused offline server.
@@ -117,6 +117,7 @@ class TvheadendConnectionManager @Inject constructor(
                 )) return@withLock false
             if (preferences.localNetworkOnly &&
                 !LocalNetworkPolicy.isPotentiallyLocalHost(preferences.tvheadendHost)) return@withLock false
+            if (!bypassAuthCooldown && !repository.passiveProbeAllowed()) return@withLock false
             val checkedEndpoint = endpointKey()
             val previousState = _state.value
             val previouslyConnectedEndpoint = lastServerId

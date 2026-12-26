@@ -1,0 +1,35 @@
+package com.ambient.tv.tvheadend.data
+
+/** Only passive serverinfo checks are throttled. Foreground login, wake and Retry remain direct.
+ * The first denial is confirmed after 30 seconds; repeated denials back off for ten minutes.
+ * Credential/endpoint changes and a successful serverinfo response invalidate the cooldown.
+ */
+internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
+    private var scope: String? = null
+    private var denied = 0
+    private var nextAt = 0L
+
+    private fun select(account: String) {
+        if (scope != account) {
+            scope = account
+            denied = 0
+            nextAt = 0L
+        }
+    }
+
+    @Synchronized fun allows(account: String): Boolean {
+        select(account)
+        return nowMs() >= nextAt
+    }
+
+    @Synchronized fun record(account: String, httpCode: Int?) {
+        select(account)
+        if (httpCode == 401 || httpCode == 403) {
+            denied = (denied + 1).coerceAtMost(2)
+            nextAt = nowMs() + if (denied == 1) 30_000L else 600_000L
+        } else {
+            denied = 0
+            nextAt = 0L
+        }
+    }
+}
