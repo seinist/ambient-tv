@@ -193,7 +193,7 @@ class TvheadendRepository @Inject constructor(
     private suspend fun loadServerInfo(wake: Boolean, forcePrimary: Boolean = false): TvhServerInfo {
         val scope = browseScopes.forProvider("tvheadend")
         fun requireScope() {
-            if (scope != browseScopes.forProvider("tvheadend"))
+            if (!preferences.hasTvheadendEndpoint || scope != browseScopes.forProvider("tvheadend"))
                 throw kotlinx.coroutines.CancellationException("TVHeadend configuration changed")
         }
         return tvheadendIdentityProbe(
@@ -248,7 +248,7 @@ class TvheadendRepository @Inject constructor(
     suspend fun testConnection(explicit: Boolean = false): Result<TvhServerInfo> {
         val scope = browseScopes.forProvider("tvheadend")
         return suspendResult { serverInfo(force = true) }.onFailure { error ->
-            if (explicit && scope == browseScopes.forProvider("tvheadend") &&
+            if (explicit && preferences.hasTvheadendEndpoint && scope == browseScopes.forProvider("tvheadend") &&
                 error is TvheadendHttpException && (error.code == 401 || error.code == 403) &&
                 loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true,
                     lastWakeAtMs = 0L, nowMs = System.currentTimeMillis(), scope = scope)

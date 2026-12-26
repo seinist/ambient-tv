@@ -4,7 +4,8 @@ package com.ambient.tv.tvheadend.data
  * Decides when a TVHeadend 401 proves the login wrong, so a waking or busy server does not take
  * TVHeadend out of the menu. Only an explicit settings test, or two 401s on [PROBE_PATH] at least
  * [CONFIRM_GAP_MS] apart, with the port reachable and outside [WAKE_GRACE_MS] after a wake, reject.
- * Other paths can answer 401 for a missing right (recordings, profiles) and never reject.
+ * The repository submits this evidence only after both metadata and actual channel access fail.
+ * Other optional paths can answer 401 for a missing right (recordings, profiles) and never reject.
  */
 internal class TvheadendLoginRejection {
     private var first401AtMs: Long? = null
