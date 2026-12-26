@@ -31,4 +31,15 @@ class BrowsePayloadPartsTest {
         assertEquals(1 shl 20, browsePayloadCharLimit(16L * 1024 * 1024))
         assertEquals(16 * 1024 * 1024, browsePayloadCharLimit(4L * 1024 * 1024 * 1024))
     }
+
+    @Test fun aggregateLimitDropsWholeKeysAndReclaimsTheirParts() {
+        val parts = BrowsePayloadParts(limit = 6, totalLimit = 8)
+        parts.add("new", "123456")
+        parts.add("oversize", "ab")
+        parts.add("oversize", "c")
+        parts.add("small", "xy")
+        assertEquals(mapOf("new" to "123456", "small" to "xy"), parts.assemble())
+        parts.add("next", "123456")
+        assertEquals(mapOf("next" to "123456"), parts.assemble())
+    }
 }
