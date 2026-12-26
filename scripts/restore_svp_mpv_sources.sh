@@ -16,6 +16,7 @@ checks=(
     'video/out/gpu/hwdec.c|SVP explicit lazy guard'
     'video/out/hwdec/hwdec_vulkan.c|#include "svp_mpv_mediacodec.h"'
     'video/decode/vd_lavc.c|SVP MediaCodec Vulkan import failed'
+    'video/decode/vd_lavc.c|Ambient MediaCodec-private routing options'
     'video/out/vulkan/context.c|SVP optional raw YUV storage'
     'video/out/vulkan/context.c|SVP preparation owner registration'
     'video/out/vulkan/context.c|SVP preparation owner retirement'
