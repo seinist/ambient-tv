@@ -89,7 +89,7 @@ class YouTubePlaybackPreparationTest {
         assertTrue(renewal.contains("!isPlaybackAccountCurrent(accountVersion)"))
         val screen = root.resolve("ui/youtube/YouTubePlayerScreen.kt").readText()
         assertTrue(screen.contains("renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)"))
-        assertEquals(2, Regex("YouTubeStreamRelay.url\\(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion\\)").findAll(screen).count())
+        assertEquals(2, Regex("YouTubeStreamRelay.url\\(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion, playbackScope = playback.sourceEpoch\\)").findAll(screen).count())
         for (renderer in listOf("Mpv", "Vlc")) {
             val view = root.resolve("ui/player/backend/${renderer}PlaybackView.kt").readText()
             val key = view.substringAfter("val key = listOf(").substringBefore("val controller = remember")

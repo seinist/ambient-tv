@@ -209,11 +209,11 @@ internal object HdrOffscreenAnalysis {
                                 p.setEventListener(null)
                                 p.vlcVout.detachViews()
                                 withContext(Dispatchers.IO) {
-                                    VlcNativeRetirement.stop(p, lib)
+                                    VlcNativeRetirement.stop(p, lib, recoverable = false)
                                     progress.cleanupStarted()
-                                    VlcNativeRetirement.release(p, lib)
+                                    VlcNativeRetirement.release(p, lib, recoverable = false)
                                     progress.cleanupStarted()
-                                    VlcNativeRetirement.releaseLibrary(p, lib) { lib.release() }
+                                    VlcNativeRetirement.releaseLibrary(p, lib, recoverable = false) { lib.release() }
                                 }
                             } else withContext(Dispatchers.IO) {
                                 VlcNativeRetirement.ensureAvailable()

@@ -234,4 +234,20 @@ class AudioOutputReleaseGateTest {
         assertTrue(waiting.blocked)
         assertTrue(gate.hasUncertainOwnership())
     }
+    @Test fun waitingRendererAllowsSlowVlcRetirementPastNormalDeadline() {
+        val gate = AudioOutputReleaseGate()
+        val vlc = gate.beginRelease(recoverableRetirement = true)
+        val timers = Timers()
+        val outcomes = mutableListOf<PreviousReleaseOutcome>()
+        gate.snapshot().whenSettled(delay = timers.delay) { outcomes += it }
+        assertEquals(VLC_RETIREMENT_LIMIT_MS, timers.scheduled.single().first)
+        assertTrue(outcomes.isEmpty())
+        vlc.complete(Unit)
+        timers.fire()
+        assertEquals(listOf(PreviousReleaseOutcome.READY), outcomes)
+        val other = gate.beginRelease()
+        gate.snapshot().whenSettled(delay = timers.delay) { }
+        assertEquals(PREVIOUS_RELEASE_LIMIT_MS, timers.scheduled.single().first)
+        other.complete(Unit)
+    }
 }

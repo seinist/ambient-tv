@@ -14,6 +14,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+/** URL and the original format client's request headers must change together. */
+internal data class RelayUpstream(val url: String, val headers: Map<String, String>)
+
 /** Per-connection timings; no URL, headers, title or account data. */
 data class RelayTransferTiming(
     val stage: String,
@@ -74,39 +77,54 @@ class ChunkedStreamRelay(
     private val onUpstreamStatus: (Int) -> Unit = {},
     private val onTransferTiming: (RelayTransferTiming) -> Unit = {},
 ) {
-    private data class Key(val url: String, val headers: Map<String, String>, val renewalScope: Long?)
+    private data class Key(val url: String, val headers: Map<String, String>, val renewalScope: Long?, val playbackScope: Long?)
 
     /**
-     * A registered stream. [url] starts as the registered URL and is replaced when [refresh]
+     * A registered stream. Its source starts as the registered URL and is replaced when [refresh]
      * supplies a new one for an expired link; the player keeps its relay URL throughout.
      */
     private class Entry(
         val key: Key,
-        val refresh: ((String) -> String?)?,
+        val refresh: ((RelayUpstream) -> RelayUpstream?)?,
         val onTerminalHttpStatus: (Int) -> Unit,
         launchStartedNs: Long,
     ) {
         val launchAssociation = RelayLaunchAssociation(launchStartedNs)
-        @Volatile var url: String = key.url
-        val headers: Map<String, String> get() = key.headers
+        @Volatile var source = RelayUpstream(key.url, key.headers)
+            private set
         private var refreshedAtNs: Long? = null
-        private var refreshedUrl: String? = null
+        private var refreshedSource: RelayUpstream? = null
+        private val renewalTimes = ArrayDeque<Long>()
+        @Volatile private var terminal: Pair<Int, Long>? = null
 
-        /**
-         * After a 403/410: true when the next attempt should use a (possibly just) renewed URL.
-         * Concurrent connections of one stream (video seek, prefetch) share one renewal.
-         */
-        @Synchronized
-        fun renew(failedUrl: String): Boolean {
-            if (url != failedUrl) return true // Another connection renewed it already.
+        /** Concurrent ranges and changing signatures share one bounded renewal budget. */
+        @Synchronized fun renew(failed: RelayUpstream): Boolean {
+            if (source != failed) return true // Another connection already renewed it.
             val refresh = refresh ?: return false
-            refreshedAtNs?.let { if (refreshedUrl == failedUrl && System.nanoTime() - it < RENEW_INTERVAL_NS) return false }
-            refreshedAtNs = System.nanoTime()
-            refreshedUrl = failedUrl
-            val fresh = runCatching { refresh(failedUrl) }.getOrNull()?.takeIf { it.isNotBlank() && it != url } ?: return false
-            url = fresh
+            val now = System.nanoTime()
+            while (renewalTimes.isNotEmpty() && now - renewalTimes.first() >= RENEW_INTERVAL_NS) renewalTimes.removeFirst()
+            if (renewalTimes.size >= MAX_RENEWALS_PER_WINDOW) return false
+            refreshedAtNs?.let { if (refreshedSource == failed && now - it < RENEW_INTERVAL_NS) return false }
+            refreshedAtNs = now
+            refreshedSource = failed
+            renewalTimes.addLast(now)
+            val fresh = runCatching { refresh(failed) }.getOrNull()
+                ?.takeIf { it.url.isNotBlank() && it != failed } ?: return false
+            source = fresh.copy(headers = fresh.headers.toMap())
+            terminal = null
             return true
         }
+
+        fun terminalStatus(): Int? = terminal?.takeIf {
+            System.nanoTime() - it.second < RENEW_INTERVAL_NS
+        }?.first
+
+        @Synchronized fun reject(failed: RelayUpstream, status: Int) {
+            if (failed != source) return // A late response cannot poison a newer source.
+            if (status == 403 || status == 410) terminal = status to System.nanoTime()
+            onTerminalHttpStatus(status)
+        }
+
     }
 
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
@@ -118,18 +136,28 @@ class ChunkedStreamRelay(
      * [refresh] (blocking, called on a relay thread) returns a fresh URL for the same stream when
      * upstream rejects the current one as expired (403/410).
      */
-    @Synchronized
     fun register(
         url: String, headers: Map<String, String>,
         onTerminalHttpStatus: (Int) -> Unit = {},
         launchStartedNs: Long = 0L,
         renewalScope: Long? = null,
         refresh: ((String) -> String?)? = null,
+    ): String = registerSource(url, headers, onTerminalHttpStatus, launchStartedNs, renewalScope,
+        refresh = refresh?.let { callback -> { old -> callback(old.url)?.let { old.copy(url = it) } } })
+
+    @Synchronized
+    internal fun registerSource(
+        url: String, headers: Map<String, String>,
+        onTerminalHttpStatus: (Int) -> Unit = {},
+        launchStartedNs: Long = 0L,
+        renewalScope: Long? = null,
+        playbackScope: Long? = null,
+        refresh: ((RelayUpstream) -> RelayUpstream?)? = null,
     ): String {
         val server = listener?.takeUnless { it.isClosed } ?: start()
         // Freeze the caller's header policy: mutable maps must not change a
         // registered stream or invalidate its hash-map identity.
-        val key = Key(url, headers.toMap(), renewalScope)
+        val key = Key(url, headers.toMap(), renewalScope, playbackScope)
         val token = tokens[key] ?: (UUID.randomUUID().toString().replace("-", "") +
             UUID.randomUUID().toString().replace("-", "")).also { token ->
             tokens[key] = token
@@ -233,6 +261,10 @@ class ChunkedStreamRelay(
                         Thread.sleep(retryDelayMs)
                         retryDelayMs = 0L
                     }
+                    entry.terminalStatus()?.let { code ->
+                        if (!answered) status(output, code, "Upstream Error") else flush()
+                        return
+                    }
                     val last = end
                     if (position == Long.MAX_VALUE || (last != null && position > last)) break
                     val size = if (answered) chunkBytes else firstChunkBytes
@@ -296,7 +328,7 @@ class ChunkedStreamRelay(
                 if (response.code != 206) {
                     onUpstreamStatus(response.code)
                     if (retryHttp(response)) return Step.CONTINUE
-                    entry.onTerminalHttpStatus(response.code)
+                    entry.reject(responseSource(response), response.code)
                     status(output, response.code, response.message.ifBlank { "Upstream Error" })
                     return Step.STOP
                 }
@@ -326,7 +358,7 @@ class ChunkedStreamRelay(
                     onUpstreamStatus(response.code)
                     // A 5xx is retried; an expired link (403/410) is renewed, then resumed.
                     if (retryHttp(response)) return Step.CONTINUE
-                    entry.onTerminalHttpStatus(response.code)
+                    entry.reject(responseSource(response), response.code)
                     flush()
                     return Step.STOP
                 }
@@ -367,29 +399,31 @@ class ChunkedStreamRelay(
             val code = response.code
             if (code !in 500..599 && code != 403 && code != 410) return false
             // The URL this request was built from: googlevideo may redirect.
-            val failedUrl = response.request.tag(String::class.java) ?: response.request.url.toString()
+            val failed = responseSource(response)
             response.close()
             if (code in 500..599) return retry()
             if (failures >= MAX_RETRIES) return false
-            val renewed = entry.renew(failedUrl)
+            val renewed = entry.renew(failed)
             return if (renewed || code == 403) retry(immediate = renewed) else false
         }
 
+        private fun responseSource(response: Response): RelayUpstream =
+            response.request.tag(RelayUpstream::class.java) ?: entry.source
+
         private fun upstream(from: Long, to: Long): Request {
-            val current = entry.url
-            return upstreamRequest(current, from, to)
+            return upstreamRequest(entry.source, from, to)
         }
 
-        private fun upstreamRequest(current: String, from: Long, to: Long): Request {
+        private fun upstreamRequest(current: RelayUpstream, from: Long, to: Long): Request {
             upstreamRequests++
-            return Request.Builder().url(current).tag(String::class.java, current).apply {
+            return Request.Builder().url(current.url).tag(RelayUpstream::class.java, current).apply {
                 // Include bounded startup retries (e.g. expired signed URL), but not
                 // subsequent ranges or prefetch after the response has been opened.
                 if (launchStartedNs != 0L && !answered) {
                     tag(RelayStartupRequestTrace::class.java,
                         RelayStartupRequestTrace(launchStartedNs, openedAt, headOnly, upstreamRequests, from))
                 }
-                entry.headers.forEach { (name, value) -> header(name, value) }
+                current.headers.forEach { (name, value) -> header(name, value) }
                 header("Accept-Encoding", "identity")
                 header("Range", "bytes=$from-$to")
             }.build()
@@ -525,7 +559,8 @@ class ChunkedStreamRelay(
         const val MAX_RETRIES = 3
         const val RETRY_BACKOFF_MS = 250L
         const val PREFETCH_AFTER_NS = 250_000_000L
-        /** At most one link renewal per rejected URL in this window (a renewal that does not help is not repeated). */
+        /** A few genuinely renewed URLs are enough; rejected signatures must not create an unbounded loop. */
+        const val MAX_RENEWALS_PER_WINDOW = 2
         const val RENEW_INTERVAL_NS = 30_000_000_000L
 
         /** `bytes=S-` or `bytes=S-E` → (S, E?); suffix ranges and lists are not used by players. */

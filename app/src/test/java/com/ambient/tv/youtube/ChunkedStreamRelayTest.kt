@@ -463,4 +463,37 @@ class ChunkedStreamRelayTest {
             assertEquals(listOf("bytes=0-99", "bytes=100-199"), seenRanges.toList().sortedBy { it ?: "" })
         } finally { executor.shutdownNow() }
     }
+    @Test fun `renewal changes URL and headers together at the same range`() {
+        val first = source.replace("/videoplayback", "/expired")
+        val url = relay.registerSource(first, mapOf("X-Test" to "old")) {
+            assertEquals(first, it.url)
+            RelayUpstream(source, mapOf("X-Test" to "fresh"))
+        }
+        get(url, "bytes=17-48").use { assertArrayEquals(payload.copyOfRange(17, 49), it.body.bytes()) }
+        assertEquals(listOf("fresh"), seenHeaders.toList())
+        assertEquals(listOf("bytes=17-48"), seenRanges.toList())
+    }
+
+    @Test fun `persistent denial across refreshed URLs and reconnects is bounded`() {
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        upstream.createContext("/refused") { exchange ->
+            requests.incrementAndGet(); exchange.sendResponseHeaders(403, -1); exchange.close()
+        }
+        val original = source.replace("/videoplayback", "/refused")
+        val url = relay.registerSource(original, emptyMap(), playbackScope = 42L) {
+            RelayUpstream("$original&fresh=${count.incrementAndGet()}", emptyMap())
+        }
+        get(url).use { assertEquals(403, it.code) }
+        val before = requests.get()
+        repeat(6) { get(url).use { assertEquals(403, it.code) } }
+        assertEquals(2, count.get())
+        assertEquals(before, requests.get())
+        // A newly resolved playback gets a fresh scope even with an unchanged upstream URL.
+        val next = relay.registerSource(original, emptyMap(), playbackScope = 43L) {
+            RelayUpstream(source, emptyMap())
+        }
+        assertTrue(next != url)
+        get(next).use { assertArrayEquals(payload, it.body.bytes()) }
+    }
 }

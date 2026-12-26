@@ -281,16 +281,26 @@ fun YouTubePlayerScreen(
             // Even a reused session, a renderer handoff or a late metadata update must not
             // reapply an old absolute clock to a sliding YouTube live window.
             val effectiveResumePosition = if (playback.isLive) 0L else resumePosition
+            // Watch-next may arrive late. Once this session has been handed off or its source
+            // manually changed, old server progress must not overwrite its current position.
+            var allowLateResume by remember(playback.videoId) { mutableStateOf(
+                BackgroundPlaybackSession.snapshot.value.metadata?.route != route) }
             var liveStreamRefreshes by remember(playback.videoId) { mutableIntStateOf(0) }
             // A refused googlevideo URL needs a *new* SmartTube format response, not another
             // decoder attempting the identical signed URL. Exactly one full refresh per item.
-            var deniedStreamRefreshes by remember(playback.videoId) { mutableIntStateOf(0) }
+            var deniedStreamRefreshes by remember(playback.videoId, playback.accountStateVersion) { mutableIntStateOf(0) }
             val refreshDeniedStream: (Int) -> Boolean = { status ->
                 if (playback.isLive || status !in setOf(403, 410) || deniedStreamRefreshes >= 1) false
                 else {
-                    deniedStreamRefreshes++
-                    viewModel.retry()
-                    true
+                    val position = com.ambient.tv.ui.player.rendererSwitchPositionMs(
+                        BackgroundPlaybackSession.currentStatus()?.positionMs, resumePosition,
+                        com.ambient.tv.ui.player.rendererZeroPositionReady(BackgroundPlaybackSession.activeHandle()))
+                    if (viewModel.retryDeniedStream(playback)) {
+                        deniedStreamRefreshes++
+                        allowLateResume = false
+                        resumePosition = position.coerceAtLeast(0L)
+                        true
+                    } else false
                 }
             }
             val refreshLiveSource: () -> Boolean = {
@@ -303,10 +313,6 @@ fun YouTubePlayerScreen(
             }
             // SmartTube's network engine and buffer size; the player panel changes them in place.
             var streamTuning by remember { mutableStateOf(com.ambient.tv.ui.player.Media3StreamTuning(prefs.youtubeNetworkEngine, prefs.youtubeBufferKey)) }
-            // Watch-next may arrive late. Once this session has been handed off or its source
-            // manually changed, old server progress must not overwrite its current position.
-            var allowLateResume by remember(playback.videoId) { mutableStateOf(
-                BackgroundPlaybackSession.snapshot.value.metadata?.route != route) }
             val enginePlayback = playback.copy(
                 resumeMs = if (playback.isLive) 0L else if (allowLateResume) playback.resumeMs else 0L,
                 resumeResolved = playback.resumeResolved || !allowLateResume,
@@ -499,11 +505,18 @@ fun YouTubePlayerScreen(
                 onPlayPrevious = state.previousVideoId?.let { previousId -> { viewModel.playPrevious(previousId) } },
                 onAutoplayChanged = { enabled -> prefs.youtubeAutoplayNextEnabled = enabled },
             ) {
-            when (PlaybackBackendResolver.resolve(rendererKey)) {
+            if (state.reloadingRejectedSource) {
+                // The old relay/decoder is terminal. Do not reacquire its remembered key while
+                // the fresh source resolves or its error is being displayed.
+                BackHandler { BackgroundPlaybackSession.stop() }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    PlayerBufferingSpinner(visible = state.loading)
+                }
+            } else when (PlaybackBackendResolver.resolve(rendererKey)) {
                 PlaybackBackend.VLC -> {
                     // googlevideo through the loopback relay (OkHttp, like Media3); see ChunkedStreamRelay.
                     val vlcSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
+                        com.ambient.tv.youtube.youtubeVlcSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion, playbackScope = playback.sourceEpoch) }
                     }
                     if (vlcSource != null) {
                         YouTubeVlcPlayback(
@@ -525,7 +538,7 @@ fun YouTubePlayerScreen(
                 }
                 PlaybackBackend.MPV -> {
                     val mpvSource = remember(externalPlayback) {
-                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion) }
+                        com.ambient.tv.youtube.youtubeMpvSource(externalPlayback) { com.ambient.tv.youtube.YouTubeStreamRelay.url(it, playback.headers, playback.videoId, playback.startupStartedNs, playback.accountStateVersion, playbackScope = playback.sourceEpoch) }
                     }
                     if (mpvSource != null) {
                         YouTubeMpvPlayback(
@@ -857,6 +870,7 @@ private fun YouTubeMedia3Playback(
                     val host = android.net.Uri.parse(expired).host.orEmpty()
                     if (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))
                         com.ambient.tv.youtube.YouTubeStreamRelay.renewer?.invoke(playback.videoId, expired, playback.accountStateVersion)
+                            ?.takeIf { it.headers == playback.headers }?.url
                     else null
                 },
             ).apply {
@@ -1431,6 +1445,32 @@ private fun YouTubeMedia3Playback(
     }
 }
 
+/** A native demuxer may silently retry an exhausted relay (e.g. video buffered but audio
+ * denied), without raising a controller error. Observe the source-owned terminal status too. */
+@Composable
+private fun WatchRejectedNativeYouTubeStream(
+    controller: com.ambient.tv.ui.player.PlaybackHandle,
+    playback: YouTubePlayback,
+    onStreamHttpError: (Int) -> Boolean,
+) {
+    val refresh by rememberUpdatedState(onStreamHttpError)
+    LaunchedEffect(controller, playback.videoId, playback.accountStateVersion, playback.sourceEpoch) {
+        if (playback.isLive) return@LaunchedEffect
+        while (BackgroundPlaybackSession.owns(controller)) {
+            val status = com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(
+                playback.videoId, playback.accountStateVersion, playback.sourceEpoch)
+            if (status != null) {
+                if (!refresh(status)) {
+                    BackgroundPlaybackSession.stop()
+                    com.ambient.tv.notifications.notifyStreamHttpError("youtube", playback.title, status)
+                }
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(500)
+        }
+    }
+}
+
 @Composable
 private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, streams: YouTubeStreamPanel?, startPositionMs: Long, rendererKey: String, bigSeekSeconds: Int, preferences: AppPreferences, onBack: () -> Unit, onCompleted: () -> Unit, onRenderer: (String, Long, Boolean) -> Unit, onVideoFormatChanged: (Float, Int?, Int?) -> Unit, onLiveSourceError: () -> Boolean = { false }, refreshGeneration: Int = 0, onStreamHttpError: (Int) -> Boolean = { false }) {
     val context = LocalContext.current
@@ -1471,12 +1511,16 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
     val liveDvrWindow = youtubeLiveDvrWindow(playback.isLive, controller.canSeekNow(), snapshot.durationMs)
     // A failure the VLC controller could not recover from itself: continue in Media3 at the
     // same position instead of leaving a black picture (YouTube always plays there).
-    LaunchedEffect(controller.errorMessage) {
+    WatchRejectedNativeYouTubeStream(controller, playback, onStreamHttpError)
+    val outputStuck = com.ambient.tv.ui.player.rememberOutputStuck()
+    LaunchedEffect(controller.errorMessage, outputStuck) {
         val message = controller.errorMessage ?: return@LaunchedEffect
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
+        if (message == context.getString(R.string.audio_output_release_failed) &&
+            controller.previousReleasePending && !outputStuck) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion, playback.sourceEpoch)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()
@@ -1908,12 +1952,16 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         snapshot.durationMs.takeIf { it > 0L } ?: snapshot.positionMs)
     // A failure the MPV controller could not recover from itself: continue in Media3 at the
     // same position instead of leaving a black picture (YouTube always plays there).
-    LaunchedEffect(controller.errorMessage) {
+    WatchRejectedNativeYouTubeStream(controller, playback, onStreamHttpError)
+    val outputStuck = com.ambient.tv.ui.player.rememberOutputStuck()
+    LaunchedEffect(controller.errorMessage, outputStuck) {
         val message = controller.errorMessage ?: return@LaunchedEffect
         if (!BackgroundPlaybackSession.owns(controller)) return@LaunchedEffect
+        if (message == context.getString(R.string.audio_output_release_failed) &&
+            controller.previousReleasePending && !outputStuck) return@LaunchedEffect
         if (playback.isLive && onLiveSourceError()) return@LaunchedEffect
         val httpStatus = youtubeRejectedStreamHttpStatus(message)
-            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion)
+            ?: com.ambient.tv.youtube.YouTubeStreamRelay.takeTerminalHttpError(playback.videoId, playback.accountStateVersion, playback.sourceEpoch)
         if (httpStatus != null) {
             if (onStreamHttpError(httpStatus)) return@LaunchedEffect
             BackgroundPlaybackSession.stop()

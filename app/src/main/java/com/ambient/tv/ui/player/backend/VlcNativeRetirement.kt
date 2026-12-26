@@ -3,25 +3,6 @@ package com.ambient.tv.ui.player.backend
 import com.ambient.tv.util.runBestEffort
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.MediaPlayer
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.ExecutionException
-
-/** Deadline without interrupting or cancelling ownership of a native call. */
-internal fun <T> boundedNativeOperation(timeoutMs: Long, operation: () -> T): T {
-    val task = FutureTask<T> { operation() }
-    Thread(task, "vlc-native-retirement-call").apply { isDaemon = true }.start()
-    try {
-        return task.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (e: ExecutionException) {
-        throw e.cause ?: e
-    } catch (e: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw e
-    }
-    // A TimeoutException deliberately leaves the task running. The caller
-    // must keep its native owners alive and never invoke them again.
-}
 
 /** A process-lifetime quarantine must keep the JNI/Java owners strongly reachable.
  * A later player must never inherit an output whose native retirement is unknown. */
@@ -55,8 +36,8 @@ internal object VlcNativeRetirement {
     val supported: Boolean get() = query != null
 
     /** Diagnostics: which native call hung, and where every VLC thread stood at that moment. */
-    private fun logQuarantine(operation: String, cause: Throwable) {
-        timber.log.Timber.e(cause, "VLC native %s did not finish within %d ms; quarantining output", operation, NATIVE_LIMIT_MS)
+    private fun logSlowRetirement(operation: String) {
+        timber.log.Timber.w("VLC native %s still running after %d ms; retaining ownership until completion", operation, NATIVE_LIMIT_MS)
         val threads = runCatching {
             Thread.getAllStackTraces().filterKeys { it.name.startsWith("vlc") }.map { (thread, stack) ->
                 "VLC thread ${thread.name} state=${thread.state}\n  " + stack.take(12).joinToString("\n  ")
@@ -72,7 +53,7 @@ internal object VlcNativeRetirement {
         // The optional log is usually off when this happens: keep the evidence regardless.
         runBestEffort {
             com.ambient.tv.diagnostics.CrashReports.recordIncident("player_hang",
-                "VLC native $operation did not finish within $NATIVE_LIMIT_MS ms (${cause.javaClass.simpleName}: ${cause.message.orEmpty().take(200)})",
+                "VLC native $operation still running after $NATIVE_LIMIT_MS ms",
                 (threads + native + listOf("libVLC log (last ${VlcStopTrace.INCIDENT_LINES} lines):\n" +
                     (libVlcLines ?: "(none: libVLC logs errors only until a hang arms full logging for the next players)")))
                     .joinToString("\n"))
@@ -110,7 +91,10 @@ internal object VlcNativeRetirement {
     /** A MediaPlayer constructor failed. Retain the actual new library on
      * uncertainty and register its cleanup before another backend can open. */
     fun releaseUnopenedLibrary(library: LibVLC) {
-        val ownership = nativeAudioReleases.beginRelease()
+        val ownership = nativeAudioReleases.beginRelease(recoverableRetirement = true)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        armRecoverableRetirementDeadline(nativeAudioReleases, ownership,
+            delay = { ms, block -> main.postDelayed({ block() }, ms) })
         fun failed(cause: Throwable) {
             synchronized(this) {
                 if (retainedUnopened.none { it === library }) retainedUnopened.add(library)
@@ -122,7 +106,7 @@ internal object VlcNativeRetirement {
             kotlin.concurrent.thread(name = "vlc-create-failure-release", isDaemon = true) {
                 try {
                     ensureAvailable()
-                    boundedNativeOperation(NATIVE_LIMIT_MS) { library.release() }
+                    retire("unopened library release", true) { library.release() }
                     ensureAvailable()
                     ownership.complete(Unit)
                 } catch (e: Throwable) { failed(e) }
@@ -130,26 +114,39 @@ internal object VlcNativeRetirement {
         } catch (e: Throwable) { failed(e) }
     }
 
-    fun stop(player: MediaPlayer, library: LibVLC) {
+    private fun <T> retire(operation: String, recoverable: Boolean, onSlow: () -> Unit = {}, block: () -> T): T =
+        timed(operation) {
+            if (recoverable) awaitRecoverableNativeOperation(NATIVE_LIMIT_MS, {
+                runBestEffort { onSlow() }
+                logSlowRetirement(operation)
+            }, block)
+            else try { boundedNativeOperation(NATIVE_LIMIT_MS, block) }
+            catch (e: java.util.concurrent.TimeoutException) {
+                runBestEffort { logSlowRetirement(operation) }
+                throw e
+            }
+        }
+
+    fun stop(player: MediaPlayer, library: LibVLC, recoverable: Boolean = true, onSlow: () -> Unit = {}) {
         verify(player, library)
-        try { timed("stop") { boundedNativeOperation(NATIVE_LIMIT_MS) { player.stop() } } }
-        catch (e: Throwable) { logQuarantine("stop", e); quarantine(player, library, e) }
+        try { retire("stop", recoverable, onSlow) { player.stop() } }
+        catch (e: Throwable) { timber.log.Timber.e(e, "VLC native stop failed; quarantining output"); quarantine(player, library, e) }
         verify(player, library)
     }
 
-    fun releaseLibrary(player: MediaPlayer, library: LibVLC, release: () -> Unit) {
+    fun releaseLibrary(player: MediaPlayer, library: LibVLC, recoverable: Boolean = true, release: () -> Unit) {
         verify(player, library)
-        try { timed("library release") { boundedNativeOperation(NATIVE_LIMIT_MS, release) } }
-        catch (e: Throwable) { logQuarantine("library release", e); quarantine(player, library, e) }
+        try { retire("library release", recoverable, block = release) }
+        catch (e: Throwable) { timber.log.Timber.e(e, "VLC native library release failed; quarantining output"); quarantine(player, library, e) }
         verify(player, library)
     }
 
     // Surface/UI detachment is done on the main thread by the caller before
     // this worker runs. AWindow.detachViews is then an idempotent no-op.
-    fun release(player: MediaPlayer, library: LibVLC) {
+    fun release(player: MediaPlayer, library: LibVLC, recoverable: Boolean = true) {
         verify(player, library)
-        try { timed("release") { boundedNativeOperation(NATIVE_LIMIT_MS) { player.release() } } }
-        catch (e: Throwable) { logQuarantine("release", e); quarantine(player, library, e) }
+        try { retire("release", recoverable) { player.release() } }
+        catch (e: Throwable) { timber.log.Timber.e(e, "VLC native release failed; quarantining output"); quarantine(player, library, e) }
         verify(player, library)
     }
 }

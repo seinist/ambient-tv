@@ -16,12 +16,12 @@ import java.net.Proxy
 
 /** The process-wide [ChunkedStreamRelay] VLC and MPV fetch googlevideo through. */
 object YouTubeStreamRelay {
-    private data class ErrorKey(val videoId: String, val accountVersion: Long?)
+    private data class ErrorKey(val videoId: String, val accountVersion: Long?, val playbackScope: Long)
     private val terminalHttpErrors = java.util.concurrent.ConcurrentHashMap<ErrorKey, Int>()
 
     /** Native players often report "failed to open" without retaining the relay's HTTP code. */
-    fun takeTerminalHttpError(videoId: String, accountVersion: Long? = null): Int? =
-        terminalHttpErrors.remove(ErrorKey(videoId, accountVersion))
+    fun takeTerminalHttpError(videoId: String, accountVersion: Long? = null, playbackScope: Long = 0L): Int? =
+        terminalHttpErrors.remove(ErrorKey(videoId, accountVersion, playbackScope))
 
     /** A new player resolution starts with a clean failure marker, not every relay registration. */
     fun clearTerminalHttpError(videoId: String) { terminalHttpErrors.keys.removeAll { it.videoId == videoId } }
@@ -56,22 +56,24 @@ object YouTubeStreamRelay {
      * Resolves a fresh URL for [videoId]'s stream that the expired URL belonged to; set by the
      * engine. Called on a relay thread and may block for a network round trip.
      */
-    @Volatile var renewer: ((videoId: String, expiredUrl: String, accountVersion: Long?) -> String?)? = null
+    @Volatile internal var renewer: ((videoId: String, expiredUrl: String, accountVersion: Long?) -> RelayUpstream?)? = null
 
     internal fun warmup() = relay.warmup()
 
     /** Relay URL for a googlevideo [upstream]; with [videoId] an expired link is renewed in place. */
     fun url(upstream: String, headers: Map<String, String>, videoId: String? = null, launchStartedNs: Long = 0L,
-        accountVersion: Long? = null): String {
-        return relay.register(
+        accountVersion: Long? = null, playbackScope: Long = launchStartedNs): String {
+        return relay.registerSource(
             upstream, headers,
             launchStartedNs = launchStartedNs,
             renewalScope = accountVersion,
-            refresh = videoId?.let { id -> { failedUrl -> renewer?.invoke(id, failedUrl, accountVersion) } },
+            playbackScope = playbackScope,
+            refresh = videoId?.let { id -> { failedUrl -> renewer?.invoke(id, failedUrl.url, accountVersion) } },
             onTerminalHttpStatus = { status ->
                 if (videoId != null && status in setOf(403, 410)) {
                     // Failures belong to this video, never another title's renderer or resume.
-                    terminalHttpErrors[ErrorKey(videoId, accountVersion)] = status
+                    if (terminalHttpErrors.size >= 128) terminalHttpErrors.keys.firstOrNull()?.let { terminalHttpErrors.remove(it) }
+                    terminalHttpErrors[ErrorKey(videoId, accountVersion, playbackScope)] = status
                 }
             },
         )
