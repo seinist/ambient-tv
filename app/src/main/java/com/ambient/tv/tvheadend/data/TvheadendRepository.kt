@@ -184,11 +184,49 @@ class TvheadendRepository @Inject constructor(
     /** Plain port check for the connection manager: no wake, no cache. */
     suspend fun portReachable(): Boolean = isTvheadendReachable()
 
-    /** One direct serverinfo request, bypassing caches and the offline fallback. */
-    suspend fun probeServerInfo(): Result<TvhServerInfo> = suspendResult {
+    /** Direct authenticated identity/access request, bypassing caches and offline data. */
+    suspend fun probeServerInfo(forcePrimary: Boolean = false): Result<TvhServerInfo> = suspendResult {
         // No wake here: the connection manager calls this from inside its own wake.
-        val obj = getJson("api/serverinfo", wake = false).jsonObject
-        TvhServerInfo(name = obj.string("name") ?: "TVHeadend", version = obj.string("sw_version"), apiVersion = obj.int("api_version"))
+        loadServerInfo(wake = false, forcePrimary = forcePrimary)
+    }
+
+    private suspend fun loadServerInfo(wake: Boolean, forcePrimary: Boolean = false): TvhServerInfo {
+        val scope = browseScopes.forProvider("tvheadend")
+        fun requireScope() {
+            if (scope != browseScopes.forProvider("tvheadend"))
+                throw kotlinx.coroutines.CancellationException("TVHeadend configuration changed")
+        }
+        return tvheadendIdentityProbe(
+            preferAccess = !forcePrimary && backgroundProbeGate.preferAccess(scope),
+            primary = {
+                requireScope()
+                val obj = getJson(TvheadendLoginRejection.PROBE_PATH, wake = wake).jsonObject
+                requireScope()
+                TvhServerInfo(name = obj.string("name") ?: "TVHeadend", version = obj.string("sw_version"), apiVersion = obj.int("api_version"))
+            },
+            access = {
+                requireScope()
+                val obj = getJson("api/channel/grid", mapOf("limit" to "1"), wake = wake).jsonObject
+                // Empty entries are valid (no visible channels). A generic 200 error or
+                // login page is not evidence that the account can access TVHeadend.
+                check(obj["entries"] is JsonArray) { "TVHeadend channel access response is invalid" }
+                requireScope()
+                TvhServerInfo(name = "TVHeadend", version = null, apiVersion = null)
+            },
+            accessConfirmed = { requireScope(); backgroundProbeGate.recordAccess(scope, true) },
+            accessDenied = { requireScope(); backgroundProbeGate.recordAccess(scope, false) },
+            bothDenied = {
+                requireScope()
+                val now = System.currentTimeMillis()
+                val lastWake = maxOf(com.ambient.tv.wol.WolManager.lastWakeBurstAtMs, lastUnreachableAtMs)
+                // Both HTTP replies themselves prove that the configured server answered.
+                if (loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = false,
+                        portReachable = true, lastWakeAtMs = lastWake, nowMs = now, scope = scope)) {
+                    Timber.w("TVHeadend login rejected after repeated identity and channel access denials")
+                    preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
+                }
+            },
+        )
     }
 
     /** Required playback API only: no stale fallback, optional admin metadata or implicit WOL. */
@@ -322,12 +360,7 @@ class TvheadendRepository @Inject constructor(
         stale = { scope -> diskCache.read(scope, TvheadendDiskCache.SERVER, TvhServerInfo.serializer()) },
         persist = { scope, value -> diskCache.write(scope, TvheadendDiskCache.SERVER, TvhServerInfo.serializer(), value) },
     ) {
-        val obj = getJson("api/serverinfo").jsonObject
-        TvhServerInfo(
-            name = obj.string("name") ?: "TVHeadend",
-            version = obj.string("sw_version"),
-            apiVersion = obj.int("api_version"),
-        )
+        loadServerInfo(wake = true, forcePrimary = force)
     }
 
     /** The required channel read never waits for either optional HbbTV transport. */
@@ -1314,39 +1347,32 @@ class TvheadendRepository @Inject constructor(
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 if (!response.isSuccessful) {
                     timber.log.Timber.w("TVHeadend API %s returned HTTP %d", path, response.code)
-                    // A 401 alone does not hide TVHeadend: right after a wake the port opens before
-                    // the login works, and other paths answer 401 for a missing right. The policy
-                    // rejects only on repeated serverinfo 401s on a settled, reachable server.
-                    // 403: the server knows the request but the user (or no user) lacks access.
+                    // Metadata permission errors alone must not reject the login.
+                    // loadServerInfo confirms both metadata and actual channel access.
                     if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, response.code)
-                    if ((response.code == 401 || response.code == 403) && path == TvheadendLoginRejection.PROBE_PATH) {
-                        val now = System.currentTimeMillis()
-                        val lastWake = maxOf(com.ambient.tv.wol.WolManager.lastWakeBurstAtMs, lastUnreachableAtMs)
-                        val reachable = isTvheadendReachable()
-                        requireCurrentAccess()
-                        if (loginRejection.on401(path, explicit = false, portReachable = reachable, lastWakeAtMs = lastWake, nowMs = now, scope = accessScope)) {
-                            timber.log.Timber.w("TVHeadend login rejected after repeated HTTP 401")
-                            preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
-                        }
-                    }
                     throw TvheadendHttpException(response.code, "TVHeadend HTTP ${response.code} ${response.message}")
                 }
                 // Optional EPG prefetch is deliberately not an authority for the
                 // foreground login, cached-data or reachability state. A game can
                 // invalidate its result even after an otherwise successful response.
-                if (!speculative) {
-                    loginRejection.onSuccess(accessScope)
-                    if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, null)
-                    _servingCachedData.value = false
-                    preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.VERIFIED
-                    lastReachableAtMs = System.currentTimeMillis()
-                }
                 val body = response.body.boundedString(com.ambient.tv.util.HeapBudget.largeTextLimit(), "TVHeadend response")
                 requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
                 val decoded = if (body.isBlank()) JsonObject(emptyMap()) else json.parseToJsonElement(body)
                 requireCurrentAccess()
                 if (speculative) check(BrowseWorkBudget.idleSince(expectedGameEpoch)) { "Idle guide work interrupted" }
+                else {
+                    // For a lightweight channel probe, require the actual grid response before
+                    // confirming credentials. A generic JSON error is not an authenticated read.
+                    val validAccess = path != "api/channel/grid" || (decoded as? JsonObject)?.get("entries") is JsonArray
+                    if (validAccess) {
+                        loginRejection.onSuccess(accessScope)
+                        if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, null)
+                        _servingCachedData.value = false
+                        preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.VERIFIED
+                        lastReachableAtMs = System.currentTimeMillis()
+                    }
+                }
                 return decoded
             }
             if (speculative) {

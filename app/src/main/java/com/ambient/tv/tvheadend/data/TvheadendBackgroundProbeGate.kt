@@ -8,18 +8,30 @@ internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
     private var scope: String? = null
     private var denied = 0
     private var nextAt = 0L
+    private var accessVerified = false
 
     private fun select(account: String) {
         if (scope != account) {
             scope = account
             denied = 0
             nextAt = 0L
+            accessVerified = false
         }
     }
 
     @Synchronized fun allows(account: String): Boolean {
         select(account)
-        return nowMs() >= nextAt
+        return accessVerified || nowMs() >= nextAt
+    }
+
+    @Synchronized fun preferAccess(account: String): Boolean {
+        select(account)
+        return accessVerified && nowMs() < nextAt
+    }
+
+    @Synchronized fun recordAccess(account: String, verified: Boolean) {
+        select(account)
+        accessVerified = verified
     }
 
     @Synchronized fun record(account: String, httpCode: Int?) {
@@ -33,6 +45,7 @@ internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
         } else {
             denied = 0
             nextAt = 0L
+            accessVerified = false
         }
     }
 }
