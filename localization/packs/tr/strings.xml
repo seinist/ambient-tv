@@ -2392,6 +2392,7 @@
     <string name="youtube_video_unavailable">Video kullanılamıyor</string>
     <string name="youtube_video_unplayable">Bu video şu anda oynatılamıyor.</string>
     <string name="diagnostics_crash_kind_player_hang">Oynatıcı yanıt vermeyi durdurdu</string>
+    <string name="player_out_of_memory">Oynatma için yeterli bellek yok. Son konumdan devam etmek için tekrar deneyin.</string>
     <string name="player_output_stuck">Bir oynatıcı kapanmadı. Uygulama birazdan yeniden başlayacak; ardından oynatma yeniden çalışır.</string>
     <string name="player_restart_app">Uygulamayı yeniden başlat</string>
     <string name="renderer_render_resolution_video">Video çözünürlüğü</string>

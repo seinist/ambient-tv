@@ -2391,6 +2391,7 @@
     <string name="youtube_video_unavailable">视频不可用</string>
     <string name="youtube_video_unplayable">此视频目前无法播放。</string>
     <string name="diagnostics_crash_kind_player_hang">播放器停止响应</string>
+    <string name="player_out_of_memory">内存不足，无法播放。请重试，以从上次的位置继续播放。</string>
     <string name="player_output_stuck">有播放器未能关闭。应用即将重启，之后即可恢复播放。</string>
     <string name="player_restart_app">重启应用</string>
     <string name="renderer_render_resolution_video">视频分辨率</string>

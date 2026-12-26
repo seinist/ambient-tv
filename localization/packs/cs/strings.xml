@@ -1000,6 +1000,7 @@
     <string name="player_osd_duration_seconds">%1$d sekund</string>
     <string name="player_osd_duration_title">Doba zobrazení ovládání přehrávače</string>
     <string name="player_output_sparsam_gpu">Úsporný režim: jednoduché škálování, bez filtrů a vyhlazení pohybu.</string>
+    <string name="player_out_of_memory">Nedostatek paměti pro přehrávání. Zkuste to znovu a pokračujte od poslední pozice.</string>
     <string name="player_output_stuck">Přehrávač se nezavřel. Aplikace se za chvíli restartuje; pak přehrávání opět funguje.</string>
     <string name="player_panel_switching_hint">Přepínání přehrávače…</string>
     <string name="player_paused">Pozastaveno</string>

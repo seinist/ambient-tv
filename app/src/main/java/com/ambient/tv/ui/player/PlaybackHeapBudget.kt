@@ -32,7 +32,7 @@ internal fun isPlaybackHeapExhaustion(error: Throwable?): Boolean {
     repeat(16) {
         if (cause == null) return false
         if (cause is OutOfMemoryError) return true
-        cause = cause?.cause
+        cause = cause.cause
     }
     return false
 }

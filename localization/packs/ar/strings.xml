@@ -2238,6 +2238,7 @@
     <string name="detail_more_info">مزيد من المعلومات</string>
     <string name="detail_more_like_this">المزيد من هذا القبيل</string>
     <string name="diagnostics_crash_kind_player_hang">توقف المشغّل عن الاستجابة</string>
+    <string name="player_out_of_memory">الذاكرة غير كافية للتشغيل. أعد المحاولة للاستئناف من الموضع الأخير.</string>
     <string name="player_output_stuck">لم يُغلق أحد المشغّلات. سيُعاد تشغيل التطبيق بعد لحظة، وبعدها يعمل التشغيل مجددًا.</string>
     <string name="player_restart_app">إعادة تشغيل التطبيق</string>
     <string name="renderer_render_resolution_video">دقة الفيديو</string>

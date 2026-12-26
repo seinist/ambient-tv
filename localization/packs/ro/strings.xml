@@ -1000,6 +1000,7 @@
     <string name="player_osd_duration_seconds">%1$d secunde</string>
     <string name="player_osd_duration_title">Durata afișării controalelor</string>
     <string name="player_output_sparsam_gpu">Consum redus: scalare simplă, fără filtre sau netezirea mișcării.</string>
+    <string name="player_out_of_memory">Memorie insuficientă pentru redare. Încercați din nou pentru a relua de la ultima poziție.</string>
     <string name="player_output_stuck">Un player nu s-a închis. Aplicația repornește imediat; apoi redarea funcționează din nou.</string>
     <string name="player_panel_switching_hint">Se schimbă playerul…</string>
     <string name="player_paused">În pauză</string>

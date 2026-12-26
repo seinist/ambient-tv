@@ -2394,6 +2394,7 @@
     <string name="youtube_video_unavailable">Film niedostępny</string>
     <string name="youtube_video_unplayable">Nie można teraz odtworzyć tego filmu.</string>
     <string name="diagnostics_crash_kind_player_hang">Odtwarzacz przestał odpowiadać</string>
+    <string name="player_out_of_memory">Za mało pamięci do odtwarzania. Spróbuj ponownie, aby wznowić od ostatniej pozycji.</string>
     <string name="player_output_stuck">Odtwarzacz się nie zamknął. Aplikacja za chwilę uruchomi się ponownie; potem odtwarzanie znów zadziała.</string>
     <string name="player_restart_app">Uruchom aplikację ponownie</string>
     <string name="renderer_render_resolution_video">Rozdzielczość wideo</string>

@@ -999,6 +999,7 @@
     <string name="player_osd_duration_seconds">%1$d segundos</string>
     <string name="player_osd_duration_title">Tempo de visualização dos controlos</string>
     <string name="player_output_sparsam_gpu">Baixo consumo: escala simples, sem filtros nem suavização de movimento.</string>
+    <string name="player_out_of_memory">Memória insuficiente para a reprodução. Tente novamente para retomar da última posição.</string>
     <string name="player_output_stuck">Um leitor não fechou. A app reinicia dentro de momentos; depois a reprodução volta a funcionar.</string>
     <string name="player_panel_switching_hint">A mudar de leitor…</string>
     <string name="player_paused">Em pausa</string>

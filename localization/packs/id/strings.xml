@@ -1822,6 +1822,7 @@
     <string name="audio_profile_auto">Otomatis (keluaran saat ini)</string>
     <string name="audio_profile_hint">Disimpan untuk profil perangkat ini.</string>
     <string name="diagnostics_crash_kind_player_hang">Pemutar berhenti merespons</string>
+    <string name="player_out_of_memory">Memori tidak cukup untuk pemutaran. Coba lagi untuk melanjutkan dari posisi terakhir.</string>
     <string name="player_output_stuck">Sebuah pemutar tidak tertutup. Aplikasi akan dimulai ulang sebentar lagi; setelah itu pemutaran berfungsi kembali.</string>
     <string name="player_restart_app">Mulai ulang aplikasi</string>
     <string name="renderer_render_resolution_video">Resolusi video</string>
