@@ -97,6 +97,24 @@ class BrowseDiskSelectiveRestoreTest {
         assertNull(cache.children("series", Long.MAX_VALUE))
     }
 
+    @Test fun homeRestoreDoesNotReadOversizedFallbackLibraryOrHistoricalHubs() = runBlocking {
+        seed(
+            Entry("a", "libraries", Json.encodeToString(BrowseSnapshot(sections =
+                listOf(LibrarySection("legacy", "legacy", "movie", null, null))))),
+            Entry("a", "ondeck", items("resume")),
+            Entry("a", "section:legacy", items("huge") + " ".repeat(4_000)),
+            Entry("a", "hubs:historical", items("huge") + " ".repeat(4_000)),
+            Entry("a", "preview:legacy|addedAt:desc|24", items("preview")),
+        )
+        val cache = object : PlexMediaCache() { override val restoredSnapshotBytes = 2_000L }
+        cache.configurePersistence(disk) { "a" }
+        cache.restoreHome(previewLimit = 12)
+        assertEquals("resume", cache.onDeck()?.single()?.ratingKey)
+        assertEquals("preview", cache.sectionPreview("legacy|addedAt:desc|24", Long.MAX_VALUE)?.single()?.ratingKey)
+        assertNull(cache.sectionItems("legacy"))
+        assertNull(cache.mediaItem("huge"))
+    }
+
     @Test fun fullRestoreReadsOnlyWhatFitsNewestFirst() = runBlocking {
         val hour = 60L * 60 * 1000
         seed(
@@ -149,9 +167,10 @@ class BrowseDiskSelectiveRestoreTest {
         assertEquals(32, sections.size)
         assertEquals("section:0", sections.first().key)
         assertEquals(chosen.sortedByDescending { it.stamp }, chosen)
-        // The headers stay even when they alone exceed the budget; nothing else does then.
+        // Headers have priority, but even headers must fit within the hard disk-byte budget.
         val tight = com.ambient.tv.data.repository.selectRestoredSnapshots(index, byteBudget = 60)
-        assertEquals(setOf("libraries", "ondeck"), tight.mapTo(mutableSetOf()) { it.key })
+        assertEquals(setOf("section:0", "ondeck"), tight.mapTo(mutableSetOf()) { it.key })
+        assertEquals(60L, tight.sumOf { it.bytes })
     }
 
     private data class Entry(

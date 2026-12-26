@@ -948,6 +948,21 @@ class TvheadendPlayerViewModel @Inject constructor(
         }
     }
 
+    fun reportHeapExhaustion() {
+        if (changingChannel) return
+        val current = _uiState.value as? TvheadendPlayerState.Ready ?: return
+        val owner = BackgroundPlaybackSession.recoveryOwner()
+        val route = recoveryRoute()
+        if (!owner.owns(route, sourceIdentity) || owner.replacingSource) return
+        cancelRecovery()
+        _uiState.value = TvheadendPlayerState.Error(
+            message = context.getString(com.ambient.tv.R.string.player_out_of_memory),
+            channelName = current.channel?.name,
+        )
+        BackgroundPlaybackSession.rememberRecoveryPosition(owner)
+        BackgroundPlaybackSession.stopForRecovery(owner, route, sourceIdentity)
+    }
+
     fun requestPlaybackFallback(reason: String) {
         if (changingChannel) return
         if (com.ambient.tv.ui.player.playbackFailureKind(null, null, reason) == com.ambient.tv.ui.player.PlaybackFailureKind.AUDIO) {

@@ -85,7 +85,7 @@ class ThemeMusicPlayer @Inject constructor(
         release()
         this.owner = owner
         songId = music.id
-        val created = ExoPlayer.Builder(context).build().apply {
+        val created = ExoPlayer.Builder(context).setLoadControl(auxiliaryMedia3LoadControl(audioOnly = true)).build().apply {
             setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_GAME)
@@ -100,6 +100,16 @@ class ThemeMusicPlayer @Inject constructor(
                 // Never log the URL: it carries the server token.
                 override fun onPlayerError(error: PlaybackException) {
                     Timber.tag("ThemeMusic").w("Theme music failed: %s", error.errorCodeName)
+                    if (isPlaybackHeapExhaustion(error)) {
+                        val failed = this@apply
+                        android.os.Handler(failed.applicationLooper).post {
+                            if (this@ThemeMusicPlayer.player === failed) {
+                                (context.applicationContext as? com.ambient.tv.AmbientTvApplication)
+                                    ?.reclaimPlaybackHeap(force = true)
+                                this@ThemeMusicPlayer.release()
+                            }
+                        }
+                    }
                 }
             })
             setMediaItem(MediaItem.fromUri(music.url))

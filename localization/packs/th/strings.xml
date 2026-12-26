@@ -998,6 +998,7 @@
     <string name="player_osd_duration_seconds">%1$d วินาที</string>
     <string name="player_osd_duration_title">เวลาที่แสดงตัวควบคุม</string>
     <string name="player_output_sparsam_gpu">ประหยัด: ปรับขนาดแบบง่าย ไม่มีฟิลเตอร์หรือทำภาพลื่น</string>
+    <string name="player_out_of_memory">หน่วยความจำไม่เพียงพอสำหรับการเล่น ลองอีกครั้งเพื่อเล่นต่อจากตำแหน่งล่าสุด</string>
     <string name="player_output_stuck">เครื่องเล่นหนึ่งไม่ปิด แอปจะรีสตาร์ทในไม่ช้า แล้วการเล่นจะกลับมาทำงาน</string>
     <string name="player_panel_switching_hint">กำลังสลับเครื่องเล่น…</string>
     <string name="player_paused">หยุดชั่วคราว</string>

@@ -302,6 +302,7 @@ private fun WeatherMedia3MapContent(
     }
     val player = remember(playlist) {
         ExoPlayer.Builder(context)
+            .setLoadControl(com.ambient.tv.ui.player.auxiliaryMedia3LoadControl(audioOnly = false))
             .setMediaSourceFactory(DefaultMediaSourceFactory(playlist.dataSourceFactory))
             .build()
     }

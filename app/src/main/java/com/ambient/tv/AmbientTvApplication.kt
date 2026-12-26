@@ -219,6 +219,23 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         super.onLowMemory()
     }
 
+    private val playbackHeapPressure = com.ambient.tv.ui.player.PlaybackHeapPressure()
+
+    /** Called on the playback/main looper. Drop only disposable cache references and cancel
+     * speculative work; never force GC or touch active decoder/native/bitmap owners. */
+    internal fun reclaimPlaybackHeap(force: Boolean = false) {
+        val runtime = Runtime.getRuntime()
+        val used = runtime.totalMemory() - runtime.freeMemory()
+        if (!playbackHeapPressure.shouldReclaim(android.os.SystemClock.elapsedRealtime(),
+                used, runtime.maxMemory(), force)) return
+        val (cards, backdrops) = artworkCaches.snapshot()
+        cards?.reclaimForPlayback()
+        backdrops?.reclaimForPlayback()
+        dispatchMemoryPressure(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        Timber.w("Playback heap pressure: %d/%d MiB; reclaimed disposable caches",
+            used / (1024 * 1024), runtime.maxMemory() / (1024 * 1024))
+    }
+
     private fun dispatchMemoryPressure(level: Int) {
         com.ambient.tv.data.browse.BrowseWorkBudget.onMemoryTrim(level)
         ProcessMemoryReclaim.registry.onTrim(level)

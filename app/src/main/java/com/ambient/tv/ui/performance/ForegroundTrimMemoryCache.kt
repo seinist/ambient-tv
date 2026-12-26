@@ -33,6 +33,10 @@ internal class ForegroundTrimMemoryCache(
         delegate.maxSize = bytes
     }
 
+    /** ART pressure during playback is not an ordinary mild foreground trim. Keep the
+     * configured browse size for the next screen but release cached bitmap references now. */
+    fun reclaimForPlayback() = delegate.trimToSize(0)
+
     override fun trimToSize(size: Long) {
         delegate.trimToSize(foregroundTrimTarget(size, trimLevel(), delegate.maxSize))
     }

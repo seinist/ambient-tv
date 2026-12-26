@@ -163,9 +163,22 @@ class RadioPlaybackLauncher @Inject constructor(
                 activeStationId = reconnectStationId,
                 currentGeneration = snapshot.generation,
                 expectedGeneration = expectedGeneration,
-                attempt = reconnectAttempt,
+                // Heap exhaustion is terminal even after the last network retry.
+                attempt = if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) 0 else reconnectAttempt,
             )
         ) return
+        if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) {
+            reconnectJob?.cancel()
+            reconnectJob = null
+            reconnectStationId = null
+            BackgroundPlaybackSession.stop()
+            com.ambient.tv.notifications.notifyResult(
+                key = "playback:heap:radio", system = "radio", subject = station.name,
+                success = false, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                failureMessage = com.ambient.tv.R.string.player_out_of_memory,
+            )
+            return
+        }
         // One player error can fan out through more than one Media3 callback. A pending retry
         // already owns this failure; duplicate callbacks must not consume extra attempts.
         if (reconnectJob?.isActive == true) return

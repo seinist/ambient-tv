@@ -2392,6 +2392,7 @@
     <string name="youtube_video_unavailable">Vídeo no disponible</string>
     <string name="youtube_video_unplayable">Este vídeo no se puede reproducir en este momento.</string>
     <string name="diagnostics_crash_kind_player_hang">El reproductor dejó de responder</string>
+    <string name="player_out_of_memory">No hay suficiente memoria para la reproducción. Vuelve a intentarlo para continuar desde la última posición.</string>
     <string name="player_output_stuck">Un reproductor no se cerró. La app se reiniciará en un momento; después, la reproducción volverá a funcionar.</string>
     <string name="player_restart_app">Reiniciar app</string>
     <string name="renderer_render_resolution_video">Resolución del vídeo</string>

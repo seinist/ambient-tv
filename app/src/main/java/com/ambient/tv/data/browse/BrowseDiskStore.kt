@@ -203,37 +203,36 @@ class BrowseDiskStore @Inject constructor(@ApplicationContext context: Context) 
     ): Map<String, String> {
         return try {
             val parts = BrowsePayloadParts(payloadCharLimit)
-            val batches = keys?.chunked(128)?.ifEmpty { listOf(emptyList()) } ?: listOf(null)
-            batches.forEachIndexed { index, batch ->
-                currentCoroutineContext().ensureActive()
-                val conditions = mutableListOf<String>()
-                val arguments = mutableListOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString())
-                if (batch != null) {
-                    if (batch.isNotEmpty()) {
-                        conditions += "key IN (${batch.joinToString { "?" }})"
-                        arguments += batch
-                    }
-                    if (index == 0) prefixes.forEach { prefix ->
-                        require(prefix.endsWith(':'))
-                        conditions += "(key >= ? AND key < ?)"
-                        arguments += prefix
-                        arguments += prefix.dropLast(1) + ";"
-                    }
-                    if (conditions.isEmpty()) return@forEachIndexed
+            require(prefixes.all { it.endsWith(':') })
+            // Bound *aggregate* restores before touching payload blobs. Scanning many individually
+            // small snapshots used to monopolize the serial disk worker and exhaust the heap.
+            // Single exact-key requests retain the full per-key limit (including UTF-8 data).
+            val selected = if (keys?.size == 1 && prefixes.isEmpty()) keys else {
+                val candidates = keyIndex(scope).filter { info ->
+                    keys == null || info.key in keys || prefixes.any { info.key.startsWith(it) }
                 }
-                val where = "scope=? AND stamp>?" +
-                    if (conditions.isEmpty()) "" else conditions.joinToString(" OR ", " AND (", ")")
+                var room = payloadCharLimit.toLong() * 2
+                candidates.filter { info ->
+                    if (info.bytes < 0 || info.bytes > room) false
+                    else { room -= info.bytes; true }
+                }.mapTo(linkedSetOf()) { it.key }
+            }
+            val batches = selected.chunked(128)
+            batches.forEach { batch ->
+                currentCoroutineContext().ensureActive()
+                val arguments = mutableListOf(scope, (System.currentTimeMillis() - RETENTION_MS).toString())
+                arguments += batch
+                val where = "scope=? AND stamp>? AND key IN (${batch.joinToString { "?" }})"
                 database.readableDatabase.query(
                     "entries", arrayOf("key", "payload"), where, arguments.toTypedArray(),
                     null, null, "stamp DESC, key, part ASC",
                 ).use { cursor ->
-                    // Every part of a key comes from one query. A key that an earlier batch's
-                    // prefix already returned must not be appended a second time.
-                    val complete = parts.keys.toHashSet()
+                    // Every part of a key comes from one query, and selected keys are unique
+                    // even when an exact key also matched a prefix.
                     while (cursor.moveToNext()) {
                         currentCoroutineContext().ensureActive()
                         val key = cursor.getString(0)
-                        if (key !in complete) parts.add(key, cursor.getString(1))
+                        parts.add(key, cursor.getString(1))
                     }
                 }
             }

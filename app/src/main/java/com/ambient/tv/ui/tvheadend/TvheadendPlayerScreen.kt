@@ -337,6 +337,7 @@ fun TvheadendPlayerScreen(
                             onZap = viewModel::zap,
                             canZap = viewModel.canZap,
                             onPlaybackFallback = viewModel::requestPlaybackFallback,
+                            onHeapExhaustion = viewModel::reportHeapExhaustion,
                             onServerUnreachable = viewModel::reportServerUnreachable,
                             onVideoFallback = viewModel::requestVideoFallback,
                             onAudioFallback = viewModel::requestAudioFallback,
@@ -445,6 +446,7 @@ private fun TvheadendPlaybackSurface(
     onZap: (Int) -> Unit,
     canZap: Boolean = true,
     onPlaybackFallback: (String) -> Unit,
+    onHeapExhaustion: () -> Unit,
     onServerUnreachable: (String) -> Unit,
     onVideoFallback: (String) -> Unit,
     onAudioFallback: (String) -> Unit,
@@ -651,6 +653,10 @@ private fun TvheadendPlaybackSurface(
                 // cannot flip the UI to CHANNEL_UNAVAILABLE during an Auto→VLC hand-off.
                 val active = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
                 if (active?.player !== player) return
+                if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) {
+                    onHeapExhaustion()
+                    return
+                }
                 // A failing image effect chain continues without effects instead of a fallback.
                 if (com.ambient.tv.ui.player.Media3ImageProcessing.recoverFromEffectFailure(player, error)) return
                 com.ambient.tv.diagnostics.DiagnosticLog.error("playback", "TVHeadend Media3 ${error.errorCodeName}", error)

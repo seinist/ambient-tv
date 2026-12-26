@@ -834,7 +834,8 @@ internal class MpvPlaybackEngine(
         }
         // Only a direct display surface may engage native Dolby Vision, decided per display like
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
-        val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
+        val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode,
+            display = displayHdrStandards, softwareDecoder = acceleration.decoder == "software")
         if (declaredColourOptions.isNotEmpty()) Timber.i("%s MPV declared colour %s", HDR_AUDIT_TAG, declaredColourOptions)
         // SVP codec vectors: software H.264 (up to 1080p) exports its motion vectors.
         val codecVectorOptions = if (gpuQualityMode) mpvCodecVectorDecoderOptions(initialImageOptions.svpMode,
@@ -842,7 +843,7 @@ internal class MpvPlaybackEngine(
             acceleration.svpResident, MpvNativeFeatures.SVP_GPU_MOTION in MpvNativeFeatures.current) else ""
         codecVectorDecode = codecVectorOptions.isNotEmpty()
         if (codecVectorDecode) Timber.i("MPV SVP codec vectors: %s", codecVectorOptions)
-        listOf(decoderOptions, declaredColourOptions, codecVectorOptions, when {
+        listOf(decoderOptions, declaredColourOptions.takeUnless { acceleration.decoder == "software" }.orEmpty(), codecVectorOptions, when {
             acceleration.ahbFieldAudit -> {
                 val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
                 if (context.packageName.endsWith(".renderaudit") && half.isFile)
@@ -1284,7 +1285,7 @@ internal class MpvPlaybackEngine(
             errorMessage = null
             ownerStep?.mark("surface:loadfile")
             if (prime) command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=0")
-            else if (resume == null) command("loadfile", playbackUrlForOpen(), "replace")
+            else if (resume == null || resume == 0L) command("loadfile", playbackUrlForOpen(), "replace")
             else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${resume / 1000.0}")
             awaitingPlaybackStart = true
             svpRestartMarks.requested("start")
@@ -1370,7 +1371,9 @@ internal class MpvPlaybackEngine(
         detachedVideoSelection = getPropertyString("vid") ?: "auto"
         // Stop the decoder before changing wid/VO; otherwise MediaCodec-copy can
         // deadlock while recreating its buffers against an output being removed.
-        setProperty("vid", "no")
+        if (fileReady && getPropertyString("current-tracks/video/id")?.isNotBlank() == true) {
+            check(trySetProperty("vid", "no")) { "MPV could not retire active video decoder" }
+        } else setProperty("vid", "no")
         // Disable the VO before releasing its native window; demuxing/audio remain alive.
         // On rejection keep the native reference and attached flag for a later retry or
         // engine destruction. Never tell SurfaceHolder that an unconfirmed VO is retired.
@@ -1463,6 +1466,12 @@ internal class MpvPlaybackEngine(
             return
         }
         pendingHdrSeekPositionMs = null
+        // Do not enqueue an impossible native seek (even on live streams without timeshift).
+        if (fileReady && getPropertyString("seekable") == "no") {
+            Timber.w("MPV cannot seek this file (seekable=no); target=%d", positionMs)
+            if (!liveStream) errorMessage = context.getString(com.ambient.tv.R.string.player_seek_failed)
+            return
+        }
         val wasScene = hdrSceneSession != null
         cancelHdrSceneForSeek()
         if (filterRetirementFailed) return
@@ -1520,17 +1529,10 @@ internal class MpvPlaybackEngine(
         // The final tail must be exact so a preceding keyframe cannot replay the last chapter.
         svpRestartMarks.requested("seek")
         command("seek", (target / 1000.0).toString(), if (endSeek) "absolute+exact" else "absolute+keyframes")
-        // mpv queues the seek and returns success; "Cannot seek in this file" is only a playloop
-        // warning later. Report it here so playback can move to a renderer that seeks this source.
+        // mpv queues a valid seek; the sampled clock, not the command return, confirms landing.
         val seekable = getPropertyString("seekable")
         com.ambient.tv.diagnostics.DiagnosticLog.info("seek",
             "mpv seek target=$target time-pos=${lastPlaybackPositionMs} seekable=$seekable duration=$duration")
-        if (!liveStream && fileReady && seekable == "no") {
-            Timber.w("MPV cannot seek this file (seekable=no); target=%d", target)
-            com.ambient.tv.diagnostics.DiagnosticLog.warn("seek", "mpv source is not seekable; seek to $target dropped")
-            errorMessage = context.getString(com.ambient.tv.R.string.player_seek_failed)
-            return
-        }
         // keep-open pauses mpv internally at EOF without changing the user's play intent.
         // Seeking back must release that automatic pause, while preserving an explicit Pause.
         if (wasEnded) setProperty("pause", if (nativePlayWanted) "no" else "yes")
@@ -4135,7 +4137,7 @@ internal class MpvPlaybackEngine(
                     // and continue playing audio. Reopen once on GLES after playback has
                     // advanced, so normal decoder startup and audio-only files are excluded.
                     if (fileReady && attached && desiredPlayWhenReady && !nativeHdrPreferred &&
-                        acceleration.output == "direct" && !accelerationRetried && positionMs() > 1_000 &&
+                        acceleration.output == "direct" && getPropertyString("vid") != "no" && !accelerationRetried && positionMs() > 1_000 &&
                         getPropertyString("hwdec-current").let { it.isNullOrBlank() || it == "no" } &&
                         videoTracks().isNotEmpty()) {
                         val now = System.nanoTime()
@@ -4149,11 +4151,15 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
-                    if (fileReady && !audioOnly && acceleration.gpu) { if (checkHardwareRoute()) return }
-                    // Reopening, audio only or the direct surface: no zero-copy route runs now.
+                    // A detached surface intentionally disables video while audio continues.
+                    // Decoder negotiation/watchdogs must not reload the file or re-enable
+                    // MediaCodec against an already retired window (including background audio).
+                    val videoActive = fileReady && attached && !audioOnly && getPropertyString("vid") != "no"
+                    if (videoActive && acceleration.gpu) { if (checkHardwareRoute()) return }
+                    // Reopening, audio only, detached or direct: no zero-copy route runs now.
                     else ownerStep?.zeroCopyFormat = null
-                    if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
-                    if (fileReady && acceleration.decoder == "vulkan") {
+                    if (videoActive && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
+                    if (videoActive && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
                             val fallback = "Vulkan Video → $it: decoder negotiation"
                             if (accelerationFallback != fallback && vulkanRequested) VideoAccelerationRuntime.notifyUnavailable()
@@ -4405,8 +4411,9 @@ internal class MpvPlaybackEngine(
             errorMessage = context.getString(com.ambient.tv.R.string.audio_output_release_failed)
             return
         }
+        val resumeAllowed = !liveStream && getPropertyString("seekable") != "no"
         val resumePositionMs = deferredSeek.takeReopenPosition(
-            if (liveStream) 0L else positionMs, preferPendingSeek && !liveStream,
+            if (resumeAllowed) positionMs else 0L, preferPendingSeek && resumeAllowed,
         )
         fileReady = false
         lastPlaybackPositionMs = resumePositionMs
@@ -4419,6 +4426,7 @@ internal class MpvPlaybackEngine(
         com.ambient.tv.ui.player.logPlaybackStartup("youtube-mpv", "native_load_requested", startupTraceNs,
             "native_open_ns=$startupOpenedAt reopen=$reopenGeneration")
         if (liveStream) command("loadfile", liveUrlOverride ?: playbackUrlForOpen(), "replace")
+        else if (resumePositionMs == 0L) command("loadfile", playbackUrlForOpen(), "replace")
         else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${com.ambient.tv.ui.player.rendererReopenPositionMs(false, resumePositionMs) / 1000.0}")
         awaitingPlaybackStart = true
         svpRestartMarks.requested("start")
@@ -4433,11 +4441,21 @@ internal class MpvPlaybackEngine(
         val current = getPropertyString("hwdec-current")
         val format = getPropertyString("video-format")
         ownerStep?.zeroCopyFormat = mpvZeroCopyHangKey(configuredVo, current, format)
+        // The native SD policy deliberately refuses MediaCodec for these coded dimensions.
+        // Do not mistake its successful CPU decode for hardware failure and reload live TV.
+        val sdSoftware = if (current == "no" && format?.trim()?.lowercase() in setOf("mpeg2video", "mpeg4")) {
+            val codedHeight = getPropertyDouble("current-tracks/video/demux-h", 0.0).takeIf { it > 0.0 }
+                ?: getPropertyDouble("video-dec-params/h", 0.0)
+            // FILE_LOADED can precede decoded dimensions; wait before deciding that the
+            // intentional SD route was a failed HD route.
+            if (codedHeight <= 0.0 && MpvNativeFeatures.SD_SOFTWARE in MpvNativeFeatures.current) return false
+            mpvSdSoftwareIntended(format, codedHeight.toInt())
+        } else false
         when (mpvHardwareRouteAction(acceleration.decoder, acceleration.gpu, configuredVo, current, format,
             zeroCopyHangFormats, cpuFallbackRetried, zeroCopyRetried,
             dynamicHdrRoute = acceleration.residentDynamicHdr || acceleration.preserveDynamicMetadata,
             hardwareDecoderFor = { it in com.ambient.tv.ui.player.RuntimeCodecSupport.hardwareVideoMimes },
-            softwareIntended = codecVectorDecode && format?.trim()?.lowercase() == "h264")) {
+            softwareIntended = sdSoftware || (codecVectorDecode && format?.trim()?.lowercase() == "h264"))) {
             MpvHardwareRouteAction.NONE -> return false
             MpvHardwareRouteAction.REOPEN_HARDWARE -> {
                 cpuFallbackRetried = true
@@ -4552,7 +4570,9 @@ internal class MpvPlaybackEngine(
     }
 
     private fun restoreOrdinaryDecoderOptions(): Boolean {
-        val options = listOf(mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards), declaredColourOptions)
+        val software = acceleration.decoder == "software"
+        val options = listOf(mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards,
+            softwareDecoder = software), declaredColourOptions.takeUnless { software }.orEmpty())
             .filter { it.isNotBlank() }.joinToString(",")
         if (trySetProperty("vd-lavc-o", options)) return true
         Timber.e("MPV could not restore ordinary decoder options; rejecting unsafe reopen")

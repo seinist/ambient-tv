@@ -62,7 +62,7 @@ class NetworkPanelActions @Inject constructor(
                 async { if (preferences.hasPlexEndpoint) plex.checkInBackground(force = true) },
                 async { if (preferences.isJellyfinConfigured) jellyfin.checkInBackground(force = true) },
                 async { if (preferences.isEmbyConfigured) emby.checkInBackground(force = true) },
-                async { if (preferences.hasTvheadendEndpoint) tvheadend.checkInBackground(force = true) },
+                async { if (preferences.hasTvheadendEndpoint) tvheadend.checkInBackground(force = true, bypassAuthCooldown = true) },
             ).awaitAll()
             machines.map { endpoint -> async { hosts.verifySystem(endpoint.system) } }.awaitAll()
             gate.refresh()

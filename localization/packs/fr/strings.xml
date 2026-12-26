@@ -2392,6 +2392,7 @@
     <string name="youtube_video_unavailable">Vidéo indisponible</string>
     <string name="youtube_video_unplayable">Impossible de lire cette vidéo pour le moment.</string>
     <string name="diagnostics_crash_kind_player_hang">Le lecteur ne répondait plus</string>
+    <string name="player_out_of_memory">Mémoire insuffisante pour la lecture. Réessayez pour reprendre à la dernière position.</string>
     <string name="player_output_stuck">Un lecteur ne s’est pas fermé. L’app redémarre dans un instant ; la lecture fonctionnera de nouveau ensuite.</string>
     <string name="player_restart_app">Redémarrer l’app</string>
     <string name="renderer_render_resolution_video">Résolution de la vidéo</string>

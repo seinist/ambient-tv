@@ -13,7 +13,8 @@ internal fun browsePayloadCharLimit(maxHeapBytes: Long = Runtime.getRuntime().ma
  * [limit] chars is dropped (a cache miss) instead of being assembled. Parts are released while
  * joining, so at most one key's parts, joined copy and result are alive at the same time.
  */
-internal class BrowsePayloadParts(private val limit: Int) {
+internal class BrowsePayloadParts(private val limit: Int, private val totalLimit: Long = limit.toLong() * 2) {
+    private var retainedChars = 0L
     private class Entry { val parts = ArrayList<String?>(1); var length = 0L; var dropped = false }
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -22,12 +23,15 @@ internal class BrowsePayloadParts(private val limit: Int) {
     fun add(key: String, part: String) {
         val entry = entries.getOrPut(key) { Entry() }
         if (entry.dropped) return
+        val previous = entry.length
         entry.length += part.length
-        if (entry.length > limit) {
+        if (entry.length > limit || retainedChars + part.length > totalLimit) {
+            retainedChars -= previous
             entry.dropped = true
             entry.parts.clear()
             entry.parts.trimToSize()
         } else {
+            retainedChars += part.length
             entry.parts += part
         }
     }
@@ -52,8 +56,9 @@ internal class BrowsePayloadParts(private val limit: Int) {
                 }
             }
         }
+        retainedChars = 0L
         return result
     }
 
-    fun clear() = entries.clear()
+    fun clear() { entries.clear(); retainedChars = 0L }
 }

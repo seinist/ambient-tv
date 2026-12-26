@@ -2380,6 +2380,7 @@
     <string name="detail_more_info">詳細情報</string>
     <string name="detail_more_like_this">似ている作品</string>
     <string name="diagnostics_crash_kind_player_hang">プレーヤーが応答しなくなりました</string>
+    <string name="player_out_of_memory">再生に必要なメモリが不足しています。再試行して最後の位置から再開してください。</string>
     <string name="player_output_stuck">プレーヤーが終了しませんでした。まもなくアプリが再起動し、その後は再生できるようになります。</string>
     <string name="player_restart_app">アプリを再起動</string>
     <string name="renderer_render_resolution_video">動画の解像度</string>

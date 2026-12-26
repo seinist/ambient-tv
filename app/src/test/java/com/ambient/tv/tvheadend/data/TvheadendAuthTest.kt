@@ -70,4 +70,19 @@ class TvheadendAuthTest {
         // A request that already carried credentials is not retried in a loop.
         assertNull(auth.authenticate(null, bare.newBuilder().request(retry).build()))
     }
+
+    @Test fun basicRejectionDoesNotResendIdenticalCredentials() {
+        val auth = TvheadendAuthenticator { "user" to "password" }
+        val original = challenge("Basic realm=\"tv\"")
+        val retry = auth.authenticate(null, original)!!
+        assertTrue(auth.basicAccepted)
+        assertNull(auth.authenticate(null, original.newBuilder().request(retry).build()))
+        assertFalse(auth.basicAccepted)
+    }
+
+    @Test fun digestChallengeSchemeIsCaseInsensitive() {
+        val auth = TvheadendAuthenticator { "user" to "password" }
+        val retry = auth.authenticate(null, challenge("digest realm=\"tv\", nonce=\"123\", qop=\"auth\""))
+        assertTrue(retry?.header("Authorization")?.startsWith("Digest username=") == true)
+    }
 }

@@ -76,23 +76,25 @@ open class PlexMediaCache @Inject constructor() {
             val expected = generation
             val wanted = keys?.let { synchronized(this) { it - restoredKeys } }
             if (wanted?.isEmpty() == true) return@withLock
+            // Home also has to obey the restore budget. Prefix reading used to load
+            // every historical preview/hub/similar payload in one allocation burst.
+            val index = if (wanted == null) disk?.keyIndex(source).orEmpty() else emptyList()
+            val candidates = if (previewLimit != null) index.filter {
+                it.key == "libraries" || it.key == "ondeck" ||
+                    it.key.startsWith("preview:") || it.key.startsWith("hubs:") ||
+                    it.key.startsWith("similar:")
+            } else index
+            val budget = restoredSnapshotBytes
+            val chosen = selectRestoredSnapshots(candidates, budget)
             val records = StartupTrace.span("startup: media cache disk read") {
-                when {
-                    previewLimit != null -> disk?.readMatching(source, setOf("libraries", "ondeck"),
-                        listOf("preview:", "hubs:", "similar:")).orEmpty()
-                    wanted != null -> disk?.readKeys(source, wanted).orEmpty()
-                    else -> disk?.let { store ->
-                        // The whole scope may hold far more than the heap: every library and
-                        // season ever opened in 30 days. Read back only what memory keeps anyway.
-                        val index = store.keyIndex(source)
-                        val chosen = selectRestoredSnapshots(index, restoredSnapshotBytes)
-                        val before = usedHeapMb()
-                        store.readKeys(source, chosen.mapTo(linkedSetOf()) { it.key }).also {
-                            timber.log.Timber.i("Media cache restore: %d of %d snapshots, %d of %d KB, heap %d → %d MB",
-                                chosen.size, index.size, chosen.sumOf { it.bytes } / 1024, index.sumOf { it.bytes } / 1024,
-                                before, usedHeapMb())
-                        }
-                    }.orEmpty()
+                if (wanted != null) disk?.readKeys(source, wanted).orEmpty()
+                else {
+                    val before = usedHeapMb()
+                    disk?.readKeys(source, chosen.mapTo(linkedSetOf()) { it.key }).orEmpty().also {
+                        timber.log.Timber.i("Media cache restore: %d of %d snapshots, %d of %d KB, heap %d → %d MB",
+                            chosen.size, index.size, chosen.sumOf { it.bytes } / 1024, index.sumOf { it.bytes } / 1024,
+                            before, usedHeapMb())
+                    }
                 }
             }
             val decoded = decodeRecords(records)
@@ -102,7 +104,12 @@ open class PlexMediaCache @Inject constructor() {
                     val preview = "${section.key}|addedAt:desc|$previewLimit"
                     if (!sectionPreviews.containsKey(preview) && "preview:$preview" !in decoded) "section:${section.key}" else null
                 }
-                if (fallbackKeys.isNotEmpty()) decoded.putAll(decodeRecords(disk?.readKeys(source, fallbackKeys).orEmpty()))
+                // Legacy snapshots can be whole libraries. Never bypass the Home byte budget
+                // for a fallback, even if a huge library has no saved preview yet.
+                val room = (budget - chosen.sumOf { it.bytes }).coerceAtLeast(0)
+                val fallback = selectRestoredSnapshots(index.filter { it.key in fallbackKeys }, room)
+                if (fallback.isNotEmpty()) decoded.putAll(decodeRecords(disk?.readKeys(source,
+                    fallback.mapTo(linkedSetOf()) { it.key }).orEmpty()))
             }
             synchronized(this) {
                 syncScope()
@@ -582,21 +589,23 @@ private val restoredSnapshotCaps = mapOf(
 )
 
 /**
- * Snapshots to read back at start, newest first: the library list and On Deck always, every
- * other kind up to what memory keeps of it, all within [byteBudget]. A snapshot too large for
- * the rest of the budget is skipped, a smaller older one may still fit.
+ * Snapshots to read back at start: headers get first claim on the byte budget,
+ * then newest per-kind entries; an oversized entry is skipped, including headers.
+ * The network can refresh a missing header rather than exhausting the process.
  */
 internal fun selectRestoredSnapshots(index: List<com.ambient.tv.data.browse.BrowseKeyInfo>, byteBudget: Long): List<com.ambient.tv.data.browse.BrowseKeyInfo> {
     val counts = mutableMapOf<String, Int>()
     fun header(entry: com.ambient.tv.data.browse.BrowseKeyInfo) = entry.key == "libraries" || entry.key == "ondeck"
-    // The headers are always read: their size is reserved before anything newer competes.
-    var remaining = byteBudget - index.filter(::header).sumOf { it.bytes }
-    return index.sortedByDescending { it.stamp }.filter { entry ->
-        if (header(entry)) return@filter true
-        val prefix = restoredSnapshotCaps.keys.firstOrNull(entry.key::startsWith) ?: return@filter false
-        if (entry.bytes > remaining || counts.getOrDefault(prefix, 0) >= restoredSnapshotCaps.getValue(prefix)) return@filter false
-        counts[prefix] = counts.getOrDefault(prefix, 0) + 1
+    var remaining = byteBudget.coerceAtLeast(0)
+    return index.sortedWith(compareByDescending<com.ambient.tv.data.browse.BrowseKeyInfo>(::header)
+        .thenByDescending { it.stamp }).filter { entry ->
+        if (entry.bytes < 0 || entry.bytes > remaining) return@filter false
+        if (!header(entry)) {
+            val prefix = restoredSnapshotCaps.keys.firstOrNull(entry.key::startsWith) ?: return@filter false
+            if (counts.getOrDefault(prefix, 0) >= restoredSnapshotCaps.getValue(prefix)) return@filter false
+            counts[prefix] = counts.getOrDefault(prefix, 0) + 1
+        }
         remaining -= entry.bytes
         true
-    }
+    }.sortedByDescending { it.stamp }
 }

@@ -104,25 +104,26 @@ class TvheadendConnectionManager @Inject constructor(
      * runs it reports the result itself, so this returns at once instead of queueing behind it.
      * [retryForMs] keeps retrying a service that is still starting (5xx, refused) that long.
      */
-    suspend fun checkInBackground(force: Boolean = false, retryForMs: Long = 0L): Boolean = withContext(Dispatchers.IO) {
+    suspend fun checkInBackground(force: Boolean = false, retryForMs: Long = 0L, bypassAuthCooldown: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         if (connectRun.active) return@withContext false
         connectionMutex.withLock {
             // A passive probe must also run for a normally unpaused offline server.
             // A dismissed wake remains dismissed: only a confirmed service response clears it.
             if (!shouldProbeInBackground(
-                    configured = configured,
+                    configured = configured || bypassAuthCooldown && preferences.hasTvheadendEndpoint,
                     force = force,
                     serviceOnline = _state.value is ServerConnectionState.Online,
                     hostOnline = hosts.health("tvheadend") == com.ambient.tv.connectivity.HostHealth.ONLINE,
                 )) return@withLock false
             if (preferences.localNetworkOnly &&
                 !LocalNetworkPolicy.isPotentiallyLocalHost(preferences.tvheadendHost)) return@withLock false
+            if (!bypassAuthCooldown && !repository.passiveProbeAllowed()) return@withLock false
             val checkedEndpoint = endpointKey()
             val previousState = _state.value
             val previouslyConnectedEndpoint = lastServerId
             val connectGeneration = connectRun.generation
             if (!repository.portReachable()) return@withLock false
-            val info = retryTransient(System.currentTimeMillis() + retryForMs) { repository.probeServerInfo() }.getOrNull()
+            val info = retryTransient(System.currentTimeMillis() + retryForMs) { repository.probeServerInfo(forcePrimary = bypassAuthCooldown) }.getOrNull()
                 ?: return@withLock false
             // A connect that started meanwhile owns the state; never overwrite its result.
             if (checkedEndpoint != endpointKey() || connectRun.startedSince(connectGeneration)) return@withLock false

@@ -2392,6 +2392,7 @@
     <string name="youtube_video_unavailable">Video niet beschikbaar</string>
     <string name="youtube_video_unplayable">Deze video kan momenteel niet worden afgespeeld.</string>
     <string name="diagnostics_crash_kind_player_hang">De speler reageerde niet meer</string>
+    <string name="player_out_of_memory">Onvoldoende geheugen voor het afspelen. Probeer opnieuw om vanaf de laatste positie verder te gaan.</string>
     <string name="player_output_stuck">Een speler is niet gesloten. De app start zo opnieuw; daarna werkt afspelen weer.</string>
     <string name="player_restart_app">App opnieuw starten</string>
     <string name="renderer_render_resolution_video">Videoresolutie</string>

@@ -219,7 +219,21 @@ insert("video/decode/vd_lavc.c",
        "int mp_svp_mediacodec_guard_options(")
 insert("video/decode/vd_lavc.c",
        "    mp_set_avopts(vd->log, avctx, lavc_param->avopts);",
-       "    mp_set_avopts(vd->log, avctx, lavc_param->avopts);\n"
+       """    // Ambient MediaCodec-private routing options are intentionally unavailable
+    // after fallback to a normal software or Vulkan decoder. Keep diagnostics
+    // for invalid values, unknown generic options and missing MediaCodec options.
+    for (char **kv = lavc_param->avopts; kv && kv[0]; kv += 2) {
+        const char *key = kv[0];
+        bool mc_private = !strcmp(key, "hw_min_height") ||
+            !strcmp(key, "h264_sw_max_height") || !strcmp(key, "dolbyvision") ||
+            !strcmp(key, "source_primaries") || !strcmp(key, "source_trc") ||
+            !strcmp(key, "source_colorspace");
+        if (mc_private && !strstr(lavc_codec->name, "_mediacodec") &&
+            !av_opt_find(avctx, key, NULL, 0, AV_OPT_SEARCH_CHILDREN))
+            continue;
+        mp_set_avopts(vd->log, avctx, (char *[]){kv[0], kv[1], NULL});
+    }
+"""
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    if (mp_svp_mediacodec_guard_options(ctx->hwdec_dev,avctx)<0) {\n"
        '        MP_ERR(vd, "Ambient raw HDR decoder option mismatch\\n");\n'

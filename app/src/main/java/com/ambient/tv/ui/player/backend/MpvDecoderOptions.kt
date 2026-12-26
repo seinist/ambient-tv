@@ -8,6 +8,12 @@ import com.ambient.tv.ui.player.HdrStandard
  */
 internal const val MPV_SD_SOFTWARE_MAX_HEIGHT = 720
 
+/** Mirrors the native MediaCodec SD policy; unknown coded height is not evidence of SD. */
+internal fun mpvSdSoftwareIntended(format: String?, codedHeight: Int,
+    features: Set<String> = MpvNativeFeatures.current): Boolean =
+    MpvNativeFeatures.SD_SOFTWARE in features && codedHeight in 1 until MPV_SD_SOFTWARE_MAX_HEIGHT &&
+        format?.trim()?.lowercase() in setOf("mpeg2video", "mpeg4")
+
 /**
  * `vd-lavc-o` for the project's FFmpeg MediaCodec options (native/ambientmpv/patches), only
  * for options the loaded libavcodec really has ([MpvNativeFeatures]):
@@ -21,7 +27,8 @@ internal const val MPV_SD_SOFTWARE_MAX_HEIGHT = 720
  *   Without the SD-software patch nothing is set (empty result).
  */
 internal fun mpvLavcDecoderOptions(directSurface: Boolean, display: Set<HdrStandard>,
-    features: Set<String> = MpvNativeFeatures.current): String = when {
+    features: Set<String> = MpvNativeFeatures.current, softwareDecoder: Boolean = false): String = when {
+    softwareDecoder -> ""
     directSurface -> "dolbyvision=${if (HdrStandard.DOLBY_VISION in display || MpvNativeFeatures.DV_ROUTING !in features) 1 else 2}"
     MpvNativeFeatures.SD_SOFTWARE in features -> "hw_min_height=$MPV_SD_SOFTWARE_MAX_HEIGHT"
     else -> ""

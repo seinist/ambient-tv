@@ -38,7 +38,7 @@ class HostHealthStore(private val nowMs: () -> Long = System::currentTimeMillis)
         if (current(check.machine).generation != check.generation) return false
         val previous = current(check.machine)
         mutable.value = mutable.value + (check.machine to HostObservation(HostHealth.OFFLINE, check.generation + 1,
-            previous.recoveries, previous.outages + 1, previous.recoveredAtMs))
+            previous.recoveries, previous.outages + if (previous.health != HostHealth.OFFLINE) 1L else 0L, previous.recoveredAtMs))
         return true
     }
 

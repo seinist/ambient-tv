@@ -2381,6 +2381,7 @@
     <string name="detail_more_info">अधिक जानकारी</string>
     <string name="detail_more_like_this">इसके जैसे और</string>
     <string name="diagnostics_crash_kind_player_hang">प्लेयर ने जवाब देना बंद कर दिया</string>
+    <string name="player_out_of_memory">चलाने के लिए पर्याप्त मेमोरी नहीं है। पिछली स्थिति से जारी रखने के लिए फिर से कोशिश करें।</string>
     <string name="player_output_stuck">एक प्लेयर बंद नहीं हुआ। ऐप कुछ ही पल में फिर से शुरू होगा; उसके बाद प्लेबैक फिर काम करेगा।</string>
     <string name="player_restart_app">ऐप फिर से शुरू करें</string>
     <string name="renderer_render_resolution_video">वीडियो रिज़ॉल्यूशन</string>

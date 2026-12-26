@@ -999,6 +999,7 @@
     <string name="player_osd_duration_seconds">%1$d δευτερόλεπτα</string>
     <string name="player_osd_duration_title">Χρόνος εμφάνισης χειριστηρίων</string>
     <string name="player_output_sparsam_gpu">Χαμηλή κατανάλωση: απλή κλιμάκωση, χωρίς φίλτρα ή εξομάλυνση κίνησης.</string>
+    <string name="player_out_of_memory">Δεν υπάρχει αρκετή μνήμη για αναπαραγωγή. Δοκιμάστε ξανά για συνέχιση από την τελευταία θέση.</string>
     <string name="player_output_stuck">Μια αναπαραγωγή δεν έκλεισε. Η εφαρμογή επανεκκινείται σε λίγο· μετά η αναπαραγωγή λειτουργεί ξανά.</string>
     <string name="player_panel_switching_hint">Εναλλαγή αναπαραγωγής…</string>
     <string name="player_paused">Σε παύση</string>
