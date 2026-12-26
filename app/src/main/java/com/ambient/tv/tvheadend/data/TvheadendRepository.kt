@@ -207,14 +207,18 @@ class TvheadendRepository @Inject constructor(
         allowed
     }
 
-    suspend fun testConnection(explicit: Boolean = false): Result<TvhServerInfo> =
-        suspendResult { serverInfo(force = true) }.onFailure { error ->
-            if (explicit && error is TvheadendHttpException && (error.code == 401 || error.code == 403) &&
-                loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true, lastWakeAtMs = 0L, nowMs = System.currentTimeMillis(), scope = browseScopes.forProvider("tvheadend"))
+    suspend fun testConnection(explicit: Boolean = false): Result<TvhServerInfo> {
+        val scope = browseScopes.forProvider("tvheadend")
+        return suspendResult { serverInfo(force = true) }.onFailure { error ->
+            if (explicit && scope == browseScopes.forProvider("tvheadend") &&
+                error is TvheadendHttpException && (error.code == 401 || error.code == 403) &&
+                loginRejection.on401(TvheadendLoginRejection.PROBE_PATH, explicit = true, portReachable = true,
+                    lastWakeAtMs = 0L, nowMs = System.currentTimeMillis(), scope = scope)
             ) {
                 preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.REJECTED
             }
         }
+    }
 
     suspend fun dashboard(
         force: Boolean = false,

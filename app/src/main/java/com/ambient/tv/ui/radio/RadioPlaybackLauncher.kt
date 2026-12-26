@@ -163,7 +163,8 @@ class RadioPlaybackLauncher @Inject constructor(
                 activeStationId = reconnectStationId,
                 currentGeneration = snapshot.generation,
                 expectedGeneration = expectedGeneration,
-                attempt = reconnectAttempt,
+                // Heap exhaustion is terminal even after the last network retry.
+                attempt = if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) 0 else reconnectAttempt,
             )
         ) return
         if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(error)) {

@@ -1285,7 +1285,7 @@ internal class MpvPlaybackEngine(
             errorMessage = null
             ownerStep?.mark("surface:loadfile")
             if (prime) command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=0")
-            else if (resume == null) command("loadfile", playbackUrlForOpen(), "replace")
+            else if (resume == null || resume == 0L) command("loadfile", playbackUrlForOpen(), "replace")
             else command("loadfile", playbackUrlForOpen(), "replace", "-1", "start=${resume / 1000.0}")
             awaitingPlaybackStart = true
             svpRestartMarks.requested("start")
@@ -1371,7 +1371,9 @@ internal class MpvPlaybackEngine(
         detachedVideoSelection = getPropertyString("vid") ?: "auto"
         // Stop the decoder before changing wid/VO; otherwise MediaCodec-copy can
         // deadlock while recreating its buffers against an output being removed.
-        setProperty("vid", "no")
+        if (fileReady && getPropertyString("current-tracks/video/id")?.isNotBlank() == true) {
+            check(trySetProperty("vid", "no")) { "MPV could not retire active video decoder" }
+        } else setProperty("vid", "no")
         // Disable the VO before releasing its native window; demuxing/audio remain alive.
         // On rejection keep the native reference and attached flag for a later retry or
         // engine destruction. Never tell SurfaceHolder that an unconfirmed VO is retired.
@@ -1527,8 +1529,7 @@ internal class MpvPlaybackEngine(
         // The final tail must be exact so a preceding keyframe cannot replay the last chapter.
         svpRestartMarks.requested("seek")
         command("seek", (target / 1000.0).toString(), if (endSeek) "absolute+exact" else "absolute+keyframes")
-        // mpv queues the seek and returns success; "Cannot seek in this file" is only a playloop
-        // warning later. Report it here so playback can move to a renderer that seeks this source.
+        // mpv queues a valid seek; the sampled clock, not the command return, confirms landing.
         val seekable = getPropertyString("seekable")
         com.ambient.tv.diagnostics.DiagnosticLog.info("seek",
             "mpv seek target=$target time-pos=${lastPlaybackPositionMs} seekable=$seekable duration=$duration")
@@ -4136,7 +4137,7 @@ internal class MpvPlaybackEngine(
                     // and continue playing audio. Reopen once on GLES after playback has
                     // advanced, so normal decoder startup and audio-only files are excluded.
                     if (fileReady && attached && desiredPlayWhenReady && !nativeHdrPreferred &&
-                        acceleration.output == "direct" && !accelerationRetried && positionMs() > 1_000 &&
+                        acceleration.output == "direct" && getPropertyString("vid") != "no" && !accelerationRetried && positionMs() > 1_000 &&
                         getPropertyString("hwdec-current").let { it.isNullOrBlank() || it == "no" } &&
                         videoTracks().isNotEmpty()) {
                         val now = System.nanoTime()
@@ -4150,11 +4151,15 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
-                    if (fileReady && !audioOnly && acceleration.gpu) { if (checkHardwareRoute()) return }
-                    // Reopening, audio only or the direct surface: no zero-copy route runs now.
+                    // A detached surface intentionally disables video while audio continues.
+                    // Decoder negotiation/watchdogs must not reload the file or re-enable
+                    // MediaCodec against an already retired window (including background audio).
+                    val videoActive = fileReady && attached && !audioOnly && getPropertyString("vid") != "no"
+                    if (videoActive && acceleration.gpu) { if (checkHardwareRoute()) return }
+                    // Reopening, audio only, detached or direct: no zero-copy route runs now.
                     else ownerStep?.zeroCopyFormat = null
-                    if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
-                    if (fileReady && acceleration.decoder == "vulkan") {
+                    if (videoActive && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
+                    if (videoActive && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
                             val fallback = "Vulkan Video → $it: decoder negotiation"
                             if (accelerationFallback != fallback && vulkanRequested) VideoAccelerationRuntime.notifyUnavailable()
