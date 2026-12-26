@@ -202,11 +202,15 @@ class SvpUpdateTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(updater, "PROPS", self.props))
             stack.enter_context(mock.patch.object(updater, "CATALOG", self.catalog))
             stack.enter_context(mock.patch.object(updater, "monogram_latest", return_value=new))
+            # This fixture uses synthetic commit SHAs; the real source compatibility
+            # gate is exercised by the dedicated Monogram updater tests.
+            preflight = stack.enter_context(mock.patch.object(updater.monogram, "patch_applies", return_value=True))
             stack.enter_context(mock.patch.object(updater, "svp_latest", side_effect=AssertionError("svp")))
             stack.enter_context(mock.patch.object(updater, "smarttube_latest", side_effect=AssertionError("smarttube")))
             stack.enter_context(mock.patch.object(sys, "argv", ["updater", "--apply", "--only", "monogram"]))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             self.assertEqual(updater.main(), 0)
+            preflight.assert_called_once_with(new)
         text = self.props.read_text()
         for key, value in new.items():
             self.assertIn(f"{key}={value}", text)
