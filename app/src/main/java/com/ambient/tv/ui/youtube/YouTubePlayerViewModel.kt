@@ -41,6 +41,8 @@ data class YouTubePlayerState(
     val previousVideoId: String? = null,
     /** Forces a fresh backend even when a retried HLS manifest reuses its URL. */
     val liveRefreshGeneration: Int = 0,
+    /** A denied source was retired; do not reconstruct it during resolution/error UI. */
+    val reloadingRejectedSource: Boolean = false,
 )
 
 @HiltViewModel
@@ -108,6 +110,30 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
         videoId = nextId
         savedStateHandle["videoId"] = nextId
         load()
+    }
+
+    /** Retire the rejected subscription immediately, keeping the route and resume intent. */
+    internal fun retryDeniedStream(playback: YouTubePlayback): Boolean {
+        val state = _uiState.value
+        val current = state.playback ?: return false
+        if (state.loading || current.videoId != playback.videoId ||
+            current.sourceEpoch != playback.sourceEpoch || current.accountStateVersion != playback.accountStateVersion) return false
+        val snapshot = BackgroundPlaybackSession.snapshot.value
+        if (!ownsCompanionMedia(snapshot.metadata?.companionMedia) ||
+            com.ambient.tv.ui.player.youtubePlaybackAccountEpoch(snapshot.metadata) != playback.accountStateVersion) return false
+        // Mark before release: synchronous decoder callbacks must not initiate another retry.
+        _uiState.update { it.copy(loading = true, reloadingRejectedSource = true, error = null) }
+        transitionToken = try {
+            BackgroundPlaybackSession.beginSourceReplacement()
+        } catch (error: Exception) {
+            com.ambient.tv.diagnostics.DiagnosticLog.error("playback", "YouTube rejected-source teardown failed", error)
+            _uiState.update { it.copy(loading = false, error = context.getString(com.ambient.tv.R.string.youtube_stream_failed)) }
+            return false
+        }
+        trailerLifetime?.replacing(requireNotNull(transitionToken))
+        savedResumeRequest.skip()
+        load(refresh = true)
+        return true
     }
 
     fun retry() {

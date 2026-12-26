@@ -8,6 +8,9 @@ internal class StreamUrlRenewalPolicy(
     init { require(waiterTimeoutMs > 0) }
     private val replacements = LinkedHashMap<String, String>()
     private val attempted = LinkedHashMap<String, Long>()
+    // A replacement may itself be refused. Bound the total number of format requests
+    // across changing signed URLs and concurrent audio/video/segment loads.
+    private val renewalTimes = ArrayDeque<Long>()
     private val inFlight = HashMap<String, java.util.concurrent.CompletableFuture<String?>>()
     private companion object {
         val workers = java.util.concurrent.ThreadPoolExecutor(
@@ -26,7 +29,9 @@ internal class StreamUrlRenewalPolicy(
             inFlight[failed]?.let { return@synchronized it to false }
             val now = System.nanoTime()
             attempted[failed]?.let { if (now - it < 30_000_000_000L) return null }
-            if (inFlight.size >= 64) return null
+            while (renewalTimes.isNotEmpty() && now - renewalTimes.first() >= 30_000_000_000L) renewalTimes.removeFirst()
+            if (inFlight.size >= 64 || renewalTimes.size >= 4) return null
+            renewalTimes.addLast(now)
             attempted[failed] = now
             while (attempted.size > 64) attempted.remove(attempted.keys.first())
             java.util.concurrent.CompletableFuture<String?>().also { inFlight[failed] = it } to true

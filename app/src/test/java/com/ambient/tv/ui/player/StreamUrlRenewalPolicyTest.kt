@@ -78,4 +78,12 @@ class StreamUrlRenewalPolicyTest {
         assertEquals("fresh", policy.replacement("good", "good"))
         assertEquals(2, calls.get())
     }
+    @Test fun changingSignaturesCannotCauseUnlimitedRenewalForOnePlayer() {
+        val calls = AtomicInteger()
+        val policy = StreamUrlRenewalPolicy { "fresh-${calls.incrementAndGet()}" }
+        repeat(4) { assertNotNull(policy.replacement("old", policy.current("old"))) }
+        assertNull(policy.replacement("old", policy.current("old")))
+        assertNull(policy.replacement("other", "other"))
+        assertEquals(4, calls.get())
+    }
 }
