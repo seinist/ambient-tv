@@ -3,6 +3,8 @@ package com.ambient.tv.ui.player.backend
 import com.ambient.tv.ui.player.HdrStandard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -97,5 +99,15 @@ class MpvDecoderOptionsTest {
         // Only fills what the stream leaves unspecified, before the keys go to MediaCodec.
         assertTrue(source.contains("avctx->color_trc == AVCOL_TRC_UNSPECIFIED"))
         assertTrue(source.indexOf("avctx->color_trc = s->source_trc") < source.indexOf("mediacodec_set_color_info(avctx, format)"))
+    }
+
+    @Test fun `native SD policy matches coded height and supported formats`() {
+        assertTrue(mpvSdSoftwareIntended("mpeg2video", 576, patched))
+        assertTrue(mpvSdSoftwareIntended("MPEG4", 480, patched))
+        assertFalse(mpvSdSoftwareIntended("mpeg2video", 720, patched))
+        assertFalse(mpvSdSoftwareIntended("mpeg2video", 0, patched))
+        assertFalse(mpvSdSoftwareIntended("h264", 480, patched))
+        assertFalse(mpvSdSoftwareIntended("mpeg2video", 576, emptySet()))
+        assertEquals("", mpvLavcDecoderOptions(false, emptySet(), patched, softwareDecoder = true))
     }
 }
