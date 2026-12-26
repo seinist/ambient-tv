@@ -1,0 +1,30 @@
+name: Website and launch checks
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'distribution/fdroid/**'
+      - '.github/workflows/website-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'distribution/fdroid/**'
+      - '.github/workflows/website-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --check docs/main.js
+      - run: node --check docs/releases.js
+      - run: python3 docs/tests/check-launch.py

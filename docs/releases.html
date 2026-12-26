@@ -15,10 +15,19 @@
   <nav class="release-nav"><a href="index.html">Ambient TV</a><div aria-label="Language"><button class="lang" data-lang="en" aria-pressed="true" type="button">EN</button><button class="lang" data-lang="de" aria-pressed="false" type="button">DE</button></div></nav>
   <h1 data-label="title">Releases</h1>
   <p data-label="intro">Application, emulator cores, optional shader packs and language packs. Choose a category to see published releases, changes and downloads.</p>
+  <details class="release-entry">
+    <summary>Obtainium</summary>
+    <p data-label="obtainiumHint">Import the APK variant you use. Install one variant per device.</p>
+    <div class="release-links">
+      <a id="obtainium-full" href="obtainium://app/%7B%22id%22%3A%22com.ambient.tv%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fseinist%2Fambient-tv%22%2C%22author%22%3A%22seinist%22%2C%22name%22%3A%22Ambient%20TV%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAmbient%20TV%20%5B0-9%5D%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eambient-tv-full-%28arm64%7Carmv7%7Cx86_64%7Cx86%29-%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5Dapk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D">Full</a>
+      <a id="obtainium-modular" href="obtainium://app/%7B%22id%22%3A%22com.ambient.tv%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fseinist%2Fambient-tv%22%2C%22author%22%3A%22seinist%22%2C%22name%22%3A%22Ambient%20TV%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22%5EAmbient%20TV%20%5B0-9%5D%5C%22%2C%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eambient-tv-modular-%28arm64%7Carmv7%7Cx86_64%7Cx86%29-%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5D%5B0-9%5D%2B%5B.%5Dapk%24%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D">Modular</a>
+    </div>
+    <p><a id="install-guide" href="https://github.com/seinist/ambient-tv/blob/main/docs/INSTALLATION.md" data-label="installGuide">Installation instructions</a></p>
+  </details>
   <p id="release-status" role="status" aria-live="polite" data-label="loading">Loading releases…</p>
   <button id="release-retry" type="button" hidden data-label="retry">Try again</button>
   <section id="release-groups" aria-label="Releases"></section>
-  <p><a href="https://github.com/seinist/ambient-tv/releases" data-label="github">All releases on GitHub</a></p>
+  <p><a href="https://github.com/seinist/ambient-tv/releases/latest" data-label="githubLatest">Latest app release on GitHub</a> · <a href="https://github.com/seinist/ambient-tv/releases" data-label="github">All releases on GitHub</a></p>
   <noscript><p>JavaScript is required for the automatic overview. Use the GitHub releases link above. / Für die automatische Übersicht ist JavaScript erforderlich.</p></noscript>
 </main>
 </body>

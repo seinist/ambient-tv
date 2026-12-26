@@ -27,6 +27,7 @@ Current features in the compendium:
 - [Home layout and offline servers](DOCUMENTATION.md#31-home-rows)
 - [X: read-only media, sign-in and account notice](x-integration.md)
 - [Full, Modular and APK updates](app-updates.md)
+- [Installation and Obtainium](INSTALLATION.md)
 - [System libraries and unified updates](system-modules.md#updates-all-downloadable-parts)
 - [Monogram (Telegram media): features, six Home rows and sign-in](DOCUMENTATION.md#411-monogram-telegram-media)
 - [Monogram API ID/hash, QR login and technical integration](monogram-integration.md)
