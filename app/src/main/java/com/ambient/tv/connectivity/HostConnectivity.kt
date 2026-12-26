@@ -51,6 +51,7 @@ class HostConnectivity internal constructor(
     internal val resumeWakePauses = ResumeWakePauses()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val checks = ConcurrentHashMap<String, Mutex>()
+    private val passiveChecks = PassiveHostProbeAdmission { android.os.SystemClock.elapsedRealtime() }
     private var started = false
 
     private class EndpointSnapshot(val topology: WakeMachineSnapshot, val endpoints: List<HostEndpoint>) {
@@ -152,7 +153,13 @@ class HostConnectivity internal constructor(
     suspend fun verifySystem(system: String): Boolean = begin(system)?.let { verify(it) } ?: false
 
     fun failure(check: HostCheck?) {
-        if (check != null) scope.launch { verify(check) }
+        if (check == null || !passiveChecks.begin(check, store.current(check.machine))) return
+        scope.launch {
+            try { verify(check) }
+            finally {
+                passiveChecks.finish(check, store.current(check.machine).health == HostHealth.OFFLINE)
+            }
+        }
     }
 
     /** All configured ports are checked before propagating an outage to sibling services. */
