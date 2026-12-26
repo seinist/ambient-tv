@@ -110,6 +110,7 @@ class MpvPlaybackController(
     private var lastTickSampleAt = 0L // main thread only
     private var sampledMediaInfoGeneration = -1 // owner thread only
     private val previousAudioRelease = nativeAudioReleases.snapshot()
+    internal val previousReleasePending: Boolean get() = !previousAudioRelease.isDone
     private val createdAt = SystemClock.elapsedRealtime()
     /** Completed only once ownership settles or this controller is cancelled. */
     private val ownerReady = java.util.concurrent.CompletableFuture<PreviousReleaseOutcome>()

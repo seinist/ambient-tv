@@ -33,4 +33,43 @@ class BoundedNativeOperationTest {
             assertFalse(interrupted.get())
         } finally { release.countDown() }
     }
+    @Test fun recoverableDeadlineWaitsForActualCompletionAndDoesNotInterrupt() {
+        val release = CountDownLatch(1)
+        val overdue = CountDownLatch(1)
+        val gate = AudioOutputReleaseGate()
+        val lease = gate.beginRelease(recoverableRetirement = true)
+        val waiter = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val result = waiter.submit<Int> {
+                awaitRecoverableNativeOperation(20L, {
+                    gate.markOverdue(lease)
+                    overdue.countDown()
+                }) { release.await(); 7 }.also { lease.complete(Unit) }
+            }
+            assertTrue(overdue.await(2, TimeUnit.SECONDS))
+            assertFalse(result.isDone)
+            assertTrue(gate.snapshot().blocked)
+            release.countDown()
+            assertEquals(7, result.get(2, TimeUnit.SECONDS))
+            assertFalse(gate.snapshot().blocked)
+            assertTrue(gate.snapshot().isDone)
+        } finally { release.countDown(); waiter.shutdownNow() }
+    }
+
+    @Test fun lateNativeFailureIsStillPropagated() {
+        val release = CountDownLatch(1)
+        val overdue = CountDownLatch(1)
+        val expected = IllegalStateException("native failure")
+        val waiter = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val result = waiter.submit<Throwable?> {
+                runCatching { awaitRecoverableNativeOperation(20L, { overdue.countDown() }) {
+                    release.await(); throw expected
+                } }.exceptionOrNull()
+            }
+            assertTrue(overdue.await(2, TimeUnit.SECONDS))
+            release.countDown()
+            assertSame(expected, result.get(2, TimeUnit.SECONDS))
+        } finally { release.countDown(); waiter.shutdownNow() }
+    }
 }

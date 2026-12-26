@@ -6,11 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import com.ambient.tv.ui.player.backend.nativeAudioReleases
 
-/**
- * A player whose native teardown hung keeps its output quarantined until the process ends
- * (see AudioOutputReleaseGate). Every later engine start is then refused on purpose, so the
- * only real remedy is a fresh process: these helpers detect that state and restart the app.
- */
 /** How long the notice stays before the app restarts by itself. */
 internal const val STUCK_RESTART_DELAY_MS = 4_000L
 
@@ -30,8 +25,13 @@ internal fun rememberOutputStuck(): Boolean {
     return stuck.value
 }
 
+/**
+ * A stalled native teardown blocks later engine starts while ownership is uncertain.
+ * If the worker finishes successfully, the gate clears without restarting; a genuine native
+ * failure or a continuing hang requires a fresh process.
+ */
 object PlayerOutputRecovery {
-    /** True once a native teardown could not be confirmed; playback stays blocked until restart. */
+    /** True while native ownership is overdue or permanently uncertain. */
     val outputStuck: Boolean get() = nativeAudioReleases.hasUncertainOwnership()
 
     /**

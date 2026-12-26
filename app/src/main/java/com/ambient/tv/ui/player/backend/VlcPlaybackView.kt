@@ -756,6 +756,7 @@ class VlcPlaybackController(
     private fun nativeCommandsBlocked(): Boolean = released || restartStopFailed || VlcNativeRetirement.isQuarantined || nativeAudioReleases.hasUncertainOwnership() ||
         vulkanFallbackPosted || restartStop != null || rebuildRetirement != null || dvRetirementPending
     private val previousAudioRelease = nativeAudioReleases.snapshot()
+    internal val previousReleasePending: Boolean get() = !previousAudioRelease.isDone
     private val createdAt = android.os.SystemClock.elapsedRealtime()
     private var awaitingAudioRelease = false
     /** Null until the previous player's teardown settled (main thread). */
@@ -1385,14 +1386,14 @@ class VlcPlaybackController(
             dvRetirementPending = true
             // Do not hand the new player a Surface until the old native owner retires.
             pendingAttachView = view
-            val retirement = nativeAudioReleases.beginRelease()
+            val retirement = nativeAudioReleases.beginRelease(recoverableRetirement = true)
             armVlcRetirementDeadline(retirement)
             pendingSeekHandler.postDelayed({
                 if (!released && dvRetirementPending && !retirement.isDone) {
                     restartStopFailed = true
                     errorMessage = context.getString(R.string.audio_output_release_failed)
                 }
-            }, 12_000L)
+            }, VLC_RETIREMENT_LIMIT_MS)
             kotlin.concurrent.thread(name = "vlc-dv-surface-stop", isDaemon = true) {
                 val closed = runCatching {
                     VlcNativeRetirement.stop(retiring, retiringLibVlc)
@@ -1601,7 +1602,7 @@ class VlcPlaybackController(
         // A driver may never return from stop(). Do not leave the UI in an
         // endless reopen state, and never free or restart a player still
         // owned by that native thread. Keep the future for release() to join.
-        val stopOwnership = nativeAudioReleases.beginRelease()
+        val stopOwnership = nativeAudioReleases.beginRelease(recoverableRetirement = true)
         armVlcRetirementDeadline(stopOwnership)
         pendingSeekHandler.postDelayed({
             if (!released && restartStop === stop && player === stopping && !stop.isDone) {
@@ -1610,7 +1611,7 @@ class VlcPlaybackController(
                 errorMessage = context.getString(R.string.audio_output_release_failed)
                 Timber.e("VLC experimental reopen: native stop timed out; player quarantined")
             }
-        }, 12_000L)
+        }, VLC_RETIREMENT_LIMIT_MS)
         kotlin.concurrent.thread(name = "vlc-reopen-stop", isDaemon = true) {
             val result = runCatching { VlcNativeRetirement.stop(stopping, stoppingLibrary) }
             result.onSuccess { stop.complete(Unit); stopOwnership.complete(Unit) }
@@ -1816,7 +1817,7 @@ class VlcPlaybackController(
             val retirement = java.util.concurrent.CompletableFuture<Unit>()
             restartStop = retirement
             rebuildRetirement = retirement
-            val rebuildOwnership = nativeAudioReleases.beginRelease()
+            val rebuildOwnership = nativeAudioReleases.beginRelease(recoverableRetirement = true)
             armVlcRetirementDeadline(rebuildOwnership)
             pendingSeekHandler.postDelayed({
                 if (!released && restartStop === retirement && !retirement.isDone) {
@@ -1824,7 +1825,7 @@ class VlcPlaybackController(
                     openingOrRestarting = false
                     errorMessage = context.getString(R.string.audio_output_release_failed)
                 }
-            }, 12_000L)
+            }, VLC_RETIREMENT_LIMIT_MS)
             prepared = false
             if (pendingAttachView == null) pendingAttachView = view
             val retiringScenes = retiredHdrScenes.toList()
@@ -3153,7 +3154,7 @@ class VlcPlaybackController(
         dvPrimeTask = null
         renderCheckTask?.let(renderCheckHandler::removeCallbacks)
         renderCheckTask = null
-        val audioRelease = nativeAudioReleases.beginRelease()
+        val audioRelease = nativeAudioReleases.beginRelease(recoverableRetirement = true)
         armVlcRetirementDeadline(audioRelease)
         fun cleanup(action: () -> Unit) {
             runCatching(action).onFailure { Timber.w(it, "VLC ancillary release failed") }
@@ -3204,7 +3205,12 @@ class VlcPlaybackController(
                         retiringPlayer.setEventListener(null)
                         retiringPlayer.vlcVout.removeCallback(surfaceCallback)
                     } else if (!retiringPlayer.isReleased) {
-                        try { VlcNativeRetirement.stop(retiringPlayer, retiringLibVlc) }
+                        try {
+                            VlcNativeRetirement.stop(retiringPlayer, retiringLibVlc, onSlow = {
+                                // A stuck input must not retain an authenticated upstream forever.
+                                retiringProxies.forEach { p -> runBestEffort { p.close() } }
+                            })
+                        }
                         finally { retiringProxies.forEach { p -> runBestEffort { p.close() } } }
                     }
                     if (!retiringPlayer.isReleased) VlcNativeRetirement.release(retiringPlayer, retiringLibVlc)
@@ -3220,8 +3226,9 @@ class VlcPlaybackController(
                 retiringScenes.forEach(HdrSceneSession::quarantine)
                 audioRelease.completeExceptionally(NativeOutputReleaseUncertain(it))
             }
-            com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", "native release settled")
-            Timber.i("VLC native release settled in %d ms", android.os.SystemClock.elapsedRealtime() - started)
+            com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", if (closed.isSuccess) "native release settled" else "native release failed")
+            if (closed.isSuccess) Timber.i("VLC native release settled in %d ms", android.os.SystemClock.elapsedRealtime() - started)
+            else Timber.e(closed.exceptionOrNull(), "VLC native release failed after %d ms", android.os.SystemClock.elapsedRealtime() - started)
         }
     }
 }

@@ -44,17 +44,22 @@ private fun CompletableFuture<Unit>.uncertain(): Boolean = isCompletedExceptiona
 /** A new native output must not open while an earlier owner is still closing. */
 internal class AudioOutputReleaseGate {
     private val pending = mutableListOf<CompletableFuture<Unit>>()
+    // VLC may finish after the ordinary 15-second startup deadline. Give a waiting owner
+    // the same patience as the teardown watchdog, without allowing concurrent output.
+    private val recoverable = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<CompletableFuture<Unit>, Boolean>())
     /** Teardowns past their deadline that have not returned (see [markOverdue]). */
     private val overdue = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<CompletableFuture<Unit>, Boolean>())
 
     /** Finished entries leave the gate, except uncertain native destruction. */
-    @Synchronized fun beginRelease(): CompletableFuture<Unit> = CompletableFuture<Unit>().also {
+    @Synchronized fun beginRelease(recoverableRetirement: Boolean = false): CompletableFuture<Unit> = CompletableFuture<Unit>().also {
         prune()
         pending.add(it)
+        if (recoverableRetirement) recoverable.add(it)
     }
 
     private fun prune() {
         overdue.removeAll { it.isDone }
+        recoverable.removeAll { it.isDone }
         pending.removeAll { entry -> entry.isDone && !entry.uncertain() }
     }
 
@@ -76,7 +81,8 @@ internal class AudioOutputReleaseGate {
     @Synchronized fun snapshot(): PreviousRelease {
         val entries = pending.toList()
         prune()
-        return PreviousRelease(entries, ::isOverdue)
+        return PreviousRelease(entries, ::isOverdue,
+            if (entries.any { !it.isDone && it in recoverable }) VLC_RETIREMENT_LIMIT_MS else PREVIOUS_RELEASE_LIMIT_MS)
     }
 
     @Synchronized internal fun pendingCount(): Int = pending.size
@@ -87,6 +93,7 @@ internal class AudioOutputReleaseGate {
 internal class PreviousRelease(
     private val entries: List<CompletableFuture<Unit>>,
     private val overdue: (CompletableFuture<Unit>) -> Boolean = { false },
+    private val waitLimitMs: Long = PREVIOUS_RELEASE_LIMIT_MS,
 ) {
     val future: CompletableFuture<Void> = CompletableFuture.allOf(*entries.toTypedArray())
     val isDone: Boolean get() = future.isDone
@@ -103,7 +110,7 @@ internal class PreviousRelease(
      * (a main-thread Handler in the app, a manual clock in tests). The callback runs on the thread
      * that settled it; callers post to their own thread.
      */
-    fun whenSettled(limitMs: Long = PREVIOUS_RELEASE_LIMIT_MS, delay: (Long, () -> Unit) -> Unit,
+    fun whenSettled(limitMs: Long = waitLimitMs, delay: (Long, () -> Unit) -> Unit,
         onSettled: (PreviousReleaseOutcome) -> Unit) {
         val fired = AtomicBoolean(false)
         // A teardown already past its deadline is not worth another full wait.
