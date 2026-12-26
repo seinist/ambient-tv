@@ -496,6 +496,12 @@ private fun PlayerContent(
             override fun onPlayerError(error: PlaybackException) {
                 val active = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
                 if (active?.player !== exoPlayer || !viewModel.acceptsPlaybackEvents("media3")) return
+                // ART exhaustion is not a decoder/transport error. Releasing the current
+                // owner preserves resume position without piling another renderer onto the heap.
+                if (isPlaybackHeapExhaustion(error)) {
+                    viewModel.reportPlaybackError("", error)
+                    return
+                }
                 // A failing image effect chain continues without effects instead of a fallback.
                 if (Media3ImageProcessing.recoverFromEffectFailure(exoPlayer, error)) return
                 Timber.e(error, "Playback error")

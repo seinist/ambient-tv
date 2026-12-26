@@ -1816,6 +1816,12 @@ class PlayerViewModel @Inject constructor(
             return
         }
         val current = _uiState.value as? PlayerUiState.Ready
+        if (isPlaybackHeapExhaustion(cause)) {
+            val detail = context.getString(R.string.player_out_of_memory)
+            if (current != null) terminalVideoFailure(current, detail)
+            else _uiState.value = PlayerUiState.Error(detail)
+            return
+        }
         if (current != null && message.trim() == "MPV: -13" && "mpv" !in localDvFallbackBackends &&
             restoreOriginalForNative(current, "mpv", current.startPositionMs, allowCompatibleDolbyVision = true)) return
         val httpStatus = PlaybackServerUnreachable.httpResponseCode(cause)

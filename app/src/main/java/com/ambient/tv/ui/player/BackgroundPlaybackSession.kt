@@ -525,6 +525,8 @@ object BackgroundPlaybackSession {
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("session",
             "acquire backend=$backend previous=${current.backend} same=$samePlayback")
         previous?.release()
+        if (metadata.hasVideo) (context.applicationContext as? com.ambient.tv.AmbientTvApplication)
+            ?.reclaimPlaybackHeap()
         val created = try {
             create()
         } catch (error: Throwable) {
@@ -813,6 +815,8 @@ object BackgroundPlaybackSession {
         if (now - lastSubtitleCheck >= 1_000L) {
             lastSubtitleCheck = now
             val metadata = snapshot.value.metadata
+            if (metadata?.hasVideo == true) (appContext as? com.ambient.tv.AmbientTvApplication)
+                ?.reclaimPlaybackHeap()
             val nativeSubtitlesSuppressed = metadata?.isLive == true && TeletextUi.subtitlesActive
             val prefs = subtitlePreferences
             if (prefs != null) {

@@ -213,15 +213,24 @@ object PlaybackEngineFactory {
                 .setDataSourceFactory(dataSourceFactory ?: sourceFactory)
                 .apply { if (centerYouTubeCaptions) setSubtitleParserFactory(com.ambient.tv.youtube.YouTubeSubtitleParserFactory()) }
 
-            val heapMb = (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.memoryClass ?: 0
+            val runtime = Runtime.getRuntime()
+            val heapBytes = runtime.maxMemory()
+            val usedHeapBytes = runtime.totalMemory() - runtime.freeMemory()
             val liveBuffer = media3LiveBufferThresholds(liveStream, com.ambient.tv.livetv.isLiveTimeshiftUrl(streamUrl))
             // SmartTube's own buffer setting, otherwise the global network buffer ("medium" = defaults).
             val bufferKey = streamTuning?.bufferKey ?: videoImagePreferences(context).networkBufferKey
             val tunedBuffer = bufferKey.takeIf { streamTuning != null || it != NETWORK_BUFFER_DEFAULT }?.let(::media3TunedBuffer)
-            val targetBytes = media3TargetBufferBytes(heapMb, tunedBuffer?.heapShare ?: 4)
+            val targetBytes = media3TargetBufferBytes(
+                heapBytes, usedHeapBytes, tunedBuffer?.heapShare ?: 4, audioOnly,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE,
+            )
             val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
                 .setTargetBufferBytes(targetBytes)
                 .apply {
+                    // A long time target on a high-bitrate remux must not override its byte
+                    // budget (also for local files and timeshift).
+                    if (heapBytes <= 256L * 1024 * 1024 || usedHeapBytes > heapBytes / 2)
+                        setPrioritizeTimeOverSizeThresholds(false)
                     if (tunedBuffer != null) setBufferDurationsMs(tunedBuffer.minMs, tunedBuffer.maxMs,
                         liveBuffer?.startMs ?: androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
                         liveBuffer?.rebufferMs ?: androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
@@ -234,7 +243,7 @@ object PlaybackEngineFactory {
             logPlaybackStartup("media3", "configured", started,
                 "start_buffer_ms=${liveBuffer?.startMs ?: androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS} " +
                     "rebuffer_ms=${liveBuffer?.rebufferMs ?: androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS} " +
-                    "target_bytes=$targetBytes max_height=$maxVideoHeight" +
+                    "target_bytes=$targetBytes heap_used_bytes=$usedHeapBytes heap_max_bytes=$heapBytes max_height=$maxVideoHeight" +
                     (networkEngine?.let { " network=$it" } ?: "") + " buffer=$bufferKey")
 
             ExoPlayer.Builder(context, renderersFactory)
@@ -289,6 +298,12 @@ object PlaybackEngineFactory {
                     addListener(object : androidx.media3.common.Player.Listener {
                         private var reportedReady = false
                         private var reportedFrame = false
+                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                            if (isPlaybackHeapExhaustion(error)) {
+                                (context.applicationContext as? com.ambient.tv.AmbientTvApplication)
+                                    ?.reclaimPlaybackHeap(force = true)
+                            }
+                        }
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             if (!reportedReady && playbackState == androidx.media3.common.Player.STATE_READY) {
                                 reportedReady = true
@@ -387,17 +402,6 @@ object PlaybackEngineFactory {
             .setSelectionFlags((if (track.selected) C.SELECTION_FLAG_DEFAULT else 0) or (if (track.forced) C.SELECTION_FLAG_FORCED else 0))
             .build()
     }
-}
-
-/**
- * Media3 buffers in the Java heap. Its default byte target for video (~131 MB) is more than half of
- * the heap on 1 GB sticks, so a high-bitrate remux could run the app out of memory. The target is
- * a quarter of the app heap, between 32 MB and the Media3 default.
- */
-internal fun media3TargetBufferBytes(heapMb: Int, heapShare: Int = 4): Int {
-    val default = androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE
-    if (heapMb <= 0) return default
-    return (heapMb.toLong() * 1024 * 1024 / heapShare).coerceIn(32L * 1024 * 1024, default.toLong()).toInt()
 }
 
 /** SmartTube's player options "Network engine" and "Buffer size", for one Media3 player. */
