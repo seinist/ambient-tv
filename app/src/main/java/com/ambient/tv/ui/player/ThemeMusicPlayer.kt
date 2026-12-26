@@ -103,10 +103,10 @@ class ThemeMusicPlayer @Inject constructor(
                     if (isPlaybackHeapExhaustion(error)) {
                         val failed = this@apply
                         android.os.Handler(failed.applicationLooper).post {
-                            if (player === failed) {
+                            if (this@ThemeMusicPlayer.player === failed) {
                                 (context.applicationContext as? com.ambient.tv.AmbientTvApplication)
                                     ?.reclaimPlaybackHeap(force = true)
-                                release()
+                                this@ThemeMusicPlayer.release()
                             }
                         }
                     }
