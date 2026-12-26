@@ -136,7 +136,7 @@ internal object VlcNativeRetirement {
 
     fun releaseLibrary(player: MediaPlayer, library: LibVLC, recoverable: Boolean = true, release: () -> Unit) {
         verify(player, library)
-        try { retire("library release", recoverable, release) }
+        try { retire("library release", recoverable, block = release) }
         catch (e: Throwable) { timber.log.Timber.e(e, "VLC native library release failed; quarantining output"); quarantine(player, library, e) }
         verify(player, library)
     }
