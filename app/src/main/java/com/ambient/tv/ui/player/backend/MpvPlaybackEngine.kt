@@ -4446,6 +4446,9 @@ internal class MpvPlaybackEngine(
         val sdSoftware = if (current == "no" && format?.trim()?.lowercase() in setOf("mpeg2video", "mpeg4")) {
             val codedHeight = getPropertyDouble("current-tracks/video/demux-h", 0.0).takeIf { it > 0.0 }
                 ?: getPropertyDouble("video-dec-params/h", 0.0)
+            // FILE_LOADED can precede decoded dimensions; wait before deciding that the
+            // intentional SD route was a failed HD route.
+            if (codedHeight <= 0.0 && MpvNativeFeatures.SD_SOFTWARE in MpvNativeFeatures.current) return false
             mpvSdSoftwareIntended(format, codedHeight.toInt())
         } else false
         when (mpvHardwareRouteAction(acceleration.decoder, acceleration.gpu, configuredVo, current, format,

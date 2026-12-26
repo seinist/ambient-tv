@@ -76,6 +76,7 @@ class TvheadendLoginRejectionTest {
         val gate = TvheadendBackgroundProbeGate { now }
         assertTrue(gate.allows("a"))
         gate.record("a", 401)
+        repeat(5) { gate.record("a", 401) }
         assertFalse(gate.allows("a"))
         now += 30_000L
         assertTrue(gate.allows("a"))

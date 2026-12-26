@@ -100,6 +100,16 @@ class ThemeMusicPlayer @Inject constructor(
                 // Never log the URL: it carries the server token.
                 override fun onPlayerError(error: PlaybackException) {
                     Timber.tag("ThemeMusic").w("Theme music failed: %s", error.errorCodeName)
+                    if (isPlaybackHeapExhaustion(error)) {
+                        val failed = this@apply
+                        android.os.Handler(failed.applicationLooper).post {
+                            if (player === failed) {
+                                (context.applicationContext as? com.ambient.tv.AmbientTvApplication)
+                                    ?.reclaimPlaybackHeap(force = true)
+                                release()
+                            }
+                        }
+                    }
                 }
             })
             setMediaItem(MediaItem.fromUri(music.url))

@@ -25,8 +25,11 @@ internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
     @Synchronized fun record(account: String, httpCode: Int?) {
         select(account)
         if (httpCode == 401 || httpCode == 403) {
+            val now = nowMs()
+            // Parallel callers and immediate wake retries are one denial observation.
+            if (denied > 0 && now < nextAt) return
             denied = (denied + 1).coerceAtMost(2)
-            nextAt = nowMs() + if (denied == 1) 30_000L else 600_000L
+            nextAt = now + if (denied == 1) 30_000L else 600_000L
         } else {
             denied = 0
             nextAt = 0L

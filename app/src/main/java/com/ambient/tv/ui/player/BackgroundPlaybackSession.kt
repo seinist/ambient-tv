@@ -811,6 +811,21 @@ object BackgroundPlaybackSession {
             otherLiveSyncKey = null
             return
         }
+        // The foreground collectors normally handle this synchronously. A minimized
+        // session may have no screen listener: still retire the exhausted owner rather
+        // than keep failed sample queues, retry from a watchdog or replay as a codec error.
+        if (player is Media3PlaybackHandle && isPlaybackHeapExhaustion(player.player.playerError)) {
+            val metadata = snapshot.value.metadata
+            (appContext as? com.ambient.tv.AmbientTvApplication)?.reclaimPlaybackHeap(force = true)
+            rememberRecoveryPosition(recoveryOwner())
+            stop(keepSleepTimer = true)
+            com.ambient.tv.notifications.notifyResult(
+                key = "playback:heap", system = metadata?.source, subject = metadata?.title,
+                success = false, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                failureMessage = com.ambient.tv.R.string.player_out_of_memory,
+            )
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         if (now - lastSubtitleCheck >= 1_000L) {
             lastSubtitleCheck = now

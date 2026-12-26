@@ -259,7 +259,7 @@ jobs:
               # same immutable commit via Git once, then use its exact blobs.
               if [[ ! -d "$fallback/.git" ]]; then
                 git init -q "$fallback"
-                git -C "$fallback" fetch --no-tags --depth=1 --filter=blob:none "https://github.com/$repo.git" "$pin"
+                git -C "$fallback" fetch --no-tags --depth=1 "https://github.com/$repo.git" "$pin"
                 [[ "$(git -C "$fallback" rev-parse FETCH_HEAD)" == "$pin" ]]
               fi
               git -C "$fallback" show "FETCH_HEAD:$path" > "$tmp/$player/$path"
