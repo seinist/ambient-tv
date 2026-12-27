@@ -954,7 +954,8 @@ private fun YouTubeMedia3Playback(
                 override fun onPlayerError(e: PlaybackException) {
                     // The outgoing listener survives until Compose disposes the screen. A
                     // surface/decoder teardown failure must not redirect the replacement engine.
-                    if ((BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player !== player) return
+                    val active = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
+                    if (active == null || active.player !== player || active.isRetiring) return
                     if (com.ambient.tv.ui.player.isPlaybackHeapExhaustion(e)) {
                         error = context.getString(R.string.player_out_of_memory)
                         BackgroundPlaybackSession.stop(keepSleepTimer = true)

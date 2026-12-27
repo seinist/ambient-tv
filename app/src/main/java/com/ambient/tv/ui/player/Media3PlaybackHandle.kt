@@ -94,6 +94,9 @@ class Media3PlaybackHandle(
         }
     }
     private var released = false
+    internal var isRetiring = false
+        private set
+    private var terminalDetachFailure: Throwable? = null
     private var frameDropGeneration = 0
     private var frameDropCounters: DecoderCounters? = null
     private val uiVideoCounterCache = Media3UiVideoCounterCache()
@@ -238,6 +241,7 @@ class Media3PlaybackHandle(
         player.setVideoFrameMetadataListener(frameListener)
     }
     internal fun attachVideoView(view: SurfaceView) {
+        if (isRetiring) return
         if (surfaceView !== view) {
             surfaceView?.holder?.removeCallback(hdrSurfaceCallback)
             uiVideoCounterCache.clear()
@@ -429,8 +433,23 @@ class Media3PlaybackHandle(
         if (media3PrepareNow(player.playbackState == Player.STATE_IDLE, waitingForPreviousRelease)) player.prepare()
     }
     override fun detachVideoOutput() {
-        detachVideoView(surfaceView)
-        player.clearVideoSurface()
+        // BackgroundPlaybackSession detaches before release. A second blocking clear
+        // can cost another surface timeout on the same stuck playback thread.
+        if (isRetiring) return
+        isRetiring = true
+        fun attempt(action: () -> Unit) {
+            try { action() } catch (error: Throwable) {
+                val previous = terminalDetachFailure
+                if (previous == null) terminalDetachFailure = error
+                else if (previous !== error) previous.addSuppressed(error)
+            }
+        }
+        // Do not abandon release if an ancillary view/surface detach throws.
+        attempt { detachVideoView(surfaceView) }
+        // The player is about to be released, not reused. A known no-progress
+        // failure may have wedged its playback thread; avoid an additional
+        // synchronous surface-detach wait before the actual release handshake.
+        attempt { if (!media3NoProgressTimeout(player.playerError)) player.clearVideoSurface() }
     }
     override fun release() {
         if (released) return
@@ -444,6 +463,11 @@ class Media3PlaybackHandle(
             }
         }
         cleanup { detachVideoOutput() }
+        terminalDetachFailure?.let { detached ->
+            val previous = failure
+            if (previous == null) failure = detached
+            else if (previous !== detached) previous.addSuppressed(detached)
+        }
         released = true
         uiVideoCounterCache.clear()
         frameDropGeneration++
@@ -458,8 +482,8 @@ class Media3PlaybackHandle(
         handles.remove(player)
         cleanup { Media3ImageProcessing.release(player) }
         cleanup { Media3AudioProcessing.release(player) }
-        cleanup { player.playWhenReady = false }
-        cleanup { player.clearMediaItems() }
+        // release() stops and clears the playlist itself. Do not enqueue additional
+        // playlist/decoder transitions behind a stalled effect or codec thread.
         // Even a failed ancillary cleanup must not strand the decoder or release gate.
         val nativeFailure = releaseMedia3WithEvidence(
             register = { onTimeout ->
@@ -473,7 +497,12 @@ class Media3PlaybackHandle(
             release = { player.release() },
         )
         if (nativeFailure == null) gateRelease?.complete(Unit)
-        else gateRelease?.completeExceptionally(com.ambient.tv.ui.player.backend.NativeOutputReleaseUncertain(nativeFailure))
+        else {
+            // As in the partial-construction failure path, retain the native owner and
+            // fail closed; a timeout is not proof that its codec/surface was retired.
+            com.ambient.tv.ui.player.backend.MpvRetainedOwners.retain(this)
+            gateRelease?.completeExceptionally(com.ambient.tv.ui.player.backend.NativeOutputReleaseUncertain(nativeFailure))
+        }
         val error = nativeFailure ?: failure
         if (error != null) {
             timber.log.Timber.e(error, "Media3 release encountered a cleanup failure")

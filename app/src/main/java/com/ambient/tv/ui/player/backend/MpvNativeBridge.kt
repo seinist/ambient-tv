@@ -77,3 +77,7 @@ object NativeArmRuntime {
     val selectedAbi: String? get() = supportedAbis.firstOrNull { it in packagedAbis }
     val isSupportedDevice: Boolean get() = selectedAbi != null
 }
+
+/** LOG_MESSAGE (2) uses the flag bit for a shared AHB import failure; legacy JNI returns false. */
+internal fun mpvPackedHardAhbRejection(word: Long): Boolean =
+    word >= 0L && mpvPackedEventType(word) == 2 && (word and 0x8000L) != 0L

@@ -495,7 +495,7 @@ private fun PlayerContent(
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val active = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
-                if (active?.player !== exoPlayer || !viewModel.acceptsPlaybackEvents("media3")) return
+                if (active == null || active.player !== exoPlayer || active.isRetiring || !viewModel.acceptsPlaybackEvents("media3")) return
                 // ART exhaustion is not a decoder/transport error. Releasing the current
                 // owner preserves resume position without piling another renderer onto the heap.
                 if (isPlaybackHeapExhaustion(error)) {

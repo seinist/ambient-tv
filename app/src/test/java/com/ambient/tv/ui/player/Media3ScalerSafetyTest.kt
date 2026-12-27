@@ -43,6 +43,13 @@ class Media3ScalerSafetyTest {
         assertFalse(media3EffectFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, null))
     }
 
+    @Test fun stuckPlayingTimeoutCanRecoverAnActiveEffectChainButNotOtherTimeouts() {
+        val stuck = IllegalStateException("Player stuck playing with no progress for 10000 ms")
+        assertTrue(media3EffectFailure(PlaybackException.ERROR_CODE_TIMEOUT, stuck))
+        assertFalse(media3EffectFailure(PlaybackException.ERROR_CODE_TIMEOUT, IllegalStateException("Player release timed out.")))
+        assertFalse(media3EffectFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, stuck))
+    }
+
     @Test fun frameProcessorInitializationFailureDoesNotNeedAWrappedProcessingException() {
         // PlaybackVideoGraphWrapper can wrap EGL initialization errors directly in VideoSinkException.
         // MediaCodecVideoRenderer reports INIT_FAILED, with no VideoFrameProcessingException cause.

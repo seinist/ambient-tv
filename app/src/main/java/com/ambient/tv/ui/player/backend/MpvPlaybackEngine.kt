@@ -224,6 +224,12 @@ internal class MpvPlaybackEngine(
         preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
+    // Sticky for this native owner: a resource/submit failure is not plane-format-specific.
+    private var hardAhbImportRejected = false
+    private val affectedGpuFirmware = com.ambient.tv.ui.player.philipsTa1AffectedGpuFirmware(
+        android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT,
+        android.os.Build.DEVICE, android.os.Process.is64Bit(),
+    )
     /** Formats whose zero-copy route froze the player before ([AppPreferences.mpvZeroCopyHangFormats]). */
     private val zeroCopyHangFormats = videoImagePreferences(context).mpvZeroCopyHangFormats
     /** The CPU decoder took over a hardware plan and this engine reopened on hardware once. */
@@ -302,6 +308,10 @@ internal class MpvPlaybackEngine(
         performanceProfile(context).lowEndDevice && !mpvExplicitUpscalerRequestsPanel(imageOptions),
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
         preferPanelInAuto = acceleration.vulkan,
+        // On this 32-bit TV, even the ordinary 4K SDR passes exceeded the 25fps
+        // frame budget. Preserve explicit Panel and native HDR choices.
+        conservativeAuto = affectedGpuFirmware && declaredHdr == null &&
+            sourceHdrStandard == null && !hdrGpuPassthrough,
     )
     /**
      * Low-end GPU with nothing heavy selected: no shaders, no chosen processing or SVP, and no
@@ -4116,6 +4126,9 @@ internal class MpvPlaybackEngine(
             } else -1L
             val event = if (packed >= 0L) mpvPackedEventType(packed)
                 else MpvNativeBridge.nativePollEvent(handle)
+            if (mpvPackedHardAhbRejection(packed) && acceleration.residentInterop) {
+                hardAhbImportRejected = true
+            }
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
                 event == MPV_EVENT_VIDEO_RECONFIG || event == MPV_EVENT_AUDIO_RECONFIG) mediaInfoGeneration++
             if (event == MPV_EVENT_AUDIO_RECONFIG) {
@@ -4594,7 +4607,8 @@ internal class MpvPlaybackEngine(
         // instead and keep later HDR there, without locking zero-copy for SDR.
         val staticHdrPlanes = acceleration.staticHdrPlanes
         if (staticHdrPlanes && remember) videoImagePreferences(context).mpvHdrPlanesFailed = true
-        val planesToRgb = !staticHdrPlanes && reason == "decoder_negotiation" && acceleration.residentInterop &&
+        val sharedInteropFailure = hardAhbImportRejected || affectedGpuFirmware
+        val planesToRgb = !sharedInteropFailure && !staticHdrPlanes && reason == "decoder_negotiation" && acceleration.residentInterop &&
             acceleration.residentPlanes && !preserveDynamicHdr && !wasFieldAudit &&
             !mpvStartupRequiresCpuFrames(imageOptions)
         if (planesToRgb) {
@@ -4624,6 +4638,9 @@ internal class MpvPlaybackEngine(
             ended = false
             if (attached) reopenStream(position)
             return
+        }
+        if (sharedInteropFailure && acceleration.residentPlanes && reason == "decoder_negotiation") {
+            Timber.w("%s MPV shared AHB import failure; skipping redundant RGB retry", HDR_AUDIT_TAG)
         }
         // Profile-specific incompatibility must not lock every MediaCodec source.
         if (remember && !preserveDynamicHdr && !wasFieldAudit && !staticHdrPlanes) rememberZeroCopyFailure()
