@@ -26,10 +26,12 @@ internal fun gpuRenderAtPanelResolution(
     lowEndDevice: Boolean,
     userImageProcessing: Boolean,
     preferPanelInAuto: Boolean = false,
+    // Known GPU firmware failure: Auto stays at window resolution; explicit Panel still wins.
+    conservativeAuto: Boolean = false,
 ): Boolean = gpuOutput && when (key) {
     AppPreferences.GPU_RENDER_PANEL -> true
     AppPreferences.GPU_RENDER_UI, AppPreferences.GPU_RENDER_VIDEO -> false
-    else -> preferPanelInAuto || (!lowEndDevice && userImageProcessing)
+    else -> !conservativeAuto && (preferPanelInAuto || (!lowEndDevice && userImageProcessing))
 }
 
 /**

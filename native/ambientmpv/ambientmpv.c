@@ -29,6 +29,7 @@ typedef struct {
     jobject surface;
     int playback_error;
     int end_reason;
+    int hard_ahb_reject_event; /* per-event, consumed only in packed LOG_MESSAGE */
     /* Counter signaled by mpv's callback; Java waits for readiness and the owner drains
      * mpv events. -1 when unavailable. No EFD_SEMAPHORE: one read consumes pending signals. */
     int wakeup_fd;
@@ -1100,11 +1101,31 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeDetachSurface(JNIEnv
     ctx->surface = NULL;
 }
 
+/* These failures concern submission/pool/queue resources shared by raw-plane and RGB
+ * imports. Do not retry the same interop on the RGB route after such a rejection.
+ * Warnings are enabled by default even if in-app diagnostics are off. Match the exact
+ * native diagnostic and reason, not arbitrary mentions of GPU errors. */
+static int hard_ahb_import_rejection(const char *text) {
+    const char *prefix = "Ambient AHB import rejected: ";
+    const char *reason = text ? strstr(text, prefix) : NULL;
+    if (!reason) return 0;
+    reason += strlen(prefix);
+    static const char *hard[] = {
+        "gpu submit", "no free job slot", "vulkan frame pool init", "vulkan output frame",
+        "frame storage", "mediacodec release to surface", "aimage acquire (no matching timestamp)",
+    };
+    for (size_t i = 0; i < sizeof(hard) / sizeof(hard[0]); ++i)
+        if (strncmp(reason, hard[i], strlen(hard[i])) == 0 &&
+            strncmp(reason + strlen(hard[i]), " (", 2) == 0) return 1;
+    return 0;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(JNIEnv *env, jobject thiz, jlong handle) {
     (void) env; (void) thiz;
     ambient_mpv_context *ctx = ctx_from(handle);
     if (!ctx || !ctx->mpv) return MPV_EVENT_NONE;
+    ctx->hard_ahb_reject_event = 0;
     mpv_event *event = mpv_wait_event(ctx->mpv, 0.0);
     if (event && event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
         mpv_event_property *property = event->data;
@@ -1130,6 +1151,7 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEvent(JNIEnv *en
     }
     if (event && event->event_id == MPV_EVENT_LOG_MESSAGE) {
         mpv_event_log_message *message = event->data;
+        ctx->hard_ahb_reject_event = message && hard_ahb_import_rejection(message->text);
         char text[2048];
         snprintf(text, sizeof(text), "%s", message->text ? message->text : "");
         redact_credentials(text, sizeof(text));
@@ -1154,6 +1176,9 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativePollEventPacked(JNIE
         word |= ((uint64_t)(uint32_t)ctx->prop_format & UINT64_C(0xffff)) << 16;
         word |= id << 32;
         if (ctx->prop_format == MPV_FORMAT_FLAG && ctx->prop_flag) word |= UINT64_C(0x8000);
+    } else if (event == MPV_EVENT_LOG_MESSAGE) {
+        ambient_mpv_context *ctx = ctx_from(handle);
+        if (ctx->hard_ahb_reject_event) word |= UINT64_C(0x8000);
     }
     return (jlong)word;
 }

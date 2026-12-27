@@ -27,6 +27,14 @@ class MpvPackedEventTest {
         }
     }
 
+    @Test fun ahbRejectionIsOnlyAFlagOnLogEvents() {
+        assertEquals(true, mpvPackedHardAhbRejection(0x8002L))
+        assertEquals(2, mpvPackedEventType(0x8002L))
+        assertEquals(false, mpvPackedHardAhbRejection(2L)) // previous native runtime
+        assertEquals(false, mpvPackedHardAhbRejection(-1L)) // legacy poll path
+        assertEquals(false, mpvPackedHardAhbRejection(0x8016L)) // property flag
+    }
+
     @Test fun nonPropertyEventsCarryNoHeader() {
         for (event in listOf(0, 1, 6, 7, 8, 17, 18)) {
             assertEquals(event, mpvPackedEventType(event.toLong()))
