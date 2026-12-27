@@ -36,7 +36,7 @@
 #   ./build.sh build-deps [key]  # update Maven pins, compile/test, rollback on failure
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
-#   ./build.sh cores-update [id[,id...]] # validate native builds and update core pins
+#   ./build.sh cores-update [--full] [id[,id...]] # build arm64/optimized (--full: all variants) and update core pins
 #   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
 #   ./build.sh libs-check [svp|monogram|libretro|moonlight]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro|moonlight] # update pins/assets/lockfile (no native build)
@@ -1932,8 +1932,8 @@ Maven: deps-check [key], deps-update [key], build-deps [key]
        MAVEN_CHANNEL=prerelease, MEDIA3_CHANNEL=prerelease, MAVEN_ALLOW_MAJOR=1
 Libraries: libs-check [svp|monogram|libretro|moonlight], libs-update [svp|monogram|libretro|moonlight],
            monogram-check, monogram-update, monogram-size [abi|all]
-Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
-cores-update requires the CI Android NDK and verifies all public builds for the selected cores.
+Core pins: cores-check [id[,id...]], cores-update [--full] [id[,id...]], cores-audit [id[,id...]]
+cores-update requires the CI Android NDK. It builds arm64-v8a/optimized; --full builds every public ABI and profile.
            (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):
@@ -2035,7 +2035,10 @@ if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" || "$MODE" == "cores
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$CORE_UPDATE_SCRIPT" ]] || fail "Missing core updater: $CORE_UPDATE_SCRIPT"
     core_args=()
-    if [[ "$MODE" == cores-* ]]; then
+    if [[ "$MODE" == cores-update && "${2:-}" == --full ]]; then
+        [[ $# -le 3 ]] || fail "Usage: $0 $MODE [--full] [id[,id...]]"
+        core_args=(--full "${@:3}")
+    elif [[ "$MODE" == cores-* ]]; then
         [[ $# -le 2 ]] || fail "Usage: $0 $MODE [id[,id...]]"
         [[ $# -eq 1 ]] || core_args=("$2")
     else

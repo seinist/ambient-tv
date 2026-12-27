@@ -49,8 +49,9 @@ class CoreUpdateTest(unittest.TestCase):
         def heads(repo, ref="HEAD"):
             return retained["commit"] if repo == retained["repo"] else self.new_head(repo, ref)
 
-        def fail_build(root, catalog, selected):
+        def fail_build(root, catalog, selected, full):
             self.assertEqual(root, self.root)
+            self.assertFalse(full)
             self.assertEqual(selected, {"pcsx_rearmed"})
             core = next(core for core in catalog["cores"] if core["core"] == "pcsx_rearmed")
             self.assertEqual(core["commit"], NEW)
@@ -58,6 +59,38 @@ class CoreUpdateTest(unittest.TestCase):
 
         self.assertEqual(self.run_updater("--apply", heads, selected="pcsx_rearmed,sameboy",
                                           build_validation=fail_build), 1)
+        self.assertEqual(self.cores.read_bytes(), original)
+
+    def test_failed_core_does_not_block_or_discard_other_pins(self):
+        before = {c["core"]: c["commit"] for c in json.loads(self.cores.read_text())["cores"]}
+        calls = []
+
+        def build(root, catalog, selected, full):
+            # Earlier successes must already be on disk; siblings move together.
+            on_disk = {c["core"]: c["commit"] for c in json.loads(self.cores.read_text())["cores"]}
+            for done in calls:
+                for name in done - {"pcsx_rearmed"}:
+                    self.assertNotEqual(on_disk[name], before[name])
+            for name in selected:
+                self.assertEqual(on_disk[name], before[name])
+            calls.append(set(selected))
+            if "pcsx_rearmed" in selected:
+                raise ValueError("compiler error")
+
+        self.assertEqual(self.run_updater("--apply", self.new_head, selected="sameboy,pcsx_rearmed,vitaquake2",
+                                          build_validation=build), 1)
+        self.assertCountEqual(calls, [{"sameboy"}, {"pcsx_rearmed"},
+            {"vitaquake2", "vitaquake2_rogue", "vitaquake2_xatrix", "vitaquake2_zaero"}])
+        after = {c["core"]: c["commit"] for c in json.loads(self.cores.read_text())["cores"]}
+        self.assertEqual({name for name in after if after[name] != before[name]}, set().union(*calls) - {"pcsx_rearmed"})
+        self.assertIn("Native build failed (pins retained): pcsx_rearmed", self.output.getvalue())
+
+    def test_unusable_toolchain_aborts_after_first_group(self):
+        original = self.cores.read_bytes()
+        build = mock.Mock(side_effect=updater.CoreToolchainError("no NDK"))
+        with self.assertRaises(updater.CoreToolchainError):
+            self.run_updater("--apply", self.new_head, selected="sameboy,pcsx_rearmed", build_validation=build)
+        build.assert_called_once()
         self.assertEqual(self.cores.read_bytes(), original)
 
     def test_unchanged_pin_runs_source_audit_without_native_build(self):
@@ -89,6 +122,8 @@ class CoreUpdateTest(unittest.TestCase):
             (["cores-audit", "melondsds,freeintv"], ["update_cores.py", "--audit-pins", "melondsds,freeintv"]),
             (["cores-update"], ["update_cores.py", "--apply"]),
             (["cores-update", "dolphin,prboom,freeintv"], ["update_cores.py", "--apply", "dolphin,prboom,freeintv"]),
+            (["cores-update", "--full"], ["update_cores.py", "--apply", "--full"]),
+            (["cores-update", "--full", "ppsspp"], ["update_cores.py", "--apply", "--full", "ppsspp"]),
             (["cores-update", "ppsspp,citra2018"], ["update_cores.py", "--apply", "ppsspp,citra2018"]),
             (["libs-check"], ["update_external_libraries.py", "--check"]),
             (["libs-update", "libretro"], ["update_external_libraries.py", "--apply", "--only", "libretro"]),
@@ -198,7 +233,7 @@ class CoreUpdateTest(unittest.TestCase):
                                           build_validation=validate), 0)
         expected = json.loads(json.dumps(original))
         next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
-        validate.assert_called_once_with(self.root, expected, {"melondsds"})
+        validate.assert_called_once_with(self.root, expected, {"melondsds"}, full=False)
         self.assertEqual(json.loads(self.cores.read_text()), expected)
         self.cores.write_text(json.dumps(original))
 

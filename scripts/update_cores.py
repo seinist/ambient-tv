@@ -16,7 +16,7 @@ from update_external_libraries import github_repo
 from core_update_download import fetch_core_source as get_bytes, SourceDownloadBudget
 from svp_dependency import apply_files
 from core_build_policy import unique_catalog_object, validate_catalog, validate_update_ref
-from core_update_build import validate_core_builds
+from core_update_build import CoreToolchainError, LOCAL_ABI, LOCAL_PROFILE, validate_core_builds
 from core_update_preflight import (required_entrypoints, preflight_public_profiles,
                                    public_profiles, prepare_public_source, validate_checkout_links)
 
@@ -337,14 +337,52 @@ def render_cores(data: dict, commits: dict[str, str], melonds_engine: str | None
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
 
 
+def apply_validated_groups(path: Path, original: bytes, catalog: dict, selected: list[dict], latest: dict[str, str],
+                           changed: list[str], engine_update: str | None, full: bool) -> tuple[list[str], list[str]]:
+    """Build and pin one upstream source at a time; a failure retains only that source.
+
+    Variants sharing a repository and ref move together, as does the melonDS
+    wrapper/engine pair. Each success is written at once, so an interrupted
+    run keeps everything that was already validated.
+    """
+    groups: dict[tuple[str, str], list[str]] = {}
+    for core in selected:
+        name = core["core"]
+        if name in changed or (name == "melondsds" and engine_update is not None):
+            groups.setdefault((core["repo"], core.get("update_ref", "HEAD")), []).append(name)
+    updated, failed = [], []
+    for names in groups.values():
+        engine = engine_update if "melondsds" in names else None
+        proposed = render_cores(catalog, {name: latest[name] for name in names}, engine)
+        try:
+            validate_core_builds(ROOT, json.loads(proposed), set(names), full=full)
+        except CoreToolchainError:
+            raise  # Affects every core; pins written so far remain valid.
+        except (OSError, ValueError) as error:
+            print(f"Native core validation failed; retaining {', '.join(names)}. {error}", file=sys.stderr)
+            failed += names
+            continue
+        apply_files({path: proposed}, {path: original})
+        original, catalog = proposed, json.loads(proposed)
+        updated += [name for name in names if name in changed]
+        if engine is not None:
+            updated.append("melondsds.engine")
+        print(f"  PINNED {', '.join(names)}", flush=True)
+    return updated, failed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--audit-pins", action="store_true", help="Audit current pinned source recipes without moving pins")
+    parser.add_argument("--full", action="store_true",
+                        help=f"With --apply: build every ABI and public profile, not only {LOCAL_ABI}/{LOCAL_PROFILE}")
     parser.add_argument("cores", nargs="?", default="", help="Optional comma-separated core IDs")
     args = parser.parse_args()
+    if args.full and not args.apply:
+        parser.error("--full requires --apply")
     path = cores_path()
     original = path.read_bytes()
     catalog = json.loads(original.decode("utf-8"), object_pairs_hook=unique_catalog_object)
@@ -409,24 +447,24 @@ def main() -> int:
         if retained and audit_core_pins(retained):
             print("Retained core source audit failed; no pins were written.")
             return 1
+    failed = []
     if (changed or engine_changed) and args.apply:
-        build_cores = set(changed)
-        if engine_changed:
-            build_cores.add("melondsds")
-        proposed = render_cores(catalog, latest, engine_update)
-        try:
-            validate_core_builds(ROOT, json.loads(proposed), build_cores)
-        except (OSError, ValueError) as error:
-            print(f"Native core validation failed; no pins were written. {error}", file=sys.stderr)
-            return 1
-        apply_files({path: proposed}, {path: original})
-        print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))
-        print("Review, commit and push to main for signed releases.")
+        updated, failed = apply_validated_groups(path, original, catalog, selected, latest,
+                                                 changed, engine_update if engine_changed else None, args.full)
+        if updated:
+            print("Updated core pins: " + ", ".join(updated))
+            if args.full:
+                print("Review, commit and push to main for signed releases.")
+            else:
+                print(f"Only {LOCAL_ABI}/{LOCAL_PROFILE} was built locally. Open a pull request and merge it "
+                      "after CI has passed every ABI and profile.")
+        if failed:
+            print("Native build failed (pins retained): " + ", ".join(failed))
     elif changed or engine_changed:
         print("Updates available. Apply with: ./build.sh cores-update" + (f" {args.cores}" if args.cores else ""))
     else:
         print("No compatible core pin updates to apply.")
-    return 1 if errors or engine_status == "ERROR" else 0
+    return 1 if errors or failed or engine_status == "ERROR" else 0
 
 
 if __name__ == "__main__":

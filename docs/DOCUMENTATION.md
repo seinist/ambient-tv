@@ -1112,6 +1112,7 @@ Under **App & data › Diagnostics** (error log for release builds):
 ./build.sh cores-check    # check all emulator core pins
 ./build.sh cores-update   # update core pins only
 ./build.sh cores-update ppsspp # optional core selection
+./build.sh cores-update --full # build every ABI/profile, not only arm64/optimized
 ./build.sh gen-keystore   # create keystore/release.jks
 ```
 

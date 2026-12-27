@@ -6,6 +6,7 @@ of current catalog pins.
 ```sh
 ./build.sh cores-check
 ./build.sh cores-update
+./build.sh cores-update --full ppsspp
 ./build.sh cores-audit
 ./build.sh cores-audit melondsds,citra2018,yabause
 ```
@@ -14,8 +15,15 @@ of current catalog pins.
 - **cores-update** runs source preflight for selected cores, including retained
   pins. It builds cores whose pins change, including melonDS engine-only
   updates, using the Android NDK version and verification steps from core CI.
-  Every supported ABI and public profile for those cores must pass before it
-  writes any pins. If no pin changes, the update ends after source preflight.
+  By default it builds only `arm64-v8a`/`optimized`; `--full` builds every
+  supported ABI and public profile. Submit default updates as a pull request
+  and merge only after CI has passed all variants. Each upstream source is
+  pinned as soon as its build passes; a failed build retains only that source's
+  pins and gives a nonzero exit status. Cores sharing a repository and branch
+  move together. If no pin changes, the update ends after source preflight.
+  Builds with an unchanged release fingerprint are not repeated. Passed-build
+  receipts and the compiler cache (up to 20 GB) are stored in
+  `~/.cache/ambient-tv-cores`, which can be deleted at any time.
 - **cores-audit** checks the exact pinned revisions, including unchanged pins,
   without resolving moving branch heads or writing the catalog. An unsuccessful
   source audit returns a nonzero exit status. Other selected sources are still

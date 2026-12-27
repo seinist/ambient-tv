@@ -1106,6 +1106,7 @@ Unter **App & Daten › Diagnose** (Fehlerprotokoll für Release-Builds):
 ./build.sh cores-check    # alle Emulator-Core-Pins prüfen
 ./build.sh cores-update   # nur Core-Pins aktualisieren
 ./build.sh cores-update ppsspp # optionale Core-Auswahl
+./build.sh cores-update --full # alle ABIs/Profile bauen, nicht nur arm64/optimized
 ./build.sh gen-keystore   # keystore/release.jks anlegen
 ```
 
