@@ -81,17 +81,12 @@ internal fun media3UnsignalledIsSdr(mimeType: String?, codecs: String?): Boolean
 internal fun media3EffectFailure(errorCode: Int, error: Throwable?): Boolean =
     errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED ||
         errorCode == PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED ||
-        generateSequence(error) { it.cause }.any { it is VideoFrameProcessingException }
+        generateSequence(error) { it.cause }.any { it is VideoFrameProcessingException } ||
+        (errorCode == PlaybackException.ERROR_CODE_TIMEOUT && media3NoProgressTimeout(error))
 
 /** sRGB and gamma 2.2 are SDR transfers too; unknown/absent transfer stays fail-closed. */
 internal fun media3TransferIsSdr(transfer: Int?): Boolean =
     transfer == C.COLOR_TRANSFER_SDR || transfer == C.COLOR_TRANSFER_SRGB || transfer == C.COLOR_TRANSFER_GAMMA_2_2
-
-// Shield Android 11: the Media3 1.4.1 effect sink produces black frames and can
-// wedge NVIDIA GL (RenderThread waits in libnvglsi). Keep saved effects intact,
-// but use the working direct decoder surface on this driver family.
-internal fun media3GpuEffectsSupported(manufacturer: String, sdk: Int): Boolean =
-    !(manufacturer.equals("NVIDIA", ignoreCase = true) && sdk <= 30)
 
 /** One state per player, including while its full-screen UI is detached for the mini-player.
  * Values hold only weak player references so the registry cannot retain released decoders.
@@ -101,7 +96,9 @@ internal fun media3GpuEffectsSupported(manufacturer: String, sdk: Int): Boolean 
 private const val MEDIA3_RENDER_WARMUP_SECONDS = 3
 
 internal class Media3ImageProcessing private constructor(context: Context, player: ExoPlayer) {
-    val gpuEffectsSupported = media3GpuEffectsSupported(Build.MANUFACTURER, Build.VERSION.SDK_INT)
+    val gpuEffectsSupported = media3GpuEffectsSupported(
+        Build.MANUFACTURER, Build.VERSION.SDK_INT, Build.DEVICE, android.os.Process.is64Bit(),
+    )
     private val appContext = context.applicationContext
     internal val processingGuard = PlaybackProcessingGuard.Session(context, "media3")
     private val playerRef = WeakReference(player)
@@ -135,7 +132,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
                 // Automatic title/resolution refinement is not a settings interaction. Marking it
                 // as one forces the "remove last effect" path through stop()/prepare(), which can
                 // produce a second startup spinner after the first frame already appeared.
-                effectsFailed = false
+                // Automatic refinement must not re-enable a failed effect chain.
                 options = normalized
                 scheduleUpdate()
             }
@@ -409,8 +406,9 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
 
     fun diagnosticSummary(): String = when {
         effectsActive -> "SDR GPU requested · " + appliedStages.joinToString(" · ") { media3StageSummary(it) }
+        effectsFailed -> "Effects bypassed after GPU failure"
         gpuPipelineInitialized -> "GPU initialized · effects bypassed"
-        !gpuEffectsSupported && options.enabled -> "Direct · GPU effects bypassed on Shield Android 11"
+        !gpuEffectsSupported && options.enabled -> "Direct · GPU effects bypassed on affected device"
         options.enabled -> "Direct · waiting for eligible SDR track"
         else -> "Direct · effects disabled"
     }
@@ -569,7 +567,8 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         explicitUpscalerRequested = false
         applied = media3EffectiveChainKey(emptyList(), outputWidth, outputHeight, false)
         appliedStages = emptyList()
-        restartWithEffects(player, emptyList())
+        // Publish the bypass before calling the player: callbacks during the restart must
+        // not treat a second failure as another effect recovery.
         effectsActive = false
         processingGuard.disarm()
         scalerInChain = null
@@ -578,7 +577,16 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         effectReductions = emptyList()
         filtersOverBudget = false
         publishApplied()
-        refreshRenderWatchdog()
+        // Stop/prepare is a bounded attempt, not a guarantee that a wedged GL sink recovers.
+        // On a second error the normal renderer failure path remains eligible.
+        try {
+            restartWithEffects(player, emptyList())
+        } catch (failure: RuntimeException) {
+            com.ambient.tv.diagnostics.DiagnosticLog.error("playback", "Media3 effect bypass restart failed", failure)
+            return false
+        } finally {
+            refreshRenderWatchdog()
+        }
         return true
     }
 

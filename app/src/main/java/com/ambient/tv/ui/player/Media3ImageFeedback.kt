@@ -21,6 +21,10 @@ internal fun media3SourceRestrictionText(reason: Media3ImageSourceRestriction?):
 @Composable
 internal fun Media3ImageProcessingFeedback(processing: Media3ImageProcessing, showActive: Boolean = false) {
     if (!processing.options.enabled) return
+    if (!processing.gpuEffectsSupported) {
+        ImageStatus(com.ambient.tv.ui.common.StatusTone.WARNING, stringResource(R.string.image_media3_device_bypass))
+        return
+    }
     if (processing.effectsFailed) {
         ImageStatus(com.ambient.tv.ui.common.StatusTone.ERROR, stringResource(R.string.image_media3_effects_failed))
         com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.processing_retry), processing::retryProcessingGuard)

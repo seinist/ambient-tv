@@ -143,6 +143,7 @@ class RadioPlaybackLauncher @Inject constructor(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    if (com.ambient.tv.ui.player.Media3PlaybackHandle.forPlayer(player)?.isRetiring == true) return
                     scheduleReconnect(currentStation, playbackGeneration, error)
                 }
             })
