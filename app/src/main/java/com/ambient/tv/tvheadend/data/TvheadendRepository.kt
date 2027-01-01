@@ -1368,6 +1368,7 @@ class TvheadendRepository @Inject constructor(
                     if (validAccess) {
                         loginRejection.onSuccess(accessScope)
                         if (path == TvheadendLoginRejection.PROBE_PATH) backgroundProbeGate.record(accessScope, null)
+                        else if (path == "api/channel/grid") backgroundProbeGate.recordAccess(accessScope, true)
                         _servingCachedData.value = false
                         preferences.tvheadendLoginState = com.ambient.tv.data.local.TvheadendLoginState.VERIFIED
                         lastReachableAtMs = System.currentTimeMillis()

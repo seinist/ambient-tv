@@ -1100,8 +1100,8 @@ class AppPreferences @Inject constructor(
     /**
      * Video formats (mpv's video-format, e.g. "h264") whose zero-copy route on vo=gpu
      * (MediaCodec frames through AImageReader) froze the player on this device while it played.
-     * Later starts of these formats reopen on copy-back right after loading: still MediaCodec
-     * hardware decoding, never the CPU. Written synchronously, because a frozen player ends in a
+     * Later starts of these formats avoid GPU imports before opening: still MediaCodec
+     * hardware decoding on copy-back, or direct presentation. Written synchronously, because a frozen player ends in a
      * process restart. Bound to the app version like [mpvZeroCopyFailed]; Settings clears it.
      */
     var mpvZeroCopyHangFormats: Set<String>

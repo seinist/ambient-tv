@@ -260,6 +260,19 @@ class SpotifyWebAuthActivity : ComponentActivity() {
         }
         view.settings.userAgentString = view.settings.userAgentString + " Ambient TV"
         view.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                val ownsView = webView === view
+                if (ownsView) webView = null
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                view.destroy()
+                timber.log.Timber.w("Spotify auth WebView renderer gone (crash=%b)", detail.didCrash())
+                if (ownsView && !completing && !isFinishing) {
+                    android.widget.Toast.makeText(this@SpotifyWebAuthActivity, R.string.spotify_auth_failed, android.widget.Toast.LENGTH_LONG).show()
+                    if (qrUrl != null) showWeb = false else finish()
+                }
+                return true
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
                 handlePossibleRedirect(request?.url)
 

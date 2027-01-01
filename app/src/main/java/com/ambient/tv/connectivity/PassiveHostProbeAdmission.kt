@@ -1,7 +1,7 @@
 package com.ambient.tv.connectivity
 
 /** Coalesces simultaneous transport failures from services on the same machine. A verified
- * success/new generation can admit a new failure; explicit and periodic checks bypass this gate. */
+ * success/new generation can admit a new failure; explicit checks bypass this gate; scheduled background checks share it. */
 internal class PassiveHostProbeAdmission(private val nowMs: () -> Long) {
     private val active = mutableMapOf<String, HostCheck>()
     private val lastOffline = LinkedHashMap<String, Long>()

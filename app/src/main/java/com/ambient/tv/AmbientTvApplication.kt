@@ -196,6 +196,15 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         // Set before super: Application.onTrimMemory dispatches to Coil's registered callback.
         lastTrimLevel = level
         dispatchMemoryPressure(level)
+        // Android may kill a background TV process before another trim callback.
+        // On 32-bit/low-RAM devices discard only cached references on UI_HIDDEN;
+        // the disk cache, selected cache size, and active image/decoder owners stay intact.
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
+            (!android.os.Process.is64Bit() || systemLowRamDevice())) {
+            val (cards, backdrops) = artworkCaches.snapshot()
+            cards?.reclaimForPlayback()
+            backdrops?.reclaimForPlayback()
+        }
         if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
             com.ambient.tv.diagnostics.DiagnosticLog.enabled) {
             val (cards, backdrops) = artworkCaches.snapshot()
@@ -226,14 +235,16 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
     internal fun reclaimPlaybackHeap(force: Boolean = false) {
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
+        val constrained = !android.os.Process.is64Bit() || performanceProfileResolver.isLowEndDevice()
+        val native = if (constrained) android.os.Debug.getNativeHeapAllocatedSize() else 0L
         if (!playbackHeapPressure.shouldReclaim(android.os.SystemClock.elapsedRealtime(),
-                used, runtime.maxMemory(), force)) return
+                used, runtime.maxMemory(), force, nativeHeap = native, constrainedProcess = constrained)) return
         val (cards, backdrops) = artworkCaches.snapshot()
         cards?.reclaimForPlayback()
         backdrops?.reclaimForPlayback()
         dispatchMemoryPressure(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
-        Timber.w("Playback heap pressure: %d/%d MiB; reclaimed disposable caches",
-            used / (1024 * 1024), runtime.maxMemory() / (1024 * 1024))
+        Timber.w("Playback heap pressure: Java %d/%d MiB, native %d MiB (sampled=%b); reclaimed disposable caches",
+            used / (1024 * 1024), runtime.maxMemory() / (1024 * 1024), native / (1024 * 1024), constrained)
     }
 
     private fun dispatchMemoryPressure(level: Int) {
@@ -272,6 +283,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
         com.ambient.tv.updates.PackageUpdateCenter.loadSwitch(this)
+        // Profile-gated SVP preparation starts off the UI thread before first playback.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { performanceProfileResolver.current() }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             // The players' PCM tap first: VLC, MPV and projectM only find an already loaded one.
             com.ambient.tv.ui.player.backend.NativePcmTap.ensureLoaded()

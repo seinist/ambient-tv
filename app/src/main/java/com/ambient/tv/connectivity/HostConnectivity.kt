@@ -182,8 +182,11 @@ class HostConnectivity internal constructor(
                 runInterruptible {
                     try { Socket().use { it.connect(InetSocketAddress(target.host, target.port), if (tunnelled(target.host)) 3_000 else 1500) }; true }
                     catch (failure: java.io.IOException) {
-                        com.ambient.tv.diagnostics.DiagnosticLog.warn("hosts",
-                            "${check.machine}: ${target.system} ${target.host}:${target.port} unreachable: ${failure.message}")
+                        // WOL can poll every few seconds across several ports on one NAS.
+                        // Report the transition once; keep full per-port evidence in verbose mode.
+                        if (current.health != HostHealth.OFFLINE || com.ambient.tv.diagnostics.DiagnosticLog.verbose)
+                            com.ambient.tv.diagnostics.DiagnosticLog.warn("hosts",
+                                "${check.machine}: ${target.system} ${target.host}:${target.port} unreachable: ${failure.message}")
                         false
                     }
                 }
@@ -221,7 +224,7 @@ class HostConnectivity internal constructor(
             while (isActive) {
                 delay(30_000)
                 endpoints().distinctBy { it.machine }.filter { store.current(it.machine).health == HostHealth.OFFLINE }
-                    .forEach { verify(store.begin(it.machine)) }
+                    .forEach { failure(store.begin(it.machine)) }
             }
         }
         scope.launch {

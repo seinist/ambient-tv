@@ -37,12 +37,20 @@ internal fun isPlaybackHeapExhaustion(error: Throwable?): Boolean {
     return false
 }
 
-/** Android 14 no longer delivers foreground running-low callbacks. Sample ART during playback. */
+/** Android 14 no longer delivers foreground running-low callbacks. Sample ART during playback.
+ * On constrained processes, also consider native allocations (bitmap pixels, renderer buffers).
+ * Native heap is an independent pressure signal, not part of ART's maximum or a PSS estimate.
+ */
 internal class PlaybackHeapPressure {
     private var lastReclaimMs: Long? = null
 
-    fun shouldReclaim(nowMs: Long, usedHeap: Long, maxHeap: Long, force: Boolean = false): Boolean {
-        if (!force && (maxHeap <= 0 || usedHeap < maxHeap - maxOf(24 * MIB, maxHeap / 5))) return false
+    fun shouldReclaim(
+        nowMs: Long, usedHeap: Long, maxHeap: Long, force: Boolean = false,
+        nativeHeap: Long = 0L, constrainedProcess: Boolean = false,
+    ): Boolean {
+        val javaPressure = maxHeap > 0 && usedHeap >= maxHeap - maxOf(24 * MIB, maxHeap / 5)
+        val nativePressure = constrainedProcess && nativeHeap >= maxOf(192 * MIB, maxHeap)
+        if (!force && !javaPressure && !nativePressure) return false
         if (!force && lastReclaimMs?.let { nowMs - it < 10_000L } == true) return false
         lastReclaimMs = nowMs
         return true

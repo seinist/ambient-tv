@@ -28,7 +28,10 @@ class TvheadendIdentityProbeTest {
             primary = { primary++; "metadata" },
             access = { "channel" }, accessConfirmed = {}, accessDenied = {}, bothDenied = {}))
         assertEquals(0, primary)
-        now += 30_000L
+        now += 120_000L
+        assertTrue(gate.preferAccess("account"))
+        gate.recordAccess("account", true) // does not extend an existing cooldown
+        now += 480_000L
         assertFalse(gate.preferAccess("account"))
         assertFalse(gate.preferAccess("new-account"))
     }
