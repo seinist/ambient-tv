@@ -283,7 +283,12 @@ private fun HbbtvViewer(app: HbbtvApplication, channelName: String?, channelKey:
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
-                    onRelease = { container -> (container.getChildAt(0) as? HbbtvWebView)?.destroy() },
+                    onRelease = { container ->
+                        (container.getChildAt(0) as? HbbtvWebView)?.let { view ->
+                            container.removeView(view)
+                            view.destroy()
+                        }
+                    },
                 )
             }
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
@@ -409,6 +414,22 @@ private class HbbtvWebView(
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 if (request.isForMainFrame && request.method == "GET" && request.url.scheme in listOf("http", "https")) document(request) else null
 
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                // A dead Chromium renderer must never be reused, even if Android
+                // killed it for memory rather than a Java/native app crash.
+                val wasActive = active()
+                deactivate(rendererGone = true)
+                (view.parent as? android.view.ViewGroup)?.removeView(view)
+                this@HbbtvWebView.destroy()
+                if (wasActive) {
+                    broadcast.resume()
+                    onVideoWindow(null)
+                    onState(HbbtvPageState.ERROR) // Retry creates a fresh WebView.
+                }
+                Timber.w("HbbTV WebView renderer gone (crash=%b)", detail.didCrash())
+                return true
+            }
+
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (!active()) return
                 pageUrl = url
@@ -458,14 +479,18 @@ private class HbbtvWebView(
     }
 
     /** Stops accepting old page callbacks immediately, before Compose removes the view. */
-    fun deactivate() {
+    fun deactivate(rendererGone: Boolean = false) {
         if (!released.compareAndSet(false, true)) return
         documents.close()
         cancelBackPress()
         activationKeys.clear()
         client.dispatcher.cancelAll()
-        stopLoading()
-        removeJavascriptInterface("AmbientHbbtv")
+        // Calling methods on a crashed WebView is forbidden; only remove/destroy it.
+        if (!rendererGone) {
+            stopLoading()
+            removeJavascriptInterface("AmbientHbbtv")
+        }
+        client.connectionPool.evictAll()
     }
 
     override fun destroy() {

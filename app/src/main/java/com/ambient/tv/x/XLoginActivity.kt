@@ -38,6 +38,7 @@ class XLoginActivity : ComponentActivity() {
     private var webView: WebView? = null
     /** Sign-in windows (Google, Apple) open over x.com, newest last; each keeps its opener. */
     private val popups = ArrayList<WebView>()
+    private val retiredViews = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<WebView, Boolean>())
     private var container: FrameLayout? = null
     private var watcher: Job? = null
     private var completing = false
@@ -72,7 +73,7 @@ class XLoginActivity : ComponentActivity() {
                 when {
                     window != null && window.canGoBack() -> window.goBack()
                     window != null -> closePopup(window)
-                    view.canGoBack() -> view.goBack()
+                    webView?.canGoBack() == true -> webView?.goBack()
                     else -> { setResult(RESULT_CANCELED); finish() }
                 }
             }
@@ -98,6 +99,22 @@ class XLoginActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) { checkCookies() }
+
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                // Several popup WebViews may share the same renderer. Retire only
+                // the one named by Android and let each affected callback finish.
+                popups.remove(view)
+                if (webView === view) webView = null
+                retireView(view)
+                Timber.tag("X").w("Login WebView renderer gone (crash=%b)", detail.didCrash())
+                if (!isFinishing && !completing) {
+                    watcher?.cancel()
+                    android.widget.Toast.makeText(this@XLoginActivity, com.ambient.tv.R.string.error_generic, android.widget.Toast.LENGTH_LONG).show()
+                    setResult(RESULT_CANCELED)
+                    finish()
+                }
+                return true
+            }
         }
         webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
@@ -129,10 +146,16 @@ class XLoginActivity : ComponentActivity() {
         container?.removeView(window)
         window.stopLoading()
         // Not destroyed inside its own callback (onCloseWindow); a frame later is safe.
-        android.os.Handler(android.os.Looper.getMainLooper()).post { window.destroy() }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { retireView(window) }
         (popups.lastOrNull() ?: webView)?.requestFocus()
         // The provider window may have been the last step; x.com then sets its cookie.
         checkCookies()
+    }
+
+    private fun retireView(view: WebView) {
+        if (!retiredViews.add(view)) return
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        view.destroy()
     }
 
     private fun fullSize() = FrameLayout.LayoutParams(
@@ -190,10 +213,11 @@ class XLoginActivity : ComponentActivity() {
 
     override fun onDestroy() {
         watcher?.cancel()
-        popups.forEach(WebView::destroy)
+        container?.removeAllViews()
+        popups.forEach(::retireView)
         popups.clear()
         container = null
-        webView?.destroy()
+        webView?.let(::retireView)
         webView = null
         super.onDestroy()
     }
