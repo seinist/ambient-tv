@@ -61,6 +61,9 @@ sealed interface DetailUiState {
         val offline: Boolean = false,
         val removed: Boolean = false,
         val metadataRefreshing: Boolean = false,
+        val metadataRetryScheduled: Boolean = false,
+        /** The verified page is revealed only after its initial structural rows settle. */
+        val layoutReady: Boolean = false,
     ) : DetailUiState
     data class Error(val message: String, val messageRes: Int? = null) : DetailUiState
 }
@@ -181,7 +184,7 @@ class DetailViewModel @Inject constructor(
         val identity = playbackAvailability.mediaIdentity(ratingKey)
         val startedScope = playbackAvailability.mediaScope(ratingKey)
         _connectionRetrying.value = true
-        updateLoaded { it.copy(connectionChecking = true) }
+        updateLoaded { it.copy(connectionChecking = true, metadataRetryScheduled = false) }
         connectionJob = viewModelScope.launch {
             try {
                 val access = playbackAvailability.retryMedia(ratingKey)
@@ -284,12 +287,9 @@ class DetailViewModel @Inject constructor(
     }
 
     /**
-     * Detail loading is deliberately progressive:
-     *  1. a process-cache item is painted immediately when available;
-     *  2. one lightweight metadata request refreshes the hero;
-     *  3. children, next-episode and recommendations load in parallel and patch the page.
-     *
-     * None of the secondary rows can hold the hero behind a full-page loading state anymore.
+     * Cache previews remain available offline. Online entry waits for one coherent
+     * snapshot of the hero and structural rows, while playback authorization is
+     * released as soon as the exact metadata is confirmed.
      */
     fun load() {
         if (connectionJob?.isActive != true) load(automatic = false)
@@ -312,7 +312,7 @@ class DetailViewModel @Inject constructor(
         val serviceVerified = sourceReachableForDetailRefresh()
         updateLoaded {
             it.copy(connectionChecking = !serviceVerified, connectionVerified = connectionVerified(),
-                metadataRefreshing = serviceVerified && !connectionVerified())
+                metadataRefreshing = serviceVerified && !connectionVerified(), metadataRetryScheduled = false)
         }
         refreshThemeMusic()
         loadJob = viewModelScope.launch {
@@ -374,18 +374,19 @@ class DetailViewModel @Inject constructor(
                         _uiState.value = DetailUiState.Loaded(
                             item = item,
                             children = previous?.children.orEmpty(),
-                            childrenLoading = detailChildrenKey(item, ratingKey) != null,
+                            childrenLoading = previous?.layoutReady != true && detailChildrenKey(item, ratingKey) != null,
                             seasons = previous?.seasons ?: cachedSeasonStrip(item),
                             nextEpisode = previous?.nextEpisode,
                             similar = previous?.similar.orEmpty(),
-                            // Reserve the recommendations row while it loads so the cast below it
-                            // doesn't jump down when the row pops in.
-                            similarLoading = item.type in RELATED_TYPES && previous?.similar.isNullOrEmpty(),
+                            // Retain already displayed rows on refresh. The initial page
+                            // is held until its structural content has settled.
+                            similarLoading = previous?.layoutReady != true && item.type in RELATED_TYPES && previous?.similar.isNullOrEmpty(),
                             actorRows = previous?.actorRows.orEmpty(),
                             actionInProgress = previous?.actionInProgress ?: false,
                             actionMessage = previous?.actionMessage,
                             autoSelectDisplayVersion = appPreferences.autoSelectDisplayVersion,
                             themeMusic = previous?.themeMusic,
+                            layoutReady = previous?.layoutReady == true,
                             connectionVerified = true,
                             connectionChecking = false,
                             offline = mediaProvider(ratingKey) == "mymedia" && sourceOffline(),
@@ -407,7 +408,7 @@ class DetailViewModel @Inject constructor(
                             val current = _uiState.value as DetailUiState.Loaded
                             val offline = detailOfflineAfterFailure(removed, availability.mediaState(ratingKey), retrying)
                             _uiState.value = current.copy(removed = removed, offline = offline,
-                                connectionVerified = false, connectionChecking = false,
+                                connectionVerified = false, connectionChecking = false, metadataRetryScheduled = retrying,
                                 childrenLoading = false,
                                 childrenLoadFailed = current.childrenLoadFailed ||
                                     (!removed && current.childrenLoading && current.children.isEmpty()),
@@ -426,96 +427,117 @@ class DetailViewModel @Inject constructor(
         return seasonStripItems(mediaRepository.cachedChildren(showKey).orEmpty())
     }
 
-    private suspend fun loadSecondaryContent(item: MediaItem, generation: Long) = coroutineScope {
-        if (!canUseDetails()) return@coroutineScope
+    private suspend fun loadSecondaryContent(item: MediaItem, generation: Long) {
+        if (!canUseDetails()) return
         val scope = playbackAvailability.mediaScope(ratingKey)
+        val snapshot = DetailLayoutBatch<DetailUiState.Loaded>()
+        var snapshotChildrenFinished = false
+        fun current() = refreshPolicy.isCurrent(generation) && scope == playbackAvailability.mediaScope(ratingKey) && canUseDetails()
         fun updateCurrent(transform: (DetailUiState.Loaded) -> DetailUiState.Loaded) {
-            if (refreshPolicy.isCurrent(generation) && scope == playbackAvailability.mediaScope(ratingKey) && canUseDetails()) updateLoaded(transform)
+            if (current()) snapshot.stage(transform)
         }
-        launch {
-            val showKey = seriesKeyForSeasonStrip(item.type, item.parentRatingKey, item.grandparentRatingKey)
-            if (showKey != null) {
-                val result = mediaRepository.getChildren(showKey)
-                val seasons = result.getOrNull()?.let(::seasonStripItems).orEmpty()
-                updateCurrent { current ->
-                    current.copy(seasons = if (result.isSuccess) seasons else current.seasons)
-                }
-            }
-        }
-        launch {
-            val childKey = detailChildrenKey(item, ratingKey)
-            if (childKey != null) {
-                updateCurrent { it.copy(childrenLoading = true, childrenLoadFailed = false) }
-                val result = loadDetailChildren(item, childKey, mediaRepository::getChildren)
-                currentCoroutineContext().ensureActive()
-                if (!refreshPolicy.isCurrent(generation) || !canUseDetails()) return@launch
-                val children = result.getOrElse {
-                    // Otherwise a show simply looks like it has no seasons.
-                    com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
-                        "detail:children:$childKey", R.string.notice_children_failed, subject = item.title,
-                        phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.LIBRARY,
-                    ))
-                    emptyList()
-                }
-                val derivedNext = when (item.type) {
-                    "episode" -> nextEpisodeFromSiblings(item, children)
-                    "season" -> nextUnwatchedFromEpisodes(children)
-                    else -> null
-                }
-                updateCurrent { current ->
-                    current.copy(
-                        children = if (result.isSuccess) children else current.children,
-                        childrenLoading = false,
-                        childrenLoadFailed = result.isFailure,
-                        nextEpisode = if (result.isSuccess && item.type in setOf("episode", "season")) derivedNext else current.nextEpisode,
-                    )
-                }
-            }
-        }
-
-        // The local fast read already includes all versions. A playback read here
-        // would register streams and wake the NAS just for opening the detail page.
-        if (item.type == "movie" && mediaProvider(ratingKey) != "mymedia" && !sourceOffline()) {
-            launch {
-                mediaRepository.getMetadata(ratingKey).onSuccess { enriched ->
-                    if (enriched != null) updateCurrent { it.copy(item = enriched, offline = sourceOffline()) }
-                }
-            }
-        }
-
-        // A show's "next unwatched" can require walking all seasons. Keep that expensive Plex
-        // work completely off the first paint and independent of the seasons/recommendations rows.
-        if (item.type == "show") {
-            launch {
-                mediaRepository.getNextUnwatchedEpisode(ratingKey).onSuccess { next ->
-                    updateCurrent { it.copy(nextEpisode = next) }
-                }
-            }
-        }
-
-        if (item.type in RELATED_TYPES) {
-            launch {
-                val result = mediaRepository.getSimilar(ratingKey)
-                updateCurrent { current ->
-                    current.copy(similar = result.getOrNull()?.take(20) ?: current.similar, similarLoading = false)
-                }
-            }
-            launch {
-                val actors = item.cast.dedupeCastMembers().filter { !it.id.isNullOrBlank() }.take(ACTOR_ROW_ACTORS)
-                val rows = actors.map { actor ->
-                    async {
-                        val result = mediaRepository.getItemsByActor(actor.id!!)
-                        val others = result.getOrNull()
-                            ?: return@async (_uiState.value as? DetailUiState.Loaded)?.actorRows?.firstOrNull { it.actorId == actor.id }
-                        val related = others
-                            .filter { it.ratingKey != item.ratingKey && it.type in RELATED_TYPES }
-                            .distinctBy { it.ratingKey }
-                            .take(20)
-                        ActorRow(actor.id, actor.name, related).takeIf { related.size >= ACTOR_ROW_MIN_ITEMS }
+        // Requests run in parallel, but publish together to avoid row insertion and
+        // focus/scroll jumps. A slow optional endpoint cannot hold entry indefinitely.
+        val completed = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+            coroutineScope {
+                launch {
+                    val showKey = seriesKeyForSeasonStrip(item.type, item.parentRatingKey, item.grandparentRatingKey)
+                    if (showKey != null) {
+                        val result = mediaRepository.getChildren(showKey)
+                        val seasons = result.getOrNull()?.let(::seasonStripItems).orEmpty()
+                        updateCurrent { current ->
+                            current.copy(seasons = if (result.isSuccess) seasons else current.seasons)
+                        }
                     }
-                }.awaitAll().filterNotNull()
-                updateCurrent { it.copy(actorRows = rows) }
+                }
+                launch {
+                    val childKey = detailChildrenKey(item, ratingKey)
+                    if (childKey != null) {
+                        val result = loadDetailChildren(item, childKey, mediaRepository::getChildren)
+                        currentCoroutineContext().ensureActive()
+                        if (!refreshPolicy.isCurrent(generation) || !canUseDetails()) return@launch
+                        val children = result.getOrElse {
+                            // Otherwise a show simply looks like it has no seasons.
+                            com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
+                                "detail:children:$childKey", R.string.notice_children_failed, subject = item.title,
+                                phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.LIBRARY,
+                            ))
+                            emptyList()
+                        }
+                        snapshotChildrenFinished = true
+                        val derivedNext = when (item.type) {
+                            "episode" -> nextEpisodeFromSiblings(item, children)
+                            "season" -> nextUnwatchedFromEpisodes(children)
+                            else -> null
+                        }
+                        updateCurrent { current ->
+                            current.copy(
+                                children = if (result.isSuccess) children else current.children,
+                                childrenLoading = false,
+                                childrenLoadFailed = result.isFailure,
+                                nextEpisode = if (result.isSuccess && item.type in setOf("episode", "season")) derivedNext else current.nextEpisode,
+                            )
+                        }
+                    }
+                }
+
+                // The local fast read already includes all versions. A playback read here
+                // would register streams and wake the NAS just for opening the detail page.
+                if (item.type == "movie" && mediaProvider(ratingKey) != "mymedia" && !sourceOffline()) {
+                    launch {
+                        mediaRepository.getMetadata(ratingKey).onSuccess { enriched ->
+                            if (enriched != null) updateCurrent { it.copy(item = enriched, offline = sourceOffline()) }
+                        }
+                    }
+                }
+
+                // Next-unwatched can require walking all seasons; run it independently
+                // of the other requests within the bounded layout preparation.
+                if (item.type == "show") {
+                    launch {
+                        mediaRepository.getNextUnwatchedEpisode(ratingKey).onSuccess { next ->
+                            updateCurrent { it.copy(nextEpisode = next) }
+                        }
+                    }
+                }
+
+                if (item.type in RELATED_TYPES) {
+                    launch {
+                        val result = mediaRepository.getSimilar(ratingKey)
+                        updateCurrent { current ->
+                            current.copy(similar = result.getOrNull()?.take(20) ?: current.similar, similarLoading = false)
+                        }
+                    }
+                    launch {
+                        val actors = item.cast.dedupeCastMembers().filter { !it.id.isNullOrBlank() }.take(ACTOR_ROW_ACTORS)
+                        val rows = actors.map { actor ->
+                            async {
+                                val result = mediaRepository.getItemsByActor(actor.id!!)
+                                val others = result.getOrNull()
+                                    ?: return@async (_uiState.value as? DetailUiState.Loaded)?.actorRows?.firstOrNull { it.actorId == actor.id }
+                                val related = others
+                                    .filter { it.ratingKey != item.ratingKey && it.type in RELATED_TYPES }
+                                    .distinctBy { it.ratingKey }
+                                    .take(20)
+                                ActorRow(actor.id, actor.name, related).takeIf { related.size >= ACTOR_ROW_MIN_ITEMS }
+                            }
+                        }.awaitAll().filterNotNull()
+                        updateCurrent { it.copy(actorRows = rows) }
+                    }
+                }
             }
+            true
+        } == true
+        currentCoroutineContext().ensureActive()
+        if (current()) updateLoaded { latest ->
+            val merged = snapshot.applyTo(latest)
+            merged.copy(
+                layoutReady = true,
+                childrenLoading = false,
+                similarLoading = false,
+                childrenLoadFailed = merged.childrenLoadFailed ||
+                    (!completed && detailChildrenKey(item, ratingKey) != null && !snapshotChildrenFinished && merged.children.isEmpty()),
+            )
         }
     }
 

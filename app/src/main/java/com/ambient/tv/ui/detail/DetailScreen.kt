@@ -198,28 +198,34 @@ fun DetailScreen(
     // and starts playback once the woken server answers (or ends quietly if it never does).
     val loadedState = uiState as? DetailUiState.Loaded
     // One detail page per navigation entry: the wish belongs to this page (and survives recreation).
-    var playWhenReady by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var playWhenReadyChecked by remember { mutableStateOf(false) }
+    val detailIdentity = viewModel.focusScope
+    var pendingPlayServer by androidx.compose.runtime.saveable.rememberSaveable(detailIdentity) { mutableStateOf<String?>(null) }
+    val playWhenReady = pendingPlayServer != null
     val currentOnPlay by androidx.compose.runtime.rememberUpdatedState(onPlay)
-    LaunchedEffect(playWhenReady, loadedState?.connectionVerified, loadedState?.offline, loadedState?.removed,
-        loadedState?.connectionChecking, loadedState?.metadataRefreshing) {
-        val state = loadedState ?: return@LaunchedEffect
-        if (!playWhenReady) return@LaunchedEffect
-        val server = playWhenReadyServerName(state.item)
-        when {
-            state.connectionChecking -> playWhenReadyChecked = true
-            state.connectionVerified && !state.offline && !state.removed && !state.metadataRefreshing -> {
-                playWhenReady = false
-                playWhenReadyChecked = false
+    val connectionRetrying = viewModel.connectionRetrying.collectAsCurrentState()
+    val activeDetail = isActiveNavigationDestination()
+    val busy = connectionRetrying || uiState is DetailUiState.Loading ||
+        loadedState?.let { it.connectionChecking || it.metadataRefreshing || it.metadataRetryScheduled } == true
+    LaunchedEffect(pendingPlayServer, activeDetail, busy, loadedState?.connectionVerified,
+        loadedState?.offline, loadedState?.removed) {
+        val server = pendingPlayServer ?: return@LaunchedEffect
+        val state = loadedState
+        when (detailPlayWhenReadyDecision(activeDetail, busy,
+            metadataVerified = state?.connectionVerified == true,
+            offline = state?.offline != false, removed = state?.removed == true)) {
+            DetailPlayWhenReadyDecision.WAIT -> Unit
+            DetailPlayWhenReadyDecision.CANCEL -> pendingPlayServer = null
+            DetailPlayWhenReadyDecision.PLAY -> {
+                // Consume before navigation/recomposition: exactly one launch for this wish.
+                pendingPlayServer = null
                 com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                     key = "play-when-ready", message = R.string.notice_play_when_ready_started, args = listOf(server),
                     phase = com.ambient.tv.notifications.NoticePhase.SUCCESS, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
                 ))
-                currentOnPlay(state.item, 0, false)
+                currentOnPlay(requireNotNull(state).item, 0, false)
             }
-            playWhenReadyChecked || state.removed -> {
-                playWhenReady = false
-                playWhenReadyChecked = false
+            DetailPlayWhenReadyDecision.FAIL -> {
+                pendingPlayServer = null
                 com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                     key = "play-when-ready", message = R.string.notice_play_when_ready_failed, args = listOf(server),
                     phase = com.ambient.tv.notifications.NoticePhase.ERROR, kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
@@ -227,10 +233,9 @@ fun DetailScreen(
             }
         }
     }
-    // The two data-driven skeleton states below; the short focus-preparation skeleton of a loaded
-    // page is not a load and is left out, so the page eases in when its data arrives.
+    // Use the same admission decision for the skeleton and its reveal animation.
     val loadingSkeleton = uiState is DetailUiState.Loading || (uiState as? DetailUiState.Loaded)?.let {
-        it.metadataRefreshing && !it.connectionVerified && !it.offline && !it.removed
+        detailLayoutWaiting(it.connectionVerified, it.offline, it.removed, it.metadataRefreshing, it.layoutReady, playWhenReady)
     } == true
     BrowseFocusReturnScope {
     Box(modifier = Modifier.fillMaxSize().skeletonReveal(loading = loadingSkeleton)) {
@@ -263,7 +268,7 @@ fun DetailScreen(
                 )
             }
             is DetailUiState.Loaded -> {
-                if (state.metadataRefreshing && !state.connectionVerified && !state.offline && !state.removed) {
+                if (detailLayoutWaiting(state.connectionVerified, state.offline, state.removed, state.metadataRefreshing, state.layoutReady, playWhenReady)) {
                     BrowseFocusHoldEntry(true)
                     ReportSidebarContentReady(false)
                     DetailLoadingSkeleton(onBack = onBack, onOpenSettings = onOpenSettings, requestInitialFocus = false)
@@ -272,7 +277,7 @@ fun DetailScreen(
                     ReportSidebarContentReady(true)
                     LockedDetailPreview(
                         item = state.item,
-                        checking = state.connectionChecking,
+                        checking = state.connectionChecking || playWhenReady && busy,
                         removed = state.removed,
                         canWake = rememberCanWakeSystem(com.ambient.tv.data.browse.mediaProvider(state.item.ratingKey)),
                         onRetry = viewModel::retryConnection,
@@ -280,11 +285,10 @@ fun DetailScreen(
                         onOpenSettings = onOpenSettings,
                         playWhenReady = playWhenReady,
                         onPlayWhenReady = if (playsDirectly(state.item)) ({
-                            playWhenReady = true
-                            playWhenReadyChecked = false
+                            pendingPlayServer = playWhenReadyServerName(state.item)
                             viewModel.retryConnection()
                         }) else null,
-                        onCancelPlayWhenReady = { playWhenReady = false; playWhenReadyChecked = false },
+                        onCancelPlayWhenReady = { pendingPlayServer = null },
                     )
                 } else {
                     val focusScope = viewModel.focusScope
