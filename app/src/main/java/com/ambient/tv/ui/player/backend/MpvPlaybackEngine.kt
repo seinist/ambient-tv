@@ -92,7 +92,18 @@ internal fun initialMpvAccelerationPlan(
     zeroCopyScope: String? = null,
     sourceHdr: HdrStandard? = null,
     preferDeinterlacePlanes: Boolean = false,
+    knownVideoCodec: String? = null,
 ): MpvAccelerationPlan {
+    val preferences = videoImagePreferences(context)
+    // An AImageReader/driver stall can block the very first synchronous property
+    // read, before checkHardwareRoute has a chance to reopen. Decide before loadfile.
+    val mediaCodecImportAllowed = mpvMediaCodecGpuImportAllowed(
+        com.ambient.tv.ui.player.philipsTa1AffectedGpuFirmware(
+            android.os.Build.MANUFACTURER, android.os.Build.VERSION.SDK_INT,
+            android.os.Build.DEVICE, android.os.Process.is64Bit(),
+        ),
+        knownVideoCodec, preferences.mpvZeroCopyHangFormats,
+    )
     val reduced = reducedVideoEffects(context)
     val svp = svpAllowed(context)
     val effective = effectiveMpvImageOptions(initialImageOptions, reduced, svp, mpvCheapDefaults(context))
@@ -115,17 +126,17 @@ internal fun initialMpvAccelerationPlan(
         gpuProcessing = mpvUserImageProcessing(initialImageOptions, reduced, svp),
         nativeHdrPreferred = nativeHdrPreferred,
         hdrPassthrough = hdrGpuPassthrough, toneMappingRequired = toneMappingRequired,
-        zeroCopy = !videoImagePreferences(context).mpvZeroCopyFailed &&
+        zeroCopy = mediaCodecImportAllowed && !preferences.mpvZeroCopyFailed &&
             !mpvZeroCopyFailures.contains(zeroCopyScope) && !mpvStartupRequiresCopyBack(effective, rgbTwins = true))
         .let { plan ->
             plan.withSvpResident(effective, MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
-                (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)) &&
+                (plan.decoder == "vulkan" || mediaCodecImportAllowed && !mpvZeroCopyFailures.contains(zeroCopyScope)) &&
                 (vulkanInterop || explicitSvpResident || plan.decoder == "vulkan"),
                 nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                 hdrResidentAllowed = svpMpvHdrResident(sourceHdr, plan.decoder))
                 .withFrameTransport(effective,
                     MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
-                        !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
+                        mediaCodecImportAllowed && !preferences.mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
                     planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
@@ -184,6 +195,7 @@ internal class MpvPlaybackEngine(
     private val startupTraceNs: Long = 0L,
     private val processingGuard: com.ambient.tv.ui.player.PlaybackProcessingGuard.Session =
         com.ambient.tv.ui.player.PlaybackProcessingGuard.Session(context, "mpv"),
+    knownVideoCodec: String? = null,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
@@ -221,7 +233,7 @@ internal class MpvPlaybackEngine(
         (if (softwareDv) !hdrGpuPassthrough else !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
         nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr,
-        preferDeinterlacePlanes = broadcastSource)
+        preferDeinterlacePlanes = broadcastSource, knownVideoCodec = knownVideoCodec)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
     // Sticky for this native owner: a resource/submit failure is not plane-format-specific.
@@ -272,6 +284,9 @@ internal class MpvPlaybackEngine(
     private var audioAoInitRetried = false
     /** Bitstream opens that never reach PLAYBACK_RESTART fall back to PCM instead of loading forever. */
     private val bitstreamStartWatch = MpvBitstreamStartWatch()
+    /** Result of [probeBitstreamOpen] for [bitstreamOpenHintCodec]; null when not tested. */
+    private var bitstreamOpenHint: Boolean? = null
+    private var bitstreamOpenHintCodec: String? = null
     private var bitstreamSeekSinceMs = 0L
     private var bitstreamBlockedProbeAtMs = 0L
     internal var restoredOutputAudioSelection = false
@@ -931,6 +946,9 @@ internal class MpvPlaybackEngine(
         setOption("ao", "audiotrack")
         knownAudioCodec?.trim()?.takeIf { it.isNotEmpty() }?.let { audioSession.sourceCodec = it }
         audioSession.refreshRoute(context)
+        // The logged failed IEC test was performed before consulting remembered
+        // route failures. Do not retry an already rejected audio output at startup.
+        avoidRememberedBitstreamFailure()
         setOption("audio-spdif", audioSession.outputPlan().spdifCodecs.joinToString(","))
         probeBitstreamOpen()
         Timber.i("%s MPV init vo=%s hwdec=%s gpuFilters=%s passthrough=%s", HDR_AUDIT_TAG, configuredVo, acceleration.hwdec, gpuQualityMode, bitstreamPermitted)
@@ -1114,15 +1132,6 @@ internal class MpvPlaybackEngine(
     }
 
     /**
-     * The same bitstream already failed on this output (same device types and announced
-     * formats) within the last hours: plan PCM straight away instead of waiting for it again.
-     * A soundbar switched on later announces itself as a different output and is tried fresh.
-     */
-    /** Result of [probeBitstreamOpen] for [bitstreamOpenHintCodec]; null when not tested. */
-    private var bitstreamOpenHint: Boolean? = null
-    private var bitstreamOpenHintCodec: String? = null
-
-    /**
      * Before mpv_initialize (no AudioTrack of this mpv exists yet), opens and at once releases a
      * test IEC 61937 track like the one mpv will open, once per output and codec in this process.
      * Only a hint: a refused test shortens the bitstream start watch, mpv's real start decides.
@@ -1136,6 +1145,11 @@ internal class MpvPlaybackEngine(
         bitstreamOpenHint = com.ambient.tv.ui.player.Iec61937OpenHints.opens(audioSession.effectiveRoute, codec, rate, mask)
     }
 
+    /**
+     * The same bitstream already failed on this output (same device types and announced
+     * formats) within the last hours: plan PCM straight away instead of waiting for it again.
+     * A soundbar switched on later announces itself as a different output and is tried fresh.
+     */
     private fun avoidRememberedBitstreamFailure() {
         val codec = audioSession.sourceCodec
         val key = com.ambient.tv.ui.player.normalizeSourceCodec(codec)

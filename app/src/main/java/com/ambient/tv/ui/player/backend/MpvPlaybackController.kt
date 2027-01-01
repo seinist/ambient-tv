@@ -49,6 +49,7 @@ class MpvPlaybackController(
     zeroCopyScope: String? = null,
     expectedLibraryVideo: Boolean = false,
     internal val startupTraceNs: Long = 0L,
+    knownVideoCodec: String? = null,
 ) : PlaybackHandle, VideoPresentationTarget, SubtitleDelayTarget, com.ambient.tv.ui.player.FrameStepTarget {
     val audioSession = AudioSession(videoImagePreferences(context), "mpv", audioPassthroughEnabled, audioOnly = audioOnly)
     private val main = Handler(Looper.getMainLooper())
@@ -87,7 +88,7 @@ class MpvPlaybackController(
     private val expectedGpuFilters = runCatching {
         initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions, nativeHdrPreferred,
             hdrGpuPassthrough, declaredHdr != null &&
-                !nativeHdrSurfacePreferred(declaredHdr, HdrSupport.displayStandards(context)), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr).gpu
+                !nativeHdrSurfacePreferred(declaredHdr, HdrSupport.displayStandards(context)), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr, knownVideoCodec = knownVideoCodec).gpu
     }.getOrDefault(false)
     private var state by mutableStateOf(MpvEngineState(imageOptions = initialImageOptions.normalized(),
         status = PlaybackStatus(positionMs = initialStartPositionMs), supportsGpuFilters = expectedGpuFilters))
@@ -232,7 +233,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs, processingGuard)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, declaredColourFromCodec, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState, startupTraceNs, processingGuard, knownVideoCodec)
             ownerStep.mark("initialize:first_sample")
             sample()
         }

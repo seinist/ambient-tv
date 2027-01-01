@@ -214,7 +214,12 @@ fun rememberMpvPlaybackController(
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
                 hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,
                 expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true,
-                startupTraceNs = startupTraceNs).also {
+                startupTraceNs = startupTraceNs,
+                // Source metadata can name the original codec even when the server
+                // transcodes it. Only trust the unchanged video stream.
+                knownVideoCodec = ready?.takeIf {
+                    it.playbackMode != com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE
+                }?.videoCodec).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->
