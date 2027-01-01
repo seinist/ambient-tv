@@ -283,6 +283,8 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory,
         StartupTrace.section("startup: application injection") { super.onCreate() }
         com.ambient.tv.modules.SystemModuleHost.initialize(this)
         com.ambient.tv.updates.PackageUpdateCenter.loadSwitch(this)
+        // Profile-gated SVP preparation starts off the UI thread before first playback.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { performanceProfileResolver.current() }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             // The players' PCM tap first: VLC, MPV and projectM only find an already loaded one.
             com.ambient.tv.ui.player.backend.NativePcmTap.ensureLoaded()

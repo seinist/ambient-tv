@@ -33,7 +33,7 @@ class PerformanceProfileResolver @Inject constructor(
     fun setPreviewModeKeys(uiKey: String?, playbackKey: String?) {
         previewUiModeKey = uiKey?.takeIf { it in PerformanceMode.KEYS }
         previewPlaybackModeKey = playbackKey?.takeIf { it in PerformanceMode.KEYS }
-        SvpNative.updateGate(currentPlaybackMode() == PerformanceMode.MAXIMUM, context)
+        SvpNative.updateGate(PerformanceProfile.resolve(currentUiMode(), isLowEndDevice(), currentPlaybackMode()).allowSvpInterpolation, context)
     }
 
     fun currentUiMode(): PerformanceMode =

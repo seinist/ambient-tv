@@ -15,9 +15,9 @@ internal const val SVP_NATIVE_ABI = 2
 /** A process-wide native gate also stops filters which are already running. Default is OFF. */
 @Keep
 internal object SvpNative {
-    private var loaded = false
+    @Volatile private var loaded = false
     private var attempted = false
-    private var cacheAttempted = false
+    private val gate = SvpGatePreparation()
 
     /** Probe the selected engine without enabling frame interpolation. */
     @Synchronized
@@ -46,31 +46,35 @@ internal object SvpNative {
         return loaded
     }
 
-    @Synchronized
     fun updateGate(allowed: Boolean, context: Context? = null): Boolean {
-        // Ordinary playback never loads this optional native library.
-        if (allowed && !attempted) probe()
-        if (allowed && loaded && context != null && !cacheAttempted) {
-            cacheAttempted = true
-            // Never use external storage or accept an imported pipeline blob.
-            // Older ABI-compatible engines may lack the optional JNI method.
-            runCatching {
-                val dir = File(context.applicationContext.cacheDir.canonicalFile, "svp-pipelines-v1")
-                if (!dir.exists()) dir.mkdir()
-                if (dir.isDirectory && dir.canonicalFile == dir.absoluteFile) {
-                    Os.chmod(dir.path, 448) // 0700
-                    setCacheDirectory(dir.path.toByteArray(Charsets.UTF_8))
+        // Profile reads happen in Compose, Coil and player polling. Never wait for
+        // a module file check, dlopen or cache-directory IO on any of those callers.
+        if (gate.request(allowed, ::setEnabled)) {
+            val appContext = context?.applicationContext
+            Thread({
+                val available = runCatching { probe() }
+                    .onFailure { timber.log.Timber.w(it, "SVP preparation failed") }.getOrDefault(false)
+                if (available && appContext != null) {
+                    // Never use external storage or accept an imported pipeline blob.
+                    // Older ABI-compatible engines may lack the optional JNI method.
+                    runCatching {
+                        val dir = File(appContext.cacheDir.canonicalFile, "svp-pipelines-v1")
+                        if (!dir.exists()) dir.mkdir()
+                        if (dir.isDirectory && dir.canonicalFile == dir.absoluteFile) {
+                            Os.chmod(dir.path, 448) // 0700
+                            setCacheDirectory(dir.path.toByteArray(Charsets.UTF_8))
+                        }
+                    }.onFailure { timber.log.Timber.d(it, "SVP disk pipeline cache unavailable") }
                 }
-            }.onFailure { timber.log.Timber.d(it, "SVP disk pipeline cache unavailable") }
+                gate.finished(available, ::setEnabled)
+            }, "svp-prepare").apply { isDaemon = true }.start()
         }
-        if (loaded) setEnabled(allowed)
-        return allowed && loaded
+        return allowed && gate.enabled
     }
 
     private external fun setCacheDirectory(path: ByteArray): Boolean
     private external fun abi(): Int
-    @Synchronized
-    fun isEnabledAndAvailable(): Boolean = loaded && enabled()
+    fun isEnabledAndAvailable(): Boolean = gate.enabled
 
     private external fun setEnabled(enabled: Boolean)
     /** Process-wide diagnostics; called only after updateGate confirmed the library. */
@@ -82,19 +86,17 @@ internal object SvpNative {
     private external fun residentOutputs(): Long
     private external fun hdrResidentOutputs(): Long
     private external fun dynamicSceneCapability(): Int
-    @Synchronized fun dynamicSceneAvailable():Boolean = loaded&&runCatching { dynamicSceneCapability()==1 }.getOrDefault(false)
+    fun dynamicSceneAvailable():Boolean = loaded&&runCatching { dynamicSceneCapability()==1 }.getOrDefault(false)
 
     /** Missing entry means an older engine; never enable its experimental transport. */
-    @Synchronized
     fun residentOutputsOrNull(): Long? = if (loaded) runCatching { residentOutputs() }.getOrNull() else null
     fun hdrResidentOutputsOrNull(): Long? = if (loaded) runCatching { hdrResidentOutputs() }.getOrNull() else null
 
     /** Process-wide synthesized frames, or null while the library is not loaded. */
-    @Synchronized
     fun interpolatedFramesOrNull(): Long? = if (loaded) runCatching { interpolatedFrames() }.getOrNull() else null
 
     /** Process-wide target-cadence outputs; static source copies count, bypass does not. */
-    @Synchronized fun hostTargetOutputsOrNull(): Long? = if (loaded) runCatching { hostTargetOutputs() }.getOrNull() else null
+    fun hostTargetOutputsOrNull(): Long? = if (loaded) runCatching { hostTargetOutputs() }.getOrNull() else null
 
     /** Process-wide count of SVP engines that settled; null without the library or on older builds. */
     fun settledCountOrNull(): Long? = if (loaded) runCatching { settledCount() }.getOrNull() else null

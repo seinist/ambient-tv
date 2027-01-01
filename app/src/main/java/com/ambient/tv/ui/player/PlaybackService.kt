@@ -1563,7 +1563,7 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         /** Outlives a destroyed service so the final positions can still be sent. */
-        private val finalReports = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        private val finalReports by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
         private const val CHANNEL = "playback"
         private const val NOTIFICATION = 410
         const val ACTION_OPEN = "com.ambient.tv.OPEN_PLAYBACK"
