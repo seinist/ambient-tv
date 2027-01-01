@@ -15,7 +15,9 @@ class PassiveHostProbeAdmissionTest {
         gate.finish(check, offline = true)
         val next = store.begin("nas")
         assertFalse(gate.begin(next, store.current("nas")))
-        now += 15_000L
+        now += 14_999L
+        assertFalse(gate.begin(next, store.current("nas")))
+        now += 1L
         assertTrue(gate.begin(next, store.current("nas")))
         assertTrue(store.offline(next))
         gate.finish(next, offline = true)

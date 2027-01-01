@@ -31,7 +31,11 @@ internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
 
     @Synchronized fun recordAccess(account: String, verified: Boolean) {
         select(account)
-        accessVerified = verified
+        // A successful channel probe proves that serverinfo is optional/denied for
+        // this account. Keep using channel access for a full cooldown, rather than
+        // pinging the privileged endpoint again at the next 2-minute health check.
+        if (verified && !accessVerified && denied > 0) nextAt = maxOf(nextAt, nowMs() + 600_000L)
+        accessVerified = verified && denied > 0
     }
 
     @Synchronized fun record(account: String, httpCode: Int?) {
@@ -42,7 +46,7 @@ internal class TvheadendBackgroundProbeGate(private val nowMs: () -> Long) {
             if (denied > 0 && now < nextAt) return
             denied = (denied + 1).coerceAtMost(2)
             nextAt = now + if (denied == 1) 30_000L else 600_000L
-        } else {
+        } else if (httpCode == null) {
             denied = 0
             nextAt = 0L
             accessVerified = false
